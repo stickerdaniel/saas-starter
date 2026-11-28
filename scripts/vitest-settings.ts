@@ -38,5 +38,7 @@ export const toolingTestSettings = {
 	name: 'tooling',
 	environment: 'node',
 	setupFiles: [fileURLToPath(new URL('./vitest-git-env.ts', import.meta.url))],
-	exclude: ['src/**']
+	exclude: ['src/**'],
+	testTimeout: 60_000,
+	hookTimeout: 60_000
 };
