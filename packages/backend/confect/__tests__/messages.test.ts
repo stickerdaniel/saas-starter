@@ -179,6 +179,33 @@ describe('enforceAndTrackMessageUsage', () => {
 	});
 });
 
+describe('outage allowance', () => {
+	it('is not taken for a post that is already settled or gone', async () => {
+		const t = harness();
+		const { userId } = await signIn(t, 'Name of owner');
+		const allowance = BILLING_OUTAGE_LIMITS.communityPostsPerAccount;
+		const settled = await insertMessage(t, userId, 'settled');
+		await settle(t, settled);
+		const gone = await insertMessage(t, userId, 'gone');
+		await t.mutation(internal.messages.removeMessage, { messageId: gone });
+
+		for (let i = 0; i < allowance; i++) {
+			await enforce(t, userId, settled, 'unavailable');
+			await enforce(t, userId, gone, 'unavailable');
+		}
+		for (let i = 0; i < allowance; i++) {
+			await enforce(t, userId, await insertMessage(t, userId, `post ${i}`), 'unavailable');
+		}
+
+		const kept = await messages(t);
+		expect(kept.map(({ body }) => body)).toEqual([
+			'settled',
+			...Array.from({ length: allowance }, (_, i) => `post ${i}`)
+		]);
+		expect(kept.every(({ quotaSettledAt }) => quotaSettledAt !== undefined)).toBe(true);
+	});
+});
+
 describe('removeMessage', () => {
 	it('deletes an existing message', async () => {
 		const t = harness();

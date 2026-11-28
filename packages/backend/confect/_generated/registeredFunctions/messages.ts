@@ -10,6 +10,7 @@ export default {
 ["enforceAndTrackMessageUsage"]: RegisteredConvexFunction.register({ ...definitions["enforceAndTrackMessageUsage"], handler: forward(definitions["enforceAndTrackMessageUsage"].handler) }),
 ["list"]: RegisteredConvexFunction.register({ ...definitions["list"], handler: forward(definitions["list"].handler) }),
 ["listAs"]: RegisteredConvexFunction.register({ ...definitions["listAs"], handler: forward(definitions["listAs"].handler) }),
+["admitOutageMessage"]: RegisteredConvexFunction.register({ ...definitions["admitOutageMessage"], handler: forward(definitions["admitOutageMessage"].handler) }),
 ["markMessageSettled"]: RegisteredConvexFunction.register({ ...definitions["markMessageSettled"], handler: forward(definitions["markMessageSettled"].handler) }),
 ["removeMessage"]: RegisteredConvexFunction.register({ ...definitions["removeMessage"], handler: forward(definitions["removeMessage"].handler) }),
 ["send"]: RegisteredConvexFunction.register({ ...definitions["send"], handler: forward(definitions["send"].handler) }),

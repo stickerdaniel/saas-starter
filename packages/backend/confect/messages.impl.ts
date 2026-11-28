@@ -5,9 +5,11 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { components } from '../convex/_generated/api';
+import type { Id } from '../convex/_generated/dataModel';
+import type { MutationCtx as ConvexMutationCtx } from '../convex/_generated/server';
 import refs from './_generated/refs';
 import databaseSchema from './_generated/schema';
-import { ActionCtx, MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
+import { MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
 import { ensureCaptureStart } from './admin/journey/capture';
 import { checkAndCountUsage } from './autumn';
 import { MAX_MESSAGE_LENGTH } from './constants';
@@ -82,30 +84,56 @@ const sendMessage = (body: string) =>
 		return { messageId };
 	});
 
+const unsettledMessageOfLiveAuthor = (ctx: ConvexMutationCtx, messageId: Id<'messages'>) =>
+	Effect.promise(async () => {
+		const message = await ctx.db.get('messages', messageId);
+		if (!message || message.quotaSettledAt !== undefined) return null;
+		const owner = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+			model: 'user',
+			where: [{ field: '_id', operator: 'eq', value: message.userId }],
+			select: ['_id']
+		});
+		return owner ? message : null;
+	});
+
+const settleMessage = (ctx: ConvexMutationCtx, messageId: Id<'messages'>) =>
+	Effect.promise(async () => {
+		await ctx.db.patch('messages', messageId, { quotaSettledAt: Date.now() });
+		await ensureCaptureStart(ctx, 'community');
+	});
+
 export default GroupImpl.make(databaseSchema, messages).pipe(
 	Layer.provide([
+		FunctionImpl.make(databaseSchema, messages, 'admitOutageMessage', ({ messageId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				const message = yield* unsettledMessageOfLiveAuthor(ctx, messageId);
+				if (!message) return null;
+				const allowance = yield* Effect.promise(() =>
+					appRateLimiter.limit(ctx, 'communityOutageAllowance', { key: message.userId })
+				);
+				if (allowance.ok) yield* settleMessage(ctx, messageId);
+				else yield* Effect.promise(() => ctx.db.delete('messages', messageId));
+				return null;
+			})
+		),
 		FunctionImpl.make(
 			databaseSchema,
 			messages,
 			'enforceAndTrackMessageUsage',
 			({ userId, messageId }) =>
 				Effect.gen(function* () {
-					const ctx = yield* ActionCtx;
 					const outcome = yield* Effect.promise(() =>
 						checkAndCountUsage({ customerId: userId, featureId: 'messages' })
 					);
-					const admitted =
-						outcome === 'counted' ||
-						(outcome === 'unavailable' &&
-							(yield* Effect.promise(() =>
-								appRateLimiter.limit(ctx, 'communityOutageAllowance', { key: userId })
-							)).ok);
 					const mutations = yield* MutationRunner;
 					yield* mutations
 						.runMutation(
-							admitted
+							outcome === 'counted'
 								? refs.internal.messages.markMessageSettled
-								: refs.internal.messages.removeMessage,
+								: outcome === 'unavailable'
+									? refs.internal.messages.admitOutageMessage
+									: refs.internal.messages.removeMessage,
 							{ messageId }
 						)
 						.pipe(Effect.catchTag('SchemaError', Effect.die));
@@ -126,20 +154,9 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 		FunctionImpl.make(databaseSchema, messages, 'markMessageSettled', ({ messageId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
-				const message = yield* Effect.promise(() => ctx.db.get('messages', messageId));
-				if (!message || message.quotaSettledAt !== undefined) return null;
-				const owner = yield* Effect.promise(() =>
-					ctx.runQuery(components.betterAuth.adapter.findOne, {
-						model: 'user',
-						where: [{ field: '_id', operator: 'eq', value: message.userId }],
-						select: ['_id']
-					})
-				);
-				if (!owner) return null;
-				yield* Effect.promise(() =>
-					ctx.db.patch('messages', messageId, { quotaSettledAt: Date.now() })
-				);
-				yield* Effect.promise(() => ensureCaptureStart(ctx, 'community'));
+				if (yield* unsettledMessageOfLiveAuthor(ctx, messageId)) {
+					yield* settleMessage(ctx, messageId);
+				}
 				return null;
 			})
 		),

@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -244,6 +246,39 @@ describe('checkAndCountUsage', () => {
 
 		expect(await count()).toBe('rejected');
 		expect(fetchMock.mock.calls[0]![1].signal?.aborted).toBe(true);
+	});
+
+	it('refuses a redirect instead of taking the answer of its target', async () => {
+		const paths: Array<string | undefined> = [];
+		const server = createServer((request, response) => {
+			paths.push(request.url);
+			if (request.url === '/v1/check') {
+				response.writeHead(307, { Location: '/allowed' }).end();
+			} else {
+				response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"allowed":true}');
+			}
+		});
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		const { port } = server.address() as AddressInfo;
+		const send = globalThis.fetch;
+		stubFetch((url, init) =>
+			send(url.replace('https://api.useautumn.com', `http://127.0.0.1:${port}`), init)
+		);
+
+		try {
+			expect(await count()).toBe('rejected');
+			expect(paths).toEqual(['/v1/check']);
+		} finally {
+			await new Promise((resolve) => server.close(resolve));
+		}
+	});
+
+	it('fails closed without a request when the key cannot be sent as a header', async () => {
+		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_first_line\nsecond_line');
+		const fetchMock = stubFetch(async () => checkBody(true));
+
+		expect(await count()).toBe('denied');
+		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
 	it('fails closed without a request when billing is misconfigured', async () => {

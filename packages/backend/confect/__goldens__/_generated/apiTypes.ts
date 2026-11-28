@@ -147,6 +147,7 @@ export type ApiTypeGoldens = [
 	Expect<Equal<Golden<typeof internal.files.owners.record>, ['mutation', 'internal', { readonly fileId: string; readonly ownerId: string; }, null]>>,
 	Expect<Equal<Golden<typeof internal.files.vacuum.deleteUnusedFiles>, ['mutation', 'internal', { readonly cursor?: string | undefined; }, null]>>,
 	Expect<Equal<Golden<typeof internal.localDev.ensureSeededAdmin>, ['mutation', 'internal', {}, { readonly created: boolean; readonly updatedRole: boolean; readonly updatedVerification: boolean; readonly skipped: boolean; }]>>,
+	Expect<Equal<Golden<typeof internal.messages.admitOutageMessage>, ['mutation', 'internal', { readonly messageId: import("convex/values").GenericId<'messages'>; }, null]>>,
 	Expect<Equal<Golden<typeof internal.messages.enforceAndTrackMessageUsage>, ['action', 'internal', { readonly userId: string; readonly messageId: import("convex/values").GenericId<'messages'>; }, null]>>,
 	Expect<Equal<Golden<typeof api.messages.list>, ['query', 'public', {}, readonly { readonly _creationTime: number; readonly _id: import("convex/values").GenericId<'messages'>; readonly userId: string; readonly body: string; readonly author: string; readonly authorImage?: string | undefined; }[]]>>,
 	Expect<Equal<Golden<typeof internal.messages.listAs>, ['query', 'internal', { readonly userId: string; }, readonly { readonly _creationTime: number; readonly _id: import("convex/values").GenericId<'messages'>; readonly userId: string; readonly body: string; readonly author: string; readonly authorImage?: string | undefined; }[]]>>,

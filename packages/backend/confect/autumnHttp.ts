@@ -2,6 +2,7 @@ import { CapabilityConfigurationError, requireBillingConfiguration } from './env
 
 const AUTUMN_API = 'https://api.useautumn.com/v1';
 const REQUEST_TIMEOUT_MS = 8000;
+const HEADER_SAFE = /^[\x21-\x7E]+$/;
 
 export type UnavailableCause = 'timeout' | 'network' | 'not_ready' | 'server_error';
 export type RejectedCause = 'auth' | 'rate_limited' | 'unexpected_status' | 'bad_response';
@@ -38,6 +39,7 @@ export async function postAutumn<A>(
 		if (error instanceof CapabilityConfigurationError) return { kind: 'unconfigured' };
 		throw error;
 	}
+	if (!HEADER_SAFE.test(secretKey)) return { kind: 'unconfigured' };
 
 	const request = new AbortController();
 	const deadline = setTimeout(() => request.abort(), REQUEST_TIMEOUT_MS);
@@ -53,6 +55,7 @@ export async function postAutumn<A>(
 					'x-api-version': '1.2'
 				},
 				body: JSON.stringify(body),
+				redirect: 'manual',
 				signal: request.signal
 			});
 		} catch {
