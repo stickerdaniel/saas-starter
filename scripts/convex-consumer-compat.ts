@@ -354,22 +354,62 @@ function jsonObjectAt(tree: RevisionTree, file: string): Record<string, unknown>
 	return `convex-consumer-compat: ${file} at ${tree.name} is no JSON object.`;
 }
 
+function topLevelKeyCount(jsonc: string): number {
+	let count = 0;
+	let depth = 0;
+	let expectsKey = false;
+	let index = 0;
+	while (index < jsonc.length) {
+		const char = jsonc[index];
+		if (char === '"' || char === "'") {
+			if (depth === 1 && expectsKey) {
+				count += 1;
+				expectsKey = false;
+			}
+			index += 1;
+			while (index < jsonc.length && jsonc[index] !== char) index += jsonc[index] === '\\' ? 2 : 1;
+			index += 1;
+		} else if (jsonc.startsWith('//', index)) {
+			const end = jsonc.indexOf('\n', index);
+			index = end === -1 ? jsonc.length : end;
+		} else if (jsonc.startsWith('/*', index)) {
+			const end = jsonc.indexOf('*/', index + 2);
+			index = end === -1 ? jsonc.length : end + 2;
+		} else {
+			if (char === '{' || char === '[') {
+				depth += 1;
+				expectsKey = depth === 1 && char === '{';
+			} else if (char === '}' || char === ']') {
+				depth -= 1;
+			} else if (char === ',' && depth === 1) {
+				expectsKey = true;
+			}
+			index += 1;
+		}
+	}
+	return count;
+}
+
 function membersOf(tree: RevisionTree, workspaces: unknown): string[] | string {
 	if (!tree.isFile('bun.lock')) {
 		return workspaces === undefined
 			? []
 			: `convex-consumer-compat: package.json at ${tree.name} names workspaces and ${tree.name} holds no bun.lock, so this check cannot tell which members Bun installs.`;
 	}
+	const text = tree.read('bun.lock');
 	let lock: unknown;
 	try {
-		lock = Bun.JSONC.parse(tree.read('bun.lock'));
+		lock = Bun.JSONC.parse(text);
 	} catch (error) {
 		if (!(error instanceof SyntaxError)) throw error;
 	}
 	const installed =
 		typeof lock === 'object' && lock !== null && 'workspaces' in lock ? lock.workspaces : undefined;
-	if (typeof installed !== 'object' || installed === null) {
+	if (typeof installed !== 'object' || installed === null || Array.isArray(installed)) {
 		return `convex-consumer-compat: bun.lock at ${tree.name} does not list its workspaces, so this check cannot tell which members Bun installs.`;
+	}
+	if (Object.keys(lock ?? {}).length !== topLevelKeyCount(text)) {
+		return `convex-consumer-compat: bun.lock at ${tree.name} holds a top-level key twice, so this check cannot tell which members Bun installs.`;
 	}
 	return Object.keys(installed)
 		.filter((member) => member !== '')
