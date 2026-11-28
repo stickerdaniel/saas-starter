@@ -39,11 +39,14 @@ describe('CSS package inputs', () => {
 
 	it('reports package @import and @plugin directives not covered by extraPackages', () => {
 		write(
+			'src/lib/components/ui/primitives.css',
+			["@import 'tailwindcss' source(none);", "@import 'tw-animate-css';"].join('\n')
+		);
+		write(
 			'src/routes/layout.css',
 			[
-				"@import 'tailwindcss';",
+				"@source '..';",
 				"@source '../node_modules/svelte-streamdown/**/*';",
-				"@import 'tw-animate-css';",
 				"@plugin '@tailwindcss/typography';",
 				"@import './local.css';",
 				"@import url('https://fonts.example.com/x.css');",

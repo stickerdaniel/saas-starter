@@ -84,7 +84,7 @@ export default {
 		// Tailwind v4 plugins referenced via CSS @plugin, not JS imports.
 		'@tailwindcss/typography',
 		'tw-animate-css',
-		// Imported by src/routes/layout.css for the shimmer and scroll-fade utilities.
+		// Imported by src/lib/components/ui/primitives.css for the shimmer and scroll-fade utilities.
 		'shadcn-svelte',
 		// Imported only inside src/lib/emails (ignored above) and loaded through
 		// vite.ssrLoadModule in scripts/build-emails.ts.

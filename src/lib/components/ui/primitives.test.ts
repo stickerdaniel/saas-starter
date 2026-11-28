@@ -1,9 +1,12 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { missingPrimitiveCandidates, scanStylesheet } from './test-fixtures/tailwind-scan';
+import {
+	missingPrimitiveCandidates,
+	primitivesDirectory,
+	scanStylesheet
+} from './test-fixtures/tailwind-scan';
 
 const fixtures: string[] = [];
 afterEach(() => {
@@ -15,19 +18,16 @@ describe('the primitives stylesheet', () => {
 		const app = mkdtempSync(join(realpathSync(tmpdir()), 'ui-primitives-'));
 		fixtures.push(app);
 		mkdirSync(join(app, 'src'));
-		const page = join(app, 'src/page.svelte');
-		writeFileSync(page, '<p class="underline">Page</p>\n');
-		const tailwind = createRequire(import.meta.url).resolve('tailwindcss/index.css');
+		writeFileSync(join(app, 'src/page.svelte'), '<p class="underline">Page</p>\n');
 		const entry = join(app, 'src/app.css');
-		writeFileSync(
-			entry,
-			`@import '${tailwind}' source('.');\n@import '${join(import.meta.dirname, 'primitives.css')}';\n`
-		);
+		writeFileSync(entry, `@import '${join(import.meta.dirname, 'primitives.css')}';\n`);
 
 		const scan = await scanStylesheet(entry);
 
-		expect(scan.files).toContain(page);
 		expect(scan.files).toContain(join(import.meta.dirname, 'card/card.svelte'));
+		expect([...scan.files].filter((file) => !file.startsWith(`${primitivesDirectory}/`))).toEqual(
+			[]
+		);
 		expect(missingPrimitiveCandidates(scan)).toEqual([]);
 	});
 });
