@@ -102,7 +102,7 @@ export const DEPENDENCY_OWNERS = {
 	globals: ['root'],
 	husky: ['root'],
 	jsdom: ['web', 'backend', 'ui', 'emails'],
-	knip: ['web', 'backend', 'ui', 'emails', 'product-config', 'tooling', 'eslint-plugin'],
+	knip: ['root', 'web', 'backend', 'ui', 'emails', 'product-config', 'tooling', 'eslint-plugin'],
 	konva: ['web'],
 	marked: ['root', 'web'],
 	miniflare: ['web'],
@@ -241,6 +241,8 @@ export const SCRIPT_OWNERS = {
 const lint = (directory: string) =>
 	`bun run --cwd ../.. eslint:workspace ${directory} --cache-location ${directory}/.eslintcache && bun run --cwd ../.. oxlint:workspace ${directory}`;
 
+const knip = (directory: string) => `knip --directory ../.. --workspace ${directory}`;
+
 export const NEW_SCRIPTS = {
 	root: {
 		postinstall:
@@ -250,39 +252,58 @@ export const NEW_SCRIPTS = {
 			"bun run check:scripts && bun run check:skills && bun run --filter './apps/*' --filter './packages/*' check",
 		'check:scripts': 'tsc -p scripts/tsconfig.json && tsc -p tsconfig.json',
 		lint: "eslint . --cache --concurrency auto --ignore-pattern 'apps/**' --ignore-pattern 'packages/**' && oxlint --ignore-pattern 'apps/**' --ignore-pattern 'packages/**'",
-		knip: 'apps/web/node_modules/.bin/knip --workspace .',
+		knip: 'knip --workspace .',
 		'eslint:workspace': 'eslint --cache --concurrency auto',
 		'oxlint:workspace': 'oxlint',
 		validate: 'bun run static-checks && bun run test'
 	},
-	web: { codegen: 'bun svelte-kit sync && varlock codegen', lint: lint('apps/web'), knip: 'knip' },
+	web: {
+		codegen: 'bun svelte-kit sync && varlock codegen',
+		lint: lint('apps/web'),
+		knip: knip('apps/web')
+	},
 	backend: {
 		codegen: 'bun run generate:content && varlock codegen --path .env-convex.schema',
-		check: 'bun run check:convex && tsc -p tsconfig.json --noEmit',
+		check: 'bun run check:convex && bun run check:types',
+		'check:types': 'tsc -p tsconfig.json --noEmit',
 		lint: lint('packages/backend'),
 		'lint:convex': 'bun run --cwd ../.. oxlint:workspace packages/backend',
-		knip: 'knip'
+		knip: knip('packages/backend')
 	},
-	ui: { check: 'svelte-check --tsconfig ./tsconfig.json', lint: lint('packages/ui'), knip: 'knip' },
+	ui: {
+		check: 'svelte-check --tsconfig ./tsconfig.json',
+		lint: lint('packages/ui'),
+		knip: knip('packages/ui')
+	},
 	emails: {
 		check: 'svelte-check --tsconfig ./tsconfig.json',
 		lint: lint('packages/emails'),
-		knip: 'knip'
+		knip: knip('packages/emails')
 	},
 	'product-config': {
 		check: 'tsc -p tsconfig.json --noEmit',
 		lint: lint('packages/product-config'),
-		knip: 'knip'
+		knip: knip('packages/product-config')
 	},
-	tooling: { check: 'tsc -p tsconfig.json --noEmit', lint: lint('packages/tooling'), knip: 'knip' },
-	'eslint-plugin': { lint: lint('packages/eslint-plugin'), knip: 'knip' },
+	tooling: {
+		check: 'tsc -p tsconfig.json --noEmit',
+		lint: lint('packages/tooling'),
+		knip: knip('packages/tooling')
+	},
+	'eslint-plugin': { lint: lint('packages/eslint-plugin'), knip: knip('packages/eslint-plugin') },
 	'create-saas-starter': { check: 'tsc --noEmit', lint: lint('packages/create-saas-starter') }
 } as const satisfies Partial<Record<StarterWorkspace, Readonly<Record<string, string>>>>;
 
 export const REPLACED_ROOT_SCRIPTS = {
 	postinstall:
-		'bun run install:cli && bun run generate:content && bun svelte-kit sync && varlock codegen && varlock codegen --path .env-convex.schema && bun run build:emails'
-} as const satisfies Partial<Record<keyof typeof NEW_SCRIPTS.root, string>>;
+		'bun run install:cli && bun run generate:content && bun svelte-kit sync && varlock codegen && varlock codegen --path .env-convex.schema && bun run build:emails',
+	dev: 'bun scripts/dev.ts',
+	check: 'bun svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo-experimental-api',
+	'check:scripts': 'tsc -p scripts/tsconfig.json',
+	lint: 'eslint . --cache --concurrency auto && oxlint',
+	knip: 'knip',
+	'lint:convex': 'oxlint'
+} as const satisfies Readonly<Record<string, string>>;
 
 export interface OwnerTables {
 	readonly dependencies: Readonly<Record<string, readonly Holder[]>>;

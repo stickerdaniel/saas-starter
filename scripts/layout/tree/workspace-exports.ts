@@ -76,31 +76,23 @@ function matches(key: string, subpath: string): boolean {
 	return subpath.startsWith(key.slice(0, star)) && subpath.endsWith(key.slice(star + 1));
 }
 
+const PUBLISHED_PLUGIN_NAMES: Readonly<Record<string, readonly string[]>> = {
+	'eslint-plugin-saas-starter': ['.', './control-character-policy', './effect-scope']
+};
+
 function entryProblems(workspace: WorkspacePackage, exists: (path: string) => boolean): string[] {
 	const problems: string[] = [];
 	const keysOf = new Map<string, string[]>();
-	const directories = new Set<string>();
+	const published = PUBLISHED_PLUGIN_NAMES[workspace.name] ?? [];
 	for (const [key, value] of Object.entries(workspace.exports)) {
-		const named = key.startsWith(TESTING) ? `./${key.slice(TESTING.length)}` : key;
-		if (key === '.' || key.includes('*')) continue;
-		if (posix.extname(named) === '') {
-			if (!exists(posix.join(workspace.root, value))) {
-				problems.push(`${workspace.name} exports ${key} as ${value}, which names no file`);
-			}
-			continue;
-		}
-		if (!value.endsWith(named.slice(1))) {
-			problems.push(`${workspace.name} exports ${key} as ${value}, which is another file`);
-		} else {
-			directories.add(value.slice(0, value.length - named.length + 1));
-		}
 		const file = posix.join(workspace.root, value);
+		keysOf.set(file, [...(keysOf.get(file) ?? []), key]);
 		if (!exists(file))
 			problems.push(`${workspace.name} exports ${key} as ${value}, which names no file`);
-		keysOf.set(file, [...(keysOf.get(file) ?? []), key]);
-	}
-	if (directories.size > 1) {
-		problems.push(`${workspace.name} exports from ${[...directories].sort().join(' and ')}`);
+		if (published.includes(key)) continue;
+		const path = key.startsWith(TESTING) ? `./${key.slice(TESTING.length)}` : key;
+		if (path !== value)
+			problems.push(`${workspace.name} exports ${key} as ${value}, which is another file`);
 	}
 	for (const [file, keys] of keysOf) {
 		if (keys.length > 1)

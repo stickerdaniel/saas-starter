@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
 	bunfigProblems,
 	graphProblems,
 	packageProblems,
 	pathProblems,
+	readCheckout,
 	sources,
+	summary,
 	type Checkout,
 	type Manifest,
 	type Workspace
@@ -52,7 +57,8 @@ function checkout(
 			new Map([
 				['' as const, { env: false }],
 				...workspaces.map(({ root }) => [root, { env: false }] as const)
-			])
+			]),
+		membership: []
 	};
 }
 
@@ -124,6 +130,88 @@ describe('rules 1 to 4: the declared graph', () => {
 		expect(
 			problemsOf(checkout(withDependencies('@repo/web', { '@repo/ui': 'workspace:^' })))
 		).toEqual(['rule 4: @repo/web declares @repo/ui as workspace:^, not as workspace:*']);
+	});
+
+	it('reads a local target under another key as an edge to its member', () => {
+		expect(
+			problemsOf(checkout(withDependencies('@repo/ui', { 'backend-alias': 'file:../backend' })))
+		).toEqual([
+			'rule 1: @repo/ui -> @repo/backend is no allowed edge',
+			'rule 3: @repo/backend -> @repo/emails closes a cycle',
+			'rule 3: @repo/emails -> @repo/ui closes a cycle',
+			'rule 3: @repo/ui -> @repo/backend closes a cycle',
+			'rule 4: @repo/ui declares backend-alias as file:../backend, not as workspace:*'
+		]);
+		const gateway = workspace('apps/voice-gateway/', 'voice-gateway', {
+			ui: 'link:../../packages/ui'
+		});
+		const tree = [
+			...withDependencies('@repo/product-config', { gateway: '../../apps/voice-gateway' }),
+			gateway
+		];
+		expect(problemsOf(checkout(tree))).toEqual([
+			'rule 2: @repo/product-config reaches @repo/ui through voice-gateway',
+			'rule 4: @repo/product-config declares gateway as ../../apps/voice-gateway, not as workspace:*',
+			'rule 4: voice-gateway declares ui as link:../../packages/ui, not as workspace:*'
+		]);
+	});
+
+	it('keeps an edge of a product workspace into the tooling in devDependencies', () => {
+		const gateway = workspace('apps/voice-gateway/', 'voice-gateway', linked('@repo/tooling'));
+		expect(problemsOf(checkout([...STARTER, gateway]))).toEqual([
+			'rule 1: voice-gateway -> @repo/tooling is for development only and sits in dependencies'
+		]);
+	});
+});
+
+describe('the members of the checkout', () => {
+	let directory: string | undefined;
+	afterEach(() => {
+		if (directory) rmSync(directory, { recursive: true, force: true });
+		directory = undefined;
+	});
+	const tree = (files: Record<string, string>) => {
+		directory = mkdtempSync(join(tmpdir(), 'workspace-graph-'));
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(directory, path)), { recursive: true });
+			writeFileSync(join(directory, path), text);
+		}
+		return directory;
+	};
+	const manifest = (name: string) => JSON.stringify({ name });
+
+	it('reads members from the workspace patterns, whatever the file list holds', () => {
+		const root = tree({
+			'package.json': JSON.stringify({ workspaces: ['apps/*', 'packages/ui', 'packages/gone'] }),
+			'apps/web/package.json': manifest('@repo/web'),
+			'apps/web/src/page.ts': '',
+			'apps/admin/src/page.ts': '',
+			'packages/ui/package.json': manifest('@repo/ui'),
+			'packages/stray/package.json': manifest('stray'),
+			'packages/ui/bunfig.toml': 'env = false\n[env]\nx = 1\n'
+		});
+		const read = readCheckout(root, []);
+		expect(read.workspaces.map(({ root: member }) => member)).toEqual([
+			'apps/web/',
+			'packages/ui/'
+		]);
+		expect(read.membership).toEqual([
+			'rule 4: apps/admin matches the workspace pattern apps/* and holds no package.json',
+			'rule 4: the workspace pattern packages/gone names no directory',
+			'rule 4: packages/stray holds a package.json and matches no workspace pattern'
+		]);
+		expect(bunfigProblems(read)).toContainEqual(
+			expect.stringMatching(/^rule 7: packages\/ui\/bunfig\.toml does not parse: /)
+		);
+	});
+
+	it('stops on a listed path that the checkout does not hold', () => {
+		const root = tree({ 'package.json': '{}', 'src/page.ts': '' });
+		symlinkSync('src', join(root, 'linked'));
+		expect(readCheckout(root, ['src/page.ts', 'linked', '']).files).toEqual(['src/page.ts']);
+		expect(() => readCheckout(root, ['src/page.ts\nsrc/gone.ts', 'linked'])).toThrow(
+			'The file list names paths that the checkout does not hold:\nsrc/page.ts\nsrc/gone.ts'
+		);
 	});
 });
 
@@ -199,6 +287,51 @@ describe('rule 5: paths stay inside their workspace', () => {
 	});
 });
 
+describe('rules 5 and 6 on static forms beyond imports', () => {
+	it('reads a Svelte template import, a stylesheet url() and the entries of a TypeScript project', () => {
+		expect(
+			problemsOf(
+				checkout(STARTER, {
+					'apps/web/src/Probe.svelte':
+						"{#await import('../../../packages/backend/convex/schema.ts')}loading{/await}\n",
+					'apps/web/src/probe.css': [
+						'@import url("../../../packages/ui/src/tokens.css");',
+						'@import url("undeclared-probe/style.css");',
+						".icon { background: url('./icon.svg'); }",
+						'.font { src: url(__BASEURL__/fonts/outfit.woff2); }',
+						".logo { background: url('../../../packages/ui/static/logo.svg'); }"
+					].join('\n'),
+					'apps/web/tsconfig.probe.json': JSON.stringify({
+						extends: '../../tsconfig.base.json',
+						compilerOptions: {
+							paths: { probe: ['../../packages/backend/convex/schema.ts'] },
+							types: ['undeclared-types']
+						}
+					})
+				})
+			)
+		).toEqual([
+			'rule 5: apps/web/src/Probe.svelte:1 names ../../../packages/backend/convex/schema.ts, which resolves to packages/backend/convex/schema.ts in @repo/backend, outside @repo/web',
+			'rule 5: apps/web/src/probe.css:1 names ../../../packages/ui/src/tokens.css, which resolves to packages/ui/src/tokens.css in @repo/ui, outside @repo/web',
+			'rule 5: apps/web/src/probe.css:5 names ../../../packages/ui/static/logo.svg, which resolves to packages/ui/static/logo.svg in @repo/ui, outside @repo/web',
+			'rule 5: apps/web/tsconfig.probe.json:1 names ../../packages/backend/convex/schema.ts, which resolves to packages/backend/convex/schema.ts in @repo/backend, outside @repo/web',
+			'rule 6: apps/web/src/probe.css:2 imports undeclared-probe/style.css, and @repo/web declares no undeclared-probe',
+			'rule 6: apps/web/tsconfig.probe.json:1 imports undeclared-types, and @repo/web declares no undeclared-types'
+		]);
+	});
+
+	it('names what it does not read after every run', () => {
+		expect(summary(checkout(), []).split('\n')).toEqual([
+			'6 workspaces, 0 files read',
+			'Rules 5 and 6 do not read:',
+			'- paths computed at run time',
+			'- a literal joined to the working directory or to a base other than the module',
+			'- Markdown and MDX',
+			'- JSON other than manifests and TypeScript project files'
+		]);
+	});
+});
+
 describe('rule 6: every package specifier is declared by its workspace', () => {
 	const packagesOf = (files: Record<string, string>, tree = STARTER) =>
 		packageProblems(sources(checkout(tree, files))).problems;
@@ -260,18 +393,21 @@ describe('rule 6: every package specifier is declared by its workspace', () => {
 		).toEqual([]);
 	});
 
-	it('reads every file that rule 5 reads', () => {
+	it('applies rules 5 and 6 to every kind of file it reads', () => {
 		const tree = checkout(STARTER, {
-			'apps/web/src/routes/layout.css': "@import 'tailwindcss';",
-			'apps/web/src/a.ts': "import '../../../packages/backend/x.ts';",
-			'packages/ui/src/b.svelte': '<p></p>'
+			'apps/web/src/routes/layout.css':
+				"@import 'undeclared-css';\n@source '../../../../packages/backend/convex';",
+			'apps/web/src/a.ts': "import 'undeclared-ts';\nimport '../../../packages/backend/x.ts';",
+			'packages/ui/src/b.svelte':
+				"<script>\nimport 'undeclared-svelte';\nimport '../../backend/y.ts';\n</script>"
 		});
-		const read = sources(tree);
-		expect(packageProblems(read).files).toEqual(pathProblems(tree, read).files);
-		expect(pathProblems(tree, read).files).toEqual([
-			'apps/web/src/routes/layout.css',
-			'apps/web/src/a.ts',
-			'packages/ui/src/b.svelte'
+		expect(problemsOf(tree)).toEqual([
+			'rule 5: apps/web/src/a.ts:2 names ../../../packages/backend/x.ts, which resolves to packages/backend/x.ts in @repo/backend, outside @repo/web',
+			'rule 5: apps/web/src/routes/layout.css:2 names ../../../../packages/backend/convex, which resolves to packages/backend/convex in @repo/backend, outside @repo/web',
+			'rule 5: packages/ui/src/b.svelte:3 names ../../backend/y.ts, which resolves to packages/backend/y.ts in @repo/backend, outside @repo/ui',
+			'rule 6: apps/web/src/a.ts:1 imports undeclared-ts, and @repo/web declares no undeclared-ts',
+			'rule 6: apps/web/src/routes/layout.css:1 imports undeclared-css, and @repo/web declares no undeclared-css',
+			'rule 6: packages/ui/src/b.svelte:2 imports undeclared-svelte, and @repo/ui declares no undeclared-svelte'
 		]);
 	});
 });
@@ -302,6 +438,32 @@ describe('rule 7 and the testing entries', () => {
 			)
 		).toEqual([
 			'testing: apps/web/src/a.ts:1 imports @repo/backend/testing/confect/modules.ts outside a suite'
+		]);
+	});
+
+	it('resolves an imports entry that names a package, in a workspace and at the root', () => {
+		const tree = replaced('@repo/web', (current) => ({
+			...current,
+			manifest: {
+				...current.manifest,
+				imports: {
+					...current.manifest.imports,
+					'#schema': '@repo/backend/testing/confect/_generated/schema.ts',
+					'#root-only': 'eslint-plugin-root-only'
+				}
+			}
+		}));
+		expect(
+			problemsOf(
+				checkout(tree, {
+					'apps/web/src/a.ts': "import '#schema';\nimport '#root-only';",
+					'scripts/report.ts': "import { modules } from '@repo/backend/testing/confect/modules.ts';"
+				})
+			)
+		).toEqual([
+			'rule 6: apps/web/src/a.ts:2 imports #root-only, and @repo/web declares no eslint-plugin-root-only',
+			'testing: apps/web/src/a.ts:1 imports #schema outside a suite',
+			'testing: scripts/report.ts:1 imports @repo/backend/testing/confect/modules.ts outside a suite'
 		]);
 	});
 });

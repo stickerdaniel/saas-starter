@@ -2,17 +2,18 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BASE_TABLE } from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import { trackedPaths } from '../../.agents/skills/upstream-sync/scripts/apply-layout.ts';
 import { WORKSPACE_CHECK_LAYOUT } from '../__fixtures__/static-checks/workspace-layout.ts';
-import { apply } from './apply.ts';
-import { layoutDifferences } from './checkout-layout.ts';
+import { apply, PartialTree } from './apply.ts';
+import { layoutDifferences, layoutPaths } from './checkout-layout.ts';
 import { unservedAliases } from './exports.ts';
 import { moveScript, ownerProblems, pinProblems, sorted } from './manifests.ts';
 import { editedText } from './mapper-steps.ts';
+import { globImage } from './policy.ts';
 import { outputProblems } from './projects.ts';
 import {
 	applyEdits,
@@ -21,7 +22,7 @@ import {
 	staleReplacements
 } from './replacements.ts';
 import { importsProblems, type Inputs, type KeptAlias, type Manifest } from './run.ts';
-import { INPUTS } from './steps.ts';
+import { INPUTS, STEPS } from './steps.ts';
 
 const checkout = fileURLToPath(new URL('../..', import.meta.url));
 const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
@@ -87,6 +88,23 @@ describe('ownerProblems for sections and replaced scripts', () => {
 			'The root script postinstall differs from the flat body its replacement in scripts/layout/owners.ts was written against'
 		]);
 	});
+
+	it('names a flat body that changed under a script the generator supplies for a workspace', () => {
+		const manifest = rootManifest();
+		const scripts = manifest.scripts!;
+		manifest.scripts = {
+			...scripts,
+			lint: `${scripts.lint} && true`,
+			'lint:convex': `${scripts['lint:convex']} && true`,
+			knip: `${scripts.knip} && true`
+		};
+		expect(ownerProblems(manifest)).toEqual(
+			['lint', 'knip', 'lint:convex'].map(
+				(name) =>
+					`The root script ${name} differs from the flat body its replacement in scripts/layout/owners.ts was written against`
+			)
+		);
+	});
 });
 
 describe('pinProblems', () => {
@@ -106,6 +124,25 @@ describe('pinProblems', () => {
 			`${plugin} pins vitest at 0.0.1, and the root manifest at ${rootManifest().devDependencies!.vitest}`
 		]);
 		expect(pinProblems({ ...run, flatFile: read })).toEqual([]);
+	});
+
+	it('names a differing pin in optionalDependencies', () => {
+		const plugin = 'packages/eslint-plugin/package.json';
+		const pinned: Manifest = {
+			...JSON.parse(read(plugin)),
+			optionalDependencies: { vitest: '0.0.1' }
+		};
+		const run = {
+			...flat,
+			flatManifest: rootManifest(),
+			flatFile: (path: string) => (path === plugin ? JSON.stringify(pinned) : read(path)),
+			rewrites: [],
+			projectEdges: new Map(),
+			inputs: INPUTS
+		};
+		expect(pinProblems(run)).toEqual([
+			`${plugin} pins vitest at 0.0.1, and the root manifest at ${rootManifest().devDependencies!.vitest}`
+		]);
 	});
 });
 
@@ -251,10 +288,18 @@ describe('sorted', () => {
 describe('layoutDifferences', () => {
 	const paths = ['packages/backend/shared/effect/errors.ts', 'apps/web/src/app.html'];
 
-	it('finds no difference between the workspace layout and itself', () => {
-		expect(layoutDifferences(WORKSPACE_CHECK_LAYOUT, { ...WORKSPACE_CHECK_LAYOUT }, paths)).toEqual(
-			[]
-		);
+	it('names a written layout whose owner differs on an invented path of the parity suite alone', () => {
+		const invented = 'apps/web/src/lib/effect/probe.ts';
+		const written = {
+			...WORKSPACE_CHECK_LAYOUT,
+			ownerOf: (path: string) =>
+				path === invented ? 'backend' : WORKSPACE_CHECK_LAYOUT.ownerOf(path)
+		};
+		const compared = layoutPaths({ ...flat, written: new Set<string>() });
+		expect(compared).toContain(invented);
+		expect(layoutDifferences(WORKSPACE_CHECK_LAYOUT, written, compared)).toEqual([
+			`WORKSPACE_CHECK_LAYOUT.ownerOf differs for ${invented}`
+		]);
 	});
 
 	it('names a written layout whose backend lost a source directory', () => {
@@ -348,6 +393,9 @@ describe('moveScript refusals', () => {
 		expect(move("printf '%s' 'bun run generate:content'")()).toBe(
 			"printf '%s' 'bun run generate:content'"
 		);
+		expect(move("printf '%s' 'bun run --cwd . generate:content'")()).toBe(
+			"printf '%s' 'bun run --cwd . generate:content'"
+		);
 	});
 
 	it('stops on a quoted script name, a quoted path, a deleted path and a glob of two owners', () => {
@@ -356,6 +404,9 @@ describe('moveScript refusals', () => {
 		);
 		expect(move('tsc -p "src/lib/convex/tsconfig.json"')).toThrow(
 			'It names the quoted path src/lib/convex/tsconfig.json'
+		);
+		expect(move('tsc "--project=src/lib/convex/tsconfig.json"')).toThrow(
+			'It names the quoted path --project=src/lib/convex/tsconfig.json'
 		);
 		expect(move('bun scripts/layout/apply.ts')).toThrow(
 			'It names scripts/layout/apply.ts, which the move deletes'
@@ -434,6 +485,52 @@ describe('apply on an invented flat tree', () => {
 		);
 		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
 	});
+
+	it('stops before the move on an ignored file at an ancestor of an output path', async () => {
+		const root = flatTree(tree);
+		writeFileSync(join(root, '.git/info/exclude'), 'apps/\n');
+		mkdirSync(join(root, 'apps'), { recursive: true });
+		writeFileSync(join(root, 'apps/web'), 'marker\n');
+		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
+			'apps/web holds a file, and outputs of the move need a directory there'
+		);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
+	});
+
+	it('stops on a tracked path that the ignore rules of the tree ignore, and names it', async () => {
+		const root = flatTree({ ...tree, '.gitignore': '*.gen.d.ts\n' });
+		writeFileSync(join(root, 'src/lib/env.gen.d.ts'), 'export {};\n');
+		spawnSync('git', ['add', '--force', 'src/lib/env.gen.d.ts'], { cwd: root });
+		spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'generated'], {
+			cwd: root
+		});
+		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
+			'The ignore rules of the tree ignore paths that the tree tracks:\napps/web/src/lib/env.gen.d.ts'
+		);
+	});
+
+	it('names the failed step, the partial tree and the commands that restore it', async () => {
+		const root = flatTree(tree);
+		const source = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
+		const failing = {
+			name: 'failing',
+			input: 'the test',
+			run: () => {
+				throw new Error('planted failure');
+			}
+		};
+		const run = apply(root, () => {}, inputs, [STEPS[0]!, failing]);
+		await expect(run).rejects.toThrow(PartialTree);
+		await expect(run).rejects.toThrow(
+			[
+				'planted failure',
+				'The step failing failed after the move started, and the checkout holds a partial tree.',
+				'Restore the source commit with:',
+				`  git reset --hard ${source.stdout.trim()}`,
+				'  git clean -d --force'
+			].join('\n')
+		);
+	});
 });
 
 describe('apply', () => {
@@ -456,5 +553,29 @@ describe('apply', () => {
 			'The checkout has uncommitted changes:\n?? stray.ts'
 		);
 		expect(readFileSync(join(directory, 'package.json'), 'utf8')).toBe('{}\n');
+	});
+});
+
+describe('globImage', () => {
+	const covered = (glob: string, path: string) =>
+		(globImage(BASE_TABLE, glob) ?? [glob]).some((image) => posix.matchesGlob(path, image));
+
+	it('gives a new file beside a moved file the selectors its flat sibling gets', () => {
+		expect(
+			[
+				['src/lib/effect/**', 'packages/backend/shared/effect/review-new-errors.ts'],
+				['src/**/*.ts', 'packages/backend/shared/effect/review-new-errors.ts'],
+				['src/**/*.svelte.ts', 'packages/ui/src/review-new-theme.svelte.ts'],
+				['scripts/*.ts', 'packages/backend/scripts/review-new.ts'],
+				['src/**/*.test.ts', 'packages/ui/src/hooks/review-new.test.ts']
+			].map(([glob, path]) => covered(glob!, path!))
+		).toEqual([true, true, true, true, true]);
+	});
+
+	it('keeps a file list where the files share their place with files from elsewhere', () => {
+		expect(covered('scripts/__fixtures__/**', 'packages/tooling/src/private-checkout.ts')).toBe(
+			true
+		);
+		expect(covered('scripts/__fixtures__/**', 'packages/tooling/src/review-new.ts')).toBe(false);
 	});
 });

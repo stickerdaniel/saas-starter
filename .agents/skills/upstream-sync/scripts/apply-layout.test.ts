@@ -244,7 +244,7 @@ describe('apply-layout plans', () => {
 			'scripts/dev.ts': "import { pathSets } from './path-sets';\n"
 		});
 		expect(layout(root, '--specifiers').stdout.trim().split('\n').sort()).toEqual([
-			'apps/web/scripts/dev.ts\t./path-sets\t@repo/tooling/path-sets.ts',
+			'apps/web/scripts/dev.ts\t./path-sets\t@repo/tooling/src/path-sets.ts',
 			'apps/web/src/routes/page.ts\t#lib/components/ui/button/index.js\t@repo/ui/src/components/ui/button/index.ts',
 			'packages/backend/confect/x.ts\t../effect/errors\t../shared/effect/errors',
 			'packages/emails/src/templates/types.ts\t../../confect/support/fields\t@repo/backend/confect/support/fields.ts',

@@ -24,6 +24,15 @@ function globRegExp(pattern: string): RegExp {
 	return new RegExp(`^${source}$`);
 }
 
+function ownPlace(table: MoveTable, place: string, directory: string): boolean {
+	return table.rules.every(
+		(rule) =>
+			rule.to === null ||
+			!(rule.to.startsWith(place) || (rule.to.endsWith('/') && place.startsWith(rule.to))) ||
+			rule.from.startsWith(directory)
+	);
+}
+
 function directoryImage(table: MoveTable, directory: string, rest: string): string[] | undefined {
 	const governing = table.place(directory)?.rule;
 	const inner = table.rules.filter(
@@ -34,16 +43,24 @@ function directoryImage(table: MoveTable, directory: string, rest: string): stri
 	if (governing?.to) images.push(governing.to + directory.slice(governing.from.length) + rest);
 	const matches =
 		rest === '' ? () => true : (path: string) => globRegExp(directory + rest).test(path);
+	const suffix = rest === '' || rest.startsWith('**') ? rest : undefined;
+	const places = new Map<string, string[]>();
 	for (const rule of inner) {
 		if (rule.to === null) continue;
 		if (!rule.from.endsWith('/')) {
-			if (matches(rule.from)) images.push(rule.to);
+			if (!matches(rule.from)) continue;
+			const sameLevel = posix.dirname(rule.from) + '/' === directory;
+			const place = posix.dirname(rule.to) + '/';
+			if ((suffix !== undefined || sameLevel) && ownPlace(table, place, directory)) {
+				places.set(place, [...(places.get(place) ?? []), rule.to]);
+			} else images.push(rule.to);
 		} else if (rest === '' || rest.startsWith('**')) {
 			images.push(rule.to + rest);
 		} else if (rest.includes('/')) {
 			return undefined;
 		}
 	}
+	for (const place of places.keys()) images.push(place + rest);
 	const unique = [...new Set(images)];
 	const covers = (other: string, image: string) => {
 		if (other === image || !other.endsWith(rest)) return false;

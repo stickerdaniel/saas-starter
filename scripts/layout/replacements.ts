@@ -138,13 +138,17 @@ const CHECKER_TEST_EDITS: readonly Edit[] = [
 		''
 	],
 	['\tFLAT_CHECK_LAYOUT,\n\tisIgnoredPath,', '\tisIgnoredPath,'],
-	['\tconst moved = new Map(movedTrackedPaths(tracked));\n', ''],
+	["import { PROJECT_FILES } from './layout/projects';\n", ''],
 	[
-		'\t\texpect(namesNoPath(FLAT_CHECK_LAYOUT, tracked)).toEqual([]);\n\t\texpect(namesNoPath(WORKSPACE_CHECK_LAYOUT, [...moved.values()])).toEqual([]);',
+		'\tconst moved = new Map(movedTrackedPaths(tracked));\n\tconst written = [...moved.values(), ...PROJECT_FILES.map(({ path }) => path)];\n',
+		''
+	],
+	[
+		'\t\texpect(namesNoPath(FLAT_CHECK_LAYOUT, tracked)).toEqual([]);\n\t\texpect(namesNoPath(WORKSPACE_CHECK_LAYOUT, written)).toEqual([]);',
 		'\t\texpect(namesNoPath(WORKSPACE_CHECK_LAYOUT, tracked)).toEqual([]);'
 	],
 	[
-		'expect(namesNoPath(impossible, [...moved.values()])).toEqual(',
+		'expect(namesNoPath(impossible, written)).toEqual(',
 		'expect(namesNoPath(impossible, tracked)).toEqual('
 	],
 	{
@@ -233,6 +237,10 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 		content: {
 			image: 'literals',
 			edits: [
+				{
+					all: 'src/lib/confect/convex-env.d.ts',
+					to: 'packages/backend/confect/convex-env.d.ts'
+				},
 				[
 					'expect(rootTsconfig).toContain(\'"packages/create-saas-starter/**"\');',
 					"expect(rootTsconfig).not.toContain('create-saas-starter');\n\t\texpect(existsSync('packages/create-saas-starter/tsconfig.json')).toBe(true);"
@@ -261,6 +269,10 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 		content: {
 			image: 'literals',
 			edits: [
+				{
+					all: 'src/lib/confect/convex-env.d.ts',
+					to: 'packages/backend/confect/convex-env.d.ts'
+				},
 				[
 					"import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';\n",
 					"import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';\nimport { WORKSPACE_ALIASES } from './eslint/workspace-aliases.js';\n"
@@ -406,7 +418,10 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 		sha256: 'a72be5a246c0d4600ef5e9edc67c73bc631216329bfd6df72f1f4e62b5c64cb1',
 		content: {
 			image: 'lines',
-			edits: [['/.svelte-kit\n/build\n', '/apps/web/.svelte-kit\n/apps/web/build\n']]
+			edits: [
+				['/.svelte-kit\n/build\n', '/apps/web/.svelte-kit\n/apps/web/build\n'],
+				['\nsrc/lib/confect/convex-env.d.ts\n', '\npackages/backend/confect/convex-env.d.ts\n']
+			]
 		}
 	},
 	{
@@ -416,6 +431,10 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 			image: 'literals',
 			within: 'apps/web/',
 			edits: [
+				[
+					"import { existsSync } from 'node:fs';\n\nconst e2eFiles = existsSync('playwright.config.ts')",
+					"import { existsSync } from 'node:fs';\nimport { join } from 'node:path';\n\nconst e2eFiles = existsSync(join(import.meta.dirname, 'playwright.config.ts'))"
+				],
 				["\t\t'eslint/shadcn-policy.js',\n", ''],
 				["\t\t'tw-animate-css',\n", "\t\t'tw-animate-css',\n\t\t'tailwindcss',\n\t\t'esm-env',\n"],
 				["\t\t'scripts/english-policy/pr-metadata.ts',\n", ''],
@@ -448,12 +467,12 @@ export const REPLACEMENTS: readonly Replacement[] = [
 	...POLICY_REPLACEMENTS,
 	{
 		from: 'scripts/static-checks.ts',
-		sha256: 'd25cc5ad6e36b121c190431c93ff1677a4331e85613f28d8458ab087d28053e4',
+		sha256: 'c5f2156719b39158e7793b735a2461799eef993b6b89510f3b737a12fe7aa11f',
 		content: CHECKER_EDITS
 	},
 	{
 		from: 'scripts/static-checks.test.ts',
-		sha256: '6e7dcfc60e1bf7e751926876f49f34de501660acf2b340fff285010d4148a1ea',
+		sha256: '07a168c9e18ff65cfd68747780e7c5d7857daf14582c805d1670eb67ded8397a',
 		content: CHECKER_TEST_EDITS
 	},
 	{

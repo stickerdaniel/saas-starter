@@ -12,14 +12,24 @@ interface Manifest {
 	readonly optionalDependencies?: Pins;
 	readonly peerDependencies?: Pins;
 	readonly overrides?: Pins;
+	readonly patchedDependencies?: Pins;
 }
 
 const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'] as const;
 const EXCEPTIONS = new Set(['knip']);
+const EXACT = /^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/;
+
+function exactProblem(version: string, where: string): string[] {
+	if (version.startsWith('workspace:')) return [];
+	const pinned = version.startsWith('npm:') ? version.slice(version.lastIndexOf('@') + 1) : version;
+	return EXACT.test(pinned) ? [] : [\`\${where} holds \${version}, which is not an exact version\`];
+}
 
 function versionProblems(manifests: ReadonlyMap<string, Manifest>): string[] {
 	const pins = new Map<string, Map<string, string[]>>();
+	const inexact: string[] = [];
 	const pin = (name: string, version: string, where: string) => {
+		inexact.push(...exactProblem(version, \`\${where} \${name}\`));
 		if (EXCEPTIONS.has(name) || version.startsWith('workspace:')) return;
 		const versions = pins.get(name) ?? new Map<string, string[]>();
 		versions.set(version, [...(versions.get(version) ?? []), where]);
@@ -34,13 +44,19 @@ function versionProblems(manifests: ReadonlyMap<string, Manifest>): string[] {
 		for (const [name, version] of Object.entries(manifest.overrides ?? {})) {
 			pin(name, version, \`\${path} overrides\`);
 		}
+		for (const entry of Object.keys(manifest.patchedDependencies ?? {})) {
+			inexact.push(
+				...exactProblem(entry.slice(entry.lastIndexOf('@') + 1), \`\${path} patchedDependencies \${entry}\`)
+			);
+		}
 	}
-	return [...pins]
+	const conflicts = [...pins]
 		.filter(([, versions]) => versions.size > 1)
 		.map(
 			([name, versions]) =>
 				\`\${name}: \${[...versions].map(([version, where]) => \`\${version} in \${where.join(', ')}\`).join('; ')}\`
 		);
+	return [...inexact, ...conflicts];
 }
 
 function checkoutManifests(checkout: string): Map<string, Manifest> {
@@ -69,6 +85,23 @@ describe('workspace versions', () => {
 			encoding: 'utf8'
 		}).stdout.trim();
 		expect(versionProblems(checkoutManifests(checkout))).toEqual([]);
+	});
+
+	it('fails a range and accepts the workspace protocol, an npm alias and a patched entry', () => {
+		const manifests = new Map<string, Manifest>([
+			[
+				'package.json',
+				{
+					dependencies: { left: '^1.0.0', ui: 'workspace:*', native: 'npm:typescript@7.0.2' },
+					patchedDependencies: { 'svelte-streamdown@5.1.1': 'patches/svelte-streamdown.patch' }
+				}
+			],
+			['apps/web/package.json', { optionalDependencies: { right: '~2.0.0' } }]
+		]);
+		expect(versionProblems(manifests)).toEqual([
+			'package.json dependencies left holds ^1.0.0, which is not an exact version',
+			'apps/web/package.json optionalDependencies right holds ~2.0.0, which is not an exact version'
+		]);
 	});
 
 	it('fails two exact pins of one package', () => {

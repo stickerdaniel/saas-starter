@@ -89,6 +89,38 @@ describe('exportProblems', () => {
 		).toContain('@repo/ui exports ./src/button.ts as ./src/catalog.ts, which is another file');
 	});
 
+	it('fails a key that drops a prefix of its value, outside the published plugin names', () => {
+		const plugin: WorkspacePackage = {
+			root: 'packages/eslint-plugin/',
+			name: 'eslint-plugin-saas-starter',
+			exports: { '.': './src/index.js', './rules.js': './src/rules.js' }
+		};
+		const pluginFiles = new Set(['packages/eslint-plugin/src/index.js', 'packages/eslint-plugin/src/rules.js']);
+		expect(
+			exportProblems(
+				[ui({ './button.ts': './src/button.ts' }), plugin],
+				[appImport('@repo/ui/button.ts'), appImport('eslint-plugin-saas-starter'), appImport('eslint-plugin-saas-starter/rules.js')],
+				(path) => files.has(path) || pluginFiles.has(path)
+			)
+		).toEqual([
+			'@repo/ui exports ./button.ts as ./src/button.ts, which is another file',
+			'eslint-plugin-saas-starter exports ./rules.js as ./src/rules.js, which is another file'
+		]);
+	});
+
+	it('fails a second entry without an extension for one file', () => {
+		expect(
+			exportProblems(
+				[ui({ ...exports, './src/button': './src/button.ts' })],
+				[...imported, appImport('@repo/ui/src/button')],
+				exists
+			)
+		).toEqual([
+			'@repo/ui exports ./src/button as ./src/button.ts, which is another file',
+			'@repo/ui exports packages/ui/src/button.ts as ./src/button and ./src/button.ts'
+		]);
+	});
+
 	it('fails two entries of one kind for one file', () => {
 		expect(
 			exportProblems(

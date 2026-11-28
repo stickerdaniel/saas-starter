@@ -1,7 +1,7 @@
 import { checkCheckoutLayout, verifyCheckoutLayout } from './checkout-layout.ts';
 import { checkExports, writeExports, writeImports } from './exports.ts';
 import { formatTree } from './format.ts';
-import { checkGraph } from './graph.ts';
+import { checkGraph, checkIgnores } from './graph.ts';
 import { saveManifests, verifyOwners, writeManifests } from './manifests.ts';
 import { movePaths, rewriteSpecifiers } from './mapper-steps.ts';
 import { OWNERS } from './owners.ts';
@@ -74,6 +74,7 @@ export const STEPS: readonly Step[] = [
 	},
 	{ name: 'check exports', input: 'scripts/workspace-exports.ts', run: checkExports },
 	{ name: 'check graph', input: 'scripts/check-workspace-graph.ts', run: checkGraph },
+	{ name: 'check ignores', input: 'the ignore rules of the tree', run: checkIgnores },
 	{
 		name: 'format',
 		input: 'the root Prettier config, over every file the steps wrote or rewrote',

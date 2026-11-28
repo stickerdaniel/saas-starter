@@ -11,7 +11,7 @@
  *   bun scripts/layout/apply.ts
  */
 import { spawnSync } from 'node:child_process';
-import { INPUTS, STEPS, type Run } from './steps.ts';
+import { INPUTS, STEPS, type Run, type Step } from './steps.ts';
 import { prepareRun, StaleInput, type Inputs } from './run.ts';
 
 function git(checkout: string, args: readonly string[]): string {
@@ -20,10 +20,13 @@ function git(checkout: string, args: readonly string[]): string {
 	return result.stdout;
 }
 
+export class PartialTree extends Error {}
+
 export async function apply(
 	checkout: string,
 	log: (line: string) => void,
-	inputs: Inputs = INPUTS
+	inputs: Inputs = INPUTS,
+	steps: readonly Step[] = STEPS
 ): Promise<Run> {
 	const dirty = git(checkout, ['status', '--porcelain', '--untracked-files=all']);
 	if (dirty.trim()) {
@@ -31,10 +34,23 @@ export async function apply(
 	}
 	const run = await prepareRun(checkout, git(checkout, ['rev-parse', 'HEAD']).trim(), inputs);
 	log(`Source commit: ${run.source}`);
-	for (const step of STEPS) await step.verify?.(run);
-	for (const step of STEPS) {
+	for (const step of steps) await step.verify?.(run);
+	for (const step of steps) {
 		log(`${step.name}: ${step.input}`);
-		await step.run(run);
+		try {
+			await step.run(run);
+		} catch (error) {
+			throw new PartialTree(
+				[
+					error instanceof Error ? error.message : String(error),
+					`The step ${step.name} failed after the move started, and the checkout holds a partial tree.`,
+					'Restore the source commit with:',
+					`  git reset --hard ${run.source}`,
+					'  git clean -d --force'
+				].join('\n'),
+				{ cause: error }
+			);
+		}
 	}
 	return run;
 }
@@ -44,7 +60,7 @@ if (import.meta.main) {
 	try {
 		await apply(checkout, console.log);
 	} catch (error) {
-		if (!(error instanceof StaleInput)) throw error;
+		if (!(error instanceof StaleInput || error instanceof PartialTree)) throw error;
 		console.error(error.message);
 		process.exit(1);
 	}

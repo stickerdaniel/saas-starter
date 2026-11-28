@@ -10,31 +10,16 @@
 import { spawnSync } from 'node:child_process';
 
 export const WORKSPACES = {
-	web: { root: 'apps/web/', name: '@repo/web', exports: '' },
-	backend: { root: 'packages/backend/', name: '@repo/backend', exports: '' },
-	ui: { root: 'packages/ui/', name: '@repo/ui', exports: '' },
-	emails: { root: 'packages/emails/', name: '@repo/emails', exports: '' },
-	'product-config': {
-		root: 'packages/product-config/',
-		name: '@repo/product-config',
-		exports: ''
-	},
-	tooling: { root: 'packages/tooling/', name: '@repo/tooling', exports: 'src/' },
-	'eslint-plugin': {
-		root: 'packages/eslint-plugin/',
-		name: 'eslint-plugin-saas-starter',
-		exports: ''
-	},
-	'create-saas-starter': {
-		root: 'packages/create-saas-starter/',
-		name: 'create-saas-starter',
-		exports: ''
-	},
-	root: { root: '', name: null, exports: '' }
-} as const satisfies Record<
-	string,
-	{ readonly root: string; readonly name: string | null; readonly exports: string }
->;
+	web: { root: 'apps/web/', name: '@repo/web' },
+	backend: { root: 'packages/backend/', name: '@repo/backend' },
+	ui: { root: 'packages/ui/', name: '@repo/ui' },
+	emails: { root: 'packages/emails/', name: '@repo/emails' },
+	'product-config': { root: 'packages/product-config/', name: '@repo/product-config' },
+	tooling: { root: 'packages/tooling/', name: '@repo/tooling' },
+	'eslint-plugin': { root: 'packages/eslint-plugin/', name: 'eslint-plugin-saas-starter' },
+	'create-saas-starter': { root: 'packages/create-saas-starter/', name: 'create-saas-starter' },
+	root: { root: '', name: null }
+} as const satisfies Record<string, { readonly root: string; readonly name: string | null }>;
 
 export type StarterWorkspace = keyof typeof WORKSPACES;
 
@@ -496,6 +481,7 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 	...files('web', 'scripts/', 'apps/web/scripts/', WEB_SCRIPTS),
 
 	directory('backend', 'src/lib/confect/', 'packages/backend/confect/'),
+	{ from: 'src/lib/confect/convex-env.d.ts', to: null, owner: 'backend' },
 	directory('backend', 'src/lib/convex/', 'packages/backend/convex/'),
 	directory('backend', 'src/lib/convex-components/', 'packages/backend/convex-components/'),
 	directory(
@@ -598,6 +584,7 @@ export const PRODUCED_FILES: ReadonlyArray<{ producer: string; outputs: readonly
 ];
 
 export const FLAT_PATHS_WRITTEN_ANEW: readonly string[] = [
+	'knip.config.ts',
 	'tsconfig.json',
 	'scripts/tsconfig.json'
 ];

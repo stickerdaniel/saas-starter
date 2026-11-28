@@ -2,7 +2,7 @@
  * The project files that the flat tree lacks: the shared compiler options, and per workspace
  * its TypeScript, Vitest and Knip projects and its Bun runtime config.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
 	FLAT_PATHS_WRITTEN_ANEW,
@@ -10,6 +10,8 @@ import {
 	type StarterWorkspace
 } from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import { compareCodeUnits, jsonText, StaleInput, writeText, type Run } from './run.ts';
+import { KNIP_CONFIG, KNIP_CONFIG_TEST } from './tree/knip-config.ts';
+import { TYPE_ROUTING_TEST } from './tree/type-routing-test.ts';
 import { WORKSPACE_EXPORTS_TEST } from './tree/workspace-exports-test.ts';
 import { WORKSPACE_VERSIONS_TEST } from './tree/workspace-versions-test.ts';
 
@@ -46,7 +48,7 @@ const TAILWIND_VARIANTS = `{ find: /^tailwind-variants$/, replacement: 'tailwind
 
 function nodeAndJsdom(sources: readonly string[], name: string, svelte: boolean): string {
 	return `${svelte ? "import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';\n" : ''}import { defineConfig } from 'vitest/config';
-import { sharedTestSettings, toolingTestSettings } from '@repo/tooling/vitest-settings.ts';
+import { sharedTestSettings, toolingTestSettings } from '@repo/tooling/src/vitest-settings.ts';
 
 export default defineConfig({
 ${svelte ? `\tplugins: [${SVELTE_PLUGIN}],\n\tresolve: { alias: [${TAILWIND_VARIANTS}] },\n` : ''}\ttest: {
@@ -83,7 +85,7 @@ export default defineConfig({
 
 const UI_PROJECT = `import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
-import { sharedTestSettings } from '@repo/tooling/vitest-settings.ts';
+import { sharedTestSettings } from '@repo/tooling/src/vitest-settings.ts';
 
 export default defineConfig({
 	plugins: [${SVELTE_PLUGIN}],
@@ -98,12 +100,6 @@ export default defineConfig({
 `;
 
 const BASE = '../../tsconfig.base.json';
-
-const KNIP_SCHEMA = 'https://unpkg.com/knip@6/schema.json';
-const KNIP_FLAT_SETTINGS = {
-	ignoreExportsUsedInFile: true,
-	rules: { exports: 'warn', types: 'warn' }
-} as const;
 
 export const PROJECT_FILES: readonly ProjectFile[] = [
 	{
@@ -164,38 +160,6 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		imports: ['tooling']
 	},
 	{
-		path: 'packages/backend/knip.json',
-		text: json({
-			$schema: KNIP_SCHEMA,
-			entry: [
-				'convex/**/*.ts',
-				'!convex/_generated/**',
-				'convex-components/betterAuth/**/*.ts',
-				'!convex-components/betterAuth/_generated/**',
-				'confect/tables/*.ts',
-				'confect/**/*.impl.ts',
-				'confect/__goldens__/_generated/*.ts',
-				'confect/convexTest.modules.ts',
-				'shared/effect/*.ts',
-				'scripts/*.ts'
-			],
-			project: ['autumn.config.ts', '{confect,convex,convex-components,shared,scripts}/**/*.ts'],
-			ignore: [
-				'convex/_generated/**',
-				'confect/_generated/**',
-				'convex-components/betterAuth/_generated/**',
-				'scripts/__fixtures__/**'
-			],
-			ignoreDependencies: [
-				'@confect/cli',
-				'@confect/test',
-				'@effect/platform-node-shared',
-				'convex-test'
-			],
-			...KNIP_FLAT_SETTINGS
-		})
-	},
-	{
 		path: 'packages/ui/tsconfig.json',
 		text: json({
 			extends: BASE,
@@ -204,15 +168,6 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		})
 	},
 	{ path: 'packages/ui/vitest.config.ts', text: UI_PROJECT, imports: ['tooling'] },
-	{
-		path: 'packages/ui/knip.json',
-		text: json({
-			$schema: KNIP_SCHEMA,
-			entry: ['src/**/index.ts'],
-			project: ['src/**/*.{ts,svelte}'],
-			...KNIP_FLAT_SETTINGS
-		})
-	},
 	{
 		path: 'packages/emails/tsconfig.json',
 		text: json({
@@ -227,17 +182,6 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		imports: ['tooling']
 	},
 	{
-		path: 'packages/emails/knip.json',
-		text: json({
-			$schema: KNIP_SCHEMA,
-			entry: ['scripts/build-emails.ts', 'src/templates/**/*.svelte'],
-			project: ['{src,scripts}/**/*.{ts,svelte}'],
-			ignore: ['src/**'],
-			ignoreDependencies: ['@better-svelte-email/server'],
-			...KNIP_FLAT_SETTINGS
-		})
-	},
-	{
 		path: 'packages/emails/components.json',
 		text: json({
 			$schema: 'https://shadcn-svelte.com/schema.json',
@@ -249,15 +193,6 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		text: json({ extends: BASE, include: ['src/**/*.ts'] })
 	},
 	{
-		path: 'packages/product-config/knip.json',
-		text: json({
-			$schema: KNIP_SCHEMA,
-			entry: ['src/**/*.ts'],
-			project: ['src/**/*.ts'],
-			...KNIP_FLAT_SETTINGS
-		})
-	},
-	{
 		path: 'packages/tooling/tsconfig.json',
 		text: json({
 			extends: BASE,
@@ -267,18 +202,8 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 	},
 	{ path: 'packages/tooling/vitest.config.ts', text: NODE_PROJECT('./src/vitest-settings.ts') },
 	{
-		path: 'packages/tooling/knip.json',
-		text: json({
-			$schema: KNIP_SCHEMA,
-			entry: ['src/*.ts'],
-			project: ['src/**/*.ts'],
-			ignoreBinaries: ['mkfifo'],
-			...KNIP_FLAT_SETTINGS
-		})
-	},
-	{
 		path: 'packages/eslint-plugin/vitest.config.ts',
-		text: NODE_PROJECT('@repo/tooling/vitest-settings.ts'),
+		text: NODE_PROJECT('@repo/tooling/src/vitest-settings.ts'),
 		imports: ['tooling']
 	},
 	{
@@ -286,39 +211,15 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		text: readFileSync(new URL('./tree/workspace-exports.ts', import.meta.url), 'utf8')
 	},
 	{ path: 'scripts/workspace-exports.test.ts', text: WORKSPACE_EXPORTS_TEST },
-	{
-		path: 'packages/eslint-plugin/knip.json',
-		text: json({ $schema: KNIP_SCHEMA, project: ['src/**/*.{js,ts}'], ...KNIP_FLAT_SETTINGS })
-	},
-	{
-		path: 'knip.json',
-		text: json({
-			$schema: KNIP_SCHEMA,
-			workspaces: {
-				'.': {
-					entry: [
-						'*.{js,ts}',
-						'scripts/*.ts',
-						'scripts/english-policy/pr-metadata.ts',
-						'scripts/knowledge-policy/policy.ts',
-						'eslint/shadcn-policy.js'
-					],
-					project: ['*.{js,ts}', 'scripts/**/*.ts', 'eslint/**/*.{js,ts}'],
-					ignore: ['scripts/__fixtures__/**']
-				}
-			},
-			ignoreDependencies: ['@oxlint/plugins'],
-			ignoreBinaries: ['scripts/static-checks.ts', 'mkfifo'],
-			ignoreExportsUsedInFile: true,
-			rules: { exports: 'warn', types: 'warn' }
-		})
-	},
+	{ path: 'knip.config.ts', text: KNIP_CONFIG },
+	{ path: 'scripts/knip-config.test.ts', text: KNIP_CONFIG_TEST },
 	{
 		path: 'eslint/workspace-aliases.js',
 		text: readFileSync(new URL('./tree/workspace-aliases.js', import.meta.url), 'utf8')
 	},
 	{ path: 'scripts/knowledge-policy/config.test.ts', text: KNOWLEDGE_SELECTOR_TEST },
 	{ path: 'scripts/workspace-versions.test.ts', text: WORKSPACE_VERSIONS_TEST },
+	{ path: 'scripts/workspace-check-layout.test.ts', text: TYPE_ROUTING_TEST },
 	...Object.values(WORKSPACES)
 		.filter(({ root }) => root !== '')
 		.map(({ root }) => ({ path: `${root}bunfig.toml`, text: 'env = false\n' }))
@@ -339,6 +240,16 @@ export function writeProjects(run: Run): void {
 	}
 }
 
+function isFileAt(path: string): boolean {
+	try {
+		return !lstatSync(path).isDirectory();
+	} catch (error) {
+		const { code } = error as NodeJS.ErrnoException;
+		if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+		throw error;
+	}
+}
+
 export function outputProblems(
 	run: Pick<Run, 'checkout' | 'flatPaths' | 'table' | 'flatFile' | 'inputs'>
 ): string[] {
@@ -355,6 +266,19 @@ export function outputProblems(
 	];
 	const replaced = new Set(run.inputs.replacements.map(({ from }) => from));
 	const problems = new Set<string>();
+	const ancestors = new Set(
+		outputs.flatMap((path) =>
+			path
+				.split('/')
+				.slice(0, -1)
+				.map((_, index, parts) => parts.slice(0, index + 1).join('/'))
+		)
+	);
+	for (const ancestor of ancestors) {
+		if (isFileAt(join(run.checkout, ancestor))) {
+			problems.add(`${ancestor} holds a file, and outputs of the move need a directory there`);
+		}
+	}
 	for (const path of outputs) {
 		if (!tracked.has(path) && existsSync(join(run.checkout, path))) {
 			problems.add(`${path} is an output of the move, and an untracked or ignored file holds it`);

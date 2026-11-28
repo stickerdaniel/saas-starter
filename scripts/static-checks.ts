@@ -661,6 +661,10 @@ export interface LintProject<O extends Owner> extends LayoutCommand<O> {
 	readonly needsCreatorPackage?: true;
 }
 
+export interface TypeProject<O extends Owner> extends LayoutCommand<O> {
+	readonly config: string;
+}
+
 export type LayoutTask = 'svelte-kit sync' | 'build-emails' | 'Autumn config' | 'convex compat';
 
 /**
@@ -680,7 +684,7 @@ export interface CheckLayout<O extends Owner = StarterWorkspace> {
 	readonly sourceShippedText: RegExp;
 	/** The project each type check reads, relative to the directory of `runsIn`, and its command. */
 	readonly typeProjects: {
-		readonly [T in TypeCheck]: LayoutCommand<O> & { readonly config: string };
+		readonly [T in TypeCheck]: { readonly [K in StarterWorkspace | O]?: TypeProject<O> };
 	};
 	readonly lintProjects: { readonly [name: string]: LintProject<O> };
 	/** `convex compat` runs its arguments with the running Bun executable. */
@@ -696,6 +700,10 @@ const FLAT_CREATOR_DIRECTORY = 'packages/create-saas-starter/';
 const FLAT_LOCALE_CATALOGS = 'src/i18n/';
 const GENERATED_CONVEX: ExceptRule = { containing: 'convex/_generated/' };
 const EVERY_STARTER_OWNER = Object.keys(WORKSPACES) as StarterWorkspace[];
+
+function everyStarterOwner(project: TypeProject<StarterWorkspace>) {
+	return Object.fromEntries(EVERY_STARTER_OWNER.map((owner) => [owner, project]));
+}
 
 /** The tree as it is today: every path keeps the location the move table maps from. */
 export const FLAT_CHECK_LAYOUT: CheckLayout = {
@@ -808,31 +816,31 @@ export const FLAT_CHECK_LAYOUT: CheckLayout = {
 		}
 	},
 	typeProjects: {
-		'svelte-check': {
+		'svelte-check': everyStarterOwner({
 			runsIn: 'web',
 			config: 'tsconfig.json',
 			args: ['svelte-check', '--tsconfig', './tsconfig.json', '--tsgo-experimental-api']
-		},
-		'cli-types': {
+		}),
+		'cli-types': everyStarterOwner({
 			runsIn: 'root',
 			config: `${FLAT_CREATOR_DIRECTORY}tsconfig.json`,
 			args: ['run', 'check:cli']
-		},
-		'skill-types': {
+		}),
+		'skill-types': everyStarterOwner({
 			runsIn: 'root',
 			config: '.agents/skills/tsconfig.json',
 			args: ['run', 'check:skills']
-		},
-		'script-types': {
+		}),
+		'script-types': everyStarterOwner({
 			runsIn: 'root',
 			config: 'scripts/tsconfig.json',
 			args: ['run', 'check:scripts']
-		},
-		convex: {
+		}),
+		convex: everyStarterOwner({
 			runsIn: 'backend',
 			config: 'src/lib/convex/tsconfig.json',
 			args: ['run', 'check:convex']
-		}
+		})
 	},
 	lintProjects: {
 		knip: {
@@ -904,12 +912,35 @@ export function resolveCommand<O extends Owner>(
 	return { cwd: path.join(REPO_ROOT, layout.owners[command.runsIn].directory), args: command.args };
 }
 
+export function typeRuns<O extends Owner>(
+	layout: CheckLayout<O>,
+	check: TypeCheck,
+	files?: readonly string[]
+): Array<TypeProject<O>> {
+	const projects: { readonly [K in StarterWorkspace | O]?: TypeProject<O> } =
+		layout.typeProjects[check];
+	const selected =
+		files === undefined
+			? Object.values<TypeProject<O> | undefined>(projects)
+			: files.map((file) => projects[locateOwner(layout, file)[0]]);
+	const runs = new Map<string, TypeProject<O>>();
+	for (const project of selected) {
+		if (project) runs.set(`${project.runsIn}\0${project.args.join('\0')}`, project);
+	}
+	return [...runs.values()];
+}
+
 /** The type project configs, repository-relative, in the order the type checks run. */
 export function typeProjectConfigs<O extends Owner>(layout: CheckLayout<O>): string[] {
-	return TYPE_CHECKS.map((check) => {
-		const project = layout.typeProjects[check];
-		return layout.owners[project.runsIn].directory + project.config;
-	});
+	return [
+		...new Set(
+			TYPE_CHECKS.flatMap((check) =>
+				typeRuns(layout, check).map(
+					(project) => layout.owners[project.runsIn].directory + project.config
+				)
+			)
+		)
+	];
 }
 
 /** The locale catalog `file` is in `layout`, or `undefined` when it is none. */
@@ -1877,6 +1908,22 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		return ['bun', [...args], { cwd }];
 	};
 	const atRoot = { cwd: path.join(REPO_ROOT, layout.owners.root.directory) };
+	const ranTypeProjects = new Set<string>();
+	const runTypeCheck = async (
+		check: TypeCheck,
+		files: readonly string[],
+		env?: NodeJS.ProcessEnv
+	): Promise<boolean> => {
+		const projects = typeRuns(layout, check, scopedMode ? files : undefined);
+		for (const project of projects) {
+			const key = `${project.runsIn}\0${project.args.join('\0')}`;
+			if (ranTypeProjects.has(key)) continue;
+			ranTypeProjects.add(key);
+			const [bun, args, { cwd }] = command(project);
+			await runCommand(bun, args, env ? { cwd, env } : { cwd });
+		}
+		return projects.length > 0;
+	};
 
 	const shouldRunLint = !scope || scope === 'lint';
 	const shouldRunTypes = !scope || scope === 'types';
@@ -2344,18 +2391,19 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		printHeader(step++, 'Type checking');
 		{
 			const files = ledger.filesFor('svelte-check');
-			if (scopedMode && files.length === 0) {
+			// TypeScript 7 (`@typescript/native`) checks the svelte2tsx output about twice as
+			// fast. `typescript` stays 6 for tools that need its JS API (#726). Plain `--tsgo`
+			// reports a missing shadow file for `files` entries in tsconfig.json, so it stays off.
+			const ran =
+				(!scopedMode || files.length > 0) &&
+				(await runTypeCheck('svelte-check', files, {
+					...process.env,
+					NODE_OPTIONS: '--max-old-space-size=8192'
+				}));
+			if (!ran) {
 				console.log('No TypeScript/Svelte files to check');
 				ledger.ran('svelte-check', 0);
 			} else {
-				// TypeScript 7 (`@typescript/native`) checks the svelte2tsx output about twice as
-				// fast. `typescript` stays 6 for tools that need its JS API (#726). Plain `--tsgo`
-				// reports a missing shadow file for `files` entries in tsconfig.json, so it stays off.
-				const [bun, args, { cwd }] = command(layout.typeProjects['svelte-check']);
-				await runCommand(bun, args, {
-					cwd,
-					env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=8192' }
-				});
 				// svelte-check is tsconfig-driven: the routed files decide whether it runs, then it
 				// type-checks the whole project.
 				ledger.ran('svelte-check', 'project');
@@ -2371,8 +2419,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 			if (creatorState === 'absent') {
 				console.log('Generated project has no creator package');
 				ledger.skipped('cli-types', 'creator package removed by setup');
-			} else if (!scopedMode || files.length > 0) {
-				await runCommand(...command(layout.typeProjects['cli-types']));
+			} else if ((!scopedMode || files.length > 0) && (await runTypeCheck('cli-types', files))) {
 				ledger.ran('cli-types', 'project');
 			} else {
 				console.log('No create-saas-starter TypeScript inputs to check');
@@ -2384,8 +2431,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		printHeader(step++, 'Agent skill type checking');
 		{
 			const files = ledger.filesFor('skill-types');
-			if (!scopedMode || files.length > 0) {
-				await runCommand(...command(layout.typeProjects['skill-types']));
+			if ((!scopedMode || files.length > 0) && (await runTypeCheck('skill-types', files))) {
 				ledger.ran('skill-types', 'project');
 			} else {
 				console.log('No agent skill TypeScript files to check');
@@ -2397,8 +2443,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		printHeader(step++, 'Script type checking');
 		{
 			const files = ledger.filesFor('script-types');
-			if (!scopedMode || files.length > 0) {
-				await runCommand(...command(layout.typeProjects['script-types']));
+			if ((!scopedMode || files.length > 0) && (await runTypeCheck('script-types', files))) {
 				ledger.ran('script-types', 'project');
 			} else {
 				console.log('No script TypeScript files to check');
@@ -2410,8 +2455,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		printHeader(step++, 'Convex type checking');
 		{
 			const files = ledger.filesFor('convex');
-			if (!scopedMode || files.length > 0) {
-				await runCommand(...command(layout.typeProjects.convex));
+			if ((!scopedMode || files.length > 0) && (await runTypeCheck('convex', files))) {
 				ledger.ran('convex', 'project');
 			} else {
 				console.log('No Convex files to check');

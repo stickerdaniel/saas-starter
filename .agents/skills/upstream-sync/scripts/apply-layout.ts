@@ -644,7 +644,7 @@ function specifierMoves(
 		const exported =
 			target === undefined || target.name === null || !to.to
 				? undefined
-				: `${target.name}/${to.to.slice(target.root.length + target.exports.length)}`;
+				: `${target.name}/${to.to.slice(target.root.length)}`;
 		return [
 			{
 				file: from.to,

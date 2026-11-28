@@ -13,6 +13,7 @@ import {
 type Section = 'dependencies' | 'devDependencies';
 
 const PLACED_SECTIONS = ['dependencies', 'devDependencies'] as const;
+const PINNED_SECTIONS = [...PLACED_SECTIONS, 'optionalDependencies'] as const;
 const DEPENDENCY_SECTIONS = [
 	...PLACED_SECTIONS,
 	'optionalDependencies',
@@ -88,9 +89,9 @@ function scriptTableProblems(
 	owners: OwnerTables
 ): string[] {
 	const owned = new Set(Object.keys(owners.scripts));
-	const replaced = Object.keys(owners.newScripts.root ?? {}).filter(
-		(name) => owners.scripts[name] === 'root'
-	);
+	const replaced = [
+		...new Set(Object.values(owners.newScripts).flatMap((table) => Object.keys(table ?? {})))
+	].filter((name) => Object.hasOwn(scripts, name));
 	return [
 		...Object.keys(scripts)
 			.filter((name) => !owned.has(name))
@@ -147,6 +148,12 @@ function movedPath(run: FlatTree, token: string): string | undefined {
 }
 
 const QUOTED = /'[^']*'|"[^"]*"/g;
+const FLAG_VALUE = /^(--[\w-]+=)(.*)$/;
+
+function flagAndValue(token: string): [flag: string, value: string] {
+	const [flag = '', value = token] = token.match(FLAG_VALUE)?.slice(1) ?? [];
+	return [flag, value];
+}
 const RUN_NAME_BEFORE = /\bbun run(?:\s+--?[\w-]+(?:[ =][^\s'"]+)?)*\s+$/;
 
 function movePaths(
@@ -159,14 +166,14 @@ function movePaths(
 	return text
 		.split(/(\s+)/)
 		.map((token) => {
-			const [flag, value] = token.match(/^(--[\w-]+=)(.*)$/)?.slice(1) ?? ['', token];
-			const moved = movedPath(run, value!);
+			const [flag, value] = flagAndValue(token);
+			const moved = movedPath(run, value);
 			if (moved === undefined) return token;
 			const relative = posix.relative(root.replace(/\/$/, '') || '.', moved) || '.';
 			if (relative.startsWith('..'))
 				warn(`${owner} script reads ${relative} outside its workspace`);
 			return (
-				flag + (value!.startsWith('./') && !relative.startsWith('.') ? `./${relative}` : relative)
+				flag + (value.startsWith('./') && !relative.startsWith('.') ? `./${relative}` : relative)
 			);
 		})
 		.join('');
@@ -200,7 +207,7 @@ export function moveScript(
 					throw new StaleInput(`It runs the quoted script name ${text}`);
 				}
 				for (const token of text.slice(1, -1).split(/\s+/)) {
-					if (movedPath(run, token) !== undefined) {
+					if (movedPath(run, flagAndValue(token)[1]) !== undefined) {
 						throw new StaleInput(`It names the quoted path ${token}`);
 					}
 				}
@@ -213,10 +220,9 @@ export function moveScript(
 				if (target === 'root') throw new StaleInput(`It runs the root script ${name}`);
 				return `bun run --filter ${packageName(target)} ${name}`;
 			});
-			return movePaths(run, filtered, owner, warn);
+			return movePaths(run, filtered, owner, warn).replace(/bun run --cwd \. /g, 'bun run ');
 		})
-		.join('')
-		.replace(/bun run --cwd \. /g, 'bun run ');
+		.join('');
 }
 
 function scriptsOf(
@@ -326,7 +332,9 @@ export function pinProblems(
 		const declared = dependenciesOf(run, workspace, versions, edges);
 		return PLACED_SECTIONS.flatMap((section) =>
 			Object.entries(declared[section]).flatMap(([name, version]) => {
-				const pinned = existing.dependencies?.[name] ?? existing.devDependencies?.[name];
+				const pinned = PINNED_SECTIONS.map((pins) => existing[pins]?.[name]).find(
+					(value) => value !== undefined
+				);
 				if (pinned === undefined || pinned === version || KNIP_PINS.has(name)) return [];
 				return [`${path} pins ${name} at ${pinned}, and the root manifest at ${version}`];
 			})

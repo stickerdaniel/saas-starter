@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { movedNewFiles } from '../__fixtures__/static-checks/moved-differences.ts';
 import { readText, StaleInput, treeFiles, type Run } from './run.ts';
 
 const FIXTURE = 'scripts/__fixtures__/static-checks/workspace-layout.ts';
@@ -86,6 +87,10 @@ export function layoutDifferences(
 	return Object.is(expected, actual) ? [] : [`${at} is ${JSON.stringify(actual)}`];
 }
 
+export function layoutPaths(run: Pick<Run, 'flatPaths' | 'table' | 'written'>): string[] {
+	return [...new Set([...treeFiles(run), ...movedNewFiles(run.flatPaths).map(([, to]) => to)])];
+}
+
 const sourceLayouts = new WeakMap<Run, unknown>();
 
 const layoutOf = async (path: string): Promise<unknown> =>
@@ -107,7 +112,7 @@ export async function checkCheckoutLayout(run: Run): Promise<void> {
 	const differences = layoutDifferences(
 		sourceLayouts.get(run),
 		await layoutOf(join(run.checkout, PRODUCTION)),
-		treeFiles(run)
+		layoutPaths(run)
 	);
 	const problems = [
 		...missing.map((line) => `scripts/static-checks.ts lacks ${line}`),

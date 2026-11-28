@@ -39,6 +39,7 @@ export type Manifest = Record<string, unknown> & {
 	scripts?: Record<string, string>;
 	dependencies?: Record<string, string>;
 	devDependencies?: Record<string, string>;
+	optionalDependencies?: Record<string, string>;
 	peerDependencies?: Record<string, string>;
 	overrides?: Record<string, string>;
 	imports?: Record<string, string>;
@@ -297,7 +298,7 @@ export function writeText(run: Run, path: string, text: string): void {
 	run.written.add(path);
 }
 
-export function treeFiles(run: Run): string[] {
+export function treeFiles(run: Pick<Run, 'flatPaths' | 'table' | 'written'>): string[] {
 	const moved = run.flatPaths.flatMap((path) => {
 		const to = run.table.place(path)?.to;
 		return to ? [to] : [];

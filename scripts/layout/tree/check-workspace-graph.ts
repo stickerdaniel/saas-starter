@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join, posix } from 'node:path';
 import * as Graph from 'effect/Graph';
+import ts from 'typescript';
 import {
 	ALLOWED_EDGES,
 	CONTENT_INPUTS,
@@ -44,13 +45,25 @@ export interface Checkout {
 	readonly files: readonly string[];
 	readonly text: (path: string) => string;
 	readonly bunfigs: ReadonlyMap<WorkspaceRoot, unknown>;
+	readonly membership: readonly string[];
 }
+
+export type Reference = Omit<FileReference, 'kind'> & {
+	readonly kind: FileReference['kind'] | 'base';
+};
 
 export interface Source {
 	readonly file: string;
 	readonly workspace: Workspace;
-	readonly references: readonly FileReference[];
+	readonly references: readonly Reference[];
 }
+
+export const UNREAD = [
+	'paths computed at run time',
+	'a literal joined to the working directory or to a base other than the module',
+	'Markdown and MDX',
+	'JSON other than manifests and TypeScript project files'
+] as const;
 
 export interface Judged {
 	readonly files: readonly string[];
@@ -64,6 +77,8 @@ const STARTERS = new Map<string, StarterWorkspace>(
 	})
 );
 const READ = /\.(?:[cm]?[jt]s|[jt]sx|svelte|css)$/;
+const PROJECT_FILE = /(?:^|\/)tsconfig[\w.-]*\.json$/;
+const LOCAL = /^(?:file:|link:|\.{1,2}\/|\/)/;
 const FRAMEWORK = /^(?:\$app\/|\$env\/|\$service-worker$)/;
 const BUILTINS = new Set(builtinModules);
 const TESTING = /^((?:@[^/]+\/)?[^/@][^/]*)\/testing\//;
@@ -80,6 +95,23 @@ const dependenciesOf = (manifest: Manifest) =>
 		Object.entries(manifest[section] ?? {}).map(([name, spec]) => ({ name, spec, section }))
 	);
 
+interface Declared {
+	readonly key: string;
+	readonly spec: string;
+	readonly section: Section;
+	readonly member: Workspace | undefined;
+}
+
+function declaredOf(checkout: Checkout, root: WorkspaceRoot, manifest: Manifest): Declared[] {
+	const byName = new Map(checkout.workspaces.map((workspace) => [nameOf(workspace), workspace]));
+	const byRoot = new Map(checkout.workspaces.map((workspace) => [workspace.root, workspace]));
+	return dependenciesOf(manifest).map(({ name, spec, section }) => {
+		if (!LOCAL.test(spec)) return { key: name, spec, section, member: byName.get(name) };
+		const target = posix.join(root || '.', spec.replace(/^(?:file|link):/, ''));
+		return { key: name, spec, section, member: byRoot.get(`${target.replace(/\/$/, '')}/`) };
+	});
+}
+
 const declares = (workspace: Workspace, name: string) =>
 	SECTIONS.some((section) => Object.hasOwn(workspace.manifest[section] ?? {}, name));
 
@@ -90,40 +122,46 @@ const holder = (workspaces: readonly Workspace[], path: string) =>
 	workspaces.find((workspace) => `${path}/`.startsWith(workspace.root));
 
 function memberProblems(checkout: Checkout): string[] {
-	const members = new Set(checkout.workspaces.map(nameOf));
 	const owners = [
-		{ label: 'the root manifest', manifest: checkout.manifest },
+		{ label: 'the root manifest', root: '' as const, manifest: checkout.manifest },
 		...checkout.workspaces.map((workspace) => ({
 			label: nameOf(workspace),
+			root: workspace.root,
 			manifest: workspace.manifest
 		}))
 	];
-	return owners.flatMap(({ label, manifest }) =>
-		dependenciesOf(manifest)
-			.filter(
-				({ name, spec }) => spec.startsWith('workspace:') || members.has(name) || STARTERS.has(name)
-			)
-			.flatMap(({ name, spec }) =>
-				!members.has(name)
-					? [`rule 4: ${label} declares ${name}, which is no workspace of this checkout`]
-					: spec !== 'workspace:*'
-						? [`rule 4: ${label} declares ${name} as ${spec}, not as workspace:*`]
-						: []
-			)
-	);
+	return [
+		...checkout.membership,
+		...owners.flatMap(({ label, root, manifest }) =>
+			declaredOf(checkout, root, manifest).flatMap(({ key, spec, member }) => {
+				if (member === undefined) {
+					return spec.startsWith('workspace:') || STARTERS.has(key)
+						? [`rule 4: ${label} declares ${key}, which is no workspace of this checkout`]
+						: [];
+				}
+				return spec === 'workspace:*'
+					? []
+					: [`rule 4: ${label} declares ${key} as ${spec}, not as workspace:*`];
+			})
+		)
+	];
 }
 
-function declaredGraph(workspaces: readonly Workspace[], keep: (from: Workspace) => boolean) {
+function declaredGraph(checkout: Checkout, keep: (from: Workspace) => boolean) {
 	const index = new Map<string, Graph.NodeIndex>();
 	const graph = Graph.directed<string, Section>((mutable) => {
-		for (const workspace of workspaces) {
+		for (const workspace of checkout.workspaces) {
 			index.set(nameOf(workspace), Graph.addNode(mutable, nameOf(workspace)));
 		}
-		for (const workspace of workspaces.filter(keep)) {
-			for (const { name, section } of dependenciesOf(workspace.manifest)) {
-				const target = index.get(name);
-				if (target !== undefined) {
-					Graph.addEdge(mutable, index.get(nameOf(workspace))!, target, section);
+		for (const workspace of checkout.workspaces.filter(keep)) {
+			for (const { member, section } of declaredOf(checkout, workspace.root, workspace.manifest)) {
+				if (member !== undefined) {
+					Graph.addEdge(
+						mutable,
+						index.get(nameOf(workspace))!,
+						index.get(nameOf(member))!,
+						section
+					);
 				}
 			}
 		}
@@ -150,15 +188,25 @@ const ALLOWED = (() => {
 })();
 
 function edgeProblems(checkout: Checkout): string[] {
-	const members = new Map(checkout.workspaces.map((workspace) => [nameOf(workspace), workspace]));
+	const members = new Set(checkout.workspaces.map(nameOf));
 	const starterOf = (name: string) => (members.has(name) ? STARTERS.get(name) : undefined);
+	const shared: readonly StarterWorkspace[] = SHARED_EDGES;
 	const problems: string[] = [];
 	for (const workspace of checkout.workspaces) {
 		const from = starterOf(nameOf(workspace));
-		if (from === undefined) continue;
-		for (const { name, section } of dependenciesOf(workspace.manifest)) {
-			const to = starterOf(name);
+		for (const { member, section } of declaredOf(checkout, workspace.root, workspace.manifest)) {
+			const name = member === undefined ? undefined : nameOf(member);
+			const to = name === undefined ? undefined : starterOf(name);
 			if (to === undefined) continue;
+			const development = shared.includes(to) && section !== 'devDependencies';
+			if (from === undefined) {
+				if (development) {
+					problems.push(
+						`rule 1: ${nameOf(workspace)} -> ${name} is for development only and sits in ${section}`
+					);
+				}
+				continue;
+			}
 			if (to === from || !isAllowedEdge(from, to)) {
 				problems.push(`rule 1: ${nameOf(workspace)} -> ${name} is no allowed edge`);
 			} else if (
@@ -172,15 +220,16 @@ function edgeProblems(checkout: Checkout): string[] {
 		}
 	}
 	const products = declaredGraph(
-		checkout.workspaces,
+		checkout,
 		(workspace) => starterOf(nameOf(workspace)) === undefined
 	);
 	for (const workspace of checkout.workspaces) {
 		const from = starterOf(nameOf(workspace));
 		if (from === undefined) continue;
 		const allowed = ALLOWED(from);
-		for (const { name: product } of dependenciesOf(workspace.manifest)) {
-			if (!members.has(product) || starterOf(product) !== undefined) continue;
+		for (const { member } of declaredOf(checkout, workspace.root, workspace.manifest)) {
+			if (member === undefined || starterOf(nameOf(member)) !== undefined) continue;
+			const product = nameOf(member);
 			const walk = Graph.bfs(products.graph, { start: [products.index.get(product)!] });
 			for (const reached of Graph.values(walk)) {
 				const to = starterOf(reached);
@@ -190,7 +239,7 @@ function edgeProblems(checkout: Checkout): string[] {
 			}
 		}
 	}
-	const declared = declaredGraph(checkout.workspaces, () => true);
+	const declared = declaredGraph(checkout, () => true);
 	if (!Graph.isAcyclic(declared.graph)) {
 		const names = new Map([...declared.index].map(([name, node]) => [node, name]));
 		for (const { source, target } of Graph.values(Graph.edges(declared.graph))) {
@@ -203,24 +252,38 @@ function edgeProblems(checkout: Checkout): string[] {
 	return problems;
 }
 
-function aliasTarget(workspace: Workspace, specifier: string): string | undefined {
+type Alias = { readonly path: string } | { readonly package: string };
+
+function aliasOf(workspace: Workspace, specifier: string): Alias | undefined {
+	const target = (value: string): Alias =>
+		value.startsWith('.') ? { path: posix.join(workspace.root, value) } : { package: value };
 	for (const [key, value] of Object.entries(workspace.manifest.imports ?? {})) {
 		if (typeof value !== 'string') continue;
 		const star = key.indexOf('*');
 		if (star === -1) {
-			if (key === specifier) return posix.join(workspace.root, value);
+			if (key === specifier) return target(value);
 			continue;
 		}
 		const [prefix, suffix] = [key.slice(0, star), key.slice(star + 1)];
 		if (specifier.startsWith(prefix) && specifier.endsWith(suffix)) {
 			const middle = specifier.slice(prefix.length, specifier.length - suffix.length);
-			return posix.join(workspace.root, value.replace('*', middle));
+			return target(value.replace('*', middle));
 		}
 	}
 	if (declares(workspace, '@sveltejs/kit') && /^\$lib(?:\/|$)/.test(specifier)) {
-		return posix.join(workspace.root, 'src/lib', specifier.slice('$lib'.length));
+		return { path: posix.join(workspace.root, 'src/lib', specifier.slice('$lib'.length)) };
 	}
 	return undefined;
+}
+
+function aliasTarget(workspace: Workspace, specifier: string): string | undefined {
+	const alias = aliasOf(workspace, specifier);
+	return alias !== undefined && 'path' in alias ? alias.path : undefined;
+}
+
+function resolvedSpecifier(workspace: Workspace, specifier: string): string {
+	const alias = aliasOf(workspace, specifier.split('?')[0]!);
+	return alias !== undefined && 'package' in alias ? alias.package : specifier;
 }
 
 const fixedPart = (pattern: string) => {
@@ -228,15 +291,16 @@ const fixedPart = (pattern: string) => {
 	return glob === -1 ? pattern : pattern.slice(0, glob);
 };
 
-function pathOf(source: Source, reference: FileReference): string | undefined {
+function pathOf(source: Source, reference: Reference): string | undefined {
 	return targetOf(source, reference)?.replace(/(.)\/$/, '$1');
 }
 
-function targetOf({ file, workspace }: Source, { kind, text }: FileReference): string | undefined {
+function targetOf({ file, workspace }: Source, { kind, text }: Reference): string | undefined {
 	const directory = posix.dirname(file);
 	const bare = text.split('?')[0]!.replace(/^!/, '');
 	switch (kind) {
 		case 'path':
+		case 'base':
 			return posix.join(directory, bare);
 		case 'url':
 			return SCHEME.test(bare) ? undefined : posix.join(directory, bare);
@@ -252,12 +316,103 @@ function targetOf({ file, workspace }: Source, { kind, text }: FileReference): s
 	}
 }
 
+const lineAt = (text: string, index: number) => text.slice(0, index).split('\n').length;
+
+function reference(
+	text: string,
+	at: number,
+	value: string,
+	kind: Reference['kind'],
+	typeOnly = false
+): Reference {
+	return { text: value, line: lineAt(text, at), literalOffset: at, kind, typeOnly };
+}
+
+const STYLE_URL = /(@import\s+)?url\(\s*(['"]?)([^'")\s]+)\2\s*\)/g;
+const TEMPLATE_IMPORT = /\bimport\(\s*(['"`])([^'"`$]+)\1\s*\)/g;
+const BLOCK = /<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g;
+
+function styleUrls(text: string, offset: number, whole: string): Reference[] {
+	const code = text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+	return [...code.matchAll(STYLE_URL)].flatMap((match) => {
+		const [, imported, , value] = match;
+		if (!value || SCHEME.test(value) || /^[/#]/.test(value)) return [];
+		const kind = imported === undefined ? 'url' : 'style';
+		return [reference(whole, offset + match.index, value, kind)];
+	});
+}
+
+function projectReferences(file: string, text: string): Reference[] {
+	const parsed: unknown = ts.parseConfigFileTextToJson(file, text).config;
+	if (typeof parsed !== 'object' || parsed === null) return [];
+	const config = parsed as {
+		extends?: unknown;
+		references?: unknown;
+		compilerOptions?: { baseUrl?: unknown; paths?: unknown; types?: unknown };
+	};
+	const strings = (value: unknown): string[] =>
+		(Array.isArray(value) ? value : [value]).filter(
+			(entry): entry is string => typeof entry === 'string'
+		);
+	const at = (value: string) => Math.max(0, text.indexOf(JSON.stringify(value)));
+	const options = config.compilerOptions ?? {};
+	const base = typeof options.baseUrl === 'string' ? options.baseUrl : '.';
+	const paths =
+		typeof options.paths === 'object' && options.paths !== null
+			? Object.values(options.paths).flatMap(strings)
+			: [];
+	const references = Array.isArray(config.references)
+		? config.references.flatMap((entry: unknown) =>
+				typeof entry === 'object' && entry !== null ? strings(Reflect.get(entry, 'path')) : []
+			)
+		: [];
+	return [
+		...strings(config.extends).map((value) =>
+			reference(text, at(value), value, value.startsWith('.') ? 'base' : 'module')
+		),
+		...references.map((value) => reference(text, at(value), value, 'path')),
+		...paths.map((value) => reference(text, at(value), posix.join(base, value), 'glob')),
+		...strings(options.types).map((value) => reference(text, at(value), value, 'module', true))
+	];
+}
+
+export function referencesOf(file: string, text: string): Reference[] {
+	if (PROJECT_FILE.test(file)) return projectReferences(file, text);
+	const found: Reference[] = fileReferences(file, text);
+	if (file.endsWith('.css')) found.push(...styleUrls(text, 0, text));
+	if (file.endsWith('.svelte')) {
+		for (const block of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+			const offset = block.index + block[0].indexOf('>') + 1;
+			found.push(...styleUrls(block[1]!, offset, text));
+		}
+		const template = text.replace(BLOCK, (block) => block.replace(/[^\n]/g, ' '));
+		for (const match of template.matchAll(TEMPLATE_IMPORT)) {
+			found.push(reference(text, match.index, match[2]!, 'module'));
+		}
+	}
+	return found;
+}
+
+const readable = (file: string) =>
+	(READ.test(file) || PROJECT_FILE.test(file)) && !file.split('/').includes('node_modules');
+
 export function sources(checkout: Checkout): Source[] {
 	return checkout.files.flatMap((file) => {
 		const workspace = holder(checkout.workspaces, file);
-		if (!workspace || !READ.test(file) || file.split('/').includes('node_modules')) return [];
-		return [{ file, workspace, references: fileReferences(file, checkout.text(file)) }];
+		if (!workspace || !readable(file)) return [];
+		return [{ file, workspace, references: referencesOf(file, checkout.text(file)) }];
 	});
+}
+
+function rootSources(checkout: Checkout): Source[] {
+	const root: Workspace = { root: '/', manifest: checkout.manifest };
+	return checkout.files.flatMap((file) =>
+		holder(checkout.workspaces, file) ||
+		!READ.test(file) ||
+		file.split('/').includes('node_modules')
+			? []
+			: [{ file, workspace: root, references: referencesOf(file, checkout.text(file)) }]
+	);
 }
 
 export function pathProblems(checkout: Checkout, read: readonly Source[]): Judged {
@@ -274,7 +429,10 @@ export function pathProblems(checkout: Checkout, read: readonly Source[]): Judge
 			const within = `${target}/`;
 			if (
 				within.startsWith(source.workspace.root) ||
-				inputs.some((input) => within.startsWith(input))
+				inputs.some((input) => within.startsWith(input)) ||
+				(reference.kind === 'base' &&
+					!target.startsWith('../') &&
+					holder(checkout.workspaces, target) === undefined)
 			)
 				continue;
 			const owner = target.startsWith('../')
@@ -300,7 +458,7 @@ export function pathReads(read: readonly Source[]): string[] {
 }
 
 function packageName(workspace: Workspace, specifier: string): string | undefined {
-	const bare = specifier.split('?')[0]!;
+	const bare = resolvedSpecifier(workspace, specifier).split('?')[0]!;
 	if (/^[./#]/.test(bare) || aliasTarget(workspace, bare) !== undefined) return undefined;
 	if (/^(?:virtual|node|bun):/.test(bare) || bare === 'bun') return undefined;
 	if (FRAMEWORK.test(bare) && declares(workspace, '@sveltejs/kit')) return undefined;
@@ -337,14 +495,17 @@ export function testingProblems(checkout: Checkout, read: readonly Source[]): st
 		layout: 'workspace',
 		workspaces: checkout.workspaces.map(({ root }) => root)
 	} as const;
-	return read.flatMap(({ file, references }) =>
+	return [...read, ...rootSources(checkout)].flatMap(({ file, workspace, references }) =>
 		inPathSets(tree, file, ['tests'])
 			? []
 			: references.flatMap(({ kind, text, line }) => {
-					const name = kind === 'module' ? TESTING.exec(text)?.[1] : undefined;
-					return name !== undefined && members.has(name)
-						? [`testing: ${file}:${line} imports ${text} outside a suite`]
-						: [];
+					if (kind !== 'module') return [];
+					const name = [text, resolvedSpecifier(workspace, text)]
+						.map((specifier) => TESTING.exec(specifier)?.[1])
+						.find((found) => found !== undefined && members.has(found));
+					return name === undefined
+						? []
+						: [`testing: ${file}:${line} imports ${text} outside a suite`];
 				})
 	);
 }
@@ -355,6 +516,7 @@ export function bunfigProblems(checkout: Checkout): string[] {
 		const path = `${root}bunfig.toml`;
 		if (!checkout.bunfigs.has(root)) return [`rule 7: ${path} is missing`];
 		const config = checkout.bunfigs.get(root);
+		if (config instanceof Error) return [`rule 7: ${path} does not parse: ${config.message}`];
 		const env =
 			typeof config === 'object' && config !== null ? Reflect.get(config, 'env') : undefined;
 		return env === false ? [] : [`rule 7: ${path} holds no env = false on its root object`];
@@ -377,55 +539,115 @@ export function graphProblems(checkout: Checkout): Judged {
 	};
 }
 
-export function readCheckout(directory: string): Checkout {
+export function summary(checkout: Checkout, files: readonly string[]): string {
+	return [
+		`${checkout.workspaces.length} workspaces, ${files.length} files read`,
+		'Rules 5 and 6 do not read:',
+		...UNREAD.map((kind) => `- ${kind}`)
+	].join('\n');
+}
+
+function gitFiles(directory: string): string[] {
 	const listed = spawnSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
 		cwd: directory,
 		encoding: 'utf8',
 		maxBuffer: 64 * 1024 * 1024
 	});
 	if (listed.status !== 0) throw new Error(`git ls-files failed in ${directory}: ${listed.stderr}`);
-	const files = [...new Set(listed.stdout.split('\0'))]
-		.filter(
-			(path) =>
-				path && existsSync(join(directory, path)) && statSync(join(directory, path)).isFile()
-		)
+	return listed.stdout.split('\0');
+}
+
+const MEMBER_PARENTS = ['apps', 'packages'] as const;
+
+function memberRoots(directory: string, patterns: readonly string[]) {
+	const problems: string[] = [];
+	const roots = new Set<string>();
+	const children = (parent: string) =>
+		existsSync(join(directory, parent))
+			? readdirSync(join(directory, parent), { withFileTypes: true })
+					.filter((entry) => entry.isDirectory())
+					.map((entry) => `${parent}/${entry.name}`)
+			: [];
+	const hasManifest = (root: string) => existsSync(join(directory, root, 'package.json'));
+	for (const pattern of patterns) {
+		if (pattern.endsWith('/*')) {
+			const matched = children(pattern.slice(0, -2));
+			if (matched.length === 0)
+				problems.push(`rule 4: the workspace pattern ${pattern} matches no directory`);
+			for (const root of matched) {
+				if (hasManifest(root)) roots.add(root);
+				else
+					problems.push(
+						`rule 4: ${root} matches the workspace pattern ${pattern} and holds no package.json`
+					);
+			}
+		} else if (hasManifest(pattern)) {
+			roots.add(pattern);
+		} else {
+			problems.push(
+				`rule 4: the workspace pattern ${pattern} names ${existsSync(join(directory, pattern)) ? 'a directory without a package.json' : 'no directory'}`
+			);
+		}
+	}
+	for (const root of MEMBER_PARENTS.flatMap(children)) {
+		if (!roots.has(root) && hasManifest(root))
+			problems.push(`rule 4: ${root} holds a package.json and matches no workspace pattern`);
+	}
+	return { roots: [...roots].sort(compareCodeUnits), problems };
+}
+
+export function readCheckout(directory: string, listed?: readonly string[]): Checkout {
+	const isFile = (path: string) =>
+		existsSync(join(directory, path)) && statSync(join(directory, path)).isFile();
+	const absent = (listed ?? []).filter(
+		(path) => path && !lstatSync(join(directory, path), { throwIfNoEntry: false })
+	);
+	if (absent.length)
+		throw new Error(
+			`The file list names paths that the checkout does not hold:\n${absent.join('\n')}`
+		);
+	const files = [...new Set(listed ?? gitFiles(directory))]
+		.filter((path) => path && isFile(path))
 		.sort(compareCodeUnits);
 	const readManifest = (path: string): Manifest =>
 		JSON.parse(readFileSync(join(directory, path), 'utf8'));
 	const manifest = readManifest('package.json');
-	const member = (path: string) =>
-		(manifest.workspaces ?? []).some((pattern) =>
-			pattern.endsWith('/*')
-				? posix.dirname(posix.dirname(path)) === pattern.slice(0, -2)
-				: posix.dirname(path) === pattern
-		);
-	const workspaces = files
-		.filter((path) => path.endsWith('/package.json') && member(path))
-		.map((path) => ({ root: `${posix.dirname(path)}/` as const, manifest: readManifest(path) }));
+	const members = memberRoots(directory, manifest.workspaces ?? []);
+	const workspaces = members.roots.map((root) => ({
+		root: `${root}/` as const,
+		manifest: readManifest(`${root}/package.json`)
+	}));
 	const bunfigs = new Map<WorkspaceRoot, unknown>();
 	for (const root of ['', ...workspaces.map((workspace) => workspace.root)] as WorkspaceRoot[]) {
 		const path = join(directory, root, 'bunfig.toml');
-		if (existsSync(path)) bunfigs.set(root, Bun.TOML.parse(readFileSync(path, 'utf8')));
+		if (!existsSync(path)) continue;
+		try {
+			bunfigs.set(root, Bun.TOML.parse(readFileSync(path, 'utf8')));
+		} catch (error) {
+			bunfigs.set(root, error instanceof Error ? error : new Error(String(error)));
+		}
 	}
 	return {
 		manifest,
 		workspaces,
 		files,
 		text: (path) => readFileSync(join(directory, path), 'utf8'),
-		bunfigs
+		bunfigs,
+		membership: members.problems
 	};
 }
 
 if (import.meta.main) {
-	const checkout = readCheckout(join(import.meta.dirname, '..'));
+	const listed = process.argv.includes('--files-from=-')
+		? readFileSync(0, 'utf8').split('\0')
+		: undefined;
+	const checkout = readCheckout(join(import.meta.dirname, '..'), listed);
 	if (process.argv.includes('--reads')) {
 		for (const row of pathReads(sources(checkout))) console.log(row);
 		process.exit(0);
 	}
 	const { files, problems } = graphProblems(checkout);
-	console.log(
-		`${checkout.workspaces.length} workspaces, ${files.length} files read; a path or specifier computed at run time is outside rules 5 and 6`
-	);
+	console.log(summary(checkout, files));
 	for (const problem of problems) console.error(problem);
 	process.exit(problems.length ? 1 : 0);
 }
