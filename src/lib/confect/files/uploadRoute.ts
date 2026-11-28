@@ -226,9 +226,9 @@ export const receiveUpload =
 	async (ctx: ActionCtx, request: Request): Promise<Response> => {
 		const cors = corsFor(request);
 		if (cors === undefined) return refuse('UPLOAD_ORIGIN_FORBIDDEN', VARY_ORIGIN);
-		const presenter = await presenterOf(ctx, request);
-		if (presenter === 'refused') return refuse('Unauthenticated', cors);
 		try {
+			const presenter = await presenterOf(ctx, request);
+			if (presenter === 'refused') return refuse('Unauthenticated', cors);
 			const ownerId = await authorize(ctx, request, purpose, presenter);
 			const { maxBytes } = PROFILES[purpose];
 			if (Number(request.headers.get('Content-Length')) > maxBytes) {

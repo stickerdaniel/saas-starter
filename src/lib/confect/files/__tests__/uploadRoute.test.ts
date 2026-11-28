@@ -18,6 +18,7 @@ import { allowedMimeTypes, UPLOAD_PROFILES } from '../../../uploads/profiles';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
 import type { Id } from '../../../convex/_generated/dataModel';
+import { authComponent } from '../../authServer';
 import { UPLOAD_BODY_DEADLINE_MS, type UploadPurpose } from '../uploadRoute';
 
 type Staged = { size: number; contentType: string | null };
@@ -602,6 +603,22 @@ describe('chat attachment owners', () => {
 		expect((await post(caller, 'profileImage', PURPOSES.profileImage.accepted())).status).toBe(200);
 
 		expect(await fileOwners(t)).toEqual([]);
+	});
+
+	it('answers 500 when the bearer user cannot be read', async () => {
+		const t = harness();
+		const { caller } = await signIn(t);
+		vi.spyOn(authComponent, 'safeGetAuthUser').mockRejectedValueOnce(new Error('read failed'));
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const response = await post(caller, 'aiChat', PURPOSES.aiChat.accepted(), {
+			query: '?filename=notes.txt',
+			headers: { Authorization: 'Bearer token-of-the-account-session' }
+		});
+
+		expect(response.status).toBe(500);
+		expect(await response.json()).toEqual({ code: 'FILE_STORAGE_UNAVAILABLE' });
+		expect(await stored(t)).toEqual(nothingStored);
 	});
 
 	it('answers 500 without a file reference when the owner cannot be recorded', async () => {
