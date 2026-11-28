@@ -730,7 +730,8 @@ describe('Convex compatibility across layouts', () => {
 
 	it.each([
 		['strict JSON', memberManifest('@repo/admin')],
-		['JSON with a comment and a trailing comma', '{\n\t/* admin */\n\t"name": "@repo/admin",\n}\n']
+		['JSON with a comment and a trailing comma', '{\n\t/* admin */\n\t"name": "@repo/admin",\n}\n'],
+		['JSON that holds the name key twice', '{ "name": "@repo/admin", "name": "" }\n']
 	])(
 		'reads every app that a workspace baseline names, with its manifest in %s',
 		(_form, manifest) => {
@@ -966,21 +967,30 @@ export const load = () => api.users.settings;
 		COMPAT_CASE_TIMEOUT_MS
 	);
 
-	it(
-		'refuses a working tree whose member manifest does not parse',
-		() => {
+	it.each([
+		[
+			'no lockfile',
+			null,
+			'package.json at the working tree names workspaces and the working tree holds no bun.lock, so this check cannot tell which members Bun installs.'
+		],
+		[
+			'a lockfile that does not parse',
+			'{ "workspaces": \n',
+			'bun.lock at the working tree does not list its workspaces, so this check cannot tell which members Bun installs.'
+		]
+	])(
+		'refuses a workspace working tree with %s',
+		(_label, lockfile, refusal) => {
 			withLayoutFixture((fixture) => {
 				fixture.checkout(flatCheckout(APP));
 				fixture.commit('Baseline');
 				fixture.checkout(workspaceCheckout(APP));
 				fixture.commit('Head');
-				fixture.edit({ 'packages/extra/package.json': '{ "name": \n' });
+				fixture.edit({ 'bun.lock': lockfile });
 
 				const { status, output } = fixture.run();
 				expect(status, output).toBe(1);
-				expect(output).toContain(
-					'convex-consumer-compat: packages/extra/package.json at the working tree does not parse, so this check cannot tell whether it is a workspace member.'
-				);
+				expect(output).toContain(`convex-consumer-compat: ${refusal}`);
 				expect(output).not.toContain('referenced functions still published unchanged');
 			});
 		},

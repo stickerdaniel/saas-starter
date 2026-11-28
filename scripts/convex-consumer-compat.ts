@@ -354,76 +354,26 @@ function jsonObjectAt(tree: RevisionTree, file: string): Record<string, unknown>
 	return `convex-consumer-compat: ${file} at ${tree.name} is no JSON object.`;
 }
 
-const UNSUPPORTED_PATTERN = /[!?[\]{}]|\*\*/;
-
 function membersOf(tree: RevisionTree, workspaces: unknown): string[] | string {
-	const patterns =
-		workspaces === undefined
+	if (!tree.isFile('bun.lock')) {
+		return workspaces === undefined
 			? []
-			: Array.isArray(workspaces)
-				? workspaces
-				: typeof workspaces === 'object' && workspaces !== null && 'packages' in workspaces
-					? workspaces.packages
-					: undefined;
-	if (
-		!Array.isArray(patterns) ||
-		!patterns.every((pattern): pattern is string => typeof pattern === 'string')
-	) {
-		return `convex-consumer-compat: the workspaces of package.json at ${tree.name} are no list of paths.`;
+			: `convex-consumer-compat: package.json at ${tree.name} names workspaces and ${tree.name} holds no bun.lock, so this check cannot tell which members Bun installs.`;
 	}
-	const members = new Set<string>();
-	for (const pattern of patterns) {
-		const normalized = path.posix.normalize(pattern).replace(/^\.\//, '').replace(/\/$/, '');
-		if (
-			UNSUPPORTED_PATTERN.test(normalized) ||
-			normalized.startsWith('..') ||
-			normalized.startsWith('/')
-		) {
-			return `convex-consumer-compat: package.json at ${tree.name} names the workspace pattern ${JSON.stringify(pattern)}, which this check cannot expand.`;
-		}
-		let directories = [''];
-		for (const segment of normalized.split('/')) {
-			const matcher = new RegExp(
-				`^${segment.replace(/[.+^$()|\\]/g, '\\$&').replaceAll('*', '[^/]*')}$`
-			);
-			directories = directories.flatMap((directory) =>
-				segment.includes('*')
-					? tree
-							.directoriesIn(directory)
-							.filter(
-								(name) =>
-									name !== 'node_modules' &&
-									(segment.startsWith('.') || !name.startsWith('.')) &&
-									matcher.test(name)
-							)
-							.map((name) => path.posix.join(directory, name))
-					: tree.isDirectory(path.posix.join(directory, segment))
-						? [path.posix.join(directory, segment)]
-						: []
-			);
-		}
-		for (const directory of directories) {
-			const file = `${directory}/package.json`;
-			if (!tree.isFile(file)) continue;
-			let manifest: unknown;
-			try {
-				manifest = Bun.JSONC.parse(tree.read(file));
-			} catch (error) {
-				if (!(error instanceof SyntaxError)) throw error;
-				return `convex-consumer-compat: ${file} at ${tree.name} does not parse, so this check cannot tell whether it is a workspace member.`;
-			}
-			if (
-				typeof manifest === 'object' &&
-				manifest !== null &&
-				'name' in manifest &&
-				typeof manifest.name === 'string' &&
-				manifest.name !== ''
-			) {
-				members.add(directory);
-			}
-		}
+	let lock: unknown;
+	try {
+		lock = Bun.JSONC.parse(tree.read('bun.lock'));
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) throw error;
 	}
-	return [...members].sort();
+	const installed =
+		typeof lock === 'object' && lock !== null && 'workspaces' in lock ? lock.workspaces : undefined;
+	if (typeof installed !== 'object' || installed === null) {
+		return `convex-consumer-compat: bun.lock at ${tree.name} does not list its workspaces, so this check cannot tell which members Bun installs.`;
+	}
+	return Object.keys(installed)
+		.filter((member) => member !== '')
+		.sort();
 }
 
 function layoutOf(tree: RevisionTree): LayoutReading {
