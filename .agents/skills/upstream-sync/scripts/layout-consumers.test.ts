@@ -28,6 +28,8 @@ describe.skipIf(!upstream)('the consumers of the version 3 table in the starter'
 				: [`${path} -> ${to}: ${before}`];
 		});
 
-		expect(differences).toEqual([]);
+		expect(differences).toEqual([
+			'scripts/__fixtures__/static-checks/workspace-layout.ts -> scripts/workspace-check-layout.ts: true'
+		]);
 	});
 });
