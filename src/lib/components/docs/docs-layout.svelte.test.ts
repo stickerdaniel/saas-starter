@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
 
@@ -37,6 +37,10 @@ function button(name: string): HTMLButtonElement {
 	if (!found) throw new Error(`no button ${name}`);
 	return found;
 }
+
+beforeAll(async () => {
+	await Promise.all([import('./docs-page-actions.svelte'), import('./docs-mobile-menu.svelte')]);
+});
 
 beforeEach(() => {
 	vi.stubGlobal(
