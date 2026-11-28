@@ -1,5 +1,5 @@
 /**
- * A private copy of this checkout under the temporary directory, for tests that create
+ * A private copy of a checkout under the temporary directory, for tests that create
  * source files. Whole-tree readers that concurrent runs start in the shared checkout
  * (oxlint, knip, ESLint, Prettier, the prose and pattern scans, type checks) never see a
  * file written here.
@@ -26,11 +26,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll } from 'vitest';
 import { sanitizedGitEnv } from '../../git-context';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 export interface PrivateCheckout {
 	/** The owned temporary directory; removing it removes everything below. */
@@ -249,7 +247,7 @@ export function linkDependencies(source: string, repository: string): void {
  * directory is owned from the moment it exists, so a failed setup removes it before
  * rethrowing.
  */
-export function createPrivateCheckout(prefix: string, source: string = ROOT): PrivateCheckout {
+export function createPrivateCheckout(prefix: string, source: string): PrivateCheckout {
 	const sourceRoot = realpathSync.native(source);
 	const directory = realpathSync.native(
 		mkdtempSync(path.join(realpathSync.native(tmpdir()), prefix))
@@ -303,10 +301,10 @@ export function removePrivateCheckout(checkout: PrivateCheckout): void {
  * One private checkout for the calling test file, created before its first test and removed
  * after its last. Cases that share it remove what they write.
  */
-export function usePrivateCheckout(prefix: string): () => PrivateCheckout {
+export function usePrivateCheckout(prefix: string, source: string): () => PrivateCheckout {
 	let checkout: PrivateCheckout | undefined;
 	beforeAll(() => {
-		checkout = createPrivateCheckout(prefix);
+		checkout = createPrivateCheckout(prefix, source);
 	}, 120_000);
 	afterAll(() => {
 		if (checkout) removePrivateCheckout(checkout);

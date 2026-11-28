@@ -29,7 +29,7 @@ vi.setConfig({ testTimeout: FORMAT_CASE_TIMEOUT_MS });
 const { formatCheck } = formatChecks();
 
 /** Cases that write fixtures share this private checkout and remove what they write. */
-const checkout = usePrivateCheckout('static-checks-format-paths-');
+const checkout = usePrivateCheckout('static-checks-format-paths-', ROOT);
 
 /**
  * Evaluates `expression` in a child Bun where `checks` is the private checkout's own

@@ -33,7 +33,7 @@ vi.setConfig({ testTimeout: FORMAT_CASE_TIMEOUT_MS });
 const { formatCheck, formatCheckFilesFrom } = formatChecks();
 
 /** Cases that write fixtures share this private checkout and remove what they write. */
-const checkout = usePrivateCheckout('static-checks-format-');
+const checkout = usePrivateCheckout('static-checks-format-', ROOT);
 const withRepositoryFile = repositoryFileWriter(checkout);
 
 describe('format-only static checks', () => {

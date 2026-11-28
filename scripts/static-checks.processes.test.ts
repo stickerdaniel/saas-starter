@@ -46,7 +46,7 @@ function run(...args: string[]): number {
 }
 
 /** Cases that write fixtures share this private checkout and remove what they write. */
-const checkout = usePrivateCheckout('static-checks-processes-');
+const checkout = usePrivateCheckout('static-checks-processes-', ROOT);
 const evaluateInCheckout = checkoutEvaluator(checkout);
 
 describe('repository path safety', { timeout: CHECKER_SPAWN_TIMEOUT }, () => {
