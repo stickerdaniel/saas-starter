@@ -1,9 +1,9 @@
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { PUBLISHED_ACTION_NAMES, autumnSdkConstruction, check } = vi.hoisted(() => ({
+const { PUBLISHED_ACTION_NAMES, autumnSdkConstruction } = vi.hoisted(() => ({
 	PUBLISHED_ACTION_NAMES: ['createCustomer'] as const,
-	autumnSdkConstruction: vi.fn(),
-	check: vi.fn()
+	autumnSdkConstruction: vi.fn()
 }));
 
 vi.mock('../authServer', () => ({
@@ -53,37 +53,70 @@ vi.mock('@useautumn/convex', () => ({
 	}
 }));
 
-vi.mock('autumn-js', () => ({
-	Autumn: class {
-		check = check;
-
-		constructor(options: { secretKey: string }) {
-			autumnSdkConstruction(options.secretKey);
-		}
-	}
-}));
-
 import * as autumnModule from '../autumn';
-import { checkAndCountUsage, getAutumnSdk, refundUsage } from '../autumn';
+import { checkAndCountUsage, checkUsage, refundUsage, type UsageCheckOutcome } from '../autumn';
 
-function setReadyBilling() {
-	vi.stubEnv('AUTUMN_SECRET_KEY', 'configured-autumn-key');
+const SECRET = 'configured-autumn-key';
+const TIMEOUT_MS = 8000;
+const SENTINEL = 'PROVIDER-SENTINEL-41c9';
+
+type FetchStub = (url: string, init: RequestInit) => Promise<Response>;
+
+function stubFetch(stub: FetchStub) {
+	const fetchMock = vi.fn(stub);
+	vi.stubGlobal('fetch', fetchMock);
+	return fetchMock;
 }
+
+const checkBody = (allowed: unknown) => Response.json({ allowed });
+const providerError = (status: number) =>
+	Response.json({ message: SENTINEL, code: 'provider_error' }, { status });
+
+function untilAborted(signal: AbortSignal | null | undefined): Promise<never> {
+	return new Promise((_, reject) => {
+		signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+	});
+}
+
+function stallingBody(signal: AbortSignal | null | undefined): Response {
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(new TextEncoder().encode(`{"allowed":true,"note":"${SENTINEL}`));
+			signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+		}
+	});
+	return new Response(body, { status: 200 });
+}
+
+function captureLogs() {
+	const lines: string[] = [];
+	for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+		vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+			lines.push(args.map((arg) => inspect(arg, { depth: 8 })).join(' '));
+		});
+	}
+	return lines;
+}
+
+const count = () => checkAndCountUsage({ customerId: 'user_1', featureId: 'messages' });
 
 function registeredAction(value: unknown) {
 	return value as { _handler: (ctx: unknown, args: unknown) => Promise<unknown> };
 }
 
+beforeEach(() => {
+	vi.clearAllMocks();
+	vi.stubEnv('AUTUMN_SECRET_KEY', SECRET);
+});
+
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 describe('published Autumn actions', () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-	});
-
 	it('keeps the library-created action guarded', async () => {
 		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_local_e2e_dummy');
 
@@ -95,174 +128,287 @@ describe('published Autumn actions', () => {
 	});
 
 	it('constructs autumn-js only after a ready action reaches getAuthParams', async () => {
-		setReadyBilling();
-
 		await registeredAction(autumnModule.createCustomer)._handler({}, {});
 
 		expect(autumnSdkConstruction).toHaveBeenCalledTimes(1);
-		expect(autumnSdkConstruction).toHaveBeenCalledWith('configured-autumn-key');
-	});
-});
-
-describe('getAutumnSdk', () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-	});
-
-	it.each([
-		{ state: 'disabled' as const },
-		{ state: 'misconfigured' as const, issue: 'missing' as const }
-	])('does not import or construct the SDK for $state configuration', async (configuration) => {
-		await expect(getAutumnSdk(configuration)).rejects.toThrow(
-			`[capability] billing is ${configuration.state}`
-		);
-		expect(autumnSdkConstruction).not.toHaveBeenCalled();
+		expect(autumnSdkConstruction).toHaveBeenCalledWith(SECRET);
 	});
 });
 
 describe('checkAndCountUsage', () => {
 	beforeEach(() => {
-		vi.clearAllMocks();
-		setReadyBilling();
+		captureLogs();
 	});
 
-	it('sends an atomic check and maps allowed to counted', async () => {
-		check.mockResolvedValue({ data: { allowed: true } });
-
-		const outcome = await checkAndCountUsage({ customerId: 'user_1', featureId: 'messages' });
-
-		expect(outcome).toBe('counted');
-		expect(check).toHaveBeenCalledWith({
-			customer_id: 'user_1',
-			feature_id: 'messages',
-			required_balance: 1,
-			send_event: true
-		});
-	});
-
-	it('maps a definitive not-allowed response to denied', async () => {
-		check.mockResolvedValue({ data: { allowed: false } });
+	it('sends the atomic check the SDK sent, with a signal', async () => {
+		const fetchMock = stubFetch(async () => checkBody(true));
 
 		expect(await checkAndCountUsage({ customerId: 'user_1', featureId: 'messages' })).toBe(
-			'denied'
+			'counted'
 		);
-	});
 
-	it('fails closed without SDK construction when billing is misconfigured', async () => {
-		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_local_e2e_dummy');
-
-		expect(await checkAndCountUsage({ customerId: 'user_1', featureId: 'messages' })).toBe(
-			'denied'
-		);
-		expect(autumnSdkConstruction).not.toHaveBeenCalled();
-		expect(check).not.toHaveBeenCalled();
-	});
-
-	it('maps a missing data payload after a ready attempt to unavailable', async () => {
-		check.mockResolvedValue({ data: null });
-
-		expect(await checkAndCountUsage({ customerId: 'user_1', featureId: 'messages' })).toBe(
-			'unavailable'
-		);
-		expect(autumnSdkConstruction).toHaveBeenCalledTimes(1);
-	});
-
-	it('maps a thrown provider error after a ready attempt to unavailable', async () => {
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		check.mockRejectedValue(new Error('network down'));
-
-		expect(await checkAndCountUsage({ customerId: 'user_1', featureId: 'messages' })).toBe(
-			'unavailable'
-		);
-		expect(autumnSdkConstruction).toHaveBeenCalledTimes(1);
-		warn.mockRestore();
-	});
-
-	it('passes a custom value as the deducted amount', async () => {
-		check.mockResolvedValue({ data: { allowed: true } });
-
-		await checkAndCountUsage({ customerId: 'user_1', featureId: 'messages', value: 3 });
-
-		expect(check).toHaveBeenCalledWith(expect.objectContaining({ required_balance: 3 }));
-	});
-});
-
-describe('refundUsage', () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-		setReadyBilling();
-	});
-
-	it('posts a negative usage event with the Autumn API contract', async () => {
-		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-		vi.stubGlobal('fetch', fetchMock);
-
-		const outcome = await refundUsage({
-			customerId: 'user_1',
-			featureId: 'ai_chat_messages'
-		});
-
-		expect(outcome).toEqual({ status: 'refunded' });
-		expect(autumnSdkConstruction).not.toHaveBeenCalled();
-		expect(fetchMock).toHaveBeenCalledOnce();
-		expect(fetchMock).toHaveBeenCalledWith('https://api.useautumn.com/v1/track', {
+		const [url, init] = fetchMock.mock.calls[0]!;
+		expect(url).toBe('https://api.useautumn.com/v1/check');
+		expect(init).toMatchObject({
 			method: 'POST',
 			headers: {
-				Authorization: 'Bearer configured-autumn-key',
+				Authorization: `Bearer ${SECRET}`,
 				'Content-Type': 'application/json',
 				'x-api-version': '1.2'
 			},
 			body: JSON.stringify({
 				customer_id: 'user_1',
-				feature_id: 'ai_chat_messages',
-				value: -1
+				feature_id: 'messages',
+				required_balance: 1,
+				send_event: true
 			})
 		});
+		expect(init.signal).toBeInstanceOf(AbortSignal);
+	});
+
+	it('passes a custom value as the deducted amount', async () => {
+		const fetchMock = stubFetch(async () => checkBody(true));
+
+		await checkAndCountUsage({ customerId: 'user_1', featureId: 'messages', value: 3 });
+
+		expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toMatchObject({
+			required_balance: 3
+		});
+	});
+
+	it.each<[string, () => Response, UsageCheckOutcome]>([
+		['an allowed check', () => checkBody(true), 'counted'],
+		['a definitive denial', () => checkBody(false), 'denied'],
+		['allowed as a string', () => checkBody('yes'), 'rejected'],
+		['a success without allowed', () => Response.json({ customer_id: 'user_1' }), 'rejected'],
+		['an undecodable body', () => new Response(`{"allowed": tr${SENTINEL}`), 'rejected'],
+		['an empty success', () => new Response(null, { status: 204 }), 'rejected'],
+		[
+			'a check Autumn cannot decide (202)',
+			() => Response.json({ allowed: true }, { status: 202 }),
+			'unavailable'
+		],
+		['unauthorized (401)', () => providerError(401), 'rejected'],
+		['forbidden (403)', () => providerError(403), 'rejected'],
+		['an unknown customer (404)', () => providerError(404), 'rejected'],
+		['a rate limit (429)', () => providerError(429), 'rejected'],
+		['a request timeout (408)', () => providerError(408), 'unavailable'],
+		['a server error (500)', () => providerError(500), 'unavailable'],
+		['a gateway outage (503)', () => providerError(503), 'unavailable']
+	])('maps %s', async (_, response, expected) => {
+		stubFetch(async () => response());
+
+		expect(await count()).toBe(expected);
+	});
+
+	it('maps a request that rejects to unavailable', async () => {
+		stubFetch(async () => {
+			throw new TypeError(`fetch failed: ${SENTINEL}`);
+		});
+
+		expect(await count()).toBe('unavailable');
+	});
+
+	it('ends a check whose headers never arrive at the deadline', async () => {
+		vi.useFakeTimers();
+		const fetchMock = stubFetch((_, init) => untilAborted(init.signal));
+		let settled: UsageCheckOutcome | undefined;
+		void count().then((outcome) => (settled = outcome));
+
+		await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+		expect(settled).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(settled).toBe('unavailable');
+		expect(fetchMock.mock.calls[0]![1].signal?.aborted).toBe(true);
+	});
+
+	it('gives headers and body one deadline together', async () => {
+		vi.useFakeTimers();
+		stubFetch(
+			(_, init) =>
+				new Promise((resolve) => setTimeout(() => resolve(stallingBody(init.signal)), 5000))
+		);
+		let settled: UsageCheckOutcome | undefined;
+		void count().then((outcome) => (settled = outcome));
+
+		await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+		expect(settled).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(settled).toBe('unavailable');
+	});
+
+	it('aborts the request of a refused response before returning', async () => {
+		const fetchMock = stubFetch(async () => new Response(new ReadableStream(), { status: 429 }));
+
+		expect(await count()).toBe('rejected');
+		expect(fetchMock.mock.calls[0]![1].signal?.aborted).toBe(true);
+	});
+
+	it('fails closed without a request when billing is misconfigured', async () => {
+		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_local_e2e_dummy');
+		const fetchMock = stubFetch(async () => checkBody(true));
+
+		expect(await count()).toBe('denied');
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('logs one line per check with its class, and an auth refusal as an error', async () => {
+		vi.restoreAllMocks();
+		const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		stubFetch(async () => checkBody(true));
+		await count();
+		stubFetch(async () => providerError(503));
+		await count();
+		stubFetch(async () => providerError(401));
+		await count();
+
+		const line = (outcome: string, cause?: string) => ({
+			code: 'autumn_check',
+			feature: 'messages',
+			outcome,
+			cause,
+			ms: expect.any(Number)
+		});
+		expect(info.mock.calls).toEqual([[line('counted')]]);
+		expect(warn.mock.calls).toEqual([[line('unavailable', 'server_error')]]);
+		expect(error.mock.calls).toEqual([[line('rejected', 'auth')]]);
+	});
+
+	it('keeps provider text out of every log line', async () => {
+		vi.useFakeTimers();
+		const logs = captureLogs();
+		const responses: FetchStub[] = [
+			...[401, 403, 404, 408, 429, 503].map(
+				(status): FetchStub =>
+					async () =>
+						new Response(`{"message":"${SENTINEL}"}`, { status, statusText: SENTINEL })
+			),
+			async () => new Response(`{"allowed":${SENTINEL}`),
+			async () => {
+				throw new Error(SENTINEL);
+			},
+			(_, init) => untilAborted(init.signal),
+			async (_, init) => stallingBody(init.signal)
+		];
+
+		for (const respond of responses) {
+			stubFetch(respond);
+			const pending = count();
+			await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+			await pending;
+		}
+
+		expect(logs).toHaveLength(responses.length);
+		expect(logs.join('\n')).not.toContain(SENTINEL);
+	});
+});
+
+describe('checkUsage', () => {
+	beforeEach(() => {
+		captureLogs();
+	});
+
+	it('asks for access without counting usage', async () => {
+		const fetchMock = stubFetch(async () => checkBody(true));
+
+		expect(await checkUsage({ customerId: 'user_1', featureId: 'ai_chat_messages' })).toBe(
+			'allowed'
+		);
+		expect(fetchMock.mock.calls[0]![1].body).toBe(
+			JSON.stringify({ customer_id: 'user_1', feature_id: 'ai_chat_messages' })
+		);
+	});
+
+	it.each<[string, () => Response, string]>([
+		['a definitive denial', () => checkBody(false), 'denied'],
+		['a rate limit', () => providerError(429), 'rejected'],
+		['an outage', () => providerError(503), 'unavailable']
+	])('reports %s', async (_, response, expected) => {
+		stubFetch(async () => response());
+
+		expect(await checkUsage({ customerId: 'user_1', featureId: 'ai_chat_messages' })).toBe(
+			expected
+		);
+	});
+});
+
+describe('refundUsage', () => {
+	const refund = (value?: number) =>
+		refundUsage({ customerId: 'user_1', featureId: 'ai_chat_messages', value });
+
+	it('posts a negative usage event with the Autumn API contract and a signal', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const fetchMock = stubFetch(async () => new Response(null, { status: 204 }));
+
+		expect(await refund()).toEqual({ status: 'refunded' });
+
+		expect(fetchMock).toHaveBeenCalledOnce();
+		const [url, init] = fetchMock.mock.calls[0]!;
+		expect(url).toBe('https://api.useautumn.com/v1/track');
+		expect(init).toMatchObject({
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${SECRET}`,
+				'Content-Type': 'application/json',
+				'x-api-version': '1.2'
+			},
+			body: JSON.stringify({ customer_id: 'user_1', feature_id: 'ai_chat_messages', value: -1 })
+		});
+		expect(init.signal).toBeInstanceOf(AbortSignal);
 		expect(error).not.toHaveBeenCalled();
-		error.mockRestore();
+	});
+
+	it('accepts a track answered with a JSON body without reading it', async () => {
+		const response = Response.json({ id: 'evt_1', code: 'event_received' });
+		stubFetch(async () => response);
+
+		expect(await refund()).toEqual({ status: 'refunded' });
+		expect(response.bodyUsed).toBe(false);
 	});
 
 	it('does not read or log a provider-controlled non-2xx body', async () => {
-		const providerMessage = 'provider rejected refund for user_1';
-		const response = new Response(providerMessage, { status: 503 });
-		const fetchMock = vi.fn().mockResolvedValue(response);
+		const response = new Response(SENTINEL, { status: 503 });
+		stubFetch(async () => response);
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.stubGlobal('fetch', fetchMock);
 
-		const outcome = await refundUsage({
-			customerId: 'user_1',
-			featureId: 'ai_chat_messages',
-			value: 2
-		});
+		const outcome = await refund(2);
 
-		expect(outcome).toEqual({ status: 'failed', reason: 'non_2xx', statusCode: 503 });
-		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(outcome).toEqual({ status: 'failed', cause: 'server_error' });
 		expect(response.bodyUsed).toBe(false);
-		expect(error).toHaveBeenCalledOnce();
-		expect(error).toHaveBeenCalledWith('[refundUsage] Autumn refund failed', outcome);
-		expect(error.mock.calls.flat().map(String).join(' ')).not.toContain(providerMessage);
-		error.mockRestore();
+		expect(error).toHaveBeenCalledExactlyOnceWith({
+			code: 'autumn_refund_failed',
+			feature: 'ai_chat_messages',
+			cause: 'server_error'
+		});
 	});
 
 	it('does not log a raw thrown fetch failure or mask the caller failure', async () => {
-		const providerError = new Error('raw transport failure for user_1');
-		const fetchMock = vi.fn().mockRejectedValue(providerError);
-		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.stubGlobal('fetch', fetchMock);
-
-		await expect(
-			refundUsage({ customerId: 'user_1', featureId: 'ai_chat_messages', value: 2 })
-		).resolves.toEqual({ status: 'failed', reason: 'exception' });
-
-		expect(fetchMock).toHaveBeenCalledOnce();
-		expect(error).toHaveBeenCalledOnce();
-		expect(error).toHaveBeenCalledWith('[refundUsage] Autumn refund failed', {
-			status: 'failed',
-			reason: 'exception'
+		const transportError = new Error(`raw transport failure ${SENTINEL}`);
+		stubFetch(async () => {
+			throw transportError;
 		});
-		expect(error.mock.calls.flat()).not.toContain(providerError);
-		expect(error.mock.calls.flat().map(String).join(' ')).not.toContain(providerError.message);
-		error.mockRestore();
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		await expect(refund(2)).resolves.toEqual({ status: 'failed', cause: 'network' });
+
+		expect(error.mock.calls.flat()).not.toContain(transportError);
+		expect(inspect(error.mock.calls, { depth: 8 })).not.toContain(SENTINEL);
+	});
+
+	it('ends a refund whose headers never arrive at the deadline', async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const fetchMock = stubFetch((_, init) => untilAborted(init.signal));
+
+		const pending = refund();
+		await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+
+		expect(await pending).toEqual({ status: 'failed', cause: 'timeout' });
+		expect(fetchMock.mock.calls[0]![1].signal?.aborted).toBe(true);
 	});
 });

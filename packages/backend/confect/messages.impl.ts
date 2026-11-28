@@ -7,7 +7,7 @@ import * as Schema from 'effect/Schema';
 import { components } from '../convex/_generated/api';
 import refs from './_generated/refs';
 import databaseSchema from './_generated/schema';
-import { MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
+import { ActionCtx, MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
 import { ensureCaptureStart } from './admin/journey/capture';
 import { checkAndCountUsage } from './autumn';
 import { MAX_MESSAGE_LENGTH } from './constants';
@@ -90,15 +90,22 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 			'enforceAndTrackMessageUsage',
 			({ userId, messageId }) =>
 				Effect.gen(function* () {
+					const ctx = yield* ActionCtx;
 					const outcome = yield* Effect.promise(() =>
 						checkAndCountUsage({ customerId: userId, featureId: 'messages' })
 					);
+					const admitted =
+						outcome === 'counted' ||
+						(outcome === 'unavailable' &&
+							(yield* Effect.promise(() =>
+								appRateLimiter.limit(ctx, 'communityOutageAllowance', { key: userId })
+							)).ok);
 					const mutations = yield* MutationRunner;
 					yield* mutations
 						.runMutation(
-							outcome === 'denied'
-								? refs.internal.messages.removeMessage
-								: refs.internal.messages.markMessageSettled,
+							admitted
+								? refs.internal.messages.markMessageSettled
+								: refs.internal.messages.removeMessage,
 							{ messageId }
 						)
 						.pipe(Effect.catchTag('SchemaError', Effect.die));

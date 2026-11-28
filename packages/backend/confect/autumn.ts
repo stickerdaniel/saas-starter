@@ -1,9 +1,11 @@
 import { Autumn } from '@useautumn/convex';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import { components } from '../convex/_generated/api';
 import { authComponent } from './authServer';
 import { isVisitor } from './utils/visitor';
-import type { BillingConfiguration, CapabilityConfiguration } from '../shared/dev/features';
-import { CapabilityConfigurationError, requireBillingConfiguration } from './env';
+import { postAutumn, readJson, type AutumnResult } from './autumnHttp';
+import { requireBillingConfiguration } from './env';
 
 class GuardedAutumn extends Autumn {
 	override async getAuthParams(args: Parameters<Autumn['getAuthParams']>[0]) {
@@ -36,23 +38,43 @@ const autumnApi: AutumnApi = autumn.api();
 
 export const createCustomer: AutumnApi['createCustomer'] = autumnApi.createCustomer;
 
-/**
- * Get direct Autumn SDK for use in internalActions/scheduled functions
- * where there is no auth context (identify callback returns null).
- *
- * Lazy-loaded to avoid bundling autumn-js into mutation code.
- * Pass explicit customer_id to check/track methods.
- * See: https://github.com/useautumn/autumn-js/issues/51
- */
-export async function getAutumnSdk(configuration?: CapabilityConfiguration<BillingConfiguration>) {
-	const { secretKey } = requireBillingConfiguration(configuration);
-	// eslint-disable-next-line no-restricted-syntax -- only actions call this, and they allow import()
-	const { Autumn: AutumnSDK } = await import('autumn-js');
-	return new AutumnSDK({ secretKey });
+const decodeCheck = Schema.decodeUnknownOption(Schema.Struct({ allowed: Schema.Boolean }));
+
+const readAllowed = async (response: Response) =>
+	Option.getOrUndefined(decodeCheck(await readJson(response)))?.allowed;
+
+const causeOf = (result: Exclude<AutumnResult<unknown>, { kind: 'ok' }>) =>
+	result.kind === 'unconfigured' ? 'unconfigured' : result.cause;
+
+async function checkFeature<Granted extends 'counted' | 'allowed'>(
+	granted: Granted,
+	body: { customer_id: string; feature_id: string } & Record<string, unknown>
+) {
+	const started = Date.now();
+	const result = await postAutumn('/check', body, readAllowed);
+	const outcome =
+		result.kind === 'ok'
+			? result.value
+				? granted
+				: 'denied'
+			: result.kind === 'unconfigured'
+				? 'denied'
+				: result.kind;
+	const line = {
+		code: 'autumn_check',
+		feature: body.feature_id,
+		outcome,
+		cause: result.kind === 'ok' ? undefined : causeOf(result),
+		ms: Date.now() - started
+	};
+	if (result.kind === 'rejected' && result.cause === 'auth') console.error(line);
+	else if (result.kind === 'ok') console.info(line);
+	else console.warn(line);
+	return outcome;
 }
 
 /** Outcome of an atomic check-and-count usage call. */
-export type UsageCheckOutcome = 'counted' | 'denied' | 'unavailable';
+export type UsageCheckOutcome = 'counted' | 'denied' | 'rejected' | 'unavailable';
 
 /**
  * Atomically check access to a metered feature and count its usage.
@@ -69,12 +91,13 @@ export type UsageCheckOutcome = 'counted' | 'denied' | 'unavailable';
  * Outcomes:
  * - 'counted': access granted, `value` units were deducted. The usage
  *   is recorded; no separate track call must follow.
- * - 'denied': access denied or billing is not structurally ready;
- *   nothing was deducted. Configuration failures fail closed.
- * - 'unavailable': a structurally ready Autumn attempt errored (the SDK
- *   returns `data: null` on a non-2xx response and throws on network
- *   failures). Nothing was deducted. Callers fail open rather than
- *   punishing legitimate users for a provider outage.
+ * - 'denied': access denied or billing is not configured; nothing was
+ *   deducted.
+ * - 'rejected': Autumn refused the request (401, 403, 429, another 4xx)
+ *   or answered without a boolean `allowed`. Callers refuse.
+ * - 'unavailable': no answer within the deadline, a transport failure,
+ *   a 202, 408 or 5xx. Autumn may still have counted the call, so it is
+ *   never refunded.
  *
  * Only valid for metered features with a usage amount known up front
  * (Autumn rejects `send_event` for boolean features and publishable
@@ -90,32 +113,28 @@ export async function checkAndCountUsage({
 	featureId: string;
 	value?: number;
 }): Promise<UsageCheckOutcome> {
-	let result;
-	try {
-		const sdk = await getAutumnSdk();
-		result = await sdk.check({
-			customer_id: customerId,
-			feature_id: featureId,
-			// Doubles as the deducted amount when send_event is true
-			required_balance: value,
-			send_event: true
-		});
-	} catch (error) {
-		if (error instanceof CapabilityConfigurationError) return 'denied';
-		console.warn({ code: 'autumn_check_unavailable', featureId });
-		return 'unavailable';
-	}
-	if (!result.data) {
-		return 'unavailable';
-	}
-	return result.data.allowed ? 'counted' : 'denied';
+	return await checkFeature('counted', {
+		customer_id: customerId,
+		feature_id: featureId,
+		// Doubles as the deducted amount when send_event is true
+		required_balance: value,
+		send_event: true
+	});
+}
+
+export async function checkUsage({
+	customerId,
+	featureId
+}: {
+	customerId: string;
+	featureId: string;
+}): Promise<'allowed' | 'denied' | 'rejected' | 'unavailable'> {
+	return await checkFeature('allowed', { customer_id: customerId, feature_id: featureId });
 }
 
 /** Outcome of a best-effort usage refund. */
 export type RefundUsageOutcome =
-	| { status: 'refunded' }
-	| { status: 'failed'; reason: 'non_2xx'; statusCode: number }
-	| { status: 'failed'; reason: 'exception' };
+	{ status: 'refunded' } | { status: 'failed'; cause: ReturnType<typeof causeOf> };
 
 /**
  * Credit back usage previously counted by `checkAndCountUsage`, for
@@ -135,35 +154,13 @@ export async function refundUsage({
 	featureId: string;
 	value?: number;
 }): Promise<RefundUsageOutcome> {
-	let response: Response;
-	try {
-		const { secretKey } = requireBillingConfiguration();
-		response = await fetch('https://api.useautumn.com/v1/track', {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${secretKey}`,
-				'Content-Type': 'application/json',
-				'x-api-version': '1.2'
-			},
-			body: JSON.stringify({
-				customer_id: customerId,
-				feature_id: featureId,
-				value: -value
-			})
-		});
-	} catch {
-		const failure = { status: 'failed', reason: 'exception' } as const;
-		console.error('[refundUsage] Autumn refund failed', failure);
-		return failure;
-	}
-	if (!response.ok) {
-		const failure = {
-			status: 'failed',
-			reason: 'non_2xx',
-			statusCode: response.status
-		} as const;
-		console.error('[refundUsage] Autumn refund failed', failure);
-		return failure;
-	}
-	return { status: 'refunded' };
+	const result = await postAutumn(
+		'/track',
+		{ customer_id: customerId, feature_id: featureId, value: -value },
+		async () => null
+	);
+	if (result.kind === 'ok') return { status: 'refunded' };
+	const failure = { status: 'failed', cause: causeOf(result) } as const;
+	console.error({ code: 'autumn_refund_failed', feature: featureId, cause: failure.cause });
+	return failure;
 }

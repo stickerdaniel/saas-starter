@@ -7,7 +7,7 @@ import databaseSchema from '../_generated/schema';
 import { MutationRunner } from '../_generated/services';
 import { captureDirect, orModel } from '../aiUsage/capture';
 import { recordAiUsage } from '../aiUsage/record.impl';
-import { getAutumnSdk } from '../autumn';
+import { checkUsage } from '../autumn';
 import {
 	CapabilityConfigurationError,
 	requireAiConfiguration,
@@ -29,17 +29,6 @@ const configured = (check: () => void) =>
 			throw error;
 		}
 	});
-
-async function titleAllowed(userId: string) {
-	try {
-		const sdk = await getAutumnSdk();
-		const checkResult = await sdk.check({ customer_id: userId, feature_id: 'ai_chat_messages' });
-		return !(checkResult.data && !checkResult.data.allowed);
-	} catch (error) {
-		if (error instanceof CapabilityConfigurationError) return false;
-		throw error;
-	}
-}
 
 async function draftTitle(source: string) {
 	try {
@@ -75,7 +64,12 @@ export default GroupImpl.make(databaseSchema, titles).pipe(
 				});
 				if (!ready) return null;
 				const { userId } = args;
-				if (userId && !(yield* Effect.promise(() => titleAllowed(userId)))) return null;
+				if (userId) {
+					const access = yield* Effect.promise(() =>
+						checkUsage({ customerId: userId, featureId: 'ai_chat_messages' })
+					);
+					if (access !== 'allowed') return null;
+				}
 				if (!(yield* configured(requireAiConfiguration))) return null;
 				const draft = yield* Effect.promise(() => draftTitle(source));
 				if (draft === null) return null;

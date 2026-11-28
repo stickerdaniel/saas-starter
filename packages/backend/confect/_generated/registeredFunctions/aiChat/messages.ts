@@ -7,6 +7,7 @@ const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<
 const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../aiChat/messages.spec")["default"]>(databaseSchema, groupLayer);
 
 export default {
+["admitOutageTurn"]: RegisteredConvexFunction.register({ ...definitions["admitOutageTurn"], handler: forward(definitions["admitOutageTurn"].handler) }),
 ["createAIResponse"]: RegisteredConvexFunction.register({ ...definitions["createAIResponse"], handler: forward(definitions["createAIResponse"].handler) }),
 ["getFileMetadataBatch"]: RegisteredConvexFunction.register({ ...definitions["getFileMetadataBatch"], handler: forward(definitions["getFileMetadataBatch"].handler) }),
 ["listMessages"]: RegisteredConvexFunction.register({ ...definitions["listMessages"], handler: forward(definitions["listMessages"].handler) }),

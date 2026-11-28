@@ -1,6 +1,15 @@
 import { RateLimiter, MINUTE, HOUR } from '@convex-dev/rate-limiter';
 import { components } from '../convex/_generated/api';
 
+export const BILLING_OUTAGE_LIMITS = {
+	aiChatRepliesPerAccount: 5,
+	aiChatRepliesPerDeployment: 200,
+	communityPostsPerAccount: 10
+} as const;
+
+export const billingOutageWindow = (rate: number) =>
+	({ kind: 'fixed window', rate, period: HOUR, capacity: rate, start: 0, shards: 1 }) as const;
+
 /**
  * Rate limiter for top-level app mutations (community chat, profile image).
  *
@@ -41,5 +50,7 @@ export const appRateLimiter = new RateLimiter(components.rateLimiter, {
 		rate: 60,
 		period: HOUR,
 		start: 0
-	}
+	},
+
+	communityOutageAllowance: billingOutageWindow(BILLING_OUTAGE_LIMITS.communityPostsPerAccount)
 });

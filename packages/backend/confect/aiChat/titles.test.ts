@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../env', () => {
 	class CapabilityConfigurationError extends Error {}
@@ -9,15 +9,12 @@ vi.mock('../env', () => {
 	};
 });
 
-const { autumnCheck, generateText, orModel } = vi.hoisted(() => ({
-	autumnCheck: vi.fn(),
+const { generateText, orModel } = vi.hoisted(() => ({
 	generateText: vi.fn(),
 	orModel: vi.fn(() => 'model')
 }));
 
-vi.mock('../autumn', () => ({
-	getAutumnSdk: vi.fn(async () => ({ check: autumnCheck }))
-}));
+vi.mock('../authServer', () => ({ authComponent: {} }));
 
 vi.mock('ai', () => ({ generateText }));
 
@@ -32,7 +29,6 @@ vi.mock('../aiUsage/record.impl', async (importOriginal) => {
 });
 
 import { getFunctionName } from 'convex/server';
-import { getAutumnSdk } from '../autumn';
 import {
 	CapabilityConfigurationError,
 	requireAiConfiguration,
@@ -41,7 +37,8 @@ import {
 import { generateThreadTitle } from '../../convex/aiChat/titles';
 import { recordAiUsage } from '../aiUsage/record.impl';
 
-const getAutumnSdkMock = getAutumnSdk as unknown as ReturnType<typeof vi.fn>;
+const autumnCheck = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+const checkAnswer = (allowed: boolean) => async () => Response.json({ allowed });
 const requireAiMock = requireAiConfiguration as unknown as ReturnType<typeof vi.fn>;
 const requireBillingMock = requireBillingConfiguration as unknown as ReturnType<typeof vi.fn>;
 
@@ -70,12 +67,19 @@ const handler = generateThreadTitle as unknown as RegisteredAction;
 const args = { threadId: 'thread_1', prompt: 'How do I configure billing?', userId: 'user_1' };
 
 describe('generateThreadTitle', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		requireAiMock.mockReturnValue({ apiKey: 'configured' });
 		requireBillingMock.mockReturnValue({ secretKey: 'configured' });
-		getAutumnSdkMock.mockResolvedValue({ check: autumnCheck });
-		autumnCheck.mockResolvedValue({ data: { allowed: true } });
+		vi.spyOn(console, 'info').mockImplementation(() => undefined);
+		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		autumnCheck.mockImplementation(checkAnswer(true));
+		vi.stubGlobal('fetch', autumnCheck);
 		generateText.mockResolvedValue({
 			text: 'Configure Billing',
 			usage: {},
@@ -92,7 +96,7 @@ describe('generateThreadTitle', () => {
 			const runMutation = vi.fn();
 
 			expect(await handler._handler(actionCtx(runMutation), args)).toBeNull();
-			expect(getAutumnSdkMock).not.toHaveBeenCalled();
+			expect(autumnCheck).not.toHaveBeenCalled();
 			expect(orModel).not.toHaveBeenCalled();
 			expect(generateText).not.toHaveBeenCalled();
 			expect(runMutation).not.toHaveBeenCalled();
@@ -100,12 +104,15 @@ describe('generateThreadTitle', () => {
 	);
 
 	it('returns without transport or writes if billing is lost during revalidation', async () => {
-		getAutumnSdkMock.mockRejectedValue(
-			new CapabilityConfigurationError('billing', 'misconfigured')
-		);
+		requireBillingMock
+			.mockReturnValueOnce({ secretKey: 'configured' })
+			.mockImplementationOnce(() => {
+				throw new CapabilityConfigurationError('billing', 'misconfigured');
+			});
 		const runMutation = vi.fn();
 
 		expect(await handler._handler(actionCtx(runMutation), args)).toBeNull();
+		expect(autumnCheck).not.toHaveBeenCalled();
 		expect(generateText).not.toHaveBeenCalled();
 		expect(runMutation).not.toHaveBeenCalled();
 	});
@@ -123,20 +130,22 @@ describe('generateThreadTitle', () => {
 	});
 
 	it('skips model transport on a definitive ready-provider entitlement denial', async () => {
-		autumnCheck.mockResolvedValue({ data: { allowed: false } });
+		autumnCheck.mockImplementation(checkAnswer(false));
 		const runMutation = vi.fn();
 
 		expect(await handler._handler(actionCtx(runMutation), args)).toBeNull();
-		expect(getAutumnSdkMock).toHaveBeenCalledTimes(1);
+		expect(autumnCheck).toHaveBeenCalledTimes(1);
 		expect(generateText).not.toHaveBeenCalled();
 		expect(runMutation).not.toHaveBeenCalled();
 	});
 
-	it('preserves fail-open behavior for a ready-provider unavailable response', async () => {
-		autumnCheck.mockResolvedValue({ data: null });
+	it('writes the title for an allowed check', async () => {
 		const runMutation = vi.fn().mockResolvedValue(null);
 
 		expect(await handler._handler(actionCtx(runMutation), args)).toBeNull();
+		expect(autumnCheck.mock.calls[0]![1].body).toBe(
+			JSON.stringify({ customer_id: 'user_1', feature_id: 'ai_chat_messages' })
+		);
 		expect(generateText).toHaveBeenCalledTimes(1);
 		expect(runMutation).toHaveBeenCalledTimes(1);
 		const [ref, input] = runMutation.mock.calls[0];
@@ -144,6 +153,18 @@ describe('generateThreadTitle', () => {
 			'aiChat/threads:setThreadTitleIfEmpty',
 			{ threadId: 'thread_1', title: 'Configure Billing' }
 		]);
+	});
+
+	it.each([
+		['unavailable', 503],
+		['rejected', 429]
+	])('writes no title when the check is %s', async (_, status) => {
+		autumnCheck.mockImplementation(async () => Response.json({ message: 'down' }, { status }));
+		const runMutation = vi.fn();
+
+		expect(await handler._handler(actionCtx(runMutation), args)).toBeNull();
+		expect(generateText).not.toHaveBeenCalled();
+		expect(runMutation).not.toHaveBeenCalled();
 	});
 
 	it('writes the first line without wrapping quotes, clamped to 60 characters', async () => {

@@ -163,6 +163,7 @@
 			"saveUploadedFile": ["public", "action", "78a23a8f6c874a82", "6195014416e89a68"]
 		},
 		"aiChat/messages": {
+			"admitOutageTurn": ["internal", "mutation", "3b83ee450a3cde21", "7cb541e84f226754"],
 			"createAIResponse": ["internal", "action", "ab153c745735f7fd", "bcde375ebd4cbacf"],
 			"getFileMetadataBatch": ["public", "query", "e0f227178d8bb417", "ea1a86249a1cb0ee"],
 			"listMessages": ["public", "query", "41992ba5b0bbfc81", "0c4eff9f3ccf00b3"],
