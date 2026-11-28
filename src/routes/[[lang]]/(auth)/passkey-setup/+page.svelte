@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { useConvexClient } from 'convex-svelte';
 	import { T, getTranslate } from '@tolgee/svelte';
 	import SEOHead from '#lib/components/SEOHead.svelte';

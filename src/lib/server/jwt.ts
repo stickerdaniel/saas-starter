@@ -22,6 +22,7 @@ export type ConvexJwtPayload = {
 	updatedAt?: number;
 	banned?: boolean;
 	locale?: string;
+	isAnonymous?: boolean;
 };
 
 /**

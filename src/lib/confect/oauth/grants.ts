@@ -7,6 +7,7 @@ import type {
 import { ConvexError } from 'convex/values';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
+import { isVisitor } from '../../auth/visitor';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
 
@@ -80,10 +81,10 @@ export const assertConsentIsCurrent = async (
 		? await ctx.runQuery(components.betterAuth.adapter.findOne, {
 				model: 'user',
 				where: [{ field: '_id', operator: 'eq', value: userId }],
-				select: ['_id']
+				select: ['_id', 'isAnonymous']
 			})
 		: null;
-	if (!userId || !user) return reject('oauth_consent_user_missing');
+	if (!userId || !user || isVisitor(user)) return reject('oauth_consent_user_missing');
 	if (consent.referenceId !== String(await currentEpoch(ctx.db, userId))) {
 		return reject('oauth_consent_stale_reference');
 	}

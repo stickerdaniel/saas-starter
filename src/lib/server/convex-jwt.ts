@@ -14,7 +14,7 @@ import * as Effect from 'effect/Effect';
 import { runRequestEffect, ServerRequest } from './effect-runtime';
 import { decodeJwtPayload } from './jwt';
 
-import type { RequestEvent } from '@sveltejs/kit';
+import type { Cookies, RequestEvent } from '@sveltejs/kit';
 
 const JWT_COOKIE_BASE = 'better-auth.convex_jwt';
 const SESSION_COOKIE_BASE = 'better-auth.session_token';
@@ -27,7 +27,7 @@ function cookieName(base: string, isSecure: boolean): string {
 }
 
 export function hasBetterAuthSessionCookie(
-	event: Pick<RequestEvent, 'request' | 'cookies'>
+	event: Pick<RequestEvent, 'request'> & { cookies: Pick<Cookies, 'get'> }
 ): boolean {
 	const isSecure = new URL(event.request.url).protocol === 'https:';
 	return !!event.cookies.get(cookieName(SESSION_COOKIE_BASE, isSecure));

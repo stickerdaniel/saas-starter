@@ -3,7 +3,8 @@
 	import { invalidate } from '$app/navigation';
 	import { browser } from '$app/env';
 	import { PUBLIC_CONVEX_URL } from '$app/env/public';
-	import { createSvelteAuthClient, useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { createSvelteAuthClient } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { authClient } from '#lib/auth-client.js';
 
 	let { children } = $props();

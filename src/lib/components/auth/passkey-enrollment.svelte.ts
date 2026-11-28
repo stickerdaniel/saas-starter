@@ -1,7 +1,7 @@
 import { fromStore } from 'svelte/store';
 import { getTranslate } from '@tolgee/svelte';
 import { useConvexClient } from 'convex-svelte';
-import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 import { toast } from 'svelte-sonner';
 import { authClient } from '#lib/auth-client.js';
 import { haptic } from '#lib/hooks/use-haptic.svelte.ts';

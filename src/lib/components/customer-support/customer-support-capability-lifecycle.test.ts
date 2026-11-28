@@ -45,7 +45,7 @@ vi.mock('#lib/auth-client.js', () => ({
 		})
 	}
 }));
-vi.mock('@mmailaender/convex-better-auth-svelte/svelte', () => ({
+vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => state.auth
 }));
 vi.mock('#lib/components/customer-support/use-support-url-state.svelte.ts', () => ({

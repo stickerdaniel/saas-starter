@@ -1,6 +1,7 @@
 import { Autumn } from '@useautumn/convex';
 import { components } from '../convex/_generated/api';
 import { authComponent } from './authServer';
+import { isVisitor } from '../auth/visitor';
 import type { BillingConfiguration, CapabilityConfiguration } from '../dev/features';
 import { CapabilityConfigurationError, requireBillingConfiguration } from './env';
 
@@ -17,7 +18,7 @@ export const autumn = new GuardedAutumn(components.autumn, {
 	identify: async (ctx: Parameters<typeof authComponent.getAuthUser>[0]) => {
 		// Get the authenticated user from Better Auth
 		const user = await authComponent.getAuthUser(ctx);
-		if (!user) return null;
+		if (!user || isVisitor(user)) return null;
 
 		return {
 			customerId: user._id,

@@ -155,6 +155,15 @@ const SOURCE_RESTRICTED_IMPORT_PATHS = [
 			'createRawSnippet renders an unescaped HTML string. Render table text with renderTextCell from #lib/components/ui/data-table/index.js, or render a component.'
 	}
 ];
+const PERSISTED_STATE_IMPORT = {
+	name: 'runed',
+	importNames: ['PersistedState'],
+	message:
+		'Use persisted() from #lib/storage/persisted.svelte.ts: PersistedState reads storage in its constructor and throws when the browser blocks site data.'
+};
+
+const ACCOUNT_AUTH_OWNER = 'src/lib/auth/account-auth.svelte.ts';
+
 // Web Storage throws a SecurityError from its getter when a browser blocks site
 // data, and runed's PersistedState reads it in its constructor. These files own
 // the guarded access; everything else goes through them. The theme store moves
@@ -368,21 +377,37 @@ export default defineConfig(
 	},
 	{
 		files: ['src/**/*.{ts,js,svelte}'],
-		ignores: ['src/lib/storage/**', '**/*.test.ts', 'src/**/testing/**', 'src/**/test-fixtures/**'],
+		ignores: [
+			'src/lib/storage/**',
+			ACCOUNT_AUTH_OWNER,
+			'**/*.test.ts',
+			'src/**/testing/**',
+			'src/**/test-fixtures/**'
+		],
 		rules: {
 			'@typescript-eslint/no-restricted-imports': [
 				'error',
 				{
 					paths: [
 						...SOURCE_RESTRICTED_IMPORT_PATHS,
+						PERSISTED_STATE_IMPORT,
 						{
-							name: 'runed',
-							importNames: ['PersistedState'],
+							name: '@mmailaender/convex-better-auth-svelte/svelte',
+							importNames: ['useAuth'],
 							message:
-								'Use persisted() from #lib/storage/persisted.svelte.ts: PersistedState reads storage in its constructor and throws when the browser blocks site data.'
+								'Import useAuth from #lib/auth/account-auth.svelte.ts: the bridge counts a visitor session as signed in, and the wrapper reports an account session only.'
 						}
 					]
 				}
+			]
+		}
+	},
+	{
+		files: [ACCOUNT_AUTH_OWNER],
+		rules: {
+			'@typescript-eslint/no-restricted-imports': [
+				'error',
+				{ paths: [...SOURCE_RESTRICTED_IMPORT_PATHS, PERSISTED_STATE_IMPORT] }
 			]
 		}
 	},

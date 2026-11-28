@@ -33,7 +33,7 @@ import path from 'node:path';
 // the client-recovering primitive that replaces each one.
 const STALE_FIELDS = {
 	viewer: 'authClient.useSession() (from #lib/auth-client.js) for profile data',
-	authState: 'useAuth() (from @mmailaender/convex-better-auth-svelte/svelte) for auth state',
+	authState: 'useAuth() (from #lib/auth/account-auth.svelte.ts) for auth state',
 	autumnState:
 		'useCustomer() (from @stickerdaniel/convex-autumn-svelte/sveltekit) for billing state'
 };

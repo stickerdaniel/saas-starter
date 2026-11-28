@@ -78,7 +78,10 @@ describe('admin query helpers', () => {
 		expect(runQuery.mock.calls[0]?.[1]).toMatchObject({
 			model: 'user',
 			select: ['id'],
-			where: [{ field: 'role', operator: 'eq', value: 'admin' }]
+			where: [
+				{ field: 'role', operator: 'eq', value: 'admin' },
+				{ field: 'isAnonymous', operator: 'ne', value: true, connector: 'AND' }
+			]
 		});
 	});
 
@@ -88,8 +91,16 @@ describe('admin query helpers', () => {
 		const runQuery = vi.fn(
 			async (
 				_reference: unknown,
-				args: { model: string; paginationOpts: { cursor: string | null } }
+				args: {
+					model: string;
+					paginationOpts: { cursor: string | null };
+					where?: Array<{ field: string; value: unknown }>;
+				}
 			) => {
+				const ids = args.where?.find((condition) => condition.field === '_id')?.value;
+				if (Array.isArray(ids)) {
+					return { page: ids.map((_id) => ({ _id })), continueCursor: '', isDone: true };
+				}
 				if (args.model === 'session') {
 					if (!args.paginationOpts.cursor) {
 						return {
@@ -118,9 +129,11 @@ describe('admin query helpers', () => {
 			recentSignups: 1
 		});
 
-		const userCalls = runQuery.mock.calls.filter(([, args]) => args.model === 'user');
-		expect(userCalls).toHaveLength(1);
-		expect(userCalls[0]?.[1]).toMatchObject({
+		const signupCalls = runQuery.mock.calls.filter(
+			([, args]) => args.model === 'user' && !args.where?.some(({ field }) => field === '_id')
+		);
+		expect(signupCalls).toHaveLength(1);
+		expect(signupCalls[0]?.[1]).toMatchObject({
 			sortBy: { field: 'createdAt', direction: 'desc' },
 			select: ['id', 'createdAt']
 		});

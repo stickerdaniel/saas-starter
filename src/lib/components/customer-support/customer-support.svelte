@@ -2,7 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '#lib/convex/_generated/api.js';
-	import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { authClient } from '#lib/auth-client.js';
 	import { page } from '$app/state';
 	import AIChatbar from '#lib/components/customer-support/ai-chatbar.svelte';

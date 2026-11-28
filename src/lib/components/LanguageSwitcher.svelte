@@ -11,7 +11,7 @@
 	import type LanguageSwitcherMenu from './ui/language-switcher/language-switcher.svelte';
 	import type { LanguageSwitcherProps } from './ui/language-switcher/types';
 	import { useLanguage } from '#lib/utils/i18n.js';
-	import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { updateUserWithLocale } from '#lib/auth-client.js';
 	import { preloadTranslations } from '#lib/i18n/load-translations.js';
 

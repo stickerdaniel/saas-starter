@@ -37,6 +37,7 @@ export const tables = {
 		createdAt: v.number(),
 		updatedAt: v.number(),
 		userId: v.optional(v.union(v.null(), v.string())),
+		isAnonymous: v.optional(v.union(v.null(), v.boolean())),
 		role: v.optional(v.union(v.null(), v.string())),
 		banned: v.optional(v.union(v.null(), v.boolean())),
 		banReason: v.optional(v.union(v.null(), v.string())),

@@ -53,6 +53,76 @@ describe('hooks.server', () => {
 	});
 });
 
+describe('a visitor session', () => {
+	const jwt = (payload: Record<string, unknown>) =>
+		['{"alg":"RS256"}', JSON.stringify(payload)]
+			.map((part) => Buffer.from(part).toString('base64url'))
+			.concat('signature')
+			.join('.');
+	const VISITOR_JWT = jwt({ sub: 'visitor-1', isAnonymous: true });
+	const ACCOUNT_JWT = jwt({ sub: 'account-1', isAnonymous: false });
+	const sessionCookies = (token: string) => ({
+		'__Secure-better-auth.session_token': 'session-token.signature',
+		'__Secure-better-auth.convex_jwt': token
+	});
+
+	async function request(path: string, routeId: string, cookies: Record<string, string>) {
+		const url = new URL(`https://example.com${path}`);
+		const event = {
+			url,
+			request: new Request(url),
+			route: { id: routeId },
+			params: { lang: 'en' },
+			locals: {},
+			cookies: { get: (name: string) => cookies[name], getAll: () => [], set: vi.fn() },
+			fetch: vi.fn()
+		} as unknown as RequestEvent;
+		const resolve = vi.fn(
+			async () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
+		);
+		const { with_request_store } = await vi.importActual<{
+			with_request_store: <T>(store: { event: RequestEvent; state: object }, run: () => T) => T;
+		}>('@sveltejs/kit/internal/server');
+		const outcome = await with_request_store({ event, state: {} }, async () =>
+			handle({ event, resolve })
+		).then(
+			(response) => ({ response, location: undefined }),
+			(error: { location?: string }) => ({ response: undefined, location: error.location })
+		);
+		return { ...outcome, locals: event.locals };
+	}
+
+	it('is sent from the app to sign-in', async () => {
+		const { location } = await request('/en/app', '/[[lang]]/app', sessionCookies(VISITOR_JWT));
+		expect(location).toBe('/en/signin?redirectTo=%2Fen%2Fapp');
+	});
+
+	it('stays on sign-in, where an account is sent on to the app', async () => {
+		const visitor = await request(
+			'/en/signin',
+			'/[[lang]]/(auth)/signin',
+			sessionCookies(VISITOR_JWT)
+		);
+		const account = await request(
+			'/en/signin',
+			'/[[lang]]/(auth)/signin',
+			sessionCookies(ACCOUNT_JWT)
+		);
+		expect(visitor.response?.status).toBe(200);
+		expect(account.location).toBe('/en/app');
+	});
+
+	it('loads pricing without an account token and keeps the page private', async () => {
+		const { response, locals } = await request(
+			'/en/pricing',
+			'/[[lang]]/(marketing)/pricing',
+			sessionCookies(VISITOR_JWT)
+		);
+		expect(locals).toMatchObject({ token: undefined, visitorToken: VISITOR_JWT });
+		expect(response?.headers.get('cache-control')).toBe('private, no-cache');
+	});
+});
+
 describe('shouldRenderPublicMarkdownNotFound', () => {
 	const input = {
 		method: 'GET',

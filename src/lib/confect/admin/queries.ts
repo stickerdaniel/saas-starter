@@ -6,6 +6,7 @@ import { parseBetterAuthUsers } from './types';
 import { getCounters } from './counters';
 import { resolveOffsetLastPage, sliceOffsetPage } from './pagination';
 import {
+	accountUsersWhere,
 	applyUserSearch,
 	fetchAllUsersWithFilters,
 	DEFAULT_USER_SORT,
@@ -174,7 +175,7 @@ export async function countUsersWithFilters(
 		const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
 			model: 'user',
 			paginationOpts: { cursor, numItems: 1000 },
-			where: whereConditions,
+			where: accountUsersWhere(whereConditions),
 			select: ['id']
 		})) as AdapterFindManyResult;
 		count += result.page.length;
@@ -216,6 +217,7 @@ export async function getRecentDashboardMetrics(
 					model: 'user',
 					paginationOpts: { cursor, numItems: 1000 },
 					sortBy: { field: 'createdAt', direction: 'desc' },
+					where: accountUsersWhere([]),
 					select: ['id', 'createdAt']
 				})) as AdapterFindManyResult;
 
@@ -233,7 +235,23 @@ export async function getRecentDashboardMetrics(
 		})()
 	]);
 
-	return { activeIn24h: activeUsers.size, recentSignups };
+	return { activeIn24h: await countAccountUsers(ctx, [...activeUsers]), recentSignups };
+}
+
+async function countAccountUsers(ctx: QueryCtx, userIds: string[]): Promise<number> {
+	const CHUNK_SIZE = 200;
+	let count = 0;
+	for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
+		const chunk = userIds.slice(i, i + CHUNK_SIZE);
+		const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+			model: 'user',
+			paginationOpts: { cursor: null, numItems: chunk.length },
+			where: accountUsersWhere([{ field: '_id', operator: 'in', value: chunk }]),
+			select: ['_id']
+		})) as AdapterFindManyResult;
+		count += result.page.length;
+	}
+	return count;
 }
 
 export async function readUsersPage(ctx: QueryCtx, args: typeof ListUsersArgsSchema.Type) {
@@ -293,7 +311,7 @@ export async function readUsersPage(ctx: QueryCtx, args: typeof ListUsersArgsSch
 			numItems: args.numItems
 		},
 		sortBy,
-		where: whereConditions.length > 0 ? whereConditions : undefined
+		where: accountUsersWhere(whereConditions)
 	})) as AdapterFindManyResult;
 
 	const users = parseBetterAuthUsers(result.page);
@@ -369,34 +387,18 @@ export async function findUsersLastPage(
 	let offset = 0;
 	let cursor: string | null = null;
 
-	while (offset + strideSize <= targetOffset) {
+	while (offset < targetOffset) {
 		const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
 			model: 'user',
-			paginationOpts: { cursor, numItems: strideSize },
+			paginationOpts: { cursor, numItems: Math.min(strideSize, targetOffset - offset) },
 			sortBy,
-			where: whereConditions.length > 0 ? whereConditions : undefined
+			where: accountUsersWhere(whereConditions)
 		})) as AdapterFindManyResult;
 
-		if (result.isDone || !result.continueCursor) {
-			return {
-				page: lastPage,
-				cursor
-			};
-		}
+		if (result.isDone || !result.continueCursor) break;
 
 		cursor = result.continueCursor;
-		offset += strideSize;
-	}
-
-	const remaining = targetOffset - offset;
-	if (remaining > 0) {
-		const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
-			model: 'user',
-			paginationOpts: { cursor, numItems: remaining },
-			sortBy,
-			where: whereConditions.length > 0 ? whereConditions : undefined
-		})) as AdapterFindManyResult;
-		cursor = result.continueCursor ?? cursor;
+		offset += result.page.length;
 	}
 
 	return {

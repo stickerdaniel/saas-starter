@@ -6,17 +6,22 @@ import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { authComponent } from '../authServer';
 import { Unauthenticated } from '../../effect/errors';
+import { isVisitor } from '../../auth/visitor';
 import RequireUser, { CurrentUser } from './RequireUser.spec';
 
 export const signedInUser = (ctx: GenericCtx<DataModel>) =>
 	Effect.promise(() => authComponent.safeGetAuthUser(ctx)).pipe(
-		Effect.flatMap((user) => (user ? Effect.succeed(user) : Effect.fail(new Unauthenticated())))
+		Effect.flatMap((user) =>
+			user && !isVisitor(user) ? Effect.succeed(user) : Effect.fail(new Unauthenticated())
+		)
 	);
 
 export const actingUser = (userId: string) => (ctx: GenericCtx<DataModel>) =>
 	Effect.promise(() => authComponent.getAnyUserById(ctx, userId)).pipe(
 		Effect.flatMap((user) =>
-			user && user.banned !== true ? Effect.succeed(user) : Effect.fail(new Unauthenticated())
+			user && user.banned !== true && !isVisitor(user)
+				? Effect.succeed(user)
+				: Effect.fail(new Unauthenticated())
 		)
 	);
 

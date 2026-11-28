@@ -12,7 +12,7 @@ vi.mock('#lib/utils/passkey-nudge.js', () => ({
 	claimPasskeyNudge: calls.claim,
 	deferPasskeyNudge: vi.fn()
 }));
-vi.mock('@mmailaender/convex-better-auth-svelte/svelte', () => ({
+vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => ({ isLoading: false, isAuthenticated: true })
 }));
 vi.mock('$app/state', () => ({

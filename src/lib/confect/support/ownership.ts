@@ -1,4 +1,5 @@
 import type { MutationCtx, QueryCtx } from '../../convex/_generated/server';
+import { isVisitor } from '../../auth/visitor';
 import { authComponent } from '../authServer';
 import { isAnonymousUser } from '../utils/anonymousUser';
 
@@ -15,7 +16,7 @@ export async function getSupportOwnerIdentity(
 	anonymousUserId?: string
 ): Promise<SupportOwnerIdentity | null> {
 	const authUser = await authComponent.safeGetAuthUser(ctx);
-	if (authUser) {
+	if (authUser && !isVisitor(authUser)) {
 		return {
 			ownerId: authUser._id,
 			isAnonymous: false

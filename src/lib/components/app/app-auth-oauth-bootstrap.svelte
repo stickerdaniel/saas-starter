@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { commitOAuthSuccessIfPending } from '#lib/hooks/last-auth-method.svelte.ts';
 	import { offerPasskeyAfterOAuth } from '#lib/hooks/passkey-nudge.svelte.ts';
 

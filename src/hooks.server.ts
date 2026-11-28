@@ -23,6 +23,7 @@ import { resolveSiteOrigin } from '#lib/config/site-origin.js';
 import { applyCacheControl } from '#lib/server/cache-control.js';
 import { handleFontPreload } from '#lib/server/font-preload.js';
 import { decodeJwtPayload } from '#lib/server/jwt.js';
+import { isVisitor } from '#lib/auth/visitor.js';
 import { resolveConvexToken } from '#lib/server/convex-jwt.js';
 import {
 	isAdminRoute,
@@ -114,9 +115,12 @@ const handleAuth: Handle = async function handleAuth({ event, resolve }) {
 		marketingMarkdown:
 			isMarkdownRequest(event.request) && matchPublicMarketingRoute(event.url.pathname) !== null
 	});
-	event.locals.token = await resolveConvexToken(event, {
+	const token = await resolveConvexToken(event, {
 		mintFromSession: !event.locals.publicAuthSnapshot
 	});
+	const visitor = isVisitor(decodeJwtPayload(token));
+	event.locals.token = visitor ? undefined : token;
+	event.locals.visitorToken = visitor ? token : undefined;
 	return resolve(event);
 };
 

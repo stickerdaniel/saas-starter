@@ -18,7 +18,7 @@ vi.mock('#lib/utils/i18n.js', () => ({ useLanguage: () => 'de' }));
 vi.mock('#lib/auth-client.js', () => ({ updateUserWithLocale: vi.fn() }));
 vi.mock('#lib/i18n/load-translations.js', () => ({ preloadTranslations: vi.fn() }));
 vi.mock('#lib/hooks/use-haptic.svelte.ts', () => ({ haptic: { trigger: vi.fn() } }));
-vi.mock('@mmailaender/convex-better-auth-svelte/svelte', () => ({
+vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => ({ isAuthenticated: false, isLoading: false })
 }));
 vi.mock('@tolgee/svelte', async () => {
