@@ -11,6 +11,7 @@ import {
 	TerminalOutputDecoder
 } from './terminal-output';
 
+const ROOT = path.resolve(import.meta.dirname, '..');
 const ch = (code: number) => String.fromCharCode(code);
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -373,7 +374,7 @@ describe('sanitized commands', () => {
 // fails any argument outside its repository, and its banned-pattern route only claims paths
 // under `src/`. A private checkout keeps the malformed source away from every other run.
 describe('static-check boundary', () => {
-	const checkout = usePrivateCheckout('terminal-output-');
+	const checkout = usePrivateCheckout('terminal-output-', ROOT);
 
 	/** Runs the private checkout's lint scope over one fixture written below its `src/`. */
 	function lintFixture(name: string, contents: string) {

@@ -69,7 +69,7 @@ const FIXTURES = path.join(ROOT, 'scripts', '__fixtures__', 'static-checks');
 const BUN = testExecutable('bun');
 
 /** Cases that write fixtures share this private checkout and remove what they write. */
-const checkout = usePrivateCheckout('static-checks-');
+const checkout = usePrivateCheckout('static-checks-', ROOT);
 const evaluateInCheckout = checkoutEvaluator(checkout);
 
 describe('checker mutation mode', () => {

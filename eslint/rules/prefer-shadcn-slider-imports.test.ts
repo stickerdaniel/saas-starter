@@ -181,7 +181,7 @@ describe('prefer-shadcn-slider-imports production configuration', () => {
 	it('does not exempt application path src/routes/components/ui/+page.svelte', () => {
 		const filePath = 'src/routes/components/ui/+page.svelte';
 		const source = '<script lang="ts">import { Slider } from \'bits-ui\';</script>';
-		const checkout = createPrivateCheckout('slider-imports-');
+		const checkout = createPrivateCheckout('slider-imports-', repoRoot);
 		try {
 			const { repository } = checkout;
 			expect(existsSync(path.join(repository, 'src/routes/components'))).toBe(false);

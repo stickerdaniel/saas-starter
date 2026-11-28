@@ -22,7 +22,7 @@ describe('Convex compatibility static-check entrypoint', () => {
 	// deadline because Vitest cannot interrupt it. The sentinels and the SvelteKit sync the
 	// config runs stay in a private checkout.
 	it('keeps session scratch and nested agent worktrees out of Vitest discovery', () => {
-		const checkout = createPrivateCheckout('static-compat-discovery-');
+		const checkout = createPrivateCheckout('static-compat-discovery-', ROOT);
 		try {
 			for (const parent of ['scratch', '.claude/worktrees']) {
 				const directory = path.join(checkout.repository, parent, 'compat-discovery');

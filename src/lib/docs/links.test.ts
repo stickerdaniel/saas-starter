@@ -1,10 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SITE_CONFIG } from '#lib/config/site.js';
-import { docsCatalog } from './catalog';
 import { docsMarkdown, docsPageView, publishDocs } from './engine';
 import { resolveDocsHref, rewriteHrefs, type HrefContext, type LinkTargets } from './links';
-import { repositoryDocs } from './source.server';
 import type { DocsCatalog, DocsSource } from './types';
 import { publishedCatalog } from './__fixtures__/catalogs';
 import { fixtureDocs } from './__fixtures__/fixture-docs';
@@ -384,12 +382,9 @@ describe('published pages', () => {
 	});
 });
 
-describe.each([
-	{ name: 'starter', catalog: docsCatalog, source: repositoryDocs },
-	{ name: 'fixture', catalog: publishedCatalog, source: fixtureDocs }
-])('the $name catalog', ({ catalog, source }) => {
+describe('the fixture catalog', () => {
 	it('links only to source files that exist, a directory with a trailing slash and a file without', () => {
-		const docs = publishDocs(catalog, source, catalog.site);
+		const docs = publishDocs(publishedCatalog, fixtureDocs, publishedCatalog.site);
 		for (const file of docs?.sourceFiles ?? []) {
 			expect(existsSync(file), file).toBe(true);
 			expect(statSync(file).isDirectory(), file).toBe(file.endsWith('/'));

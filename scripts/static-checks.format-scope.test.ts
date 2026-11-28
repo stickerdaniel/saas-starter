@@ -26,7 +26,7 @@ vi.setConfig({ testTimeout: 30_000 });
  * Cases that write fixtures share this private checkout and remove what they write. Cases that
  * rewrite configuration, the index or history allocate their own.
  */
-const checkout = usePrivateCheckout('static-checks-format-scope-');
+const checkout = usePrivateCheckout('static-checks-format-scope-', ROOT);
 
 describe('scope routing', () => {
 	// Session artifacts and an interrupted fixture both leave whole trees under `scratch/`,
@@ -81,7 +81,7 @@ describe('scope routing', () => {
 	it.skipIf(process.platform === 'win32')(
 		'rejects a full lint run whose formatter matched zero files',
 		() => {
-			const checkout = createPrivateCheckout('static-checks-format-case-');
+			const checkout = createPrivateCheckout('static-checks-format-case-', ROOT);
 			const tools = path.join(checkout.directory, 'tools');
 			mkdirSync(tools);
 			const misspell = path.join(tools, 'misspell');
@@ -152,7 +152,7 @@ describe('scope routing', () => {
 	it.skipIf(process.platform === 'win32')(
 		'rejects a staged file that no active lint check consumes',
 		() => {
-			const checkout = createPrivateCheckout('static-checks-format-case-');
+			const checkout = createPrivateCheckout('static-checks-format-case-', ROOT);
 			const tools = path.join(checkout.directory, 'staged-tools');
 			mkdirSync(tools);
 			for (const command of ['bun', 'misspell']) {
@@ -195,7 +195,7 @@ describe('scope routing', () => {
 	it.skipIf(process.platform === 'win32')(
 		'accepts a deletion-only staged change after validating the final index',
 		() => {
-			const checkout = createPrivateCheckout('static-checks-format-case-');
+			const checkout = createPrivateCheckout('static-checks-format-case-', ROOT);
 			const tools = path.join(checkout.directory, 'deletion-tools');
 			mkdirSync(tools);
 			for (const command of ['bun', 'misspell']) {
@@ -257,7 +257,7 @@ describe('scope routing', () => {
 	it.skipIf(process.platform === 'win32')(
 		'rejects an index-only deletion whose worktree configuration remains active',
 		() => {
-			const checkout = createPrivateCheckout('static-checks-format-case-');
+			const checkout = createPrivateCheckout('static-checks-format-case-', ROOT);
 			const tools = path.join(checkout.directory, 'cached-delete-tools');
 			mkdirSync(tools);
 			for (const command of ['bun', 'misspell']) {
