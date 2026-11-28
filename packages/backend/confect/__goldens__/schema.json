@@ -1,6 +1,6 @@
 {
 	"counts": {
-		"indexes": 55,
+		"indexes": 57,
 		"searchIndexes": 1,
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
@@ -116,7 +116,9 @@
 		"messages": {
 			"documentType": "1ad1ee6c198a966b",
 			"indexes": {
+				"by_quotaPending": { "fields": ["quotaPending"] },
 				"by_user": { "fields": ["userId"] },
+				"by_userId_and_quotaPending": { "fields": ["userId", "quotaPending"] },
 				"by_user_and_settled": { "fields": ["userId", "quotaSettledAt"] }
 			}
 		},

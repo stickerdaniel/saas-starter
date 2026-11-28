@@ -39,12 +39,12 @@ const listMessages = (viewerId: string) =>
 			Promise.all([
 				ctx.db
 					.query('messages')
-					.withIndex('by_pending', (q) => q.eq('quotaPending', undefined))
+					.withIndex('by_quotaPending', (q) => q.eq('quotaPending', undefined))
 					.order('desc')
 					.take(LISTED_MESSAGES),
 				ctx.db
 					.query('messages')
-					.withIndex('by_user_and_pending', (q) =>
+					.withIndex('by_userId_and_quotaPending', (q) =>
 						q.eq('userId', viewerId).eq('quotaPending', true)
 					)
 					.order('desc')
@@ -52,7 +52,7 @@ const listMessages = (viewerId: string) =>
 			])
 		);
 		const chronological = [...published, ...ownPending]
-			.sort((a, b) => a._creationTime - b._creationTime)
+			.sort((a, b) => a._creationTime - b._creationTime || (a._id < b._id ? -1 : 1))
 			.slice(-LISTED_MESSAGES);
 		const authorIds = [...new Set(chronological.map((message) => message.userId))];
 		const authors = new Map<string, { name: string; image?: string }>();
