@@ -126,6 +126,7 @@ function literalImage(
 			(image) => SYNTHETIC_ROOT + image
 		);
 	}
+	if (!value.includes('/')) return undefined;
 	if (!/^\.\.?\//.test(value)) return globImage(table, value);
 	const resolved = posix.join(posix.dirname(from), value);
 	if (resolved.startsWith('../')) return undefined;
@@ -139,12 +140,13 @@ export function imageLiterals(
 	table: MoveTable,
 	{ from, to }: { readonly from: string; readonly to: string },
 	text: string,
-	within?: `${string}/`
+	within?: `${string}/`,
+	keep: readonly string[] = []
 ): Imaged {
 	const path = to;
 	const problems: string[] = [];
 	const result = text.replace(QUOTED, (literal, quote: string, value: string, at: number) => {
-		const moved = literalImage(table, from, to, value);
+		const moved = keep.includes(value) ? undefined : literalImage(table, from, to, value);
 		if (moved === undefined) return literal;
 		const negation = value.startsWith('!') ? '!' : '';
 		const images = within

@@ -219,6 +219,7 @@ const SCANNED = /\.(?:[cm]?[jt]s|[jt]sx|svelte)$/;
 const KIT = /^(?:\$app\/|\$env\/|\$service-worker$|@sveltejs\/kit(?:\/|$))/;
 const MODULE_CALLS = new Set([
 	'require',
+	'import.meta.resolve',
 	'vi.mock',
 	'vi.doMock',
 	'vi.unmock',

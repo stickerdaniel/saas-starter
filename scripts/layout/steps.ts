@@ -5,9 +5,11 @@ import { checkGraph, checkIgnores } from './graph.ts';
 import { saveManifests, verifyOwners, writeManifests } from './manifests.ts';
 import { movePaths, rewriteSpecifiers } from './mapper-steps.ts';
 import { OWNERS } from './owners.ts';
+import { READ_EXPORTS } from './path-literals.ts';
 import { PROJECT_FILES, verifyOutputs, writeProjects } from './projects.ts';
 import { REPLACEMENTS, verifyReplacements, writeReplacements } from './replacements.ts';
 import type { Inputs, Run } from './run.ts';
+import { checkRenovate } from './surroundings.ts';
 
 export type { Run } from './run.ts';
 
@@ -15,6 +17,7 @@ export const INPUTS: Inputs = {
 	owners: OWNERS,
 	projectFiles: PROJECT_FILES,
 	replacements: REPLACEMENTS,
+	readExports: READ_EXPORTS,
 	repositoryChecks: true
 };
 
@@ -62,6 +65,7 @@ export const STEPS: readonly Step[] = [
 			saveManifests(run);
 		}
 	},
+	{ name: 'check renovate', input: 'renovate.json and the written manifests', run: checkRenovate },
 	{
 		name: 'imports',
 		input: 'the alias imports that apply-layout.ts keeps',

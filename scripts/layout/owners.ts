@@ -243,6 +243,7 @@ const lint = (directory: string) =>
 
 const knip = (directory: string) => `knip --directory ../.. --workspace ${directory}`;
 const WORKSPACE_TEST = 'vitest --run --passWithNoTests';
+const TOLGEE = 'tolgee --config ../../.tolgeerc';
 
 export const NEW_SCRIPTS = {
 	root: {
@@ -261,6 +262,12 @@ export const NEW_SCRIPTS = {
 	},
 	web: {
 		codegen: 'bun svelte-kit sync && varlock codegen',
+		'i18n:pull':
+			'varlock run -- bun run _tolgee:pull && prettier --ignore-path ../../.prettierignore --write ../../packages/product-config/src/i18n/*.json && bun run i18n:sync',
+		'i18n:sync': 'bun run --filter @repo/product-config i18n:sync && bun scripts/sync-locales.ts',
+		'_tolgee:pull': `${TOLGEE} pull`,
+		'_tolgee:push': `${TOLGEE} push`,
+		'_tolgee:cleanup': `${TOLGEE} tag --filter-not-extracted --filter-tag production --tag deprecated --untag production`,
 		lint: lint('apps/web'),
 		knip: knip('apps/web'),
 		test: 'bun run test:e2e && bun run test:unit'
@@ -288,6 +295,7 @@ export const NEW_SCRIPTS = {
 	},
 	'product-config': {
 		check: 'tsc -p tsconfig.json --noEmit',
+		'i18n:sync': 'bun scripts/sync-locales.ts',
 		lint: lint('packages/product-config'),
 		knip: knip('packages/product-config')
 	},
@@ -314,7 +322,14 @@ export const REPLACED_ROOT_SCRIPTS = {
 	'check:scripts': 'tsc -p scripts/tsconfig.json',
 	lint: 'eslint . --cache --concurrency auto && oxlint',
 	knip: 'knip',
-	'lint:convex': 'oxlint'
+	'lint:convex': 'oxlint',
+	'i18n:pull':
+		'varlock run -- bun run _tolgee:pull && prettier --write src/i18n/*.json && bun run i18n:sync',
+	'i18n:sync': 'bun scripts/sync-locales.ts',
+	'_tolgee:pull': 'tolgee pull',
+	'_tolgee:push': 'tolgee push',
+	'_tolgee:cleanup':
+		'tolgee tag --filter-not-extracted --filter-tag production --tag deprecated --untag production'
 } as const satisfies Readonly<Record<string, string>>;
 
 export interface OwnerTables {

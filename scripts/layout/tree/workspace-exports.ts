@@ -19,6 +19,7 @@ const TESTING = './testing/';
 const SCANNED = /\.(?:[cm]?[jt]s|[jt]sx|svelte)$/;
 const MODULE_CALLS = new Set([
 	'require',
+	'import.meta.resolve',
 	'vi.mock',
 	'vi.doMock',
 	'vi.unmock',

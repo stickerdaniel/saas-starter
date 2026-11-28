@@ -8,7 +8,9 @@ import { CREATOR_CHECKER_EDITS, CREATOR_REPLACEMENTS } from './creator.ts';
 import { editedText } from './mapper-steps.ts';
 import { imageLines, imageLiterals } from './policy.ts';
 import { readText, StaleInput, writeText, type Run } from './run.ts';
+import { PATH_LITERAL_EDITS, type PathLiteralEdits } from './path-literals.ts';
 import { REDUCED_EXPORT_REPLACEMENTS, SETUP_REPLACEMENTS } from './setup.ts';
+import { SURROUNDING_REPLACEMENTS } from './surroundings.ts';
 
 export type Edit =
 	| readonly [before: string, after: string]
@@ -18,6 +20,7 @@ export type Edit =
 export interface Image {
 	readonly image: 'literals' | 'lines';
 	readonly within?: `${string}/`;
+	readonly keep?: readonly string[];
 	readonly edits?: readonly Edit[];
 }
 
@@ -423,7 +426,11 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 			image: 'lines',
 			edits: [
 				['/.svelte-kit\n/build\n', '/apps/web/.svelte-kit\n/apps/web/build\n'],
-				['\nsrc/lib/confect/convex-env.d.ts\n', '\npackages/backend/confect/convex-env.d.ts\n']
+				['\nsrc/lib/confect/convex-env.d.ts\n', '\npackages/backend/confect/convex-env.d.ts\n'],
+				[
+					'\n/playwright-report/\n/blob-report/\n/playwright/.cache/\n',
+					'\n/apps/web/playwright-report/\n/apps/web/blob-report/\n/apps/web/playwright/.cache/\n'
+				]
 			]
 		}
 	},
@@ -466,11 +473,42 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	}
 ];
 
-export const REPLACEMENTS: readonly Replacement[] = [
+export function withPathLiteralEdits(
+	replacements: readonly Replacement[],
+	literals: Readonly<Record<string, PathLiteralEdits>>
+): Replacement[] {
+	const pending = new Map(Object.entries(literals));
+	const merged = replacements.map((replacement) => {
+		const literal = pending.get(replacement.from);
+		if (!literal) return replacement;
+		pending.delete(replacement.from);
+		if (literal.sha256 !== replacement.sha256) {
+			throw new Error(`${replacement.from} is bound to two hashes`);
+		}
+		const { content } = replacement;
+		if (typeof content === 'string') {
+			throw new Error(`${replacement.from} is replaced whole and takes no path edit`);
+		}
+		return {
+			...replacement,
+			content:
+				'image' in content
+					? { ...content, edits: [...(content.edits ?? []), ...literal.edits] }
+					: [...content, ...literal.edits]
+		};
+	});
+	return [
+		...merged,
+		...[...pending].map(([from, { sha256, edits }]) => ({ from, sha256, content: edits }))
+	];
+}
+
+const BASE_REPLACEMENTS: readonly Replacement[] = [
 	...POLICY_REPLACEMENTS,
 	...CREATOR_REPLACEMENTS,
 	...SETUP_REPLACEMENTS,
 	...REDUCED_EXPORT_REPLACEMENTS,
+	...SURROUNDING_REPLACEMENTS,
 	{
 		from: 'scripts/static-checks.ts',
 		sha256: 'c5f2156719b39158e7793b735a2461799eef993b6b89510f3b737a12fe7aa11f',
@@ -479,7 +517,18 @@ export const REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'scripts/static-checks.test.ts',
 		sha256: '07a168c9e18ff65cfd68747780e7c5d7857daf14582c805d1670eb67ded8397a',
-		content: CHECKER_TEST_EDITS
+		content: {
+			image: 'literals',
+			keep: ['src/'],
+			edits: [
+				...CHECKER_TEST_EDITS,
+				[
+					"\t\t\t'./src/lib/utils/auth-messages.ts',",
+					"\t\t\t'./apps/web/src/lib/utils/auth-messages.ts',"
+				],
+				{ all: "path.join(repository, 'src'", to: "path.join(repository, 'apps/web/src'" }
+			]
+		}
 	},
 	{
 		from: 'scripts/__fixtures__/static-checks/prose-workers.ts',
@@ -509,7 +558,7 @@ export const REPLACEMENTS: readonly Replacement[] = [
 		content: [
 			[
 				"path.resolve(root, '../../scripts/windows-job-runner.ps1'),",
-				"path.join(import.meta.dirname, '../node_modules/@repo/tooling/src/windows-job-runner.ps1'),"
+				"fileURLToPath(import.meta.resolve('@repo/tooling/src/windows-job-runner.ps1')),"
 			]
 		]
 	},
@@ -519,7 +568,7 @@ export const REPLACEMENTS: readonly Replacement[] = [
 		content: [
 			[
 				"readFileSync(path.resolve(root, '../../scripts/windows-job-runner.ps1'))",
-				"readFileSync(path.join(import.meta.dirname, '../node_modules/@repo/tooling/src/windows-job-runner.ps1'))"
+				"readFileSync(fileURLToPath(import.meta.resolve('@repo/tooling/src/windows-job-runner.ps1')))"
 			]
 		]
 	},
@@ -606,12 +655,28 @@ export const REPLACEMENTS: readonly Replacement[] = [
 		sha256: 'eb5d8202dd97d3c584d5c4bd1f0f3f3ca0cbd84e13cdc9e0803b3927609585cf',
 		content: [
 			["'../src/lib/emails/generated'", "'../src/generated'"],
-			["'../src/lib/convex/emails/_generated'", "'../../backend/convex/emails/_generated'"],
+			[
+				"import { writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';",
+				"import { writeFileSync, mkdirSync, existsSync } from 'node:fs';"
+			],
+			[
+				"const LEGACY_GENERATED_DIR = join(__scriptDir, '../src/lib/convex/emails/_generated');\n",
+				''
+			],
+			[
+				'\t// Existing clones may still carry the old ignored output after pulling the\n\t// migration. Delete it before Convex discovers those files as function entry\n\t// points; every file there is regenerated by this script.\n\trmSync(LEGACY_GENERATED_DIR, { recursive: true, force: true });\n\n',
+				''
+			],
 			["'/src/lib/emails/templates'", "'/src/templates'"],
 			["'/src/lib/emails/renderer.ts'", "'/src/renderer.ts'"]
 		]
 	}
 ];
+
+export const REPLACEMENTS: readonly Replacement[] = withPathLiteralEdits(
+	BASE_REPLACEMENTS,
+	PATH_LITERAL_EDITS
+);
 
 export function sha256(text: string): string {
 	return createHash('sha256').update(text).digest('hex');
@@ -671,11 +736,11 @@ function replacedText(
 ): { text: string; problems: readonly string[] } {
 	if (typeof content === 'string') return { text: content, problems: [] };
 	if (!('image' in content)) return applyEdits(to, current, content);
-	const { image, within, edits = [] } = content;
+	const { image, within, keep, edits = [] } = content;
 	const edited = applyEdits(to, current, edits);
 	if (image === 'lines')
 		return { text: imageLines(run.table, edited.text), problems: edited.problems };
-	const imaged = imageLiterals(run.table, { from, to }, edited.text, within);
+	const imaged = imageLiterals(run.table, { from, to }, edited.text, within, keep);
 	return { text: imaged.text, problems: [...edited.problems, ...imaged.problems] };
 }
 

@@ -25,11 +25,35 @@ import type { Replacement } from './replacements.ts';
 
 export class StaleInput extends Error {}
 
+export interface ReadExport {
+	readonly owner: StarterWorkspace;
+	readonly path: string;
+	readonly suite: boolean;
+}
+
 export interface Inputs {
 	readonly owners: OwnerTables;
 	readonly projectFiles: readonly ProjectFile[];
 	readonly replacements: readonly Replacement[];
+	readonly readExports?: readonly ReadExport[];
 	readonly repositoryChecks: boolean;
+}
+
+export function withReadExports(
+	entries: ExportEntries,
+	reads: readonly ReadExport[]
+): ExportEntries {
+	const merged = new Map(entries);
+	for (const { owner, path, suite } of reads) {
+		const { root } = WORKSPACES[owner];
+		if (!path.startsWith(root)) throw new StaleInput(`${path} lies outside ${owner}`);
+		const subpath = path.slice(root.length);
+		merged.set(owner, {
+			...merged.get(owner),
+			[suite ? `./testing/${subpath}` : `./${subpath}`]: `./${subpath}`
+		});
+	}
+	return merged;
 }
 
 export { compareCodeUnits };
@@ -277,7 +301,7 @@ export async function prepareRun(checkout: string, source: string, inputs: Input
 		flatPaths,
 		rewrites,
 		keptAliases: keepAliases(table, edges, joined, checkout),
-		exportEntries: entries,
+		exportEntries: withReadExports(entries, inputs.readExports ?? []),
 		aliasEntries: aliasImportEntries(table, edges, aliasMap(checkout)),
 		aliases: new Map(aliasMap(checkout)),
 		flatManifest,

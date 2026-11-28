@@ -6,24 +6,35 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BASE_TABLE } from '../../.agents/skills/upstream-sync/layout/v3.ts';
-import { trackedPaths } from '../../.agents/skills/upstream-sync/scripts/apply-layout.ts';
+import {
+	fileReferences,
+	trackedPaths
+} from '../../.agents/skills/upstream-sync/scripts/apply-layout.ts';
 import { WORKSPACE_CHECK_LAYOUT } from '../__fixtures__/static-checks/workspace-layout.ts';
 import { apply, PartialTree } from './apply.ts';
 import { layoutDifferences, layoutPaths } from './checkout-layout.ts';
 import { unservedAliases } from './exports.ts';
 import { moveScript, ownerProblems, pinProblems, sorted } from './manifests.ts';
 import { editedText } from './mapper-steps.ts';
-import { globImage } from './policy.ts';
+import { globImage, imageLiterals } from './policy.ts';
 import { OWNERS } from './owners.ts';
 import { pathSetProblems } from './path-set-check.ts';
 import { outputProblems } from './projects.ts';
 import {
 	applyEdits,
 	REPLACEMENTS,
+	withPathLiteralEdits,
 	replacementProblems,
 	staleReplacements
 } from './replacements.ts';
-import { importsProblems, type Inputs, type KeptAlias, type Manifest } from './run.ts';
+import {
+	importsProblems,
+	withReadExports,
+	type Inputs,
+	type KeptAlias,
+	type Manifest
+} from './run.ts';
+import { moduleSpecifiers } from './tree/workspace-exports.ts';
 import { INPUTS, STEPS } from './steps.ts';
 
 const checkout = fileURLToPath(new URL('../..', import.meta.url));
@@ -31,6 +42,72 @@ const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
 const rootManifest = (): Manifest => JSON.parse(read('package.json'));
 const flat = { flatPaths: trackedPaths(checkout), table: BASE_TABLE };
 const noScript = () => undefined;
+
+describe('reads across workspaces', () => {
+	const read =
+		"const file = fileURLToPath(import.meta.resolve('@repo/backend/convex/schema.ts'));\n";
+
+	it('reads a resolved file as a module specifier in both readers', () => {
+		expect(fileReferences('apps/web/a.ts', read).map(({ text, kind }) => [text, kind])).toEqual([
+			['@repo/backend/convex/schema.ts', 'module']
+		]);
+		expect(moduleSpecifiers('apps/web/a.ts', read)).toEqual(['@repo/backend/convex/schema.ts']);
+	});
+
+	it('adds an entry for each read, under ./testing/ for a suite, and refuses a foreign path', () => {
+		const entries = new Map([['backend', { './convex/a.ts': './convex/a.ts' }]] as const);
+		expect(
+			withReadExports(entries, [
+				{ owner: 'backend', path: 'packages/backend/.env-convex.schema', suite: true },
+				{ owner: 'tooling', path: 'packages/tooling/src/windows-job-runner.ps1', suite: false }
+			])
+		).toEqual(
+			new Map([
+				[
+					'backend',
+					{
+						'./convex/a.ts': './convex/a.ts',
+						'./testing/.env-convex.schema': './.env-convex.schema'
+					}
+				],
+				['tooling', { './src/windows-job-runner.ps1': './src/windows-job-runner.ps1' }]
+			])
+		);
+		expect(() =>
+			withReadExports(new Map(), [{ owner: 'ui', path: 'apps/web/src/a.ts', suite: false }])
+		).toThrow('apps/web/src/a.ts lies outside ui');
+	});
+
+	it('appends path edits to a replacement of either form and adds the others', () => {
+		const pair = ['a', 'b'] as const;
+		const merged = withPathLiteralEdits(
+			[
+				{ from: 'x.ts', sha256: '1', content: [['c', 'd']] },
+				{ from: 'y.ts', sha256: '2', content: { image: 'literals', edits: [] } }
+			],
+			{
+				'x.ts': { sha256: '1', edits: [pair] },
+				'y.ts': { sha256: '2', edits: [pair] },
+				'z.ts': { sha256: '3', edits: [pair] }
+			}
+		);
+		expect(merged).toEqual([
+			{ from: 'x.ts', sha256: '1', content: [['c', 'd'], pair] },
+			{ from: 'y.ts', sha256: '2', content: { image: 'literals', edits: [pair] } },
+			{ from: 'z.ts', sha256: '3', content: [pair] }
+		]);
+		expect(() =>
+			withPathLiteralEdits([{ from: 'x.ts', sha256: '1', content: [] }], {
+				'x.ts': { sha256: '9', edits: [pair] }
+			})
+		).toThrow('x.ts is bound to two hashes');
+		expect(() =>
+			withPathLiteralEdits([{ from: 'x.ts', sha256: '1', content: 'whole' }], {
+				'x.ts': { sha256: '1', edits: [pair] }
+			})
+		).toThrow('x.ts is replaced whole and takes no path edit');
+	});
+});
 
 describe('pathSetProblems', () => {
 	it('matches each removal of a path set with the manifest that owners.ts places it in', () => {
@@ -593,5 +670,30 @@ describe('globImage', () => {
 			true
 		);
 		expect(covered('scripts/__fixtures__/**', 'packages/tooling/src/review-new.ts')).toBe(false);
+	});
+});
+
+describe('imageLiterals', () => {
+	it('moves a quoted path and keeps a quoted word that names a moved directory', () => {
+		const text = "const classes = ['static', 'e2e'];\nconst files = ['static/**', 'e2e/**'];\n";
+		expect(
+			imageLiterals(BASE_TABLE, { from: 'eslint.config.js', to: 'eslint.config.js' }, text).text
+		).toBe(
+			"const classes = ['static', 'e2e'];\nconst files = ['apps/web/static/**', 'apps/web/e2e/**'];\n"
+		);
+	});
+
+	it('leaves a kept path as it is and moves the others', () => {
+		const text = "const roots = ['src/', 'static/**'];\n";
+		const moved = (keep: readonly string[]) =>
+			imageLiterals(
+				BASE_TABLE,
+				{ from: 'scripts/static-checks.test.ts', to: 'scripts/static-checks.test.ts' },
+				text,
+				undefined,
+				keep
+			).text;
+		expect(moved(['src/'])).toBe("const roots = ['src/', 'apps/web/static/**'];\n");
+		expect(moved([])).not.toContain("'src/'");
 	});
 });

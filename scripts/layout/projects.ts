@@ -10,6 +10,7 @@ import {
 	type StarterWorkspace
 } from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import { compareCodeUnits, jsonText, StaleInput, writeText, type Run } from './run.ts';
+import { SURROUNDING_PROJECT_FILES } from './surroundings.ts';
 import { BACKEND_INVENTORY } from './tree/backend-inventory.ts';
 import { KNIP_CONFIG, KNIP_CONFIG_TEST } from './tree/knip-config.ts';
 import { TYPE_ROUTING_TEST } from './tree/type-routing-test.ts';
@@ -192,7 +193,11 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 	},
 	{
 		path: 'packages/product-config/tsconfig.json',
-		text: json({ extends: BASE, include: ['src/**/*.ts'] })
+		text: json({
+			extends: BASE,
+			compilerOptions: { types: ['node'] },
+			include: ['src/**/*.ts', 'scripts/**/*.ts']
+		})
 	},
 	{
 		path: 'packages/tooling/tsconfig.json',
@@ -222,6 +227,7 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 	{ path: 'scripts/knowledge-policy/config.test.ts', text: KNOWLEDGE_SELECTOR_TEST },
 	{ path: 'scripts/workspace-versions.test.ts', text: WORKSPACE_VERSIONS_TEST },
 	{ path: 'scripts/workspace-check-layout.test.ts', text: TYPE_ROUTING_TEST },
+	...SURROUNDING_PROJECT_FILES,
 	...Object.values(WORKSPACES)
 		.filter(({ root }) => root !== '')
 		.map(({ root }) => ({ path: `${root}bunfig.toml`, text: 'env = false\n' }))
