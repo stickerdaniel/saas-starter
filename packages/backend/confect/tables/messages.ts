@@ -10,4 +10,6 @@ export default Table.make(() =>
 	})
 )
 	.index('by_user', ['userId'])
-	.index('by_user_and_settled', ['userId', 'quotaSettledAt']);
+	.index('by_user_and_settled', ['userId', 'quotaSettledAt'])
+	.index('by_pending', ['quotaPending'])
+	.index('by_user_and_pending', ['userId', 'quotaPending']);

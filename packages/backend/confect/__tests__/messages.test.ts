@@ -469,27 +469,42 @@ describe.each(['list', 'listAs'] as const)('community post visibility through %s
 		expect(await bodies(t, other)).toEqual(['from before']);
 	});
 
-	it('returns the settled posts among the newest 200 rows behind pending posts', async () => {
+	it('shows a post admitted during an outage to another user', async () => {
+		const { t, author, other } = await setup();
+		const { messageId } = await author.caller.mutation(api.messages.send, { body: 'hello' });
+
+		expect(await bodies(t, other)).toEqual([]);
+		await enforce(t, author.userId, messageId, 'unavailable');
+		expect(await bodies(t, other)).toEqual(['hello']);
+	});
+
+	it('returns the newest 100 posts a reader may see behind any number of pending posts', async () => {
 		const { t, author, other } = await setup();
 		await t.run(async (ctx) => {
-			for (let i = 0; i < 60; i++) {
+			for (let i = 0; i < 120; i++) {
 				await ctx.db.insert('messages', {
 					userId: author.userId,
 					body: `settled ${i}`,
 					quotaSettledAt: i
 				});
 			}
-			for (let i = 0; i < 150; i++) {
+			for (let i = 0; i < 250; i++) {
 				await ctx.db.insert('messages', {
 					userId: author.userId,
 					body: `pending ${i}`,
 					quotaPending: true
 				});
 			}
+			await ctx.db.insert('messages', { userId: other.userId, body: 'last', quotaSettledAt: 0 });
 		});
 
-		expect(await bodies(t, other)).toEqual(
-			Array.from({ length: 50 }, (_, i) => `settled ${i + 10}`)
-		);
+		expect(await bodies(t, other)).toEqual([
+			...Array.from({ length: 99 }, (_, i) => `settled ${i + 21}`),
+			'last'
+		]);
+		expect(await bodies(t, author)).toEqual([
+			...Array.from({ length: 99 }, (_, i) => `pending ${i + 151}`),
+			'last'
+		]);
 	});
 });

@@ -31,18 +31,29 @@ const MessageAuthor = Schema.Struct({
 const authorOf = Schema.decodeUnknownOption(MessageAuthor);
 
 const LISTED_MESSAGES = 100;
-const SCANNED_MESSAGES = 200;
 
 const listMessages = (viewerId: string) =>
 	Effect.gen(function* () {
 		const ctx = yield* QueryCtx;
-		const recent = yield* Effect.promise(() =>
-			ctx.db.query('messages').order('desc').take(SCANNED_MESSAGES)
+		const [published, ownPending] = yield* Effect.promise(() =>
+			Promise.all([
+				ctx.db
+					.query('messages')
+					.withIndex('by_pending', (q) => q.eq('quotaPending', undefined))
+					.order('desc')
+					.take(LISTED_MESSAGES),
+				ctx.db
+					.query('messages')
+					.withIndex('by_user_and_pending', (q) =>
+						q.eq('userId', viewerId).eq('quotaPending', true)
+					)
+					.order('desc')
+					.take(LISTED_MESSAGES)
+			])
 		);
-		const chronological = recent
-			.filter(({ quotaPending, userId }) => quotaPending === undefined || userId === viewerId)
-			.slice(0, LISTED_MESSAGES)
-			.reverse();
+		const chronological = [...published, ...ownPending]
+			.sort((a, b) => a._creationTime - b._creationTime)
+			.slice(-LISTED_MESSAGES);
 		const authorIds = [...new Set(chronological.map((message) => message.userId))];
 		const authors = new Map<string, { name: string; image?: string }>();
 		if (authorIds.length > 0) {
