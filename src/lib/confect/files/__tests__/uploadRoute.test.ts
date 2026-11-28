@@ -560,6 +560,24 @@ describe('chat attachment owners', () => {
 		]);
 	});
 
+	it('refuses a visitor token whose session ended instead of falling back to the legacy id', async () => {
+		const t = harness();
+		const { caller, sessionId } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+		await t.mutation(components.betterAuth.adapter.deleteOne, {
+			input: { model: 'session', where: [{ field: '_id', value: sessionId }] }
+		});
+
+		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
+			headers: {
+				Authorization: 'Bearer token-of-the-ended-visitor-session',
+				'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}`
+			}
+		});
+
+		expect(response.status).toBe(401);
+		expect(await stored(t)).toEqual(nothingStored);
+	});
+
 	it('refuses a visitor session without a legacy id and every account-only purpose', async () => {
 		const t = harness();
 		const { caller } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);

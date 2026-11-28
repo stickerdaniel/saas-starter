@@ -4,7 +4,7 @@
 	import { browser } from '$app/env';
 	import { PUBLIC_CONVEX_URL } from '$app/env/public';
 	import { createSvelteAuthClient } from '@mmailaender/convex-better-auth-svelte/svelte';
-	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
+	import { trackSessionKind, useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { authClient } from '#lib/auth-client.js';
 
 	let { children } = $props();
@@ -17,6 +17,7 @@
 		}
 	});
 
+	trackSessionKind();
 	const auth = useAuth();
 
 	// Track the auth value we last invalidated for, so the effect fires once per

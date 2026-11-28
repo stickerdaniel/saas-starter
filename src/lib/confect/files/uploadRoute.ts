@@ -3,7 +3,7 @@ import { ConvexError } from 'convex/values';
 import { components, internal } from '../../convex/_generated/api';
 import type { ActionCtx } from '../../convex/_generated/server';
 import { UPLOAD_PROFILES, type UploadProfile } from '../../uploads/profiles';
-import { buildTrustedOrigins } from '../authServer';
+import { authComponent, buildTrustedOrigins } from '../authServer';
 import { SUPPORT_ERROR_CODES } from '../support/errors';
 import { isVisitor } from '../utils/visitor';
 import { createFileError, FILE_ERROR_CODES } from './errors';
@@ -80,13 +80,17 @@ export function uploadPreflight(request: Request): Response {
 
 type Presenter = 'nobody' | 'visitor' | 'account';
 
-const presenterOf = (ctx: ActionCtx, request: Request): Promise<Presenter | 'refused'> =>
-	request.headers.has('Authorization')
-		? ctx.auth.getUserIdentity().then(
-				(identity) => (identity === null ? 'refused' : isVisitor(identity) ? 'visitor' : 'account'),
-				() => 'refused' as const
-			)
-		: Promise.resolve('nobody');
+const acceptedToken = (ctx: ActionCtx) =>
+	ctx.auth.getUserIdentity().then(
+		(identity) => identity !== null,
+		() => false
+	);
+
+async function presenterOf(ctx: ActionCtx, request: Request): Promise<Presenter | 'refused'> {
+	if (!request.headers.has('Authorization')) return 'nobody';
+	if (!(await acceptedToken(ctx))) return 'refused';
+	return isVisitor(await authComponent.safeGetAuthUser(ctx)) ? 'visitor' : 'account';
+}
 
 const authorize = (
 	ctx: ActionCtx,
