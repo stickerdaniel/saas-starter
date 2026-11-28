@@ -36,7 +36,7 @@ import {
 } from './admin/notificationPreferences/helpers';
 import { startJourneyErasure } from './admin/journey/erasure';
 import { SUPPORTED_LANGUAGES } from '../i18n/languages';
-import { isVisitor } from '../auth/visitor';
+import { isVisitor } from './utils/visitor';
 
 // Triggers need the internal auth functions
 const authFunctions: AuthFunctions = internal.auth;

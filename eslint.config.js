@@ -396,6 +396,12 @@ export default defineConfig(
 							importNames: ['useAuth'],
 							message:
 								'Import useAuth from #lib/auth/account-auth.svelte.ts: the bridge counts a visitor session as signed in, and the wrapper reports an account session only.'
+						},
+						{
+							name: 'convex-svelte',
+							importNames: ['useAuth'],
+							message:
+								'Import useAuth from #lib/auth/account-auth.svelte.ts: convex-svelte counts a visitor session as signed in, and the wrapper reports an account session only.'
 						}
 					]
 				}

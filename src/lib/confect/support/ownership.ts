@@ -1,7 +1,7 @@
 import type { MutationCtx, QueryCtx } from '../../convex/_generated/server';
-import { isVisitor } from '../../auth/visitor';
 import { authComponent } from '../authServer';
 import { isAnonymousUser } from '../utils/anonymousUser';
+import { isVisitor } from '../utils/visitor';
 
 type SupportAccessCtx = QueryCtx | MutationCtx;
 

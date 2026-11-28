@@ -1,7 +1,7 @@
 import { Autumn } from '@useautumn/convex';
 import { components } from '../convex/_generated/api';
 import { authComponent } from './authServer';
-import { isVisitor } from '../auth/visitor';
+import { isVisitor } from './utils/visitor';
 import type { BillingConfiguration, CapabilityConfiguration } from '../dev/features';
 import { CapabilityConfigurationError, requireBillingConfiguration } from './env';
 

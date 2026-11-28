@@ -5,6 +5,7 @@ import type { ActionCtx } from '../../convex/_generated/server';
 import { UPLOAD_PROFILES, type UploadProfile } from '../../uploads/profiles';
 import { buildTrustedOrigins } from '../authServer';
 import { SUPPORT_ERROR_CODES } from '../support/errors';
+import { isVisitor } from '../utils/visitor';
 import { createFileError, FILE_ERROR_CODES } from './errors';
 import { validateUpload } from './upload';
 
@@ -77,20 +78,30 @@ export function uploadPreflight(request: Request): Response {
 	});
 }
 
-const acceptedToken = (ctx: ActionCtx) =>
-	ctx.auth.getUserIdentity().then(
-		(identity) => identity !== null,
-		() => false
-	);
+type Presenter = 'nobody' | 'visitor' | 'account';
 
-const authorize = (ctx: ActionCtx, request: Request, purpose: UploadPurpose) => {
+const presenterOf = (ctx: ActionCtx, request: Request): Promise<Presenter | 'refused'> =>
+	request.headers.has('Authorization')
+		? ctx.auth.getUserIdentity().then(
+				(identity) => (identity === null ? 'refused' : isVisitor(identity) ? 'visitor' : 'account'),
+				() => 'refused' as const
+			)
+		: Promise.resolve('nobody');
+
+const authorize = (
+	ctx: ActionCtx,
+	request: Request,
+	purpose: UploadPurpose,
+	presenter: Presenter
+) => {
 	switch (purpose) {
 		case 'aiChat':
 			return ctx.runMutation(internal.aiChat.files.authorizeUpload, {});
 		case 'support': {
-			const anonymousUserId = request.headers.has('Authorization')
-				? undefined
-				: (request.headers.get('X-Anonymous-User-Id') ?? undefined);
+			const anonymousUserId =
+				presenter === 'account'
+					? undefined
+					: (request.headers.get('X-Anonymous-User-Id') ?? undefined);
 			return ctx.runMutation(internal.support.files.authorizeUpload, { anonymousUserId });
 		}
 		case 'profileImage':
@@ -211,11 +222,10 @@ export const receiveUpload =
 	async (ctx: ActionCtx, request: Request): Promise<Response> => {
 		const cors = corsFor(request);
 		if (cors === undefined) return refuse('UPLOAD_ORIGIN_FORBIDDEN', VARY_ORIGIN);
-		if (request.headers.has('Authorization') && !(await acceptedToken(ctx))) {
-			return refuse('Unauthenticated', cors);
-		}
+		const presenter = await presenterOf(ctx, request);
+		if (presenter === 'refused') return refuse('Unauthenticated', cors);
 		try {
-			const ownerId = await authorize(ctx, request, purpose);
+			const ownerId = await authorize(ctx, request, purpose, presenter);
 			const { maxBytes } = PROFILES[purpose];
 			if (Number(request.headers.get('Content-Length')) > maxBytes) {
 				return refuse(FILE_ERROR_CODES.tooLarge, cors);

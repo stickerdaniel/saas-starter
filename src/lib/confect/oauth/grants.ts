@@ -7,7 +7,7 @@ import type {
 import { ConvexError } from 'convex/values';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
-import { isVisitor } from '../../auth/visitor';
+import { isVisitor } from '../utils/visitor';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
 

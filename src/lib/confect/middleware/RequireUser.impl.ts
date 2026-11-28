@@ -6,7 +6,7 @@ import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { authComponent } from '../authServer';
 import { Unauthenticated } from '../../effect/errors';
-import { isVisitor } from '../../auth/visitor';
+import { isVisitor } from '../utils/visitor';
 import RequireUser, { CurrentUser } from './RequireUser.spec';
 
 export const signedInUser = (ctx: GenericCtx<DataModel>) =>

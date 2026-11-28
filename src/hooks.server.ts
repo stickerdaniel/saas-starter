@@ -23,7 +23,7 @@ import { resolveSiteOrigin } from '#lib/config/site-origin.js';
 import { applyCacheControl } from '#lib/server/cache-control.js';
 import { handleFontPreload } from '#lib/server/font-preload.js';
 import { decodeJwtPayload } from '#lib/server/jwt.js';
-import { isVisitor } from '#lib/auth/visitor.js';
+import { isVisitor } from '#lib/confect/utils/visitor.js';
 import { resolveConvexToken } from '#lib/server/convex-jwt.js';
 import {
 	isAdminRoute,

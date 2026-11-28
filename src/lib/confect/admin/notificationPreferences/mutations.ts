@@ -124,11 +124,11 @@ export const removeCustomRecipient = (rawEmail: string) =>
 export const syncAllAdmins = withCtx(async (ctx) => {
 	const result = await ctx.runQuery(components.betterAuth.adapter.findMany, {
 		model: 'user',
+		where: [{ field: 'role', operator: 'eq', value: 'admin' }],
 		paginationOpts: { cursor: null, numItems: 1000 }
 	});
 
-	const users = result.page as Array<{ _id: string; email: string; role?: string | null }>;
-	const admins = users.filter((u) => u.role === 'admin');
+	const admins = result.page as Array<{ _id: string; email: string }>;
 
 	let synced = 0;
 	let skipped = 0;

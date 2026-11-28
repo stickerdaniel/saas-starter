@@ -137,9 +137,12 @@ describe('a visitor session', () => {
 		});
 	});
 
-	it('is refused as the target of listAs and sendAs', async () => {
+	it('is refused as the target of listAs, sendAs and viewerAs', async () => {
 		const t = harness();
 		const { userId } = await signIn(t, 'visitor');
+		await expect(failure(t.query(internal.users.viewerAs, { userId }))).resolves.toBe(
+			'Unauthenticated'
+		);
 		await expect(failure(t.query(internal.messages.listAs, { userId }))).resolves.toBe(
 			'Unauthenticated'
 		);
@@ -276,6 +279,16 @@ describe('the admin user views', () => {
 		await expect(
 			admin.caller.query(api.admin.queries.getDashboardMetrics, {})
 		).resolves.toMatchObject({ activeIn24h: 2, recentSignups: 2 });
+	});
+
+	it('refuse a visitor as the target of a role change', async () => {
+		const t = harness();
+		const admin = await signIn(t, 'account', 'admin');
+		const { userId } = await signIn(t, 'visitor');
+
+		await expect(
+			failure(admin.caller.mutation(api.admin.mutations.setUserRole, { userId, role: 'admin' }))
+		).resolves.toMatchObject({ code: 'ADMIN_USER_NOT_FOUND' });
 	});
 
 	it('list accounts created before the field existed', async () => {

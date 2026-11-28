@@ -125,7 +125,7 @@ const harness = (modules = convexModules) => {
 type Harness = ReturnType<typeof harness>;
 type Caller = Pick<Harness, 'fetch' | 'mutation' | 'action'>;
 
-async function signIn(t: Harness, email = 'ada@example.com') {
+async function signIn(t: Harness, email = 'ada@example.com', isAnonymous = false) {
 	const now = Date.now();
 	const user = (await t.mutation(components.betterAuth.adapter.create, {
 		input: {
@@ -134,6 +134,7 @@ async function signIn(t: Harness, email = 'ada@example.com') {
 				name: 'Ada',
 				email,
 				emailVerified: true,
+				isAnonymous,
 				role: 'user',
 				createdAt: now,
 				updatedAt: now
@@ -155,7 +156,7 @@ async function signIn(t: Harness, email = 'ada@example.com') {
 	return {
 		userId: user._id,
 		sessionId: session._id,
-		caller: t.withIdentity({ subject: user._id, sessionId: session._id })
+		caller: t.withIdentity({ subject: user._id, sessionId: session._id, isAnonymous })
 	};
 }
 
@@ -542,6 +543,38 @@ describe('chat attachment owners', () => {
 			{ fileId: anonymous.fileId, ownerId: visitor },
 			{ fileId: signedIn.fileId, ownerId: userId }
 		]);
+	});
+
+	it('records the legacy id as the owner when a visitor session presents it', async () => {
+		const t = harness();
+		const legacy = `anon_${crypto.randomUUID()}`;
+		const { caller } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+
+		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
+			headers: { Authorization: 'Bearer token-of-the-visitor', 'X-Anonymous-User-Id': legacy }
+		});
+
+		expect(response.status).toBe(200);
+		expect(await fileOwners(t)).toEqual([
+			{ fileId: (await response.json()).fileId, ownerId: legacy }
+		]);
+	});
+
+	it('refuses a visitor session without a legacy id and every account-only purpose', async () => {
+		const t = harness();
+		const { caller } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+		const headers = { Authorization: 'Bearer token-of-the-visitor' };
+
+		const statuses = await Promise.all([
+			post(caller, 'support', PURPOSES.support.accepted(), { headers }),
+			post(caller, 'aiChat', PURPOSES.aiChat.accepted(), {
+				headers: { ...headers, 'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}` }
+			}),
+			post(caller, 'profileImage', PURPOSES.profileImage.accepted(), { headers })
+		]).then((responses) => responses.map((response) => response.status));
+
+		expect(statuses).toEqual([401, 401, 401]);
+		expect(await stored(t)).toEqual(nothingStored);
 	});
 
 	it('records no owner for a profile image', async () => {

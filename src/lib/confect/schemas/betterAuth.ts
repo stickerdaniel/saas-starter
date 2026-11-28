@@ -17,6 +17,7 @@ export const BetterAuthUserSchema = Schema.Struct({
 	createdAt: Schema.Number,
 	updatedAt: Schema.Number,
 	userId: optionalNullable(Schema.String),
+	isAnonymous: optionalNullable(Schema.Boolean),
 	role: optionalNullable(Schema.String),
 	banned: optionalNullable(Schema.Boolean),
 	banReason: optionalNullable(Schema.String),
