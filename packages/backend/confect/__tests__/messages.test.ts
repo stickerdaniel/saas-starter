@@ -46,11 +46,16 @@ async function signIn(t: Harness, name: string) {
 			}
 		}
 	})) as { _id: string };
+	return await startSession(t, user._id);
+}
+
+async function startSession(t: Harness, userId: string) {
+	const now = Date.now();
 	const session = (await t.mutation(components.betterAuth.adapter.create, {
 		input: {
 			model: 'session',
 			data: {
-				userId: user._id,
+				userId,
 				token: crypto.randomUUID(),
 				expiresAt: now + DAY,
 				createdAt: now,
@@ -58,10 +63,7 @@ async function signIn(t: Harness, name: string) {
 			}
 		}
 	})) as { _id: string };
-	return {
-		caller: t.withIdentity({ subject: user._id, sessionId: session._id }),
-		userId: user._id
-	};
+	return { caller: t.withIdentity({ subject: userId, sessionId: session._id }), userId };
 }
 
 async function failure(call: Promise<unknown>) {
@@ -402,5 +404,92 @@ describe('messages.list', () => {
 			expect.objectContaining({ body: 'from a deleted account', author: 'Anonymous' })
 		]);
 		expect(result[0]).not.toHaveProperty('quotaSettledAt');
+	});
+});
+
+describe.each(['list', 'listAs'] as const)('community post visibility through %s', (via) => {
+	type User = Awaited<ReturnType<typeof signIn>>;
+
+	const bodies = async (t: Harness, user: User) => {
+		const listed =
+			via === 'list'
+				? await user.caller.query(api.messages.list, {})
+				: await t.query(internal.messages.listAs, { userId: user.userId });
+		return listed.map(({ body }) => body);
+	};
+
+	const setup = async () => {
+		const t = harness();
+		return { t, author: await signIn(t, 'Ada'), other: await signIn(t, 'Bob') };
+	};
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	it('shows a new post to another user once its quota check settles it', async () => {
+		const { t, author, other } = await setup();
+		const { messageId } = await author.caller.mutation(api.messages.send, { body: 'hello' });
+
+		expect(await bodies(t, other)).toEqual([]);
+		await settle(t, messageId);
+		expect(await bodies(t, other)).toEqual(['hello']);
+	});
+
+	it('never shows a denied post to another user', async () => {
+		const { t, author, other } = await setup();
+		const { messageId } = await author.caller.mutation(api.messages.send, { body: 'hello' });
+
+		expect(await bodies(t, other)).toEqual([]);
+		await enforce(t, author.userId, messageId, 'denied');
+		expect(await bodies(t, other)).toEqual([]);
+	});
+
+	it('shows the author their own pending post', async () => {
+		const { t, author } = await setup();
+		await author.caller.mutation(api.messages.send, { body: 'hello' });
+
+		expect(await bodies(t, author)).toEqual(['hello']);
+	});
+
+	it('keeps an unsettled post hidden from others after any wait', async () => {
+		const { t, author, other } = await setup();
+		await author.caller.mutation(api.messages.send, { body: 'hello' });
+
+		vi.setSystemTime(Date.now() + 365 * DAY);
+
+		expect(await bodies(t, await startSession(t, other.userId))).toEqual([]);
+		expect(await bodies(t, await startSession(t, author.userId))).toEqual(['hello']);
+	});
+
+	it('shows an unsettled row without the pending marker to everyone', async () => {
+		const { t, author, other } = await setup();
+		await insertMessage(t, author.userId, 'from before');
+
+		expect(await bodies(t, other)).toEqual(['from before']);
+	});
+
+	it('returns the settled posts among the newest 200 rows behind pending posts', async () => {
+		const { t, author, other } = await setup();
+		await t.run(async (ctx) => {
+			for (let i = 0; i < 60; i++) {
+				await ctx.db.insert('messages', {
+					userId: author.userId,
+					body: `settled ${i}`,
+					quotaSettledAt: i
+				});
+			}
+			for (let i = 0; i < 150; i++) {
+				await ctx.db.insert('messages', {
+					userId: author.userId,
+					body: `pending ${i}`,
+					quotaPending: true
+				});
+			}
+		});
+
+		expect(await bodies(t, other)).toEqual(
+			Array.from({ length: 50 }, (_, i) => `settled ${i + 10}`)
+		);
 	});
 });

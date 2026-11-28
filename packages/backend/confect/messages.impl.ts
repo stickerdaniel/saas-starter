@@ -30,38 +30,47 @@ const MessageAuthor = Schema.Struct({
 
 const authorOf = Schema.decodeUnknownOption(MessageAuthor);
 
-const listMessages = Effect.gen(function* () {
-	const ctx = yield* QueryCtx;
-	const recent = yield* Effect.promise(() => ctx.db.query('messages').order('desc').take(100));
-	const chronological = recent.reverse();
-	const authorIds = [...new Set(chronological.map((message) => message.userId))];
-	const authors = new Map<string, { name: string; image?: string }>();
-	if (authorIds.length > 0) {
-		const result = yield* Effect.promise(() =>
-			ctx.runQuery(components.betterAuth.adapter.findMany, {
-				model: 'user',
-				paginationOpts: { cursor: null, numItems: authorIds.length },
-				where: [{ field: '_id', operator: 'in', value: authorIds }]
-			})
+const LISTED_MESSAGES = 100;
+const SCANNED_MESSAGES = 200;
+
+const listMessages = (viewerId: string) =>
+	Effect.gen(function* () {
+		const ctx = yield* QueryCtx;
+		const recent = yield* Effect.promise(() =>
+			ctx.db.query('messages').order('desc').take(SCANNED_MESSAGES)
 		);
-		for (const { _id, name, email, image } of result.page.flatMap((record: unknown) =>
-			Option.toArray(authorOf(record))
-		)) {
-			authors.set(_id, { name: name ?? email ?? 'Anonymous', image: image ?? undefined });
+		const chronological = recent
+			.filter(({ quotaPending, userId }) => quotaPending === undefined || userId === viewerId)
+			.slice(0, LISTED_MESSAGES)
+			.reverse();
+		const authorIds = [...new Set(chronological.map((message) => message.userId))];
+		const authors = new Map<string, { name: string; image?: string }>();
+		if (authorIds.length > 0) {
+			const result = yield* Effect.promise(() =>
+				ctx.runQuery(components.betterAuth.adapter.findMany, {
+					model: 'user',
+					paginationOpts: { cursor: null, numItems: authorIds.length },
+					where: [{ field: '_id', operator: 'in', value: authorIds }]
+				})
+			);
+			for (const { _id, name, email, image } of result.page.flatMap((record: unknown) =>
+				Option.toArray(authorOf(record))
+			)) {
+				authors.set(_id, { name: name ?? email ?? 'Anonymous', image: image ?? undefined });
+			}
 		}
-	}
-	return chronological.map((message) => {
-		const author = authors.get(message.userId);
-		return {
-			_id: message._id,
-			_creationTime: message._creationTime,
-			userId: message.userId,
-			body: message.body,
-			author: author?.name ?? 'Anonymous',
-			authorImage: author?.image
-		};
+		return chronological.map((message) => {
+			const author = authors.get(message.userId);
+			return {
+				_id: message._id,
+				_creationTime: message._creationTime,
+				userId: message.userId,
+				body: message.body,
+				author: author?.name ?? 'Anonymous',
+				authorImage: author?.image
+			};
+		});
 	});
-});
 
 const sendMessage = (body: string) =>
 	Effect.gen(function* () {
@@ -75,7 +84,9 @@ const sendMessage = (body: string) =>
 			appRateLimiter.limit(ctx, 'communityMessage', { key: userId })
 		);
 		if (!status.ok) return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
-		const messageId = yield* Effect.promise(() => ctx.db.insert('messages', { body, userId }));
+		const messageId = yield* Effect.promise(() =>
+			ctx.db.insert('messages', { body, userId, quotaPending: true })
+		);
 		yield* (yield* Scheduler).runAfter(
 			Duration.zero,
 			refs.internal.messages.enforceAndTrackMessageUsage,
@@ -98,7 +109,10 @@ const unsettledMessageOfLiveAuthor = (ctx: ConvexMutationCtx, messageId: Id<'mes
 
 const settleMessage = (ctx: ConvexMutationCtx, messageId: Id<'messages'>) =>
 	Effect.promise(async () => {
-		await ctx.db.patch('messages', messageId, { quotaSettledAt: Date.now() });
+		await ctx.db.patch('messages', messageId, {
+			quotaSettledAt: Date.now(),
+			quotaPending: undefined
+		});
 		await ensureCaptureStart(ctx, 'community');
 	});
 
@@ -142,13 +156,14 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 		),
 		FunctionImpl.make(databaseSchema, messages, 'list', () =>
 			Effect.gen(function* () {
-				return yield* listMessages;
+				const { _id } = yield* CurrentUser;
+				return yield* listMessages(_id);
 			})
 		),
 		FunctionImpl.make(databaseSchema, messages, 'listAs', ({ userId }) =>
 			Effect.gen(function* () {
-				yield* QueryCtx.use(actingUser(userId));
-				return yield* listMessages;
+				const { _id } = yield* QueryCtx.use(actingUser(userId));
+				return yield* listMessages(_id);
 			})
 		),
 		FunctionImpl.make(databaseSchema, messages, 'markMessageSettled', ({ messageId }) =>
