@@ -407,9 +407,10 @@ function membersOf(tree: RevisionTree, workspaces: unknown): string[] | string {
 			if (!tree.isFile(file)) continue;
 			let manifest: unknown;
 			try {
-				manifest = JSON.parse(tree.read(file));
-			} catch {
-				return `convex-consumer-compat: ${file} at ${tree.name} is no JSON, so this check cannot tell whether it is a workspace member.`;
+				manifest = Bun.JSONC.parse(tree.read(file));
+			} catch (error) {
+				if (!(error instanceof SyntaxError)) throw error;
+				return `convex-consumer-compat: ${file} at ${tree.name} does not parse, so this check cannot tell whether it is a workspace member.`;
 			}
 			if (
 				typeof manifest === 'object' &&

@@ -728,12 +728,15 @@ describe('Convex compatibility across layouts', () => {
 		COMPAT_CASE_TIMEOUT_MS
 	);
 
-	it(
-		'reads every app that a workspace baseline names',
-		() => {
+	it.each([
+		['strict JSON', memberManifest('@repo/admin')],
+		['JSON with a comment and a trailing comma', '{\n\t/* admin */\n\t"name": "@repo/admin",\n}\n']
+	])(
+		'reads every app that a workspace baseline names, with its manifest in %s',
+		(_form, manifest) => {
 			withLayoutFixture((fixture) => {
 				const admin = {
-					'apps/admin/package.json': memberManifest('@repo/admin'),
+					'apps/admin/package.json': manifest,
 					'apps/admin/src/routes/+page.ts': `import { api } from '@repo/backend/convex/_generated/api';
 
 export const load = () => api.users.settings;
@@ -944,14 +947,6 @@ export const load = () => api.users.settings;
 			(files: CheckoutFiles) =>
 				flatCheckout(files, (manifest) => ({ ...manifest, templateSetupVersion: 3 })),
 			'package.json at the working tree declares templateSetupVersion 3, and convex.json gives it the flat layout, which takes 1 or 2.'
-		],
-		[
-			'a member manifest that is no JSON',
-			(files: CheckoutFiles) => ({
-				...workspaceCheckout(files),
-				'packages/extra/package.json': '{ "name": "@repo/extra", }\n'
-			}),
-			'packages/extra/package.json at the working tree is no JSON, so this check cannot tell whether it is a workspace member.'
 		]
 	] as const)(
 		'refuses a revision with %s',
@@ -965,6 +960,27 @@ export const load = () => api.users.settings;
 				const { status, output } = fixture.run();
 				expect(status, output).toBe(1);
 				expect(output).toContain(`convex-consumer-compat: ${refusal}`);
+				expect(output).not.toContain('referenced functions still published unchanged');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	it(
+		'refuses a working tree whose member manifest does not parse',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(flatCheckout(APP));
+				fixture.commit('Baseline');
+				fixture.checkout(workspaceCheckout(APP));
+				fixture.commit('Head');
+				fixture.edit({ 'packages/extra/package.json': '{ "name": \n' });
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(1);
+				expect(output).toContain(
+					'convex-consumer-compat: packages/extra/package.json at the working tree does not parse, so this check cannot tell whether it is a workspace member.'
+				);
 				expect(output).not.toContain('referenced functions still published unchanged');
 			});
 		},
