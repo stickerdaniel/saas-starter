@@ -68,6 +68,12 @@ const CONFECT_PUBLIC_FUNCTIONS = {
 	'support/messages:getFileMetadataBatch':
 		'Returns only image dimensions for storage URLs the caller already holds.',
 	...Object.fromEntries(
+		['attach', 'billingPortal', 'checkout'].map((name) => [
+			`autumn:${name}`,
+			"Its first step, Autumn's getAuthParams, requires a session and derives the customer from it before any provider call."
+		])
+	),
+	...Object.fromEntries(
 		[
 			'cleanupAnonymousSupportThreads',
 			'cleanupTestData',
