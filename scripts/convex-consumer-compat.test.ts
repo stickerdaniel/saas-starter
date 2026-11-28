@@ -976,7 +976,7 @@ export const load = () => api.users.settings;
 		[
 			'a lockfile that does not parse',
 			'{ "workspaces": \n',
-			'bun.lock at the working tree does not list its workspaces, so this check cannot tell which members Bun installs.'
+			'Bun reads bun.lock at the working tree with a complaint (Unexpected end of file), so this check cannot tell which members Bun installs.'
 		],
 		[
 			'a lockfile with an array as its workspace list',
@@ -985,8 +985,8 @@ export const load = () => api.users.settings;
 		],
 		[
 			'a lockfile that holds the workspace list twice',
-			'{\n\t"workspaces": { "": {}, "apps/web": {} }, // {\n\t/* [ */ \'workspaces\': { "": {} },\n}\n',
-			'bun.lock at the working tree holds a top-level key twice, so this check cannot tell which members Bun installs.'
+			'{\n\t"workspaces": { "": {}, "apps/web": {} },\n\t// note\r"lockfileVersion": 1,\n\t\'workspaces\': { "": {} },\n}\n',
+			'Bun reads bun.lock at the working tree with a complaint (Duplicate key "workspaces" in object literal), so this check cannot tell which members Bun installs.'
 		]
 	])(
 		'refuses a workspace working tree with %s',

@@ -354,72 +354,37 @@ function jsonObjectAt(tree: RevisionTree, file: string): Record<string, unknown>
 	return `convex-consumer-compat: ${file} at ${tree.name} is no JSON object.`;
 }
 
-function topLevelKeyCount(jsonc: string): number {
-	let count = 0;
-	let depth = 0;
-	let expectsKey = false;
-	let index = 0;
-	while (index < jsonc.length) {
-		const char = jsonc[index];
-		if (char === '"' || char === "'") {
-			if (depth === 1 && expectsKey) {
-				count += 1;
-				expectsKey = false;
-			}
-			index += 1;
-			while (index < jsonc.length && jsonc[index] !== char) index += jsonc[index] === '\\' ? 2 : 1;
-			index += 1;
-		} else if (jsonc.startsWith('//', index)) {
-			const end = jsonc.indexOf('\n', index);
-			index = end === -1 ? jsonc.length : end;
-		} else if (jsonc.startsWith('/*', index)) {
-			const end = jsonc.indexOf('*/', index + 2);
-			index = end === -1 ? jsonc.length : end + 2;
-		} else {
-			if (char === '{' || char === '[') {
-				depth += 1;
-				expectsKey = depth === 1 && char === '{';
-			} else if (char === '}' || char === ']') {
-				depth -= 1;
-			} else if (char === ',' && depth === 1) {
-				expectsKey = true;
-			}
-			index += 1;
-		}
-	}
-	return count;
-}
-
-function membersOf(tree: RevisionTree, workspaces: unknown): string[] | string {
+async function membersOf(tree: RevisionTree, workspaces: unknown): Promise<string[] | string> {
 	if (!tree.isFile('bun.lock')) {
 		return workspaces === undefined
 			? []
 			: `convex-consumer-compat: package.json at ${tree.name} names workspaces and ${tree.name} holds no bun.lock, so this check cannot tell which members Bun installs.`;
 	}
 	const text = tree.read('bun.lock');
-	let lock: unknown;
-	try {
-		lock = Bun.JSONC.parse(text);
-	} catch (error) {
-		if (!(error instanceof SyntaxError)) throw error;
+	const lockModule = './bun.lock.jsonc';
+	const { success, logs } = await Bun.build({
+		entrypoints: [lockModule],
+		files: { [lockModule]: text },
+		throw: false
+	});
+	if (!success || logs.length > 0) {
+		return `convex-consumer-compat: Bun reads bun.lock at ${tree.name} with a complaint (${logs.map(({ message }) => message).join('; ') || 'a failed read'}), so this check cannot tell which members Bun installs.`;
 	}
+	const lock: unknown = Bun.JSONC.parse(text);
 	const installed =
 		typeof lock === 'object' && lock !== null && 'workspaces' in lock ? lock.workspaces : undefined;
 	if (typeof installed !== 'object' || installed === null || Array.isArray(installed)) {
 		return `convex-consumer-compat: bun.lock at ${tree.name} does not list its workspaces, so this check cannot tell which members Bun installs.`;
-	}
-	if (Object.keys(lock ?? {}).length !== topLevelKeyCount(text)) {
-		return `convex-consumer-compat: bun.lock at ${tree.name} holds a top-level key twice, so this check cannot tell which members Bun installs.`;
 	}
 	return Object.keys(installed)
 		.filter((member) => member !== '')
 		.sort();
 }
 
-function layoutOf(tree: RevisionTree): LayoutReading {
+async function layoutOf(tree: RevisionTree): Promise<LayoutReading> {
 	const manifest = tree.isFile('package.json') ? jsonObjectAt(tree, 'package.json') : {};
 	if (typeof manifest === 'string') return { refusal: manifest };
-	const members = membersOf(tree, manifest.workspaces);
+	const members = await membersOf(tree, manifest.workspaces);
 	if (typeof members === 'string') return { refusal: members };
 	const candidates = ['', ...members].filter((directory) =>
 		tree.isFile(path.posix.join(directory, 'convex.json'))
@@ -472,8 +437,8 @@ type Discovery = {
 	readonly references: ConsumerReferences;
 };
 
-function discover(tree: RevisionTree): Discovery {
-	const reading = layoutOf(tree);
+async function discover(tree: RevisionTree): Promise<Discovery> {
+	const reading = await layoutOf(tree);
 	if ('refusal' in reading) {
 		console.error(reading.refusal);
 		process.exit(1);
@@ -720,9 +685,9 @@ export async function main(): Promise<void> {
 		process.exit(0);
 	}
 
-	const head = discover(workingTree());
+	const head = await discover(workingTree());
 	const workingTreeUnresolved = head.references.unresolved;
-	const base = discover(commitTree(baseline.commit));
+	const base = await discover(commitTree(baseline.commit));
 	const baselineConsumers = base.references;
 	if (workingTreeUnresolved.length > 0 || baselineConsumers.unresolved.length > 0) {
 		console.error(
