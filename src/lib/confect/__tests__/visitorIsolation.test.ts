@@ -277,6 +277,37 @@ describe('the admin user views', () => {
 			admin.caller.query(api.admin.queries.getDashboardMetrics, {})
 		).resolves.toMatchObject({ activeIn24h: 2, recentSignups: 2 });
 	});
+
+	it('list accounts created before the field existed', async () => {
+		const t = harness();
+		const admin = await signIn(t, 'account', 'admin');
+		const { isAnonymous: _, ...legacy } = userData('account');
+		const legacyId = documentId(
+			await t.mutation(components.betterAuth.adapter.create, {
+				input: { model: 'user', data: legacy }
+			})
+		);
+
+		const listed = await admin.caller.query(api.admin.queries.listUsers, { numItems: 10 });
+		expect(listed.items.map((user) => user.id).sort()).toEqual([admin.userId, legacyId].sort());
+	});
+
+	it('fill a page behind any number of newer visitors', async () => {
+		const t = harness();
+		const admin = await signIn(t, 'account', 'admin');
+		const account = await signIn(t, 'account');
+		for (let created = 0; created < 205; created++) {
+			await t.mutation(components.betterAuth.adapter.create, {
+				input: { model: 'user', data: userData('visitor') }
+			});
+		}
+
+		const listed = await admin.caller.query(api.admin.queries.listUsers, { numItems: 10 });
+		expect(listed.items.map((user) => user.id).sort()).toEqual(
+			[admin.userId, account.userId].sort()
+		);
+		expect(listed.isDone).toBe(true);
+	});
 });
 
 describe('visitor session issuance', () => {

@@ -304,17 +304,22 @@ export async function readUsersPage(ctx: QueryCtx, args: typeof ListUsersArgsSch
 		};
 	}
 
-	const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
-		model: 'user',
-		paginationOpts: {
-			cursor: args.cursor ?? null,
-			numItems: args.numItems
-		},
-		sortBy,
-		where: accountUsersWhere(whereConditions)
-	})) as AdapterFindManyResult;
+	const rows: unknown[] = [];
+	let cursor = args.cursor ?? null;
+	let isDone = false;
+	while (rows.length < args.numItems && !isDone) {
+		const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+			model: 'user',
+			paginationOpts: { cursor, numItems: args.numItems - rows.length },
+			sortBy,
+			where: accountUsersWhere(whereConditions)
+		})) as AdapterFindManyResult;
+		rows.push(...result.page);
+		isDone = result.isDone || !result.continueCursor;
+		cursor = result.continueCursor ?? null;
+	}
 
-	const users = parseBetterAuthUsers(result.page);
+	const users = parseBetterAuthUsers(rows);
 	const providerMap = await fetchProvidersForUsers(
 		ctx,
 		users.map((u) => u._id)
@@ -322,8 +327,8 @@ export async function readUsersPage(ctx: QueryCtx, args: typeof ListUsersArgsSch
 
 	return {
 		items: users.map((u) => mapAdminUser(u, providerMap.get(u._id) ?? [])),
-		continueCursor: result.isDone ? null : result.continueCursor,
-		isDone: result.isDone
+		continueCursor: isDone ? null : cursor,
+		isDone
 	};
 }
 
