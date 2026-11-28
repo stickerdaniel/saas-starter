@@ -8,6 +8,7 @@ import {
 	type ChildCommand
 } from '../../../scripts/windows-job.ts';
 import type { TemplateSetupVersion } from './archive.js';
+import { DOCS_FLAGS } from './options.js';
 import type { ResolvedOptions } from './prompts.js';
 
 const MINIMUM_BUN_VERSION = [1, 3, 9] as const;
@@ -301,6 +302,7 @@ export function setupArguments(
 	] as const) {
 		if (value !== undefined) args.push(`${flag}=${value}`);
 	}
+	if (options.docs !== undefined) args.push(`--${DOCS_FLAGS[options.docs]}`);
 	if (archiveList !== undefined) args.push(...SETUP_PROTOCOLS[version].withoutTests(archiveList));
 	return args;
 }

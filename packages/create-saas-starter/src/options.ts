@@ -27,14 +27,23 @@ Options:
   --trust-template          Trust the resolved template revision
   --skip-install            Run setup but leave dependencies uninstalled
   --without-tests           Leave out the template's test suite
+  --with-docs               Publish the starter docs at /docs
+  --without-docs            Publish no docs at /docs
   --dry-run                 Validate locally without side effects
   -h, --help                Show help
   --version                 Show version
 
 The source is fixed to stickerdaniel/saas-starter. Existing paths are never overwritten.
---yes does not imply --trust-template.`;
+--yes does not imply --trust-template.
+Without --with-docs or --without-docs, the CLI asks, and --yes keeps the template default.`;
 
 export class UsageError extends Error {}
+
+export const DOCS_FLAGS = { on: 'with-docs', off: 'without-docs' } as const;
+
+export type DocsChoice = keyof typeof DOCS_FLAGS;
+
+export type TemplateSetupFlag = (typeof DOCS_FLAGS)[DocsChoice];
 
 export interface CliOptions {
 	directory?: string;
@@ -53,6 +62,7 @@ export interface CliOptions {
 	trustTemplate: boolean;
 	skipInstall: boolean;
 	withoutTests: boolean;
+	docs?: DocsChoice;
 	dryRun: boolean;
 	help: boolean;
 	version: boolean;
@@ -96,6 +106,8 @@ export function parseCliOptions(args: string[]): CliOptions {
 				'trust-template': { type: 'boolean' },
 				'skip-install': { type: 'boolean' },
 				'without-tests': { type: 'boolean' },
+				'with-docs': { type: 'boolean' },
+				'without-docs': { type: 'boolean' },
 				'dry-run': { type: 'boolean' },
 				help: { type: 'boolean', short: 'h' },
 				version: { type: 'boolean' }
@@ -123,6 +135,9 @@ export function parseCliOptions(args: string[]): CliOptions {
 			'--address was replaced by --street, --postal-code, --city, and --country.'
 		);
 	}
+	if (values['with-docs'] === true && values['without-docs'] === true) {
+		throw new UsageError('--with-docs and --without-docs exclude each other.');
+	}
 	return {
 		directory: normalizedString(parsed.positionals[0], 'directory'),
 		slug: normalizedString(values.slug as string | undefined, 'slug'),
@@ -140,6 +155,7 @@ export function parseCliOptions(args: string[]): CliOptions {
 		trustTemplate: values['trust-template'] === true,
 		skipInstall: values['skip-install'] === true,
 		withoutTests: values['without-tests'] === true,
+		docs: values['with-docs'] === true ? 'on' : values['without-docs'] === true ? 'off' : undefined,
 		dryRun: values['dry-run'] === true,
 		help: values.help === true,
 		version: values.version === true

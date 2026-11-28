@@ -60,6 +60,16 @@ describe('process contract', () => {
 			stderr: ''
 		});
 	});
+
+	it.for(['on', 'off'] as const)('hands setup the docs choice %s as a flag it accepts', (docs) => {
+		const [, , ...flags] = setupArguments(options({ docs }), 2);
+		const setup = path.join(import.meta.dirname, 'template-setup.ts');
+
+		expect(spawnSync('bun', [setup, ...flags, '--help'], { encoding: 'utf8' })).toMatchObject({
+			status: 0,
+			stderr: ''
+		});
+	});
 });
 
 describe('CLI lifecycle', () => {

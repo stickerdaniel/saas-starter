@@ -7,12 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { validateTemplateArchive } from './archive.js';
 import {
 	CLI_VERSION,
+	DOCS_FLAGS,
 	HELP_TEXT,
 	parseCliOptions,
 	UsageError,
 	validateProvidedValues
 } from './options.js';
 import {
+	chooseDocs,
 	confirmTemplateTrust,
 	isNonInteractive,
 	PromptCancelledError,
@@ -155,6 +157,8 @@ export async function runCli(
 
 		if (options.dryRun) {
 			io.stdout(`Dry run complete. Target is available: ${target.path}`);
+			if (options.docs !== undefined)
+				io.stdout(`Setup would run with --${DOCS_FLAGS[options.docs]}.`);
 			const reminder = legalReminder(options);
 			if (reminder) io.stdout(reminder);
 			return 0;
@@ -176,6 +180,18 @@ export async function runCli(
 			);
 		}
 		validateArchiveTargetPaths(target.path, archive);
+		const setupOptions = {
+			...options,
+			docs: await chooseDocs(
+				resolved.sha,
+				archive.setupFlags,
+				options.docs,
+				interactive,
+				controller.signal,
+				io.prompts
+			)
+		};
+		throwIfAborted(controller.signal);
 		await confirmTemplateTrust(
 			resolved.sha,
 			interactive,
@@ -210,14 +226,14 @@ export async function runCli(
 				? 'To repeat setup without the test suite, run these commands:'
 				: 'To repeat setup, run these commands:',
 			navigation(staging),
-			commandLine('bun', setupArguments(options, version, archiveList))
+			commandLine('bun', setupArguments(setupOptions, version, archiveList))
 		];
 
 		const state = await runtime.runSetupAndInstall({
 			bun: bun.executable,
 			environment: bun.environment,
 			target: staging,
-			options,
+			options: setupOptions,
 			version,
 			archiveList,
 			signal: controller.signal,

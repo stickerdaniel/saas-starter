@@ -3,7 +3,12 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { Header, Parser, Pax, type ReadEntry } from 'tar';
 import { isPathSetNameList, pathSets, type PathSetName } from '../../../scripts/path-sets.ts';
-import { CLI_VERSION, isReservedWindowsDeviceName } from './options.js';
+import {
+	CLI_VERSION,
+	DOCS_FLAGS,
+	isReservedWindowsDeviceName,
+	type TemplateSetupFlag
+} from './options.js';
 import { MAX_ARCHIVE_BYTES } from './template.js';
 
 export const MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
@@ -26,6 +31,8 @@ export interface ValidatedArchive {
 	tree: TemplateTree;
 	/** The sets that `templateProfiles` lets a project leave out. */
 	profiles: PathSetName[];
+	/** The optional setup flags that `templateSetupFlags` declares. */
+	setupFlags: TemplateSetupFlag[];
 }
 
 export interface ArchiveValidationMetrics {
@@ -434,6 +441,8 @@ interface ContractInput {
 interface ArchiveContract {
 	/** The regular files public setup reads, at their paths in the archive. */
 	readonly requiredFiles: readonly string[];
+	/** The docs catalog that the docs flags rewrite, required while `templateSetupFlags` names one. */
+	readonly docsCatalog: string;
 	readonly requiredWorkspaces: readonly string[];
 	readonly tree: (input: ContractInput) => {
 		readonly version: number;
@@ -459,6 +468,7 @@ export const ARCHIVE_CONTRACTS = {
 			'src/lib/content/legal-content-dates.ts',
 			'src/lib/content/legal-metadata.ts'
 		],
+		docsCatalog: 'src/lib/docs/catalog.ts',
 		requiredWorkspaces: [],
 		tree: () => ({ version: 2 }) as const
 	},
@@ -478,6 +488,7 @@ export const ARCHIVE_CONTRACTS = {
 			'packages/backend/convex.json',
 			'packages/backend/convex/_generated/api.d.ts'
 		],
+		docsCatalog: 'apps/web/src/lib/docs/catalog.ts',
 		requiredWorkspaces: ['apps/web'],
 		tree: (input: ContractInput) => ({ version: 3, workspaces: workspaceMembers(input) }) as const
 	}
@@ -489,6 +500,16 @@ export type TemplateTree = ReturnType<(typeof ARCHIVE_CONTRACTS)[TemplateSetupVe
 
 function isTemplateSetupVersion(value: unknown): value is TemplateSetupVersion {
 	return typeof value === 'number' && Object.hasOwn(ARCHIVE_CONTRACTS, value);
+}
+
+const TEMPLATE_SETUP_FLAGS: readonly string[] = Object.values(DOCS_FLAGS);
+
+function isTemplateSetupFlagList(value: unknown): value is TemplateSetupFlag[] {
+	return (
+		Array.isArray(value) &&
+		new Set(value).size === value.length &&
+		value.every((flag) => typeof flag === 'string' && TEMPLATE_SETUP_FLAGS.includes(flag))
+	);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -594,7 +615,7 @@ function workspaceMembers({ revision, manifest, entries }: ContractInput): strin
 function validateTemplateContract(
 	entries: ParsedEntry[],
 	revision: string
-): Pick<ValidatedArchive, 'tree' | 'profiles'> {
+): Pick<ValidatedArchive, 'tree' | 'profiles' | 'setupFlags'> {
 	const tree = new Map(entries.map((entry) => [portableKey(entry.path), entry]));
 	const requireFile = (requiredFile: string, version?: TemplateSetupVersion) => {
 		const entry = tree.get(portableKey(requiredFile));
@@ -634,6 +655,13 @@ function validateTemplateContract(
 			`Template revision ${revision} declares a templateProfiles value that create-saas-starter ${CLI_VERSION} does not accept. It accepts a list of distinct names from ${JSON.stringify(Object.keys(pathSets))}.`
 		);
 	}
+	const setupFlags = manifest.templateSetupFlags ?? [];
+	if (!isTemplateSetupFlagList(setupFlags)) {
+		throw new Error(
+			`Template revision ${revision} declares a templateSetupFlags value that create-saas-starter ${CLI_VERSION} does not accept. It accepts a list of distinct names from ${JSON.stringify(TEMPLATE_SETUP_FLAGS)}.`
+		);
+	}
+	if (setupFlags.length > 0) requireFile(contract.docsCatalog, version);
 	const archiveTree = contract.tree({ revision, manifest, entries });
 	const members: readonly string[] = 'workspaces' in archiveTree ? archiveTree.workspaces : [];
 	for (const workspace of contract.requiredWorkspaces) {
@@ -643,7 +671,7 @@ function validateTemplateContract(
 			);
 		}
 	}
-	return { tree: archiveTree, profiles };
+	return { tree: archiveTree, profiles, setupFlags };
 }
 
 /** Validates the archive of template revision `revision` against the contract its manifest names. */

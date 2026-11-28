@@ -46,7 +46,10 @@ export function argumentsForProject(extra: string[] = []): string[] {
 }
 
 /** Every run here starts real Bun children, so `cli` binds the run to the test's signal. */
-export async function fixtureIo(signal: AbortSignal): Promise<{
+export async function fixtureIo(
+	signal: AbortSignal,
+	overrides: Partial<Pick<CliIo, 'stdin' | 'environment' | 'prompts'>> = {}
+): Promise<{
 	parent: string;
 	messages: string[];
 	interrupts: EventEmitter;
@@ -62,7 +65,8 @@ export async function fixtureIo(signal: AbortSignal): Promise<{
 		stdin: process.stdin,
 		environment: process.env,
 		cwd: parent,
-		interrupts
+		interrupts,
+		...overrides
 	};
 	return {
 		parent,
