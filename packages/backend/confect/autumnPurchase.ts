@@ -65,39 +65,67 @@ const REFUSALS = {
 
 type PurchaseRefusal = keyof typeof REFUSALS;
 
-function originOf(url: string) {
+type ProviderPurchase = {
+	productId: string;
+	successUrl: string | undefined;
+	options: Array<{ featureId: string; quantity: number }> | undefined;
+};
+
+type Decision<Accepted> =
+	{ readonly refusal: PurchaseRefusal } | { readonly refusal: null; readonly accepted: Accepted };
+
+const WEB_PROTOCOLS = new Set(['https:', 'http:']);
+
+function parsedUrl(url: string) {
 	try {
-		return new URL(url).origin;
+		return new URL(url);
 	} catch {
 		return null;
 	}
 }
 
-function redirectRefusal(
-	trustedOrigins: readonly string[],
-	url: string | undefined
-): PurchaseRefusal | null {
-	if (url === undefined) return null;
-	const origin = originOf(url);
-	return origin !== null && trustedOrigins.includes(origin) ? null : 'invalid_redirect';
+function redirectDecision(url: string | undefined): Decision<string | undefined> {
+	if (url === undefined) return { refusal: null, accepted: undefined };
+	const parsed = parsedUrl(url);
+	if (
+		parsed === null ||
+		!WEB_PROTOCOLS.has(parsed.protocol) ||
+		parsed.username !== '' ||
+		parsed.password !== '' ||
+		!buildTrustedOrigins().includes(parsed.origin)
+	) {
+		return { refusal: 'invalid_redirect' };
+	}
+	return { refusal: null, accepted: parsed.href };
 }
 
-function purchaseRefusal(
+function purchaseDecision(
 	catalog: PurchaseCatalog,
-	trustedOrigins: readonly string[],
-	{ productId, successUrl, options = [] }: PurchaseArgs
-): PurchaseRefusal | null {
+	{ productId, successUrl, options }: PurchaseArgs
+): Decision<ProviderPurchase> {
 	const prepaid = catalog.get(productId);
-	if (!prepaid) return 'invalid_product';
-	const featureIds = new Set(options.map(({ featureId }) => featureId));
+	if (!prepaid) return { refusal: 'invalid_product' };
+	const requested = options ?? [];
+	const featureIds = new Set(requested.map(({ featureId }) => featureId));
 	const optionRefused =
-		featureIds.size !== options.length ||
-		options.some(({ featureId, quantity }) => {
+		featureIds.size !== requested.length ||
+		requested.some(({ featureId, quantity }) => {
 			const bound = prepaid.get(featureId);
-			return bound === undefined || !Number.isInteger(quantity) || quantity < 1 || quantity > bound;
+			return (
+				bound === undefined || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > bound
+			);
 		});
-	if (optionRefused) return 'invalid_option';
-	return redirectRefusal(trustedOrigins, successUrl);
+	if (optionRefused) return { refusal: 'invalid_option' };
+	const redirect = redirectDecision(successUrl);
+	if (redirect.refusal) return redirect;
+	return {
+		refusal: null,
+		accepted: {
+			productId,
+			successUrl: redirect.accepted,
+			options: options?.map(({ featureId, quantity }) => ({ featureId, quantity }))
+		}
+	};
 }
 
 const refused = (code: PurchaseRefusal) => ({
@@ -106,35 +134,36 @@ const refused = (code: PurchaseRefusal) => ({
 	statusCode: 400
 });
 
-const allowlisted = ({ productId, successUrl, options }: PurchaseArgs) => ({
-	productId,
-	successUrl,
-	options: options?.map(({ featureId, quantity }) => ({ featureId, quantity }))
-});
-
-async function unlessRefused<Result>(
+async function unlessRefused<Accepted, Result>(
 	ctx: ActionCtx,
-	refusal: PurchaseRefusal | null,
-	call: () => Promise<Result>
+	decide: () => Decision<Accepted>,
+	call: (accepted: Accepted) => Promise<Result>
 ) {
-	await autumn.getAuthParams({ ctx });
-	return refusal ? refused(refusal) : await call();
+	await autumn.getAuthParams({ ctx, requireAuth: true });
+	const decision = decide();
+	return decision.refusal ? refused(decision.refusal) : await call(decision.accepted);
 }
 
 export const checkoutPurchase = (ctx: ActionCtx, args: PurchaseArgs, catalog: PurchaseCatalog) =>
-	unlessRefused(ctx, purchaseRefusal(catalog, buildTrustedOrigins(), args), () =>
-		autumn.checkout(ctx, allowlisted(args))
+	unlessRefused(
+		ctx,
+		() => purchaseDecision(catalog, args),
+		(accepted) => autumn.checkout(ctx, accepted)
 	);
 
 export const attachPurchase = (ctx: ActionCtx, args: PurchaseArgs, catalog: PurchaseCatalog) =>
-	unlessRefused(ctx, purchaseRefusal(catalog, buildTrustedOrigins(), args), () =>
-		autumn.attach(ctx, allowlisted(args))
+	unlessRefused(
+		ctx,
+		() => purchaseDecision(catalog, args),
+		(accepted) => autumn.attach(ctx, accepted)
 	);
 
 export const openBillingPortal = (
 	ctx: ActionCtx,
 	{ returnUrl }: { readonly returnUrl?: string | undefined }
 ) =>
-	unlessRefused(ctx, redirectRefusal(buildTrustedOrigins(), returnUrl), () =>
-		autumn.customers.billingPortal(ctx, { returnUrl })
+	unlessRefused(
+		ctx,
+		() => redirectDecision(returnUrl),
+		(accepted) => autumn.customers.billingPortal(ctx, { returnUrl: accepted })
 	);

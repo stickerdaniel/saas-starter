@@ -126,7 +126,17 @@ describe('checkout and attach arguments', () => {
 			{ productId: 'pro', successUrl: 'https://evil.test/' },
 			'invalid_redirect'
 		],
-		['a relative success URL', { productId: 'pro', successUrl: '/app' }, 'invalid_redirect']
+		['a relative success URL', { productId: 'pro', successUrl: '/app' }, 'invalid_redirect'],
+		[
+			'a blob URL of the site',
+			{ productId: 'pro', successUrl: `blob:${SITE}/proof` },
+			'invalid_redirect'
+		],
+		[
+			'a success URL with credentials',
+			{ productId: 'pro', successUrl: 'https://ada:secret@example.test/app' },
+			'invalid_redirect'
+		]
 	])('refuses %s with its code', async (_label, args, code) => {
 		const { caller } = await signIn(harness());
 		for (const action of [api.autumn.checkout, api.autumn.attach]) {
@@ -172,6 +182,36 @@ describe('checkout and attach arguments', () => {
 			]);
 		}
 	);
+});
+
+describe('redirect spelling', () => {
+	it.each([
+		['checkout', api.autumn.checkout],
+		['attach', api.autumn.attach]
+	])('sends %s the parsed success URL', async (_name, action) => {
+		const { caller } = await signIn(harness());
+
+		await caller.action(action, {
+			productId: 'pro',
+			successUrl: 'https://example.test\\@evil.test/redirect'
+		});
+
+		expect(providerRequests().map(({ body }) => body.success_url)).toEqual([
+			'https://example.test/@evil.test/redirect'
+		]);
+	});
+
+	it('sends billingPortal the parsed return URL', async () => {
+		const { caller } = await signIn(harness());
+
+		await caller.action(api.autumn.billingPortal, {
+			returnUrl: 'https://EXAMPLE.test\\@evil.test/redirect'
+		});
+
+		expect(providerRequests().map(({ body }) => body.return_url)).toEqual([
+			'https://example.test/@evil.test/redirect'
+		]);
+	});
 });
 
 describe('prepaid options against a catalog that sells them', () => {
@@ -228,6 +268,17 @@ describe('prepaid options against a catalog that sells them', () => {
 		expect(provider).not.toHaveBeenCalled();
 	});
 
+	it('refuses a quantity beyond exact integers under a bound of the same size', async () => {
+		const { caller } = await signIn(harness());
+		const unbounded: PurchaseCatalog = new Map([['team', new Map([['seats', 2 ** 53]])]]);
+		const args = { productId: 'team', options: [{ featureId: 'seats', quantity: 2 ** 53 }] };
+
+		await expect(
+			caller.action(async (ctx) => checkoutPurchase(ctx, args, unbounded))
+		).resolves.toMatchObject({ error: { code: 'invalid_option' } });
+		expect(provider).not.toHaveBeenCalled();
+	});
+
 	it('refuses a feature named twice', async () => {
 		const { caller } = await signIn(harness());
 		const options = [
@@ -259,12 +310,13 @@ describe('billingPortal', () => {
 		]);
 	});
 
-	it('refuses a foreign return URL', async () => {
+	it.each([
+		['a foreign return URL', 'https://evil.test/'],
+		['a blob URL of the site', `blob:${SITE}/proof`]
+	])('refuses %s', async (_label, returnUrl) => {
 		const { caller } = await signIn(harness());
 
-		await expect(
-			caller.action(api.autumn.billingPortal, { returnUrl: 'https://evil.test/' })
-		).resolves.toEqual({
+		await expect(caller.action(api.autumn.billingPortal, { returnUrl })).resolves.toEqual({
 			data: null,
 			error: { message: expect.any(String), code: 'invalid_redirect' },
 			statusCode: 400
@@ -297,6 +349,15 @@ describe('without a session', () => {
 		const { caller } = await signInAs(harness(), 'visitor');
 
 		await expect(caller.action(action, args)).rejects.toThrow('No customer identifier found');
+		expect(provider).not.toHaveBeenCalled();
+	});
+
+	it('throws Unauthenticated before it reads a malformed site URL', async () => {
+		vi.stubEnv('SITE_URL', 'not a url');
+
+		await expect(
+			harness().action(api.autumn.billingPortal, { returnUrl: `${SITE}/app` })
+		).rejects.toMatchObject({ data: 'Unauthenticated' });
 		expect(provider).not.toHaveBeenCalled();
 	});
 
