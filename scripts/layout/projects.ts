@@ -10,6 +10,7 @@ import {
 	type StarterWorkspace
 } from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import { compareCodeUnits, jsonText, StaleInput, writeText, type Run } from './run.ts';
+import { BACKEND_INVENTORY } from './tree/backend-inventory.ts';
 import { KNIP_CONFIG, KNIP_CONFIG_TEST } from './tree/knip-config.ts';
 import { TYPE_ROUTING_TEST } from './tree/type-routing-test.ts';
 import { WORKSPACE_EXPORTS_TEST } from './tree/workspace-exports-test.ts';
@@ -159,6 +160,7 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		text: nodeAndJsdom(['confect', 'convex', 'convex-components', 'shared'], 'backend', false),
 		imports: ['tooling']
 	},
+	{ path: 'packages/backend/scripts/backend-inventory.ts', text: BACKEND_INVENTORY },
 	{
 		path: 'packages/ui/tsconfig.json',
 		text: json({

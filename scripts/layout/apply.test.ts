@@ -14,6 +14,8 @@ import { unservedAliases } from './exports.ts';
 import { moveScript, ownerProblems, pinProblems, sorted } from './manifests.ts';
 import { editedText } from './mapper-steps.ts';
 import { globImage } from './policy.ts';
+import { OWNERS } from './owners.ts';
+import { pathSetProblems } from './path-set-check.ts';
 import { outputProblems } from './projects.ts';
 import {
 	applyEdits,
@@ -29,6 +31,20 @@ const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
 const rootManifest = (): Manifest => JSON.parse(read('package.json'));
 const flat = { flatPaths: trackedPaths(checkout), table: BASE_TABLE };
 const noScript = () => undefined;
+
+describe('pathSetProblems', () => {
+	it('matches each removal of a path set with the manifest that owners.ts places it in', () => {
+		expect(pathSetProblems(OWNERS)).toEqual([]);
+		const scripts = { ...OWNERS.scripts, 'test:upstream-report': 'web' } as const;
+		const dependencies = { ...OWNERS.dependencies, 'strip-ansi': ['web'] } as const;
+		expect(pathSetProblems({ ...OWNERS, scripts, dependencies })).toEqual([
+			'the tests set of scripts/path-sets.ts for the root package.json removes the scripts [check:reduced-export, test:upstream-report], and owners.ts places [check:reduced-export] there',
+			'the tests set of scripts/path-sets.ts for the root package.json removes the devDependencies [strip-ansi], and owners.ts places [] there',
+			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the scripts [check:docs-fixture, test:e2e, test:e2e:headed], and owners.ts places [check:docs-fixture, test:e2e, test:e2e:headed, test:upstream-report] there',
+			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the devDependencies [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, tinyglobby], and owners.ts places [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, strip-ansi, tinyglobby] there'
+		]);
+	});
+});
 
 describe('ownerProblems', () => {
 	it('places every dependency and script of the root manifest', () => {

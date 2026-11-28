@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import { WORKSPACES, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import { OWNERS, type OwnerTables } from './owners.ts';
+import { pathSetProblems } from './path-set-check.ts';
 import {
 	compareCodeUnits,
 	jsonText,
@@ -343,7 +344,11 @@ export function pinProblems(
 }
 
 export function verifyOwners(run: Run): void {
-	const problems = [...ownerProblems(run.flatManifest, run.inputs.owners), ...pinProblems(run)];
+	const problems = [
+		...ownerProblems(run.flatManifest, run.inputs.owners),
+		...pinProblems(run),
+		...(run.inputs.repositoryChecks ? pathSetProblems(run.inputs.owners) : [])
+	];
 	if (problems.length) throw new StaleInput(problems.join('\n'));
 }
 

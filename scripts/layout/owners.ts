@@ -190,7 +190,7 @@ export const SCRIPT_OWNERS = {
 	check: 'web',
 	'check:watch': 'web',
 	'check:cli': 'create-saas-starter',
-	'test:cli': 'root',
+	'test:cli': null,
 	'build:cli': 'create-saas-starter',
 	'test:cli:packed': 'create-saas-starter',
 	'check:convex': 'backend',
@@ -242,6 +242,7 @@ const lint = (directory: string) =>
 	`bun run --cwd ../.. eslint:workspace ${directory} --cache-location ${directory}/.eslintcache && bun run --cwd ../.. oxlint:workspace ${directory}`;
 
 const knip = (directory: string) => `knip --directory ../.. --workspace ${directory}`;
+const WORKSPACE_TEST = 'vitest --run --passWithNoTests';
 
 export const NEW_SCRIPTS = {
 	root: {
@@ -253,6 +254,7 @@ export const NEW_SCRIPTS = {
 		'check:scripts': 'tsc -p scripts/tsconfig.json && tsc -p tsconfig.json',
 		lint: "eslint . --cache --concurrency auto --ignore-pattern 'apps/**' --ignore-pattern 'packages/**' && oxlint --ignore-pattern 'apps/**' --ignore-pattern 'packages/**'",
 		knip: 'knip --workspace .',
+		test: "bun run --filter './apps/*' --filter './packages/*' test && bun run test:upstream-report && vitest --config vitest.tooling.config.ts --run --passWithNoTests",
 		'eslint:workspace': 'eslint --cache --concurrency auto',
 		'oxlint:workspace': 'oxlint',
 		validate: 'bun run static-checks && bun run test'
@@ -260,7 +262,8 @@ export const NEW_SCRIPTS = {
 	web: {
 		codegen: 'bun svelte-kit sync && varlock codegen',
 		lint: lint('apps/web'),
-		knip: knip('apps/web')
+		knip: knip('apps/web'),
+		test: 'bun run test:e2e && bun run test:unit'
 	},
 	backend: {
 		codegen: 'bun run generate:content && varlock codegen --path .env-convex.schema',
@@ -268,17 +271,20 @@ export const NEW_SCRIPTS = {
 		'check:types': 'tsc -p tsconfig.json --noEmit',
 		lint: lint('packages/backend'),
 		'lint:convex': 'bun run --cwd ../.. oxlint:workspace packages/backend',
-		knip: knip('packages/backend')
+		knip: knip('packages/backend'),
+		test: 'vitest --run --passWithNoTests && bun run test:bun'
 	},
 	ui: {
 		check: 'svelte-check --tsconfig ./tsconfig.json',
 		lint: lint('packages/ui'),
-		knip: knip('packages/ui')
+		knip: knip('packages/ui'),
+		test: WORKSPACE_TEST
 	},
 	emails: {
 		check: 'svelte-check --tsconfig ./tsconfig.json',
 		lint: lint('packages/emails'),
-		knip: knip('packages/emails')
+		knip: knip('packages/emails'),
+		test: WORKSPACE_TEST
 	},
 	'product-config': {
 		check: 'tsc -p tsconfig.json --noEmit',
@@ -288,13 +294,19 @@ export const NEW_SCRIPTS = {
 	tooling: {
 		check: 'tsc -p tsconfig.json --noEmit',
 		lint: lint('packages/tooling'),
-		knip: knip('packages/tooling')
+		knip: knip('packages/tooling'),
+		test: WORKSPACE_TEST
 	},
-	'eslint-plugin': { lint: lint('packages/eslint-plugin'), knip: knip('packages/eslint-plugin') },
+	'eslint-plugin': {
+		lint: lint('packages/eslint-plugin'),
+		knip: knip('packages/eslint-plugin'),
+		test: WORKSPACE_TEST
+	},
 	'create-saas-starter': { check: 'tsc --noEmit', lint: lint('packages/create-saas-starter') }
 } as const satisfies Partial<Record<StarterWorkspace, Readonly<Record<string, string>>>>;
 
 export const REPLACED_ROOT_SCRIPTS = {
+	test: 'bun run test:e2e && bun run test:unit && bun run test:bun && bun run test:cli && bun run test:upstream-report',
 	postinstall:
 		'bun run install:cli && bun run generate:content && bun svelte-kit sync && varlock codegen && varlock codegen --path .env-convex.schema && bun run build:emails',
 	dev: 'bun scripts/dev.ts',

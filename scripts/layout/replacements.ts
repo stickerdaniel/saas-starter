@@ -4,9 +4,11 @@
  * that file, the generator stops and names it, so the entry is rewritten against the new text.
  */
 import { createHash } from 'node:crypto';
+import { CREATOR_CHECKER_EDITS, CREATOR_REPLACEMENTS } from './creator.ts';
 import { editedText } from './mapper-steps.ts';
 import { imageLines, imageLiterals } from './policy.ts';
 import { readText, StaleInput, writeText, type Run } from './run.ts';
+import { REDUCED_EXPORT_REPLACEMENTS, SETUP_REPLACEMENTS } from './setup.ts';
 
 export type Edit =
 	| readonly [before: string, after: string]
@@ -129,7 +131,8 @@ const CHECKER_EDITS: readonly Edit[] = [
 	[
 		"\t\tledger.ran('oxlint');\n\t\tconsole.log('\\n');\n",
 		"\t\tledger.ran('oxlint');\n\t\tconsole.log('\\n');\n\n\t\tprintHeader(step++, 'Workspace graph');\n\t\tawait runCommand('bun', ['scripts/check-workspace-graph.ts'], atRoot);\n\t\tledger.ran('workspace graph');\n\t\tconsole.log('\\n');\n"
-	]
+	],
+	...CREATOR_CHECKER_EDITS
 ];
 
 const CHECKER_TEST_EDITS: readonly Edit[] = [
@@ -465,6 +468,9 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 
 export const REPLACEMENTS: readonly Replacement[] = [
 	...POLICY_REPLACEMENTS,
+	...CREATOR_REPLACEMENTS,
+	...SETUP_REPLACEMENTS,
+	...REDUCED_EXPORT_REPLACEMENTS,
 	{
 		from: 'scripts/static-checks.ts',
 		sha256: 'c5f2156719b39158e7793b735a2461799eef993b6b89510f3b737a12fe7aa11f',
