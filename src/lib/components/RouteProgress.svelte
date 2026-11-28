@@ -139,7 +139,7 @@
 </script>
 
 {#if showBar}
-	<div class="route-progress">
+	<div class="route-progress scroll-lock-inset">
 		<div
 			bind:this={barEl}
 			class="route-progress__bar"
@@ -160,7 +160,6 @@
 		top: 0;
 		left: 0;
 		right: 0;
-		margin-right: var(--scrollbar-width, 0px);
 		height: 2px;
 		overflow: hidden;
 	}
