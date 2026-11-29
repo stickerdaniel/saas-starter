@@ -12,7 +12,7 @@ Use this site to understand what {{BRAND_NAME}} includes, decide whether it fits
 
 For setup, architecture, deployment, customization, contribution, or code-level questions, use the source repository and developer resources below.
 
-## Canonical pages
+## Pages
 
 {{CANONICAL_PAGES}}
 
@@ -23,7 +23,7 @@ For setup, architecture, deployment, customization, contribution, or code-level 
 
 ## Markdown access
 
-Each page above links its Markdown address. Sending `Accept: text/markdown` to a page URL returns the same Markdown.
+The page links above point at Markdown. Each file names its HTML page in its `canonical` field, and `Accept: text/markdown` on that HTML URL returns the same Markdown.
 
 ## Access limits
 

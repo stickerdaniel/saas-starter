@@ -141,9 +141,9 @@ const handleMarketingMarkdown: Handle = async function handleMarketingMarkdown({
 		return resolve(event);
 	}
 
-	const origin = resolveSiteOrigin(event.url.origin);
 	const alias = matchPublicMarketingMarkdownAlias(event.url.pathname);
 	if (alias) {
+		const origin = resolveSiteOrigin(event.url.origin);
 		const response = createMarketingMarkdownResponse(getMarketingMarkdownDocument(alias.routeKey), {
 			origin,
 			pathname: alias.pagePath,
@@ -163,7 +163,7 @@ const handleMarketingMarkdown: Handle = async function handleMarketingMarkdown({
 	}
 
 	return createMarketingMarkdownResponse(getMarketingMarkdownDocument(matchedRoute.routeKey), {
-		origin,
+		origin: resolveSiteOrigin(event.url.origin),
 		pathname: event.url.pathname,
 		lang: matchedRoute.lang
 	});

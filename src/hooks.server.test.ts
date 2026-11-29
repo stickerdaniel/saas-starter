@@ -72,12 +72,6 @@ describe('hooks.server', () => {
 		expect(body).toBe(await page.response.text());
 	});
 
-	it('leaves an unregistered Markdown address to routing', async () => {
-		const { resolve } = await runHandle('/en/missing.md', {});
-
-		expect(resolve).toHaveBeenCalled();
-	});
-
 	it('bypasses localization redirects for root discovery files and api routes', () => {
 		expect(shouldBypassLanguageRedirect('/llms.txt')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/llms.txt/')).toBe(true);

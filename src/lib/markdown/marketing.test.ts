@@ -641,8 +641,8 @@ describe('marketing markdown helpers', () => {
 		expect(llms).toContain('https://example.com/en/terms');
 		expect(llms).toContain('https://example.com/en/impressum');
 		expect(llms).toContain('Accept: text/markdown');
-		expect(llms).toContain('[Markdown](https://example.com/en/index.md)');
-		expect(llms).toContain('[Markdown](https://example.com/en/pricing.md)');
+		expect(llms).toContain('- [Home](https://example.com/en/index.md): ');
+		expect(llms).toContain('- [Pricing](https://example.com/en/pricing.md): ');
 	});
 
 	it('lists the docs and the developer guide in llms.txt only while docs are published', async () => {

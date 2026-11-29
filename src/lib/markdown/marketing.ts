@@ -231,11 +231,10 @@ function renderDeveloperGuide(docs: readonly DocsDiscoveryEntry[]): string {
 export function renderLlmsTxt(origin: string, docs: readonly DocsDiscoveryEntry[] = []): string {
 	const baseOrigin = origin.replace(/\/$/, '');
 	const canonicalPages =
-		PUBLIC_MARKETING_ROUTES.map((route) => {
-			const page = getLocalizedMarketingUrl(baseOrigin, DEFAULT_LANGUAGE, route.pathSuffix);
-			const markdown = `${baseOrigin}${getMarketingMarkdownAliasPath(DEFAULT_LANGUAGE, route.key)}`;
-			return `- [${route.agentLabel}](${page}): ${route.agentDescription} ([Markdown](${markdown}))`;
-		}).join('\n') + renderDocsSection(docs);
+		PUBLIC_MARKETING_ROUTES.map(
+			(route) =>
+				`- [${route.agentLabel}](${baseOrigin}${getMarketingMarkdownAliasPath(DEFAULT_LANGUAGE, route.key)}): ${route.agentDescription}`
+		).join('\n') + renderDocsSection(docs);
 
 	return renderAuthoredTemplate('llms.txt', llmsTemplate, {
 		AGENT_INSTRUCTIONS_URL: getRepositoryDocumentUrl('AGENTS.md'),
