@@ -18,8 +18,7 @@ For setup, architecture, deployment, customization, contribution, or code-level 
 
 ## Developer resources
 
-- [Source repository]({{REPOSITORY_URL}}): source code, issues, and releases
-- [Developer guide]({{DEVELOPER_GUIDE_URL}}): setup, deployment, architecture, and feature documentation
+- [Source repository]({{REPOSITORY_URL}}): source code, issues, and releases{{DEVELOPER_GUIDE}}
 - [Repository agent instructions]({{AGENT_INSTRUCTIONS_URL}}): conventions for coding agents working with the source
 
 ## Markdown access

@@ -93,7 +93,8 @@ describe('CLI lifecycle', () => {
 				'scripts/export-profile.ts',
 				'scripts/path-sets.ts',
 				'static/manifest.webmanifest',
-				'src/app.html'
+				'src/app.html',
+				'src/lib/docs/catalog.ts'
 			]) {
 				entries.push({
 					path: `root/${relative}`,

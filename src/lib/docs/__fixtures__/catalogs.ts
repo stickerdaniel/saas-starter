@@ -1,4 +1,3 @@
-import { SITE_CONFIG } from '#lib/config/site.js';
 import type { DocsCatalog, DocsPageEntry } from '../types';
 
 const pages: readonly DocsPageEntry[] = [
@@ -10,8 +9,6 @@ const pages: readonly DocsPageEntry[] = [
 	}
 ];
 
-export const publishedCatalog: DocsCatalog = { site: SITE_CONFIG.githubSlug, pages };
+export const publishedCatalog: DocsCatalog = { pages };
 
-export const foreignSiteCatalog: DocsCatalog = { site: 'example/another-site', pages };
-
-export const emptyCatalog: DocsCatalog = { site: SITE_CONFIG.githubSlug, pages: [] };
+export const emptyCatalog: DocsCatalog = { pages: [] };

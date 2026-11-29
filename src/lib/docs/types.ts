@@ -13,12 +13,11 @@ export interface DocsPageEntry {
 }
 
 /**
- * The pages a site publishes. The section exists only while `pages` is not empty and `site`
- * equals the deployment's `SITE_CONFIG.githubSlug`; links to source files resolve against
- * `sourceRepository`, which defaults to `site`.
+ * The pages a site publishes. The section exists only while `pages` is not empty; links to source
+ * files resolve against `sourceRepository`, which defaults to the deployment's
+ * `SITE_CONFIG.githubSlug`.
  */
 export interface DocsCatalog {
-	site: RepositorySlug;
 	sourceRepository?: RepositorySlug;
 	pages: readonly DocsPageEntry[];
 }

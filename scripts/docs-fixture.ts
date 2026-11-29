@@ -2,7 +2,7 @@
  * Builds and serves the app with a fixture docs catalog, apart from the ordinary build.
  *
  * Usage:
- *   bun scripts/docs-fixture.ts build [--variant published|foreign-site|empty]
+ *   bun scripts/docs-fixture.ts build [--variant published|empty]
  *   bun scripts/docs-fixture.ts serve [--port <port>]
  *
  * The build runs the repository's `prebuild` script, then Vite's JavaScript API with
@@ -28,7 +28,6 @@ const FIXTURE_SITE_URL = 'http://localhost:4173';
 
 export const VARIANTS = {
 	published: 'publishedCatalog',
-	'foreign-site': 'foreignSiteCatalog',
 	empty: 'emptyCatalog'
 } as const;
 export type Variant = keyof typeof VARIANTS;

@@ -5,6 +5,10 @@
 	"templateProfiles": [
 		"tests"
 	],
+	"templateSetupFlags": [
+		"with-docs",
+		"without-docs"
+	],
 	"license": "MIT",
 	"type": "module",
 	"workspaces": [

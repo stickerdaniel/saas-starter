@@ -1,16 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { SITE_CONFIG } from '#lib/config/site.js';
-import { docsPageView, docsSearchIndex, publishDocs } from './engine';
+import { docsMarkdown, docsPageView, docsSearchIndex, publishDocs } from './engine';
 import type { DocsHeading } from './headings';
-import { emptyCatalog, foreignSiteCatalog, publishedCatalog } from './__fixtures__/catalogs';
+import type { DocsCatalog } from './types';
+import { emptyCatalog, publishedCatalog } from './__fixtures__/catalogs';
 import { fixtureDocs } from './__fixtures__/fixture-docs';
 
 describe('publishDocs', () => {
-	it('publishes a catalog only with pages and the deployment slug as its site', () => {
+	it('publishes a catalog with pages on any deployment and an empty catalog on none', () => {
 		expect(publishDocs(publishedCatalog, fixtureDocs, SITE_CONFIG.githubSlug)).not.toBeNull();
-		expect(publishDocs(foreignSiteCatalog, fixtureDocs, SITE_CONFIG.githubSlug)).toBeNull();
+		expect(publishDocs(publishedCatalog, fixtureDocs, 'acme/product')).not.toBeNull();
 		expect(publishDocs(emptyCatalog, fixtureDocs, SITE_CONFIG.githubSlug)).toBeNull();
-		expect(publishDocs(foreignSiteCatalog, fixtureDocs, foreignSiteCatalog.site)).not.toBeNull();
+	});
+
+	it('links source files to the deployment repository unless the catalog names its own', () => {
+		const sourceLink = (catalog: DocsCatalog) =>
+			docsMarkdown(
+				publishDocs(catalog, fixtureDocs, 'acme/product')!,
+				'',
+				'en',
+				'https://acme.dev'
+			);
+		expect(sourceLink(publishedCatalog)).toContain(
+			'](https://github.com/acme/product/blob/HEAD/src/lib/docs/catalog.ts)'
+		);
+		expect(sourceLink({ ...publishedCatalog, sourceRepository: 'acme/docs' })).toContain(
+			'](https://github.com/acme/docs/blob/HEAD/src/lib/docs/catalog.ts)'
+		);
 	});
 
 	it('takes the H1 out of the body and refuses a page with a second H1', () => {
