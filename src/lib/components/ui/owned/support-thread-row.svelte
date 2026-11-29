@@ -9,13 +9,15 @@
 
 <!-- A customer's conversation in the support widget. The list and the open conversation
      are separate views, so a row has no selected state, unlike the admin inbox rows. -->
-<div class="relative">
+<div
+	class="relative inset-ring-(length:--ring-space) inset-ring-transparent transition-shadow duration-150 hover:inset-ring-muted-foreground/10"
+>
 	<Button
 		bind:ref
 		variant="ghost-tint"
 		shape="row"
 		class={cn(
-			'flex h-auto w-full items-center justify-start gap-3 text-left font-normal whitespace-normal shadow-none transition-colors duration-150 active:translate-y-0',
+			'flex h-auto w-full items-center justify-start gap-3 text-left font-normal whitespace-normal shadow-none transition-colors duration-150',
 			className
 		)}
 		{...restProps}
@@ -33,6 +35,7 @@
 	}
 
 	div > :global([data-slot='button']) {
+		translate: none;
 		padding: calc(var(--spacing) * 4 - var(--ring-space))
 			calc(var(--spacing) * 5 - var(--ring-space));
 	}

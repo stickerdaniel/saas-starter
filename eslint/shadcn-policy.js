@@ -398,7 +398,6 @@ export const restyleOwners = [
 				'whitespace-normal',
 				'font-normal',
 				'shadow-none',
-				'active:translate-y-0',
 				'text-left'
 			]
 		}
