@@ -65,6 +65,7 @@ describe('process contract', () => {
 		const [, , ...flags] = setupArguments(options({ docs }), 2);
 		const setup = path.join(import.meta.dirname, 'template-setup.ts');
 
+		expect(flags).toContain(docs === 'on' ? '--with-docs' : '--without-docs');
 		expect(spawnSync('bun', [setup, ...flags, '--help'], { encoding: 'utf8' })).toMatchObject({
 			status: 0,
 			stderr: ''

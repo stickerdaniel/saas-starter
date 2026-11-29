@@ -672,7 +672,8 @@ describe('templateSetupFlags', () => {
 		{ label: 'a repeated name', flags: ['without-docs', 'without-docs'] },
 		{ label: 'an unknown name', flags: ['without-tests'] },
 		{ label: 'a string', flags: 'with-docs' },
-		{ label: 'a number', flags: [1] }
+		{ label: 'a number', flags: [1] },
+		{ label: 'null', flags: null }
 	])('refuses templateSetupFlags with $label and names the revision', async ({ flags }) => {
 		await expect(
 			validateTemplateArchive(

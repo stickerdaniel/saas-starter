@@ -711,7 +711,8 @@ describe('docs choice', () => {
 		signal: AbortSignal,
 		entries: TarFixtureEntry[],
 		args: string[],
-		prompts?: PromptAdapter
+		prompts?: PromptAdapter,
+		yes = false
 	) {
 		const { parent, messages, cli } = await fixtureIo(
 			signal,
@@ -725,7 +726,7 @@ describe('docs choice', () => {
 		);
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue(responseFromBuffer(tarGz(entries)));
 		const projectArguments = argumentsForProject(args).filter(
-			(argument) => prompts === undefined || argument !== '--yes'
+			(argument) => prompts === undefined || yes || argument !== '--yes'
 		);
 		let setup: string[] | undefined;
 		const code = await cli(projectArguments, {
@@ -814,9 +815,11 @@ describe('docs choice', () => {
 			docs: ['--with-docs']
 		}
 	])('$label', async ({ args, docs }, { signal }) => {
-		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), args);
+		const { prompts, confirm } = confirming(true);
+		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), args, prompts, true);
 
 		expect(run.code).toBe(0);
+		expect(confirm).not.toHaveBeenCalled();
 		expect(run.docs).toEqual(docs);
 	});
 

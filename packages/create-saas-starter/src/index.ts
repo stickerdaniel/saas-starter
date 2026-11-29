@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { validateTemplateArchive } from './archive.js';
 import {
 	CLI_VERSION,
-	DOCS_FLAGS,
 	HELP_TEXT,
 	parseCliOptions,
 	UsageError,
@@ -157,8 +156,6 @@ export async function runCli(
 
 		if (options.dryRun) {
 			io.stdout(`Dry run complete. Target is available: ${target.path}`);
-			if (options.docs !== undefined)
-				io.stdout(`Setup would run with --${DOCS_FLAGS[options.docs]}.`);
 			const reminder = legalReminder(options);
 			if (reminder) io.stdout(reminder);
 			return 0;

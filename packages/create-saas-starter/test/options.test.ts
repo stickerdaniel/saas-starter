@@ -594,7 +594,6 @@ describe('dry run', () => {
 		expect(code).toBe(0);
 		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(await readdir(parent)).toEqual([]);
-		expect(messages).toContain('Setup would run with --without-docs.');
 	});
 
 	it('does not let --yes grant trust or start a download', async () => {

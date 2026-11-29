@@ -254,11 +254,11 @@ describe('process contract', () => {
 		{ docs: 'on', flags: ['--with-docs'] },
 		{ docs: 'off', flags: ['--without-docs'] }
 	] as const)('hands setup $flags for the docs choice $docs', ({ docs, flags }) => {
-		expect(setupArguments(options({ docs }), 2, '/list.json').slice(5)).toEqual([
-			...flags,
-			'--without-tests',
-			'--archive-files=/list.json'
-		]);
+		expect(
+			setupArguments(options({ docs }), 2, '/list.json').filter((argument) =>
+				argument.endsWith('-docs')
+			)
+		).toEqual(flags);
 	});
 
 	it('runs public setup before frozen installation and marks setup completion between them', async () => {

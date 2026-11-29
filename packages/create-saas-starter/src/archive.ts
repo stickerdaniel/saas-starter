@@ -655,7 +655,7 @@ function validateTemplateContract(
 			`Template revision ${revision} declares a templateProfiles value that create-saas-starter ${CLI_VERSION} does not accept. It accepts a list of distinct names from ${JSON.stringify(Object.keys(pathSets))}.`
 		);
 	}
-	const setupFlags = manifest.templateSetupFlags ?? [];
+	const setupFlags = manifest.templateSetupFlags === undefined ? [] : manifest.templateSetupFlags;
 	if (!isTemplateSetupFlagList(setupFlags)) {
 		throw new Error(
 			`Template revision ${revision} declares a templateSetupFlags value that create-saas-starter ${CLI_VERSION} does not accept. It accepts a list of distinct names from ${JSON.stringify(TEMPLATE_SETUP_FLAGS)}.`
