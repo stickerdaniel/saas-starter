@@ -5,6 +5,7 @@ declare global {
 		// interface Error {}
 		interface Locals {
 			token: string | undefined;
+			visitorToken: string | undefined;
 			sidebarOpen: boolean;
 			publicAuthSnapshot: boolean;
 		}

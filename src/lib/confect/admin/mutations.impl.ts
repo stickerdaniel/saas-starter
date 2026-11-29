@@ -8,6 +8,7 @@ import { MutationCtx } from '../_generated/services';
 import { authComponent, createAuth } from '../authServer';
 import { AdminRefusal } from '../errorCodecs';
 import RequireAdminImpl from '../middleware/RequireAdmin.impl';
+import { isVisitor } from '../utils/visitor';
 import { CurrentUser } from '../middleware/RequireUser.spec';
 import { adminAuthApi, type AdminAuthOperation } from './adminAuthErrors';
 import { incrementCounter } from './counters';
@@ -124,7 +125,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 					);
 				}
 				const user = yield* findUser('_id', userId);
-				if (!user) {
+				if (!user || isVisitor(user)) {
 					return yield* Effect.fail(new AdminRefusal({ code: ADMIN_ERROR_CODES.userNotFound }));
 				}
 				const wasAdmin = user.role === 'admin';
@@ -154,7 +155,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 					return { success: false, code: ADMIN_ERROR_CODES.seedAdminExists } as const;
 				}
 				const user = yield* findUser('email', email);
-				if (!user) {
+				if (!user || isVisitor(user)) {
 					return yield* Effect.fail(new AdminRefusal({ code: ADMIN_ERROR_CODES.userNotFound }));
 				}
 				yield* setRole(user._id, 'admin');

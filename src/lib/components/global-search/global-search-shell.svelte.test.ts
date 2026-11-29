@@ -10,7 +10,7 @@ vi.mock('$app/env', () => ({ browser: true, dev: false }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('$app/state', () => ({ page: { params: { lang: 'en' } } }));
-vi.mock('@mmailaender/convex-better-auth-svelte/svelte', () => ({
+vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => ({ isAuthenticated: false, isLoading: false })
 }));
 vi.mock('convex-svelte', () => ({ useQuery: vi.fn(() => ({ data: null })) }));

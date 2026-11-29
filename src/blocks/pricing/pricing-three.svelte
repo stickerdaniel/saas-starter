@@ -9,7 +9,7 @@
 	} from '#lib/components/ui/card/index.js';
 	import Check from '@lucide/svelte/icons/check';
 	import { useCustomer, useAutumnOperation } from '@stickerdaniel/convex-autumn-svelte/sveltekit';
-	import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { localizedHref } from '#lib/utils/i18n.js';
 	import { useSearchParams } from 'runed/kit';
 	import { pricingParamsSchema } from '#lib/schemas/pricing-params.js';

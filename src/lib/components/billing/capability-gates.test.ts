@@ -64,7 +64,7 @@ vi.mock('@stickerdaniel/convex-autumn-svelte/sveltekit', () => ({
 		}
 	})
 }));
-vi.mock('@mmailaender/convex-better-auth-svelte/svelte', () => ({
+vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => ({
 		get isAuthenticated() {
 			return live.get('authenticated') ?? true;

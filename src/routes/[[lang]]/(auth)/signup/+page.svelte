@@ -2,7 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import * as v from 'valibot';
 	import { authClient } from '#lib/auth-client.js';
-	import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '#lib/convex/_generated/api.js';
 	import SEOHead from '#lib/components/SEOHead.svelte';

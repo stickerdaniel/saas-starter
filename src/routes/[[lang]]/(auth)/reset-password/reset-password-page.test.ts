@@ -41,7 +41,7 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('#lib/auth-client.js', () => ({ authClient: { resetPassword: calls.resetPassword } }));
-vi.mock('@mmailaender/convex-better-auth-svelte/svelte', () => ({
+vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => ({ isAuthenticated: false, isLoading: false })
 }));
 vi.mock('#lib/hooks/use-haptic.svelte.ts', () => ({ haptic: { trigger: vi.fn() } }));

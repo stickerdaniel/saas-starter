@@ -17,7 +17,7 @@
 	import GithubIcon from '#lib/components/icons/github-icon.svelte';
 	import { authClient } from '#lib/auth-client.js';
 	import { impersonationContext } from '#lib/hooks/use-impersonation.svelte.ts';
-	import { useAuth } from '@mmailaender/convex-better-auth-svelte/svelte';
+	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { T, getTranslate } from '@tolgee/svelte';
 	import { LEGAL_CONFIG } from '#lib/config/legal.js';
 	import { getRepositoryUrl } from '#lib/config/site.js';

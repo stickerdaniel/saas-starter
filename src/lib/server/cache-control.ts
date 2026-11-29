@@ -1,6 +1,7 @@
 import { appendVary } from '#lib/http/vary.js';
 import { DOCS_PAGE_ROUTE_ID, DOCS_ROUTE_IDS } from '#lib/docs/urls.js';
 import { matchPublicMarketingRoute } from '#lib/marketing/public-routes.js';
+import { hasBetterAuthSessionCookie } from '#lib/server/convex-jwt.js';
 
 /**
  * Cache-Control policy for document responses, applied by the
@@ -9,9 +10,15 @@ import { matchPublicMarketingRoute } from '#lib/marketing/public-routes.js';
  * hook plus a response test.
  */
 export function applyCacheControl(
-	event: { url: URL; locals: { token?: string | null }; route: { id: string | null } },
+	event: Parameters<typeof hasBetterAuthSessionCookie>[0] & {
+		url: URL;
+		locals: Partial<Pick<App.Locals, 'token' | 'visitorToken'>>;
+		route: { id: string | null };
+	},
 	response: Response
 ): void {
+	const personal =
+		!!event.locals.token || !!event.locals.visitorToken || hasBetterAuthSessionCookie(event);
 	if (response.status === 404 && DOCS_ROUTE_IDS.includes(event.route.id ?? '')) {
 		// A docs URL answers HTML or Markdown by Accept, and the URL of a page that
 		// does not exist yet may exist after the next deploy. Neither representation
@@ -31,7 +38,7 @@ export function applyCacheControl(
 		// private (kept out of shared caches).
 		appendVary(response.headers, 'Accept');
 	}
-	if (isNegotiatedDocument && !event.locals.token) {
+	if (isNegotiatedDocument && !personal) {
 		// Marketing HTML shells reference content-hashed JS chunks. A cached shell
 		// that survives a deploy points at chunks the new asset set no longer
 		// serves, preventing hydration and arming the client-side recovery
@@ -49,11 +56,7 @@ export function applyCacheControl(
 		// document load — a stale shell whose entry import 404s dies before any
 		// listener exists. Never widen this to a max-age.
 		response.headers.set('Cache-Control', 'public, no-cache');
-	} else if (
-		response.status === 200 &&
-		!event.locals.token &&
-		event.route.id?.includes('/(auth)/')
-	) {
+	} else if (response.status === 200 && !personal && event.route.id?.includes('/(auth)/')) {
 		// Auth-group HTML shells (signin, signup, forgot-password, ...) reference the
 		// same content-hashed chunks as the marketing shells but fell through the
 		// marketing matcher and shipped with no Cache-Control at all, leaving
@@ -63,7 +66,7 @@ export function applyCacheControl(
 		// the route group keeps new auth pages covered automatically.
 		response.headers.set('Cache-Control', 'public, no-cache');
 	} else if (
-		event.locals.token &&
+		personal &&
 		response.headers.get('content-type')?.includes('text/html') &&
 		!response.headers.has('cache-control')
 	) {

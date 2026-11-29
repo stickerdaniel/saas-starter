@@ -117,6 +117,7 @@ const cases: ReadonlyArray<{
 				createdAt: 1,
 				updatedAt: 2,
 				userId: null,
+				isAnonymous: false,
 				role: 'admin',
 				banned: true,
 				banReason: 'spam',

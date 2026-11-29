@@ -18,6 +18,7 @@ import { allowedMimeTypes, UPLOAD_PROFILES } from '../../../uploads/profiles';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
 import type { Id } from '../../../convex/_generated/dataModel';
+import { authComponent } from '../../authServer';
 import { UPLOAD_BODY_DEADLINE_MS, type UploadPurpose } from '../uploadRoute';
 
 type Staged = { size: number; contentType: string | null };
@@ -125,7 +126,7 @@ const harness = (modules = convexModules) => {
 type Harness = ReturnType<typeof harness>;
 type Caller = Pick<Harness, 'fetch' | 'mutation' | 'action'>;
 
-async function signIn(t: Harness, email = 'ada@example.com') {
+async function signIn(t: Harness, email = 'ada@example.com', isAnonymous = false) {
 	const now = Date.now();
 	const user = (await t.mutation(components.betterAuth.adapter.create, {
 		input: {
@@ -134,6 +135,7 @@ async function signIn(t: Harness, email = 'ada@example.com') {
 				name: 'Ada',
 				email,
 				emailVerified: true,
+				isAnonymous,
 				role: 'user',
 				createdAt: now,
 				updatedAt: now
@@ -155,7 +157,7 @@ async function signIn(t: Harness, email = 'ada@example.com') {
 	return {
 		userId: user._id,
 		sessionId: session._id,
-		caller: t.withIdentity({ subject: user._id, sessionId: session._id })
+		caller: t.withIdentity({ subject: user._id, sessionId: session._id, isAnonymous })
 	};
 }
 
@@ -544,6 +546,56 @@ describe('chat attachment owners', () => {
 		]);
 	});
 
+	it('records the legacy id as the owner when a visitor session presents it', async () => {
+		const t = harness();
+		const legacy = `anon_${crypto.randomUUID()}`;
+		const { caller } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+
+		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
+			headers: { Authorization: 'Bearer token-of-the-visitor', 'X-Anonymous-User-Id': legacy }
+		});
+
+		expect(response.status).toBe(200);
+		expect(await fileOwners(t)).toEqual([
+			{ fileId: (await response.json()).fileId, ownerId: legacy }
+		]);
+	});
+
+	it('refuses a visitor token whose session ended instead of falling back to the legacy id', async () => {
+		const t = harness();
+		const { caller, sessionId } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+		await t.mutation(components.betterAuth.adapter.deleteOne, {
+			input: { model: 'session', where: [{ field: '_id', value: sessionId }] }
+		});
+
+		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
+			headers: {
+				Authorization: 'Bearer token-of-the-ended-visitor-session',
+				'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}`
+			}
+		});
+
+		expect(response.status).toBe(401);
+		expect(await stored(t)).toEqual(nothingStored);
+	});
+
+	it('refuses a visitor session without a legacy id and every account-only purpose', async () => {
+		const t = harness();
+		const { caller } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+		const headers = { Authorization: 'Bearer token-of-the-visitor' };
+
+		const statuses = await Promise.all([
+			post(caller, 'support', PURPOSES.support.accepted(), { headers }),
+			post(caller, 'aiChat', PURPOSES.aiChat.accepted(), {
+				headers: { ...headers, 'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}` }
+			}),
+			post(caller, 'profileImage', PURPOSES.profileImage.accepted(), { headers })
+		]).then((responses) => responses.map((response) => response.status));
+
+		expect(statuses).toEqual([401, 401, 401]);
+		expect(await stored(t)).toEqual(nothingStored);
+	});
+
 	it('records no owner for a profile image', async () => {
 		const t = harness();
 		const { caller } = await signIn(t);
@@ -551,6 +603,22 @@ describe('chat attachment owners', () => {
 		expect((await post(caller, 'profileImage', PURPOSES.profileImage.accepted())).status).toBe(200);
 
 		expect(await fileOwners(t)).toEqual([]);
+	});
+
+	it('answers 500 when the bearer user cannot be read', async () => {
+		const t = harness();
+		const { caller } = await signIn(t);
+		vi.spyOn(authComponent, 'safeGetAuthUser').mockRejectedValueOnce(new Error('read failed'));
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const response = await post(caller, 'aiChat', PURPOSES.aiChat.accepted(), {
+			query: '?filename=notes.txt',
+			headers: { Authorization: 'Bearer token-of-the-account-session' }
+		});
+
+		expect(response.status).toBe(500);
+		expect(await response.json()).toEqual({ code: 'FILE_STORAGE_UNAVAILABLE' });
+		expect(await stored(t)).toEqual(nothingStored);
 	});
 
 	it('answers 500 without a file reference when the owner cannot be recorded', async () => {

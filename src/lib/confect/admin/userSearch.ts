@@ -28,6 +28,18 @@ export type AdapterWhereCondition = {
 
 export type UserSortBy = typeof UserSortSchema.Type;
 
+export const accountUsersWhere = (
+	whereConditions: AdapterWhereCondition[]
+): AdapterWhereCondition[] => [
+	...whereConditions,
+	{
+		field: 'isAnonymous',
+		operator: 'ne',
+		value: true,
+		connector: whereConditions.length > 0 ? 'AND' : undefined
+	}
+];
+
 export type AdapterFindManyResult = {
 	page: unknown[];
 	isDone: boolean;
@@ -76,7 +88,7 @@ export async function fetchAllUsersWithFilters(
 			model: 'user',
 			paginationOpts: { cursor, numItems: 200 },
 			sortBy: args.sortBy,
-			where: args.whereConditions.length > 0 ? args.whereConditions : undefined
+			where: accountUsersWhere(args.whereConditions)
 		})) as AdapterFindManyResult;
 
 		users.push(...parseBetterAuthUsers(result.page));

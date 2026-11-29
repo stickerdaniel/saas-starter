@@ -1,6 +1,7 @@
 import { type MutationCtx, type QueryCtx } from '../../convex/_generated/server';
 import { components } from '../../convex/_generated/api';
 import type { Doc } from '../../convex/_generated/dataModel';
+import { accountUsersWhere } from './userSearch';
 
 export type CounterValues = Pick<
 	Doc<'dashboardCounters'>,
@@ -94,7 +95,8 @@ export async function recalculateCounters(ctx: MutationCtx): Promise<CounterValu
 			continueCursor: string;
 		} = await ctx.runQuery(components.betterAuth.adapter.findMany, {
 			model: 'user',
-			paginationOpts: { cursor, numItems: 200 }
+			paginationOpts: { cursor, numItems: 200 },
+			where: accountUsersWhere([])
 		});
 		for (const raw of result.page) {
 			const user = raw;

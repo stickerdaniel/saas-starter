@@ -41,6 +41,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "createdAt"
                     | "updatedAt"
                     | "userId"
+                    | "isAnonymous"
                     | "role"
                     | "banned"
                     | "banReason"
@@ -556,6 +557,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   email: string;
                   emailVerified: boolean;
                   image?: null | string;
+                  isAnonymous?: null | boolean;
                   locale?: null | string;
                   name: string;
                   role?: null | string;
@@ -777,6 +779,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "createdAt"
                     | "updatedAt"
                     | "userId"
+                    | "isAnonymous"
                     | "role"
                     | "banned"
                     | "banReason"
@@ -1303,6 +1306,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "createdAt"
                     | "updatedAt"
                     | "userId"
+                    | "isAnonymous"
                     | "role"
                     | "banned"
                     | "banReason"
@@ -1917,6 +1921,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   email?: string;
                   emailVerified?: boolean;
                   image?: null | string;
+                  isAnonymous?: null | boolean;
                   locale?: null | string;
                   name?: string;
                   role?: null | string;
@@ -1933,6 +1938,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "createdAt"
                     | "updatedAt"
                     | "userId"
+                    | "isAnonymous"
                     | "role"
                     | "banned"
                     | "banReason"
@@ -2617,6 +2623,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   email?: string;
                   emailVerified?: boolean;
                   image?: null | string;
+                  isAnonymous?: null | boolean;
                   locale?: null | string;
                   name?: string;
                   role?: null | string;
@@ -2633,6 +2640,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "createdAt"
                     | "updatedAt"
                     | "userId"
+                    | "isAnonymous"
                     | "role"
                     | "banned"
                     | "banReason"
@@ -3313,6 +3321,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   email?: string;
                   emailVerified?: boolean;
                   image?: null | string;
+                  isAnonymous?: null | boolean;
                   locale?: null | string;
                   name?: string;
                   role?: null | string;
@@ -3329,6 +3338,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "createdAt"
                     | "updatedAt"
                     | "userId"
+                    | "isAnonymous"
                     | "role"
                     | "banned"
                     | "banReason"

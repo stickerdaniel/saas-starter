@@ -10,15 +10,32 @@ import { applyCacheControl } from './cache-control';
  * proxy fallback (Caddy/nginx on self-hosted forks) make it shared-cacheable.
  */
 
-type EventInit = { path?: string; token?: string | null; routeId?: string | null };
+type EventInit = {
+	path?: string;
+	token?: string;
+	visitorToken?: string;
+	cookies?: Record<string, string>;
+	routeId?: string | null;
+};
 
-function makeEvent({ path = '/en/app', token = null, routeId = null }: EventInit) {
+function makeEvent({
+	path = '/en/app',
+	token,
+	visitorToken,
+	cookies = {},
+	routeId = null
+}: EventInit) {
+	const url = new URL(`https://example.com${path}`);
 	return {
-		url: new URL(`https://example.com${path}`),
-		locals: { token },
+		url,
+		request: new Request(url),
+		cookies: { get: (name: string) => cookies[name] },
+		locals: { token, visitorToken },
 		route: { id: routeId }
 	};
 }
+
+const VISITOR_SESSION = { '__Secure-better-auth.session_token': 'visitor-session.signature' };
 
 function htmlResponse(headers: Record<string, string> = {}, status = 200): Response {
 	return new Response('<!doctype html>', {
@@ -62,7 +79,7 @@ describe('applyCacheControl', () => {
 	});
 
 	describe.each([
-		{ state: 'signed out', token: null },
+		{ state: 'signed out', token: undefined },
 		{ state: 'signed in', token: 'jwt' }
 	])('marketing HTML $state', ({ token }) => {
 		it.each([
@@ -85,7 +102,7 @@ describe('applyCacheControl', () => {
 	});
 
 	describe.each([
-		{ state: 'signed out', token: null },
+		{ state: 'signed out', token: undefined },
 		{ state: 'signed in', token: 'jwt' }
 	])('a docs 404 $state', ({ token }) => {
 		it.each(DOCS_ROUTE_IDS)('on %s is never stored and varies on Accept', (routeId) => {
@@ -122,6 +139,15 @@ describe('applyCacheControl', () => {
 		// caches.
 		const response = htmlResponse();
 		applyCacheControl(makeEvent({ path: '/en', token: 'jwt' }), response);
+		expect(response.headers.get('cache-control')).toBe('private, no-cache');
+	});
+
+	it.each([
+		{ state: 'with a live JWT cookie', visitorToken: 'visitor-jwt' },
+		{ state: 'without a live JWT cookie', visitorToken: undefined }
+	])('keeps a marketing page private for a visitor session $state', ({ visitorToken }) => {
+		const response = htmlResponse();
+		applyCacheControl(makeEvent({ path: '/en', visitorToken, cookies: VISITOR_SESSION }), response);
 		expect(response.headers.get('cache-control')).toBe('private, no-cache');
 	});
 

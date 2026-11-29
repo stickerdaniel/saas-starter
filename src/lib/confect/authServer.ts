@@ -6,12 +6,14 @@ import type { DataModel } from '../convex/_generated/dataModel';
 import type { GenericMutationCtx } from 'convex/server';
 import { passkey } from '@better-auth/passkey';
 import { admin } from 'better-auth/plugins/admin';
+import { anonymous } from 'better-auth/plugins/anonymous';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import * as val from 'valibot';
 import { asOAuthError, assertConsentIsCurrent, assertRefreshHasGrant } from './oauth/grants';
 import { createOAuthProvider, mcpAccess } from './oauth/provider';
 import { appRateLimiter } from './rateLimit';
+import { supportRateLimiter } from './support/rateLimit';
 import authSchema from '../convex-components/betterAuth/schema';
 import authConfig from './auth';
 import { requireEmailConfiguration, requireEnv, googleOAuth, githubOAuth } from './env';
@@ -34,6 +36,7 @@ import {
 } from './admin/notificationPreferences/helpers';
 import { startJourneyErasure } from './admin/journey/erasure';
 import { SUPPORTED_LANGUAGES } from '../i18n/languages';
+import { isVisitor } from './utils/visitor';
 
 // Triggers need the internal auth functions
 const authFunctions: AuthFunctions = internal.auth;
@@ -142,6 +145,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 			 * wrapped, because it writes another table with more failure modes.
 			 */
 			onCreate: async (ctx, user) => {
+				if (isVisitor(user)) return;
 				const seededLocalAdmin = isLocalSeededAdmin(user);
 
 				await incrementCounter(ctx, 'totalUsers', 1);
@@ -229,6 +233,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 			 * component emails not yet handed to Resend.
 			 */
 			onDelete: async (ctx, user) => {
+				if (isVisitor(user)) return;
 				const passkeyDismissal = await ctx.db
 					.query('passkeyNudgeDismissals')
 					.withIndex('by_userId', (q) => q.eq('userId', user._id))
@@ -253,6 +258,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 			 * and support thread syncs are wrapped, so they cannot block a user update.
 			 */
 			onUpdate: async (ctx, newUser, oldUser) => {
+				if (isVisitor(newUser)) return;
 				const becameVerified = oldUser.emailVerified !== true && newUser.emailVerified === true;
 				const wasAdmin = oldUser.role === 'admin';
 				const isAdmin = newUser.role === 'admin';
@@ -468,6 +474,13 @@ const rejectOversizedRegistration = (body: unknown) => {
 	}
 };
 
+const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
+	const status = await supportRateLimiter.limit(requireRunMutationCtx(ctx), 'visitorSessionIssue');
+	if (!status.ok) {
+		throw new APIError('TOO_MANY_REQUESTS', { message: 'visitor session limit reached' });
+	}
+};
+
 const rejectRegistrationOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	const status = await appRateLimiter.limit(requireRunMutationCtx(ctx), 'oauthClientRegistration');
 	if (!status.ok) {
@@ -602,6 +615,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					rejectOversizedRegistration(hookCtx.body);
 					return rejectRegistrationOverLimit(ctx);
 				}
+				if (hookCtx.path === '/sign-in/anonymous') return rejectVisitorSessionOverLimit(ctx);
 				if (!EMAIL_CAPABILITY_PREFLIGHT_PATHS.has(hookCtx.path) || isTestEmailRequest(hookCtx.body))
 					return;
 				requireEmailConfiguration();
@@ -627,6 +641,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				jwksRotateOnTokenGenerationError: true
 			}),
 			passkey(),
+			anonymous({ disableDeleteAnonymousUser: true }),
 			admin({
 				defaultRole: 'user',
 				adminRoles: ['admin']

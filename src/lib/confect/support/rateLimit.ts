@@ -8,6 +8,13 @@ import { components } from '../../convex/_generated/api';
  */
 export const ANONYMOUS_GLOBAL_RATE_LIMIT_KEY = 'anonymous-global';
 
+const NEW_VISITOR_RATE = {
+	kind: 'token bucket',
+	rate: 100,
+	period: HOUR,
+	capacity: 30
+} as const;
+
 /**
  * Rate limiter for customer support agent
  *
@@ -102,10 +109,7 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 	// gates the anon support entry point, not a rare secondary action. Thread
 	// creation is a cheap DB insert; LLM cost is capped separately (globalLLM).
 	// Token bucket: 30-thread burst, sustained 100/hour
-	supportThreadCreateAnon: {
-		kind: 'token bucket',
-		rate: 100,
-		period: HOUR,
-		capacity: 30
-	}
+	supportThreadCreateAnon: NEW_VISITOR_RATE,
+
+	visitorSessionIssue: NEW_VISITOR_RATE
 });
