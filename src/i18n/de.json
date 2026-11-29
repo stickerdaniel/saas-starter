@@ -981,6 +981,11 @@
 		"description": "Tools, die du sowieso wählen würdest, fertig verbunden. Lokal brauchst du keine Accounts und keine API-Keys.",
 		"title": "Jedes Teil hat schon eine Aufgabe"
 	},
+	"intro": {
+		"title": "Was ist das?",
+		"description": "Ein Open-Source-SaaS-Template für SvelteKit und Convex, unter MIT-Lizenz. Login und Billing sind fertig, und der Teil nach dem Launch auch: Willkommensmails, ein Support-Chat, der dir die kniffligen Threads übergibt, und die Incident-Mail nach einem Fix.",
+		"production": "Ein Feature landet hier erst, wenn eines meiner Produkte es in Produktion nutzt. So finde ich die Bugs, bevor du sie findest. Meistens."
+	},
 	"meta": {
 		"about": {
 			"description": "Was es ist und wer es pflegt.",

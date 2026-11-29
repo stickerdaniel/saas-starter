@@ -981,6 +981,11 @@
 		"description": "Tools you would pick anyway, wired together. Local development needs no accounts or API keys.",
 		"title": "Every piece already has a job"
 	},
+	"intro": {
+		"title": "What is this?",
+		"description": "An open-source SaaS template for SvelteKit and Convex, MIT licensed. Sign-in and billing are done, and so is the part after launch: welcome emails, a support chat that hands you the hard threads, and the incident email after a fix.",
+		"production": "A feature moves in here only after one of my products runs it in production. So I find the bugs before you do. Usually."
+	},
 	"meta": {
 		"about": {
 			"description": "What it is and who maintains it.",
