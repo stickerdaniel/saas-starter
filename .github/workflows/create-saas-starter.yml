@@ -9,6 +9,7 @@ on:
       - bunfig.toml
       - packages/create-saas-starter/**
       - scripts/create-saas-starter.integration.test.ts
+      - scripts/create-saas-starter-layout.test.ts
       - scripts/create-saas-starter-marker-format.test.ts
       - scripts/create-saas-starter-release-gate.test.ts
       - scripts/create-saas-starter-workflows.test.ts
@@ -27,6 +28,7 @@ on:
       - scripts/windows-job.ts
       - scripts/template-setup.ts
       - .agents/skills/upstream-sync/scripts/scaffold-marker.ts
+      - .agents/skills/upstream-sync/layout/v3.ts
       - scripts/export-profile.ts
       - scripts/path-sets.ts
       - scripts/__fixtures__/template-setup/**
@@ -47,6 +49,7 @@ on:
       - bunfig.toml
       - packages/create-saas-starter/**
       - scripts/create-saas-starter.integration.test.ts
+      - scripts/create-saas-starter-layout.test.ts
       - scripts/create-saas-starter-marker-format.test.ts
       - scripts/create-saas-starter-release-gate.test.ts
       - scripts/create-saas-starter-workflows.test.ts
@@ -65,6 +68,7 @@ on:
       - scripts/windows-job.ts
       - scripts/template-setup.ts
       - .agents/skills/upstream-sync/scripts/scaffold-marker.ts
+      - .agents/skills/upstream-sync/layout/v3.ts
       - scripts/export-profile.ts
       - scripts/path-sets.ts
       - scripts/__fixtures__/template-setup/**
@@ -144,7 +148,7 @@ jobs:
         run: bun run --cwd packages/create-saas-starter test
       # The release gate tests fail instead of skipping here, because this
       # entry has the npm that publishes.
-      - run: bun vitest --config vitest.tooling.config.ts --run scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts
+      - run: bun vitest --config vitest.tooling.config.ts --run scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts
         env:
           CREATE_SAAS_STARTER_RELEASE_GATE_TEST: ${{ matrix.release_gate_test }}
       - run: bun run --cwd packages/create-saas-starter knip

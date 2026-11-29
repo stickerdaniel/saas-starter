@@ -256,6 +256,7 @@ const ROOT_SCRIPTS = [
 	'convex-consumer-compat.ts',
 	'convex-consumer-compat.test.ts',
 	'convex-usage.test.ts',
+	'create-saas-starter-layout.test.ts',
 	'create-saas-starter-marker-format.test.ts',
 	'create-saas-starter-release-gate.test.ts',
 	'create-saas-starter-workflows.test.ts',

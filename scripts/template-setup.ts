@@ -339,7 +339,11 @@ export interface SetupLayout {
 		readonly docsCatalog: string;
 		readonly syncMarker: typeof UPSTREAM_SYNC_MARKER;
 	};
-	readonly creator: { readonly workflow: string; readonly package: string };
+	readonly creator: {
+		readonly workflow: string;
+		readonly package: string;
+		readonly rootTests: readonly string[];
+	};
 	readonly guidance: {
 		readonly logo: string;
 		readonly catalogs: string;
@@ -358,7 +362,14 @@ const ROOT_FILES = {
 
 const CREATOR = {
 	workflow: '.github/workflows/create-saas-starter.yml',
-	package: 'packages/create-saas-starter'
+	package: 'packages/create-saas-starter',
+	rootTests: [
+		'scripts/create-saas-starter-layout.test.ts',
+		'scripts/create-saas-starter-marker-format.test.ts',
+		'scripts/create-saas-starter-release-gate.test.ts',
+		'scripts/create-saas-starter-workflows.test.ts',
+		'scripts/create-saas-starter.integration.test.ts'
+	]
 } as const;
 
 const LITERAL_WORKSPACE = /^[\w.-]+(?:\/[\w.-]+)*$/;
@@ -630,8 +641,8 @@ export function removeMaintainerCliScripts(
 }
 
 function removeMaintainerCliFiles({ creator }: SetupLayout): void {
-	if (inspectRemovalTarget(creator.workflow, 'file')) {
-		unlinkSync(join(ROOT, creator.workflow));
+	for (const file of [creator.workflow, ...creator.rootTests]) {
+		if (inspectRemovalTarget(file, 'file')) unlinkSync(join(ROOT, file));
 	}
 	if (inspectRemovalTarget(creator.package, 'directory')) {
 		rmSync(join(ROOT, creator.package), { recursive: true });
@@ -2355,7 +2366,7 @@ async function main() {
 		webManifestFile = inspectCanonicalFile(files.webManifest);
 		appHtmlFile = inspectCanonicalFile(files.appHtml);
 		docsCatalogFile = inspectCanonicalFile(files.docsCatalog);
-		inspectRemovalTarget(creator.workflow, 'file');
+		for (const file of [creator.workflow, ...creator.rootTests]) inspectRemovalTarget(file, 'file');
 		inspectRemovalTarget(creator.package, 'directory');
 	} catch (error) {
 		fail(errorMessage(error));
