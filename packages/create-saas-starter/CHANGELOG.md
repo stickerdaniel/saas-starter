@@ -2,7 +2,7 @@
 
 ## 0.3.0
 
-- The default template revision is `bca5b10db4f1ae0a2693e97df96e4aee36281cd4`. A new project publishes the starter docs at `/docs`.
+- The default template revision is `b7b5b70848fae36083dd1806daa692a7448cb61e`. A new project publishes the starter docs at `/docs`.
 - In an interactive run, the CLI asks whether to publish the starter docs, with yes as the default. `--with-docs` and `--without-docs` answer the question up front; `--yes` keeps the template default.
 - The CLI reads `templateSetupFlags` from the template's `package.json`. A docs flag on a revision without that flag fails before the CLI writes anything, and the error names the revision.
 
