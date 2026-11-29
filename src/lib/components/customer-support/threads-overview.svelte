@@ -232,7 +232,7 @@
 	inert={navigation.currentView !== 'overview' ? true : undefined}
 >
 	<!-- Thread List -->
-	<div class="min-h-0 flex-1 overflow-y-auto">
+	<div class="min-h-0 flex-1 scroll-py-1 overflow-y-auto">
 		<!-- Announced for the same reason as the paging failure below: it arrives
 		     after the view is already open, without moving focus, so nothing else
 		     would tell a screen reader that the conversations failed to load. The

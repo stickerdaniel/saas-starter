@@ -51,7 +51,7 @@
 				shape: {
 					default: '',
 					pill: 'rounded-full',
-					row: 'rounded-none bg-clip-border focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-current'
+					row: 'rounded-none bg-clip-border'
 				},
 				justify: {
 					center: '',
