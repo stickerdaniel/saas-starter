@@ -133,7 +133,8 @@ const READ_FROM_THE_CHECKOUT = {
 		'scripts/path-sets.ts',
 		'src/lib/content/legal-metadata.ts',
 		'static/manifest.webmanifest',
-		'src/app.html'
+		'src/app.html',
+		'src/lib/docs/catalog.ts'
 	],
 	'scripts/create-saas-starter-marker-format.test.ts': ['.prettierrc', '.prettierignore'],
 	'scripts/create-saas-starter-release-gate.test.ts': [

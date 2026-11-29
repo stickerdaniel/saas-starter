@@ -197,6 +197,11 @@ function renderDocsSection(docs: readonly DocsDiscoveryEntry[]): string {
 	return `\n\n## Documentation\n\n${pages.join('\n')}`;
 }
 
+function renderDeveloperGuide(docs: readonly DocsDiscoveryEntry[]): string {
+	if (docs.length === 0) return '';
+	return `\n- [Developer guide](${getRepositoryDocumentUrl('docs/README.md')}): setup, deployment, architecture, and feature documentation`;
+}
+
 export function renderLlmsTxt(origin: string, docs: readonly DocsDiscoveryEntry[] = []): string {
 	const baseOrigin = origin.replace(/\/$/, '');
 	const canonicalPages =
@@ -209,7 +214,7 @@ export function renderLlmsTxt(origin: string, docs: readonly DocsDiscoveryEntry[
 		AGENT_INSTRUCTIONS_URL: getRepositoryDocumentUrl('AGENTS.md'),
 		BRAND_NAME: encodeMarkdownLiteral(LEGAL_CONFIG.brandName),
 		CANONICAL_PAGES: canonicalPages,
-		DEVELOPER_GUIDE_URL: getRepositoryDocumentUrl('docs/README.md'),
+		DEVELOPER_GUIDE: renderDeveloperGuide(docs),
 		REPOSITORY_URL: getRepositoryUrl()
 	});
 }

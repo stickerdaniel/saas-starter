@@ -92,6 +92,7 @@ interface SetupFlags {
 	operator?: string;
 	address: Partial<AddressFields>;
 	email?: string;
+	docs?: DocsState;
 	withoutTests: boolean;
 	archiveFiles?: string;
 }
@@ -119,6 +120,8 @@ function readFlags(): SetupFlags {
 				// Parsed only to reject it with the replacement flags instead of a generic error.
 				address: { type: 'string' },
 				email: { type: 'string' },
+				'with-docs': { type: 'boolean', default: false },
+				'without-docs': { type: 'boolean', default: false },
 				'without-tests': { type: 'boolean', default: false },
 				'archive-files': { type: 'string' },
 				help: { type: 'boolean', short: 'h', default: false }
@@ -139,6 +142,13 @@ function readFlags(): SetupFlags {
 		process.exit(1);
 	}
 
+	if (values['with-docs'] === true && values['without-docs'] === true) {
+		console.error(
+			'Error: --with-docs and --without-docs exclude each other.\nRun bun run setup --help to see the supported flags.'
+		);
+		process.exit(1);
+	}
+
 	if (values['archive-files'] !== undefined && values['without-tests'] !== true) {
 		console.error(
 			'Error: --archive-files works only with --without-tests.\nRun bun run setup --help to see the supported flags.'
@@ -153,7 +163,7 @@ Usage:
   bun run setup                                          (interactive)
   bun run setup --slug <s> --repo <owner/name> --brand <s> [--company <s>] [--operator <s>]
                 [--street <s>] [--postal-code <s>] [--city <s>] [--country <CC>] [--email <user@domain.tld>]
-                [--without-tests --archive-files <file>]
+                [--with-docs | --without-docs] [--without-tests --archive-files <file>]
 
 Flags:
   --slug           Worker slug (1-63 lowercase letters, numbers, or inner hyphens)
@@ -166,6 +176,8 @@ Flags:
   --city           City
   --country        Two uppercase letters, such as US or DE
   --email          Contact email in user@domain.tld form
+  --with-docs      Publish the starter docs at /docs
+  --without-docs   Publish no docs: /docs answers 404
   --without-tests  Delete the test suite (see below)
   --archive-files  JSON list of the files create-saas-starter extracted (see below)
   -h, --help       Show this help
@@ -181,6 +193,11 @@ keep the current legal.ts values.
 A legal.ts that still stores the address as one string needs all four address flags.
 In interactive mode, missing flags are prompted with current values as defaults.
 Unknown flags are rejected before any file is written.
+
+--with-docs and --without-docs set the pages of the docs catalog, catalog.ts, to
+the starter pages or to none. Without either flag, setup keeps catalog.ts as it
+is; interactive mode asks while catalog.ts holds one of those two forms. Setup
+refuses either flag before any write when catalog.ts holds any other content.
 
 --without-tests deletes the files of the test suite. Setup accepts it only from
 create-saas-starter while it stages a new project: outside a Git repository,
@@ -204,6 +221,7 @@ Otherwise setup refuses before any write.`);
 			})
 		),
 		email: normalizeFlag(values.email),
+		docs: values['with-docs'] === true ? 'on' : values['without-docs'] === true ? 'off' : undefined,
 		withoutTests: values['without-tests'] === true,
 		archiveFiles: normalizeFlag(values['archive-files'])
 	};
@@ -318,6 +336,7 @@ export interface SetupLayout {
 		readonly legalDates: string;
 		readonly webManifest: string;
 		readonly appHtml: string;
+		readonly docsCatalog: string;
 		readonly syncMarker: typeof UPSTREAM_SYNC_MARKER;
 	};
 	readonly creator: { readonly workflow: string; readonly package: string };
@@ -355,7 +374,8 @@ export const SETUP_LAYOUTS = {
 			legal: 'src/lib/config/legal.ts',
 			legalDates: 'src/lib/content/legal-content-dates.ts',
 			webManifest: 'static/manifest.webmanifest',
-			appHtml: 'src/app.html'
+			appHtml: 'src/app.html',
+			docsCatalog: 'src/lib/docs/catalog.ts'
 		},
 		creator: CREATOR,
 		guidance: {
@@ -388,7 +408,8 @@ export const SETUP_LAYOUTS = {
 			legal: 'packages/product-config/src/config/legal.ts',
 			legalDates: 'apps/web/src/lib/content/legal-content-dates.ts',
 			webManifest: 'apps/web/static/manifest.webmanifest',
-			appHtml: 'apps/web/src/app.html'
+			appHtml: 'apps/web/src/app.html',
+			docsCatalog: 'apps/web/src/lib/docs/catalog.ts'
 		},
 		creator: CREATOR,
 		guidance: {
@@ -419,6 +440,30 @@ export function setupLayoutOf(manifest: unknown): SetupLayout {
 		);
 	}
 	return SETUP_LAYOUTS[version];
+}
+
+export const DOCS_CATALOG_SOURCES = {
+	on: `import { STARTER_PAGES } from './starter-pages';
+import type { DocsCatalog } from './types';
+
+export const docsCatalog: DocsCatalog = {
+	pages: STARTER_PAGES
+};
+`,
+	off: `import type { DocsCatalog } from './types';
+
+export const docsCatalog: DocsCatalog = {
+	pages: []
+};
+`
+} as const;
+
+export type DocsState = keyof typeof DOCS_CATALOG_SOURCES;
+
+export function docsCatalogState(source: string): DocsState | 'custom' {
+	if (source === DOCS_CATALOG_SOURCES.on) return 'on';
+	if (source === DOCS_CATALOG_SOURCES.off) return 'off';
+	return 'custom';
 }
 
 function inspectRemovalTarget(rel: string, kind: 'file' | 'directory'): boolean {
@@ -1121,6 +1166,23 @@ async function resolveValue(
 	);
 	if (answer === undefined) fail('setup aborted, no input available on stdin');
 	return answer;
+}
+
+async function resolveDocs(
+	flag: DocsState | undefined,
+	current: DocsState | 'custom'
+): Promise<DocsState | 'custom'> {
+	if (flag !== undefined) return flag;
+	if (!interactive || current === 'custom') return current;
+	const answer = await askUntilValid(
+		prompt,
+		'Publish the starter docs at /docs? (y/n)',
+		current === 'on' ? 'y' : 'n',
+		(value) => (/^(?:y|yes|n|no)$/i.test(value) ? undefined : 'answer y or n'),
+		(problem) => console.error(`  ${problem}`)
+	);
+	if (answer === undefined) fail('setup aborted, no input available on stdin');
+	return /^y/i.test(answer) ? 'on' : 'off';
 }
 
 function titleCase(slug: string): string {
@@ -2264,6 +2326,7 @@ async function main() {
 		operator: operatorFlag,
 		address: addressFlags,
 		email: emailFlag,
+		docs: docsFlag,
 		withoutTests,
 		archiveFiles: archiveList
 	} = readFlags();
@@ -2278,6 +2341,7 @@ async function main() {
 	let legalDatesFile: CanonicalFile;
 	let webManifestFile: CanonicalFile;
 	let appHtmlFile: CanonicalFile;
+	let docsCatalogFile: CanonicalFile;
 	try {
 		packageFile = inspectCanonicalFile(MANIFEST);
 		layout = setupLayoutOf(JSON.parse(packageFile.source));
@@ -2290,10 +2354,18 @@ async function main() {
 		legalDatesFile = inspectCanonicalFile(files.legalDates);
 		webManifestFile = inspectCanonicalFile(files.webManifest);
 		appHtmlFile = inspectCanonicalFile(files.appHtml);
+		docsCatalogFile = inspectCanonicalFile(files.docsCatalog);
 		inspectRemovalTarget(creator.workflow, 'file');
 		inspectRemovalTarget(creator.package, 'directory');
 	} catch (error) {
 		fail(errorMessage(error));
+	}
+
+	const oldDocs = docsCatalogState(docsCatalogFile.source);
+	if (docsFlag !== undefined && oldDocs === 'custom') {
+		fail(
+			`--${docsFlag === 'on' ? 'with' : 'without'}-docs replaces the pages of ${layout.files.docsCatalog}, which holds a catalog setup did not write. Set its pages yourself; setup wrote nothing.`
+		);
 	}
 
 	const removal = withoutTests
@@ -2425,6 +2497,8 @@ async function main() {
 	);
 	const { user: emailUser, domain: emailDomain, tld: emailTld } = parseContactEmail(email)!;
 
+	const docs = await resolveDocs(docsFlag, oldDocs);
+
 	const githubUrl = `https://github.com/${repo}`;
 	const oldGithubUrl = `https://github.com/${oldRepo}`;
 	const setupDate = new Date().toISOString().slice(0, 10);
@@ -2454,6 +2528,8 @@ async function main() {
 	let nextLock: string | undefined;
 	let nextWebManifest: string;
 	let nextAppHtml: string;
+	const nextDocsCatalog =
+		docs === oldDocs || docs === 'custom' ? undefined : DOCS_CATALOG_SOURCES[docs];
 	try {
 		const pkg = removeMaintainerCliScripts(
 			JSON.parse(removal?.manifest ?? packageFile.source),
@@ -2483,7 +2559,7 @@ async function main() {
 		fail(errorMessage(error));
 	}
 
-	console.log(`\nApplying: slug=${slug}, repo=${repo}, brand="${brand}"\n`);
+	console.log(`\nApplying: slug=${slug}, repo=${repo}, brand="${brand}", docs=${docs}\n`);
 
 	const deleted = removal && deleteTestFiles(removal);
 
@@ -2517,6 +2593,11 @@ async function main() {
 
 	replaceAtomically(appHtmlFile, nextAppHtml);
 	console.log('  updated app.html');
+
+	if (nextDocsCatalog !== undefined) {
+		replaceAtomically(docsCatalogFile, nextDocsCatalog);
+		console.log(`  updated catalog.ts (docs ${docs})`);
+	}
 
 	removeMaintainerCliFiles(layout);
 	if (removal) writeSyncMarker(removal);

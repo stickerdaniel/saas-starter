@@ -643,6 +643,23 @@ describe('marketing markdown helpers', () => {
 		expect(llms).toContain('Accept: text/markdown');
 	});
 
+	it('lists the docs and the developer guide in llms.txt only while docs are published', async () => {
+		const guide = {
+			title: 'Guide',
+			description: 'Start here.',
+			url: 'https://example.com/en/docs',
+			markdownUrl: 'https://example.com/en/docs.md'
+		};
+		const published = renderLlmsTxt('https://example.com', [guide]);
+		expect(published).toContain('## Documentation\n\n- [Guide](https://example.com/en/docs.md)');
+		expect(published).toContain('/docs/README.md): setup, deployment');
+
+		const unpublished = await createLlmsTxtResponse('https://example.com').text();
+		expect(unpublished).not.toContain('## Documentation');
+		expect(unpublished).not.toContain('docs/README.md');
+		expect(unpublished).toContain('issues, and releases\n- [Repository agent instructions]');
+	});
+
 	it('returns llms responses as plain text', () => {
 		const response = createLlmsTxtResponse('https://example.com');
 

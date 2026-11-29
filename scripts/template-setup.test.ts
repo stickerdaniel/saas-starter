@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { BASE_TABLE, WORKSPACES } from '../.agents/skills/upstream-sync/layout/v3';
 import {
 	askUntilValid,
+	DOCS_CATALOG_SOURCES,
+	docsCatalogState,
 	escapeMarkdownInline,
 	githubSlugProperty,
 	isValidGithubRepository,
@@ -82,6 +84,24 @@ describe('template setup layouts', () => {
 				removeMaintainerCliScripts({ ...manifest, workspaces: [pattern] }, workspace)
 			).toThrow(/Invalid package.json: workspace/);
 		}
+	});
+});
+
+describe('template setup docs catalog', () => {
+	const { on, off } = DOCS_CATALOG_SOURCES;
+
+	it('reads the two catalogs it writes as on and off', () => {
+		expect(docsCatalogState(on)).toBe('on');
+		expect(docsCatalogState(off)).toBe('off');
+	});
+
+	it.each([
+		['a source repository', on.replace('\tpages', "\tsourceRepository: 'acme/docs',\n\tpages")],
+		['a page list of its own', on.replace('STARTER_PAGES\n', 'STARTER_PAGES.slice(0, 3)\n')],
+		['CRLF line ends', off.replaceAll('\n', '\r\n')],
+		['no content', '']
+	])('reads a catalog with %s as custom', (_, source) => {
+		expect(docsCatalogState(source)).toBe('custom');
 	});
 });
 

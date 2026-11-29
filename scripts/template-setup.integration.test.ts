@@ -38,6 +38,7 @@ import {
 	type OrganizationLegalIdentity
 } from '../src/lib/seo/structured-data';
 import { reduceManifest } from './export-profile';
+import { DOCS_CATALOG_SOURCES } from './template-setup';
 import { testExecutable } from './test-executable';
 import { required } from './required';
 
@@ -73,7 +74,8 @@ const FIXTURE_FILES = [
 	'src/lib/content/legal-content-dates.ts',
 	'src/lib/content/legal-metadata.ts',
 	'static/manifest.webmanifest',
-	'src/app.html'
+	'src/app.html',
+	'src/lib/docs/catalog.ts'
 ] as const;
 
 /** Copied from the live template so the rewrite runs against the files a project ships. */
@@ -186,10 +188,12 @@ function createFixture(layout: FixtureLayout): string {
 	for (const rel of FIXTURE_FILES) {
 		const dest = join(dir, rel);
 		mkdirSync(dirname(dest), { recursive: true });
-		cpSync(
-			join(ROOT, LIVE_FILES.has(rel) ? rel : `scripts/__fixtures__/template-setup/${rel}`),
-			dest
-		);
+		if (rel === 'src/lib/docs/catalog.ts') writeFileSync(dest, DOCS_CATALOG_SOURCES.on);
+		else
+			cpSync(
+				join(ROOT, LIVE_FILES.has(rel) ? rel : `scripts/__fixtures__/template-setup/${rel}`),
+				dest
+			);
 	}
 	const child = join(dir, 'packages/create-saas-starter');
 	mkdirSync(join(child, 'src'), { recursive: true });
@@ -2573,6 +2577,98 @@ describe.each(LAYOUTS)('template setup help in the $name tree', (layout) => {
 		expect(run.stdout).toContain('--slug');
 		expect(run.stdout).toContain('Unknown flags are rejected before any file is written.');
 		expect(snapshot(dir)).toEqual(before);
+	});
+});
+
+describe.each(LAYOUTS)('template setup docs switch in the $name tree', (layout) => {
+	const catalog = (dir: string) => readFileSync(at(dir, 'src/lib/docs/catalog.ts'), 'utf-8');
+	const CUSTOM_CATALOG = `import { STARTER_PAGES } from './starter-pages';
+import type { DocsCatalog } from './types';
+
+export const docsCatalog: DocsCatalog = {
+	sourceRepository: 'northwind/handbook',
+	pages: [...STARTER_PAGES, { source: 'docs/runbook.md', slug: 'runbook', section: 'Operations' }]
+};
+`;
+
+	it('keeps the starter docs on a first run without a docs flag', () => {
+		const dir = createFixture(layout);
+		const before = catalog(dir);
+
+		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
+		expect(run.code, run.stderr).toBe(0);
+		expect(run.stdout).toContain('docs=on');
+		expect(catalog(dir)).toBe(before);
+		expect(catalog(dir)).toContain('pages: STARTER_PAGES');
+	});
+
+	it('turns the docs off, keeps them off on a re-run without a flag and turns them on again', () => {
+		const dir = createFixture(layout);
+		const on = catalog(dir);
+
+		const off = runSetup(dir, [...REQUIRED, ...IDENTITY, '--without-docs']);
+		expect(off.code, off.stderr).toBe(0);
+		expect(off.stdout).toContain('docs=off');
+		expect(catalog(dir)).toContain('pages: []');
+		expect(catalog(dir)).not.toContain('STARTER_PAGES');
+		const offCatalog = catalog(dir);
+
+		const rerun = runSetup(dir, REQUIRED);
+		expect(rerun.code, rerun.stderr).toBe(0);
+		expect(rerun.stdout).toContain('docs=off');
+		expect(catalog(dir)).toBe(offCatalog);
+
+		const again = runSetup(dir, [...REQUIRED, '--with-docs']);
+		expect(again.code, again.stderr).toBe(0);
+		expect(again.stdout).toContain('docs=on');
+		expect(catalog(dir)).toBe(on);
+	});
+
+	it('keeps a catalog of its own byte for byte without a docs flag', () => {
+		const dir = createFixture(layout);
+		writeFileSync(at(dir, 'src/lib/docs/catalog.ts'), CUSTOM_CATALOG);
+
+		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
+		expect(run.code, run.stderr).toBe(0);
+		expect(run.stdout).toContain('docs=custom');
+		expect(catalog(dir)).toBe(CUSTOM_CATALOG);
+	});
+
+	it.each(['--with-docs', '--without-docs'])(
+		'refuses %s on a catalog of its own before any write',
+		(flag) => {
+			const dir = createFixture(layout);
+			writeFileSync(at(dir, 'src/lib/docs/catalog.ts'), CUSTOM_CATALOG);
+			const before = snapshot(dir);
+
+			const run = runSetup(dir, [...REQUIRED, ...IDENTITY, flag]);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`${flag} replaces the pages of`);
+			expect(run.stdout).not.toContain('Applying:');
+			expect(snapshot(dir)).toEqual(before);
+			expect(stagingArtifacts(dir)).toEqual([]);
+		}
+	);
+
+	it('refuses both docs flags together before any write', () => {
+		const dir = createFixture(layout);
+		const before = snapshot(dir);
+
+		const run = runSetup(dir, [...REQUIRED, ...IDENTITY, '--with-docs', '--without-docs']);
+		expect(run.code).toBe(1);
+		expect(run.stderr).toContain('--with-docs and --without-docs exclude each other');
+		expect(snapshot(dir)).toEqual(before);
+	});
+
+	it('accepts every flag the template manifest declares in templateSetupFlags', () => {
+		const { templateSetupFlags } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
+		expect(templateSetupFlags).toEqual(expect.arrayContaining(['with-docs', 'without-docs']));
+		const help = runSetup(createFixture(layout), ['--help']).stdout;
+		for (const flag of templateSetupFlags) {
+			expect(help).toContain(`--${flag}`);
+			const run = runSetup(createFixture(layout), [...REQUIRED, ...IDENTITY, `--${flag}`]);
+			expect(run.code, `--${flag}: ${run.stderr}`).toBe(0);
+		}
 	});
 });
 

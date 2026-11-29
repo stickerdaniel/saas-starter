@@ -1,19 +1,45 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { docsCatalog } from '../src/lib/docs/catalog';
+import { SITE_CONFIG } from '../src/lib/config/site';
 import { publishDocs } from '../src/lib/docs/engine';
 import { repositoryDocs } from '../src/lib/docs/source.server';
+import { STARTER_PAGES } from '../src/lib/docs/starter-pages';
+import { FLAT_TREE, inPathSets } from './path-sets';
+import { SETUP_LAYOUTS } from './template-setup';
 
 const checkout = path.resolve(import.meta.dirname, '..');
+const starterDocs = publishDocs({ pages: STARTER_PAGES }, repositoryDocs, SITE_CONFIG.githubSlug)!;
 
-describe('the starter catalog', () => {
-	it('links only to source files that exist, a directory with a trailing slash and a file without', () => {
-		const docs = publishDocs(docsCatalog, repositoryDocs, docsCatalog.site);
-		for (const file of docs?.sourceFiles ?? []) {
+describe('the starter pages', () => {
+	it('link only to source files that exist, a directory with a trailing slash and a file without', () => {
+		expect(starterDocs.sourceFiles.length).toBeGreaterThan(0);
+		for (const file of starterDocs.sourceFiles) {
 			const target = path.join(checkout, file);
 			expect(existsSync(target), file).toBe(true);
 			expect(statSync(target).isDirectory(), file).toBe(file.endsWith('/'));
+		}
+	});
+
+	it('link only to source files and directories that a project created without tests keeps', () => {
+		const { creator } = SETUP_LAYOUTS[2];
+		const removed = (file: string) =>
+			inPathSets(FLAT_TREE, file, ['tests']) ||
+			file === creator.workflow ||
+			file.startsWith(`${creator.package}/`);
+		const filesBelow = (directory: string) =>
+			readdirSync(path.join(checkout, directory), { recursive: true, withFileTypes: true })
+				.filter((entry) => entry.isFile())
+				.map((entry) =>
+					path.relative(checkout, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')
+				);
+
+		for (const target of starterDocs.sourceFiles) {
+			const files = target.endsWith('/') ? filesBelow(target.slice(0, -1)) : [target];
+			expect(
+				files.some((file) => !removed(file)),
+				target
+			).toBe(true);
 		}
 	});
 });

@@ -207,7 +207,6 @@ const site = SITE_CONFIG.githubSlug;
 
 function publishedPage(guide: string) {
 	const catalog: DocsCatalog = {
-		site,
 		sourceRepository: 'acme/product',
 		pages: [
 			{ source: 'docs/guide.md', slug: '', section: 'Guides' },
@@ -384,7 +383,7 @@ describe('published pages', () => {
 
 describe('the fixture catalog', () => {
 	it('links only to source files that exist, a directory with a trailing slash and a file without', () => {
-		const docs = publishDocs(publishedCatalog, fixtureDocs, publishedCatalog.site);
+		const docs = publishDocs(publishedCatalog, fixtureDocs, site);
 		for (const file of docs?.sourceFiles ?? []) {
 			expect(existsSync(file), file).toBe(true);
 			expect(statSync(file).isDirectory(), file).toBe(file.endsWith('/'));
@@ -393,7 +392,7 @@ describe('the fixture catalog', () => {
 });
 
 describe('published fixture pages', () => {
-	const docs = publishDocs(publishedCatalog, fixtureDocs, SITE_CONFIG.githubSlug)!;
+	const docs = publishDocs(publishedCatalog, fixtureDocs, site)!;
 
 	it('link to docs URLs and to the source files of the module', () => {
 		expect(docs.sourceFiles).toEqual(['src/lib/docs/', 'src/lib/docs/catalog.ts']);

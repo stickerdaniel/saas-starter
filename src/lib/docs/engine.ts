@@ -242,15 +242,16 @@ function validateLinks(page: ParsedPage, targets: LinkTargets): string[] {
 }
 
 /**
- * The catalog's pages when the catalog is published on `siteSlug`, or null. Every page is
- * parsed and its links resolved here, so a broken catalog fails the build that loads it.
+ * The catalog's pages when the catalog is published, or null. Links to source files resolve
+ * against `siteSlug` unless the catalog names its own `sourceRepository`. Every page is parsed
+ * and its links resolved here, so a broken catalog fails the build that loads it.
  */
 export function publishDocs(
 	catalog: DocsCatalog,
 	source: DocsSource,
 	siteSlug: RepositorySlug
 ): PublishedDocs | null {
-	if (!isPublished(catalog, siteSlug)) return null;
+	if (!isPublished(catalog)) return null;
 	const pages = new Map<string, ParsedPage>();
 	catalog.pages.forEach((entry, index) => {
 		const entrySlug = index === 0 ? entry.slug === '' : SLUG.test(entry.slug);
@@ -265,7 +266,7 @@ export function publishDocs(
 	const targets: LinkTargets = {
 		pages: new Map(catalog.pages.map((entry) => [entry.source, entry.slug])),
 		source,
-		sourceRepository: catalog.sourceRepository ?? catalog.site
+		sourceRepository: catalog.sourceRepository ?? siteSlug
 	};
 	if (targets.pages.size !== pages.size) throw new Error('A docs source file appears twice');
 	const sourceFiles = [...pages.values()].flatMap((page) => validateLinks(page, targets));

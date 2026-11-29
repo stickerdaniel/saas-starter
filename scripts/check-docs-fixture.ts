@@ -1,7 +1,7 @@
 /**
  * Builds the docs fixture app for adapter-node once per catalog variant and checks what its
  * Node server answers: every representation of the published fixture, and a 404 on every docs
- * URL of a catalog for another site or with no pages.
+ * URL of a catalog with no pages.
  *
  * Then it drives the published fixture in headless Chromium: axe, the table of contents, anchor
  * jumps with and without a top notice, search, Copy Page, the mobile menu, search by tap on a
@@ -1085,7 +1085,7 @@ function table(rows: Row[]): string {
 }
 
 if (import.meta.main) {
-	for (const variant of ['published', 'foreign-site', 'empty'] as const) {
+	for (const variant of ['published', 'empty'] as const) {
 		console.log(`\n== Docs fixture: ${variant}`);
 		const site = await buildFixture(variant);
 		const prerendered = findPrerenderedDocsFiles(path.join(fixtureKitOutput, 'prerendered'));

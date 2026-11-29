@@ -20,6 +20,9 @@ on:
       - .prettierrc
       - .prettierignore
       - src/app.html
+      - src/lib/docs/catalog.ts
+      - src/lib/docs/starter-pages.ts
+      - src/lib/docs/types.ts
       - static/manifest.webmanifest
       - scripts/windows-job.ts
       - scripts/template-setup.ts
@@ -55,6 +58,9 @@ on:
       - .prettierrc
       - .prettierignore
       - src/app.html
+      - src/lib/docs/catalog.ts
+      - src/lib/docs/starter-pages.ts
+      - src/lib/docs/types.ts
       - static/manifest.webmanifest
       - scripts/windows-job.ts
       - scripts/template-setup.ts
