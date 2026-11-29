@@ -19,10 +19,10 @@ git push -u origin main
 
 For a fork, run `gh repo fork stickerdaniel/saas-starter --clone --fork-name my-saas-product`. Continue either path with `bun install`, [`bun run setup`](getting-started.md#rebrand-the-template), and `bun run dev`.
 
-`bun run setup` deletes the maintainer CLI (`packages/create-saas-starter` and `.github/workflows/create-saas-starter.yml`) and rebrands files including the README, so review every upstream merge into a clone or fork deliberately. Keep your values in rebranded files, check that the merged README gained no `template-only` sections, and resolve modify/delete conflicts by keeping setup's deletions:
+`bun run setup` deletes the maintainer CLI (`packages/create-saas-starter`, `.github/workflows/create-saas-starter.yml` and the `scripts/create-saas-starter*.test.ts` tests) and rebrands files including the README, so review every upstream merge into a clone or fork deliberately. Keep your values in rebranded files, check that the merged README gained no `template-only` sections, and resolve modify/delete conflicts by keeping setup's deletions:
 
 ```bash
-git rm -r --ignore-unmatch packages/create-saas-starter .github/workflows/create-saas-starter.yml
+git rm -r --ignore-unmatch packages/create-saas-starter .github/workflows/create-saas-starter.yml 'scripts/create-saas-starter*.test.ts'
 ```
 
 An ordinary merge cannot connect an existing content copy to this history, because it has no common base to work from. To switch models, create a branch from `upstream/main` and replay your product changes onto it.

@@ -136,6 +136,7 @@ const READ_FROM_THE_CHECKOUT = {
 		'src/app.html',
 		'src/lib/docs/catalog.ts'
 	],
+	'scripts/create-saas-starter-layout.test.ts': [],
 	'scripts/create-saas-starter-marker-format.test.ts': ['.prettierrc', '.prettierignore'],
 	'scripts/create-saas-starter-release-gate.test.ts': [
 		'packages/create-saas-starter/package.json',
@@ -162,6 +163,7 @@ type GuardedRootTest = keyof typeof READ_FROM_THE_CHECKOUT;
 
 const CREATOR_WORKFLOW_TESTS: GuardedRootTest[] = [
 	'scripts/create-saas-starter.integration.test.ts',
+	'scripts/create-saas-starter-layout.test.ts',
 	'scripts/create-saas-starter-marker-format.test.ts',
 	'scripts/create-saas-starter-release-gate.test.ts',
 	'scripts/create-saas-starter-workflows.test.ts'
@@ -353,7 +355,7 @@ describe('creator workflows', () => {
 			verify.steps.find(
 				(step) =>
 					step.run ===
-					'bun vitest --config vitest.tooling.config.ts --run scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts'
+					'bun vitest --config vitest.tooling.config.ts --run scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts'
 			)?.env
 		).toEqual({ CREATE_SAAS_STARTER_RELEASE_GATE_TEST: '${{ matrix.release_gate_test }}' });
 	});

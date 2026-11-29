@@ -38,7 +38,7 @@ import {
 	type OrganizationLegalIdentity
 } from '../src/lib/seo/structured-data';
 import { reduceManifest } from './export-profile';
-import { DOCS_CATALOG_SOURCES } from './template-setup';
+import { DOCS_CATALOG_SOURCES, SETUP_LAYOUTS } from './template-setup';
 import { testExecutable } from './test-executable';
 import { required } from './required';
 
@@ -87,6 +87,9 @@ const LIVE_FILES: ReadonlySet<string> = new Set([
 	'static/manifest.webmanifest',
 	'src/app.html'
 ]);
+
+const CREATOR_ROOT_TESTS = SETUP_LAYOUTS[2].creator.rootTests;
+const NEIGHBOR_ROOT_TEST = 'scripts/template-setup.neighbor.test.ts';
 
 const fixtures: string[] = [];
 
@@ -642,6 +645,9 @@ describe.each(LAYOUTS)('template setup removes maintainer files in the $name tre
 
 	it('removes populated creator targets and keeps their siblings on public setup and retry', () => {
 		const dir = createFixture(layout);
+		for (const test of [...CREATOR_ROOT_TESTS, NEIGHBOR_ROOT_TEST]) {
+			writeFileSync(at(dir, test), 'export {};\n');
+		}
 		expect(readFileSync(join(dir, child, 'src/index.ts'), 'utf8')).toContain('creator');
 		expect(readFileSync(at(dir, workflow), 'utf8')).toContain('creator');
 		const first = runSetup(dir, [...REQUIRED, ...IDENTITY]);
@@ -652,6 +658,8 @@ describe.each(LAYOUTS)('template setup removes maintainer files in the $name tre
 		expect(readFileSync(at(dir, '.github/workflows/neighbor.yml'), 'utf8')).toBe(
 			'name: neighbor\n'
 		);
+		expect(CREATOR_ROOT_TESTS.filter((test) => existsSync(at(dir, test)))).toEqual([]);
+		expect(existsSync(at(dir, NEIGHBOR_ROOT_TEST))).toBe(true);
 		const pkg = JSON.parse(readFileSync(at(dir, 'package.json'), 'utf8'));
 		expect(pkg.templateSetupVersion).toBe(layout.version);
 		expect(pkg.scripts.setup).toBe('bun scripts/template-setup.ts');

@@ -49,7 +49,8 @@ describe('template setup layouts', () => {
 
 		expect(placed(flat.files)).toEqual(workspace.files);
 		expect(placed(flat.guidance)).toEqual(workspace.guidance);
-		expect(placed(flat.creator)).toEqual(workspace.creator);
+		const { rootTests, ...creator } = flat.creator;
+		expect({ ...placed(creator), rootTests: rootTests.map(place) }).toEqual(workspace.creator);
 		expect(workspace.tree).toEqual({
 			layout: 'workspace',
 			workspaces: Object.values(WORKSPACES).flatMap(({ root }) => (root ? [root] : []))
