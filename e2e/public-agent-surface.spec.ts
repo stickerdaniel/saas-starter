@@ -83,6 +83,23 @@ test.describe('public agent surface', () => {
 		}
 	});
 
+	// Fetch tools that send no Accept header reach Markdown only through these addresses.
+	// Cheaper layers rejected because: whether the adapter routes a `.md` path to the hooks
+	// instead of its static files or a 404 shows only on the deployed Worker.
+	test('Markdown addresses answer without an Accept header', async ({ request }) => {
+		for (const path of ['/en/index.md', '/en/pricing.md']) {
+			const response = await request.get(path);
+			expect(response.status(), path).toBe(200);
+			expect(response.headers()['content-type'], path).toContain('text/markdown; charset=utf-8');
+		}
+
+		const alias = await request.get('/en/pricing.md');
+		const negotiated = await request.get('/en/pricing', { headers: { Accept: 'text/markdown' } });
+		expect(await alias.text()).toBe(await negotiated.text());
+
+		expect((await request.get('/en/missing.md')).status()).toBe(404);
+	});
+
 	test('root discovery files are reachable without redirects', async ({ request }) => {
 		const expectations = [
 			{ path: '/llms.txt', contentType: 'text/plain; charset=utf-8' },

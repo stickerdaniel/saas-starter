@@ -23,7 +23,7 @@ For setup, architecture, deployment, customization, contribution, or code-level 
 
 ## Markdown access
 
-Send `Accept: text/markdown` to the page URLs above to receive the agent-facing markdown representation.
+Each page above links its Markdown address. Sending `Accept: text/markdown` to a page URL returns the same Markdown.
 
 ## Access limits
 

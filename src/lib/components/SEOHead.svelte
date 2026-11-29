@@ -10,6 +10,10 @@
 	import { resolveSiteOrigin } from '#lib/config/site-origin.js';
 	import { SITE_CONFIG, getRepositoryUrl } from '#lib/config/site.js';
 	import { buildSiteStructuredData, serializeStructuredData } from '#lib/seo/structured-data.js';
+	import {
+		getMarketingMarkdownAliasPath,
+		matchPublicMarketingRoute
+	} from '#lib/marketing/public-routes.js';
 	import { OG_IMAGE_URL } from './og-image-url.generated';
 
 	interface Props {
@@ -76,6 +80,11 @@
 		canonicalUrl || `${origin}/${currentLang}${pathWithoutLang === '/' ? '' : pathWithoutLang}`
 	);
 
+	let markdownAlias = $derived.by(() => {
+		const route = matchPublicMarketingRoute(currentPath);
+		return route && `${origin}${getMarketingMarkdownAliasPath(route.lang, route.routeKey)}`;
+	});
+
 	// og:image must be an absolute URL for social sharing crawlers
 	let absoluteImageUrl = $derived(image ? `${origin}${image}` : undefined);
 
@@ -131,6 +140,9 @@
 		<!-- Canonical URL -->
 		<link rel="canonical" href={canonical} />
 		<meta property="og:url" content={canonical} />
+		{#if markdownAlias}
+			<link rel="alternate" type="text/markdown" href={markdownAlias} />
+		{/if}
 	{/if}
 
 	<!-- Open Graph type & image -->
