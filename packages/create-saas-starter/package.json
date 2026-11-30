@@ -46,13 +46,13 @@
 		"test:packed": "bun scripts/test-packed.ts"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.6",
-		"knip": "6.46.1",
+		"@types/node": "26.6.11",
+		"knip": "6.48.0",
 		"typescript": "6.0.3",
-		"vitest": "5.1.1"
+		"vitest": "5.1.2"
 	},
 	"dependencies": {
 		"@clack/prompts": "1.9.0",
-		"tar": "7.5.23"
+		"tar": "7.5.24"
 	}
 }
