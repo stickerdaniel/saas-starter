@@ -8,12 +8,13 @@ import {
 	LANGUAGE_COOKIE_NAME
 } from '#lib/i18n/languages.js';
 import {
-	getMarketingMarkdownDocument,
+	matchPublicMarketingMarkdownAlias,
 	matchPublicMarketingRoute
 } from '#lib/marketing/public-routes.js';
 import {
 	createMarketingMarkdownResponse,
 	createPublicMarkdownNotFoundResponse,
+	getMarketingMarkdownDocument,
 	isMarkdownRequest
 } from '#lib/markdown/marketing.js';
 import { docsMarkdownResponse } from '#lib/docs/markdown.server.js';
@@ -140,6 +141,18 @@ const handleMarketingMarkdown: Handle = async function handleMarketingMarkdown({
 		return resolve(event);
 	}
 
+	const alias = matchPublicMarketingMarkdownAlias(event.url.pathname);
+	if (alias) {
+		const origin = resolveSiteOrigin(event.url.origin);
+		const response = createMarketingMarkdownResponse(getMarketingMarkdownDocument(alias.routeKey), {
+			origin,
+			pathname: alias.pagePath,
+			lang: alias.lang
+		});
+		response.headers.set('Link', `<${origin}${alias.pagePath}>; rel="canonical"`);
+		return response;
+	}
+
 	if (!isMarkdownRequest(event.request)) {
 		return resolve(event);
 	}
@@ -152,7 +165,7 @@ const handleMarketingMarkdown: Handle = async function handleMarketingMarkdown({
 	return createMarketingMarkdownResponse(getMarketingMarkdownDocument(matchedRoute.routeKey), {
 		origin: resolveSiteOrigin(event.url.origin),
 		pathname: event.url.pathname,
-		lang: matchedRoute.lang ?? DEFAULT_LANGUAGE
+		lang: matchedRoute.lang
 	});
 };
 

@@ -12,6 +12,24 @@ import {
 	verificationFailureRedirect
 } from './hooks.server';
 
+async function runHandle(pathname: string, headers: Record<string, string>) {
+	const url = new URL(`https://example.com${pathname}`);
+	const event = {
+		url,
+		request: new Request(url, { headers }),
+		route: { id: '/[[lang]]/[...path]' },
+		params: { lang: 'en' },
+		locals: {},
+		cookies: { get: () => undefined, getAll: () => [] }
+	} as unknown as RequestEvent;
+	const resolve = vi.fn(async () => new Response('page', { status: 404 }));
+	const { with_request_store } = await vi.importActual<{
+		with_request_store: <T>(store: { event: RequestEvent; state: object }, run: () => T) => T;
+	}>('@sveltejs/kit/internal/server');
+	const response = await with_request_store({ event, state: {} }, () => handle({ event, resolve }));
+	return { response, resolve };
+}
+
 describe('hooks.server', () => {
 	// Negotiated Markdown returns before resolve(), so only a handle outside it adds headers.
 	it('sends security headers on an early Markdown response', async () => {
@@ -39,6 +57,19 @@ describe('hooks.server', () => {
 		expect(response.headers.get('Content-Type')).toContain('text/markdown');
 		expect(response.headers.get('X-Frame-Options')).toBe('DENY');
 		expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+	});
+
+	it('answers a Markdown address with the negotiated page body and its canonical page', async () => {
+		const page = await runHandle('/en/pricing', { Accept: 'text/markdown' });
+		const alias = await runHandle('/en/pricing.md', {});
+
+		expect(alias.resolve).not.toHaveBeenCalled();
+		expect(alias.response.headers.get('Content-Type')).toContain('text/markdown');
+		const body = await alias.response.text();
+		const canonical = body.match(/^canonical: "(.+)"$/m)![1];
+		expect(new URL(canonical!).pathname).toBe('/en/pricing');
+		expect(alias.response.headers.get('Link')).toBe(`<${canonical}>; rel="canonical"`);
+		expect(body).toBe(await page.response.text());
 	});
 
 	it('bypasses localization redirects for root discovery files and api routes', () => {

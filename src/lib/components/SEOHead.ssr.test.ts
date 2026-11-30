@@ -30,6 +30,7 @@ describe('SEOHead indexing', () => {
 		expect(html).not.toContain('rel="canonical"');
 		expect(html).not.toContain('hreflang=');
 		expect(html).not.toContain('property="og:url"');
+		expect(html).not.toContain('type="text/markdown"');
 	});
 
 	it('gives an indexable page its canonical and alternate links and no robots block', () => {
@@ -37,6 +38,9 @@ describe('SEOHead indexing', () => {
 		expect(html).not.toContain('name="robots"');
 		expect(html).toContain('<link rel="canonical" href="https://example.com/en"');
 		expect(html).toContain('hreflang="x-default"');
+		expect(html).toContain(
+			'<link rel="alternate" type="text/markdown" href="https://example.com/en/index.md"'
+		);
 	});
 });
 

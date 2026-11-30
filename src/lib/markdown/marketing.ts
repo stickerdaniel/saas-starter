@@ -9,7 +9,19 @@ import {
 	renderPlainText,
 	type MarketingMarkdownContent
 } from './literals';
-import { getLocalizedMarketingUrl, PUBLIC_MARKETING_ROUTES } from '#lib/marketing/public-routes.js';
+import {
+	getLocalizedMarketingUrl,
+	getMarketingMarkdownAliasPath,
+	PUBLIC_MARKETING_ROUTES,
+	type PublicMarketingRouteKey
+} from '#lib/marketing/public-routes.js';
+import { marketingMarkdown as home } from '../../routes/[[lang]]/(marketing)/page.md';
+import { marketingMarkdown as about } from '../../routes/[[lang]]/(marketing)/about/page.md';
+import { marketingMarkdown as contact } from '../../routes/[[lang]]/(marketing)/contact/page.md';
+import { marketingMarkdown as impressum } from '../../routes/[[lang]]/(marketing)/impressum/page.md';
+import { marketingMarkdown as pricing } from '../../routes/[[lang]]/(marketing)/pricing/page.md';
+import { marketingMarkdown as privacy } from '../../routes/[[lang]]/(marketing)/privacy/page.md';
+import { marketingMarkdown as terms } from '../../routes/[[lang]]/(marketing)/terms/page.md';
 import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } from '#lib/i18n/languages.js';
 import { LEGAL_CONFIG } from '#lib/config/legal.js';
 import llmsTemplate from '#lib/content/llms.txt?raw';
@@ -75,6 +87,20 @@ function renderSection(section: MarketingMarkdownSection): string {
 	}
 
 	return parts.join('\n\n');
+}
+
+const MARKETING_DOCUMENTS = {
+	home,
+	pricing,
+	about,
+	contact,
+	privacy,
+	terms,
+	impressum
+} satisfies Record<PublicMarketingRouteKey, MarketingMarkdownDocument>;
+
+export function getMarketingMarkdownDocument(routeKey: PublicMarketingRouteKey) {
+	return MARKETING_DOCUMENTS[routeKey];
 }
 
 export function isMarkdownRequest(request: Request): boolean {
@@ -207,7 +233,7 @@ export function renderLlmsTxt(origin: string, docs: readonly DocsDiscoveryEntry[
 	const canonicalPages =
 		PUBLIC_MARKETING_ROUTES.map(
 			(route) =>
-				`- [${route.agentLabel}](${getLocalizedMarketingUrl(baseOrigin, DEFAULT_LANGUAGE, route.pathSuffix)}): ${route.agentDescription}`
+				`- [${route.agentLabel}](${baseOrigin}${getMarketingMarkdownAliasPath(DEFAULT_LANGUAGE, route.key)}): ${route.agentDescription}`
 		).join('\n') + renderDocsSection(docs);
 
 	return renderAuthoredTemplate('llms.txt', llmsTemplate, {

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	getDefaultLanguageMarketingUrl,
 	getLocalizedMarketingUrls,
+	getMarketingMarkdownAliasPath,
+	matchPublicMarketingMarkdownAlias,
 	matchPublicMarketingRoute
 } from './public-routes';
 
@@ -44,6 +46,32 @@ describe('public marketing route registry', () => {
 		expect(matchPublicMarketingRoute('/en/about/extra')).toBeNull();
 		expect(matchPublicMarketingRoute('/en/contact/extra')).toBeNull();
 		expect(matchPublicMarketingRoute('/en/contactus')).toBeNull();
+	});
+
+	it('maps each Markdown address to its page and back', () => {
+		expect(matchPublicMarketingMarkdownAlias('/en/index.md')).toEqual({
+			lang: 'en',
+			routeKey: 'home',
+			pagePath: '/en'
+		});
+		expect(matchPublicMarketingMarkdownAlias('/de/pricing.md')).toEqual({
+			lang: 'de',
+			routeKey: 'pricing',
+			pagePath: '/de/pricing'
+		});
+		expect(getMarketingMarkdownAliasPath('en', 'home')).toBe('/en/index.md');
+		expect(getMarketingMarkdownAliasPath('fr', 'impressum')).toBe('/fr/impressum.md');
+	});
+
+	it('rejects Markdown addresses of unregistered pages', () => {
+		expect(matchPublicMarketingMarkdownAlias('/en.md')).toBeNull();
+		expect(matchPublicMarketingMarkdownAlias('/en/pricing')).toBeNull();
+		expect(matchPublicMarketingMarkdownAlias('/en/app.md')).toBeNull();
+		expect(matchPublicMarketingMarkdownAlias('/en/docs.md')).toBeNull();
+		expect(matchPublicMarketingMarkdownAlias('/it/pricing.md')).toBeNull();
+		expect(matchPublicMarketingMarkdownAlias('/pricing.md')).toBeNull();
+		expect(matchPublicMarketingMarkdownAlias('/en/pricing.md/')).toBeNull();
+		expect(matchPublicMarketingMarkdownAlias('/en/about/team.md')).toBeNull();
 	});
 
 	it('generates a direct default-language URL', () => {
