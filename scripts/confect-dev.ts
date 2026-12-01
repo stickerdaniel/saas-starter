@@ -20,7 +20,7 @@ const STARTUP_DEADLINE_MS = 300_000;
 const STARTUP_POLL_MS = 100;
 const PUSH_LIMITS: PushLimits = { timeoutMs: 120_000, graceMs: 5_000 };
 const ENV_SCHEMA = '.env-convex.schema';
-const RESTART_FILES: ReadonlySet<string> = new Set(['convex.json', 'package.json', 'bun.lock']);
+const RESTART_FILES: ReadonlySet<string> = new Set(['convex.json', 'package.json']);
 const OWN_RESTART_FILES = [fileURLToPath(new URL('./local-convex-binary.ts', import.meta.url))];
 const AUTHORED_CONVEX_FILES: ReadonlySet<string> = new Set([
 	`${CONVEX_DIR}/convex.config.ts`,
@@ -220,6 +220,18 @@ function digestOf(file: string): string | undefined {
 	}
 }
 
+const canonicalOf = (file: string) =>
+	path.join(realpathSync.native(path.dirname(file)), path.basename(file));
+
+function targetOf(file: string): string | undefined {
+	try {
+		return realpathSync.native(file);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+		return undefined;
+	}
+}
+
 const slashed = (file: string) => file.split(path.sep).join('/');
 
 export function watchCheckout(
@@ -230,14 +242,17 @@ export function watchCheckout(
 	const changed = createChangeFilter();
 	const checkout = realpathSync.native(root);
 	const schema = path.join(checkout, ENV_SCHEMA);
-	const named = new Set([
-		schema,
-		...[...RESTART_FILES].map((file) => path.join(checkout, file)),
-		...restartFiles.map((file) => realpathSync.native(file))
-	]);
+	const own = [schema, ...[...RESTART_FILES].map((file) => path.join(checkout, file))];
+	const named = new Map(own.map((file) => [file, file] as const));
+	for (const file of restartFiles.map(canonicalOf)) {
+		const target = targetOf(file);
+		if (target !== undefined && !named.has(target)) named.set(target, file);
+		named.set(file, file);
+	}
 	const digests = new Map<string, string | undefined>();
-	const compare = (file: string) => {
-		if (!named.has(file)) return;
+	const compare = (watched: string) => {
+		const file = named.get(watched);
+		if (file === undefined) return;
 		const digest = digestOf(file);
 		if (digest === digests.get(file)) return;
 		digests.set(file, digest);
@@ -252,7 +267,7 @@ export function watchCheckout(
 		if (filename === null) handlers.onSource();
 		else dispatch(`src/${slashed(filename.toString())}`);
 	});
-	const directories = new Set([...named].map((file) => path.dirname(file)));
+	const directories = new Set([...named.keys()].map((file) => path.dirname(file)));
 	const watchers = [
 		source,
 		...[...directories].map((directory) =>
@@ -261,7 +276,7 @@ export function watchCheckout(
 			})
 		)
 	];
-	for (const file of named) digests.set(file, digestOf(file));
+	for (const file of new Set(named.values())) digests.set(file, digestOf(file));
 	return {
 		close: () => {
 			for (const watcher of watchers) watcher.close();
@@ -560,6 +575,7 @@ export async function runCloudConfectDev({
 			log
 		})
 	);
+	log('Watching for changes.');
 	queue.request();
 	await stopped;
 	watcher.close();

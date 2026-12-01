@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { runLocalConfectDev } from './confect-dev';
 import { watchAuthoredContent } from './generate-authored-content';
 import { portlessOwnsPort, preflightOrExit, resolveTestPort } from './dev-ports';
+import { devRestartFiles } from './dev-restart-files';
 import { localConvexMode } from './local-convex-env';
 import { invalidateLocalTestBackendUrl } from './test-backend-url';
 
@@ -69,7 +70,10 @@ async function main(): Promise<void> {
 					runLocalConfectDev({
 						mode: 'dev:test',
 						command,
-						restartFiles: [fileURLToPath(new URL('../vite.config.ts', import.meta.url))],
+						restartFiles: [
+							fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
+							...devRestartFiles()
+						],
 						env: testEnv
 					})
 			})

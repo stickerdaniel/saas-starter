@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { runLocalConfectDev } from './confect-dev';
 import { portlessOwnsPort, preflightOrExit, resolveDevPort } from './dev-ports';
+import { devRestartFiles } from './dev-restart-files';
 import { localConvexMode } from './local-convex-env';
 
 // Wrapper for `bun run dev` and `bun run dev:frontend`. Spawns vite on a
@@ -22,7 +23,10 @@ if (confectDevMode) {
 		await runLocalConfectDev({
 			mode: confectDevMode,
 			command: ['vite', 'dev', ...portArgs],
-			restartFiles: [fileURLToPath(new URL('../vite.config.ts', import.meta.url))],
+			restartFiles: [
+				fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
+				...devRestartFiles()
+			],
 			env: { ...process.env }
 		})
 	);
