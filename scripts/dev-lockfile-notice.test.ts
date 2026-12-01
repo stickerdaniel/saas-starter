@@ -1,10 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
 	chmodSync,
 	cpSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync
 } from 'node:fs';
@@ -245,7 +247,12 @@ const touched = new Map<string, Buffer>();
 function rewrite(file: string, contents: Buffer | string): void {
 	const absolute = path.join(checkout().repository, file);
 	if (!touched.has(absolute)) touched.set(absolute, readFileSync(absolute));
-	writeFileSync(absolute, contents);
+	const temporary = path.join(
+		path.dirname(absolute),
+		`${path.extname(absolute)}-${randomBytes(8).toString('hex')}.tmp`
+	);
+	writeFileSync(temporary, contents, { flag: 'wx' });
+	renameSync(temporary, absolute);
 }
 
 function original(file: string): Buffer {
