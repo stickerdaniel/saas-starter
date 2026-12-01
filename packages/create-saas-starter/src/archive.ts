@@ -107,7 +107,7 @@ function validateRawHeaderSize(value: Buffer): void {
 }
 
 function validatePaxMetadata(body: Buffer): void {
-	// Match node-tar's record acceptance so a malformed line cannot hide a later applied field.
+	// Reject unsafe text records too, even ones node-tar's byte framing would skip.
 	for (const line of body.toString('utf8').replace(/\n$/, '').split('\n')) {
 		const length = Number.parseInt(line, 10);
 		if (length !== Buffer.byteLength(line) + 1) continue;
@@ -123,30 +123,40 @@ function validatePaxMetadata(body: Buffer): void {
 		if (key !== 'path' && key !== 'linkpath') continue;
 		if (value.includes('\\')) fail(`backslash ${key === 'path' ? 'path' : 'link path'} metadata`);
 	}
+	const parsed = Pax.parseBytes(body);
+	if (parsed.path?.includes('\\')) fail('backslash path metadata');
+	if (parsed.linkpath?.includes('\\')) fail('backslash link path metadata');
 }
 
 function validateRawTarMetadata(raw: Buffer): void {
 	// ReadEntry normalizes separators on Windows, so validate only original metadata before parsing.
 	let offset = 0;
 	let entries = 0;
-	let nullBlocks = 0;
 	let extended: Pax | undefined;
 	let globalExtended: Pax | undefined;
+	let longPath: string | undefined;
+	let longLinkpath: string | undefined;
 	while (offset + 512 <= raw.length) {
 		const block = raw.subarray(offset, offset + 512);
+		const named =
+			longPath === undefined && longLinkpath === undefined
+				? extended
+				: Object.assign(Object.create(null), extended, {
+						path: extended?.path ?? longPath,
+						linkpath: extended?.linkpath ?? longLinkpath
+					});
 		let header: Header;
 		try {
-			header = new Header(block, 0, extended, globalExtended);
+			header = new Header(block, 0, named, globalExtended);
 		} catch {
 			return;
 		}
 		if (header.nullBlock) {
-			nullBlocks += 1;
-			offset += 512;
-			if (nullBlocks === 2) return;
-			continue;
+			if (raw.subarray(offset).some((byte) => byte !== 0)) {
+				fail('archive has data after its first null block');
+			}
+			return;
 		}
-		nullBlocks = 0;
 		if (!header.cksumValid || !header.path) return;
 		validateRawHeaderSize(block.subarray(124, 136));
 		if (header.size === undefined || !Number.isSafeInteger(header.size)) {
@@ -192,22 +202,22 @@ function validateRawTarMetadata(raw: Buffer): void {
 				fail(`metadata entry exceeds ${MAX_META_ENTRY_BYTES} bytes`);
 			}
 			const body = raw.subarray(bodyStart, bodyEnd);
-			const metadata = body.toString('utf8');
 			if (isPax) {
 				validatePaxMetadata(body);
 				if (header.type === 'GlobalExtendedHeader') {
-					globalExtended = Pax.parse(metadata, globalExtended, true);
+					globalExtended = Pax.parseBytes(body, globalExtended, true);
 				} else {
-					extended = Pax.parse(metadata, extended);
+					extended = Pax.parseBytes(body, extended);
 				}
 			} else {
 				validateRawSpelling(body, isGnuPath ? 'path' : 'link path');
-				extended ??= new Pax({});
-				if (isGnuPath) extended.path = metadata.replace(/\0.*/, '');
-				else extended.linkpath = metadata.replace(/\0.*/, '');
+				const nul = body.indexOf(0);
+				const name = body.subarray(0, nul === -1 ? body.length : nul).toString('utf8');
+				if (isGnuPath) longPath = name;
+				else longLinkpath = name;
 			}
 		} else {
-			extended = undefined;
+			extended = longPath = longLinkpath = undefined;
 		}
 		offset = nextOffset;
 	}
@@ -239,6 +249,9 @@ function parseTar(raw: Buffer): ParsedEntry[] {
 		if (event.type === 'end') return entries;
 		if (event.type === 'entry') {
 			if (event.entry.ignore) throw new Error('tar parser ignored an archive entry');
+			if (entries.length >= MAX_ARCHIVE_ENTRIES) {
+				throw new Error(`archive contains more than ${MAX_ARCHIVE_ENTRIES} entries`);
+			}
 			current = { entry: event.entry, chunks: [] };
 			continue;
 		}
