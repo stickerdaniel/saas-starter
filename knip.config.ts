@@ -102,7 +102,10 @@ export default {
 		'@confect/test',
 		'@effect/platform-node-shared',
 		// Tests import it; a project without them keeps it for its first Convex test.
-		'convex-test'
+		'convex-test',
+		// Declared for the stylesheet reader in .agents/skills/upstream-sync/scripts/apply-layout.ts,
+		// which a fork runs before its tree moves; .agents/ lies outside this Knip project.
+		'postcss-value-parser'
 	],
 	ignoreBinaries: [
 		// Windows process tree cleanup in scripts/dev-cloud.ts.

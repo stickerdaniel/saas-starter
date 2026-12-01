@@ -667,6 +667,13 @@
 		},
 		{
 			"type": "git",
+			"name": "postcssValueParser",
+			"url": "https://github.com/TrySound/postcss-value-parser",
+			"branch": "main",
+			"specialNotes": "CSS declaration value parser. Read the installed tag v4.2.0; lib/index.js is the entry and exports the parser with walk, stringify, and unit."
+		},
+		{
+			"type": "git",
 			"name": "spdxLicenseList",
 			"url": "https://github.com/sindresorhus/spdx-license-list",
 			"branch": "main",
