@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	watch,
@@ -326,6 +327,39 @@ describe('restart notice', () => {
 		expect(logs).toEqual([
 			'ready.config.ts changed. Restart the dev server to apply it.',
 			'edited.config.ts changed. Restart the dev server to apply it.'
+		]);
+	});
+
+	it('names a linked restart file by its link when its target changes and when a save replaces the link', async () => {
+		const root = checkout();
+		const edited = path.join(root, 'edited.config.ts');
+		const replaced = path.join(root, 'replaced.config.ts');
+		write(root, 'targets/edited.config.ts', 'export default {};\n');
+		write(root, 'targets/replaced.config.ts', 'export default {};\n');
+		write(root, 'saved.tmp', 'export default { saved: true };\n');
+		symlinkSync(path.join(root, 'targets/edited.config.ts'), edited);
+		symlinkSync(path.join(root, 'targets/replaced.config.ts'), replaced);
+		const logs: string[] = [];
+		const watcher = watchCheckoutForRuns({
+			root,
+			restartFiles: [edited, replaced],
+			request: () => {},
+			log: (line) => logs.push(line)
+		});
+		try {
+			await until(() => {
+				edit(path.join(root, 'targets/edited.config.ts'));
+				return logs.length >= 1;
+			});
+			renameSync(path.join(root, 'saved.tmp'), replaced);
+			await until(() => logs.length >= 2);
+		} finally {
+			watcher.close();
+		}
+
+		expect(logs).toEqual([
+			'edited.config.ts changed. Restart the dev server to apply it.',
+			'replaced.config.ts changed. Restart the dev server to apply it.'
 		]);
 	});
 
