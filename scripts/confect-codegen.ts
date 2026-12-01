@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { withCheckoutLock } from './checkout-lock';
 import { generateAuthoredContent } from './generate-authored-content';
+import { sanitizedGitEnv } from './git-context';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -170,13 +171,18 @@ export function bunExecutable(): string {
 	return process.versions.bun ? process.execPath : 'bun';
 }
 
-function gitLsFiles(root: string, args: string[]): string[] {
-	const result = spawnSync('git', ['ls-files', '-z', ...args], {
+function git(root: string, args: string[]) {
+	return spawnSync('git', args, {
 		cwd: root,
 		encoding: 'utf8',
+		env: sanitizedGitEnv(),
 		maxBuffer: 256 * 1024 * 1024,
 		stdio: ['ignore', 'pipe', 'pipe']
 	});
+}
+
+function gitLsFiles(root: string, args: string[]): string[] {
+	const result = git(root, ['ls-files', '-z', ...args]);
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
 		throw new CodegenError(`git ls-files failed in ${root}:\n${result.stderr}`);
@@ -218,31 +224,36 @@ function hasEntry(file: string): boolean {
 	}
 }
 
-function isWithin(file: string, directory: string): boolean {
-	const relative = path.relative(directory, file);
+function isWithin(file: string, directory: string, paths: typeof path = path): boolean {
+	const relative = paths.relative(directory, file);
 	return (
 		relative === '' ||
-		(relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+		(relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative))
 	);
 }
 
-function isFirstParty(target: string): boolean {
-	return !target.split(path.sep).includes(NODE_MODULES);
+function isFirstParty(target: string, holder: string): boolean {
+	return !path
+		.relative(holder, target)
+		.split(path.sep)
+		.filter((segment) => segment !== '..')
+		.includes(NODE_MODULES);
 }
 
 function gitHolds(member: string): boolean {
-	const result = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], {
-		cwd: member,
-		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'pipe']
-	});
-	const holds = result.status === 0 && result.stdout.trim() === 'true';
-	if (!holds && hasEntry(path.join(member, GIT_DIRECTORY))) {
-		throw new CodegenError(
-			`${member} has a .git entry but is not the top level of a Git checkout.`
-		);
+	if (hasEntry(path.join(member, GIT_DIRECTORY))) {
+		const top = git(member, ['rev-parse', '--is-inside-work-tree', '--show-prefix']);
+		const [inside, prefix] = top.status === 0 ? top.stdout.split(/\r?\n/) : [];
+		if (inside !== 'true' || prefix !== '') {
+			throw new CodegenError(
+				`${member} has a .git entry but is not the top level of a Git checkout.`
+			);
+		}
+		return true;
 	}
-	return holds;
+	const inside = git(member, ['rev-parse', '--is-inside-work-tree']);
+	if (inside.status !== 0 || inside.stdout.trim() !== 'true') return false;
+	return git(member, ['check-ignore', '-q', '--', '.']).status === 1;
 }
 
 function namedFiles(member: string, source: string): string[] {
@@ -252,20 +263,28 @@ function namedFiles(member: string, source: string): string[] {
 	return walkedFiles(absolute).map((file) => `${source}/${file}`);
 }
 
+function ignoredGeneratedFiles(member: string): string[] {
+	return IGNORED_GENERATED_SOURCES.flatMap((source) => namedFiles(member, source));
+}
+
 function gitFiles(member: string): string[] {
 	assertNoGitlinks(member);
 	return [
 		...gitLsFiles(member, ['--cached', '--others', '--exclude-standard']),
-		...IGNORED_GENERATED_SOURCES.flatMap((source) => namedFiles(member, source))
+		...ignoredGeneratedFiles(member)
 	];
 }
 
-function memberFiles(member: string, excluded: string): string[] {
-	const listed = gitHolds(member) ? gitFiles(member) : walkedFiles(member);
-	return [...new Set(listed)].filter(
-		(file) =>
-			!file.split('/').includes(NODE_MODULES) && !isWithin(path.join(member, file), excluded)
-	);
+function memberFiles(member: string, excluded: string, copied: boolean): string[] {
+	const listed = !copied
+		? ignoredGeneratedFiles(member)
+		: gitHolds(member)
+			? gitFiles(member)
+			: walkedFiles(member);
+	return listed
+		.filter((file) => !file.split('/').includes(NODE_MODULES))
+		.map((file) => path.join(member, file))
+		.filter((file) => !isWithin(file, excluded));
 }
 
 function isObject(value: unknown): value is { readonly [key: string]: unknown } {
@@ -321,18 +340,26 @@ function backendClosure(root: string): Closure {
 			}
 			const target = realpathSync.native(path.join(directory, NODE_MODULES, name));
 			if (directory !== member) ancestorLinks.push({ directory, name, target });
-			if (isFirstParty(target)) members.add(target);
+			if (isFirstParty(target, directory)) members.add(target);
 		}
 	}
 	return { backend, members, ancestorLinks };
 }
 
-function commonDirectory(directories: readonly string[]): string {
+export function commonDirectory(directories: readonly string[], paths: typeof path = path): string {
 	const [first, ...rest] = directories;
 	if (first === undefined) throw new CodegenError('The closure holds no member.');
 	let common = first;
 	for (const directory of rest) {
-		while (!isWithin(directory, common)) common = path.dirname(common);
+		while (!isWithin(directory, common, paths)) {
+			const parent = paths.dirname(common);
+			if (parent === common) {
+				throw new CodegenError(
+					`${first} and ${directory} have no common directory. Members on different volumes cannot join one copy.`
+				);
+			}
+			common = parent;
+		}
 	}
 	return common;
 }
@@ -363,7 +390,7 @@ function linkPackage(target: string, destination: string): void {
 function rebuildNodeModules(
 	member: string,
 	copy: string,
-	linked: (target: string) => string,
+	linked: (target: string, holder: string) => string,
 	leftOut: ReadonlySet<string>
 ): void {
 	const nodeModules = path.join(member, NODE_MODULES);
@@ -376,8 +403,8 @@ function rebuildNodeModules(
 			continue;
 		}
 		if (!statSync(target).isDirectory()) continue;
-		const destination = linked(target);
-		if (destination === target && isFirstParty(target) && leftOut.has(name)) continue;
+		const destination = linked(target, member);
+		if (destination === target && isFirstParty(target, member) && leftOut.has(name)) continue;
 		linkPackage(destination, path.join(copy, NODE_MODULES, name));
 	}
 }
@@ -391,28 +418,31 @@ function devOnlyNames(member: string): Set<string> {
 	);
 }
 
-function holdsPackages(directory: string): boolean {
+function packageHolder(directory: string): string | undefined {
 	const name = path.basename(directory);
-	return (
-		name === NODE_MODULES ||
-		(name.startsWith('@') && path.basename(path.dirname(directory)) === NODE_MODULES)
-	);
+	if (name === NODE_MODULES) return path.dirname(directory);
+	const scope = path.dirname(directory);
+	return name.startsWith('@') && path.basename(scope) === NODE_MODULES
+		? path.dirname(scope)
+		: undefined;
 }
 
-function assertPrivateLinks(parent: string): void {
+function assertPrivateLinks(parent: string, base: string): void {
 	const own = realpathSync.native(parent);
 	const visit = (directory: string) => {
+		const holder = packageHolder(directory);
+		const live = holder === undefined ? undefined : path.join(base, path.relative(parent, holder));
 		for (const entry of readdirSync(directory, { withFileTypes: true })) {
 			const child = path.join(directory, entry.name);
 			if (entry.isDirectory()) visit(child);
-			if (!entry.isSymbolicLink() || !holdsPackages(directory)) continue;
+			if (!entry.isSymbolicLink() || live === undefined) continue;
 			let target: string;
 			try {
 				target = realpathSync.native(child);
 			} catch {
 				continue;
 			}
-			if (isFirstParty(target) && !isWithin(target, own)) {
+			if (isFirstParty(target, live) && !isWithin(target, own)) {
 				throw new CodegenError(
 					`${path.relative(parent, child).split(path.sep).join('/')} resolves to the live workspace member ${target} outside the scratch copy.`
 				);
@@ -422,15 +452,13 @@ function assertPrivateLinks(parent: string): void {
 	visit(parent);
 }
 
-function copyListedFile(root: string, scratch: string, file: string): void {
-	const source = path.join(root, file);
+function copyListedFile(source: string, destination: string, file: string): void {
 	let stats;
 	try {
 		stats = lstatSync(source);
 	} catch {
 		return;
 	}
-	const destination = path.join(scratch, file);
 	if (stats.isSymbolicLink()) {
 		mkdirSync(path.dirname(destination), { recursive: true });
 		symlinkSync(readlinkSync(source), destination);
@@ -459,7 +487,9 @@ export function prepareScratch(root: string): Scratch {
 		(member) => !members.some((other) => other !== member && isWithin(member, other))
 	);
 	const excluded = path.join(closure.backend, CONFECT_GENERATED_DIR);
-	const listed = copies.map((member) => [member, memberFiles(member, excluded)] as const);
+	const listed = new Set(
+		members.flatMap((member) => memberFiles(member, excluded, copies.includes(member)))
+	);
 	assertRealWriteRoots(root);
 	const base = commonDirectory([
 		...members,
@@ -467,13 +497,13 @@ export function prepareScratch(root: string): Scratch {
 	]);
 	const parent = mkdtempSync(path.join(tmpdir(), 'confect-codegen-'));
 	const place = (live: string) => path.join(parent, path.relative(base, live));
-	const linked = (target: string) =>
-		isFirstParty(target) && copies.some((member) => isWithin(target, member))
+	const linked = (target: string, holder: string) =>
+		isFirstParty(target, holder) && copies.some((member) => isWithin(target, member))
 			? place(target)
 			: target;
 	try {
-		for (const [member, files] of listed) {
-			for (const file of files) copyListedFile(member, place(member), file);
+		for (const file of listed) {
+			copyListedFile(file, place(file), path.relative(closure.backend, file));
 		}
 		for (const member of members) {
 			const leftOut = member === closure.backend ? new Set<string>() : devOnlyNames(member);
@@ -481,9 +511,9 @@ export function prepareScratch(root: string): Scratch {
 		}
 		for (const { directory, name, target } of closure.ancestorLinks) {
 			if (closure.members.has(directory)) continue;
-			linkPackage(linked(target), path.join(place(directory), NODE_MODULES, name));
+			linkPackage(linked(target, directory), path.join(place(directory), NODE_MODULES, name));
 		}
-		assertPrivateLinks(parent);
+		assertPrivateLinks(parent, base);
 		return { parent, backend: place(closure.backend) };
 	} catch (error) {
 		rmSync(parent, { recursive: true, force: true });

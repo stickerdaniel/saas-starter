@@ -22,6 +22,8 @@ import { checkoutLockPath } from './checkout-lock';
 import {
 	bunExecutable,
 	CONFECT_GENERATED_DIR,
+	CodegenError,
+	commonDirectory,
 	CONVEX_DIR,
 	confectCodegen,
 	confectPreflight,
@@ -50,6 +52,7 @@ type Json = { readonly [key: string]: unknown };
 type Member = { directory: string; manifest: Json; files?: Readonly<Record<string, string>> };
 
 const fixtures: string[] = [];
+const locks: string[] = [];
 
 function write(root: string, file: string, contents: string): void {
 	mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -114,12 +117,22 @@ const BASE_MEMBERS: readonly Member[] = [
 	member('web', 'packages/web', { dependencies: { '@fixture/ui': 'workspace:*' } })
 ];
 
+function declaring(directory: string, fields: Json): (members: Member[]) => Member[] {
+	return (members) =>
+		members.map((entry) =>
+			entry.directory === directory
+				? { ...entry, manifest: { ...entry.manifest, ...fields } }
+				: entry
+		);
+}
+
 function workspace(
 	extra: readonly Member[] = [],
 	edit: (members: Member[]) => Member[] = (members) => members,
-	rootManifest: Json = {}
+	rootManifest: Json = {},
+	under = ''
 ): string {
-	const root = scratchDirectory('confect-closure-');
+	const root = path.join(scratchDirectory('confect-closure-'), under);
 	const members = edit([...BASE_MEMBERS, ...extra]);
 	writeJson(root, 'package.json', {
 		name: 'fixture',
@@ -150,7 +163,9 @@ function install(root: string): void {
 }
 
 function preflight(root: string, codegen?: Codegen) {
-	return confectPreflight(path.join(root, BACKEND), { codegen, generateContent: () => {} });
+	const backend = path.join(root, BACKEND);
+	locks.push(checkoutLockPath(backend));
+	return confectPreflight(backend, { codegen, generateContent: () => {} });
 }
 
 function probing(probe: (scratch: string) => void): Codegen {
@@ -173,12 +188,8 @@ function outputs(backend: string) {
 }
 
 afterEach(() => {
-	for (const root of fixtures.splice(0)) {
-		if (existsSync(path.join(root, BACKEND))) {
-			rmSync(checkoutLockPath(path.join(root, BACKEND)), { force: true });
-		}
-		rmSync(root, { recursive: true, force: true });
-	}
+	for (const lock of locks.splice(0)) rmSync(lock, { force: true });
+	for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 describe('confect codegen closure', () => {
@@ -544,6 +555,116 @@ describe('confect codegen closure', () => {
 		expect(result).toEqual({ added: [], changed: [], removed: [] });
 		expect(manifest(root)).toEqual(before);
 	}, 120_000);
+
+	it('leaves a live sentinel byte-equal in a checkout below a directory named node_modules', async () => {
+		const root = workspace([], undefined, {}, 'node_modules/project');
+		write(root, 'packages/emails/sentinel.txt', 'LIVE\n');
+
+		await expect(
+			preflight(
+				root,
+				probing((scratch) =>
+					writeFileSync(
+						path.join(scratch, 'node_modules/@fixture/emails/sentinel.txt'),
+						'ALTERED\n'
+					)
+				)
+			)
+		).rejects.toThrow('changed ../emails/sentinel.txt');
+		expect(readFileSync(path.join(root, 'packages/emails/sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	});
+
+	it('adds the ignored generated sources of a nested member to the copy that holds it', async () => {
+		const mail: Member = {
+			directory: `${BACKEND}/packages/mail`,
+			manifest: { name: '@fixture/mail', exports: './index.ts' },
+			files: {
+				'.gitignore': 'src/lib/emails/generated/\n',
+				'index.ts': "export { fieldName } from './src/lib/emails/generated/index.ts';\n",
+				'src/lib/emails/generated/index.ts': "export const fieldName = 'nested';\n"
+			}
+		};
+		const root = workspace(
+			[mail],
+			declaring(BACKEND, {
+				dependencies: { '@fixture/emails': 'workspace:*', '@fixture/mail': 'workspace:*' }
+			})
+		);
+		const backend = path.join(root, BACKEND);
+		write(backend, '.gitignore', 'node_modules\n');
+		runGit(backend, ['init', '-q']);
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					member: existsSync(path.join(scratch, 'packages/mail/src/lib/emails/generated/index.ts')),
+					backend: existsSync(path.join(scratch, 'src/lib/emails/generated/index.ts'))
+				};
+			})
+		);
+
+		expect(observed).toEqual({ member: true, backend: false });
+	});
+
+	it('follows a member that only the backend declares under devDependencies', async () => {
+		const root = workspace(
+			[member('config', 'packages/config')],
+			declaring(BACKEND, { devDependencies: { '@fixture/config': 'workspace:*' } })
+		);
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					resolved: resolvedFrom(scratch, '@fixture/config'),
+					copy: realpathSync(path.join(scratch, '../config/index.ts'))
+				};
+			})
+		);
+
+		expect(observed.resolved).toBe(observed.copy);
+	});
+
+	it('leaves out a member that only a reached member declares under devDependencies', async () => {
+		const root = workspace(
+			[member('config', 'packages/config')],
+			declaring('packages/emails', { devDependencies: { '@fixture/config': 'workspace:*' } })
+		);
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					copy: existsSync(path.join(scratch, '../config')),
+					link: existsSync(path.join(scratch, '../emails/node_modules/@fixture/config'))
+				};
+			})
+		);
+
+		expect(observed).toEqual({ copy: false, link: false });
+	});
+
+	it('refuses members on two Windows volumes by name', () => {
+		let steps = 0;
+		const win32: typeof path = {
+			...path.win32,
+			dirname: (file) => {
+				steps += 1;
+				if (steps > 64) throw new Error('commonDirectory passed its deadline of 64 steps');
+				return path.win32.dirname(file);
+			}
+		};
+		const directories = ['C:\\repo\\packages\\backend', 'D:\\shared\\emails'];
+
+		expect(() => commonDirectory(directories, win32)).toThrow(CodegenError);
+		expect(() => commonDirectory(directories, win32)).toThrow(
+			`${directories[0]} and ${directories[1]} have no common directory`
+		);
+	});
 });
 
 function runGit(root: string, args: string[]): void {
