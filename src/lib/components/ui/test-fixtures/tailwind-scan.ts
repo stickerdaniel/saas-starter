@@ -1,8 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, extname, relative, resolve } from 'node:path';
+import { basename, dirname, extname, relative, resolve } from 'node:path';
 import { compile, type Resolver } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
-import postcss from 'postcss';
 import { FLAT_TREE, inPathSets } from '../../../../../scripts/path-sets.ts';
 
 export const primitivesDirectory = resolve(import.meta.dirname, '..');
@@ -13,42 +12,38 @@ export interface StylesheetScan {
 	candidates: Set<string>;
 }
 
+type Source = Awaited<ReturnType<typeof compile>>['sources'][number];
+
 interface StylesheetOptions {
-	css?: string;
 	customCssResolver?: Resolver;
+	keepSource?: (source: Source) => boolean;
 }
 
-const compileStylesheet = (
-	entry: string,
-	{ css = readFileSync(entry, 'utf8'), customCssResolver }: StylesheetOptions
-) => compile(css, { base: dirname(entry), from: entry, onDependency: () => {}, customCssResolver });
+const compileStylesheet = (entry: string, customCssResolver?: Resolver) =>
+	compile(readFileSync(entry, 'utf8'), {
+		base: dirname(entry),
+		from: entry,
+		onDependency: () => {},
+		customCssResolver
+	});
 
 export async function scanStylesheet(
 	entry: string,
-	options: StylesheetOptions = {}
+	{ customCssResolver, keepSource = () => true }: StylesheetOptions = {}
 ): Promise<StylesheetScan> {
-	const compiler = await compileStylesheet(entry, options);
+	const compiler = await compileStylesheet(entry, customCssResolver);
 	const root =
 		compiler.root === 'none'
 			? []
 			: [{ ...(compiler.root ?? { base: dirname(entry), pattern: '**/*' }), negated: false }];
-	const scanner = new Scanner({ sources: [...root, ...compiler.sources] });
+	const scanner = new Scanner({ sources: [...root, ...compiler.sources.filter(keepSource)] });
 	const candidates = new Set(scanner.scan());
 	return { files: new Set(scanner.files.map((file) => realpathSync(file))), candidates };
 }
 
-export async function buildStylesheet(
-	entry: string,
-	candidates: Iterable<string>,
-	options: StylesheetOptions = {}
-): Promise<string> {
-	const compiler = await compileStylesheet(entry, options);
+export async function buildStylesheet(entry: string, candidates: Iterable<string>) {
+	const compiler = await compileStylesheet(entry);
 	return compiler.build([...new Set(candidates)].sort());
-}
-
-export async function missingPrimitiveCandidates({ candidates }: StylesheetScan) {
-	const primitives = await scanStylesheet(resolve(primitivesDirectory, 'primitives.css'));
-	return [...primitives.candidates].filter((candidate) => !candidates.has(candidate));
 }
 
 const repositoryPath = (file: string) => relative(checkout, file);
@@ -62,9 +57,21 @@ const candidatesOf = (file: string) =>
 		{ content: readFileSync(file, 'utf8'), extension: extname(file).slice(1) }
 	]);
 
+export function missingPrimitiveCandidates({ candidates }: StylesheetScan): string[] {
+	const directory = { base: primitivesDirectory, pattern: '**/*', negated: false };
+	const everyFile = new Scanner({ sources: [directory] });
+	everyFile.scan();
+	const testSources = everyFile.files
+		.filter((file) => isTestSource(realpathSync(file)))
+		.map((file) => ({ base: dirname(file), pattern: basename(file), negated: true }));
+	const production = new Scanner({ sources: [directory, ...testSources] });
+	return production.scan().filter((candidate) => !candidates.has(candidate));
+}
+
 export interface ExcludedSources {
 	outsideTests: string[];
 	reproducesCssWithoutExclusions: boolean;
+	cssEqual: boolean;
 	changeCss: string[];
 }
 
@@ -72,42 +79,24 @@ export async function excludedSources(
 	entry: string,
 	keptExclusions: readonly string[] = []
 ): Promise<ExcludedSources> {
-	const root = postcss.parse(readFileSync(entry, 'utf8'), { from: entry });
-	root.walkAtRules('source', (rule) => {
-		if (rule.params.startsWith('not ') && !keptExclusions.includes(rule.params)) rule.remove();
-	});
-	const withoutExclusions = { css: root.toString() };
 	const scan = await scanStylesheet(entry);
-	const unexcluded = await scanStylesheet(entry, withoutExclusions);
+	const unexcluded = await scanStylesheet(entry, {
+		keepSource: ({ negated, pattern }) => !negated || keptExclusions.includes(pattern)
+	});
 	const excluded = [...unexcluded.files].filter((file) => !scan.files.has(file));
 	const outsideTests = excluded.filter((file) => !isTestSource(file));
 	const buildWith = (files: readonly string[]) =>
 		buildStylesheet(entry, [...scan.candidates, ...files.flatMap(candidatesOf)]);
-	const changeCss =
-		(await buildWith(outsideTests)) === (await buildWith([]))
-			? []
-			: await filesAddingCss(entry, scan.candidates, outsideTests);
+	const css = await buildWith([]);
+	const cssEqual = (await buildWith(outsideTests)) === css;
+	const changeCss: string[] = [];
+	if (!cssEqual)
+		for (const file of outsideTests) if ((await buildWith([file])) !== css) changeCss.push(file);
 	return {
 		outsideTests: outsideTests.map(repositoryPath),
 		reproducesCssWithoutExclusions:
-			(await buildWith(excluded)) ===
-			(await buildStylesheet(entry, unexcluded.candidates, withoutExclusions)),
+			(await buildWith(excluded)) === (await buildStylesheet(entry, unexcluded.candidates)),
+		cssEqual,
 		changeCss: changeCss.map(repositoryPath)
 	};
-}
-
-async function filesAddingCss(
-	entry: string,
-	candidates: ReadonlySet<string>,
-	files: readonly string[]
-) {
-	const compiler = await compileStylesheet(entry, {});
-	let css = compiler.build([...candidates]);
-	const adding: string[] = [];
-	for (const file of files) {
-		const next = compiler.build(candidatesOf(file));
-		if (next !== css) adding.push(file);
-		css = next;
-	}
-	return adding;
 }

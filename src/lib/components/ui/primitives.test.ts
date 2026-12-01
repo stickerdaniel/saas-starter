@@ -30,7 +30,7 @@ describe('the primitives stylesheet', () => {
 		expect([...scan.files].filter((file) => !file.startsWith(`${primitivesDirectory}/`))).toEqual(
 			[]
 		);
-		expect(await missingPrimitiveCandidates(scan)).toEqual([]);
+		expect(missingPrimitiveCandidates(scan)).toEqual([]);
 	});
 
 	it('scans no file of the tests set when compiled alone', async () => {
@@ -40,11 +40,11 @@ describe('the primitives stylesheet', () => {
 	});
 
 	it('excludes a file outside the tests set only when the CSS stays byte-equal', async () => {
-		const { reproducesCssWithoutExclusions, changeCss } = await excludedSources(
+		const { reproducesCssWithoutExclusions, cssEqual, changeCss } = await excludedSources(
 			join(import.meta.dirname, 'primitives.css')
 		);
 
 		expect(reproducesCssWithoutExclusions).toBe(true);
-		expect(changeCss).toEqual([]);
+		expect({ cssEqual, changeCss }).toEqual({ cssEqual: true, changeCss: [] });
 	});
 });

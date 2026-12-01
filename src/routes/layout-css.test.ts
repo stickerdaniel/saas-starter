@@ -105,7 +105,7 @@ describe('Tailwind sources of the app stylesheet', () => {
 		const streamdown = realpathSync(join(appModules, 'svelte-streamdown/dist'));
 		expect([...scan.files].some((file) => file.startsWith(`${streamdown}/`))).toBe(true);
 		expect(scan.files).toContain(join(primitivesDirectory, 'card/card.svelte'));
-		expect(await missingPrimitiveCandidates(scan)).toEqual([]);
+		expect(missingPrimitiveCandidates(scan)).toEqual([]);
 		expect(scanned.filter((file) => !scan.files.has(file))).toEqual([]);
 		expect(skipped.filter((file) => scan.files.has(file))).toEqual([]);
 	});
@@ -119,15 +119,13 @@ describe('test sources of the app stylesheet', { timeout: 30_000 }, () => {
 	});
 
 	it('excludes a file outside the tests set only when the CSS stays byte-equal', async () => {
-		const { outsideTests, reproducesCssWithoutExclusions, changeCss } = await excludedSources(
-			entry,
-			["not '../lib/emails'"]
-		);
+		const { outsideTests, reproducesCssWithoutExclusions, cssEqual, changeCss } =
+			await excludedSources(entry, ['../lib/emails']);
 
 		expect(outsideTests).toContain(
 			'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte'
 		);
 		expect(reproducesCssWithoutExclusions).toBe(true);
-		expect(changeCss).toEqual([]);
+		expect({ cssEqual, changeCss }).toEqual({ cssEqual: true, changeCss: [] });
 	});
 });
