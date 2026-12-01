@@ -202,7 +202,9 @@ function validateRawTarMetadata(raw: Buffer): void {
 				fail(`metadata entry exceeds ${MAX_META_ENTRY_BYTES} bytes`);
 			}
 			const body = raw.subarray(bodyStart, bodyEnd);
-			if (isPax) {
+			if (body.length === 0) {
+				// node-tar applies no metadata from an empty metadata entry.
+			} else if (isPax) {
 				validatePaxMetadata(body);
 				if (header.type === 'GlobalExtendedHeader') {
 					globalExtended = Pax.parseBytes(body, globalExtended, true);

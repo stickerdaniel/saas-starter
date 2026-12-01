@@ -246,6 +246,26 @@ describe('validateTemplateArchive', () => {
 		);
 	});
 
+	it.each(['NextFileHasLongPath', 'OldGnuLongPath'] as const)(
+		'keeps validating after an empty %s entry',
+		async (type) => {
+			const compressed = tarGz([
+				...validTemplateEntries(),
+				{ path: '././@LongLink', type, data: '' },
+				{ path: 'root/anchor.txt', data: 'anchor' },
+				{
+					path: 'PaxHeader/large',
+					type: 'ExtendedHeader',
+					data: Buffer.alloc(1024 * 1024 + 1, 0x61)
+				}
+			]);
+
+			await expect(validateTemplateArchive(compressed, REVISION)).rejects.toThrow(
+				'metadata entry exceeds 1048576 bytes'
+			);
+		}
+	);
+
 	it('rejects entries after the first null block', async () => {
 		const raw = gunzipSync(tarGz(validTemplateEntries()));
 		const after = gunzipSync(tarGz([{ path: 'root/after.txt', data: 'after' }]));
