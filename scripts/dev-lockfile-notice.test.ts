@@ -8,6 +8,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync
 } from 'node:fs';
 import { createServer } from 'node:net';
@@ -266,6 +267,17 @@ function remove(file: string): void {
 	rmSync(absolute);
 }
 
+const linked = new Map<string, string>();
+
+function linkToCopy(file: string): void {
+	const absolute = path.join(checkout().repository, file);
+	if (!touched.has(absolute)) touched.set(absolute, readFileSync(absolute));
+	const target = `${absolute}.target`;
+	linked.set(absolute, target);
+	renameSync(absolute, target);
+	symlinkSync(target, absolute);
+}
+
 beforeAll(() => {
 	prepareFixture(checkout().repository);
 });
@@ -277,6 +289,11 @@ afterEach(async () => {
 	const left = await waitUntilGone(standInPids());
 	for (const pid of left) process.kill(pid, 'SIGKILL');
 	for (const entry of readdirSync(directory)) rmSync(path.join(directory, entry));
+	for (const [link, target] of linked) {
+		rmSync(link, { force: true });
+		rmSync(target, { force: true });
+	}
+	linked.clear();
 	for (const [file, contents] of touched) writeFileSync(file, contents);
 	touched.clear();
 	expect(left).toEqual([]);
@@ -393,6 +410,22 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 				'dev gave no vite.config.ts notice'
 			);
 			expect(command.lines.filter((line) => line === LOCKFILE_NOTICE)).toHaveLength(1);
+		},
+		CASE_MS
+	);
+
+	it(
+		'dev gives a notice when a save replaces a symlinked bun.lock',
+		async () => {
+			const lockfile = original('bun.lock');
+			linkToCopy('bun.lock');
+			const command = await startReady('dev', LOCAL_READY);
+			rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
+			await command.waitFor(
+				(line) => line === LOCKFILE_NOTICE,
+				NOTICE_MS,
+				'dev gave no notice for the bun.lock that replaced the link'
+			);
 		},
 		CASE_MS
 	);

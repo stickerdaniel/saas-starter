@@ -220,14 +220,8 @@ function digestOf(file: string): string | undefined {
 	}
 }
 
-function canonicalOf(file: string): string {
-	try {
-		return realpathSync.native(file);
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-		return path.join(realpathSync.native(path.dirname(file)), path.basename(file));
-	}
-}
+const canonicalOf = (file: string) =>
+	path.join(realpathSync.native(path.dirname(file)), path.basename(file));
 
 const slashed = (file: string) => file.split(path.sep).join('/');
 
