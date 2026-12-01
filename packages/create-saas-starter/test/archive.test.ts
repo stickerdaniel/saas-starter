@@ -277,6 +277,15 @@ describe('validateTemplateArchive', () => {
 		}
 	);
 
+	it.each(['TapeVolumeHeader', 'SparseFile'] as const)(
+		'rejects %s entries the tar parser skips',
+		async (type) => {
+			await expect(validates([{ path: `root/bad-${type}`, type }])).rejects.toThrow(
+				/ignored an archive entry/
+			);
+		}
+	);
+
 	it('rejects unknown and dangling aliases', async () => {
 		await expect(
 			validateTemplateArchive(

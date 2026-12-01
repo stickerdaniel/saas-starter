@@ -57,7 +57,9 @@ export function tarGz(entries: TarFixtureEntry[]): Buffer {
 	for (const entry of entries) {
 		const data = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data ?? '');
 		if (entry.paxPath !== undefined || entry.paxLinkpath !== undefined) {
-			chunks.push(new Pax({ path: entry.paxPath, linkpath: entry.paxLinkpath }).encode());
+			chunks.push(
+				Buffer.from(new Pax({ path: entry.paxPath, linkpath: entry.paxLinkpath }).encode())
+			);
 		}
 		const headerData: HeaderData = {
 			path: entry.rawPath === undefined ? entry.path : 'RawPath',
@@ -75,7 +77,7 @@ export function tarGz(entries: TarFixtureEntry[]): Buffer {
 		};
 		let block = Buffer.alloc(512);
 		if (new Header(headerData).encode(block)) {
-			chunks.push(new Pax({ path: entry.path, linkpath: entry.linkpath }).encode());
+			chunks.push(Buffer.from(new Pax({ path: entry.path, linkpath: entry.linkpath }).encode()));
 			block = Buffer.alloc(512);
 			if (new Header({ ...headerData, path: 'PaxEntry', linkpath: '' }).encode(block)) {
 				throw new Error(`Fixture could not encode path: ${entry.path}`);

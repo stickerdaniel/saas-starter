@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { create, list, type ReadEntry } from 'tar';
+import { create, entries } from 'tar';
 
 interface RegistryPackage {
 	name: string;
@@ -231,19 +231,11 @@ async function testPackedPackage(): Promise<void> {
 	async function tarballEntries(
 		file: string
 	): Promise<Map<string, { data: Buffer; mode: number }>> {
-		const entries = new Map<string, { data: Buffer; mode: number }>();
-		await list({
-			file,
-			strict: true,
-			onReadEntry: (entry: ReadEntry) => {
-				const chunks: Buffer[] = [];
-				entry.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
-				entry.on('end', () =>
-					entries.set(entry.path, { data: Buffer.concat(chunks), mode: entry.mode ?? 0 })
-				);
-			}
-		});
-		return entries;
+		const result = new Map<string, { data: Buffer; mode: number }>();
+		for await (const entry of entries(readFileSync(file), { strict: true })) {
+			result.set(entry.path, { data: Buffer.from(await entry.bytes()), mode: entry.mode ?? 0 });
+		}
+		return result;
 	}
 
 	function findInstalledPackage(name: string): string {
