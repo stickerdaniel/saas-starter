@@ -120,7 +120,7 @@ describe('test sources of the app stylesheet', { timeout: 30_000 }, () => {
 
 	it('excludes a file outside the tests set only when the CSS stays byte-equal', async () => {
 		const { outsideTests, reproducesCssWithoutExclusions, cssEqual, changeCss } =
-			await excludedSources(entry, [join(import.meta.dirname, '../lib/emails')]);
+			await excludedSources(entry, [{ base: import.meta.dirname, pattern: '../lib/emails' }]);
 
 		expect(outsideTests).toContain(
 			'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte'

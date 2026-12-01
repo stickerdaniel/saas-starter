@@ -63,11 +63,14 @@ export function missingPrimitiveCandidates({ candidates }: StylesheetScan): stri
 	everyFile.scan();
 	const testSources = everyFile.files
 		.filter((file) => isTestSource(realpathSync(file)))
-		.map((file) => ({
-			base: dirname(file),
-			pattern: basename(file).replace(/[\\*?[\]{}()!]/g, '\\$&'),
-			negated: true
-		}));
+		.map((file) => {
+			const pattern = basename(file);
+			if (!/^[\w.+-]+$/.test(pattern))
+				throw new Error(
+					`${repositoryPath(file)}: the name of a test file here holds letters, digits and _ . + - only`
+				);
+			return { base: dirname(file), pattern, negated: true };
+		});
 	const production = new Scanner({ sources: [directory, ...testSources] });
 	return production.scan().filter((candidate) => !candidates.has(candidate));
 }
@@ -81,12 +84,12 @@ export interface ExcludedSources {
 
 export async function excludedSources(
 	entry: string,
-	keptExclusions: readonly string[] = []
+	keptExclusions: ReadonlyArray<Pick<Source, 'base' | 'pattern'>> = []
 ): Promise<ExcludedSources> {
 	const scan = await scanStylesheet(entry);
 	const unexcluded = await scanStylesheet(entry, {
 		keepSource: ({ negated, base, pattern }) =>
-			!negated || keptExclusions.includes(resolve(base, pattern))
+			!negated || keptExclusions.some((kept) => kept.base === base && kept.pattern === pattern)
 	});
 	const excluded = [...unexcluded.files].filter((file) => !scan.files.has(file));
 	const outsideTests = excluded.filter((file) => !isTestSource(file));
