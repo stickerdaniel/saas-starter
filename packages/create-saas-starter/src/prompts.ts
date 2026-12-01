@@ -7,7 +7,10 @@ import {
 	isValidRepository,
 	isValidSlug,
 	normalizeMultilineText,
+	DOCS_FLAGS,
 	type CliOptions,
+	type DocsChoice,
+	type TemplateSetupFlag,
 	UsageError,
 	validateProvidedValues
 } from './options.js';
@@ -31,6 +34,7 @@ export interface ResolvedOptions {
 	trustTemplate: boolean;
 	skipInstall: boolean;
 	withoutTests: boolean;
+	docs?: DocsChoice;
 	dryRun: boolean;
 }
 
@@ -273,4 +277,36 @@ export async function confirmTemplateTrust(
 		throw new PromptCancelledError('Scaffolding cancelled.');
 	}
 	if (!answer) throw new UsageError('Template trust was not granted.');
+}
+
+export async function chooseDocs(
+	revision: string,
+	setupFlags: readonly TemplateSetupFlag[],
+	explicit: DocsChoice | undefined,
+	interactive: boolean,
+	signal?: AbortSignal,
+	prompts: PromptAdapter = defaultPrompts
+): Promise<DocsChoice | undefined> {
+	if (explicit !== undefined) {
+		const flag = DOCS_FLAGS[explicit];
+		if (!setupFlags.includes(flag)) {
+			throw new Error(
+				`Template revision ${revision} cannot take --${flag}: its package.json has no "${flag}" in templateSetupFlags.`
+			);
+		}
+		return explicit;
+	}
+	if (!interactive || !Object.values(DOCS_FLAGS).every((flag) => setupFlags.includes(flag))) {
+		return undefined;
+	}
+	const answer = await prompts.confirm({
+		message: 'Publish the starter docs at /docs?',
+		signal,
+		initialValue: true
+	});
+	if (prompts.isCancel(answer)) {
+		prompts.cancel('Scaffolding cancelled.');
+		throw new PromptCancelledError('Scaffolding cancelled.');
+	}
+	return answer ? 'on' : 'off';
 }

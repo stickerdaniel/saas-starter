@@ -6,7 +6,7 @@ import { Readable, Writable } from 'node:stream';
 import * as clack from '@clack/prompts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listenForInterrupt, runCli } from '../src/index.js';
-import { deriveSlug, parseCliOptions, validateProvidedValues } from '../src/options.js';
+import { deriveSlug, parseCliOptions, UsageError, validateProvidedValues } from '../src/options.js';
 import {
 	confirmTemplateTrust,
 	PromptCancelledError,
@@ -140,6 +140,23 @@ describe('parseCliOptions', () => {
 	it('rejects the replaced --address option with the field options', () => {
 		expect(() => parseCliOptions(['--address', 'Line 1'])).toThrow(
 			'--address was replaced by --street, --postal-code, --city, and --country.'
+		);
+	});
+
+	it.each([
+		{ argv: [], docs: undefined },
+		{ argv: ['--with-docs'], docs: 'on' },
+		{ argv: ['--without-docs'], docs: 'off' }
+	])('reads the docs choice $docs from $argv', ({ argv, docs }) => {
+		expect(parseCliOptions(argv).docs).toBe(docs);
+	});
+
+	it.each([
+		['--with-docs', '--without-docs'],
+		['--without-docs', '--with-docs']
+	])('rejects %s with %s as a usage error', (...argv) => {
+		expect(() => parseCliOptions(argv)).toThrow(
+			new UsageError('--with-docs and --without-docs exclude each other.')
 		);
 	});
 
@@ -327,6 +344,28 @@ describe('side-effect-free commands', () => {
 		expect(emitter.listenerCount('SIGINT')).toBe(1);
 		remove();
 		expect(emitter.listenerCount('SIGINT')).toBe(0);
+	});
+
+	it('rejects --with-docs with --without-docs before Bun or network access', async () => {
+		const messages: string[] = [];
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockRejectedValue(new Error('fetch must not run'));
+		const code = await runCli(
+			['project', '--repo', 'owner/project', '--with-docs', '--without-docs'],
+			{
+				stdout: (message) => messages.push(message),
+				stderr: (message) => messages.push(message),
+				stdin: process.stdin,
+				environment: {},
+				cwd: process.cwd()
+			}
+		);
+		expect(code).toBe(1);
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(messages).toEqual([
+			'Error: --with-docs and --without-docs exclude each other.\nRun create-saas-starter --help for usage.'
+		]);
 	});
 
 	it.each(['--help', '--version'])('runs %s without Bun or network access', async (option) => {
@@ -532,6 +571,29 @@ describe('dry run', () => {
 		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(await readdir(parent)).toEqual([]);
 		expect(messages.join('\n')).toContain('Dry run complete');
+	});
+
+	it('prints the docs flag setup would run with', async () => {
+		const parent = await mkdtemp(path.join(tmpdir(), 'create-saas-starter-dry-docs-'));
+		temporaryDirectories.push(parent);
+		const messages: string[] = [];
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockRejectedValue(new Error('fetch must not run'));
+		const code = await runCli(
+			['project', '--repo', 'owner/project', '--yes', '--dry-run', '--without-docs'],
+			{
+				stdout: (message) => messages.push(message),
+				stderr: (message) => messages.push(message),
+				stdin: process.stdin,
+				environment: { PATH: '' },
+				cwd: parent
+			}
+		);
+
+		expect(code).toBe(0);
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(await readdir(parent)).toEqual([]);
 	});
 
 	it('does not let --yes grant trust or start a download', async () => {

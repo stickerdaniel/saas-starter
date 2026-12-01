@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { PassThrough } from 'node:stream';
+import * as clack from '@clack/prompts';
 import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +8,7 @@ import { assertSupportedNodeVersion, type CliRuntime } from '../src/index.js';
 import { DEFAULT_TEMPLATE_SHA } from '../src/options.js';
 import { createStagingTarget, publishStagedTarget, updateMarker } from '../src/target.js';
 import { runSetupAndInstall } from '../src/process.js';
+import type { PromptAdapter } from '../src/prompts.js';
 import {
 	changedEntries,
 	tarGz,
@@ -663,6 +666,188 @@ describe('template profiles', () => {
 			await expect(readdir(parent)).resolves.toEqual([]);
 			expect(messages.join('\n')).toContain(expected);
 			expect(messages.join('\n')).toContain(DEFAULT_TEMPLATE_SHA);
+		}
+	);
+});
+
+describe('docs choice', () => {
+	const DOCS_FLAGS = ['with-docs', 'without-docs'];
+
+	function templateWithSetupFlags(flags?: string[]): TarFixtureEntry[] {
+		return changedEntries(validTemplateEntries(), {
+			'package.json': JSON.stringify({
+				templateSetupVersion: 2,
+				scripts: { setup: 'bun scripts/template-setup.ts' },
+				...(flags === undefined ? {} : { templateSetupFlags: flags })
+			}),
+			'src/lib/docs/catalog.ts': 'export {};'
+		});
+	}
+
+	function confirming(answer: boolean | 'cancel') {
+		const confirm = vi.fn<PromptAdapter['confirm']>(async (options) =>
+			answer === 'cancel'
+				? await clack.confirm({
+						...options,
+						signal: AbortSignal.abort(),
+						input: new PassThrough(),
+						output: new PassThrough()
+					})
+				: answer
+		);
+		const cancel = vi.fn();
+		const prompts: PromptAdapter = {
+			text: async () => {
+				throw new Error('text must not run');
+			},
+			confirm,
+			isCancel: clack.isCancel,
+			cancel
+		};
+		return { prompts, confirm, cancel };
+	}
+
+	async function runDocs(
+		signal: AbortSignal,
+		entries: TarFixtureEntry[],
+		args: string[],
+		prompts?: PromptAdapter,
+		yes = false
+	) {
+		const { parent, messages, cli } = await fixtureIo(
+			signal,
+			prompts === undefined
+				? {}
+				: {
+						stdin: { isTTY: true } as NodeJS.ReadStream,
+						environment: { ...process.env, CI: 'false' },
+						prompts
+					}
+		);
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(responseFromBuffer(tarGz(entries)));
+		const projectArguments = argumentsForProject(args).filter(
+			(argument) => prompts === undefined || yes || argument !== '--yes'
+		);
+		let setup: string[] | undefined;
+		const code = await cli(projectArguments, {
+			...stagingIn(parent),
+			runSetupAndInstall: async (input) =>
+				await runSetupAndInstall({
+					...input,
+					run: async (command) => {
+						if (command.args[0] === 'run') setup = command.args;
+						return { code: 0, stdout: '', stderr: '' };
+					}
+				})
+		});
+		return { code, messages, setup, docs: setup?.filter((argument) => argument.includes('-docs')) };
+	}
+
+	it.for([
+		{ answer: true, docs: ['--with-docs'] },
+		{ answer: false, docs: ['--without-docs'] }
+	])('asks once and hands setup $docs', async ({ answer, docs }, { signal }) => {
+		const { prompts, confirm } = confirming(answer);
+		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), [], prompts);
+
+		expect(run.code).toBe(0);
+		expect(confirm).toHaveBeenCalledOnce();
+		expect(confirm).toHaveBeenCalledWith(
+			expect.objectContaining({
+				message: 'Publish the starter docs at /docs?',
+				initialValue: true
+			})
+		);
+		expect(run.docs).toEqual(docs);
+	});
+
+	it('stops a cancelled docs prompt before staging', async ({ signal }) => {
+		const { prompts, cancel } = confirming('cancel');
+		const { parent, cli } = await fixtureIo(signal, {
+			stdin: { isTTY: true } as NodeJS.ReadStream,
+			environment: { ...process.env, CI: 'false' },
+			prompts
+		});
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			responseFromBuffer(tarGz(templateWithSetupFlags(DOCS_FLAGS)))
+		);
+		const createStagingTarget = vi.fn(async () => 'unused');
+
+		await expect(
+			cli(
+				argumentsForProject().filter((argument) => argument !== '--yes'),
+				{ createStagingTarget }
+			)
+		).resolves.toBe(130);
+		expect(cancel).toHaveBeenCalledWith('Scaffolding cancelled.');
+		expect(createStagingTarget).not.toHaveBeenCalled();
+		await expect(readdir(parent)).resolves.toEqual([]);
+	});
+
+	it.for([
+		{ label: 'an archive without templateSetupFlags', flags: undefined, args: [], docs: [] },
+		{ label: 'an archive with only --with-docs', flags: ['with-docs'], args: [], docs: [] },
+		{
+			label: 'an explicit --without-docs',
+			flags: DOCS_FLAGS,
+			args: ['--without-docs'],
+			docs: ['--without-docs']
+		}
+	])('asks nothing for $label', async ({ flags, args, docs }, { signal }) => {
+		const { prompts, confirm } = confirming(true);
+		const run = await runDocs(signal, templateWithSetupFlags(flags), args, prompts);
+
+		expect(run.code).toBe(0);
+		expect(confirm).not.toHaveBeenCalled();
+		expect(run.docs).toEqual(docs);
+	});
+
+	it.for([
+		{ label: 'keeps the template default with --yes', args: [], docs: [] },
+		{
+			label: 'turns the docs off with --yes --without-docs',
+			args: ['--without-docs'],
+			docs: ['--without-docs']
+		},
+		{
+			label: 'keeps the docs on with --yes --with-docs',
+			args: ['--with-docs'],
+			docs: ['--with-docs']
+		}
+	])('$label', async ({ args, docs }, { signal }) => {
+		const { prompts, confirm } = confirming(true);
+		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), args, prompts, true);
+
+		expect(run.code).toBe(0);
+		expect(confirm).not.toHaveBeenCalled();
+		expect(run.docs).toEqual(docs);
+	});
+
+	it.for([
+		{ flag: '--with-docs', flags: undefined, ref: [] },
+		{ flag: '--without-docs', flags: ['with-docs'], ref: [] },
+		{ flag: '--without-docs', flags: undefined, ref: ['--ref', 'release'] }
+	])(
+		'refuses $flag for a revision without it before any write and names the revision',
+		async ({ flag, flags, ref }, { signal }) => {
+			const { parent, messages, cli } = await fixtureIo(signal);
+			const sha = ref.length === 0 ? DEFAULT_TEMPLATE_SHA : 'b'.repeat(40);
+			const archive = tarGz(templateWithSetupFlags(flags));
+			vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+				new URL(String(input)).hostname === 'api.github.com'
+					? new Response(JSON.stringify({ sha }))
+					: responseFromBuffer(archive)
+			);
+			const createStagingTarget = vi.fn(async () => 'unused');
+
+			await expect(cli(argumentsForProject([flag, ...ref]), { createStagingTarget })).resolves.toBe(
+				1
+			);
+			expect(createStagingTarget).not.toHaveBeenCalled();
+			await expect(readdir(parent)).resolves.toEqual([]);
+			expect(messages).toEqual([
+				`Error: Template revision ${sha} cannot take ${flag}: its package.json has no "${flag.slice(2)}" in templateSetupFlags.`
+			]);
 		}
 	);
 });

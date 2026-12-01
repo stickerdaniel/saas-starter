@@ -635,6 +635,86 @@ describe('the version 3 archive contract', () => {
 	});
 });
 
+const SETUP_MANIFEST = {
+	templateSetupVersion: 2,
+	scripts: { setup: 'bun scripts/template-setup.ts' }
+};
+
+function flatArchive(changes: Record<string, string | undefined>): Buffer {
+	return tarGz(changedEntries(validTemplateEntries(), changes));
+}
+
+describe('templateSetupFlags', () => {
+	it.each([
+		{ label: 'no flags without templateSetupFlags', fields: {}, flags: [] },
+		{
+			label: 'the docs flags the manifest declares',
+			fields: { templateSetupFlags: ['with-docs', 'without-docs'] },
+			flags: ['with-docs', 'without-docs']
+		}
+	])('reads $label', async ({ fields, flags }) => {
+		const archive = await validateTemplateArchive(
+			flatArchive({
+				'package.json': JSON.stringify({ ...SETUP_MANIFEST, ...fields }),
+				'src/lib/docs/catalog.ts': 'export {};'
+			}),
+			REVISION
+		);
+
+		expect(archive.setupFlags).toEqual(flags);
+	});
+
+	it('admits a revision without templateSetupFlags and without a docs catalog', async () => {
+		await expect(validates()).resolves.toMatchObject({ setupFlags: [] });
+	});
+
+	it.each([
+		{ label: 'a repeated name', flags: ['without-docs', 'without-docs'] },
+		{ label: 'an unknown name', flags: ['without-tests'] },
+		{ label: 'a string', flags: 'with-docs' },
+		{ label: 'a number', flags: [1] },
+		{ label: 'null', flags: null }
+	])('refuses templateSetupFlags with $label and names the revision', async ({ flags }) => {
+		await expect(
+			validateTemplateArchive(
+				flatArchive({
+					'package.json': JSON.stringify({ ...SETUP_MANIFEST, templateSetupFlags: flags }),
+					'src/lib/docs/catalog.ts': 'export {};'
+				}),
+				REVISION
+			)
+		).rejects.toThrow(
+			`Template revision ${REVISION} declares a templateSetupFlags value that create-saas-starter`
+		);
+	});
+
+	it.each([
+		{
+			version: 2,
+			archive: () =>
+				flatArchive({
+					'package.json': JSON.stringify({ ...SETUP_MANIFEST, templateSetupFlags: ['with-docs'] })
+				}),
+			catalog: 'src/lib/docs/catalog.ts'
+		},
+		{
+			version: 3,
+			archive: () =>
+				workspaceArchive({
+					'package.json': workspaceManifest({ templateSetupFlags: ['without-docs'] })
+				}),
+			catalog: 'apps/web/src/lib/docs/catalog.ts'
+		}
+	])(
+		'requires the docs catalog of templateSetupVersion $version once a docs flag is declared',
+		async ({ version, archive, catalog }) => {
+			await expect(validateTemplateArchive(archive(), REVISION)).rejects.toThrow(
+				`public setup requires regular file ${catalog} for templateSetupVersion ${version} of template revision ${REVISION}`
+			);
+		}
+	);
+});
+
 /**
  * The six membership fixtures of `probe-c/workspaces.ts`: five candidate directories, each with a
  * `package.json` named `local-<index>`, and one pattern list per fixture. Bun 1.3.9, 1.3.14 and
