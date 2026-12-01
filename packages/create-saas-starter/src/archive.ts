@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { Header, Parser, Pax, type ReadEntry } from 'tar';
+import { Header, Parser, Pax, type EntryData } from 'tar';
 import { isPathSetNameList, pathSets, type PathSetName } from '../../../scripts/path-sets.ts';
 import {
 	CLI_VERSION,
@@ -107,7 +107,7 @@ function validateRawHeaderSize(value: Buffer): void {
 }
 
 function validatePaxMetadata(body: Buffer): void {
-	// Match node-tar's record acceptance so a malformed line cannot hide a later applied field.
+	// Reject unsafe text records too, even ones node-tar's byte framing would skip.
 	for (const line of body.toString('utf8').replace(/\n$/, '').split('\n')) {
 		const length = Number.parseInt(line, 10);
 		if (length !== Buffer.byteLength(line) + 1) continue;
@@ -123,30 +123,40 @@ function validatePaxMetadata(body: Buffer): void {
 		if (key !== 'path' && key !== 'linkpath') continue;
 		if (value.includes('\\')) fail(`backslash ${key === 'path' ? 'path' : 'link path'} metadata`);
 	}
+	const parsed = Pax.parseBytes(body);
+	if (parsed.path?.includes('\\')) fail('backslash path metadata');
+	if (parsed.linkpath?.includes('\\')) fail('backslash link path metadata');
 }
 
 function validateRawTarMetadata(raw: Buffer): void {
 	// ReadEntry normalizes separators on Windows, so validate only original metadata before parsing.
 	let offset = 0;
 	let entries = 0;
-	let nullBlocks = 0;
 	let extended: Pax | undefined;
 	let globalExtended: Pax | undefined;
+	let longPath: string | undefined;
+	let longLinkpath: string | undefined;
 	while (offset + 512 <= raw.length) {
 		const block = raw.subarray(offset, offset + 512);
+		const named =
+			longPath === undefined && longLinkpath === undefined
+				? extended
+				: Object.assign(Object.create(null), extended, {
+						path: extended?.path ?? longPath,
+						linkpath: extended?.linkpath ?? longLinkpath
+					});
 		let header: Header;
 		try {
-			header = new Header(block, 0, extended, globalExtended);
+			header = new Header(block, 0, named, globalExtended);
 		} catch {
 			return;
 		}
 		if (header.nullBlock) {
-			nullBlocks += 1;
-			offset += 512;
-			if (nullBlocks === 2) return;
-			continue;
+			if (raw.subarray(offset).some((byte) => byte !== 0)) {
+				fail('archive has data after its first null block');
+			}
+			return;
 		}
-		nullBlocks = 0;
 		if (!header.cksumValid || !header.path) return;
 		validateRawHeaderSize(block.subarray(124, 136));
 		if (header.size === undefined || !Number.isSafeInteger(header.size)) {
@@ -192,22 +202,24 @@ function validateRawTarMetadata(raw: Buffer): void {
 				fail(`metadata entry exceeds ${MAX_META_ENTRY_BYTES} bytes`);
 			}
 			const body = raw.subarray(bodyStart, bodyEnd);
-			const metadata = body.toString('utf8');
-			if (isPax) {
+			if (body.length === 0) {
+				// node-tar applies no metadata from an empty metadata entry.
+			} else if (isPax) {
 				validatePaxMetadata(body);
 				if (header.type === 'GlobalExtendedHeader') {
-					globalExtended = Pax.parse(metadata, globalExtended, true);
+					globalExtended = Pax.parseBytes(body, globalExtended, true);
 				} else {
-					extended = Pax.parse(metadata, extended);
+					extended = Pax.parseBytes(body, extended);
 				}
 			} else {
 				validateRawSpelling(body, isGnuPath ? 'path' : 'link path');
-				extended ??= new Pax({});
-				if (isGnuPath) extended.path = metadata.replace(/\0.*/, '');
-				else extended.linkpath = metadata.replace(/\0.*/, '');
+				const nul = body.indexOf(0);
+				const name = body.subarray(0, nul === -1 ? body.length : nul).toString('utf8');
+				if (isGnuPath) longPath = name;
+				else longLinkpath = name;
 			}
 		} else {
-			extended = undefined;
+			extended = longPath = longLinkpath = undefined;
 		}
 		offset = nextOffset;
 	}
@@ -229,70 +241,51 @@ function isRejectedTemplatePath(value: string): boolean {
 	);
 }
 
-async function parseTar(raw: Buffer): Promise<ParsedEntry[]> {
-	return await new Promise((resolve, reject) => {
-		const entries: ParsedEntry[] = [];
-		let settled = false;
-		const rejectOnce = (error: unknown) => {
-			if (settled) return;
-			settled = true;
-			reject(error instanceof Error ? error : new Error(String(error)));
-		};
-		const parser = new Parser({ strict: true, maxMetaEntrySize: MAX_META_ENTRY_BYTES });
-		parser.on('warn', (code, message) => rejectOnce(new Error(`tar warning ${code}: ${message}`)));
-		parser.on('ignoredEntry', () => rejectOnce(new Error('tar parser ignored an archive entry')));
-		parser.on('error', rejectOnce);
-		parser.on('entry', (entry: ReadEntry) => {
-			if (settled) {
-				entry.resume();
-				return;
+function parseTar(raw: Buffer): ParsedEntry[] {
+	const parser = new Parser({ strict: true, maxMetaEntrySize: MAX_META_ENTRY_BYTES });
+	parser.push(raw);
+	parser.end();
+	const entries: ParsedEntry[] = [];
+	let current: { entry: EntryData; chunks: Uint8Array[] } | undefined;
+	for (let event = parser.next(); event; event = parser.next()) {
+		if (event.type === 'end') return entries;
+		if (event.type === 'entry') {
+			if (event.entry.ignore) throw new Error('tar parser ignored an archive entry');
+			if (entries.length >= MAX_ARCHIVE_ENTRIES) {
+				throw new Error(`archive contains more than ${MAX_ARCHIVE_ENTRIES} entries`);
 			}
-			if (++entries.length > MAX_ARCHIVE_ENTRIES) {
-				entry.resume();
-				rejectOnce(new Error(`archive contains more than ${MAX_ARCHIVE_ENTRIES} entries`));
-				return;
-			}
-			const chunks: Buffer[] = [];
-			let size = 0;
-			entry.on('data', (chunk: Buffer) => {
-				size += chunk.length;
-				if (size > MAX_DECOMPRESSED_BYTES) {
-					rejectOnce(new Error('archive entry exceeds the decompressed size limit'));
-					return;
-				}
-				chunks.push(Buffer.from(chunk));
-			});
-			entry.on('error', rejectOnce);
-			entry.on('end', () => {
-				if (settled) return;
-				let type: ParsedEntry['type'];
-				if (entry.type === 'File' || entry.type === 'OldFile' || entry.type === 'ContiguousFile') {
-					type = 'file';
-				} else if (entry.type === 'Directory' || entry.type === 'GNUDumpDir') {
-					type = 'directory';
-				} else if (entry.type === 'SymbolicLink') {
-					type = 'symlink';
-				} else {
-					rejectOnce(new Error(`unsupported tar entry type ${entry.type}`));
-					return;
-				}
-				entries[entries.length - 1] = {
-					path: entry.path.replace(/\/$/, ''),
-					type,
-					data: type === 'file' ? Buffer.concat(chunks, size) : undefined,
-					linkpath: entry.linkpath,
-					mode: entry.mode ?? (type === 'directory' ? 0o755 : 0o644)
-				};
-			});
-			entry.resume();
-		});
-		parser.on('end', () => {
-			if (settled) return;
-			settled = true;
-			resolve(entries);
-		});
-		parser.end(raw);
-	});
+			current = { entry: event.entry, chunks: [] };
+			continue;
+		}
+		if (!current) throw new Error(`tar ${event.type} event without an entry`);
+		if (event.type === 'body') {
+			current.chunks.push(event.data);
+			continue;
+		}
+		entries.push(toParsedEntry(current.entry, Buffer.concat(current.chunks)));
+		current = undefined;
+	}
+	throw new Error('tar archive has no end');
+}
+
+function toParsedEntry(entry: EntryData, data: Buffer): ParsedEntry {
+	let type: ParsedEntry['type'];
+	if (entry.type === 'File' || entry.type === 'OldFile' || entry.type === 'ContiguousFile') {
+		type = 'file';
+	} else if (entry.type === 'Directory' || entry.type === 'GNUDumpDir') {
+		type = 'directory';
+	} else if (entry.type === 'SymbolicLink') {
+		type = 'symlink';
+	} else {
+		throw new Error(`unsupported tar entry type ${entry.type}`);
+	}
+	return {
+		path: entry.path.replace(/\/$/, ''),
+		type,
+		data: type === 'file' ? data : undefined,
+		linkpath: entry.linkpath,
+		mode: entry.mode ?? (type === 'directory' ? 0o755 : 0o644)
+	};
 }
 
 function validateTree(
@@ -694,7 +687,7 @@ export async function validateTemplateArchive(
 	}
 	if (raw.length > MAX_DECOMPRESSED_BYTES) fail('decompressed archive exceeds the size limit');
 	validateRawTarMetadata(raw);
-	const parsed = await parseTar(raw);
+	const parsed = parseTar(raw);
 	const rooted = stripArchiveRoot(parsed);
 	const materialized = materializeAliases(rooted, metrics);
 	const contract = validateTemplateContract(materialized, revision);

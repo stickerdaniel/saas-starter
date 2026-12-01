@@ -220,6 +220,62 @@ describe('validateTemplateArchive', () => {
 		);
 	});
 
+	it('frames PAX records by bytes so an invalid UTF-8 record cannot hide entries', async () => {
+		const hidden = gunzipSync(
+			tarGz([
+				{
+					path: 'PaxHeader/large',
+					type: 'ExtendedHeader',
+					data: Buffer.alloc(1024 * 1024 + 1, 0x61)
+				}
+			])
+		).subarray(0, -1024);
+		const compressed = tarGz(
+			replacingWith('root/scripts/executable.ts', [
+				{
+					path: 'PaxHeader/holder',
+					type: 'ExtendedHeader',
+					data: Buffer.from('13 comment=\xff\n9 size=0\n', 'latin1')
+				},
+				{ path: 'root/holder', data: hidden }
+			])
+		);
+
+		await expect(validateTemplateArchive(compressed, REVISION)).rejects.toThrow(
+			'metadata entry exceeds 1048576 bytes'
+		);
+	});
+
+	it.each(['NextFileHasLongPath', 'OldGnuLongPath'] as const)(
+		'keeps validating after an empty %s entry',
+		async (type) => {
+			const compressed = tarGz([
+				...validTemplateEntries(),
+				{ path: '././@LongLink', type, data: '' },
+				{ path: 'root/anchor.txt', data: 'anchor' },
+				{
+					path: 'PaxHeader/large',
+					type: 'ExtendedHeader',
+					data: Buffer.alloc(1024 * 1024 + 1, 0x61)
+				}
+			]);
+
+			await expect(validateTemplateArchive(compressed, REVISION)).rejects.toThrow(
+				'metadata entry exceeds 1048576 bytes'
+			);
+		}
+	);
+
+	it('rejects entries after the first null block', async () => {
+		const raw = gunzipSync(tarGz(validTemplateEntries()));
+		const after = gunzipSync(tarGz([{ path: 'root/after.txt', data: 'after' }]));
+		const compressed = gzipSync(Buffer.concat([raw.subarray(0, -512), after]));
+
+		await expect(validateTemplateArchive(compressed, REVISION)).rejects.toThrow(
+			'archive has data after its first null block'
+		);
+	});
+
 	it('rejects a negative PAX size before applying it to an entry', async () => {
 		const compressed = tarGz(
 			replacingWith('root/scripts/executable.ts', [
@@ -274,6 +330,15 @@ describe('validateTemplateArchive', () => {
 			await expect(
 				validates([{ path: `root/bad-${type}`, type, linkpath: type === 'Link' ? 'x' : undefined }])
 			).rejects.toThrow(/unsupported tar entry type/);
+		}
+	);
+
+	it.each(['TapeVolumeHeader', 'SparseFile'] as const)(
+		'rejects %s entries the tar parser skips',
+		async (type) => {
+			await expect(validates([{ path: `root/bad-${type}`, type }])).rejects.toThrow(
+				/ignored an archive entry/
+			);
 		}
 	);
 
