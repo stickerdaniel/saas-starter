@@ -45,31 +45,31 @@
 			"lazy": 259452
 		},
 		"/[[lang]]/(marketing)": {
-			"initial": 228475,
+			"initial": 229648,
 			"lazy": 288094
 		},
 		"/[[lang]]/(marketing)/about": {
-			"initial": 198244,
+			"initial": 199251,
 			"lazy": 286061
 		},
 		"/[[lang]]/(marketing)/contact": {
-			"initial": 198599,
+			"initial": 199608,
 			"lazy": 286061
 		},
 		"/[[lang]]/(marketing)/impressum": {
-			"initial": 198641,
+			"initial": 199606,
 			"lazy": 286061
 		},
 		"/[[lang]]/(marketing)/pricing": {
-			"initial": 204951,
+			"initial": 205959,
 			"lazy": 285809
 		},
 		"/[[lang]]/(marketing)/privacy": {
-			"initial": 200684,
+			"initial": 201649,
 			"lazy": 286061
 		},
 		"/[[lang]]/(marketing)/terms": {
-			"initial": 201548,
+			"initial": 202512,
 			"lazy": 286061
 		},
 		"/[[lang]]/[...path]": {
