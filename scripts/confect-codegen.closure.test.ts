@@ -1,0 +1,552 @@
+import { spawnSync } from 'node:child_process';
+import {
+	appendFileSync,
+	cpSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync
+} from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { checkoutLockPath } from './checkout-lock';
+import {
+	bunExecutable,
+	CONFECT_GENERATED_DIR,
+	CONVEX_DIR,
+	confectCodegen,
+	confectPreflight,
+	manifest,
+	type Codegen
+} from './confect-codegen';
+
+const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const INSTALLED_PACKAGES = ['@confect/cli', '@confect/core', '@confect/server', 'convex', 'effect'];
+const BACKEND = 'packages/backend';
+
+const TABLE = `import { Table } from '@confect/core';
+import * as Schema from 'effect/Schema';
+import { fieldName } from '@fixture/emails';
+
+export default Table.make(() => Schema.Struct({ [fieldName]: Schema.String }));
+`;
+
+const APP_CONFIG = `import { defineApp } from 'convex/server';
+
+export default defineApp();
+`;
+
+type Json = { readonly [key: string]: unknown };
+
+type Member = { directory: string; manifest: Json; files?: Readonly<Record<string, string>> };
+
+const fixtures: string[] = [];
+
+function write(root: string, file: string, contents: string): void {
+	mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+	writeFileSync(path.join(root, file), contents);
+}
+
+function writeJson(root: string, file: string, value: Json): void {
+	write(root, file, `${JSON.stringify(value, null, '\t')}\n`);
+}
+
+function readJson(root: string, file: string): Json {
+	const parsed: unknown = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+	if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+		throw new Error(`${file} is not a JSON object`);
+	}
+	return { ...parsed };
+}
+
+function editManifest(root: string, directory: string, edit: (manifest: Json) => Json): void {
+	const file = `${directory}/package.json`;
+	writeJson(root, file, edit(readJson(root, file)));
+}
+
+function scratchDirectory(prefix: string): string {
+	const directory = mkdtempSync(path.join(tmpdir(), prefix));
+	fixtures.push(directory);
+	return directory;
+}
+
+function member(name: string, directory: string, manifest: Json = {}): Member {
+	return {
+		directory,
+		manifest: { name: `@fixture/${name}`, exports: './index.ts', ...manifest },
+		files: { 'index.ts': `export const name = '${name}';\n` }
+	};
+}
+
+const BASE_MEMBERS: readonly Member[] = [
+	{
+		directory: BACKEND,
+		manifest: { name: '@fixture/backend', dependencies: { '@fixture/emails': 'workspace:*' } },
+		files: {
+			'convex.json': JSON.stringify({ functions: `${CONVEX_DIR}/` }),
+			[`${CONVEX_DIR}/convex.config.ts`]: APP_CONFIG,
+			'src/lib/confect/tables/notes.ts': TABLE
+		}
+	},
+	{
+		directory: 'packages/emails',
+		manifest: {
+			name: '@fixture/emails',
+			exports: './index.ts',
+			dependencies: { '@fixture/ui': 'workspace:*' }
+		},
+		files: { 'index.ts': "export { fieldName } from '@fixture/ui';\n" }
+	},
+	{
+		directory: 'packages/ui',
+		manifest: { name: '@fixture/ui', exports: './index.ts' },
+		files: { 'index.ts': "export const fieldName = 'label';\n" }
+	},
+	member('web', 'packages/web', { dependencies: { '@fixture/ui': 'workspace:*' } })
+];
+
+function workspace(
+	extra: readonly Member[] = [],
+	edit: (members: Member[]) => Member[] = (members) => members,
+	rootManifest: Json = {}
+): string {
+	const root = scratchDirectory('confect-closure-');
+	const members = edit([...BASE_MEMBERS, ...extra]);
+	writeJson(root, 'package.json', {
+		name: 'fixture',
+		private: true,
+		workspaces: members.map(({ directory }) => directory),
+		...rootManifest
+	});
+	write(root, 'bunfig.toml', '[install]\nlinker = "isolated"\n');
+	for (const { directory, manifest: fields, files = {} } of members) {
+		writeJson(root, `${directory}/package.json`, { private: true, type: 'module', ...fields });
+		for (const [file, contents] of Object.entries(files)) {
+			write(root, `${directory}/${file}`, contents);
+		}
+	}
+	install(root);
+	return root;
+}
+
+function install(root: string): void {
+	const result = spawnSync(bunExecutable(), ['install'], { cwd: root, encoding: 'utf8' });
+	if (result.status !== 0) throw new Error(`bun install failed: ${result.stdout}${result.stderr}`);
+	for (const name of INSTALLED_PACKAGES) {
+		const link = path.join(root, BACKEND, 'node_modules', name);
+		if (existsSync(link)) continue;
+		mkdirSync(path.dirname(link), { recursive: true });
+		symlinkSync(path.join(REPOSITORY, 'node_modules', name), link, 'junction');
+	}
+}
+
+function preflight(root: string, codegen?: Codegen) {
+	return confectPreflight(path.join(root, BACKEND), { codegen, generateContent: () => {} });
+}
+
+function probing(probe: (scratch: string) => void): Codegen {
+	return (scratch) => probe(scratch);
+}
+
+function resolvedFrom(directory: string, specifier: string): string {
+	return realpathSync(createRequire(path.join(directory, 'package.json')).resolve(specifier));
+}
+
+function isLiveOf(root: string, file: string): boolean {
+	return file.startsWith(`${realpathSync(root)}${path.sep}`);
+}
+
+function outputs(backend: string) {
+	return {
+		confect: manifest(path.join(backend, CONFECT_GENERATED_DIR)),
+		convex: manifest(path.join(backend, CONVEX_DIR))
+	};
+}
+
+afterEach(() => {
+	for (const root of fixtures.splice(0)) {
+		if (existsSync(path.join(root, BACKEND))) {
+			rmSync(checkoutLockPath(path.join(root, BACKEND)), { force: true });
+		}
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+describe('confect codegen closure', () => {
+	it('resolves the third member from the copy of the second member, not from the live fixture', async () => {
+		const root = workspace();
+		let resolved = '';
+		let copy = '';
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				resolved = resolvedFrom(path.join(scratch, '../emails'), '@fixture/ui');
+				copy = realpathSync(path.join(scratch, '../ui/index.ts'));
+			})
+		);
+
+		expect(resolved).toBe(copy);
+		expect(isLiveOf(root, resolved)).toBe(false);
+	});
+
+	it('generates the same outputs as a copy of the whole fixture', async () => {
+		const root = workspace();
+		const whole = scratchDirectory('confect-closure-whole-');
+		cpSync(root, whole, { recursive: true, verbatimSymlinks: true });
+
+		await preflight(root);
+		confectCodegen(path.join(whole, BACKEND), 'local');
+
+		expect(outputs(path.join(root, BACKEND)).confect.size).toBeGreaterThan(0);
+		expect(outputs(path.join(root, BACKEND))).toEqual(outputs(path.join(whole, BACKEND)));
+	}, 120_000);
+
+	it('refuses a change of a copied member file during the generation with its path', async () => {
+		const root = workspace();
+		const before = readFileSync(path.join(root, 'packages/emails/index.ts'), 'utf8');
+
+		await expect(
+			preflight(
+				root,
+				probing((scratch) => appendFileSync(path.join(scratch, '../emails/index.ts'), '\n'))
+			)
+		).rejects.toThrow('changed ../emails/index.ts');
+		expect(readFileSync(path.join(root, 'packages/emails/index.ts'), 'utf8')).toBe(before);
+	});
+
+	it('refuses a path created outside the backend under the private parent', async () => {
+		const root = workspace();
+
+		await expect(
+			preflight(
+				root,
+				probing((scratch) => writeFileSync(path.join(scratch, '../stray.txt'), 'stray\n'))
+			)
+		).rejects.toThrow('created ../stray.txt');
+	});
+
+	it('refuses a first-party link left on the live fixture before the generation', async () => {
+		const root = workspace();
+		symlinkSync(
+			path.join(root, 'packages/web'),
+			path.join(root, BACKEND, 'node_modules/@fixture/web'),
+			'junction'
+		);
+		const codegen = vi.fn<Codegen>();
+
+		await expect(preflight(root, codegen)).rejects.toThrow(
+			/node_modules\/@fixture\/web resolves to the live workspace member/
+		);
+		expect(codegen).not.toHaveBeenCalled();
+	});
+
+	it('leaves a live sentinel byte-equal when the generation writes through a member link', async () => {
+		const root = workspace();
+		write(root, 'packages/emails/sentinel.txt', 'LIVE\n');
+
+		await expect(
+			preflight(
+				root,
+				probing((scratch) =>
+					writeFileSync(
+						path.join(scratch, 'node_modules/@fixture/emails/sentinel.txt'),
+						'ALTERED\n'
+					)
+				)
+			)
+		).rejects.toThrow('changed ../emails/sentinel.txt');
+		expect(readFileSync(path.join(root, 'packages/emails/sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	});
+
+	it('copies a member added to the manifest and installed with no edit of the script', async () => {
+		const root = workspace();
+		write(root, 'packages/extra/index.ts', "export const name = 'extra';\n");
+		writeJson(root, 'packages/extra/package.json', {
+			name: '@fixture/extra',
+			private: true,
+			type: 'module',
+			exports: './index.ts'
+		});
+		editManifest(root, '.', (fields) => ({
+			...fields,
+			workspaces: [...BASE_MEMBERS.map(({ directory }) => directory), 'packages/extra']
+		}));
+		editManifest(root, BACKEND, (fields) => ({
+			...fields,
+			dependencies: { '@fixture/emails': 'workspace:*', '@fixture/extra': 'workspace:*' }
+		}));
+		install(root);
+		let resolved = '';
+		let copy = '';
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				resolved = resolvedFrom(scratch, '@fixture/extra');
+				copy = realpathSync(path.join(scratch, '../extra/index.ts'));
+			})
+		);
+
+		expect(resolved).toBe(copy);
+	});
+
+	it('refuses a declared member with a .git entry and accepts a backend that is the root of a checkout', async () => {
+		const root = workspace();
+		write(root, 'packages/emails/.git', 'gitdir: /nonexistent\n');
+		const codegen = vi.fn<Codegen>();
+
+		await expect(preflight(root, codegen)).rejects.toThrow('has a .git entry of its own');
+		expect(codegen).not.toHaveBeenCalled();
+
+		rmSync(path.join(root, 'packages/emails/.git'));
+		write(root, `${BACKEND}/.gitignore`, 'node_modules\n');
+		runGit(path.join(root, BACKEND), ['init', '-q']);
+		await preflight(root, codegen);
+		expect(codegen).toHaveBeenCalledTimes(1);
+	});
+
+	it('copies a nested member and an ignored generated source as the rule says', async () => {
+		const fields = member('fields', `${BACKEND}/packages/fields`);
+		const root = workspace([fields], (members) =>
+			members.map((entry) =>
+				entry.directory === BACKEND
+					? {
+							...entry,
+							manifest: {
+								...entry.manifest,
+								dependencies: {
+									'@fixture/emails': 'workspace:*',
+									'@fixture/fields': 'workspace:*'
+								}
+							}
+						}
+					: entry
+			)
+		);
+		const backend = path.join(root, BACKEND);
+		write(backend, '.gitignore', 'node_modules\nsrc/lib/emails/generated/\nignored.txt\n');
+		write(backend, 'src/lib/emails/generated/index.ts', 'export const rendered = 1;\n');
+		write(backend, 'ignored.txt', 'ignored\n');
+		runGit(backend, ['init', '-q']);
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					nested: resolvedFrom(scratch, '@fixture/fields'),
+					nestedCopy: realpathSync(path.join(scratch, 'packages/fields/index.ts')),
+					nestedAlone: existsSync(path.join(scratch, '../fields')),
+					generated: existsSync(path.join(scratch, 'src/lib/emails/generated/index.ts')),
+					ignored: existsSync(path.join(scratch, 'ignored.txt'))
+				};
+			})
+		);
+
+		expect(observed).toEqual({
+			nested: observed.nestedCopy,
+			nestedCopy: observed.nestedCopy,
+			nestedAlone: false,
+			generated: true,
+			ignored: false
+		});
+	});
+
+	it('links a scoped member at package depth and starts the CLI by its entry path in the copy', async () => {
+		const root = workspace();
+		const kinds: string[] = [];
+		const generates: Codegen = (scratch, profile) => {
+			for (const entry of ['@fixture', '@fixture/emails', '@confect', '@confect/cli', '.bin']) {
+				const file = path.join(scratch, 'node_modules', entry);
+				if (!existsSync(file)) kinds.push(`${entry} absent`);
+				else kinds.push(`${entry} ${lstatSync(file).isSymbolicLink() ? 'link' : 'directory'}`);
+			}
+			confectCodegen(scratch, profile);
+		};
+
+		await preflight(root, generates);
+
+		expect(kinds).toEqual([
+			'@fixture directory',
+			'@fixture/emails link',
+			'@confect directory',
+			'@confect/cli link',
+			'.bin absent'
+		]);
+		expect([...outputs(path.join(root, BACKEND)).confect.keys()]).toContain('tables/notes.ts');
+	}, 120_000);
+
+	it('copies an installed optional member that a conditional input reads and skips one that is not installed', async () => {
+		const optional = member('optional', 'packages/optional');
+		const root = workspace([optional], (members) =>
+			members.map((entry) =>
+				entry.directory === BACKEND
+					? {
+							...entry,
+							manifest: {
+								...entry.manifest,
+								optionalDependencies: { '@fixture/optional': 'workspace:*' }
+							}
+						}
+					: entry
+			)
+		);
+		editManifest(root, BACKEND, (fields) => ({
+			...fields,
+			optionalDependencies: { '@fixture/optional': 'workspace:*', '@fixture/absent': 'workspace:*' }
+		}));
+		const read: string[] = [];
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				for (const name of ['@fixture/optional', '@fixture/absent']) {
+					if (!existsSync(path.join(scratch, 'node_modules', name))) continue;
+					const file = resolvedFrom(scratch, name);
+					read.push(`${name} ${isLiveOf(root, file) ? 'live' : 'copy'}`);
+				}
+			})
+		);
+
+		expect(read).toEqual(['@fixture/optional copy']);
+	});
+
+	it('resolves a required first-party peer that the root supplies to its copy', async () => {
+		const brand = member('brand', 'packages/brand');
+		const root = workspace(
+			[brand],
+			(members) =>
+				members.map((entry) =>
+					entry.directory === 'packages/emails'
+						? {
+								...entry,
+								manifest: { ...entry.manifest, peerDependencies: { '@fixture/brand': '*' } }
+							}
+						: entry
+				),
+			{ dependencies: { '@fixture/brand': 'workspace:*' } }
+		);
+		rmSync(path.join(root, 'packages/emails/node_modules/@fixture/brand'));
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					resolved: resolvedFrom(path.join(scratch, '../emails'), '@fixture/brand'),
+					copy: realpathSync(path.join(scratch, '../brand/index.ts')),
+					ownLink: existsSync(path.join(scratch, '../emails/node_modules/@fixture/brand'))
+				};
+			})
+		);
+
+		expect(observed).toEqual({ resolved: observed.copy, copy: observed.copy, ownLink: false });
+		expect(isLiveOf(root, String(observed.copy))).toBe(false);
+	});
+
+	it('resolves a peer whose link sits under an ancestor member the closure does not hold', async () => {
+		const root = workspace(
+			[
+				{
+					...member('suite', 'packages/suite', {
+						dependencies: { '@fixture/brand': 'workspace:*' }
+					}),
+					files: { 'index.ts': "export const name = 'suite';\n", 'notes.md': 'suite\n' }
+				},
+				member('mailer', 'packages/suite/mailer', { peerDependencies: { '@fixture/brand': '*' } }),
+				member('brand', 'packages/brand')
+			],
+			(members) =>
+				members.map((entry) =>
+					entry.directory === BACKEND
+						? {
+								...entry,
+								manifest: {
+									...entry.manifest,
+									dependencies: {
+										'@fixture/emails': 'workspace:*',
+										'@fixture/mailer': 'workspace:*'
+									}
+								}
+							}
+						: entry
+				)
+		);
+		rmSync(path.join(root, 'packages/suite/mailer/node_modules/@fixture/brand'));
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				const suite = path.join(scratch, '../suite');
+				observed = {
+					resolved: resolvedFrom(path.join(suite, 'mailer'), '@fixture/brand'),
+					copy: realpathSync(path.join(scratch, '../brand/index.ts')),
+					suite: readdirSync(suite).sort(),
+					suiteModules: readdirSync(path.join(suite, 'node_modules/@fixture'))
+				};
+			})
+		);
+
+		expect(observed).toEqual({
+			resolved: observed.copy,
+			copy: observed.copy,
+			suite: ['mailer', 'node_modules'],
+			suiteModules: ['brand']
+		});
+	});
+
+	it('skips an absent peer that peerDependenciesMeta marks optional', async () => {
+		const root = workspace();
+		editManifest(root, 'packages/emails', (fields) => ({
+			...fields,
+			peerDependencies: { '@fixture/missing': '*' },
+			peerDependenciesMeta: { '@fixture/missing': { optional: true } }
+		}));
+		const codegen = vi.fn<Codegen>();
+
+		await preflight(root, codegen);
+
+		expect(codegen).toHaveBeenCalledTimes(1);
+	});
+
+	it('fails by name on an absent required peer', async () => {
+		const root = workspace();
+		editManifest(root, 'packages/emails', (fields) => ({
+			...fields,
+			peerDependencies: { '@fixture/missing': '*' }
+		}));
+		const codegen = vi.fn<Codegen>();
+
+		await expect(preflight(root, codegen)).rejects.toThrow(
+			'declares @fixture/missing, which is not installed'
+		);
+		expect(codegen).not.toHaveBeenCalled();
+	});
+
+	it('leaves the live fixture byte-equal', async () => {
+		const root = workspace();
+		await preflight(root);
+		const before = manifest(root);
+
+		const result = await preflight(root);
+
+		expect(result).toEqual({ added: [], changed: [], removed: [] });
+		expect(manifest(root)).toEqual(before);
+	}, 120_000);
+});
+
+function runGit(root: string, args: string[]): void {
+	const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+	if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+}

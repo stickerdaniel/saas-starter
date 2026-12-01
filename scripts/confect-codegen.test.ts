@@ -28,6 +28,7 @@ import {
 } from './confect-codegen';
 
 const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const INSTALLED_PACKAGES = ['@confect/cli', '@confect/core', '@confect/server', 'convex', 'effect'];
 
 const TABLE = `import { Table } from '@confect/core';
 import * as Schema from 'effect/Schema';
@@ -126,7 +127,14 @@ function checkout({ git = true }: { git?: boolean } = {}): string {
 	write(root, `${CONVEX_DIR}/convex.config.ts`, APP_CONFIG);
 	write(root, 'src/lib/confect/tables/notes.ts', TABLE);
 	write(root, '.gitignore', 'node_modules\n');
-	symlinkSync(path.join(REPOSITORY, 'node_modules'), path.join(root, 'node_modules'), 'junction');
+	for (const name of INSTALLED_PACKAGES) {
+		mkdirSync(path.dirname(path.join(root, 'node_modules', name)), { recursive: true });
+		symlinkSync(
+			path.join(REPOSITORY, 'node_modules', name),
+			path.join(root, 'node_modules', name),
+			'junction'
+		);
+	}
 	if (git) runGit(root, ['init', '-q']);
 	return root;
 }

@@ -218,6 +218,7 @@ const BACKEND_SCRIPTS = [
 	'checkout-lock.test.ts',
 	'confect-codegen.ts',
 	'confect-codegen.test.ts',
+	'confect-codegen.closure.test.ts',
 	'confect-dev.ts',
 	'confect-dev.test.ts',
 	'confect-parity.ts',

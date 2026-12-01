@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
 	copyFileSync,
-	cpSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -15,6 +14,7 @@ import {
 	renameSync,
 	rmdirSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	unlinkSync,
 	writeFileSync
@@ -45,6 +45,15 @@ const SPEC_EXCLUDED_DIRECTORIES: ReadonlySet<string> = new Set([
 const CLI_ENTRY = 'node_modules/@confect/cli/bin/confect.mjs';
 const NODE_MODULES = 'node_modules';
 const GIT_DIRECTORY = '.git';
+const PACKAGE_MANIFEST = 'package.json';
+const MEMBER_SECTIONS = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const;
+const BACKEND_SECTIONS = [...MEMBER_SECTIONS, 'devDependencies'] as const;
+const IGNORED_GENERATED_SOURCES = [
+	'src/lib/emails/generated',
+	'src/lib/confect/convex-env.d.ts',
+	'src/lib/confect/support/instructions.generated.ts',
+	CONVEX_GENERATED_DIR
+];
 const GENERATED_MODULE =
 	/^(?:"use node";\n\n)?import registeredFunctions from "[^"\n]*\/_generated\/registeredFunctions\/[^"\n]+";\n\n(?:export const experimental_reuseContext = true;\n\n)?(?:export const (\w+) = registeredFunctions\.\1;\n)*$/;
 
@@ -57,6 +66,20 @@ export type Codegen = (scratch: string, profile: CapabilityProfile) => void;
 export type ScratchOptions = {
 	codegen?: Codegen;
 	prepare?: (scratch: string) => void;
+};
+
+export type Scratch = { parent: string; backend: string };
+
+type Section = (typeof BACKEND_SECTIONS)[number];
+
+type Declaration = { name: string; peer: boolean; optional: boolean };
+
+type AncestorLink = { directory: string; name: string; target: string };
+
+type Closure = {
+	backend: string;
+	members: ReadonlySet<string>;
+	ancestorLinks: readonly AncestorLink[];
 };
 
 export type CodegenResult = {
@@ -143,18 +166,6 @@ function assertRealWriteRoots(root: string): void {
 	for (const directory of WRITE_ROOTS) assertRealDirectories(root, directory);
 }
 
-function assertGitTopLevel(root: string): void {
-	const result = spawnSync('git', ['rev-parse', '--show-toplevel'], {
-		cwd: root,
-		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'pipe']
-	});
-	const topLevel = result.status === 0 ? result.stdout.trim() : undefined;
-	if (topLevel === undefined || realpathSync.native(topLevel) !== realpathSync.native(root)) {
-		throw new CodegenError(`${root} has a .git entry but is not the top level of a Git checkout.`);
-	}
-}
-
 export function bunExecutable(): string {
 	return process.versions.bun ? process.execPath : 'bun';
 }
@@ -198,11 +209,217 @@ function walkedFiles(root: string): string[] {
 	return files;
 }
 
-export function checkoutFiles(root: string): string[] {
-	if (!existsSync(path.join(root, GIT_DIRECTORY))) return walkedFiles(root);
-	assertGitTopLevel(root);
-	assertNoGitlinks(root);
-	return [...new Set(gitLsFiles(root, ['--cached', '--others', '--exclude-standard']))];
+function hasEntry(file: string): boolean {
+	try {
+		lstatSync(file);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function isWithin(file: string, directory: string): boolean {
+	const relative = path.relative(directory, file);
+	return (
+		relative === '' ||
+		(relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+	);
+}
+
+function isFirstParty(target: string): boolean {
+	return !target.split(path.sep).includes(NODE_MODULES);
+}
+
+function gitHolds(member: string): boolean {
+	const result = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], {
+		cwd: member,
+		encoding: 'utf8',
+		stdio: ['ignore', 'pipe', 'pipe']
+	});
+	const holds = result.status === 0 && result.stdout.trim() === 'true';
+	if (!holds && hasEntry(path.join(member, GIT_DIRECTORY))) {
+		throw new CodegenError(
+			`${member} has a .git entry but is not the top level of a Git checkout.`
+		);
+	}
+	return holds;
+}
+
+function namedFiles(member: string, source: string): string[] {
+	const absolute = path.join(member, source);
+	if (!hasEntry(absolute)) return [];
+	if (!lstatSync(absolute).isDirectory()) return [source];
+	return walkedFiles(absolute).map((file) => `${source}/${file}`);
+}
+
+function gitFiles(member: string): string[] {
+	assertNoGitlinks(member);
+	return [
+		...gitLsFiles(member, ['--cached', '--others', '--exclude-standard']),
+		...IGNORED_GENERATED_SOURCES.flatMap((source) => namedFiles(member, source))
+	];
+}
+
+function memberFiles(member: string, excluded: string): string[] {
+	const listed = gitHolds(member) ? gitFiles(member) : walkedFiles(member);
+	return [...new Set(listed)].filter(
+		(file) =>
+			!file.split('/').includes(NODE_MODULES) && !isWithin(path.join(member, file), excluded)
+	);
+}
+
+function isObject(value: unknown): value is { readonly [key: string]: unknown } {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function declarations(member: string, sections: readonly Section[]): Declaration[] {
+	const file = path.join(member, PACKAGE_MANIFEST);
+	const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+	if (!isObject(parsed)) throw new CodegenError(`${file} is not a JSON object.`);
+	const meta = parsed.peerDependenciesMeta;
+	const declared = new Map<string, Declaration>();
+	for (const section of sections) {
+		const entries = parsed[section];
+		if (entries === undefined) continue;
+		if (!isObject(entries)) throw new CodegenError(`${file} has a ${section} that is no object.`);
+		const peer = section === 'peerDependencies';
+		for (const name of Object.keys(entries)) {
+			const flags = isObject(meta) ? meta[name] : undefined;
+			const optional =
+				section === 'optionalDependencies' || (peer && isObject(flags) && flags.optional === true);
+			const previous = declared.get(name);
+			declared.set(name, {
+				name,
+				peer: peer && (previous?.peer ?? true),
+				optional: optional && (previous?.optional ?? true)
+			});
+		}
+	}
+	return [...declared.values()];
+}
+
+function lookupDirectories(member: string, peer: boolean): string[] {
+	const parent = path.dirname(member);
+	return !peer || parent === member ? [member] : [member, ...lookupDirectories(parent, true)];
+}
+
+function backendClosure(root: string): Closure {
+	const backend = realpathSync.native(root);
+	const members = new Set([backend]);
+	const ancestorLinks: AncestorLink[] = [];
+	for (const member of members) {
+		const sections = member === backend ? BACKEND_SECTIONS : MEMBER_SECTIONS;
+		for (const { name, peer, optional } of declarations(member, sections)) {
+			const directory = lookupDirectories(member, peer).find((candidate) =>
+				existsSync(path.join(candidate, NODE_MODULES, name))
+			);
+			if (directory === undefined) {
+				if (optional) continue;
+				throw new CodegenError(
+					`${path.join(member, PACKAGE_MANIFEST)} declares ${name}, which is not installed. Run bun install.`
+				);
+			}
+			const target = realpathSync.native(path.join(directory, NODE_MODULES, name));
+			if (directory !== member) ancestorLinks.push({ directory, name, target });
+			if (isFirstParty(target)) members.add(target);
+		}
+	}
+	return { backend, members, ancestorLinks };
+}
+
+function commonDirectory(directories: readonly string[]): string {
+	const [first, ...rest] = directories;
+	if (first === undefined) throw new CodegenError('The closure holds no member.');
+	let common = first;
+	for (const directory of rest) {
+		while (!isWithin(directory, common)) common = path.dirname(common);
+	}
+	return common;
+}
+
+function installedPackages(nodeModules: string): string[] {
+	const names: string[] = [];
+	for (const entry of readdirSync(nodeModules)) {
+		if (entry.startsWith('.')) continue;
+		if (!entry.startsWith('@')) {
+			names.push(entry);
+			continue;
+		}
+		const scope = path.join(nodeModules, entry);
+		if (!statSync(scope).isDirectory()) continue;
+		for (const child of readdirSync(scope)) {
+			if (!child.startsWith('.')) names.push(`${entry}/${child}`);
+		}
+	}
+	return names;
+}
+
+function linkPackage(target: string, destination: string): void {
+	if (hasEntry(destination)) return;
+	mkdirSync(path.dirname(destination), { recursive: true });
+	symlinkSync(target, destination, 'junction');
+}
+
+function rebuildNodeModules(
+	member: string,
+	copy: string,
+	linked: (target: string) => string,
+	leftOut: ReadonlySet<string>
+): void {
+	const nodeModules = path.join(member, NODE_MODULES);
+	if (!existsSync(nodeModules)) return;
+	for (const name of installedPackages(nodeModules)) {
+		let target: string;
+		try {
+			target = realpathSync.native(path.join(nodeModules, name));
+		} catch {
+			continue;
+		}
+		if (!statSync(target).isDirectory()) continue;
+		const destination = linked(target);
+		if (destination === target && isFirstParty(target) && leftOut.has(name)) continue;
+		linkPackage(destination, path.join(copy, NODE_MODULES, name));
+	}
+}
+
+function devOnlyNames(member: string): Set<string> {
+	const followed = new Set(declarations(member, MEMBER_SECTIONS).map(({ name }) => name));
+	return new Set(
+		declarations(member, ['devDependencies'])
+			.map(({ name }) => name)
+			.filter((name) => !followed.has(name))
+	);
+}
+
+function holdsPackages(directory: string): boolean {
+	const name = path.basename(directory);
+	return (
+		name === NODE_MODULES ||
+		(name.startsWith('@') && path.basename(path.dirname(directory)) === NODE_MODULES)
+	);
+}
+
+function assertPrivateLinks(parent: string): void {
+	const own = realpathSync.native(parent);
+	const visit = (directory: string) => {
+		for (const entry of readdirSync(directory, { withFileTypes: true })) {
+			const child = path.join(directory, entry.name);
+			if (entry.isDirectory()) visit(child);
+			if (!entry.isSymbolicLink() || !holdsPackages(directory)) continue;
+			let target: string;
+			try {
+				target = realpathSync.native(child);
+			} catch {
+				continue;
+			}
+			if (isFirstParty(target) && !isWithin(target, own)) {
+				throw new CodegenError(
+					`${path.relative(parent, child).split(path.sep).join('/')} resolves to the live workspace member ${target} outside the scratch copy.`
+				);
+			}
+		}
+	};
+	visit(parent);
 }
 
 function copyListedFile(root: string, scratch: string, file: string): void {
@@ -227,26 +444,49 @@ function copyListedFile(root: string, scratch: string, file: string): void {
 	}
 }
 
-function isOutsideSourceTree(file: string): boolean {
-	return !file.startsWith('src/') && file !== NODE_MODULES && !file.startsWith(`${NODE_MODULES}/`);
-}
-
-export function prepareScratch(root: string): string {
-	const files = checkoutFiles(root).filter(isOutsideSourceTree);
+export function prepareScratch(root: string): Scratch {
+	const closure = backendClosure(root);
+	const members = [...closure.members];
+	const repository = members.find(
+		(member) => member !== closure.backend && hasEntry(path.join(member, GIT_DIRECTORY))
+	);
+	if (repository !== undefined) {
+		throw new CodegenError(
+			`${repository} has a .git entry of its own. A repository or a submodule cannot join the copy of the backend.`
+		);
+	}
+	const copies = members.filter(
+		(member) => !members.some((other) => other !== member && isWithin(member, other))
+	);
+	const excluded = path.join(closure.backend, CONFECT_GENERATED_DIR);
+	const listed = copies.map((member) => [member, memberFiles(member, excluded)] as const);
 	assertRealWriteRoots(root);
-	const scratch = mkdtempSync(path.join(tmpdir(), 'confect-codegen-'));
+	const base = commonDirectory([
+		...members,
+		...closure.ancestorLinks.map(({ directory }) => directory)
+	]);
+	const parent = mkdtempSync(path.join(tmpdir(), 'confect-codegen-'));
+	const place = (live: string) => path.join(parent, path.relative(base, live));
+	const linked = (target: string) =>
+		isFirstParty(target) && copies.some((member) => isWithin(target, member))
+			? place(target)
+			: target;
 	try {
-		for (const file of files) copyListedFile(root, scratch, file);
-		const generated = path.join(root, CONFECT_GENERATED_DIR);
-		cpSync(path.join(root, 'src'), path.join(scratch, 'src'), {
-			recursive: true,
-			verbatimSymlinks: true,
-			filter: (source) => source !== generated
-		});
-		symlinkSync(path.join(root, NODE_MODULES), path.join(scratch, NODE_MODULES), 'junction');
-		return scratch;
+		for (const [member, files] of listed) {
+			for (const file of files) copyListedFile(member, place(member), file);
+		}
+		for (const member of members) {
+			const leftOut = member === closure.backend ? new Set<string>() : devOnlyNames(member);
+			rebuildNodeModules(member, place(member), linked, leftOut);
+		}
+		for (const { directory, name, target } of closure.ancestorLinks) {
+			if (closure.members.has(directory)) continue;
+			linkPackage(linked(target), path.join(place(directory), NODE_MODULES, name));
+		}
+		assertPrivateLinks(parent);
+		return { parent, backend: place(closure.backend) };
 	} catch (error) {
-		rmSync(scratch, { recursive: true, force: true });
+		rmSync(parent, { recursive: true, force: true });
 		throw error;
 	}
 }
@@ -341,8 +581,11 @@ export function writeSetViolations(
 	return violations;
 }
 
-function scratchManifest(scratch: string): Manifest {
-	return manifest(scratch, { exclude: (relative) => relative === NODE_MODULES });
+function scratchManifest({ parent, backend }: Scratch): Manifest {
+	const entries = manifest(parent);
+	const prefix = path.relative(parent, backend).split(path.sep).join('/');
+	if (prefix === '') return entries;
+	return new Map([...entries].map(([file, entry]) => [path.posix.relative(prefix, file), entry]));
 }
 
 export async function withScratchCodegen<T>(
@@ -353,20 +596,23 @@ export async function withScratchCodegen<T>(
 	assertNoLegacySchema(root);
 	const scratch = prepareScratch(root);
 	try {
-		options.prepare?.(scratch);
-		assertRealWriteRoots(scratch);
-		const context = { groups: groupModules(scratch), generated: generatedModules(scratch) };
+		options.prepare?.(scratch.backend);
+		assertRealWriteRoots(scratch.backend);
+		const context = {
+			groups: groupModules(scratch.backend),
+			generated: generatedModules(scratch.backend)
+		};
 		const before = scratchManifest(scratch);
-		(options.codegen ?? confectCodegen)(scratch, options.profile ?? 'local');
+		(options.codegen ?? confectCodegen)(scratch.backend, options.profile ?? 'local');
 		const violations = writeSetViolations(before, scratchManifest(scratch), context);
 		if (violations.length > 0) {
 			throw new CodegenError(
 				`confect codegen wrote outside its write sets:\n${violations.map((line) => `  ${line}`).join('\n')}`
 			);
 		}
-		return await run(scratch);
+		return await run(scratch.backend);
 	} finally {
-		rmSync(scratch, { recursive: true, force: true });
+		rmSync(scratch.parent, { recursive: true, force: true });
 	}
 }
 
