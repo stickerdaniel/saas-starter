@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, extname, relative, resolve } from 'node:path';
+import { basename, dirname, extname, relative, resolve, sep } from 'node:path';
 import { compile, type Resolver } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { FLAT_TREE, inPathSets } from '../../../../../scripts/path-sets.ts';
@@ -46,7 +46,7 @@ export async function buildStylesheet(entry: string, candidates: Iterable<string
 	return compiler.build([...new Set(candidates)].sort());
 }
 
-const repositoryPath = (file: string) => relative(checkout, file);
+const repositoryPath = (file: string) => relative(checkout, file).split(sep).join('/');
 const isTestSource = (file: string) => inPathSets(FLAT_TREE, repositoryPath(file), ['tests']);
 
 export const testSourcesIn = ({ files }: StylesheetScan): string[] =>
