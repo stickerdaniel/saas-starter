@@ -2,6 +2,19 @@
 /* Add Streamdown styles to your Tailwind build */
 @source '../../node_modules/svelte-streamdown/dist/**/*.{js,svelte}';
 @source not '../lib/emails';
+@source not '../**/*.test.ts';
+@source not '../**/*.test.svelte.ts';
+@source not '../**/test-fixtures/**';
+@source not '../**/__fixtures__/**';
+@source not '../**/__goldens__/**';
+@source not '../**/__snapshots__/**';
+@source not '../**/*.spec.ts';
+@source not '../**/__tests__/**';
+@source not '../**/*.fixtures.ts';
+@source not '../**/testing/**';
+@source not '../**/uploads/consumers.ts';
+@source not '../**/uploads/model-capabilities.ts';
+@source not '../test/**';
 
 @plugin '@tailwindcss/typography';
 @import '../lib/components/ui/primitives.css';

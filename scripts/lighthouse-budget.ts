@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { FLAT_TREE, inPathSets } from './path-sets';
 
 const BUDGET_FILE = 'lighthouse-budget.json';
 const LIGHTHOUSE = 'lighthouse@12.8.2';
@@ -48,8 +49,13 @@ const LANDING_INDEPENDENT = [
 	/^\.github\/(?!workflows\/e2e-preview-cf\.yml$)/
 ];
 
+const isTestSource = (file: string) =>
+	file.startsWith('src/') && inPathSets(FLAT_TREE, file, ['tests']);
+
 export const canChangeLanding = (files: readonly string[]) =>
-	files.some((file) => !LANDING_INDEPENDENT.some((pattern) => pattern.test(file)));
+	files.some(
+		(file) => !isTestSource(file) && !LANDING_INDEPENDENT.some((pattern) => pattern.test(file))
+	);
 
 export function median(values: readonly number[]): number {
 	if (values.length === 0) throw new Error('Expected at least one value');

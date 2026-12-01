@@ -1,4 +1,7 @@
+import { realpathSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { scanStylesheet } from '../src/lib/components/ui/test-fixtures/tailwind-scan';
 import {
 	breaches,
 	canChangeLanding,
@@ -8,6 +11,8 @@ import {
 	type FormFactorBudget,
 	type Sample
 } from './lighthouse-budget';
+
+const repoRoot = realpathSync(join(import.meta.dirname, '..'));
 
 const sample = (score: number, fcp: number, cls = 0): Sample => ({
 	score,
@@ -55,7 +60,7 @@ describe('budget comparison', () => {
 });
 
 describe('canChangeLanding', () => {
-	it('skips docs, other workflows, and tests and fixtures outside src', () => {
+	it('skips docs, other workflows, tests and fixtures', () => {
 		expect(
 			canChangeLanding([
 				'docs/decisions/x.md',
@@ -65,18 +70,27 @@ describe('canChangeLanding', () => {
 				'scripts/lighthouse-budget.test.ts',
 				'packages/create-saas-starter/test/cli.spec.ts',
 				'scripts/__fixtures__/test-fixtures/a.json',
-				'.github/workflows/static-checks.yml'
+				'.github/workflows/static-checks.yml',
+				'src/lib/foo.test.ts',
+				'src/lib/convex/users.spec.ts',
+				'src/lib/test-fixtures/card.json'
 			])
 		).toBe(false);
 	});
 
-	it('audits everything Tailwind scans under src, and the audit workflow', () => {
+	it('audits everything Tailwind scans under src, and the audit workflow', async () => {
+		const scan = await scanStylesheet(join(repoRoot, 'src/routes/layout.css'));
+		const scanned = [...scan.files]
+			.map((file) => relative(repoRoot, file))
+			.filter((file) => file.startsWith('src/'));
+
+		expect(scanned).toContain('src/routes/+layout.svelte');
+		expect(scanned.filter((file) => !canChangeLanding(['docs/x.md', file]))).toEqual([]);
 		for (const file of [
 			'src/routes/layout.css',
 			'src/lib/content/about.md',
-			'src/lib/foo.test.ts',
-			'src/lib/convex/users.spec.ts',
-			'src/lib/test-fixtures/card.json',
+			'src/lib/confect/users.spec.ts',
+			'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte',
 			'package.json',
 			'scripts/lighthouse-budget.ts',
 			'lighthouse-budget.json',

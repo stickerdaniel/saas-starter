@@ -92,8 +92,8 @@
 		{:else}
 			<main class="mx-auto max-w-3xl p-6">
 				<h1 id="table-panel-title" class="mb-6 text-xl font-semibold">Table scroll contract</h1>
-				<div class="h-135 overflow-auto" data-testid="page-viewport">
-					<section aria-labelledby="table-panel-title" class="flex h-90 min-w-0 flex-col">
+				<div class="page-viewport overflow-auto" data-testid="page-viewport">
+					<section aria-labelledby="table-panel-title" class="table-panel flex min-w-0 flex-col">
 						{@render tableShell()}
 					</section>
 				</div>
@@ -101,3 +101,13 @@
 		{/if}
 	</TolgeeProvider>
 </Tooltip.Provider>
+
+<style>
+	.page-viewport {
+		height: calc(var(--spacing) * 135);
+	}
+
+	.table-panel {
+		height: calc(var(--spacing) * 90);
+	}
+</style>
