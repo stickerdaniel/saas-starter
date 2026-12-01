@@ -12,9 +12,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+	excludedSources,
 	missingPrimitiveCandidates,
 	primitivesDirectory,
-	scanStylesheet
+	scanStylesheet,
+	testSourcesIn
 } from '#lib/components/ui/test-fixtures/tailwind-scan.js';
 import { emptyCssSources } from '../../scripts/css-sources.ts';
 
@@ -61,9 +63,12 @@ describe('Tailwind dependency source paths', () => {
 		).toEqual([]);
 	});
 
-	it('keeps the app stylesheet dependency sources reachable', () => {
-		const file = join(import.meta.dirname, 'layout.css');
-		expect(emptyCssSources(file, readFileSync(file, 'utf8'))).toEqual([]);
+	it('keeps the sources of the app and primitives stylesheets reachable', () => {
+		for (const file of [
+			join(import.meta.dirname, 'layout.css'),
+			join(primitivesDirectory, 'primitives.css')
+		])
+			expect(emptyCssSources(file, readFileSync(file, 'utf8'))).toEqual([]);
 	});
 });
 
@@ -92,15 +97,37 @@ describe('Tailwind sources of the app stylesheet', () => {
 			probe('scripts')
 		];
 
-		const scan = await scanStylesheet(entry, async (id, base) =>
-			base === routes && id.startsWith('.') ? resolve(import.meta.dirname, id) : undefined
-		);
+		const scan = await scanStylesheet(entry, {
+			customCssResolver: async (id, base) =>
+				base === routes && id.startsWith('.') ? resolve(import.meta.dirname, id) : undefined
+		});
 
 		const streamdown = realpathSync(join(appModules, 'svelte-streamdown/dist'));
 		expect([...scan.files].some((file) => file.startsWith(`${streamdown}/`))).toBe(true);
 		expect(scan.files).toContain(join(primitivesDirectory, 'card/card.svelte'));
-		expect(missingPrimitiveCandidates(scan)).toEqual([]);
+		expect(await missingPrimitiveCandidates(scan)).toEqual([]);
 		expect(scanned.filter((file) => !scan.files.has(file))).toEqual([]);
 		expect(skipped.filter((file) => scan.files.has(file))).toEqual([]);
+	});
+});
+
+describe('test sources of the app stylesheet', { timeout: 30_000 }, () => {
+	const entry = join(import.meta.dirname, 'layout.css');
+
+	it('scans no file of the tests set', async () => {
+		expect(testSourcesIn(await scanStylesheet(entry))).toEqual([]);
+	});
+
+	it('excludes a file outside the tests set only when the CSS stays byte-equal', async () => {
+		const { outsideTests, reproducesCssWithoutExclusions, changeCss } = await excludedSources(
+			entry,
+			["not '../lib/emails'"]
+		);
+
+		expect(outsideTests).toContain(
+			'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte'
+		);
+		expect(reproducesCssWithoutExclusions).toBe(true);
+		expect(changeCss).toEqual([]);
 	});
 });

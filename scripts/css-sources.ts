@@ -6,10 +6,10 @@ import postcss from 'postcss';
 export function emptyCssSources(file: string, text: string): string[] {
 	const failures: string[] = [];
 	postcss.parse(text, { from: file }).walkAtRules('source', (rule) => {
-		const literal = /^(['"])(.+)\1$/.exec(rule.params);
-		if (!literal) return;
+		const source = /^(not\s+)?(['"])(.+)\2$/.exec(rule.params);
+		if (!source || source[1]) return;
 		const scanner = new Scanner({
-			sources: [{ base: dirname(resolve(file)), pattern: literal[2]!, negated: false }]
+			sources: [{ base: dirname(resolve(file)), pattern: source[3]!, negated: false }]
 		});
 		if (scanner.files.length > 0) return;
 		failures.push(

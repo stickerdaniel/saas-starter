@@ -3,3 +3,13 @@
 @import 'shadcn-svelte/tailwind.css';
 @import './tokens.css';
 @source '.';
+@source not './**/*.test.ts';
+@source not './**/*.test.svelte.ts';
+@source not './**/test-fixtures/**';
+@source not './**/__fixtures__/**';
+@source not './**/__snapshots__/**';
+@source not './**/*.spec.ts';
+@source not './**/__tests__/**';
+@source not './**/*.fixtures.ts';
+@source not './**/*-test-fixture.svelte';
+@source not './**/loading-bar-motion.ts';
