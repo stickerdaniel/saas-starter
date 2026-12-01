@@ -78,6 +78,25 @@ describe('template HTTP client', () => {
 		).rejects.toThrow('full commit SHA');
 	});
 
+	it('names an exhausted GitHub rate limit and its reset time', async () => {
+		const limited = (headers: Record<string, string>, status = 403) =>
+			resolveTemplateRef('main', signal(), async () =>
+				Response.json({ message: 'API rate limit exceeded' }, { status, headers })
+			);
+		await expect(
+			limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' })
+		).rejects.toThrow(/HTTP 403\b.*request limit.*2027-01-15T08:00:00\.000Z/);
+		await expect(
+			limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }, 429)
+		).rejects.toThrow(/HTTP 429\b.*request limit.*2027-01-15T08:00:00\.000Z/);
+		await expect(
+			limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': 'soon' })
+		).rejects.toThrow(/HTTP 403\b.*request limit.*Try again later\.$/);
+		await expect(
+			resolveTemplateRef('main', signal(), async () => new Response('no', { status: 403 }))
+		).rejects.toThrow(/^Template request failed with HTTP 403\.$/);
+	});
+
 	it('stops oversized responses and honors abort signals', async () => {
 		await expect(
 			resolveTemplateRef('main', signal(), async () => new Response(Buffer.alloc(1024 * 1024 + 1)))

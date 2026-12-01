@@ -54,6 +54,17 @@ async function responseBytes(
 	return Buffer.concat(chunks, total);
 }
 
+function httpFailureMessage({ status, headers }: Response): string {
+	const failure = `Template request failed with HTTP ${status}`;
+	if ((status !== 403 && status !== 429) || headers.get('x-ratelimit-remaining') !== '0') {
+		return `${failure}.`;
+	}
+	const limit = `${failure}: GitHub's request limit for this address is used up`;
+	const reset = headers.get('x-ratelimit-reset') ?? '';
+	const resetAt = /^\d{1,12}$/.test(reset) ? new Date(Number(reset) * 1000) : undefined;
+	return resetAt ? `${limit} until ${resetAt.toISOString()}.` : `${limit}. Try again later.`;
+}
+
 async function fixedHostRequest(
 	initialUrl: URL,
 	configuration: {
@@ -86,7 +97,7 @@ async function fixedHostRequest(
 			url = checkedUrl(new URL(location, url), configuration.allowedHosts);
 			continue;
 		}
-		if (!response.ok) throw new Error(`Template request failed with HTTP ${response.status}.`);
+		if (!response.ok) throw new Error(httpFailureMessage(response));
 		return await responseBytes(response, configuration.limit, signal);
 	}
 	throw new Error('Template request exceeded its redirect limit.');
