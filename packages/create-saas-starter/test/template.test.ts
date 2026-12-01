@@ -3,6 +3,10 @@ import { DEFAULT_TEMPLATE_SHA } from '../src/options.js';
 import { downloadTemplateArchive, resolveTemplateRef, type FetchLike } from '../src/template.js';
 
 const signal = () => new AbortController().signal;
+const reply =
+	(status: number, headers: Record<string, string> = {}): FetchLike =>
+	async () =>
+		new Response('{}', { status, headers });
 
 describe('template HTTP client', () => {
 	it('uses the pinned SHA without a ref-resolution request', async () => {
@@ -78,23 +82,58 @@ describe('template HTTP client', () => {
 		).rejects.toThrow('full commit SHA');
 	});
 
-	it('names an exhausted GitHub rate limit and its reset time', async () => {
-		const limited = (headers: Record<string, string>, status = 403) =>
-			resolveTemplateRef('main', signal(), async () =>
-				Response.json({ message: 'API rate limit exceeded' }, { status, headers })
+	it('names an exhausted GitHub API rate limit and its reset time', async () => {
+		const limited = (status: number, reset?: string) =>
+			resolveTemplateRef(
+				'main',
+				signal(),
+				reply(status, {
+					'x-ratelimit-remaining': '0',
+					...(reset === undefined ? {} : { 'x-ratelimit-reset': reset })
+				})
 			);
-		await expect(
-			limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' })
-		).rejects.toThrow(/HTTP 403\b.*request limit.*2027-01-15T08:00:00\.000Z/);
-		await expect(
-			limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }, 429)
-		).rejects.toThrow(/HTTP 429\b.*request limit.*2027-01-15T08:00:00\.000Z/);
-		await expect(
-			limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': 'soon' })
-		).rejects.toThrow(/HTTP 403\b.*request limit.*Try again later\.$/);
-		await expect(
-			resolveTemplateRef('main', signal(), async () => new Response('no', { status: 403 }))
-		).rejects.toThrow(/^Template request failed with HTTP 403\.$/);
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+		try {
+			for (const status of [403, 429]) {
+				await expect(limited(status, '1800000000')).rejects.toThrow(
+					new RegExp(
+						`HTTP ${status}\\b.*limit for unauthenticated API requests.*used up.*2027-01-15T08:00:00\\.000Z`
+					)
+				);
+			}
+			for (const reset of ['1700000000', '0', 'soon', undefined]) {
+				await expect(limited(403, reset)).rejects.toThrow(
+					/HTTP 403\b.*limit for unauthenticated API requests.*used up\. Try again later\.$/
+				);
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps the generic HTTP failure for other responses and archive downloads', async () => {
+		const sha = 'c'.repeat(40);
+		const limited = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '4102444800' };
+		const cases: Array<[() => Promise<unknown>, number]> = [
+			[() => resolveTemplateRef('main', signal(), reply(403)), 403],
+			[() => resolveTemplateRef('main', signal(), reply(429)), 429],
+			[
+				() => resolveTemplateRef('main', signal(), reply(403, { 'x-ratelimit-remaining': '1' })),
+				403
+			],
+			[
+				() => resolveTemplateRef('main', signal(), reply(503, { 'x-ratelimit-remaining': '0' })),
+				503
+			],
+			[() => downloadTemplateArchive(sha, signal(), reply(403, limited)), 403],
+			[() => downloadTemplateArchive(sha, signal(), reply(429, limited)), 429]
+		];
+		for (const [request, status] of cases) {
+			await expect(request()).rejects.toThrow(
+				new RegExp(`^Template request failed with HTTP ${status}\\.$`)
+			);
+		}
 	});
 
 	it('stops oversized responses and honors abort signals', async () => {
