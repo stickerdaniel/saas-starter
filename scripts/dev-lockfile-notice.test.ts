@@ -253,6 +253,12 @@ function original(file: string): Buffer {
 	return touched.get(absolute) ?? readFileSync(absolute);
 }
 
+function remove(file: string): void {
+	const absolute = path.join(checkout().repository, file);
+	if (!touched.has(absolute)) touched.set(absolute, readFileSync(absolute));
+	rmSync(absolute);
+}
+
 beforeAll(() => {
 	prepareFixture(checkout().repository);
 });
@@ -284,16 +290,22 @@ function standIns(lines: readonly string[]) {
 		);
 }
 
-async function expectOneLockfileNotice(script: string, ready: RegExp): Promise<Command> {
+const noticeOf = (file: string) => (line: string) =>
+	line === `[confect-dev] ${file} changed. Restart the dev server to apply it.`;
+
+async function startReady(script: string, ready: RegExp): Promise<Command> {
 	const command = startCommand(script, await fixtureEnv());
 	await command.waitFor(
 		(line) => ready.test(line),
 		READY_MS,
 		`Fixture fault: ${script} never printed the runner's readiness line`
 	);
+	return command;
+}
+
+async function expectOneLockfileNotice(script: string, ready: RegExp): Promise<Command> {
+	const command = await startReady(script, ready);
 	const notices = () => command.lines.filter((line) => line === LOCKFILE_NOTICE).length;
-	const noticeOf = (file: string) => (line: string) =>
-		line === `[confect-dev] ${file} changed. Restart the dev server to apply it.`;
 	const lockfile = original('bun.lock');
 
 	rewrite('bun.lock', lockfile);
@@ -355,9 +367,38 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 	);
 
 	it(
+		'dev starts without bun.lock and gives one notice when the file appears',
+		async () => {
+			const lockfile = original('bun.lock');
+			remove('bun.lock');
+			const command = await startReady('dev', LOCAL_READY);
+			rewrite('bun.lock', lockfile);
+			await command.waitFor(
+				(line) => line === LOCKFILE_NOTICE,
+				NOTICE_MS,
+				'dev gave no notice for the new bun.lock'
+			);
+			rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
+			rewrite('vite.config.ts', Buffer.concat([original('vite.config.ts'), Buffer.from('\n')]));
+			await command.waitFor(
+				noticeOf('vite.config.ts'),
+				NOTICE_MS,
+				'dev gave no vite.config.ts notice'
+			);
+			expect(command.lines.filter((line) => line === LOCKFILE_NOTICE)).toHaveLength(1);
+		},
+		CASE_MS
+	);
+
+	it(
 		'dev:cloud gives one notice and starts the frontend child with the variable',
 		async () => {
 			const command = await expectOneLockfileNotice('dev:cloud', CLOUD_READY);
+			await command.waitFor(
+				(line) => standIns([line]).some(({ command }) => command === 'vite'),
+				READY_MS,
+				'Fixture fault: the frontend stand-in of dev:cloud never printed its record'
+			);
 			expect(standIns(command.lines)).toContainEqual(
 				expect.objectContaining({
 					command: 'vite',
@@ -367,6 +408,6 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 				})
 			);
 		},
-		CASE_MS
+		CASE_MS + READY_MS
 	);
 });

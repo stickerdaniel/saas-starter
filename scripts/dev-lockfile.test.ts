@@ -47,6 +47,8 @@ function manifestsOf(root: string): string[] {
 	];
 }
 
+const unquoted = (word: string) => (/^(["']).*\1$/s.test(word) ? word.slice(1, -1) : word);
+
 function launcherScripts(root: string, launchers: readonly string[]) {
 	const launcherFiles = new Set(launchers.map((file) => path.resolve(root, file)));
 	return manifestsOf(root).flatMap((manifest) => {
@@ -54,8 +56,11 @@ function launcherScripts(root: string, launchers: readonly string[]) {
 		return Object.entries(readManifest(path.resolve(root, manifest)).scripts ?? {}).flatMap(
 			([name, text]) => {
 				const words = text.split(/\s+/);
-				if (!words.some((word) => launcherFiles.has(path.resolve(directory, word)))) return [];
-				const value = words.find((word) => word.startsWith(ASSIGNMENT))?.slice(ASSIGNMENT.length);
+				if (!words.some((word) => launcherFiles.has(path.resolve(directory, unquoted(word))))) {
+					return [];
+				}
+				const assignment = words.find((word) => word.startsWith(ASSIGNMENT));
+				const value = assignment && unquoted(assignment.slice(ASSIGNMENT.length));
 				const entries = devRestartFiles({ DEV_RESTART_FILES: value }, directory);
 				return [{ script: `${manifest} ${name}`, entries }];
 			}
@@ -208,6 +213,47 @@ describe('the lockfile in the dev commands', () => {
 			json({ name: 'web', scripts: { dev: 'bun scripts/dev.ts' } })
 		);
 		expect(scriptsWithoutLockfile(root, launchers)).toEqual(['apps/web/package.json dev']);
+	});
+
+	it('counts a launcher operand in quotes as naming the launcher', () => {
+		const root = flatFixture();
+		write(
+			root,
+			'package.json',
+			json({
+				name: 'fixture',
+				private: true,
+				scripts: { double: 'bun "scripts/dev.ts"', single: "bun 'scripts/dev.ts'" }
+			})
+		);
+		expect(scriptsWithoutLockfile(root, ['scripts/dev.ts'])).toEqual([
+			'package.json double',
+			'package.json single'
+		]);
+	});
+
+	it('reads an assignment value in quotes without the quotes', () => {
+		const root = flatFixture();
+		const launchers = ['scripts/dev.ts'];
+		write(
+			root,
+			'package.json',
+			json({
+				name: 'fixture',
+				private: true,
+				scripts: {
+					dev: `${ASSIGNMENT}"bun.lock" bun scripts/dev.ts`,
+					single: `${ASSIGNMENT}'bun.lock' bun scripts/dev.ts`
+				}
+			})
+		);
+		expect(launcherScripts(root, launchers).map(({ script }) => script)).toEqual([
+			'package.json dev',
+			'package.json single'
+		]);
+		expect(scriptsWithoutLockfile(root, launchers)).toEqual([]);
+		runDev(root);
+		expectLockfile(root, root, 'bun.lock');
 	});
 
 	it('reaches the launcher and its runner through a root alias and from the member', () => {

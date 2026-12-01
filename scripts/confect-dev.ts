@@ -220,6 +220,15 @@ function digestOf(file: string): string | undefined {
 	}
 }
 
+function canonicalOf(file: string): string {
+	try {
+		return realpathSync.native(file);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+		return path.join(realpathSync.native(path.dirname(file)), path.basename(file));
+	}
+}
+
 const slashed = (file: string) => file.split(path.sep).join('/');
 
 export function watchCheckout(
@@ -233,7 +242,7 @@ export function watchCheckout(
 	const named = new Set([
 		schema,
 		...[...RESTART_FILES].map((file) => path.join(checkout, file)),
-		...restartFiles.map((file) => realpathSync.native(file))
+		...restartFiles.map(canonicalOf)
 	]);
 	const digests = new Map<string, string | undefined>();
 	const compare = (file: string) => {
