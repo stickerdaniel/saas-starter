@@ -20,11 +20,11 @@
 		"#static/*": "./static/*"
 	},
 	"scripts": {
-		"dev": "bun scripts/dev.ts",
-		"dev:frontend": "bun scripts/dev.ts",
-		"dev:backend:cloud": "bun scripts/dev-convex-cloud.ts",
-		"dev:cloud": "bun scripts/dev-cloud.ts",
-		"dev:test": "VARLOCK_ENV=test bun scripts/dev-test.ts",
+		"dev": "DEV_RESTART_FILES=bun.lock bun scripts/dev.ts",
+		"dev:frontend": "DEV_RESTART_FILES=bun.lock bun scripts/dev.ts",
+		"dev:backend:cloud": "DEV_RESTART_FILES=bun.lock bun scripts/dev-convex-cloud.ts",
+		"dev:cloud": "DEV_RESTART_FILES=bun.lock bun scripts/dev-cloud.ts",
+		"dev:test": "VARLOCK_ENV=test DEV_RESTART_FILES=bun.lock bun scripts/dev-test.ts",
 		"generate": "bun run confect:codegen && bun scripts/generate-convex.ts",
 		"confect:codegen": "bun scripts/confect-codegen.ts",
 		"check:confect-parity": "bun scripts/confect-parity.ts schema profiles rows",

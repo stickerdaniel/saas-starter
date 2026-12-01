@@ -253,7 +253,7 @@ describe('watch set', () => {
 		['README.md', 'ignored'],
 		['convex.json', 'restart'],
 		['package.json', 'restart'],
-		['bun.lock', 'restart']
+		['bun.lock', 'ignored']
 	])('classifies %s as %s', (file, kind) => {
 		expect(classifyChange(file)).toBe(kind);
 	});

@@ -20,7 +20,7 @@ const STARTUP_DEADLINE_MS = 300_000;
 const STARTUP_POLL_MS = 100;
 const PUSH_LIMITS: PushLimits = { timeoutMs: 120_000, graceMs: 5_000 };
 const ENV_SCHEMA = '.env-convex.schema';
-const RESTART_FILES: ReadonlySet<string> = new Set(['convex.json', 'package.json', 'bun.lock']);
+const RESTART_FILES: ReadonlySet<string> = new Set(['convex.json', 'package.json']);
 const OWN_RESTART_FILES = [fileURLToPath(new URL('./local-convex-binary.ts', import.meta.url))];
 const AUTHORED_CONVEX_FILES: ReadonlySet<string> = new Set([
 	`${CONVEX_DIR}/convex.config.ts`,
@@ -560,6 +560,7 @@ export async function runCloudConfectDev({
 			log
 		})
 	);
+	log('Watching for changes.');
 	queue.request();
 	await stopped;
 	watcher.close();

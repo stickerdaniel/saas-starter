@@ -89,6 +89,8 @@ const WINDOWS_LIFECYCLE_DEPENDENCIES = [
 	'src/lib/i18n/language-codes.generated.js',
 	'scripts/dev-cloud.ts',
 	'scripts/dev-cloud.test.ts',
+	'scripts/dev-restart-files.ts',
+	'scripts/dev-lockfile.test.ts',
 	'scripts/git-context.ts',
 	'scripts/git-context.test.ts',
 	'scripts/private-checkout.test.ts',

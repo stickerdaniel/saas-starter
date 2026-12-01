@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { runCloudConfectDev } from './confect-dev';
+import { devRestartFiles } from './dev-restart-files';
 
 export function cloudDevProfileCommands(): Array<[string, string[]]> {
 	return [
@@ -20,7 +21,10 @@ async function main(): Promise<void> {
 	process.exit(
 		await runCloudConfectDev({
 			args: process.argv.slice(2),
-			restartFiles: [fileURLToPath(new URL('../vite.config.ts', import.meta.url))],
+			restartFiles: [
+				fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
+				...devRestartFiles()
+			],
 			env: { ...process.env }
 		})
 	);
