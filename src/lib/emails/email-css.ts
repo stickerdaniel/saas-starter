@@ -1,7 +1,11 @@
 import postcss from 'postcss';
 
 export function sanitizeEmailCss(css: string): string {
-	return css.replace(/cursor\s*:\s*url\([^;]+;/g, '');
+	const root = postcss.parse(css.replace(/cursor\s*:\s*url\([^;]+;/g, ''));
+	root.walkDecls(/^(?:-[a-z]+-)?user-select$/i, (declaration) => {
+		if (declaration.value.toLowerCase() === 'none') declaration.remove();
+	});
+	return root.toString();
 }
 
 /** Keep dark declarations nested so Outlook retains its own colour inversion. */
