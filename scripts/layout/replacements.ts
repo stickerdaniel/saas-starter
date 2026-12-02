@@ -474,6 +474,20 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 				[
 					"\t\t// Checked by packages/create-saas-starter/knip.config.ts in the same lint gate.\n\t\t'packages/create-saas-starter/**',\n",
 					''
+				],
+				["\t\t'autumn.config.ts',\n", ''],
+				["\t\t'src/lib/components/ai-elements/**',\n", ''],
+				[
+					"\t\t// Imported only inside src/lib/emails (ignored above) and loaded through\n\t\t// vite.ssrLoadModule in scripts/build-emails.ts.\n\t\t'@better-svelte-email/server',\n",
+					''
+				],
+				[
+					"\t\t// Dynamically loaded by Varlock's SvelteKit plugin for Cloudflare runtime injection.\n\t\t'@varlock/cloudflare-integration',\n\t\t// Required by patches/oxlint-plugin-convex@0.1.1.patch.\n\t\t'@oxlint/plugins',\n\t\t// The Confect CLI and test harness, pinned with the peers they resolve against. No module\n\t\t// imports them: scripts/confect-codegen.ts runs the CLI by path.\n\t\t'@confect/cli',\n\t\t'@confect/test',\n\t\t'@effect/platform-node-shared',\n\t\t// Tests import it; a project without them keeps it for its first Convex test.\n\t\t'convex-test',\n\t\t// Declared for the layout mapper under .agents/skills/upstream-sync/, which a fork runs\n\t\t// before its tree moves; .agents/ lies outside this Knip project.\n\t\t'postcss-value-parser'\n",
+					''
+				],
+				[
+					"\t\t// Windows process tree cleanup in scripts/dev-cloud.ts.\n\t\t'taskkill',\n\t\t// POSIX fixture in scripts/git-context.test.ts.\n\t\t'mkfifo',\n\t\t// scripts/terminal-output.test.ts spawns the checker itself.\n\t\t'scripts/static-checks.ts'\n",
+					''
 				]
 			]
 		}

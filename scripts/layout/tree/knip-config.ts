@@ -25,7 +25,7 @@ export default {
 			],
 			project: ['*.{js,ts}', 'scripts/**/*.ts', 'eslint/**/*.{js,ts}'],
 			ignore: ['scripts/__fixtures__/**'],
-			ignoreDependencies: ['@oxlint/plugins'],
+			ignoreDependencies: ['@oxlint/plugins', 'postcss-value-parser'],
 			ignoreBinaries: ['scripts/static-checks.ts', 'mkfifo']
 		},
 		'apps/web': {
@@ -49,8 +49,7 @@ export default {
 			ignoreDependencies: [
 				'@confect/cli',
 				'@confect/test',
-				'@effect/platform-node-shared',
-				'convex-test'
+				'@effect/platform-node-shared'
 			]
 		},
 		'packages/ui': {
