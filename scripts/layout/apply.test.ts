@@ -216,7 +216,7 @@ describe('pathSetProblems', () => {
 		const dependencies = { ...OWNERS.dependencies, 'strip-ansi': ['web'] } as const;
 		expect(pathSetProblems({ ...OWNERS, scripts, dependencies })).toEqual([
 			'the tests set of scripts/path-sets.ts for the root package.json removes the scripts [check:created-project, check:reduced-export, test:upstream-report], and owners.ts places [check:created-project, check:reduced-export] there',
-			'the tests set of scripts/path-sets.ts for the root package.json removes the devDependencies [strip-ansi, tinyglobby], and owners.ts places [tinyglobby] there',
+			'the tests set of scripts/path-sets.ts for the root package.json removes the devDependencies [@confect/core, @tailwindcss/oxide, strip-ansi, svelte-streamdown, tinyglobby, yaml], and owners.ts places [tinyglobby] there',
 			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the scripts [check:docs-fixture, test:e2e, test:e2e:headed], and owners.ts places [check:docs-fixture, test:e2e, test:e2e:headed, test:upstream-report] there',
 			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the devDependencies [@axe-core/playwright, @confect/core, @confect/server, @sentry/core, atmn, convex-test, dom-accessibility-api, miniflare], and owners.ts places [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, strip-ansi] there'
 		]);

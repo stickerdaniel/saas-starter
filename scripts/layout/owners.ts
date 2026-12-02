@@ -164,6 +164,11 @@ export const PEER_DEPENDENCIES = {
 } as const satisfies Partial<Record<Holder, ReadonlyArray<keyof typeof DEPENDENCY_OWNERS>>>;
 
 export const SECTION_OVERRIDES = {
+	root: {
+		'@confect/core': 'devDependencies',
+		'svelte-streamdown': 'devDependencies'
+	},
+	ui: { '@tolgee/format-icu': 'devDependencies' },
 	web: {
 		'@confect/core': 'devDependencies',
 		'@confect/server': 'devDependencies',

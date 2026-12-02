@@ -49,7 +49,14 @@ describe('reduceManifest', () => {
 			'',
 			"bun run --filter './apps/*' --filter './packages/*' test",
 			['check:reduced-export', 'check:created-project', 'test:upstream-report'],
-			['strip-ansi', 'tinyglobby']
+			[
+				'@confect/core',
+				'@tailwindcss/oxide',
+				'strip-ansi',
+				'svelte-streamdown',
+				'tinyglobby',
+				'yaml'
+			]
 		],
 		[
 			'apps/web/',
@@ -66,8 +73,20 @@ describe('reduceManifest', () => {
 				'miniflare'
 			]
 		],
-		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], []],
-		['packages/create-saas-starter/', 'vitest run --passWithNoTests', [], []]
+		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], ['parse5']],
+		['packages/create-saas-starter/', 'vitest run --passWithNoTests', [], []],
+		[
+			'packages/eslint-plugin/',
+			'vitest --run --passWithNoTests',
+			[],
+			['svelte-eslint-parser', 'typescript-eslint']
+		],
+		[
+			'packages/ui/',
+			'vitest --run --passWithNoTests',
+			[],
+			['@tailwindcss/node', '@tailwindcss/oxide', '@tolgee/format-icu']
+		]
 	])(
 		'runs only the remaining suites of %spackage.json and drops what only the tests used',
 		(root, test, scripts, dependencies) => {
