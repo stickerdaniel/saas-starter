@@ -14,9 +14,11 @@ import { spawnSync } from 'node:child_process';
 import {
 	chmodSync,
 	copyFileSync,
+	globSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	readdirSync,
 	readlinkSync,
 	realpathSync,
@@ -205,8 +207,7 @@ function overlay(source: string, repository: string): string[] {
 	return written;
 }
 
-export function linkPhysical(entry: string, link: string): void {
-	const target = realpathSync.native(entry);
+function linkTo(target: string, link: string): void {
 	const type = statSync(target).isDirectory()
 		? process.platform === 'win32'
 			? 'junction'
@@ -215,30 +216,82 @@ export function linkPhysical(entry: string, link: string): void {
 	symlinkSync(target, link, type);
 }
 
-/**
- * Builds a real `node_modules` in `repository` that links every package of the source's
- * `node_modules` to its physical directory, inside a real directory per scope. `source` is a
- * physical path. `$app` and dot entries other than `.bin` stay out: SvelteKit sync writes
- * `$app/types` and `$app/tsconfig.json` relative to the project root, and Vite, Vitest and
- * jiti write `.vite`, `.vite-temp`, `.vitest-cache` and `.cache` there, so linking them would
- * send a private run's output into the shared tree.
- */
-export function linkDependencies(source: string, repository: string): void {
-	const sourceModules = path.join(source, 'node_modules');
-	if (!lstatOrUndefined(sourceModules)) return;
-	const privateModules = path.join(repository, 'node_modules');
+export function linkPhysical(entry: string, link: string): void {
+	linkTo(realpathSync.native(entry), link);
+}
+
+interface RootManifest {
+	workspaces?: string[] | { packages?: string[] };
+}
+
+function workspaceMembers(source: string): string[] {
+	const manifest = path.join(source, 'package.json');
+	if (!lstatOrUndefined(manifest)) return [];
+	const { workspaces } = JSON.parse(readFileSync(manifest, 'utf8')) as RootManifest;
+	const patterns = Array.isArray(workspaces) ? workspaces : (workspaces?.packages ?? []);
+	const exclusion = patterns.find((pattern) => pattern.startsWith('!'));
+	if (exclusion) {
+		throw new Error(`Private checkouts do not support the workspace exclusion ${exclusion}`);
+	}
+	const members = patterns.flatMap((pattern) =>
+		globSync(`${pattern}/package.json`, { cwd: source }).map((file) =>
+			path
+				.relative(source, path.resolve(source, path.dirname(file)))
+				.split(path.sep)
+				.join('/')
+		)
+	);
+	return [...new Set(members)].filter((member) => member !== '');
+}
+
+function linkModules(
+	sourceModules: string,
+	privateModules: string,
+	privateCopies: ReadonlyMap<string, string>
+): void {
+	const link = (entry: string, target: string) => {
+		const physical = realpathSync.native(entry);
+		linkTo(privateCopies.get(physical) ?? physical, target);
+	};
 	mkdirSync(privateModules);
 	for (const name of readdirSync(sourceModules)) {
 		if (name === '$app' || (name.startsWith('.') && name !== '.bin')) continue;
 		const entry = path.join(sourceModules, name);
 		if (!name.startsWith('@')) {
-			linkPhysical(entry, path.join(privateModules, name));
+			link(entry, path.join(privateModules, name));
 			continue;
 		}
 		mkdirSync(path.join(privateModules, name));
 		for (const scoped of readdirSync(entry)) {
-			linkPhysical(path.join(entry, scoped), path.join(privateModules, name, scoped));
+			link(path.join(entry, scoped), path.join(privateModules, name, scoped));
 		}
+	}
+}
+
+/**
+ * `source` is a physical path. `$app` and dot entries other than `.bin` stay out: SvelteKit sync
+ * writes `$app/types` and `$app/tsconfig.json` relative to the project root, and Vite, Vitest and
+ * jiti write `.vite`, `.vite-temp`, `.vitest-cache` and `.cache` there, so linking them would
+ * send a private run's output into the shared tree.
+ */
+export function linkDependencies(source: string, repository: string): void {
+	const members = workspaceMembers(source);
+	if (!lstatOrUndefined(path.join(source, 'node_modules'))) return;
+	const privateMembers = members.filter(
+		(member) =>
+			privatePath(repository, `${member}/node_modules`, false) !== undefined &&
+			lstatOrUndefined(path.join(repository, member, 'package.json'))?.isFile()
+	);
+	const privateCopies = new Map(
+		privateMembers.map((member) => [
+			realpathSync.native(path.join(source, member)),
+			path.join(repository, member)
+		])
+	);
+	for (const directory of ['.', ...privateMembers]) {
+		const sourceModules = path.join(source, directory, 'node_modules');
+		if (!lstatOrUndefined(sourceModules)) continue;
+		linkModules(sourceModules, path.join(repository, directory, 'node_modules'), privateCopies);
 	}
 }
 
