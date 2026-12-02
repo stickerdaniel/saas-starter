@@ -266,6 +266,44 @@ describe('validateTemplateArchive', () => {
 		}
 	);
 
+	it('keeps validating after a metadata entry without a name', async () => {
+		const raw = gunzipSync(
+			tarGz([
+				...validTemplateEntries(),
+				{
+					path: 'PaxHeader/unnamed',
+					type: 'ExtendedHeader',
+					rawPath: '',
+					data: paxRecord('comment', 'x')
+				},
+				{ path: 'root/anchor.txt', data: 'anchor' }
+			])
+		);
+		const after = gunzipSync(tarGz([{ path: 'root/after.txt', data: 'after' }]));
+		const compressed = gzipSync(Buffer.concat([raw.subarray(0, -512), after]));
+
+		await expect(validateTemplateArchive(compressed, REVISION)).rejects.toThrow(
+			'archive has data after its first null block'
+		);
+	});
+
+	it('rejects backslashes in the ustar prefix for any ustar version', async () => {
+		const raw = gunzipSync(tarGz(validTemplateEntries()));
+		const block = Buffer.from(
+			gunzipSync(tarGz([{ path: 'escape.txt', data: '' }])).subarray(0, 512)
+		);
+		block.write('root\\x', 345, 'latin1');
+		block.write('xx', 263, 'latin1');
+		block.fill(0x20, 148, 156);
+		const checksum = block.reduce((sum, byte) => sum + byte, 0);
+		block.write(`${checksum.toString(8).padStart(6, '0')}\0 `, 148, 8, 'ascii');
+		const compressed = gzipSync(Buffer.concat([raw.subarray(0, -1024), block, Buffer.alloc(1024)]));
+
+		await expect(validateTemplateArchive(compressed, REVISION)).rejects.toThrow(
+			/backslash path metadata/
+		);
+	});
+
 	it('rejects entries after the first null block', async () => {
 		const raw = gunzipSync(tarGz(validTemplateEntries()));
 		const after = gunzipSync(tarGz([{ path: 'root/after.txt', data: 'after' }]));
