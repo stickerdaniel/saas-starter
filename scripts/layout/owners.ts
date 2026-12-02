@@ -247,6 +247,7 @@ const lint = (directory: string) =>
 
 const knip = (directory: string) => `knip --directory ../.. --workspace ${directory}`;
 const WORKSPACE_TEST = 'vitest --run --passWithNoTests';
+const TEST_FILES = 'vitest --run';
 const TOLGEE = 'tolgee --config ../../.tolgeerc';
 
 export const NEW_SCRIPTS = {
@@ -275,7 +276,8 @@ export const NEW_SCRIPTS = {
 		'_tolgee:cleanup': `${TOLGEE} tag --filter-not-extracted --filter-tag production --tag deprecated --untag production`,
 		lint: lint('apps/web'),
 		knip: knip('apps/web'),
-		test: 'bun run test:e2e && bun run test:unit'
+		test: 'bun run test:e2e && bun run test:unit',
+		'test:files': TEST_FILES
 	},
 	backend: {
 		codegen: 'bun run generate:content && varlock codegen --path .env-convex.schema',
@@ -284,19 +286,22 @@ export const NEW_SCRIPTS = {
 		lint: lint('packages/backend'),
 		'lint:convex': 'bun run --cwd ../.. oxlint:workspace packages/backend',
 		knip: knip('packages/backend'),
-		test: 'vitest --run --passWithNoTests && bun run test:bun'
+		test: 'vitest --run --passWithNoTests && bun run test:bun',
+		'test:files': TEST_FILES
 	},
 	ui: {
 		check: 'svelte-check --tsconfig ./tsconfig.json',
 		lint: lint('packages/ui'),
 		knip: knip('packages/ui'),
-		test: WORKSPACE_TEST
+		test: WORKSPACE_TEST,
+		'test:files': TEST_FILES
 	},
 	emails: {
 		check: 'svelte-check --tsconfig ./tsconfig.json',
 		lint: lint('packages/emails'),
 		knip: knip('packages/emails'),
-		test: WORKSPACE_TEST
+		test: WORKSPACE_TEST,
+		'test:files': TEST_FILES
 	},
 	'product-config': {
 		check: 'tsc -p tsconfig.json --noEmit',
@@ -308,14 +313,20 @@ export const NEW_SCRIPTS = {
 		check: 'tsc -p tsconfig.json --noEmit',
 		lint: lint('packages/tooling'),
 		knip: knip('packages/tooling'),
-		test: WORKSPACE_TEST
+		test: WORKSPACE_TEST,
+		'test:files': TEST_FILES
 	},
 	'eslint-plugin': {
 		lint: lint('packages/eslint-plugin'),
 		knip: knip('packages/eslint-plugin'),
-		test: WORKSPACE_TEST
+		test: WORKSPACE_TEST,
+		'test:files': TEST_FILES
 	},
-	'create-saas-starter': { check: 'tsc --noEmit', lint: lint('packages/create-saas-starter') }
+	'create-saas-starter': {
+		check: 'tsc --noEmit',
+		lint: lint('packages/create-saas-starter'),
+		'test:files': TEST_FILES
+	}
 } as const satisfies Partial<Record<StarterWorkspace, Readonly<Record<string, string>>>>;
 
 export const REPLACED_ROOT_SCRIPTS = {

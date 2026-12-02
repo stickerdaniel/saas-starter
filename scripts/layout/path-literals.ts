@@ -1,5 +1,8 @@
 import type { Edit } from './replacements.ts';
 import type { ReadExport } from './run.ts';
+import { UNIT_SHARDS_TEST_EDITS } from './tree/unit-shards-test.ts';
+import { WORKFLOW_GUARD } from './tree/workflow-guard.ts';
+import { WORKFLOW_EDITS } from './workflows.ts';
 
 export interface PathLiteralEdits {
 	readonly sha256: string;
@@ -7,6 +10,8 @@ export interface PathLiteralEdits {
 }
 
 export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
+	...WORKFLOW_EDITS,
+	...WORKFLOW_GUARD,
 	'.agents/skills/upstream-sync/scripts/list-upstream-changes.ts': {
 		sha256: 'b4e52afc4dc0131d067fd35b132f2870aecca70ee8e21fbc2b5c623db525a4c4',
 		edits: [
@@ -387,7 +392,8 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				"path.resolve(import.meta.dirname, '../vite.config.ts')",
 				"path.resolve(import.meta.dirname, '../apps/web/vite.config.ts')"
-			]
+			],
+			...UNIT_SHARDS_TEST_EDITS
 		]
 	},
 	'src/lib/components/LanguageSwitcher.svelte.test.ts': {
