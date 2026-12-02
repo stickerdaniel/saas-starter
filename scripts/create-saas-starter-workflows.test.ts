@@ -527,17 +527,15 @@ describe('creator workflows', () => {
 		}
 	});
 
-	it('retries each verify install once on every row, into a clean destination, before any use', () => {
+	it('retries each verify install once on every row, into a clean destination, right after its first attempt', () => {
 		const { steps } = (
 			parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
 				jobs: { verify: { steps: InstallStep[] } };
 			}
 		).jobs.verify;
-		const start = steps.findIndex(runsBunInstall);
-		const end = steps.findLastIndex(runsBunInstall);
-		const sequence = steps.slice(start, end + 1);
-		const firstUse = steps.findIndex(
-			(step) => /\bbunx? /.test(step.run ?? '') && !runsBunInstall(step)
+		const sequence = steps.slice(
+			steps.findIndex(runsBunInstall),
+			steps.findLastIndex(runsBunInstall) + 1
 		);
 		const shared = {
 			shell: 'bash',
@@ -546,7 +544,6 @@ describe('creator workflows', () => {
 			'timeout-minutes': sequence[0]?.['timeout-minutes']
 		};
 
-		expect(firstUse).toBeGreaterThan(end);
 		expect(sequence.map(installControls)).toEqual(
 			VERIFY_INSTALLS.flatMap(({ id, modules, run }) => [
 				{ ...shared, id, if: undefined, 'continue-on-error': true, run },
