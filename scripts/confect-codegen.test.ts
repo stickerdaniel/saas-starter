@@ -13,7 +13,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutLockPath, withCheckoutLock } from './checkout-lock';
 import {
@@ -26,8 +25,7 @@ import {
 	withScratchCodegen,
 	type Codegen
 } from './confect-codegen';
-
-const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { linkInstalledPackages } from './confect-codegen.fixtures';
 
 const TABLE = `import { Table } from '@confect/core';
 import * as Schema from 'effect/Schema';
@@ -114,9 +112,11 @@ function preflight(root: string, options: { codegen?: Codegen } = {}) {
 	return confectPreflight(root, { ...options, generateContent: () => {} });
 }
 
-function checkout({ git = true }: { git?: boolean } = {}): string {
-	const root = mkdtempSync(path.join(tmpdir(), 'confect-codegen-checkout-'));
-	checkouts.push(root);
+function checkout({ git = true, under = '' }: { git?: boolean; under?: string } = {}): string {
+	const base = mkdtempSync(path.join(tmpdir(), 'confect-codegen-checkout-'));
+	const root = path.join(base, under);
+	checkouts.push(...new Set([root, base]));
+	mkdirSync(root, { recursive: true });
 	writeFileSync(
 		path.join(root, 'package.json'),
 		JSON.stringify({ name: 'fixture', private: true, type: 'module' })
@@ -126,7 +126,7 @@ function checkout({ git = true }: { git?: boolean } = {}): string {
 	write(root, `${CONVEX_DIR}/convex.config.ts`, APP_CONFIG);
 	write(root, 'src/lib/confect/tables/notes.ts', TABLE);
 	write(root, '.gitignore', 'node_modules\n');
-	symlinkSync(path.join(REPOSITORY, 'node_modules'), path.join(root, 'node_modules'), 'junction');
+	linkInstalledPackages(path.join(root, 'node_modules'), path.join(base, '.installed'));
 	if (git) runGit(root, ['init', '-q']);
 	return root;
 }
@@ -383,6 +383,68 @@ describe('confect codegen preflight', () => {
 			'is not the top level of a Git checkout'
 		);
 		expect(codegen).not.toHaveBeenCalled();
+	});
+
+	it('generates in a checkout that an enclosing repository ignores', async () => {
+		const root = checkout({ git: false, under: 'ignored/project' });
+		const outer = path.resolve(root, '../..');
+		write(outer, '.gitignore', 'ignored/\n');
+		runGit(outer, ['init', '-q']);
+		plainGroup(root);
+
+		await preflight(root);
+
+		expect(generatedFiles(root)).toContain('registeredFunctions/notes.ts');
+	}, 60_000);
+
+	it('refuses an empty .git directory below an enclosing repository', async () => {
+		const root = checkout({ git: false, under: 'project' });
+		runGit(path.dirname(root), ['init', '-q']);
+		mkdirSync(path.join(root, '.git'));
+		const codegen = vi.fn<Codegen>(altersAuthored);
+
+		await expect(preflight(root, { codegen })).rejects.toThrow(
+			'is not the top level of a Git checkout'
+		);
+		expect(codegen).not.toHaveBeenCalled();
+	});
+
+	it('lists the files of its own repository when the caller sets GIT_DIR and GIT_WORK_TREE', async () => {
+		const root = checkout({ git: false, under: 'project' });
+		const outer = path.dirname(root);
+		write(outer, '.gitignore', 'project/\n');
+		runGit(outer, ['init', '-q']);
+		writeFileSync(path.join(root, '.git'), 'not a gitdir\n');
+		const outerRepository = { GIT_DIR: path.join(outer, '.git'), GIT_WORK_TREE: outer };
+		const copied: boolean[] = [];
+		const records: Codegen = (scratch) => {
+			copied.push(
+				existsSync(path.join(scratch, 'package.json')) &&
+					existsSync(path.join(scratch, 'src/lib/confect/tables/notes.ts'))
+			);
+		};
+		const stub = (variables: Readonly<Record<string, string>>) => {
+			for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+		};
+
+		try {
+			stub(outerRepository);
+			await expect(preflight(root, { codegen: records })).rejects.toThrow(
+				'is not the top level of a Git checkout'
+			);
+			vi.unstubAllEnvs();
+			rmSync(path.join(root, '.git'));
+			runGit(root, ['init', '-q']);
+			for (const variables of [{ GIT_WORK_TREE: outer }, outerRepository]) {
+				stub(variables);
+				await withScratchCodegen(root, () => undefined, { codegen: records });
+				vi.unstubAllEnvs();
+			}
+		} finally {
+			vi.unstubAllEnvs();
+		}
+
+		expect(copied).toEqual([true, true]);
 	});
 
 	it.each([
