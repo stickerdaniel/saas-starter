@@ -162,6 +162,21 @@ function innermostContaining(document: Document, texts: string[]): HTMLElement {
 }
 
 describe('Generated Email Templates', () => {
+	it.each(outputNames)('%s lets the recipient select its text', (outputName) => {
+		const html = generatedHtml(outputName);
+		expect(html, `${outputName} carries the web app's unselectable body rule`).not.toMatch(
+			/user-select\s*:\s*none/i
+		);
+		const dom = new JSDOM(html);
+		try {
+			const { style } = dom.window.document.body;
+			expect(style.backgroundColor, `${outputName} body background`).not.toBe('');
+			expect(style.color, `${outputName} body text colour`).not.toBe('');
+		} finally {
+			dom.window.close();
+		}
+	});
+
 	// Setup writes each project's brand, company, and address into LEGAL_CONFIG, and the
 	// email header and footer render them. The builder bakes them, and the build year, into
 	// the generated templates, so every template must place each value in its own slot.

@@ -297,6 +297,28 @@ describe('Email Template Rendering', () => {
 			expect(sanitizeEmailCss('a { cursor: pointer; }')).toBe('a { cursor: pointer; }');
 		});
 
+		it.each([
+			'-webkit-user-select: none; user-select: none;',
+			'-webkit-user-select:none;user-select:none',
+			'-webkit-user-select : none ; user-select : NONE',
+			'-webkit-user-select: none !important; user-select: none!important;',
+			'-moz-user-select: none; USER-SELECT: none'
+		])('removes unselectable text declarations written as %s', (declarations) => {
+			expect(
+				sanitizeEmailCss(`body { color: black; ${declarations} }`).replace(/\s+/g, ' ')
+			).toMatch(/^body \{ color: black;? \}$/);
+		});
+
+		it('retains text selection an email sets on purpose', () => {
+			const css = [
+				'.code { -webkit-user-select: all; user-select: all; }',
+				'.copy { -webkit-user-select: text; user-select: text }',
+				"/* user-select: none; */ .label::before { content: 'user-select: none;'; }"
+			].join('\n');
+
+			expect(sanitizeEmailCss(css)).toBe(css);
+		});
+
 		it('retains all custom variant declarations verbatim', () => {
 			const css = [
 				'@custom-variant dark (&:is(.dark *));',
@@ -306,7 +328,7 @@ describe('Email Template Rendering', () => {
 				'\t\t@slot;',
 				'\t}',
 				'}',
-				'@custom-variant dark { .card { color: black; }'
+				'@custom-variant dark { .card { color: black; } }'
 			].join('\n');
 
 			expect(sanitizeEmailCss(css)).toBe(css);
