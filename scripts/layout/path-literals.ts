@@ -347,6 +347,77 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			]
 		]
 	},
+	'scripts/create-saas-starter.integration.test.ts': {
+		sha256: '5025cdf2f227a3062eb18d9392a901fc89b5d7c6e77ed582e96c57576b444b1a',
+		edits: [
+			[
+				"import { afterEach, describe, expect, it, vi } from 'vitest';",
+				"import { afterEach, describe, expect, it, vi } from 'vitest';\nimport { flatLiveSource } from './flat-live-source';"
+			],
+			[
+				"\t\t\tconst live = ['scripts/template-setup.ts', 'src/lib/content/legal-metadata.ts'];\n",
+				"\t\t\tconst live = ['scripts/template-setup.ts', 'src/lib/content/legal-metadata.ts'];\n\t\t\tconst imported = [\n\t\t\t\t'scripts/export-profile.ts',\n\t\t\t\t'scripts/path-sets.ts',\n\t\t\t\t'static/manifest.webmanifest',\n\t\t\t\t'src/app.html',\n\t\t\t\t'src/lib/docs/catalog.ts'\n\t\t\t];\n\t\t\tconst flatFiles = [...canonical, ...live, ...imported];\n"
+			],
+			[
+				'return { ...entry, data: readFileSync(path.join(root, relative)) };',
+				'return { ...entry, data: flatLiveSource(root, relative, flatFiles) };'
+			],
+			{
+				from: '\t\t\tfor (const relative of [\n',
+				until: '\t\t\t\tentries.push({\n\t\t\t\t\tpath: `root/${relative}`,',
+				to: '\t\t\tfor (const relative of imported) {\n'
+			},
+			[
+				'data: readFileSync(path.join(root, relative))\n',
+				'data: flatLiveSource(root, relative, flatFiles)\n'
+			]
+		]
+	},
+	'scripts/convex-goldens.ts': {
+		sha256: 'a165334e07e7bc2fd6bc25e66ad3400f760b38156e74a594dd326634f1e4ccbe',
+		edits: [
+			["const CONVEX_ROOT = 'src/lib/convex';", "const CONVEX_ROOT = 'convex';"],
+			[
+				"const SPEC_MODULE = 'src/lib/confect/_generated/spec.ts';",
+				"const SPEC_MODULE = 'confect/_generated/spec.ts';"
+			]
+		]
+	},
+	'scripts/convex-goldens.test.ts': {
+		sha256: '0fa15192a8dc18d449c4406c3c84a1eced876a5ed6d6121f71e18da9805e429c',
+		edits: [{ all: 'src/lib/convex', to: 'convex' }]
+	},
+	'scripts/convex-references.test.ts': {
+		sha256: 'c7296c231d06395ef380dd55f5379f83cbc45baa0e58d428d52316fa1f70eedd',
+		edits: [
+			[
+				"path.join(ROOT, 'src/lib/convex/tsconfig.json'),",
+				"path.join(ROOT, 'convex/tsconfig.json'),"
+			]
+		]
+	},
+	'scripts/e2e-workflow.test.ts': {
+		sha256: '6184174d86f05c5397faa6118eb26da26735be9a1ece60eb70f5335a1eb8b551',
+		edits: [
+			{
+				all: "startsWith('bun scripts/e2e-ci.ts ')",
+				to: "startsWith('bun apps/web/scripts/e2e-ci.ts ')"
+			}
+		]
+	},
+	'scripts/template-setup.integration.test.ts': {
+		sha256: 'f6f52e4477e7fd49c77289fca3c21efe53fb5c2332e81bcf12e1106780fe95d1',
+		edits: [
+			[
+				"import { reduceManifest } from './export-profile';",
+				"import { reduceManifest } from './export-profile';\nimport { flatLiveSource } from './flat-live-source';"
+			],
+			[
+				'\t\telse\n\t\t\tcpSync(\n\t\t\t\tjoin(ROOT, LIVE_FILES.has(rel) ? rel : `scripts/__fixtures__/template-setup/${rel}`),\n\t\t\t\tdest\n\t\t\t);',
+				'\t\telse if (LIVE_FILES.has(rel)) writeFileSync(dest, flatLiveSource(ROOT, rel, FIXTURE_FILES));\n\t\telse cpSync(join(ROOT, `scripts/__fixtures__/template-setup/${rel}`), dest);'
+			]
+		]
+	},
 	'scripts/lighthouse-budget.test.ts': {
 		sha256: '977a24acb89c1573629050e5dc91f82e940c3d50e1a55a236c6d0a94750200bd',
 		edits: [
@@ -465,6 +536,23 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				all: "vi.doUnmock('./ui/language-switcher/language-switcher.svelte');",
 				to: "vi.doUnmock('@repo/ui/src/components/ui/language-switcher/language-switcher.svelte');"
 			}
+		]
+	},
+	'src/lib/emails/__tests__/email-snapshots.test.ts': {
+		sha256: 'c5bd26333d5d6f70e2f7a69e7fe869462587aead608553074fe9b054b1a93dc3',
+		edits: [
+			[
+				"vite.ssrLoadModule('/src/lib/config/legal.ts')",
+				"vite.ssrLoadModule('@repo/product-config/src/config/legal.ts')"
+			],
+			[
+				"vite.ssrLoadModule('/src/lib/emails/renderer.ts')",
+				"vite.ssrLoadModule('/src/renderer.ts')"
+			],
+			[
+				'vite.ssrLoadModule(`/src/lib/emails/templates/${name}.svelte`)',
+				'vite.ssrLoadModule(`/src/templates/${name}.svelte`)'
+			]
 		]
 	},
 	'src/lib/components/ui/test-fixtures/tailwind-scan.ts': {
