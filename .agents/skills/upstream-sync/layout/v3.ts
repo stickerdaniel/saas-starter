@@ -547,6 +547,16 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 	...files('tooling', 'scripts/', 'packages/tooling/src/', TOOLING_SCRIPTS),
 	file(
 		'tooling',
+		'src/test/jsdom-animation-frame.ts',
+		'packages/tooling/test-setup/jsdom-animation-frame.ts'
+	),
+	file(
+		'tooling',
+		'src/test/jsdom-animation-frame.test.ts',
+		'packages/tooling/test-setup/jsdom-animation-frame.test.ts'
+	),
+	file(
+		'tooling',
 		'scripts/__fixtures__/static-checks/private-checkout.ts',
 		'packages/tooling/src/private-checkout.ts'
 	),

@@ -545,7 +545,7 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	...SURROUNDING_REPLACEMENTS,
 	{
 		from: 'scripts/static-checks.ts',
-		sha256: '77362fd02693c9745bedebb343d2070317cc031d974cd0a32f16b8ce821b6a95',
+		sha256: '82dac36716b070cf643b215b8c89ded0312261dbf3fe26ed9335b404470d4b51',
 		content: CHECKER_EDITS
 	},
 	{

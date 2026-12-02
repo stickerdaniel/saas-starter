@@ -98,6 +98,7 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 		},
 		tooling: {
 			directory: WORKSPACES.tooling.root,
+			sources: ['test-setup/'],
 			routes: {
 				misspell: EVERY_PATH,
 				eslint: EVERY_PATH,

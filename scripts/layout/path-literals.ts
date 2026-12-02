@@ -527,6 +527,15 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			]
 		]
 	},
+	'scripts/vitest-settings.ts': {
+		sha256: '18c6a1a86b5e4f2f49806246692e5962f0b206aa65e38098421e650f951e42fc',
+		edits: [
+			[
+				'export const toolingTestSettings = {',
+				"export const jsdomAnimationFrameSetup = fileURLToPath(\n\tnew URL('../test-setup/jsdom-animation-frame.ts', import.meta.url)\n);\n\nexport const toolingTestSettings = {"
+			]
+		]
+	},
 	'scripts/workflow-artifacts.test.ts': {
 		sha256: '78d824a1487414c0ebd691267ec4dccd09a71649cdee08bb0922b440e1313517',
 		edits: [
@@ -731,6 +740,14 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"fs.readFileSync(path.join(import.meta.dirname, 'src/app.html'), 'utf8')"
 			],
 			["convexDir: 'src/lib/convex'", "convexDir: '../../packages/backend/convex'"],
+			[
+				'import { sharedTestSettings, toolingTestSettings } from',
+				'import {\n\tjsdomAnimationFrameSetup,\n\tsharedTestSettings,\n\ttoolingTestSettings\n} from'
+			],
+			[
+				"setupFiles: ['./src/test/jsdom-animation-frame.ts'],",
+				'setupFiles: [jsdomAnimationFrameSetup],'
+			],
 			[
 				'const licenses = thirdPartyLicenses();',
 				"const licenses = thirdPartyLicenses({\n\trepositoryStylePackages: [\n\t\t{\n\t\t\tname: '@repo/ui',\n\t\t\tdirectory: path.dirname(createRequire(import.meta.url).resolve('@repo/ui/tokens.css'))\n\t\t}\n\t]\n});"

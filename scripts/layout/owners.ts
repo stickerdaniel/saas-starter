@@ -105,7 +105,7 @@ export const DEPENDENCY_OWNERS = {
 	fontless: ['web'],
 	globals: ['root'],
 	husky: ['root'],
-	jsdom: ['web', 'backend', 'ui', 'emails'],
+	jsdom: ['web', 'backend', 'ui', 'emails', 'tooling'],
 	knip: ['root', 'web', 'backend', 'ui', 'emails', 'product-config', 'tooling', 'eslint-plugin'],
 	konva: ['web'],
 	marked: ['root', 'web'],

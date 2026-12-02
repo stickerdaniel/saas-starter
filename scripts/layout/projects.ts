@@ -88,9 +88,42 @@ export default defineConfig({
 });
 `;
 
+const TOOLING_PROJECT = `import { defineConfig } from 'vitest/config';
+import {
+	jsdomAnimationFrameSetup,
+	sharedTestSettings,
+	toolingTestSettings
+} from './src/vitest-settings.ts';
+
+const SHIM_TEST = 'test-setup/jsdom-animation-frame.test.ts';
+
+export default defineConfig({
+	test: {
+		projects: [
+			{
+				test: {
+					...sharedTestSettings,
+					...toolingTestSettings,
+					exclude: [...sharedTestSettings.exclude, SHIM_TEST]
+				}
+			},
+			{
+				test: {
+					...sharedTestSettings,
+					name: 'tooling-jsdom',
+					environment: 'jsdom',
+					include: [SHIM_TEST],
+					setupFiles: [jsdomAnimationFrameSetup]
+				}
+			}
+		]
+	}
+});
+`;
+
 const UI_PROJECT = `import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
-import { sharedTestSettings } from '@repo/tooling/src/vitest-settings.ts';
+import { jsdomAnimationFrameSetup, sharedTestSettings } from '@repo/tooling/src/vitest-settings.ts';
 
 export default defineConfig({
 	plugins: [${SVELTE_PLUGIN}],
@@ -99,6 +132,7 @@ export default defineConfig({
 		...sharedTestSettings,
 		name: 'ui',
 		environment: 'jsdom',
+		setupFiles: [jsdomAnimationFrameSetup],
 		include: ${testInclude(['src'])}
 	}
 });
@@ -212,10 +246,10 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		text: json({
 			extends: './tsconfig.base.json',
 			compilerOptions: { types: ['node', 'bun-types'] },
-			include: ['src/**/*.ts', 'vitest.config.ts']
+			include: ['src/**/*.ts', 'test-setup/**/*.ts', 'vitest.config.ts']
 		})
 	},
-	{ path: 'packages/tooling/vitest.config.ts', text: NODE_PROJECT('./src/vitest-settings.ts') },
+	{ path: 'packages/tooling/vitest.config.ts', text: TOOLING_PROJECT },
 	{
 		path: 'packages/eslint-plugin/vitest.config.ts',
 		text: NODE_PROJECT('@repo/tooling/src/vitest-settings.ts'),

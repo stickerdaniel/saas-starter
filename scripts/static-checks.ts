@@ -775,6 +775,7 @@ export const FLAT_CHECK_LAYOUT: CheckLayout = {
 		},
 		tooling: {
 			directory: '',
+			sources: ['src/test/'],
 			routes: {
 				misspell: EVERY_PATH,
 				eslint: EVERY_PATH,

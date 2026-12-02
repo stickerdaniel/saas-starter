@@ -70,7 +70,11 @@ export default {
 			ignoreDependencies: ['@better-svelte-email/server']
 		},
 		'packages/product-config': { ...PACKAGE, project: ['src/**/*.ts'] },
-		'packages/tooling': { ...PACKAGE, project: ['src/**/*.ts'], ignoreBinaries: ['mkfifo'] },
+		'packages/tooling': {
+			...PACKAGE,
+			project: ['src/**/*.ts', 'test-setup/**/*.ts'],
+			ignoreBinaries: ['mkfifo']
+		},
 		'packages/eslint-plugin': { ...PACKAGE, project: ['src/**/*.{js,ts}'] }
 	},
 	ignoreWorkspaces: ['packages/create-saas-starter'],
