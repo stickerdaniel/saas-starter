@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "357e4f8ffc70fa06",
+	"digest": "0729e221d5138789",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -143,6 +143,7 @@
 		"aiUsage/record": { "insert": ["internal", "mutation", "Convex", "Confect"] },
 		"auth": {
 			"getAvailableOAuthProviders": ["public", "query", "Convex", "Confect"],
+			"issuePasswordReset": ["internal", "action", "Convex", "Confect"],
 			"onCreate": ["internal", "mutation", "Convex", "Convex"],
 			"onDelete": ["internal", "mutation", "Convex", "Convex"],
 			"onUpdate": ["internal", "mutation", "Convex", "Convex"]

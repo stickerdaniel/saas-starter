@@ -329,11 +329,11 @@ test.describe('Reset Password', () => {
 				redirectTo: resetCallback
 			});
 
-			const { token } = await client.mutation(api.tests.getPasswordResetToken, {
-				email,
-				secret: testSecret
-			});
-			expect(token).toBeTruthy();
+			const readToken = async () =>
+				(await client.mutation(api.tests.getPasswordResetToken, { email, secret: testSecret }))
+					.token;
+			await expect.poll(readToken, { timeout: 15000 }).toBeTruthy();
+			const token = await readToken();
 
 			// Follow the link from the email instead of constructing a reset URL. Better
 			// Auth decides what reaches the form at this endpoint.

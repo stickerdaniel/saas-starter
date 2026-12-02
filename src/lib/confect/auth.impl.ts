@@ -3,8 +3,9 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { devNotice } from '../dev/notice';
 import databaseSchema from './_generated/schema';
+import { ActionCtx } from './_generated/services';
 import auth from './auth.spec';
-import { onCreate, onDelete, onUpdate } from './authServer';
+import { issuePasswordReset, onCreate, onDelete, onUpdate } from './authServer';
 import { githubOAuth, googleOAuth } from './env';
 
 export default GroupImpl.make(databaseSchema, auth).pipe(
@@ -29,6 +30,13 @@ export default GroupImpl.make(databaseSchema, auth).pipe(
 					}
 				});
 				return providers;
+			})
+		),
+		FunctionImpl.make(databaseSchema, auth, 'issuePasswordReset', (request) =>
+			Effect.gen(function* () {
+				const ctx = yield* ActionCtx;
+				yield* Effect.promise(() => issuePasswordReset(ctx, request));
+				return null;
 			})
 		),
 		FunctionImpl.make(databaseSchema, auth, 'onCreate', onCreate),

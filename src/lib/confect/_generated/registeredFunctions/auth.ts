@@ -8,6 +8,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
 
 export default {
 ["getAvailableOAuthProviders"]: RegisteredConvexFunction.register({ ...definitions["getAvailableOAuthProviders"], handler: forward(definitions["getAvailableOAuthProviders"].handler) }),
+["issuePasswordReset"]: RegisteredConvexFunction.register({ ...definitions["issuePasswordReset"], handler: forward(definitions["issuePasswordReset"].handler) }),
 ["onCreate"]: definitions["onCreate"].handler,
 ["onDelete"]: definitions["onDelete"].handler,
 ["onUpdate"]: definitions["onUpdate"].handler,
