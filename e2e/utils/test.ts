@@ -5,11 +5,12 @@
 // error SvelteKit's client `handleError` reports through the
 // `__e2eReportClientError` binding (src/lib/monitoring/e2e-client-error.ts).
 //
-// The same pages record every `/_app/` request that failed or answered with an
-// error status or, for a `.js` file, with no JavaScript, beside the app entry
-// the page had loaded. A failed attempt gets these lines as the attachment
-// `failed-app-requests`, and a client-error failure also in its message; a
-// passing attempt gets neither.
+// The same contexts record every `/_app/` request that failed or answered with
+// an error status or, for a `.js` file, with no JavaScript MIME type, beside
+// the app entry its page requested since the page's last navigation (`-` for
+// a request without a page or before such an entry). A failed attempt gets
+// these lines as the attachment `failed-app-requests`, and a client-error
+// failure also in its message; a passing attempt gets neither.
 //
 // The `context` fixture is instrumented only when a test asks for it, so
 // request-only tests still never launch a browser. A context the test builds
@@ -45,6 +46,7 @@ import {
 	type Browser,
 	type BrowserContext,
 	type Page,
+	type Request,
 	type WorkerInfo
 } from '@playwright/test';
 import { createTestAccount, signInAsTestUser } from './auth';
@@ -60,11 +62,9 @@ type AttemptCollector = {
 type ClientErrorFixtures = {
 	/** Messages of client errors this test provokes on purpose. */
 	allowedClientErrors: RegExp[];
-	/** What the pages of the current attempt reported; it owns the guard. */
 	attemptCollector: AttemptCollector;
 	/** Messages collected during the current attempt, in arrival order. */
 	clientErrors: string[];
-	/** Failed `/_app/` requests of the current attempt, in arrival order. */
 	appRequestFailures: string[];
 };
 
@@ -88,39 +88,44 @@ function newCollector(): AttemptCollector {
 	return { clientErrors: [], appRequestFailures: [] };
 }
 
-function recordAppRequests(page: Page, failures: string[]): void {
-	let appEntry: string | null = null;
+function recordAppRequests(context: BrowserContext, failures: string[]): void {
+	const pageOf = new WeakMap<Request, Page>();
+	const entryOf = new WeakMap<Page, string>();
+	const entry = (request: Request) => {
+		const page = pageOf.get(request);
+		return (page && entryOf.get(page)) ?? null;
+	};
 	const record = (line: string | null) => {
 		if (line) failures.push(line);
 	};
-	page.on('request', (request) => {
-		appEntry = appEntryName(request.url()) ?? appEntry;
-	});
-	page.on('response', (response) =>
-		record(
-			suspectAppResponse(
-				response.url(),
-				response.status(),
-				new Headers(response.headers()),
-				appEntry
-			)
-		)
+	// Playwright emits a page's `request` event only after that page and the
+	// request's frame are attached. `frame()` throws for a request without
+	// them (a service worker's, a popup's first), so it is called only here.
+	const watch = (page: Page) =>
+		page.on('request', (request) => {
+			pageOf.set(request, page);
+			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+				entryOf.delete(page);
+			const name = appEntryName(request.url());
+			if (name) entryOf.set(page, name);
+		});
+	context.pages().forEach(watch);
+	context.on('page', watch);
+	context.on('response', (response) =>
+		record(suspectAppResponse(response, entry(response.request())))
 	);
-	page.on('requestfailed', (request) =>
-		record(failedAppRequest(request.url(), request.failure()?.errorText ?? 'unknown', appEntry))
-	);
+	context.on('requestfailed', (request) => record(failedAppRequest(request, entry(request))));
 }
 
 async function collectInto(context: BrowserContext, collector: AttemptCollector): Promise<void> {
 	await context.exposeBinding('__e2eReportClientError', (_source, message: string) => {
 		collector.clientErrors.push(message);
 	});
-	const listen = (page: Page) => {
+	const listen = (page: Page) =>
 		page.on('pageerror', (error) => collector.clientErrors.push(error.message));
-		recordAppRequests(page, collector.appRequestFailures);
-	};
 	context.pages().forEach(listen);
 	context.on('page', listen);
+	recordAppRequests(context, collector.appRequestFailures);
 }
 
 function withAppRequestFailures(message: string, failures: string[]): string {

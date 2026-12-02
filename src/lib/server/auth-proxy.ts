@@ -45,28 +45,29 @@ async function navigationRedirect(request: Request, response: Response): Promise
 	return new Response(null, { status: 302, headers });
 }
 
-/** Response headers that name the build which forwarded an auth request. */
 export const BUILD_IDENTITY_HEADERS = {
 	sourceSha: 'x-preview-source-sha',
 	buildUuid: 'x-preview-build-uuid',
 	authUpstream: 'x-preview-auth-upstream'
 } as const;
 
+export const SourceSha = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/i));
+export const BuildUuid = Schema.String.check(Schema.isUUID());
+
 const decodeDiscovery = Schema.decodeUnknownOption(
-	Schema.Struct({
-		sourceSha: Schema.optional(Schema.String),
-		buildUuid: Schema.optional(Schema.String)
-	})
+	Schema.fromJsonString(
+		Schema.Struct({
+			sourceSha: Schema.optional(SourceSha),
+			buildUuid: Schema.optional(BuildUuid)
+		})
+	)
 );
 
-/**
- * The identity headers of a build that serves the E2E discovery document
- * (`/.well-known/e2e-config.json`): its source SHA, its build UUID and the
- * Convex site host it forwards auth requests to. A build without the document,
- * production included, has no preview identity.
- */
-export function buildIdentityHeaders(discovery: unknown, convexSiteUrl: string): Headers | null {
-	const document = decodeDiscovery(discovery);
+export function buildIdentityHeaders(
+	discoveryText: unknown,
+	convexSiteUrl: string
+): Headers | null {
+	const document = decodeDiscovery(discoveryText);
 	if (Option.isNone(document)) return null;
 	const headers = new Headers();
 	const { sourceSha, buildUuid } = document.value;
@@ -88,9 +89,7 @@ function withIdentity(response: Response, identity: Headers | null): Response {
  * an AbortError; converting it to a 499 (Client Closed Request) stops it from
  * bubbling up as an unhandled 500 and polluting logs / Sentry. Genuine upstream
  * failures are rethrown, so `handleError` logs and reports them. The concrete
- * path stays out of the log: it can hold a password-reset token. Every
- * response it returns carries the `identity` headers; a build without a
- * preview identity passes `null`.
+ * path stays out of the log: it can hold a password-reset token.
  */
 export async function proxyAuthRequest(
 	handler: RequestHandler,

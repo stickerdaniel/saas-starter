@@ -113,6 +113,20 @@ describe('proxyAuthRequest', () => {
 
 describe('build identity on proxied auth responses', () => {
 	const convexSiteUrl = 'https://valuable-reindeer-521.eu-west-1.convex.site';
+	const upstream = ['x-preview-auth-upstream', 'valuable-reindeer-521.eu-west-1.convex.site'];
+	const buildUuid = 'af02cb78-33ba-40b7-955e-90c69d6381fb';
+	const sourceSha = '2641f7b6c0ffee2641f7b6c0ffee2641f7b6c0ff';
+	const discovery = (fields: Record<string, string>) =>
+		JSON.stringify(
+			{
+				convexUrl: 'https://valuable-reindeer-521.eu-west-1.convex.cloud',
+				convexSiteUrl,
+				...fields,
+				generatedAt: '2026-12-02T01:21:00.000Z'
+			},
+			null,
+			2
+		);
 	const notFound: RequestHandler = async () => new Response(null, { status: 404 });
 	const aborted: RequestHandler = async () => {
 		throw new DOMException('aborted', 'AbortError');
@@ -130,21 +144,12 @@ describe('build identity on proxied auth responses', () => {
 	const identityOf = (response: Response) =>
 		[...response.headers].filter(([name]) => name.startsWith('x-preview-'));
 
-	it('names the source SHA, the build UUID and the Convex host on a preview build', async () => {
-		const identity = buildIdentityHeaders(
-			{
-				convexUrl: 'https://valuable-reindeer-521.eu-west-1.convex.cloud',
-				convexSiteUrl,
-				sourceSha: '2641f7b6c0ffee',
-				buildUuid: 'af02cb78-33ba-40b7-955e-90c69d6381fb',
-				generatedAt: '2026-12-02T01:21:00.000Z'
-			},
-			convexSiteUrl
-		);
+	it('names the source SHA, the build UUID and the Convex host on a Cloudflare preview', async () => {
+		const identity = buildIdentityHeaders(discovery({ sourceSha, buildUuid }), convexSiteUrl);
 		const expected = [
-			['x-preview-auth-upstream', 'valuable-reindeer-521.eu-west-1.convex.site'],
-			['x-preview-build-uuid', 'af02cb78-33ba-40b7-955e-90c69d6381fb'],
-			['x-preview-source-sha', '2641f7b6c0ffee']
+			upstream,
+			['x-preview-build-uuid', buildUuid],
+			['x-preview-source-sha', sourceSha]
 		];
 		for (const [handler, event] of [
 			[notFound, makeEvent()],
@@ -155,13 +160,31 @@ describe('build identity on proxied auth responses', () => {
 		}
 	});
 
+	it('names the fields a preview document has', async () => {
+		const vercel = buildIdentityHeaders(discovery({ sourceSha: 'b'.repeat(40) }), convexSiteUrl);
+		expect(identityOf(await proxyAuthRequest(notFound, makeEvent(), vercel))).toEqual([
+			upstream,
+			['x-preview-source-sha', 'b'.repeat(40)]
+		]);
+		const bare = buildIdentityHeaders('{}', convexSiteUrl);
+		expect(identityOf(await proxyAuthRequest(notFound, makeEvent(), bare))).toEqual([upstream]);
+	});
+
+	it.each([
+		['a missing document', undefined],
+		['an empty document', ''],
+		['malformed JSON', '{"sourceSha":'],
+		['a SHA with an embedded newline', discovery({ sourceSha: `${sourceSha}\nx-injected: 1` })],
+		['a build UUID outside UUID form', discovery({ sourceSha, buildUuid: 'build-7' })]
+	])('gives %s no identity', (_case, text) => {
+		expect(buildIdentityHeaders(text, convexSiteUrl)).toBeNull();
+	});
+
 	it('leaves a production response as the handler returned it', async () => {
-		const identity = buildIdentityHeaders(undefined, convexSiteUrl);
-		expect(identity).toBeNull();
-		const upstream = new Response(null, { status: 404, headers: { server: 'cloudflare' } });
-		const res = await proxyAuthRequest(async () => upstream.clone(), makeEvent(), identity);
+		const upstreamResponse = new Response(null, { status: 404, headers: { server: 'cloudflare' } });
+		const res = await proxyAuthRequest(async () => upstreamResponse.clone(), makeEvent(), null);
 		expect(res.status).toBe(404);
-		expect([...res.headers]).toEqual([...upstream.headers]);
-		expect(identityOf(await proxyAuthRequest(aborted, makeEvent(), identity))).toEqual([]);
+		expect([...res.headers]).toEqual([...upstreamResponse.headers]);
+		expect(identityOf(await proxyAuthRequest(aborted, makeEvent(), null))).toEqual([]);
 	});
 });

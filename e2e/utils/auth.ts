@@ -4,6 +4,7 @@ import { api } from '../../src/lib/convex/_generated/api';
 import { resolveConvexUrl } from './convex-url';
 import { getPreviewBypass } from './preview-bypass';
 import {
+	errorFacts,
 	formatSignUpFailure,
 	readPreviewIdentity,
 	responseFacts,
@@ -23,8 +24,6 @@ let lastSuccessfulSignUp: ResponseFacts | null = null;
  * The sign-up request runs once. Global setup has already warmed the auth
  * handler through the signing-key request, so a failed sign-up is a defect to
  * report, and a retry could hide a half-created account behind a duplicate.
- * Its error names the layer that answered, the preview's identity read right
- * after it, and the last sign-up this worker process completed.
  */
 export async function createTestAccount(account: TestAccount, role: AccountRole = 'user') {
 	const secret = process.env.AUTH_E2E_TEST_SECRET;
@@ -42,7 +41,7 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
 	if (!signUp.ok) {
 		const body = await signUp
 			.text()
-			.catch((error: unknown) => `(body unreadable: ${String(error)})`);
+			.catch((error: unknown) => `(body unreadable: ${errorFacts(error)})`);
 		throw new Error(
 			formatSignUpFailure({
 				email: account.email,

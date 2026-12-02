@@ -1,4 +1,6 @@
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BRANCH_HEAD_COMMAND } from './branch-head';
 import { detectPlatform, type PlatformContext } from './platform';
@@ -176,6 +178,7 @@ describe('preview E2E metadata', () => {
 
 	function written(env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
 		vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+		vi.spyOn(fs, 'rmSync').mockImplementation(() => {});
 		const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		const platform = detectPlatform(env);
@@ -220,6 +223,24 @@ describe('preview E2E metadata', () => {
 
 	it('writes no metadata for production builds', () => {
 		expect(written({ WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' })).toBeUndefined();
+	});
+
+	it('removes a document a preview build left in the checkout from a production build', () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-config-'));
+		const leftover = path.join(root, 'static/.well-known/e2e-config.json');
+		fs.mkdirSync(path.dirname(leftover), { recursive: true });
+		fs.writeFileSync(leftover, JSON.stringify({ sourceSha: 'a'.repeat(40) }));
+		const cwd = process.cwd();
+		process.chdir(root);
+		try {
+			writeE2eConfig(detectPlatform({ WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' }), {
+				PUBLIC_CONVEX_URL: 'https://prod.convex.cloud'
+			});
+			expect(fs.existsSync(leftover)).toBe(false);
+		} finally {
+			process.chdir(cwd);
+			fs.rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
 

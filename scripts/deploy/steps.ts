@@ -481,7 +481,12 @@ export function writeE2eConfig(
 	platform: PlatformContext,
 	buildEnv: Record<string, string | undefined>
 ): void {
-	if (!platform.isPreview || !buildEnv.PUBLIC_CONVEX_URL) return;
+	const configDir = 'static/.well-known';
+	const configPath = `${configDir}/e2e-config.json`;
+	if (!platform.isPreview || !buildEnv.PUBLIC_CONVEX_URL) {
+		fs.rmSync(configPath, { force: true });
+		return;
+	}
 	const e2eConfig = {
 		convexUrl: buildEnv.PUBLIC_CONVEX_URL,
 		convexSiteUrl: buildEnv.PUBLIC_CONVEX_SITE_URL,
@@ -493,8 +498,6 @@ export function writeE2eConfig(
 		buildUuid: buildEnv.WORKERS_CI_BUILD_UUID || undefined,
 		generatedAt: new Date().toISOString()
 	};
-	const configDir = 'static/.well-known';
-	const configPath = `${configDir}/e2e-config.json`;
 	if (!fs.existsSync(configDir)) fs.mkdirSync(configDir, { recursive: true });
 	fs.writeFileSync(configPath, JSON.stringify(e2eConfig, null, 2));
 	console.log(`${colors.green}E2E config written to ${configPath}${colors.reset}`);

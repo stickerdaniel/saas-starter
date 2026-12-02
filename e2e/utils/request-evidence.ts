@@ -1,4 +1,7 @@
-import { BUILD_IDENTITY_HEADERS } from '../../src/lib/server/auth-proxy';
+import type { Request as BrowserRequest, Response as BrowserResponse } from '@playwright/test';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+import { BUILD_IDENTITY_HEADERS, BuildUuid, SourceSha } from '../../src/lib/server/auth-proxy';
 
 const LAYER_HEADERS = [
 	'cf-ray',
@@ -7,48 +10,44 @@ const LAYER_HEADERS = [
 	'content-length',
 	...Object.values(BUILD_IDENTITY_HEADERS)
 ];
+const READ_TIMEOUT_MS = 10_000;
+const AUTH_HEALTH_PATH = '/api/auth/ok';
 
-const IDENTITY_DOCUMENTS = ['/_app/version.json', '/.well-known/e2e-config.json'];
-const IDENTITY_FIELDS = [
-	'version',
-	'sourceSha',
-	'buildUuid',
-	'convexUrl',
-	'convexSiteUrl',
-	'generatedAt'
-];
-const IDENTITY_READ_TIMEOUT_MS = 10_000;
-
-/** Who answered a request: where it ended up and the headers that name a layer. */
 export type ResponseFacts = {
 	at: string;
 	status: number;
 	url: string;
 	redirected: boolean;
 	headers: string;
+	headerNames: string;
 };
-
-/** One read of a preview identity document. */
-export type IdentityRead = { path: string } & (
-	{ status: number; cfRay: string; body: string } | { error: string }
-);
-
-type FetchDocument = (url: URL, init: RequestInit) => Promise<Response>;
 
 export type SignUpFailure = {
 	email: string;
 	response: ResponseFacts;
 	body: string;
-	identity: IdentityRead[];
+	identity: string[];
 	lastSuccess: ResponseFacts | null;
 };
+
+type FetchDocument = (url: URL, init: RequestInit) => Promise<Response>;
 
 function headerFacts(headers: Headers, names: readonly string[]): string {
 	return names.map((name) => `${name}=${headers.get(name) ?? '-'}`).join(' ');
 }
 
-function errorText(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
+function headerNames(headers: Headers): string {
+	return [...new Set(headers.keys())].sort().join(' ');
+}
+
+export function errorFacts(error: unknown): string {
+	if (!(error instanceof Error)) return `thrown ${typeof error}`;
+	const cause: unknown = error.cause;
+	const code =
+		typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string'
+			? ` cause=${cause.code}`
+			: '';
+	return `${error.name}: ${error.message}${code}`;
 }
 
 export function responseFacts(response: Response, at = new Date()): ResponseFacts {
@@ -58,79 +57,162 @@ export function responseFacts(response: Response, at = new Date()): ResponseFact
 		status: response.status,
 		url: url ? `${url.origin}${url.pathname}` : '-',
 		redirected: response.redirected,
-		headers: headerFacts(response.headers, LAYER_HEADERS)
+		headers: headerFacts(response.headers, LAYER_HEADERS),
+		headerNames: headerNames(response.headers)
 	};
 }
 
-function identityBody(text: string): string {
+const isSourceSha = Schema.is(SourceSha);
+const isBuildUuid = Schema.is(BuildUuid);
+
+function webOrigin(value: unknown): string | null {
+	const url = typeof value === 'string' ? URL.parse(value) : null;
+	return url && (url.protocol === 'https:' || url.protocol === 'http:') ? url.origin : null;
+}
+
+function field(value: unknown, valid: (value: unknown) => string | null): string {
+	return value === undefined ? '-' : (valid(value) ?? 'invalid');
+}
+
+const sha = (value: unknown) => (isSourceSha(value) ? value : null);
+const uuid = (value: unknown) => (isBuildUuid(value) ? value : null);
+
+function bodyKind(parsed: Option.Option<unknown>): string {
+	if (Option.isNone(parsed)) return 'not-json';
+	const value = parsed.value;
+	if (value === null) return 'json-null';
+	return Array.isArray(value) ? 'json-array' : `json-${typeof value}`;
+}
+
+function parseJson(text: string): Option.Option<unknown> {
 	try {
-		const parsed: unknown = JSON.parse(text);
-		if (typeof parsed !== 'object' || parsed === null) return JSON.stringify(parsed);
-		return JSON.stringify(
-			Object.fromEntries(
-				Object.entries(parsed).filter(
-					([key, value]) => IDENTITY_FIELDS.includes(key) && typeof value === 'string'
-				)
-			)
-		);
+		return Option.some<unknown>(JSON.parse(text));
 	} catch {
-		return `not JSON: ${JSON.stringify(text.slice(0, 120))}`;
+		return Option.none();
 	}
 }
 
-async function readIdentityDocument(
-	siteUrl: string,
-	path: string,
-	headers: Record<string, string>,
-	fetchDocument: FetchDocument
-): Promise<IdentityRead> {
+type Body = { object: Record<string, unknown> } | { facts: string };
+
+async function readBody(response: Response): Promise<Body> {
+	const bytes = new Uint8Array(await response.arrayBuffer());
+	const parsed = parseJson(new TextDecoder().decode(bytes));
+	const value = Option.getOrUndefined(parsed);
+	if (typeof value === 'object' && value !== null && !Array.isArray(value))
+		return { object: { ...value } };
+	return {
+		facts: `body=${bodyKind(parsed)} ${bytes.byteLength} bytes content-type=${response.headers.get('content-type') ?? '-'}`
+	};
+}
+
+type Read = { base: string; path: string; headers: Record<string, string> };
+
+async function read(
+	{ base, path, headers }: Read,
+	fetchDocument: FetchDocument,
+	describe: (response: Response) => Promise<string>,
+	label = path
+): Promise<string> {
 	try {
-		const response = await fetchDocument(new URL(path, siteUrl), {
+		const url = new URL(path, base);
+		const response = await fetchDocument(url, {
 			headers,
 			cache: 'no-store',
-			signal: AbortSignal.timeout(IDENTITY_READ_TIMEOUT_MS)
+			redirect: 'manual',
+			signal: AbortSignal.timeout(READ_TIMEOUT_MS)
 		});
-		return {
-			path,
-			status: response.status,
-			cfRay: response.headers.get('cf-ray') ?? '-',
-			body: identityBody(await response.text())
-		};
+		const status = `${label} HTTP ${response.status}`;
+		if (response.status >= 300 && response.status < 400) {
+			const location = URL.parse(response.headers.get('location') ?? '', url)?.origin ?? '-';
+			await response.body?.cancel();
+			return `${status} cf-ray=${response.headers.get('cf-ray') ?? '-'} location=${location}`;
+		}
+		return `${status} ${await describe(response)}`;
 	} catch (error) {
-		return { path, error: errorText(error) };
+		return `${label} read failed: ${errorFacts(error)}`;
 	}
 }
 
-/**
- * Reads `/_app/version.json` and the discovery document through the origin and
- * headers the failed request used. A read that fails becomes part of the record.
- */
-export function readPreviewIdentity(
+const cfRay = (response: Response) => `cf-ray=${response.headers.get('cf-ray') ?? '-'}`;
+
+async function describeVersion(response: Response): Promise<string> {
+	const body = await readBody(response);
+	if ('facts' in body) return `${cfRay(response)} ${body.facts}`;
+	return `${cfRay(response)} version=${field(body.object.version, sha)}`;
+}
+
+function describeDiscovery(found: (convexSite: string | null) => void) {
+	return async (response: Response): Promise<string> => {
+		const body = await readBody(response);
+		if ('facts' in body) return `${cfRay(response)} ${body.facts}`;
+		const { sourceSha, buildUuid, convexUrl, convexSiteUrl } = body.object;
+		found(webOrigin(convexSiteUrl));
+		return [
+			cfRay(response),
+			`sourceSha=${field(sourceSha, sha)}`,
+			`buildUuid=${field(buildUuid, uuid)}`,
+			`convexUrl=${field(convexUrl, webOrigin)}`,
+			`convexSiteUrl=${field(convexSiteUrl, webOrigin)}`
+		].join(' ');
+	};
+}
+
+const isHealthyBody = Schema.is(Schema.Struct({ ok: Schema.Literal(true) }));
+
+async function describeHealth(response: Response): Promise<string> {
+	const body = await readBody(response);
+	const ok = 'object' in body && isHealthyBody(body.object);
+	return `${headerFacts(response.headers, LAYER_HEADERS)} ok-body=${ok}`;
+}
+
+async function describeUpstream(response: Response): Promise<string> {
+	await response.body?.cancel();
+	return `header names: ${headerNames(response.headers)}`;
+}
+
+export async function readPreviewIdentity(
 	siteUrl: string,
-	headers: Record<string, string>,
+	bypassHeaders: Record<string, string>,
 	fetchDocument: FetchDocument = fetch
-): Promise<IdentityRead[]> {
-	return Promise.all(
-		IDENTITY_DOCUMENTS.map((path) => readIdentityDocument(siteUrl, path, headers, fetchDocument))
+): Promise<string[]> {
+	const throughPreview = (path: string): Read => ({ base: siteUrl, path, headers: bypassHeaders });
+	let convexSite: string | null = null;
+	const discovery = read(
+		throughPreview('/.well-known/e2e-config.json'),
+		fetchDocument,
+		describeDiscovery((origin) => {
+			convexSite = origin;
+		})
 	);
+	const upstream = discovery.then((): Promise<string> | string =>
+		convexSite
+			? read(
+					{ base: convexSite, path: AUTH_HEALTH_PATH, headers: {} },
+					fetchDocument,
+					describeUpstream,
+					`${convexSite}${AUTH_HEALTH_PATH}`
+				)
+			: `Convex ${AUTH_HEALTH_PATH} skipped: the discovery read gave no valid convexSiteUrl`
+	);
+	return Promise.all([
+		read(throughPreview('/_app/version.json'), fetchDocument, describeVersion),
+		discovery,
+		read(throughPreview(AUTH_HEALTH_PATH), fetchDocument, describeHealth),
+		upstream
+	]);
 }
 
 function formatResponse(facts: ResponseFacts): string {
 	return `${facts.at} HTTP ${facts.status} ${facts.url} redirected=${facts.redirected} ${facts.headers}`;
 }
 
-function formatIdentityRead(read: IdentityRead): string {
-	return 'error' in read
-		? `${read.path} read failed: ${read.error}`
-		: `${read.path} HTTP ${read.status} cf-ray=${read.cfRay} ${read.body}`;
-}
-
 export function formatSignUpFailure(failure: SignUpFailure): string {
 	return [
 		`Sign-up of ${failure.email} failed: HTTP ${failure.response.status} ${failure.body.slice(0, 300)}`,
 		`  response: ${formatResponse(failure.response)}`,
+		`  response header names: ${failure.response.headerNames}`,
 		'  preview identity after the failure:',
-		...failure.identity.map((read) => `    ${formatIdentityRead(read)}`),
+		...failure.identity.map((line) => `    ${line}`),
 		`  last successful sign-up in this worker: ${
 			failure.lastSuccess ? formatResponse(failure.lastSuccess) : 'none'
 		}`
@@ -139,8 +221,25 @@ export function formatSignUpFailure(failure: SignUpFailure): string {
 
 const APP_PATH = /^\/_app\//;
 const APP_ENTRY = /^\/_app\/immutable\/entry\/(app\.[^/]+\.js)$/;
+const JAVASCRIPT_MIME_TYPES = new Set([
+	'application/ecmascript',
+	'application/javascript',
+	'application/x-ecmascript',
+	'application/x-javascript',
+	'text/ecmascript',
+	'text/javascript',
+	'text/javascript1.0',
+	'text/javascript1.1',
+	'text/javascript1.2',
+	'text/javascript1.3',
+	'text/javascript1.4',
+	'text/javascript1.5',
+	'text/jscript',
+	'text/livescript',
+	'text/x-ecmascript',
+	'text/x-javascript'
+]);
 
-/** The SvelteKit app entry file a request loads, such as `app.DmCEZj0N.js`. */
 export function appEntryName(url: string): string | null {
 	const path = URL.parse(url)?.pathname ?? '';
 	return APP_ENTRY.exec(path)?.[1] ?? null;
@@ -151,30 +250,30 @@ function appPath(url: string): string | null {
 	return path && APP_PATH.test(path) ? path : null;
 }
 
-/**
- * A line for an `/_app/` response that cannot have served the client: an
- * error status, or a `.js` file served as something other than JavaScript.
- */
-export function suspectAppResponse(
-	url: string,
-	status: number,
-	headers: Headers,
-	appEntry: string | null
-): string | null {
-	const path = appPath(url);
-	if (!path) return null;
-	const contentType = headers.get('content-type') ?? '';
-	const notJavaScript = path.endsWith('.js') && !/javascript/i.test(contentType);
-	if (status < 400 && !notJavaScript) return null;
-	return `HTTP ${status} ${path} ${headerFacts(headers, ['content-type', 'cf-ray'])} entry=${appEntry ?? '-'}`;
+function isJavaScript(contentType: string | undefined): boolean {
+	const [essence = ''] = (contentType ?? '').split(';');
+	return JAVASCRIPT_MIME_TYPES.has(essence.trim().toLowerCase());
 }
 
-/** A line for an `/_app/` request that got no response at all. */
-export function failedAppRequest(
-	url: string,
-	failure: string,
+export function suspectAppResponse(
+	response: Pick<BrowserResponse, 'url' | 'status' | 'headers'>,
 	appEntry: string | null
 ): string | null {
-	const path = appPath(url);
-	return path ? `failed ${failure} ${path} entry=${appEntry ?? '-'}` : null;
+	const path = appPath(response.url());
+	if (!path) return null;
+	const status = response.status();
+	const headers = response.headers();
+	const contentType = headers['content-type'];
+	if (status < 400 && !(path.endsWith('.js') && !isJavaScript(contentType))) return null;
+	return `HTTP ${status} ${path} content-type=${contentType ?? '-'} cf-ray=${headers['cf-ray'] ?? '-'} entry=${appEntry ?? '-'}`;
+}
+
+export function failedAppRequest(
+	request: Pick<BrowserRequest, 'url' | 'failure'>,
+	appEntry: string | null
+): string | null {
+	const path = appPath(request.url());
+	return path
+		? `failed ${request.failure()?.errorText ?? 'unknown'} ${path} entry=${appEntry ?? '-'}`
+		: null;
 }

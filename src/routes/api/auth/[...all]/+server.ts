@@ -8,7 +8,11 @@ const { GET: rawGet, POST: rawPost } = createSvelteKitHandler({
 });
 
 const [discovery] = Object.values(
-	import.meta.glob('/static/.well-known/e2e-config.json', { eager: true, import: 'default' })
+	import.meta.glob('/static/.well-known/e2e-config.json', {
+		eager: true,
+		query: '?raw',
+		import: 'default'
+	})
 );
 const identity = buildIdentityHeaders(discovery, PUBLIC_CONVEX_SITE_URL);
 
