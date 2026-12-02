@@ -259,7 +259,8 @@ export const NEW_SCRIPTS = {
 		'check:scripts': 'tsc -p scripts/tsconfig.json && tsc -p tsconfig.json',
 		lint: "eslint . --cache --concurrency auto --ignore-pattern 'apps/**' --ignore-pattern 'packages/**' && oxlint --ignore-pattern 'apps/**' --ignore-pattern 'packages/**'",
 		knip: 'knip --workspace .',
-		test: "bun run --filter './apps/*' --filter './packages/*' test && bun run test:upstream-report && vitest --config vitest.tooling.config.ts --run --passWithNoTests",
+		test: "bun run --filter './apps/*' --filter './packages/*' test && bun run test:upstream-report && bun run test:root",
+		'test:root': 'vitest --config vitest.tooling.config.ts --run --passWithNoTests',
 		'eslint:workspace': 'eslint --cache --concurrency auto',
 		'oxlint:workspace': 'oxlint',
 		validate: 'bun run static-checks && bun run test'

@@ -96,10 +96,12 @@ const PACKAGES = [
 
 it.each(PACKAGES)('reads the exports map of %s as its public surface', (workspace) => {
 	const section = workspaces[workspace];
-	const manifest: { exports?: Record<string, string> } = JSON.parse(
+	const manifest: { exports?: Record<string, string | Record<string, string>> } = JSON.parse(
 		readFileSync(join(ROOT, workspace, 'package.json'), 'utf8')
 	);
-	const surface = Object.values(manifest.exports ?? {}).map((file) => posix.normalize(file));
+	const surface = Object.values(manifest.exports ?? {})
+		.flatMap((target) => (typeof target === 'string' ? [target] : Object.values(target)))
+		.map((file) => posix.normalize(file));
 	const globs = [section?.entry ?? []].flat().filter((glob) => !glob.startsWith('!'));
 
 	expect(section?.includeEntryExports).toBe(true);

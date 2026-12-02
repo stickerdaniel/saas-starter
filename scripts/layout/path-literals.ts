@@ -477,7 +477,20 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"import { creatorPackageState, FLAT_CHECK_LAYOUT } from './static-checks';",
 				"import { creatorPackageState } from './static-checks';\nimport { WORKSPACE_CHECK_LAYOUT } from './workspace-check-layout';"
 			],
-			['creatorPackageState(FLAT_CHECK_LAYOUT)', 'creatorPackageState(WORKSPACE_CHECK_LAYOUT)']
+			['creatorPackageState(FLAT_CHECK_LAYOUT)', 'creatorPackageState(WORKSPACE_CHECK_LAYOUT)'],
+			[
+				"const suite = 'scripts/playwright-selection.test.ts';",
+				"const suite = 'scripts/static-checks.test.ts';"
+			]
+		]
+	},
+	'scripts/vitest-sequencer.ts': {
+		sha256: 'c819ac3986d8acb033a4a638a9888b562c1f44e02e294527516d827ebadf2fea',
+		edits: [
+			[
+				"\t'scripts/playwright-selection.test.ts',\n\t'scripts/third-party-licenses/kit-build.test.ts',\n",
+				''
+			]
 		]
 	},
 	'vite.config.ts': {
