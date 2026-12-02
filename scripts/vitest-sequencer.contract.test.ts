@@ -12,6 +12,8 @@ import {
 	type Vitest
 } from 'vitest/node';
 import { parse as parseYaml } from 'yaml';
+import { creatorPackageState, FLAT_CHECK_LAYOUT } from './static-checks';
+import { SETUP_LAYOUTS } from './template-setup';
 import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './vitest-sequencer';
 import { sharedTestSettings, toolingTestSettings } from './vitest-settings';
 
@@ -101,6 +103,72 @@ async function partition(
 const keys = (shards: TestSpecification[][], keep: (spec: TestSpecification) => boolean) =>
 	shards.map((shard) => shard.filter(keep).map(key).sort());
 
+interface Checkout {
+	readonly discovered: ReadonlySet<string>;
+	readonly creator: 'present' | 'absent';
+}
+
+const CREATOR_ROOT_TESTS: readonly string[] = SETUP_LAYOUTS[2].creator.rootTests;
+const SETUP_INTEGRATION_SUITE = 'scripts/template-setup.integration.test.ts';
+
+function heavySuitesOf(listed: readonly string[], { discovered, creator }: Checkout) {
+	const placed = listed.flatMap((file, position) =>
+		discovered.has(file) ? [{ file, position }] : []
+	);
+	const missing = listed.filter(
+		(file) => !discovered.has(file) && (creator === 'present' || !CREATOR_ROOT_TESTS.includes(file))
+	);
+	return { placed, missing };
+}
+
+const CHECKOUT: Checkout = {
+	discovered: new Set(specs.filter(isTooling).map(relative)),
+	creator: creatorPackageState(FLAT_CHECK_LAYOUT)
+};
+
+describe('heavy suites of a checkout', () => {
+	const all = HEAVY_TOOLING_SUITES.map((file, position) => ({ file, position }));
+	const without = (...files: string[]) =>
+		new Set(HEAVY_TOOLING_SUITES.filter((file) => !files.includes(file)));
+
+	it('places every suite at its position when the creator and every suite are present', () => {
+		expect(
+			heavySuitesOf(HEAVY_TOOLING_SUITES, { discovered: without(), creator: 'present' })
+		).toEqual({ placed: all, missing: [] });
+	});
+
+	it('leaves out the setup integration suite where setup removed it with the creator', () => {
+		const { placed, missing } = heavySuitesOf(HEAVY_TOOLING_SUITES, {
+			discovered: without(SETUP_INTEGRATION_SUITE),
+			creator: 'absent'
+		});
+		expect(missing).toEqual([]);
+		expect(placed).toEqual(all.filter(({ file }) => file !== SETUP_INTEGRATION_SUITE));
+	});
+
+	it('places a creator-owned suite that a checkout without the creator still has', () => {
+		expect(
+			heavySuitesOf(HEAVY_TOOLING_SUITES, { discovered: without(), creator: 'absent' })
+		).toEqual({ placed: all, missing: [] });
+	});
+
+	it('reports a creator-owned suite that is missing beside the creator', () => {
+		expect(
+			heavySuitesOf(HEAVY_TOOLING_SUITES, {
+				discovered: without(SETUP_INTEGRATION_SUITE),
+				creator: 'present'
+			}).missing
+		).toEqual([SETUP_INTEGRATION_SUITE]);
+	});
+
+	it('reports a missing suite that the creator does not own', () => {
+		const suite = 'scripts/playwright-selection.test.ts';
+		expect(
+			heavySuitesOf(HEAVY_TOOLING_SUITES, { discovered: without(suite), creator: 'absent' }).missing
+		).toEqual([suite]);
+	});
+});
+
 describe('heavy suite sequencer', () => {
 	it('lists every static-checks suite and each named extra once', () => {
 		const tooling = specs.filter(isTooling).map(relative);
@@ -111,7 +179,7 @@ describe('heavy suite sequencer', () => {
 			tooling.filter((file) => STATIC_CHECKS.test(file)).sort()
 		);
 		expect(
-			HEAVY_TOOLING_SUITES.filter((file) => !tooling.includes(file)),
+			heavySuitesOf(HEAVY_TOOLING_SUITES, CHECKOUT).missing,
 			'listed suites that are not tooling test files'
 		).toEqual([]);
 	});
@@ -142,10 +210,11 @@ describe('heavy suite sequencer', () => {
 			const expected = Array.from({ length: rounds }, (_, round) =>
 				round % 2 === 0 ? forward : [...forward].reverse()
 			).flat();
-			const dealt = HEAVY_TOOLING_SUITES.map(
-				(file) => shards.findIndex((shard) => shard.some((spec) => relative(spec) === file)) + 1
+			const { placed } = heavySuitesOf(HEAVY_TOOLING_SUITES, CHECKOUT);
+			const dealt = placed.map(
+				({ file }) => shards.findIndex((shard) => shard.some((spec) => relative(spec) === file)) + 1
 			);
-			expect(dealt).toEqual(expected.slice(0, HEAVY_TOOLING_SUITES.length));
+			expect(dealt).toEqual(placed.map(({ position }) => expected[position]));
 		});
 
 		it('places app specs as BaseSequencer does, alone or mixed with tooling', async () => {

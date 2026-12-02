@@ -368,7 +368,8 @@ const CREATOR = {
 		'scripts/create-saas-starter-marker-format.test.ts',
 		'scripts/create-saas-starter-release-gate.test.ts',
 		'scripts/create-saas-starter-workflows.test.ts',
-		'scripts/create-saas-starter.integration.test.ts'
+		'scripts/create-saas-starter.integration.test.ts',
+		'scripts/template-setup.integration.test.ts'
 	]
 } as const;
 
