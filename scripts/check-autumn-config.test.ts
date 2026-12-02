@@ -22,11 +22,11 @@ describe('Autumn CLI 2 catalog', () => {
 		]);
 	});
 
-	it('defines the community-message feature the pricing page reads', () => {
+	it('defines the feature ids the pricing page and the AI chat read', () => {
 		const features = (catalog.features as Array<Record<string, unknown>>).map(
 			({ feature_id }) => feature_id
 		);
-		expect(features).toContain(COMMUNITY_MESSAGES);
+		expect(features).toEqual(expect.arrayContaining([COMMUNITY_MESSAGES, 'ai_chat_messages']));
 	});
 
 	it('converts versions, active pointers, prices and allowances to the wire format', () => {
