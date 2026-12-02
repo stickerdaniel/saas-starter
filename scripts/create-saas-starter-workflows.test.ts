@@ -123,6 +123,20 @@ function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow)
 	}
 }
 
+interface InstallStep {
+	id?: string;
+	if?: string;
+	run?: string;
+	shell?: string;
+	env?: Record<string, string>;
+	'timeout-minutes'?: number;
+	'continue-on-error'?: boolean;
+}
+
+function isInstall(step: InstallStep): boolean {
+	return /^(?:exec )?bun install\b/.test(step.run ?? '');
+}
+
 const ROOT_TESTS_RUN = 'bun vitest --config vitest.tooling.config.ts --run ';
 const PACKAGE_TESTS_RUN = 'bun run --cwd packages/create-saas-starter vitest --run ';
 const SELECTOR_ASSIGNMENT = /^(?:runner|test)_pattern='/;
@@ -454,6 +468,53 @@ describe('creator workflows', () => {
 		for (const version of [...verifyBuns, creatorSetup?.['bun-version'], ...buildBuns]) {
 			if (version) expect(() => assertSupportedBunVersion(version), version).not.toThrow();
 		}
+	});
+
+	it('ends every creator install with an error before its job limit', () => {
+		const { jobs } = parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
+			jobs: Record<string, { 'timeout-minutes': number; steps: InstallStep[] }>;
+		};
+		const installs = Object.entries(jobs).flatMap(([id, job]) => {
+			const steps = job.steps.filter(isInstall);
+			const deadlines = steps.map((step) => step['timeout-minutes'] ?? job['timeout-minutes']);
+			expect(
+				deadlines.reduce((sum, minutes) => sum + minutes, 0),
+				`install deadlines of ${id}`
+			).toBeLessThan(job['timeout-minutes']);
+			return steps;
+		});
+
+		expect(installs.length).toBeGreaterThan(0);
+		for (const step of installs) {
+			expect(step.env?.BUN_CONFIG_HTTP_IDLE_TIMEOUT, step.run).toBe('30');
+		}
+	});
+
+	it('retries each verify install once, after a first attempt its deadline stops', () => {
+		const { verify } = (
+			parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
+				jobs: { verify: { steps: InstallStep[] } };
+			}
+		).jobs;
+		const installs = verify.steps.filter(isInstall);
+		const firstAttempts = installs.filter((step) => step['continue-on-error'] === true);
+
+		expect(firstAttempts.length).toBeGreaterThan(0);
+		for (const first of firstAttempts) {
+			expect(first.shell, first.run).toBe('bash');
+			expect(first.run).toMatch(/^exec bun install /);
+		}
+		expect(installs).toEqual(
+			firstAttempts.flatMap((first) => [
+				first,
+				{
+					...first,
+					id: undefined,
+					'continue-on-error': undefined,
+					if: `steps.${first.id}.outcome == 'failure'`
+				}
+			])
+		);
 	});
 
 	it('installs the frozen locks before static and Windows checks', () => {
