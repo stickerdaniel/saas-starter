@@ -130,6 +130,15 @@ describe('the stylesheet reader', () => {
 		]);
 	});
 
+	it('reads the script after a generics value whose template type holds a closing bracket', () => {
+		const svelte = [
+			'<script lang="ts" generics="Key extends `${string}>`">',
+			"\timport { b } from './b.ts';",
+			'</script>'
+		].join('\n');
+		expect(refs('apps/web/src/C.svelte', svelte)).toEqual([['./b.ts', 'module', 2]]);
+	});
+
 	it('stops on a stylesheet it cannot parse', () => {
 		expect(() => fileReferences('apps/web/src/a.css', '.a { color: red;')).toThrow();
 	});
