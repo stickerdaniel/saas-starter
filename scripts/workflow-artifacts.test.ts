@@ -62,11 +62,15 @@ interface StepDocument {
 	runs?: { steps?: WorkflowStep[] };
 }
 
+function withGrouped(steps: WorkflowStep[] = []): WorkflowStep[] {
+	return steps.flatMap((step) => [step, ...withGrouped(step.parallel)]);
+}
+
 function uploadSteps(file: string, source: string): UploadStep[] {
 	const document = parseYaml(source) as StepDocument;
 	return [
-		...Object.values(document.jobs ?? {}).flatMap((job) => job.steps ?? []),
-		...(document.runs?.steps ?? [])
+		...Object.values(document.jobs ?? {}).flatMap((job) => withGrouped(job.steps)),
+		...withGrouped(document.runs?.steps)
 	]
 		.filter((step) => step.uses?.startsWith('actions/upload-artifact@'))
 		.map((step) => ({
@@ -112,7 +116,14 @@ describe('workflow artifact retention', () => {
 			'      - if: always()',
 			'        uses: actions/upload-artifact@v7',
 			'        with:',
-			'          name: conditional'
+			'          name: conditional',
+			'      - parallel:',
+			'          - run: bun run build',
+			'          - name: Upload grouped',
+			'            uses: actions/upload-artifact@v7',
+			'            with:',
+			'              name: grouped',
+			'              retention-days: 4'
 		].join('\n');
 		const action = [
 			'runs:',
@@ -136,12 +147,20 @@ describe('workflow artifact retention', () => {
 				artifactName: 'conditional',
 				retentionDays: null
 			},
+			{
+				file: 'workflow.yml',
+				stepName: 'Upload grouped',
+				artifactName: 'grouped',
+				retentionDays: 4
+			},
 			{ file: 'action.yml', stepName: '(unnamed)', artifactName: 'composite', retentionDays: 3 }
 		]);
 	});
 
 	it('finds the known upload sites (parser sanity check)', () => {
-		expect(uploads.length).toBeGreaterThan(0);
+		expect(uploads.map((upload) => upload.file)).toContain(
+			path.join('.github', 'actions', 'e2e-run', 'action.yml')
+		);
 		for (const upload of uploads) {
 			expect(upload.artifactName, `${upload.file}: ${upload.stepName}`).not.toBeNull();
 		}
@@ -201,6 +220,7 @@ interface WorkflowStep {
 	uses?: string;
 	with?: { name?: string; 'retention-days'?: number };
 	'continue-on-error'?: unknown;
+	parallel?: WorkflowStep[];
 }
 
 interface WorkflowJob {

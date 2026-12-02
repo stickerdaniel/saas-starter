@@ -790,6 +790,18 @@ describe('CheckLayout', () => {
 		expect(namesNoPath(impossible, [...moved.values()])).toEqual(['web: src/,/\\.neverexists$/']);
 	});
 
+	it('reports a creator route that matches no path in a checkout with the creator package', () => {
+		const impossible = withRoute(FLAT_CHECK_LAYOUT, 'create-saas-starter', 'eslint', {
+			under: 'src/',
+			name: /\.neverexists$/
+		});
+		const creatorTracked = tracked.includes('packages/create-saas-starter/package.json');
+
+		expect(namesNoPath(impossible, tracked)).toEqual(
+			creatorTracked ? ['create-saas-starter: src/,/\\.neverexists$/'] : []
+		);
+	});
+
 	it('gives every tracked path on its moved path exactly the checks it has today', () => {
 		expect(movedDifferences(WORKSPACE_CHECK_LAYOUT, moved)).toEqual([]);
 		expect(moved.size).toBeGreaterThan(2000);
