@@ -2,7 +2,7 @@
 
 ## 0.3.1
 
-- Each legal prompt has the hint "Leave blank to use the setup default". With the default template revision, a blank operator, address or email becomes the placeholder identity and a blank company name stays empty.
+- Each legal prompt has the hint "Leave blank to use the setup default". With the default template revision, each blank operator, address or email field gets its own placeholder, and a blank company name stays empty.
 
 ## 0.3.0
 
