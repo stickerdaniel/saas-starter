@@ -89,6 +89,7 @@ const LIVE_FILES: ReadonlySet<string> = new Set([
 ]);
 
 const CREATOR_ROOT_TESTS = SETUP_LAYOUTS[2].creator.rootTests;
+const SETUP_INTEGRATION_SUITE = 'scripts/template-setup.integration.test.ts';
 const NEIGHBOR_ROOT_TEST = 'scripts/template-setup.neighbor.test.ts';
 
 const fixtures: string[] = [];
@@ -645,7 +646,7 @@ describe.each(LAYOUTS)('template setup removes maintainer files in the $name tre
 
 	it('removes populated creator targets and keeps their siblings on public setup and retry', () => {
 		const dir = createFixture(layout);
-		for (const test of [...CREATOR_ROOT_TESTS, NEIGHBOR_ROOT_TEST]) {
+		for (const test of [...CREATOR_ROOT_TESTS, SETUP_INTEGRATION_SUITE, NEIGHBOR_ROOT_TEST]) {
 			writeFileSync(at(dir, test), 'export {};\n');
 		}
 		expect(readFileSync(join(dir, child, 'src/index.ts'), 'utf8')).toContain('creator');
@@ -659,6 +660,7 @@ describe.each(LAYOUTS)('template setup removes maintainer files in the $name tre
 			'name: neighbor\n'
 		);
 		expect(CREATOR_ROOT_TESTS.filter((test) => existsSync(at(dir, test)))).toEqual([]);
+		expect(existsSync(at(dir, SETUP_INTEGRATION_SUITE))).toBe(false);
 		expect(existsSync(at(dir, NEIGHBOR_ROOT_TEST))).toBe(true);
 		const pkg = JSON.parse(readFileSync(at(dir, 'package.json'), 'utf8'));
 		expect(pkg.templateSetupVersion).toBe(layout.version);
