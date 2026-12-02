@@ -471,26 +471,39 @@ describe('/_app/ request records', () => {
 		);
 	});
 
-	it('prints no runner value in the record, in any URI spelling or letter case', () => {
+	it('prints no runner value in the record, raw, with URI escapes or in another ASCII case', () => {
 		const nearMiss = 'HTTP 404 /_app/BypassXValue-5f0c.js content-type=- cf-ray=-';
 		const record = formatAppRequests(
 			[
 				'HTTP 404 /_app/Path%20A/B[5f0c].js content-type=- cf-ray=-',
 				'HTTP 200 /_app/immutable/chunks/a.js content-type=text/bypass.value-5f0c cf-ray=-',
-				'failed net::ERR_ABORTED /_app/%C3%A9clair-91c4.js',
-				'HTTP 404 /_app/kelvin-77e1.js content-type=- cf-ray=-',
+				'failed net::ERR_ABORTED /_app/%FF%44ec0ded-91c4.js',
+				'HTTP 404 /_app/Sigma%CE%A3X.js content-type=- cf-ray=-',
+				'HTTP 404 /_app/Half-77e1%41.js content-type=- cf-ray=-',
+				'HTTP 404 /_app/Pct%41%22-3b2a.js content-type=- cf-ray=-',
 				nearMiss
 			],
-			new Set(['app.Bypass.Value-5f0c.js']),
-			['Path A/B[5f0c]', 'Bypass.Value-5f0c', '\u00c9CLAIR-91c4', '\u212aelvin-77e1', '']
+			new Set(['app.Alpha.js', 'app.Bravo.js', 'app.Charlie.js']),
+			[
+				'Path A/B[5f0c]',
+				'Bypass.Value-5f0c',
+				'Dec0ded-91c4',
+				'Sigma\u03a3',
+				'Half-77e1%4',
+				'Pct%41"-3b2a',
+				'app.Alpha.js app.Bravo.js',
+				''
+			]
 		);
 		expect(record.split('\n')).toEqual([
 			'HTTP 404 [redacted] content-type=- cf-ray=-',
 			'HTTP 200 /_app/immutable/chunks/a.js content-type=[redacted] cf-ray=-',
 			'failed net::ERR_ABORTED [redacted]',
 			'HTTP 404 [redacted] content-type=- cf-ray=-',
+			'HTTP 404 [redacted] content-type=- cf-ray=-',
+			'HTTP 404 [redacted] content-type=- cf-ray=-',
 			nearMiss,
-			'app entries requested: [redacted]'
+			'app entries requested: [redacted] [redacted] app.Charlie.js'
 		]);
 	});
 });

@@ -216,21 +216,26 @@ const URI_ESCAPES = /(?:%[0-9a-f]{2})+/gi;
 const FIELD_NAME = /^[\w-]+=/;
 
 function unescaped(escapes: string): string {
-	try {
-		return decodeURIComponent(escapes);
-	} catch {
-		return escapes;
-	}
+	const bytes = escapes
+		.split('%')
+		.slice(1)
+		.map((hex) => Number.parseInt(hex, 16));
+	return new TextDecoder().decode(Uint8Array.from(bytes));
 }
 
-function comparable(text: string): string {
-	return text.replace(URI_ESCAPES, unescaped).toLowerCase();
+function spellings(text: string): string[] {
+	return [text, text.replace(URI_ESCAPES, unescaped)].map((spelling) =>
+		spelling.replace(/[A-Z]+/g, (letters) => letters.toLowerCase())
+	);
 }
 
 function withoutSecrets(text: string, secrets: readonly string[]): string {
-	const values = secrets.filter((secret) => secret !== '').map(comparable);
+	const parts = secrets
+		.flatMap(spellings)
+		.flatMap((value) => value.split(/\s+/))
+		.filter((part) => part !== '');
 	return text.replace(/\S+/g, (word) =>
-		values.some((value) => comparable(word).includes(value))
+		spellings(word).some((spelling) => parts.some((part) => spelling.includes(part)))
 			? `${FIELD_NAME.exec(word)?.[0] ?? ''}[redacted]`
 			: word
 	);
