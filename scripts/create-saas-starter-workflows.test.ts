@@ -150,7 +150,7 @@ function installControls(step: InstallStep) {
 }
 
 function runsBunInstall(step: InstallStep): boolean {
-	return /\bbun (?:install|i)\b/.test(step.run ?? '');
+	return /\bbun (?:install|i|ci)\b/.test(step.run ?? '');
 }
 
 function installsDependencies(step: InstallStep): boolean {
