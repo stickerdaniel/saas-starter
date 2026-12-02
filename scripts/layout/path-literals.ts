@@ -347,6 +347,15 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			["inPathSets(FLAT_TREE, file, ['tests'])", "inPathSets(tree, file, ['tests'])"]
 		]
 	},
+	'scripts/check-autumn-config.test.ts': {
+		sha256: '84d6c09bd8475bd3b23c41caf549818a0c2bbdabc533679ba9f7449272d9ea41',
+		edits: [
+			[
+				"\t\t\twriteFileSync(\n\t\t\t\tpath.join(directory, 'autumn.config.ts'),",
+				"\t\t\tconst backend = path.join(directory, 'node_modules/@repo/backend');\n\t\t\tmkdirSync(backend, { recursive: true });\n\t\t\twriteFileSync(path.join(backend, 'package.json'), '{ \"name\": \"@repo/backend\" }\\n');\n\t\t\twriteFileSync(\n\t\t\t\tpath.join(backend, 'autumn.config.ts'),"
+			]
+		]
+	},
 	'scripts/lighthouse-budget.ts': {
 		sha256: '7e2715f1d1bcc42f18bff68bafac710577c47654efa825eab44aa41024300bea',
 		edits: [
@@ -418,6 +427,23 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			}
 		]
 	},
+	'src/lib/components/ui/test-fixtures/tailwind-scan.ts': {
+		sha256: '6503aa350960e1fd02d2c3028191b06d96a3b4184226358d52be00fa09aefe76',
+		edits: [
+			[
+				"import { FLAT_TREE, inPathSets } from '@repo/tooling/src/path-sets.ts';",
+				"import { inPathSets, type Tree } from '@repo/tooling/src/path-sets.ts';"
+			],
+			[
+				"const checkout = realpathSync(resolve(primitivesDirectory, '../../../..'));",
+				"const checkout = realpathSync(resolve(primitivesDirectory, '../../../../..'));"
+			],
+			[
+				"const isTestSource = (file: string) => inPathSets(FLAT_TREE, repositoryPath(file), ['tests']);",
+				"const WORKSPACES: Tree = {\n\tlayout: 'workspace',\n\tworkspaces: [\n\t\t'apps/web/',\n\t\t'packages/backend/',\n\t\t'packages/ui/',\n\t\t'packages/emails/',\n\t\t'packages/product-config/',\n\t\t'packages/tooling/',\n\t\t'packages/eslint-plugin/',\n\t\t'packages/create-saas-starter/'\n\t]\n};\nconst isTestSource = (file: string) =>\n\tinPathSets(WORKSPACES, repositoryPath(file), ['tests']);"
+			]
+		]
+	},
 	'src/lib/components/upload-guard-notice.test.ts': {
 		sha256: 'aaba00573dc199c3fafd1cebf209dfa782b9e0dda81a288d407f96b5e4967d46',
 		edits: [
@@ -476,6 +502,15 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 	'src/lib/docs/source.ts': {
 		sha256: '1cc2b8e334056dd37453d99d6bc1689fe3f9886414a84d32f6279c780a3bf9cb',
 		edits: [['[path.slice(1), value]', "[path.replace(/^(?:\\.\\.\\/)+|^\\//, ''), value]"]]
+	},
+	'src/routes/layout-css.test.ts': {
+		sha256: '213f55319c80f4c70f3a775a3747f0a636c9412410101eca8eb347cc0a4a755d',
+		edits: [
+			[
+				"'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte'",
+				"'apps/web/src/lib/components/tables/test-fixtures/TableScrollHarness.svelte'"
+			]
+		]
 	},
 	'src/routes/layout-contrast.test.ts': {
 		sha256: '7ad046826475ac603230cf967d3cd0d8d30d6a1262026851e39113df927515ff',
