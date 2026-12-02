@@ -113,7 +113,7 @@ async function promptOptional(
 		await prompts.text({
 			message,
 			signal,
-			placeholder: 'Leave blank to keep the template value',
+			placeholder: 'Leave blank to use the setup default',
 			validate: (candidate) =>
 				candidate === undefined || candidate.trim() === ''
 					? undefined
