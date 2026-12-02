@@ -23,7 +23,7 @@ function projectSources(root: string): Source[] {
 describe('Convex function usage across the checkout', () => {
 	it('match the committed list of functions nothing in the app calls', async () => {
 		const known: unknown = JSON.parse(
-			readFileSync(path.join(checkout, GOLDENS_DIR, 'unused-functions.json'), 'utf8')
+			readFileSync(path.join(GOLDENS_DIR, 'unused-functions.json'), 'utf8')
 		);
 
 		expect(unusedFunctions(await specInventory(checkout), projectSources(checkout))).toEqual(known);
