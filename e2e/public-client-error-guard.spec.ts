@@ -140,7 +140,7 @@ const recordingAttachments = test.extend({
 	}
 });
 
-const PASSING = "a failed /_app/ request is recorded with the page's app entry";
+const PASSING = 'a passing attempt records failed /_app/ requests';
 const FAILING = 'a failing attempt attaches its failed /_app/ requests';
 
 test.describe.serial('the failed-app-requests attachment', () => {

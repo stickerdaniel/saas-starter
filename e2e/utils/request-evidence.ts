@@ -63,6 +63,7 @@ export type SignUpFailure = {
 	body: string;
 	identity: string[];
 	lastSuccess: ResponseFacts | null;
+	secrets: readonly string[];
 };
 
 type FetchDocument = (url: URL, init: RequestInit) => Promise<Response>;
@@ -211,8 +212,21 @@ function formatResponse(facts: ResponseFacts): string {
 	return `${facts.at} HTTP ${facts.status} ${facts.url} redirected=${facts.redirected} ${facts.headers}`;
 }
 
+const REGEXP_SYNTAX = /[\\^$.*+?()[\]{}|]/g;
+
+function withoutSecrets(text: string, secrets: readonly string[]): string {
+	const spellings = secrets
+		.filter((secret) => secret !== '')
+		.flatMap((secret) => [secret, encodeURI(secret), encodeURIComponent(secret)])
+		.sort((a, b) => b.length - a.length)
+		.map((spelling) => spelling.replace(REGEXP_SYNTAX, '\\$&'));
+	return spellings.length === 0
+		? text
+		: text.replace(new RegExp(spellings.join('|'), 'gi'), '[redacted]');
+}
+
 export function formatSignUpFailure(failure: SignUpFailure): string {
-	return [
+	const message = [
 		`Sign-up of ${failure.email} failed: HTTP ${failure.response.status} ${failure.body}`,
 		`  response: ${formatResponse(failure.response)}`,
 		`  response header names: ${failure.response.headerNames}`,
@@ -222,6 +236,7 @@ export function formatSignUpFailure(failure: SignUpFailure): string {
 			failure.lastSuccess ? formatResponse(failure.lastSuccess) : 'none'
 		}`
 	].join('\n');
+	return withoutSecrets(message, failure.secrets);
 }
 
 const APP_PATH = /^\/_app\//;

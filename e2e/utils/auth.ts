@@ -45,7 +45,8 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
 				response,
 				body: await signUpBodyFacts(signUp),
 				identity: await readPreviewIdentity(siteUrl, bypassHeaders),
-				lastSuccess: lastSuccessfulSignUp
+				lastSuccess: lastSuccessfulSignUp,
+				secrets: [...Object.values(bypassHeaders), secret]
 			})
 		);
 	}

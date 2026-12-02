@@ -154,7 +154,8 @@ describe('formatSignUpFailure', () => {
 			response: responseFacts(failed, FAILED_AT),
 			body: await signUpBodyFacts(failed),
 			identity: await readPreviewIdentity(preview.origin, BYPASS),
-			lastSuccess: success
+			lastSuccess: success,
+			secrets: Object.values(BYPASS)
 		});
 		const identity = `x-preview-source-sha=${SOURCE_SHA} x-preview-build-uuid=${BUILD_UUID} x-preview-auth-upstream=valuable-reindeer-521.eu-west-1.convex.site`;
 		expect(lines(message)).toEqual([
@@ -236,7 +237,8 @@ describe('formatSignUpFailure', () => {
 			response: responseFacts(failed, FAILED_AT),
 			body: await signUpBodyFacts(failed),
 			identity,
-			lastSuccess: null
+			lastSuccess: null,
+			secrets: Object.values(BYPASS)
 		});
 		expect(lines(message).slice(3)).toEqual([
 			'  preview identity after the failure:',
@@ -249,6 +251,57 @@ describe('formatSignUpFailure', () => {
 			`Sign-up of ${EMAIL} failed: HTTP 404 body=empty 0 bytes content-type=-`
 		);
 		expect(message).not.toContain(SENTINEL);
+	});
+
+	it('prints no bypass value that a response returns in the form of a field', async () => {
+		const secret = 'Bypass.Value-5f0c';
+		const code = 'BYPASS_CODE_5F0C';
+		const spaced = 'bypass value 5f0c';
+		const bypass = { 'x-vercel-protection-bypass': secret, 'x-vercel-set-bypass-cookie': code };
+		const echo = () =>
+			Response.json(
+				{ ok: true, code, convexUrl: `https://${secret}/`, convexSiteUrl: `https://${code}` },
+				{
+					status: 404,
+					headers: {
+						server: secret,
+						'content-type': `application/${secret}`,
+						'x-preview-auth-upstream': secret
+					}
+				}
+			);
+		const message = formatSignUpFailure({
+			email: EMAIL,
+			response: {
+				...responseFacts(echo(), FAILED_AT),
+				url: `https://preview.example/${encodeURIComponent(spaced)}`
+			},
+			body: await signUpBodyFacts(echo()),
+			identity: await readPreviewIdentity(preview.origin, bypass, async () => echo()),
+			lastSuccess: responseFacts(echo(), SUCCEEDED_AT),
+			secrets: [...Object.values(bypass), spaced, '']
+		});
+		const response = `server=[redacted] content-type=application/[redacted] content-length=- x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=[redacted]`;
+		expect(message.split('\n')).toEqual([
+			`Sign-up of ${EMAIL} failed: HTTP 404 code=[redacted]`,
+			`  response: 2026-12-02T01:23:05.000Z HTTP 404 https://preview.example/[redacted] redirected=false cf-ray=- ${response}`,
+			'  response header names: content-type server x-preview-auth-upstream',
+			'  preview identity after the failure:',
+			`    /_app/version.json HTTP 404 cf-ray=- version=-`,
+			`    /.well-known/e2e-config.json HTTP 404 cf-ray=- sourceSha=- buildUuid=- convexUrl=https://[redacted] convexSiteUrl=https://[redacted]`,
+			`    /api/auth/ok HTTP 404 cf-ray=- ${response} ok-body=true`,
+			`  last successful sign-up in this worker: 2026-12-02T01:23:04.000Z HTTP 404 - redirected=false cf-ray=- ${response}`
+		]);
+		const unredacted = formatSignUpFailure({
+			email: EMAIL,
+			response: responseFacts(echo(), FAILED_AT),
+			body: await signUpBodyFacts(echo()),
+			identity: [],
+			lastSuccess: null,
+			secrets: []
+		});
+		expect(unredacted).toContain(`server=${secret}`);
+		expect(unredacted).toContain(`code=${code}`);
 	});
 
 	it('prints each identity field and header in its form alone, with a deadline', async () => {
