@@ -263,6 +263,7 @@ export interface FileReference {
 	readonly literalOffset: number;
 	readonly kind: 'module' | 'path' | 'glob' | 'url' | 'style' | 'source';
 	readonly typeOnly: boolean;
+	readonly stylesheet: boolean;
 }
 
 type Block = { code: string; firstLine: number; offset: number };
@@ -311,7 +312,8 @@ function styleReferences(path: string, { code, firstLine, offset }: Block): File
 			line: firstLine + code.slice(0, at).split('\n').length,
 			literalOffset: offset + at,
 			kind,
-			typeOnly: false
+			typeOnly: false,
+			stylesheet: true
 		});
 	const argumentOf = (node: ValueNode) => {
 		if (node.type !== 'function') return undefined;
@@ -393,6 +395,7 @@ export function fileReferences(path: string, text: string): FileReference[] {
 				text: value,
 				kind,
 				typeOnly,
+				stylesheet: false,
 				line: firstLine + source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
 				literalOffset: offset + literal.getStart(source)
 			});
@@ -667,7 +670,7 @@ export function stylesheetSelections(
 		const absolute = join(checkout, file);
 		if (!existsSync(absolute) || !lstatSync(absolute).isFile()) continue;
 		for (const reference of fileReferences(file, readFileSync(absolute, 'utf8'))) {
-			if (reference.kind !== 'url' && reference.kind !== 'style') continue;
+			if (!reference.stylesheet || reference.kind === 'source') continue;
 			const at = `${file}:${reference.line}: ${reference.text}`;
 			const target = classifyTarget(reference);
 			if (typeof target === 'string') {

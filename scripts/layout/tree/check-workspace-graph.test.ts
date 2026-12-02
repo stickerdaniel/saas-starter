@@ -345,7 +345,8 @@ describe('rules 5 and 6 on static forms beyond imports', () => {
 						".e { background: url('https://host/a b'); }",
 						".f { background: url('data:text/plain,a b'); }",
 						".g { background: url('/fonts/a.woff2'); }"
-					].join('\n')
+					].join('\n'),
+					'apps/web/scripts/directory.ts': "export const up = new URL('../', import.meta.url);\n"
 				})
 			)
 		).toEqual([

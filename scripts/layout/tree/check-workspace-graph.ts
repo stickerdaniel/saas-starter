@@ -332,7 +332,14 @@ function reference(
 	kind: Reference['kind'],
 	typeOnly = false
 ): Reference {
-	return { text: value, line: lineAt(text, at), literalOffset: at, kind, typeOnly };
+	return {
+		text: value,
+		line: lineAt(text, at),
+		literalOffset: at,
+		kind,
+		typeOnly,
+		stylesheet: false
+	};
 }
 
 const TEMPLATE_IMPORT = /\bimport\(\s*(['"`])([^'"`$]+)\1\s*\)/g;
@@ -376,6 +383,8 @@ export function referencesOf(file: string, text: string): Reference[] {
 	if (PROJECT_FILE.test(file)) return projectReferences(file, text);
 	const found: Reference[] = fileReferences(file, text).filter((reference) => {
 		if (reference.kind !== 'url') return true;
+		if (!reference.stylesheet)
+			return !(SCHEME.test(reference.text) || /^[/#]/.test(reference.text));
 		const verdict = classifyTarget(reference);
 		return typeof verdict === 'string' || verdict.form === 'relative';
 	});
@@ -464,8 +473,8 @@ function packageName(workspace: Workspace, specifier: string): string | undefine
 
 export function targetProblems(read: readonly Source[]): string[] {
 	return read.flatMap(({ file, references }) =>
-		references.flatMap(({ kind, text, line }) => {
-			if (kind !== 'url' && kind !== 'style') return [];
+		references.flatMap(({ kind, text, line, stylesheet }) => {
+			if (!stylesheet || kind === 'source' || kind === 'base') return [];
 			const verdict = classifyTarget({ kind, text });
 			return typeof verdict === 'string' ? [`text contract: ${file}:${line}: ${verdict}`] : [];
 		})
