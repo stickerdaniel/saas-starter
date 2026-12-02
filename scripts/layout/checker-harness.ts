@@ -47,7 +47,7 @@ export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 	],
 	[
 		"export function knipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)\n\t\t.filter((invocation) => invocation.command === 'bun')",
-		"function commandRecords(checkout: CheckerClone): CommandInvocation[] {\n\tconst logPath = checkout.env.STATIC_CHECKS_COMMAND_LOG!;\n\tif (!existsSync(logPath)) return [];\n\tconst root = realpathSync.native(checkout.repository);\n\treturn readFileSync(logPath, 'utf8')\n\t\t.trim()\n\t\t.split('\\n')\n\t\t.filter(Boolean)\n\t\t.map((line) => {\n\t\t\tconst { command, args, cwd } = JSON.parse(line) as Required<CommandInvocation>;\n\t\t\treturn { command, args, cwd: path.relative(root, realpathSync.native(cwd)) };\n\t\t});\n}\n\nexport function knipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn commandRecords(checkout)\n\t\t.filter((invocation) => invocation.command === 'bun' && invocation.cwd === '')\n\t\t.map(({ command, args }) => ({ command, args }))"
+		"function commandRecords(checkout: CheckerClone): CommandRun[] {\n\treturn readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository);\n}\n\nexport function knipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn commandRecords(checkout)\n\t\t.filter((invocation) => invocation.command === 'bun' && invocation.cwd === '')\n\t\t.map(({ command, args }) => ({ command, args }))"
 	],
 	[
 		'export function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!).filter(',
@@ -55,7 +55,11 @@ export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 	],
 	[
 		'export function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {',
-		"export function knipDirectories(checkout: CheckerClone): string[] {\n\treturn commandRecords(checkout)\n\t\t.filter(({ command, args }) => command === 'bun' && args.join(' ') === 'run knip --no-progress')\n\t\t.map(({ cwd = '' }) => cwd);\n}\n\nexport function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {"
+		"export function knipDirectories(checkout: CheckerClone): string[] {\n\treturn commandRecords(checkout)\n\t\t.filter(({ command, args }) => command === 'bun' && args.join(' ') === 'run knip --no-progress')\n\t\t.map(({ cwd }) => cwd);\n}\n\nexport function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {"
+	],
+	[
+		'\t\t(entry) =>\n\t\t\tentry.command === invocation.command &&\n',
+		"\t\t(entry) =>\n\t\t\tentry.command === invocation.command &&\n\t\t\t(entry.cwd ?? '') === (invocation.cwd ?? '') &&\n"
 	]
 ];
 
@@ -66,7 +70,7 @@ export const COMMAND_RECORDER_EDITS: readonly Edit[] = [
 	],
 	[
 		'const response = responses.find(\n\t(candidate) =>\n\t\tcandidate.command === command &&',
-		"const root = process.env.STATIC_CHECKS_COMMAND_ROOT;\nconst directory =\n\troot === undefined\n\t\t? undefined\n\t\t: path.relative(realpathSync.native(root), realpathSync.native('.'));\nconst response = responses.find(\n\t(candidate) =>\n\t\tcandidate.command === command &&\n\t\t(candidate.cwd === undefined || candidate.cwd === directory) &&"
+		"const root = process.env.STATIC_CHECKS_COMMAND_ROOT;\nconst directory =\n\troot === undefined\n\t\t? undefined\n\t\t: path.relative(realpathSync.native(root), realpathSync.native('.')).split(path.sep).join('/');\nconst response = responses.find(\n\t(candidate) =>\n\t\tcandidate.command === command &&\n\t\t(candidate.cwd === undefined || candidate.cwd === directory) &&"
 	],
 	[
 		"import { appendFileSync } from 'node:fs';",
