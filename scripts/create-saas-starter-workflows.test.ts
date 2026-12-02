@@ -3,8 +3,19 @@ import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { assertSupportedBunVersion } from '../packages/create-saas-starter/src/process.ts';
+import { ARCHIVE_CONTRACTS } from '../packages/create-saas-starter/src/archive.ts';
+import {
+	assertSupportedBunVersion,
+	installSteps,
+	setupArguments
+} from '../packages/create-saas-starter/src/process.ts';
+import type { ResolvedOptions } from '../packages/create-saas-starter/src/prompts.ts';
 import toolingConfig from '../vitest.tooling.config.ts';
+import {
+	CREATED_PROJECT,
+	CREATED_PROJECT_INSTALLS,
+	createdProjectSetupArguments
+} from './check-reduced-export.ts';
 import { toolingTestSettings } from './vitest-settings.ts';
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '..');
@@ -475,4 +486,33 @@ describe('creator workflows', () => {
 			'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'
 		);
 	});
+});
+
+describe('created project check', () => {
+	const SETUP_VERSIONS = [2, 3] as const;
+
+	it('covers every setup version the creator reads', () => {
+		const versions = SETUP_VERSIONS.map(String);
+		expect(Object.keys(ARCHIVE_CONTRACTS)).toEqual(versions);
+		expect(Object.keys(CREATED_PROJECT_INSTALLS)).toEqual(versions);
+	});
+
+	it.each(SETUP_VERSIONS)(
+		'sets up and installs a project with tests as the creator does at setup version %i',
+		(version) => {
+			const options: ResolvedOptions = {
+				directory: CREATED_PROJECT.slug,
+				...CREATED_PROJECT,
+				yes: true,
+				trustTemplate: true,
+				skipInstall: false,
+				withoutTests: false,
+				dryRun: false
+			};
+			expect(createdProjectSetupArguments(CREATED_PROJECT)).toEqual(
+				setupArguments(options, version)
+			);
+			expect(CREATED_PROJECT_INSTALLS[version]).toEqual(installSteps(version, false));
+		}
+	);
 });

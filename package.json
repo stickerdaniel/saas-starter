@@ -56,6 +56,7 @@
 		"check:streamdown-overlay": "bun scripts/check-streamdown-overlay.ts",
 		"check:docs-fixture": "bun scripts/check-docs-fixture.ts",
 		"check:reduced-export": "bun scripts/check-reduced-export.ts",
+		"check:created-project": "bun scripts/check-reduced-export.ts --created-project",
 		"build:english-policy": "bun build scripts/english-policy/pr-metadata.ts --target=bun --minify --outfile=scripts/english-policy/pr-metadata.bundle.mjs",
 		"format": "prettier --write .",
 		"lint": "eslint . --cache --concurrency auto && oxlint",

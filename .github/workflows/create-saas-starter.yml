@@ -31,6 +31,7 @@ on:
       - .agents/skills/upstream-sync/layout/v3.ts
       - scripts/export-profile.ts
       - scripts/path-sets.ts
+      - scripts/check-reduced-export.ts
       - scripts/__fixtures__/template-setup/**
       - scripts/test-executable.ts
       - src/lib/content/legal-content-dates.ts
@@ -71,6 +72,7 @@ on:
       - .agents/skills/upstream-sync/layout/v3.ts
       - scripts/export-profile.ts
       - scripts/path-sets.ts
+      - scripts/check-reduced-export.ts
       - scripts/__fixtures__/template-setup/**
       - scripts/test-executable.ts
       - src/lib/content/legal-content-dates.ts
