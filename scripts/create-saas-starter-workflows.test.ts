@@ -3,6 +3,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { assertSupportedBunVersion } from '../packages/create-saas-starter/src/process.ts';
 import toolingConfig from '../vitest.tooling.config.ts';
 import { toolingTestSettings } from './vitest-settings.ts';
 
@@ -397,6 +398,42 @@ describe('creator workflows', () => {
 			'bun run knip',
 			'bun run build'
 		]);
+	});
+
+	it('starts the creator only with a Bun it accepts, and builds a project with its minimum', () => {
+		type BunStep = { uses?: string; with?: Record<string, string> };
+		type Job = {
+			strategy: { matrix: { include: Array<{ bun?: string; build_bun?: string }> } };
+			steps: BunStep[];
+		};
+		const { verify, 'generated-project': generated } = (
+			parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
+				jobs: { verify: Job; 'generated-project': Job };
+			}
+		).jobs;
+		const setupBun = (job: Job) =>
+			job.steps
+				.filter((step) => step.uses?.startsWith('oven-sh/setup-bun@'))
+				.map((step) => step.with);
+		const root: { engines: { bun: string } } = JSON.parse(read('package.json'));
+		const minimum = /^>=(\d+\.\d+\.\d+)$/.exec(root.engines.bun)?.[1];
+		const [verifySetup] = setupBun(verify);
+		const [creatorSetup, buildSetup] = setupBun(generated);
+		const verifyBuns = verify.strategy.matrix.include.map((entry) => entry.bun);
+		const buildBuns = generated.strategy.matrix.include.map((entry) => entry.build_bun);
+
+		expect(minimum).toBeDefined();
+		expect(verifySetup).toMatchObject({
+			'bun-version': '${{ matrix.bun }}',
+			'bun-version-file': 'package.json'
+		});
+		expect(buildSetup).toMatchObject({ 'bun-version': '${{ matrix.build_bun }}' });
+		expect(buildSetup?.['bun-version-file']).toMatch(/\/app\/package\.json$/);
+		expect(verifyBuns).toContain(minimum);
+		expect(buildBuns).toContain(minimum);
+		for (const version of [...verifyBuns, creatorSetup?.['bun-version'], ...buildBuns]) {
+			if (version) expect(() => assertSupportedBunVersion(version), version).not.toThrow();
+		}
 	});
 
 	it('installs the frozen locks before static and Windows checks', () => {
