@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,9 +16,11 @@ import {
 	COMPAT_CASE_TIMEOUT_MS,
 	flatCheckout,
 	memberManifest,
+	readCompatInputs,
 	withLayoutFixture,
 	workspaceCheckout,
-	type CheckoutFiles
+	type CheckoutFiles,
+	type CompatInputs
 } from './__fixtures__/static-checks/compat-harness';
 import { backendPaths, consumerReferencesIn } from './convex-references';
 import { sanitizedGitEnv } from './git-context';
@@ -175,11 +178,10 @@ describe('Convex compatibility entrypoint', () => {
 			expect(git(['init', '--quiet', '--initial-branch=main']).status).toBe(0);
 			mkdirSync(path.join(directory, 'src/lib/confect'), { recursive: true });
 			mkdirSync(path.join(directory, 'src/lib/convex'), { recursive: true });
-			copyFileSync(path.join(ROOT, 'convex.json'), path.join(directory, 'convex.json'));
-			copyFileSync(
-				path.join(ROOT, 'src/lib/convex/tsconfig.json'),
-				path.join(directory, 'src/lib/convex/tsconfig.json')
-			);
+			const flat = flatCheckout({});
+			for (const file of ['convex.json', 'src/lib/convex/tsconfig.json']) {
+				writeFileSync(path.join(directory, file), flat[file]!);
+			}
 			writeFileSync(path.join(directory, 'src/lib/confect/old.ts'), unresolvedHelper('pickOld()'));
 			commit('Baseline');
 			const baseline = git(['rev-parse', 'HEAD']).stdout.trim();
@@ -630,6 +632,75 @@ const unresolvedSchedule = [
 	'});',
 	''
 ].join('\n');
+
+describe('Convex compatibility fixture inputs', () => {
+	it('builds the same fixtures from a flat root and a workspace root', () => {
+		const directory = mkdtempSync(path.join(tmpdir(), 'convex-compat-inputs-'));
+		const tsconfig = '{ "compilerOptions": { "strict": true } }\n';
+		const identity = { name: 'probe', version: '1.2.3', type: 'module' };
+		const pins = { convex: '1.0.0', '@types/node': '2.0.0', typescript: '3.0.0' };
+		const tree = (root: string, files: Readonly<Record<string, string>>) => {
+			for (const [file, text] of Object.entries(files)) {
+				mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+				writeFileSync(path.join(root, file), text);
+			}
+			return root;
+		};
+		const marker = (name: string) => JSON.stringify({ name, version: '0.0.0' });
+		try {
+			const flatRoot = tree(path.join(directory, 'flat'), {
+				'package.json': JSON.stringify({
+					...identity,
+					templateSetupVersion: 2,
+					dependencies: { convex: pins.convex },
+					devDependencies: { '@types/node': pins['@types/node'], typescript: pins.typescript }
+				}),
+				'convex.json': JSON.stringify({ functions: 'src/lib/convex/' }),
+				'src/lib/convex/tsconfig.json': tsconfig,
+				'node_modules/flat-marker/package.json': marker('flat-marker')
+			});
+			const workspaceRoot = tree(path.join(directory, 'workspace'), {
+				'package.json': JSON.stringify({
+					...identity,
+					templateSetupVersion: 3,
+					workspaces: ['apps/*', 'packages/*']
+				}),
+				'packages/backend/package.json': JSON.stringify({
+					name: '@repo/backend',
+					dependencies: { convex: pins.convex },
+					devDependencies: { '@types/node': pins['@types/node'], typescript: pins.typescript }
+				}),
+				'packages/backend/convex.json': JSON.stringify({ functions: 'convex/' }),
+				'packages/backend/convex/tsconfig.json': tsconfig,
+				'packages/backend/node_modules/backend-marker/package.json': marker('backend-marker')
+			});
+			const flat = readCompatInputs(flatRoot);
+			const workspace = readCompatInputs(workspaceRoot);
+
+			expect(flatCheckout({}, undefined, workspace)).toEqual(flatCheckout({}, undefined, flat));
+			expect(workspaceCheckout({}, workspace)).toEqual(workspaceCheckout({}, flat));
+
+			const resolve = (inputs: CompatInputs, name: string) =>
+				withLayoutFixture(
+					(fixture) =>
+						createRequire(path.join(fixture.repository, 'package.json')).resolve(
+							`${name}/package.json`
+						),
+					inputs
+				);
+			expect(resolve(flat, 'flat-marker')).toBe(
+				realpathSync(path.join(flatRoot, 'node_modules/flat-marker/package.json'))
+			);
+			expect(resolve(workspace, 'backend-marker')).toBe(
+				realpathSync(
+					path.join(workspaceRoot, 'packages/backend/node_modules/backend-marker/package.json')
+				)
+			);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+});
 
 describe('Convex compatibility across layouts', () => {
 	it(
