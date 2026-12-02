@@ -28,7 +28,7 @@ export interface WindowsJobLifetime {
 	close: () => Promise<void>;
 }
 
-const RUNNER = path.join(
+export const WINDOWS_JOB_RUNNER = path.join(
 	path.resolve(path.dirname(fileURLToPath(import.meta.url))),
 	'windows-job-runner.ps1'
 );
@@ -148,7 +148,7 @@ export function windowsJobCommand(
 			'-ExecutionPolicy',
 			'Bypass',
 			'-File',
-			RUNNER,
+			WINDOWS_JOB_RUNNER,
 			options.lifetime.pipeName
 		],
 		env: Object.assign({} as NodeJS.ProcessEnv, command.env, {

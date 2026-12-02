@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { create, entries } from 'tar';
+import { WINDOWS_JOB_RUNNER } from '../../../scripts/windows-job.ts';
 
 interface RegistryPackage {
 	name: string;
@@ -412,10 +413,7 @@ async function testPackedPackage(): Promise<void> {
 			throw new Error('Packed package does not contain the complete MIT license.');
 		}
 		const runnerHash = digest('sha256', entries.get('package/dist/windows-job-runner.ps1')!.data);
-		const canonicalRunnerHash = digest(
-			'sha256',
-			readFileSync(path.resolve(root, '../../scripts/windows-job-runner.ps1'))
-		);
+		const canonicalRunnerHash = digest('sha256', readFileSync(WINDOWS_JOB_RUNNER));
 		if (runnerHash !== canonicalRunnerHash) {
 			throw new Error('Packed Windows runner is not canonical.');
 		}
