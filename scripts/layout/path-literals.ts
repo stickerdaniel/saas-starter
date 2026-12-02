@@ -406,7 +406,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/template-setup.integration.test.ts': {
-		sha256: 'a043dd34a0535e7cf1b9f8bb3f7b739b571da9b57f612db6ce6c1acbf893de7b',
+		sha256: '673031ade49330e7d9f8999272daa6d5c8b1e21557c04b39c026720e4645eef1',
 		edits: [
 			[
 				"import { reduceManifest } from './export-profile';",
@@ -415,6 +415,10 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				'\t\telse\n\t\t\tcpSync(\n\t\t\t\tjoin(ROOT, LIVE_FILES.has(rel) ? rel : `scripts/__fixtures__/template-setup/${rel}`),\n\t\t\t\tdest\n\t\t\t);',
 				'\t\telse if (LIVE_FILES.has(rel)) writeFileSync(dest, flatLiveSource(ROOT, rel, FIXTURE_FILES));\n\t\telse cpSync(join(ROOT, `scripts/__fixtures__/template-setup/${rel}`), dest);'
+			],
+			[
+				"layout.manifest(readFileSync(join(ROOT, 'package.json'), 'utf-8'))",
+				"layout.manifest(\n\t\t\t\treadFileSync(join(ROOT, 'scripts/__fixtures__/template-setup/v2/package.json'), 'utf-8')\n\t\t\t)"
 			],
 			{
 				all: "cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(dir, 'src/lib/config/legal.ts'));",

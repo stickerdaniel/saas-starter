@@ -140,6 +140,8 @@ export default defineConfig({
 
 const BASE = '@repo/tooling/tsconfig.base.json';
 
+export const V2_ROOT_FIXTURE = 'scripts/__fixtures__/template-setup/v2/package.json';
+
 export const PROJECT_FILES: readonly ProjectFile[] = [
 	{
 		path: 'packages/tooling/tsconfig.base.json',
@@ -291,6 +293,7 @@ export function writeProjects(run: Run): void {
 			run.projectEdges.set(owner, (run.projectEdges.get(owner) ?? new Set()).add(target));
 		}
 	}
+	writeText(run, V2_ROOT_FIXTURE, run.flatFile('package.json'));
 }
 
 function isFileAt(path: string): boolean {
@@ -315,6 +318,7 @@ export function outputProblems(
 	const outputs = [
 		...occupants.keys(),
 		...run.inputs.projectFiles.map(({ path }) => path),
+		V2_ROOT_FIXTURE,
 		...Object.values(WORKSPACES).map(({ root }) => `${root}package.json`)
 	];
 	const replaced = new Set(run.inputs.replacements.map(({ from }) => from));
