@@ -281,6 +281,7 @@ export function commitTree(commit: string, cwd = process.cwd()): RevisionTree {
 
 function workingTree(): RevisionTree {
 	const isDirectory = (directory: string): boolean =>
+		!directory.includes('\0') &&
 		statSync(directory || '.', { throwIfNoEntry: false })?.isDirectory() === true;
 	return {
 		name: 'the working tree',

@@ -1095,6 +1095,12 @@ export const load = () => api.users.settings;
 			TWO_CONFIGS
 		],
 		[
+			'a launcher config with a NUL in an absolute functions path',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({ ...config, functions: '/\u0000' })),
+			TWO_CONFIGS
+		],
+		[
 			'a launcher config with another value for a setting of its backend config',
 			(files: CheckoutFiles) =>
 				launcherCheckout(
