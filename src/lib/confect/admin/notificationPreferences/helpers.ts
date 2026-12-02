@@ -44,7 +44,8 @@ export const customRecipientsAt = (ctx: MutationCtx, email: string) =>
  * - User signs up as admin (rare)
  *
  * If preference exists: updates isAdminUser=true and email, merging a custom
- *   recipient that already holds the new email
+ *   recipient that already holds the new email unless another admin's row
+ *   is at that email
  * If not exists: creates with the identity's notification defaults
  * Preview admins keep the admin role marker but never receive email
  */
@@ -73,7 +74,8 @@ export async function syncAdminPreferences(
 
 	if (existing) {
 		// A new email that is already a custom recipient merges into the admin row,
-		// which takes over the custom recipient's toggles.
+		// which takes over the custom recipient's toggles. With another admin's row
+		// at that email, the custom recipient stays and the admin row keeps its own.
 		const customRecipient =
 			existing.email === email || (await adminRecipientsAt(ctx, email).first())
 				? null
