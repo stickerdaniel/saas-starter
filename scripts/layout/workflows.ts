@@ -78,6 +78,11 @@ const CREATOR_FILTERS: readonly Edit[] = [
 	plainFilter('src/lib/content/legal-metadata.ts', ['apps/web/src/lib/content/legal-metadata.ts']),
 	plainFilter('tsconfig.json', ['tsconfig.json', 'apps/web/tsconfig.json']),
 	plainFilter('vite.config.ts', ['apps/web/vite.config.ts']),
+	plainFilter('vitest.tooling.config.ts', [
+		'vitest.tooling.config.ts',
+		'apps/web/scripts/legal-document.ts',
+		'apps/web/src/lib/content/legal-template.ts'
+	]),
 	plainFilter('knip.config.ts', ['knip.config.ts', 'apps/web/knip.config.ts']),
 	plainFilter('scripts/windows-job-runner.ps1', ['packages/tooling/src/windows-job-runner.ps1']),
 	plainFilter('package.json', [
