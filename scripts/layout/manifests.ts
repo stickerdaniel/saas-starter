@@ -149,7 +149,7 @@ function movedPath(run: FlatTree, token: string): string | undefined {
 }
 
 const QUOTED = /'[^']*'|"[^"]*"/g;
-const FLAG_VALUE = /^(--[\w-]+=)(.*)$/;
+const FLAG_VALUE = /^(--[\w-]+=|[A-Z][A-Z0-9_]*=)(.*)$/;
 
 function flagAndValue(token: string): [flag: string, value: string] {
 	const [flag = '', value = token] = token.match(FLAG_VALUE)?.slice(1) ?? [];

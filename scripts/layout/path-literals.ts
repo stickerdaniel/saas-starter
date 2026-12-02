@@ -155,6 +155,19 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		sha256: '1fb34f6d98d979183ca05c23237060f8b81a4fb63d1e9420f68b33ddad1e9898',
 		edits: [["'src/lib/confect/_generated/components.ts'", "'confect/_generated/components.ts'"]]
 	},
+	'scripts/dev-lockfile.test.ts': {
+		sha256: 'c5a894a49afe0770ca05281a8bd1beb32d070f4a649ebc4e216badb668e6d696',
+		edits: [
+			[
+				"const READER = path.join(ROOT, 'scripts/dev-restart-files.ts');",
+				"const READER = path.join(ROOT, 'apps/web/scripts/dev-restart-files.ts');"
+			],
+			[
+				"\t'scripts/dev.ts',\n\t'scripts/dev-test.ts',\n\t'scripts/dev-convex-cloud.ts',\n\t'scripts/dev-cloud.ts'\n];",
+				"\t'apps/web/scripts/dev.ts',\n\t'apps/web/scripts/dev-test.ts',\n\t'apps/web/scripts/dev-convex-cloud.ts',\n\t'apps/web/scripts/dev-cloud.ts'\n];"
+			]
+		]
+	},
 	'scripts/dev-cloud.test.ts': {
 		sha256: 'fb12cd1740a719765403dea10d0d50144f0d922ad5049ae5afd54b9c30f336cd',
 		edits: [
