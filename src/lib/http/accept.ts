@@ -6,9 +6,10 @@ interface OfferedRepresentation {
 
 /**
  * Choose Markdown when the request ranks the UTF-8 Markdown representation
- * above the UTF-8 HTML representation, or ranks both equally and lists the
- * range that matches Markdown first. HTML wins every other tie because it is
- * the default representation for these URLs.
+ * above the UTF-8 HTML representation, or ranks both equally above zero with
+ * an explicit `text/markdown` range that sets the Markdown quality and comes
+ * before the range that sets the HTML quality. HTML wins every other tie
+ * because it is the default representation for these URLs.
  */
 export function prefersMarkdownHeader(value: string | null): boolean {
 	if (!value) return false;
