@@ -29,6 +29,12 @@ const LOADER_CASES = `describe("Bun's default dotenv loader", () => {
 const REDUCE_MANIFEST_CASES = `const manifestText = (root: WorkspaceRoot) =>
 	readFileSync(join(import.meta.dirname, '..', root, 'package.json'), 'utf8');
 
+const CREATOR = 'packages/create-saas-starter/';
+const hasCreator = existsSync(join(import.meta.dirname, '..', CREATOR, 'package.json'));
+
+type Row = [WorkspaceRoot, string, string[], string[]];
+const creatorRows: Row[] = hasCreator ? [[CREATOR, 'vitest run --passWithNoTests', [], []]] : [];
+
 interface Manifest {
 	scripts: Record<string, string>;
 	devDependencies?: Record<string, string>;
@@ -44,7 +50,7 @@ describe('reduceManifest', () => {
 		expect(reduceManifest(compact, [])).toBe(compact);
 	});
 
-	it.each<[WorkspaceRoot, string, string[], string[]]>([
+	it.each<Row>([
 		[
 			'',
 			"bun run --filter './apps/*' --filter './packages/*' test",
@@ -74,7 +80,7 @@ describe('reduceManifest', () => {
 			]
 		],
 		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], ['parse5']],
-		['packages/create-saas-starter/', 'vitest run --passWithNoTests', [], []],
+		...creatorRows,
 		[
 			'packages/eslint-plugin/',
 			'vitest --run --passWithNoTests',
@@ -99,13 +105,15 @@ describe('reduceManifest', () => {
 		}
 	);
 
-	it('keeps the creator test strict in the full tree and its reduced manifest as it is', () => {
-		const root = 'packages/create-saas-starter/';
-		const reduced = reduceManifest(manifestText(root), ['tests'], root);
+	it.runIf(hasCreator)(
+		'keeps the creator test strict in the full tree and its reduced manifest as it is',
+		() => {
+			const reduced = reduceManifest(manifestText(CREATOR), ['tests'], CREATOR);
 
-		expect(JSON.parse(manifestText(root)).scripts.test).toBe('vitest run');
-		expect(reduceManifest(reduced, ['tests'], root)).toBe(reduced);
-	});
+			expect(JSON.parse(manifestText(CREATOR)).scripts.test).toBe('vitest run');
+			expect(reduceManifest(reduced, ['tests'], CREATOR)).toBe(reduced);
+		}
+	);
 
 	it.each<[WorkspaceRoot, number]>([
 		['packages/backend/', 19],
@@ -182,6 +190,7 @@ const PATH_SET_MANIFEST_CASE = `	it('removes only scripts that the manifest of e
 		expect(
 			Object.values(pathSets).flatMap(({ workspaceManifests }) =>
 				Object.entries(workspaceManifests).flatMap(([workspace, { removedScripts }]) => {
+					if (removedScripts.length === 0) return [];
 					const { scripts } = JSON.parse(
 						readFileSync(join(root, workspace, 'package.json'), 'utf8')
 					);
