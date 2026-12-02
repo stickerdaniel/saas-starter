@@ -48,6 +48,7 @@ const flatTests = suiteRule({
 		'.github/workflows/supersede-preview-e2e.yml',
 		'.github/workflows/template-setup-windows.yml',
 		'.github/workflows/windows-process-lifecycle.yml',
+		'eslint/without-type-information.ts',
 		'packages/eslint-plugin/src/rules/effect-rule-harness.ts',
 		'playwright.config.ts',
 		'scripts/check-docs-fixture.ts',
@@ -82,6 +83,7 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 				'.github/workflows/supersede-preview-e2e.yml',
 				'.github/workflows/template-setup-windows.yml',
 				'.github/workflows/windows-process-lifecycle.yml',
+				'eslint/without-type-information.ts',
 				'scripts/check-reduced-export.ts'
 			]
 		})

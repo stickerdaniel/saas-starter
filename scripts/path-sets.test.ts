@@ -26,6 +26,7 @@ describe('the tests set', () => {
 			'.github/workflows/reduced-export.yml': true,
 			'.github/workflows/windows-process-lifecycle.yml': true,
 			'.github/workflows/static-checks.yml': false,
+			'eslint/without-type-information.ts': true,
 			'packages/create-saas-starter/test/target.test.ts': true,
 			'scripts/check-reduced-export.ts': true,
 			'scripts/export-profile.ts': false,
@@ -45,6 +46,7 @@ describe('the tests set', () => {
 	it('keeps a Confect declaration of the backend workspace and removes a spec of the UI workspace', () => {
 		expect(
 			[
+				'eslint/without-type-information.ts',
 				'packages/backend/confect/admin/auditLog/queries.spec.ts',
 				'packages/backend/confect/admin/auditLog/queries.test.ts',
 				'packages/backend/convex/schema.spec.ts',
@@ -54,6 +56,7 @@ describe('the tests set', () => {
 				'scripts/check-workspace-graph.ts'
 			].filter(inTests(workspaceTree))
 		).toEqual([
+			'eslint/without-type-information.ts',
 			'packages/backend/confect/admin/auditLog/queries.test.ts',
 			'packages/backend/convex/schema.spec.ts',
 			'packages/ui/src/components/ui/button/button.spec.ts',
