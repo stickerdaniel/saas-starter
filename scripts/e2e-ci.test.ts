@@ -610,6 +610,10 @@ describe('preview metadata policies', () => {
 					generatedAt: 'earlier'
 				}
 			},
+			rebuilt: {
+				version,
+				config: { ...backends, sourceSha: sha, buildUuid: uuid('d'), generatedAt: 'before' }
+			},
 			accepted: {
 				version,
 				config: { ...backends, sourceSha: sha, buildUuid: current, generatedAt: 'now' }
@@ -667,9 +671,13 @@ describe('preview metadata policies', () => {
 		it('names the last mixed sample when the wait ends', async () => {
 			vi.useFakeTimers();
 			vi.spyOn(console, 'log').mockImplementation(() => {});
-			const sample = alias([['accepted', 'previous']]);
+			const sample = alias([
+				['accepted', 'rebuilt'],
+				['accepted', 'previous']
+			]);
 			const message = await settle(waitForBuild(sample, expected, 10_000));
 			expect(message).toContain(`served build "${old}" of "${previous}", expected ${current}`);
+			expect(message).not.toContain(uuid('d'));
 			expect(sample).toHaveBeenCalledTimes(20);
 			const after = alias([['accepted', 'previous']]);
 			expect(await settle(waitForBuild(after, expected, 0))).toContain('Preview build changed');
