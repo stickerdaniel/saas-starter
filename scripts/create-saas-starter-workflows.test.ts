@@ -526,12 +526,21 @@ describe('creator workflows', () => {
 			(step) => /\bbunx? /.test(step.run ?? '') && !runsBunInstall(step)
 		);
 
-		expect(firstAttempts.length).toBeGreaterThan(0);
+		const destination = (step: InstallStep) =>
+			path.posix.join(
+				step['working-directory'] ?? '.',
+				/--cwd (\S+)/.exec(step.run ?? '')?.[1] ?? '.'
+			);
+
+		expect(firstAttempts.map(destination).sort()).toEqual(['.', 'packages/create-saas-starter']);
 		expect(firstUse).toBeGreaterThan(steps.findLastIndex(runsBunInstall));
 		for (const first of firstAttempts) {
 			expect(first.if, first.run).toBeUndefined();
 			expect(first.shell, first.run).toBe('bash');
 			expect(first.run).toMatch(/^exec bun install /);
+			expect(steps[steps.indexOf(first) + 1]?.if, first.run).toBe(
+				`steps.${first.id}.outcome == 'failure'`
+			);
 		}
 		expect(attempts.map(installControls)).toEqual(
 			firstAttempts.flatMap((first) => {
