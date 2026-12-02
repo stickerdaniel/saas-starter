@@ -1,6 +1,7 @@
 import { chmod, copyFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WINDOWS_JOB_RUNNER } from '../../../scripts/windows-job.ts';
 
 declare const Bun: {
 	build(options: {
@@ -36,7 +37,4 @@ if (!result.success) {
 }
 
 await chmod(path.join(outdir, 'index.js'), 0o755);
-await copyFile(
-	path.resolve(root, '../../scripts/windows-job-runner.ps1'),
-	path.join(outdir, 'windows-job-runner.ps1')
-);
+await copyFile(WINDOWS_JOB_RUNNER, path.join(outdir, 'windows-job-runner.ps1'));

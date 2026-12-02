@@ -12,7 +12,12 @@ import {
 	runUntilOneExits,
 	windowsTreeKillArgs
 } from './dev-cloud';
-import { openWindowsJobLifetime, windowsJobCommand, WINDOWS_JOB_TOKEN_ENV } from './windows-job';
+import {
+	openWindowsJobLifetime,
+	windowsJobCommand,
+	WINDOWS_JOB_RUNNER,
+	WINDOWS_JOB_TOKEN_ENV
+} from './windows-job';
 
 vi.mock('node:child_process', async (importOriginal) => {
 	const actual = await importOriginal<typeof ChildProcessModule>();
@@ -139,7 +144,7 @@ describe('windowsJobCommand', () => {
 	});
 
 	it('assigns the Job Object during process creation', () => {
-		const source = readFileSync(path.join(process.cwd(), 'scripts/windows-job-runner.ps1'), 'utf8');
+		const source = readFileSync(WINDOWS_JOB_RUNNER, 'utf8');
 		expect(source).toContain('PROC_THREAD_ATTRIBUTE_JOB_LIST');
 		expect(source).toContain('EXTENDED_STARTUPINFO_PRESENT');
 		expect(source).not.toContain('AssignProcessToJobObject');
