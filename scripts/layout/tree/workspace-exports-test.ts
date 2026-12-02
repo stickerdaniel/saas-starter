@@ -7,6 +7,7 @@ import { inPathSets, type WorkspaceRoot } from '../packages/tooling/src/path-set
 import {
 	checkoutFiles,
 	exportProblems,
+	packageSpecifiers,
 	readPackageImports,
 	readWorkspacePackages,
 	type PackageImport,
@@ -140,6 +141,36 @@ describe('exportProblems', () => {
 			)
 		).toEqual([
 			'@repo/ui exports packages/ui/src/catalog.ts as ./src/catalog.ts and ./testing/src/catalog.ts'
+		]);
+	});
+});
+
+describe('the written forms of a stylesheet', () => {
+	const sheet = 'apps/web/src/routes/forms.css';
+	const read = (text: string) =>
+		packageSpecifiers(sheet, text).map((specifier) => ({ file: sheet, specifier, suite: false }));
+	const marker = { './src/marker.css': './src/marker.css' };
+	const markerFiles = (path: string) => path === 'packages/ui/src/marker.css';
+
+	it('counts a quoted directive that names the matching export', () => {
+		expect(exportProblems([ui(marker)], read("@import '@repo/ui/src/marker.css';\\n"), markerFiles)).toEqual([]);
+		expect(exportProblems([ui(marker)], read("@config '@repo/ui/src/marker.css';\\n"), markerFiles)).toEqual([]);
+	});
+
+	it('names a quoted directive whose subpath no export holds', () => {
+		expect(exportProblems([ui({})], read("@import '@repo/ui/src/marker.css';\\n"), markerFiles)).toEqual([
+			'apps/web/src/routes/forms.css imports @repo/ui/src/marker.css, which no exports entry of @repo/ui names'
+		]);
+	});
+
+	it.each([
+		["a bare url()", ".a { background: url('@repo/ui/src/marker.css'); }\\n"],
+		['a directive with a suffix', "@import '@repo/ui/src/marker.css?inline';\\n"],
+		['an escaped package name', "@import '@repo\\\\/ui/src/marker.css';\\n"]
+	])('counts no importer for %s', (_, text) => {
+		expect(read(text)).toEqual([]);
+		expect(exportProblems([ui(marker)], read(text), markerFiles)).toEqual([
+			'@repo/ui exports ./src/marker.css, which no file of another workspace imports'
 		]);
 	});
 });

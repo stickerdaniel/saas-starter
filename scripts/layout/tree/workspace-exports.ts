@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { referencesOf } from './check-workspace-graph.ts';
+import { isPackageDirective, referencesOf } from './check-workspace-graph.ts';
 
 export type ExportValue = string | Readonly<Record<string, string>>;
 
@@ -23,7 +23,9 @@ const PROJECT_FILE = /(?:^|\/)tsconfig[\w.-]*\.json$/;
 
 export function packageSpecifiers(path: string, text: string): string[] {
 	return referencesOf(path, text)
-		.filter(({ kind }) => kind === 'module' || kind === 'style')
+		.filter((reference) =>
+			reference.stylesheet ? isPackageDirective(reference) : reference.kind === 'module'
+		)
 		.map(({ text: specifier }) => specifier);
 }
 

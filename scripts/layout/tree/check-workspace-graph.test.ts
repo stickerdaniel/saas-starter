@@ -378,6 +378,14 @@ describe('rule 6: every package specifier is declared by its workspace', () => {
 	const packagesOf = (files: Record<string, string>, tree = STARTER) =>
 		packageProblems(sources(checkout(tree, files))).problems;
 
+	it('judges a quoted stylesheet directive by the manifest alone', () => {
+		const sheet = { 'apps/web/src/marker.css': "@import '@repo/brand/marker.css';\n" };
+		expect(packagesOf(sheet)).toEqual([
+			'rule 6: apps/web/src/marker.css:1 imports @repo/brand/marker.css, and @repo/web declares no @repo/brand'
+		]);
+		expect(packagesOf(sheet, withDependencies('@repo/web', linked('@repo/brand')))).toEqual([]);
+	});
+
 	it('fails a package of the root, an undeclared package, a type-only import and an unread test', () => {
 		expect(
 			packagesOf({

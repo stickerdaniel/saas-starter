@@ -471,6 +471,12 @@ function packageName(workspace: Workspace, specifier: string): string | undefine
 	return BUILTINS.has(name) ? undefined : name;
 }
 
+export function isPackageDirective(reference: Reference): boolean {
+	if (reference.kind !== 'style') return false;
+	const verdict = classifyTarget({ kind: reference.kind, text: reference.text });
+	return typeof verdict !== 'string' && verdict.form === 'package';
+}
+
 export function targetProblems(read: readonly Source[]): string[] {
 	return read.flatMap(({ file, references }) =>
 		references.flatMap(({ kind, text, line, stylesheet }) => {
