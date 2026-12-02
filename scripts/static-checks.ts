@@ -1013,7 +1013,7 @@ type Routes = Routed['routes'];
 const FLAT_ROUTED: Routed = routesOf(FLAT_CHECK_LAYOUT);
 export const ROUTES: Routes = FLAT_ROUTED.routes;
 
-function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {
+export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {
 	const child = path.join(REPO_ROOT, layout.owners['create-saas-starter'].directory);
 	const workflow = path.join(REPO_ROOT, '.github/workflows/create-saas-starter.yml');
 	const root = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as unknown;

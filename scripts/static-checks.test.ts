@@ -40,6 +40,7 @@ import { testExecutable } from './test-executable';
 import {
 	argumentBatches,
 	authoredTextFiles,
+	creatorPackageState,
 	englishProseFiles,
 	englishProseFindings,
 	FLAT_CHECK_LAYOUT,
@@ -700,6 +701,7 @@ describe('CheckLayout', () => {
 
 	/** Each rule, project config and task script of `layout` that names no path of its owner. */
 	function namesNoPath(layout: CheckLayout, paths: string[]): string[] {
+		const creatorPresent = creatorPackageState(FLAT_CHECK_LAYOUT) === 'present';
 		const held = new Map<string, string[]>();
 		for (const file of paths) {
 			const [owner, , relative] = locateOwner(layout, file);
@@ -709,6 +711,7 @@ describe('CheckLayout', () => {
 			(held.get(owner) ?? []).some((relative) => ruleNames(rule, relative));
 		const unnamed: string[] = [];
 		for (const [owner, checks] of Object.entries(layout.owners)) {
+			if (owner === 'create-saas-starter' && !creatorPresent) continue;
 			const rules = [
 				...Object.values(checks.routes).flatMap((route) => [
 					...route.paths,
@@ -735,10 +738,9 @@ describe('CheckLayout', () => {
 		if (!sourceShippedText) unnamed.push(`every source: ${String(layout.sourceShippedText)}`);
 		const tree = new Set(paths);
 		const commands = [
-			...Object.values(layout.typeProjects).map((project) => ({
-				...project,
-				file: project.config
-			})),
+			...Object.entries(layout.typeProjects).flatMap(([check, project]) =>
+				check === 'cli-types' && !creatorPresent ? [] : [{ ...project, file: project.config }]
+			),
 			...Object.values(layout.tasks).flatMap((task) =>
 				task.args[0]?.endsWith('.ts') ? [{ ...task, file: task.args[0] }] : []
 			)
@@ -786,6 +788,18 @@ describe('CheckLayout', () => {
 		});
 
 		expect(namesNoPath(impossible, [...moved.values()])).toEqual(['web: src/,/\\.neverexists$/']);
+	});
+
+	it('reports a creator route that matches no path in a checkout with the creator package', () => {
+		const impossible = withRoute(FLAT_CHECK_LAYOUT, 'create-saas-starter', 'eslint', {
+			under: 'src/',
+			name: /\.neverexists$/
+		});
+		const creatorTracked = tracked.includes('packages/create-saas-starter/package.json');
+
+		expect(namesNoPath(impossible, tracked)).toEqual(
+			creatorTracked ? ['create-saas-starter: src/,/\\.neverexists$/'] : []
+		);
 	});
 
 	it('gives every tracked path on its moved path exactly the checks it has today', () => {
