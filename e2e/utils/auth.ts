@@ -3,8 +3,21 @@ import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../src/lib/convex/_generated/api';
 import { resolveConvexUrl } from './convex-url';
 import { getPreviewBypass } from './preview-bypass';
+import {
+	formatSignUpFailure,
+	readPreviewIdentity,
+	responseFacts,
+	signUpBodyFacts,
+	type ResponseFacts
+} from './request-evidence';
 import { resolveSiteUrl } from './site-url';
 import type { AccountRole, TestAccount } from './types';
+
+let lastSuccessfulSignUp: ResponseFacts | null = null;
+
+export function runnerSecrets(): string[] {
+	return [...Object.values(getPreviewBypass().headers), process.env.AUTH_E2E_TEST_SECRET ?? ''];
+}
 
 /**
  * Creates an email/password account: Better Auth's sign-up endpoint, then a test
@@ -22,17 +35,26 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
 	if (!secret || !convexUrl)
 		throw new Error('Test accounts need AUTH_E2E_TEST_SECRET and a backend');
 	const siteUrl = resolveSiteUrl();
+	const bypassHeaders = getPreviewBypass().headers;
 	const signUp = await fetch(`${siteUrl}/api/auth/sign-up/email`, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json', Origin: siteUrl, ...getPreviewBypass().headers },
+		headers: { 'Content-Type': 'application/json', Origin: siteUrl, ...bypassHeaders },
 		body: JSON.stringify({ email: account.email, password: account.password, name: account.name })
 	});
+	const response = responseFacts(signUp);
 	if (!signUp.ok) {
-		const body = await signUp.text().catch(() => '');
 		throw new Error(
-			`Sign-up of ${account.email} failed: HTTP ${signUp.status} ${body.slice(0, 300)}`
+			formatSignUpFailure({
+				email: account.email,
+				response,
+				body: await signUpBodyFacts(signUp),
+				identity: await readPreviewIdentity(siteUrl, bypassHeaders),
+				lastSuccess: lastSuccessfulSignUp,
+				secrets: runnerSecrets()
+			})
 		);
 	}
+	lastSuccessfulSignUp = response;
 	const client = new ConvexHttpClient(convexUrl);
 	const result =
 		role === 'admin'

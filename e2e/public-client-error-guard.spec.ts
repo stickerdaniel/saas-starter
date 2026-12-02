@@ -78,6 +78,93 @@ test.describe('an allowed error', () => {
 	});
 });
 
+// Every response comes from page.route on an origin that resolves nowhere, so
+// the cases send no request to the deployment.
+const GUARD_ORIGIN = 'https://client-error-guard.invalid';
+const MISSING =
+	'HTTP 404 /_app/immutable/nodes/1.Missing.js content-type=text/javascript cf-ray=a637c2715c7f0e0c-TPE';
+const HTML = 'HTTP 200 /_app/immutable/nodes/2.Html.js content-type=text/html cf-ray=-';
+const DROPPED = 'failed net::ERR_FAILED /_app/immutable/nodes/3.Dropped.js';
+
+async function loadFailingChunks(page: Page, appRequestFailures: string[]): Promise<void> {
+	const javascript = { status: 200, contentType: 'text/javascript' };
+	await page.route(`${GUARD_ORIGIN}/**`, async (route) => {
+		const { pathname } = new URL(route.request().url());
+		if (pathname === '/')
+			return route.fulfill({
+				contentType: 'text/html',
+				body: '<script type="module" src="/_app/immutable/entry/app.Guard1.js"></script>'
+			});
+		if (pathname === '/_app/immutable/entry/app.Guard1.js')
+			return route.fulfill({
+				...javascript,
+				body: [
+					"await import('/_app/immutable/chunks/served.js');",
+					"await import('/_app/immutable/nodes/1.Missing.js').catch(() => {});",
+					"await import('/_app/immutable/nodes/2.Html.js').catch(() => {});",
+					"await import('/_app/immutable/nodes/3.Dropped.js').catch(() => {});",
+					'document.body.dataset.done = "1";'
+				].join('\n')
+			});
+		if (pathname === '/_app/immutable/chunks/served.js')
+			return route.fulfill({ ...javascript, body: 'export {};' });
+		if (pathname === '/_app/immutable/nodes/1.Missing.js')
+			return route.fulfill({
+				...javascript,
+				status: 404,
+				headers: { 'cf-ray': 'a637c2715c7f0e0c-TPE' }
+			});
+		if (pathname === '/_app/immutable/nodes/2.Html.js')
+			return route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' });
+		return route.abort('failed');
+	});
+	await page.goto(`${GUARD_ORIGIN}/`);
+	await expect(page.locator('body[data-done]')).toBeAttached();
+	await expect
+		.poll(() => [...appRequestFailures])
+		.toEqual(expect.arrayContaining([MISSING, HTML, DROPPED]));
+}
+
+// `attemptCollector` depends on `allowedClientErrors`, so this override tears
+// down after the guard has attached, and sees what the runner reports.
+const attachmentsOf = new Map<string, string[]>();
+const recordingAttachments = test.extend({
+	allowedClientErrors: async ({ allowedClientErrors }, use, testInfo) => {
+		await use(allowedClientErrors);
+		attachmentsOf.set(
+			testInfo.title,
+			testInfo.attachments
+				.filter(({ name }) => name === 'failed-app-requests')
+				.map(({ body }) => String(body))
+		);
+	}
+});
+
+const PASSING = 'a passing attempt records failed /_app/ requests';
+const FAILING = 'a failing attempt attaches its failed /_app/ requests';
+
+test.describe.serial('the failed-app-requests attachment', () => {
+	recordingAttachments(PASSING, async ({ page, appRequestFailures }) => {
+		await loadFailingChunks(page, appRequestFailures);
+	});
+
+	recordingAttachments(FAILING, async ({ page, appRequestFailures, clientErrors }) => {
+		await loadFailingChunks(page, appRequestFailures);
+		await reportThroughBinding(page, MARKER);
+		expect(clientErrors).toEqual([MARKER]);
+		test.fail(true, DECLARED_FAILURE);
+	});
+
+	test('reaches the runner from the failing attempt alone', () => {
+		expect(attachmentsOf.get(PASSING)).toEqual([]);
+		const [attachment, ...others] = attachmentsOf.get(FAILING) ?? [];
+		expect(others).toEqual([]);
+		const lines = attachment?.split('\n') ?? [];
+		expect(lines).toEqual(expect.arrayContaining([MISSING, HTML, DROPPED]));
+		expect(lines.at(-1)).toBe('app entries requested: app.Guard1.js');
+	});
+});
+
 // The guard must not pull a browser into tests that only use `request`.
 const withoutBrowser = test.extend({
 	browser: [
@@ -88,7 +175,11 @@ const withoutBrowser = test.extend({
 	]
 });
 
-withoutBrowser('a request-only test starts no browser', async ({ request, clientErrors }) => {
-	expect(request).toBeDefined();
-	expect(clientErrors).toEqual([]);
-});
+withoutBrowser(
+	'a request-only test starts no browser',
+	async ({ request, clientErrors, appRequestFailures }) => {
+		expect(request).toBeDefined();
+		expect(clientErrors).toEqual([]);
+		expect(appRequestFailures).toEqual([]);
+	}
+);

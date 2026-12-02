@@ -5,6 +5,13 @@
 // error SvelteKit's client `handleError` reports through the
 // `__e2eReportClientError` binding (src/lib/monitoring/e2e-client-error.ts).
 //
+// The same contexts record every `/_app/` request that failed or answered with
+// an error status or, for a `.js` file, with no JavaScript MIME type, and the
+// distinct app entry files they requested, in the order first seen. A failed
+// attempt with such a request gets these lines as the attachment
+// `failed-app-requests`, ending with `app entries requested: <names>`, and a
+// client-error failure also in its message; a passing attempt gets neither.
+//
 // The `context` fixture is instrumented only when a test asks for it, so
 // request-only tests still never launch a browser. A context the test builds
 // itself with `browser.newContext()` goes through `guardClientErrors` before
@@ -15,8 +22,8 @@
 //   // The offline banner is the behaviour under test.
 //   test.use({ allowedClientErrors: [/Failed to fetch/] });
 //
-// e2e/public-client-error-guard.spec.ts proves each channel, the allowance and
-// the browser-free request path.
+// e2e/public-client-error-guard.spec.ts proves each channel, the request
+// record, the allowance and the browser-free request path.
 //
 // Worker accounts. A project that sets `signedInAs` gives each worker process
 // its own user ("E2E Test User") and admin, so no two workers share a session,
@@ -41,15 +48,29 @@ import {
 	type Page,
 	type WorkerInfo
 } from '@playwright/test';
-import { createTestAccount, signInAsTestUser } from './auth';
+import { createTestAccount, runnerSecrets, signInAsTestUser } from './auth';
 import { ownedRunId, ownTestEmail } from './owned-test-data';
+import {
+	appEntryName,
+	failedAppRequest,
+	formatAppRequests,
+	suspectAppResponse
+} from './request-evidence';
 import type { AccountRole, WorkerAccount, WorkerAccounts } from './types';
+
+type AttemptCollector = {
+	clientErrors: string[];
+	appRequestFailures: string[];
+	appEntries: Set<string>;
+};
 
 type ClientErrorFixtures = {
 	/** Messages of client errors this test provokes on purpose. */
 	allowedClientErrors: RegExp[];
+	attemptCollector: AttemptCollector;
 	/** Messages collected during the current attempt, in arrival order. */
 	clientErrors: string[];
+	appRequestFailures: string[];
 };
 
 export type WorkerAccountOptions = {
@@ -66,15 +87,40 @@ type WorkerAccountFixtures = WorkerAccountOptions & {
 
 // A worker runs one test at a time, so the running attempt's collector can sit
 // in module state, where `guardClientErrors` reaches it without a fixture.
-let activeCollector: string[] | null = null;
+let activeCollector: AttemptCollector | null = null;
 
-async function collectInto(context: BrowserContext, collector: string[]): Promise<void> {
-	await context.exposeBinding('__e2eReportClientError', (_source, message: string) => {
-		collector.push(message);
+function newCollector(): AttemptCollector {
+	return { clientErrors: [], appRequestFailures: [], appEntries: new Set() };
+}
+
+function recordAppRequests(context: BrowserContext, collector: AttemptCollector): void {
+	const record = (line: string | null) => {
+		if (line) collector.appRequestFailures.push(line);
+	};
+	context.on('request', (request) => {
+		const name = appEntryName(request.url());
+		if (name) collector.appEntries.add(name);
 	});
-	const listen = (page: Page) => page.on('pageerror', (error) => collector.push(error.message));
+	context.on('response', (response) => record(suspectAppResponse(response)));
+	context.on('requestfailed', (request) => record(failedAppRequest(request)));
+}
+
+async function collectInto(context: BrowserContext, collector: AttemptCollector): Promise<void> {
+	await context.exposeBinding('__e2eReportClientError', (_source, message: string) => {
+		collector.clientErrors.push(message);
+	});
+	const listen = (page: Page) =>
+		page.on('pageerror', (error) => collector.clientErrors.push(error.message));
 	context.pages().forEach(listen);
 	context.on('page', listen);
+	recordAppRequests(context, collector);
+}
+
+function withAppRequestFailures(message: string, collector: AttemptCollector): string {
+	const { appRequestFailures, appEntries } = collector;
+	return appRequestFailures.length
+		? `${message}\nFailed /_app/ requests:\n${formatAppRequests(appRequestFailures, appEntries, runnerSecrets())}`
+		: message;
 }
 
 /**
@@ -98,7 +144,7 @@ const SIGN_IN_TIMEOUT_MS = 90_000;
 
 async function saveSignedInState(browser: Browser, account: WorkerAccount, workerInfo: WorkerInfo) {
 	const { baseURL, extraHTTPHeaders } = workerInfo.project.use;
-	const errors: string[] = [];
+	const collector = newCollector();
 	const context = await browser.newContext({
 		baseURL,
 		extraHTTPHeaders,
@@ -109,13 +155,21 @@ async function saveSignedInState(browser: Browser, account: WorkerAccount, worke
 	// the 90 s the setup projects had.
 	context.setDefaultTimeout(SIGN_IN_TIMEOUT_MS);
 	try {
-		await collectInto(context, errors);
+		await collectInto(context, collector);
 		await signInAsTestUser(await context.newPage(), account);
 		await context.storageState({ path: account.storageState });
+	} catch (error) {
+		if (!collector.appRequestFailures.length) throw error;
+		throw new Error(withAppRequestFailures(String(error), collector), {
+			cause: error
+		});
 	} finally {
 		await context.close();
 	}
-	expect(errors, `Client errors while signing in ${account.email}`).toEqual([]);
+	expect(
+		collector.clientErrors,
+		withAppRequestFailures(`Client errors while signing in ${account.email}`, collector)
+	).toEqual([]);
 }
 
 async function provisionWorkerAccounts(
@@ -149,27 +203,44 @@ async function provisionWorkerAccounts(
 
 export const test = base.extend<ClientErrorFixtures, WorkerAccountFixtures>({
 	allowedClientErrors: [[], { option: true }],
-	clientErrors: [
-		async ({ allowedClientErrors }, use) => {
-			const collector: string[] = [];
+	attemptCollector: [
+		async ({ allowedClientErrors }, use, testInfo) => {
+			const collector = newCollector();
 			activeCollector = collector;
 			await use(collector);
 			activeCollector = null;
 
-			const unexpected = collector.filter(
+			const unexpected = collector.clientErrors.filter(
 				(message) => !allowedClientErrors.some((pattern) => pattern.test(message))
 			);
+			const failed = unexpected.length > 0 || testInfo.status !== testInfo.expectedStatus;
+			if (failed && collector.appRequestFailures.length) {
+				await testInfo.attach('failed-app-requests', {
+					body: formatAppRequests(
+						collector.appRequestFailures,
+						collector.appEntries,
+						runnerSecrets()
+					),
+					contentType: 'text/plain'
+				});
+			}
 			expect(
 				unexpected,
-				'Unexpected client errors. Fix them, or allow a deliberately provoked one with allowedClientErrors.'
+				withAppRequestFailures(
+					'Unexpected client errors. Fix them, or allow a deliberately provoked one with allowedClientErrors.',
+					collector
+				)
 			).toEqual([]);
 		},
 		{ auto: true }
 	],
-	// Depends on `clientErrors`, so Playwright tears the context down first and
-	// errors raised while its pages close still reach the check above.
-	context: async ({ context, clientErrors }, use) => {
-		await collectInto(context, clientErrors);
+	clientErrors: async ({ attemptCollector }, use) => await use(attemptCollector.clientErrors),
+	appRequestFailures: async ({ attemptCollector }, use) =>
+		await use(attemptCollector.appRequestFailures),
+	// Depends on `attemptCollector`, so Playwright tears the context down first
+	// and errors raised while its pages close still reach the check above.
+	context: async ({ context, attemptCollector }, use) => {
+		await collectInto(context, attemptCollector);
 		await use(context);
 	},
 	signedInAs: [null, { scope: 'worker', option: true }],
