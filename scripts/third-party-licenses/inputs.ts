@@ -1,5 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import postcss from 'postcss';
+import valueParser from 'postcss-value-parser';
 
 export interface CssPackageInput {
 	directive: '@import' | '@plugin';
@@ -8,7 +10,10 @@ export interface CssPackageInput {
 	file: string;
 }
 
-const DIRECTIVE = /@(import|plugin)\s+(['"])([^'"\n]+)\2/g;
+export interface RepositoryStylePackage {
+	name: string;
+	directory: string;
+}
 
 /** The package a bare CSS specifier names, or null for relative, absolute, or URL inputs. */
 export function cssPackageName(specifier: string): string | null {
@@ -42,40 +47,66 @@ function cssFiles(directory: string): string[] {
  */
 export function findCssPackageInputs(
 	root: string,
-	directories: readonly string[]
+	directories: readonly string[],
+	repositoryStylePackages: readonly RepositoryStylePackage[] = []
 ): CssPackageInput[] {
-	const inputs: CssPackageInput[] = [];
-	for (const directory of directories) {
-		for (const file of cssFiles(path.resolve(root, directory)).sort()) {
-			const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-			for (const match of source.matchAll(DIRECTIVE)) {
-				const specifier = match[3]!;
-				const packageName = cssPackageName(specifier);
-				if (!packageName) continue;
-				inputs.push({
-					directive: `@${match[1]}` as CssPackageInput['directive'],
-					specifier,
-					packageName,
-					file: path.relative(root, file).replaceAll('\\', '/')
-				});
-			}
+	const files = directories.flatMap((directory) => cssFiles(path.resolve(root, directory)).sort());
+	for (const declared of repositoryStylePackages) {
+		const declaredFiles = cssFiles(path.resolve(root, declared.directory)).sort();
+		if (!declaredFiles.length) {
+			throw new Error(
+				`${declared.name} declares ${declared.directory} as its stylesheet directory, which holds no .css file.`
+			);
 		}
+		files.push(...declaredFiles);
 	}
+	const repositoryPackages = new Set(repositoryStylePackages.map((declared) => declared.name));
+	return files
+		.flatMap((file) => packageInputs(root, file))
+		.filter((input) => !repositoryPackages.has(input.packageName));
+}
+
+function packageInputs(root: string, file: string): CssPackageInput[] {
+	const inputs: CssPackageInput[] = [];
+	postcss.parse(readFileSync(file, 'utf8'), { from: file }).walkAtRules((rule) => {
+		if (rule.name !== 'import' && rule.name !== 'plugin') return;
+		const [first] = valueParser(rule.params).nodes;
+		if (first?.type !== 'string') return;
+		const packageName = cssPackageName(first.value);
+		if (!packageName) return;
+		inputs.push({
+			directive: `@${rule.name}`,
+			specifier: first.value,
+			packageName,
+			file: path.relative(root, file).replaceAll('\\', '/')
+		});
+	});
 	return inputs;
 }
 
-export function uncoveredCssInputProblems(
+export function cssInputProblems(
 	inputs: readonly CssPackageInput[],
-	extraPackages: ReadonlyArray<{ name: string }>,
-	configFileName: string
+	extraPackages: ReadonlyArray<{ name: string; components: readonly string[] }>,
+	configFileName: string,
+	directories: readonly string[]
 ): string[] {
 	const covered = new Set(extraPackages.map((entry) => entry.name));
-	return inputs
+	const named = new Set(inputs.map((input) => input.packageName));
+	const uncovered = inputs
 		.filter((input) => !covered.has(input.packageName))
 		.map(
 			(input) =>
 				`${input.packageName} [styles]\n  ${input.file} has \`${input.directive} '${input.specifier}'\`, which ships package code through CSS that the bundle graph cannot see.\n  Fix: add { "name": "${input.packageName}", "components": ["styles"] } to extraPackages in ${configFileName}.`
 		);
+	const unused = extraPackages
+		.filter((entry) => entry.components.includes('styles') && !named.has(entry.name))
+		.map((entry) => {
+			const removal = entry.components.every((component) => component === 'styles')
+				? 'its entry'
+				: 'its styles component';
+			return `${entry.name} [styles]\n  extraPackages in ${configFileName} lists ${entry.name} with the styles component, but no stylesheet in ${directories.join(', ')} names it in a quoted \`@import\` or \`@plugin\`.\n  Fix: scan the directory whose stylesheets import ${entry.name}, or remove ${removal} from ${configFileName}.`;
+		});
+	return [...uncovered, ...unused];
 }
 
 /**
