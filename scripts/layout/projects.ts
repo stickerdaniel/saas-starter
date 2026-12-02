@@ -163,6 +163,7 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		imports: ['tooling']
 	},
 	{ path: 'packages/backend/scripts/backend-inventory.ts', text: BACKEND_INVENTORY },
+	{ path: 'apps/web/convex.json', text: json({ functions: '../../packages/backend/convex/' }) },
 	{
 		path: 'packages/ui/tsconfig.json',
 		text: json({
