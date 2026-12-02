@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Tooltip as TooltipPrimitive } from 'bits-ui';
 	import { cn } from '#lib/utils.js';
+	import type { WithoutChildrenOrChild } from '#lib/utils.js';
 	import TooltipPortal from './tooltip-portal.svelte';
 	import type { ComponentProps } from 'svelte';
-	import type { WithoutChildrenOrChild } from '#lib/utils.js';
 
 	let {
 		ref = $bindable(null),
@@ -35,13 +35,16 @@
 		{@render children?.()}
 		<TooltipPrimitive.Arrow>
 			{#snippet child({ props })}
-				<div
-					class={cn(
-						'z-50 size-2.5 tooltip-arrow-offset rotate-45 rounded-xs bg-foreground fill-foreground',
-						arrowClasses
-					)}
-					{...props}
-				></div>
+				<!-- Like Radix: the wrapper takes the popper transforms, only the inner square rotates. -->
+				<div {...props}>
+					<div
+						class={cn(
+							'z-50 size-2.5 tooltip-arrow-offset rotate-45 rounded-xs bg-foreground fill-foreground',
+							arrowClasses
+						)}
+						data-side={props['data-side']}
+					></div>
+				</div>
 			{/snippet}
 		</TooltipPrimitive.Arrow>
 	</TooltipPrimitive.Content>

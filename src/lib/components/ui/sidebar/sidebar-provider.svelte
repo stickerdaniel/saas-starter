@@ -1,15 +1,15 @@
 <script lang="ts">
+	import { setSidebar } from './context.svelte.ts';
+	import { untrack } from 'svelte';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { cn, type WithElementRef } from '#lib/utils.js';
-	import { untrack } from 'svelte';
-	import type { HTMLAttributes } from 'svelte/elements';
 	import {
 		SIDEBAR_COOKIE_MAX_AGE,
 		SIDEBAR_COOKIE_NAME,
 		SIDEBAR_WIDTH,
 		SIDEBAR_WIDTH_ICON
 	} from './constants.js';
-	import { setSidebar } from './context.svelte.ts';
+	import type { HTMLAttributes } from 'svelte/elements';
 
 	let {
 		ref = $bindable(null),

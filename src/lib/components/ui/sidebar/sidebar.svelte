@@ -2,9 +2,9 @@
 	import { getTranslate } from '@tolgee/svelte';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { cn, type WithElementRef } from '#lib/utils.js';
-	import type { HTMLAttributes } from 'svelte/elements';
 	import { SIDEBAR_WIDTH_MOBILE } from './constants.js';
 	import { useSidebar } from './context.svelte.ts';
+	import type { HTMLAttributes } from 'svelte/elements';
 
 	const { t } = getTranslate();
 
@@ -85,11 +85,9 @@
 		></div>
 		<div
 			data-slot="sidebar-container"
+			data-side={side}
 			class={cn(
-				'fixed top-(--top-notices-height,0px) z-10 hidden h-svh-below-notices w-(--sidebar-width) transition-[left,right,width] duration-200 ease-sidebar motion-reduce:transition-none md:flex',
-				side === 'left'
-					? 'start-0 group-data-[collapsible=offcanvas]:-start-(--sidebar-width)'
-					: 'end-0 group-data-[collapsible=offcanvas]:-end-(--sidebar-width)',
+				'fixed top-(--top-notices-height,0px) z-10 hidden h-svh-below-notices w-(--sidebar-width) transition-[left,right,width] duration-200 ease-sidebar data-[side=left]:start-0 data-[side=left]:group-data-[collapsible=offcanvas]:-start-(--sidebar-width) data-[side=right]:end-0 data-[side=right]:group-data-[collapsible=offcanvas]:-end-(--sidebar-width) motion-reduce:transition-none md:flex',
 				// Adjust the padding for floating and inset variants.
 				variant === 'floating' || variant === 'inset'
 					? 'p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]'

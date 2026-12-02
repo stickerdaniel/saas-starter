@@ -56,15 +56,11 @@ describe('tooltip-arrow-offset', () => {
 		expect(declarations(utility).get('translate'), composable).toBe(tailwindTranslate);
 	});
 
-	it.each(['unplaced', 'top', 'bottom', 'right', 'left'])(
-		'sets both axis variables for the %s arrow',
-		(side) => {
-			const body = side === 'unplaced' ? utility : blockBody(utility, `&[data-side='${side}'] {`);
-			const own = declarations(body);
+	it('sets both axis variables', () => {
+		const own = declarations(utility);
 
-			expect(own.has('--tw-translate-x'), composable).toBe(true);
-			expect(own.has('--tw-translate-y'), composable).toBe(true);
-			expect(own.get('translate') ?? tailwindTranslate, composable).toBe(tailwindTranslate);
-		}
-	);
+		expect(own.has('--tw-translate-x'), composable).toBe(true);
+		expect(own.has('--tw-translate-y'), composable).toBe(true);
+		expect(own.get('translate') ?? tailwindTranslate, composable).toBe(tailwindTranslate);
+	});
 });

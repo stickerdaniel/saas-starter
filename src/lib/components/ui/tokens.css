@@ -134,6 +134,7 @@
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
 	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-accent: var(--accent);
@@ -325,33 +326,16 @@
 	overflow-y: auto;
 }
 
-/* Tooltip arrow nudges per placed side, which the translate scale has no steps for.
-   Each axis goes through Tailwind's --tw-translate-* variables so a caller's
+/* The offset goes through Tailwind's --tw-translate-* variables so a caller's
    translate-x-* or translate-y-* replaces only its own axis. */
 @utility tooltip-arrow-offset {
 	--tw-translate-x: 0;
 	--tw-translate-y: calc(-50% - 2px);
 	translate: var(--tw-translate-x) var(--tw-translate-y);
+}
 
-	&[data-side='top'] {
-		--tw-translate-x: 50%;
-		--tw-translate-y: calc(-50% + 2px);
-	}
-
-	&[data-side='bottom'] {
-		--tw-translate-x: -50%;
-		--tw-translate-y: calc(50% - 1px);
-	}
-
-	&[data-side='right'] {
-		--tw-translate-x: calc(50% + 2px);
-		--tw-translate-y: 50%;
-	}
-
-	&[data-side='left'] {
-		--tw-translate-x: 0;
-		--tw-translate-y: calc(-50% + 3px);
-	}
+@utility card-spacing-* {
+	--card-spacing: --spacing(--value(integer));
 }
 
 /* Opaque half-strength secondary for a badge whose button is disabled. The button

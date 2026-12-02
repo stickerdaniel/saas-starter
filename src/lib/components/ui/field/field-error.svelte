@@ -2,8 +2,8 @@
 	import { slide, fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { cn, type WithElementRef } from '#lib/utils.js';
-	import type { HTMLAttributes } from 'svelte/elements';
 	import type { Snippet } from 'svelte';
+	import type { HTMLAttributes } from 'svelte/elements';
 
 	let {
 		ref = $bindable(null),
@@ -13,7 +13,7 @@
 		...restProps
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
 		children?: Snippet;
-		errors?: Array<{ message?: string }>;
+		errors?: Array<{ message?: string } | undefined>;
 	} = $props();
 
 	const errorMessages = $derived(
