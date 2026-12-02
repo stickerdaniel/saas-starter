@@ -157,7 +157,7 @@ function validateRawTarMetadata(raw: Buffer): void {
 			}
 			return;
 		}
-		if (!header.cksumValid || !header.path) return;
+		if (!header.cksumValid) return;
 		validateRawHeaderSize(block.subarray(124, 136));
 		if (header.size === undefined || !Number.isSafeInteger(header.size)) {
 			fail('invalid archive entry size');
@@ -167,15 +167,17 @@ function validateRawTarMetadata(raw: Buffer): void {
 			header.type === 'ExtendedHeader' ||
 			header.type === 'OldExtendedHeader' ||
 			header.type === 'GlobalExtendedHeader';
-		const isGnuPath = header.type === 'NextFileHasLongPath' || header.type === 'OldGnuLongPath';
+		const isGnuPath = header.type === 'NextFileHasLongPath';
 		const isGnuLink = header.type === 'NextFileHasLongLinkpath';
-		if (!isPax && !isGnuPath && !isGnuLink && ++entries > MAX_ARCHIVE_ENTRIES) {
+		const isMeta = isPax || isGnuPath || isGnuLink;
+		if (!header.path && !isMeta) return;
+		if (!isMeta && ++entries > MAX_ARCHIVE_ENTRIES) {
 			fail(`archive contains more than ${MAX_ARCHIVE_ENTRIES} entries`);
 		}
 
 		validateRawSpelling(block.subarray(0, 100), 'path');
 		validateRawSpelling(block.subarray(157, 257), 'link path');
-		if (block.subarray(257, 265).toString() === 'ustar\0' + '00') {
+		if (block.subarray(257, 263).toString('latin1') === 'ustar\0') {
 			validateRawSpelling(block.subarray(345, 500), 'path');
 		}
 
@@ -197,7 +199,7 @@ function validateRawTarMetadata(raw: Buffer): void {
 			fail('invalid archive entry size');
 		}
 		if (bodyEnd > raw.length || nextOffset > raw.length) return;
-		if (isPax || isGnuPath || isGnuLink) {
+		if (isMeta) {
 			if (header.size > MAX_META_ENTRY_BYTES) {
 				fail(`metadata entry exceeds ${MAX_META_ENTRY_BYTES} bytes`);
 			}
