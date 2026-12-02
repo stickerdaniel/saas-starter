@@ -2239,11 +2239,14 @@ describe.each(LAYOUTS)('template setup retry after a failed write in the $name t
 		);
 		expect(siteSource(dir)).toContain(`githubSlug: '${siteRepository}'`);
 		expectReadmeRepository(failed);
+		const sourceLink = (repo: string) => `[Source](https://github.com/${repo})`;
+		writeFileSync(at(dir, 'README.md'), `${readme()}\n${sourceLink(siteRepository)}\n`);
 
 		const run = runSetup(dir, [...repoFlags(retry), '--brand', 'Northwind Labs']);
 		expect(run.code, run.stderr).toBe(0);
 		expect(siteSource(dir)).toContain(`githubSlug: '${retry}'`);
 		expectReadmeRepository(retry);
+		expect(readme()).toContain(sourceLink(retry));
 		expect(readme()).not.toContain(failed);
 	});
 
