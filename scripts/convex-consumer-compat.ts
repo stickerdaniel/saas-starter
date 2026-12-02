@@ -279,10 +279,19 @@ export function commitTree(commit: string, cwd = process.cwd()): RevisionTree {
 	};
 }
 
+const UNREACHABLE_PATH_CODES: ReadonlySet<unknown> = new Set(['ENOTDIR', 'ENAMETOOLONG']);
+
 function workingTree(): RevisionTree {
-	const isDirectory = (directory: string): boolean =>
-		!directory.includes('\0') &&
-		statSync(directory || '.', { throwIfNoEntry: false })?.isDirectory() === true;
+	const isDirectory = (directory: string): boolean => {
+		if (directory.includes('\0')) return false;
+		try {
+			return statSync(directory || '.', { throwIfNoEntry: false })?.isDirectory() === true;
+		} catch (error) {
+			if (error instanceof Error && 'code' in error && UNREACHABLE_PATH_CODES.has(error.code))
+				return false;
+			throw error;
+		}
+	};
 	return {
 		name: 'the working tree',
 		isFile: (file) => statSync(file, { throwIfNoEntry: false })?.isFile() === true,

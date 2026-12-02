@@ -1101,6 +1101,35 @@ export const load = () => api.users.settings;
 			TWO_CONFIGS
 		],
 		[
+			'a launcher config with a functions path longer than a file name can be',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: `/${'x'.repeat(256)}`
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with a functions path below a file',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: '/convex.json/child'
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a lone config with a NUL in its functions path',
+			(files: CheckoutFiles) => {
+				const { [LAUNCHER]: _launcher, ...rest } = launcherCheckout(files, (config) => ({
+					...config,
+					functions: 'convex/\u0000'
+				}));
+				return rest;
+			},
+			`${OWNER} at the working tree names the functions directory packages/backend/convex/\u0000, which the working tree does not hold.`
+		],
+		[
 			'a launcher config with another value for a setting of its backend config',
 			(files: CheckoutFiles) =>
 				launcherCheckout(
