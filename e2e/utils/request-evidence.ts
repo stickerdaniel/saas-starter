@@ -213,14 +213,14 @@ function formatResponse(facts: ResponseFacts): string {
 }
 
 const URI_ESCAPES = /(?:%[0-9a-f]{2})+/gi;
-const FIELD_NAME = /^[\w-]+=/;
+const UTF8 = new TextDecoder('utf-8', { ignoreBOM: true });
 
 function unescaped(escapes: string): string {
 	const bytes = escapes
 		.split('%')
 		.slice(1)
 		.map((hex) => Number.parseInt(hex, 16));
-	return new TextDecoder().decode(Uint8Array.from(bytes));
+	return UTF8.decode(Uint8Array.from(bytes));
 }
 
 function spellings(text: string): string[] {
@@ -236,7 +236,7 @@ function withoutSecrets(text: string, secrets: readonly string[]): string {
 		.filter((part) => part !== '');
 	return text.replace(/\S+/g, (word) =>
 		spellings(word).some((spelling) => parts.some((part) => spelling.includes(part)))
-			? `${FIELD_NAME.exec(word)?.[0] ?? ''}[redacted]`
+			? '[redacted]'
 			: word
 	);
 }

@@ -281,14 +281,14 @@ describe('formatSignUpFailure', () => {
 			lastSuccess: responseFacts(echo(), SUCCEEDED_AT),
 			secrets: [...Object.values(bypass), spaced, '']
 		});
-		const response = `server=[redacted] content-type=[redacted] content-length=- x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=[redacted]`;
+		const response = `[redacted] [redacted] content-length=- x-preview-source-sha=- x-preview-build-uuid=- [redacted]`;
 		expect(message.split('\n')).toEqual([
-			`Sign-up of ${EMAIL} failed: HTTP 404 code=[redacted]`,
+			`Sign-up of ${EMAIL} failed: HTTP 404 [redacted]`,
 			`  response: 2026-12-02T01:23:05.000Z HTTP 404 [redacted] redirected=false cf-ray=- ${response}`,
 			'  response header names: content-type server x-preview-auth-upstream',
 			'  preview identity after the failure:',
 			`    /_app/version.json HTTP 404 cf-ray=- version=-`,
-			`    /.well-known/e2e-config.json HTTP 404 cf-ray=- sourceSha=- buildUuid=- convexUrl=[redacted] convexSiteUrl=[redacted]`,
+			`    /.well-known/e2e-config.json HTTP 404 cf-ray=- sourceSha=- buildUuid=- [redacted] [redacted]`,
 			`    /api/auth/ok HTTP 404 cf-ray=- ${response} ok-body=true`,
 			`  last successful sign-up in this worker: 2026-12-02T01:23:04.000Z HTTP 404 - redirected=false cf-ray=- ${response}`
 		]);
@@ -481,6 +481,7 @@ describe('/_app/ request records', () => {
 				'HTTP 404 /_app/Sigma%CE%A3X.js content-type=- cf-ray=-',
 				'HTTP 404 /_app/Half-77e1%41.js content-type=- cf-ray=-',
 				'HTTP 404 /_app/Pct%41%22-3b2a.js content-type=- cf-ray=-',
+				'HTTP 404 /_app/Tail-3d4e.js content-type=- cf-ray=-',
 				nearMiss
 			],
 			new Set(['app.Alpha.js', 'app.Bravo.js', 'app.Charlie.js']),
@@ -491,14 +492,16 @@ describe('/_app/ request records', () => {
 				'Sigma\u03a3',
 				'Half-77e1%4',
 				'Pct%41"-3b2a',
+				'Bom-3d4e%EF%BB%BFTail-3d4e',
 				'app.Alpha.js app.Bravo.js',
 				''
 			]
 		);
 		expect(record.split('\n')).toEqual([
 			'HTTP 404 [redacted] content-type=- cf-ray=-',
-			'HTTP 200 /_app/immutable/chunks/a.js content-type=[redacted] cf-ray=-',
+			'HTTP 200 /_app/immutable/chunks/a.js [redacted] cf-ray=-',
 			'failed net::ERR_ABORTED [redacted]',
+			'HTTP 404 [redacted] content-type=- cf-ray=-',
 			'HTTP 404 [redacted] content-type=- cf-ray=-',
 			'HTTP 404 [redacted] content-type=- cf-ray=-',
 			'HTTP 404 [redacted] content-type=- cf-ray=-',
