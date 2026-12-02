@@ -5,9 +5,10 @@ interface OfferedRepresentation {
 }
 
 /**
- * Choose Markdown only when the request ranks the UTF-8 Markdown representation
- * above the UTF-8 HTML representation. HTML wins ties because it is the default
- * representation for these URLs.
+ * Choose Markdown when the request ranks the UTF-8 Markdown representation
+ * above the UTF-8 HTML representation, or ranks both equally and lists the
+ * range that matches Markdown first. HTML wins every other tie because it is
+ * the default representation for these URLs.
  */
 export function prefersMarkdownHeader(value: string | null): boolean {
 	if (!value) return false;
@@ -90,7 +91,7 @@ export function prefersMarkdownHeader(value: string | null): boolean {
 		];
 	});
 
-	function qualityFor(representation: OfferedRepresentation): number {
+	function preferenceFor(representation: OfferedRepresentation) {
 		let best:
 			| { specificity: number; parameterCount: number; position: number; quality: number }
 			| undefined;
@@ -128,13 +129,17 @@ export function prefersMarkdownHeader(value: string | null): boolean {
 				best = candidate;
 			}
 		}
-		return best?.quality ?? 0;
+		return best ?? { quality: 0, position: Infinity };
 	}
 
 	const parameters: Record<string, string> = Object.assign(Object.create(null), {
 		charset: 'utf-8'
 	});
-	const markdownQuality = qualityFor({ type: 'text', subtype: 'markdown', parameters });
-	const htmlQuality = qualityFor({ type: 'text', subtype: 'html', parameters });
-	return markdownQuality > 0 && markdownQuality > htmlQuality;
+	const markdown = preferenceFor({ type: 'text', subtype: 'markdown', parameters });
+	const html = preferenceFor({ type: 'text', subtype: 'html', parameters });
+	return (
+		markdown.quality > 0 &&
+		(markdown.quality > html.quality ||
+			(markdown.quality === html.quality && markdown.position < html.position))
+	);
 }

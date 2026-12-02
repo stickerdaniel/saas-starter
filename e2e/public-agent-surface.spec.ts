@@ -32,7 +32,8 @@ test.describe('public agent surface', () => {
 	}) => {
 		const orders = [
 			['text/html', 'text/markdown', 'text/html'],
-			['text/markdown', 'text/html', 'text/markdown']
+			['text/markdown', 'text/html', 'text/markdown'],
+			['text/html', 'text/markdown, text/html, */*', 'text/html']
 		];
 		for (const path of ['/en', '/en/pricing', '/en/about', '/en/contact']) {
 			for (const order of orders) {
@@ -43,7 +44,7 @@ test.describe('public agent surface', () => {
 
 					expect(response.status(), label).toBe(200);
 					expect(response.headers()['vary'], label).toContain('Accept');
-					if (accept === 'text/markdown') {
+					if (accept.startsWith('text/markdown')) {
 						expect(response.headers()['content-type'], label).toContain(
 							'text/markdown; charset=utf-8'
 						);
