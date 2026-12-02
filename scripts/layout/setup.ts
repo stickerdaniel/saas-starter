@@ -48,7 +48,7 @@ describe('reduceManifest', () => {
 		[
 			'',
 			"bun run --filter './apps/*' --filter './packages/*' test",
-			['check:reduced-export', 'test:upstream-report'],
+			['check:reduced-export', 'check:created-project', 'test:upstream-report'],
 			['strip-ansi', 'tinyglobby']
 		],
 		[
@@ -161,7 +161,7 @@ const PATH_SET_MANIFEST_CASE = `	it('removes only scripts that the manifest of e
 export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'scripts/export-profile.test.ts',
-		sha256: 'f4334698da371c42f24b563c3fac072be3c1884690a85d5bbd97268144d0b17f',
+		sha256: '885d570f4e1f50a407b4ea979161d9c3d4cb44678bea845620de3eb1b146d827',
 		content: [
 			[
 				"import { FLAT_TREE } from '../packages/tooling/src/path-sets';",
@@ -213,15 +213,19 @@ export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 	}
 ];
 
-const REDUCED_EXPORT_USAGE = ` * Usage: bun scripts/check-reduced-export.ts
+const REDUCED_EXPORT_USAGE = ` * Usage: bun scripts/check-reduced-export.ts [--created-project]
  *
- * The copy gets the exporter, a non-frozen install that reconciles bun.lock, a frozen install,
+ * Without a flag, the copy gets the exporter, a non-frozen install that reconciles bun.lock, a frozen install,
  * Confect codegen, the backend inventory, the clean-output check of the codegen, the lint scope
  * (both Knip runs included), the types scope and the build. The check fails when a step fails,
  * when the backend inventory of the copy differs from the full tree's minus the entries the sets
  * remove, or when the copy differs from the full tree outside the export contract: every tracked
  * path of the removed sets is gone, and of the other tracked files only \`contractFiles\` may
  * change their content, none its mode.
+ *
+ * With \`--created-project\`, the copy gets \`bun run setup\` with the three core options, as the
+ * creator passes them for a project with tests, the creator's install steps for the tree's setup
+ * version, and every tooling test under \`vitest.tooling.config.ts\`.
  */`;
 
 const REDUCED_EXPORT_SETTINGS = `const sets: readonly PathSetName[] = ['tests'];
@@ -284,7 +288,7 @@ const REDUCED_EXPORT_CODEGEN = `	step(copy, 'Confect codegen', 'bun', 'run', '--
 export const REDUCED_EXPORT_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'scripts/check-reduced-export.ts',
-		sha256: 'b4e516fd5d80046af1bda8a86a54f9d9bb482e67a4c77b049e327451501c4925',
+		sha256: '117c25b8e0aa7ddc71add5bb8d693b09e39db65335cc698cad200bc54486b46b',
 		content: [
 			{
 				from: ' * Usage: bun scripts/check-reduced-export.ts',
@@ -292,8 +296,8 @@ export const REDUCED_EXPORT_REPLACEMENTS: readonly Replacement[] = [
 				to: REDUCED_EXPORT_USAGE
 			},
 			[
-				"import { FLAT_TREE, inPathSets, type PathSetName } from '../packages/tooling/src/path-sets';\n",
-				"import {\n\tinPathSets,\n\ttype PathSetName,\n\ttype WorkspaceRoot\n} from '../packages/tooling/src/path-sets';\nimport { SETUP_LAYOUTS } from './template-setup';\n"
+				"import { FLAT_TREE, inPathSets, type PathSetName } from '../packages/tooling/src/path-sets';\nimport { setupLayoutOf, type TemplateSetupVersion } from './template-setup';\n",
+				"import {\n\tinPathSets,\n\ttype PathSetName,\n\ttype WorkspaceRoot\n} from '../packages/tooling/src/path-sets';\nimport { SETUP_LAYOUTS, setupLayoutOf, type TemplateSetupVersion } from './template-setup';\n"
 			],
 			{
 				from: "const sets: readonly PathSetName[] = ['tests'];",

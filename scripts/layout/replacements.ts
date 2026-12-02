@@ -65,13 +65,15 @@ const APP_TSCONFIG = `{
 }
 `;
 
-const ROOT_TOOLING_CONFIG = `import { defineConfig, mergeConfig } from 'vitest/config';
+const ROOT_TOOLING_CONFIG = `import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig, mergeConfig } from 'vitest/config';
 import {
 	sharedTestSettings,
 	toolingTestSettings
 } from './packages/tooling/src/vitest-settings.ts';
 
 export default defineConfig({
+	plugins: [svelte({ configFile: false })],
 	// Tooling tests must not depend on SvelteKit's generated tsconfig or application env.
 	tsconfig: './tsconfig.tooling.json',
 	// Every workspace runs its own tests; the root owns the files outside them.
@@ -613,7 +615,7 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'vitest.tooling.config.ts',
-		sha256: '4254fe08c4d3b0b8503ebcfc55b0155faf8839668f04ff30cbdde5a4a1ed31e4',
+		sha256: '30291a84fb00dd30f668751d70e814486f3eddf9dc17012baf61ac0658b22626',
 		content: ROOT_TOOLING_CONFIG
 	},
 	{

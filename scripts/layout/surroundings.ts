@@ -75,6 +75,7 @@ scratch
 .worktree-ready
 Library
 .eslintcache
+apps/web/static/.well-known/e2e-config.json
 `;
 
 const KNIP_HOLDERS = [
@@ -233,7 +234,7 @@ export const SURROUNDING_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'docker/node.Dockerfile.dockerignore',
-		sha256: 'a824728d24ec4dc97d542736bbe4e9ff2a4fa3712de9c9007d2c494c736e7c1b',
+		sha256: 'c37e2bbd92f85b357d94147b2ccc32e6642f4c43c900f7919ef86c76bb47f718',
 		content: DOCKERIGNORE
 	},
 	{
