@@ -203,7 +203,9 @@ describe('preview admin notification preferences', () => {
 		expect(rows[1]).toMatchObject({
 			email: 'admin@preview.dev',
 			userId: 'preview-user',
-			isAdminUser: true
+			isAdminUser: true,
+			notifyNewCustomers: false,
+			notifyCancellations: false
 		});
 		expectEmailToggles(rows[1], false);
 	});
