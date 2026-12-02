@@ -123,6 +123,57 @@ function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow)
 	}
 }
 
+interface InstallStep {
+	id?: string;
+	if?: string;
+	run?: string;
+	shell?: string;
+	env?: Record<string, string>;
+	'working-directory'?: string;
+	'timeout-minutes'?: number;
+	'continue-on-error'?: boolean;
+}
+
+const INSTALL_CONTROLS = [
+	'id',
+	'if',
+	'run',
+	'shell',
+	'env',
+	'working-directory',
+	'timeout-minutes',
+	'continue-on-error'
+] as const;
+
+function installControls(step: InstallStep) {
+	return Object.fromEntries(INSTALL_CONTROLS.map((key) => [key, step[key]]));
+}
+
+function runsBunInstall(step: InstallStep): boolean {
+	return /\bbun (?:install|i|ci)\b/.test(step.run ?? '');
+}
+
+function installsDependencies(step: InstallStep): boolean {
+	const run = step.run ?? '';
+	return (
+		runsBunInstall(step) ||
+		(/\bcreate-saas-starter app\b/.test(run) && !run.includes('--skip-install'))
+	);
+}
+
+const VERIFY_INSTALLS = [
+	{
+		id: 'cli_install',
+		modules: 'packages/create-saas-starter/node_modules',
+		run: 'exec bun install --cwd packages/create-saas-starter --frozen-lockfile'
+	},
+	{
+		id: 'root_install',
+		modules: 'node_modules',
+		run: 'exec bun install --frozen-lockfile --ignore-scripts'
+	}
+] as const;
+
 const ROOT_TESTS_RUN = 'bun vitest --config vitest.tooling.config.ts --run ';
 const PACKAGE_TESTS_RUN = 'bun run --cwd packages/create-saas-starter vitest --run ';
 const SELECTOR_ASSIGNMENT = /^(?:runner|test)_pattern='/;
@@ -454,6 +505,57 @@ describe('creator workflows', () => {
 		for (const version of [...verifyBuns, creatorSetup?.['bun-version'], ...buildBuns]) {
 			if (version) expect(() => assertSupportedBunVersion(version), version).not.toThrow();
 		}
+	});
+
+	it('ends every creator install with an error before its job limit', () => {
+		const { jobs } = parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
+			jobs: Record<string, { 'timeout-minutes': number; steps: InstallStep[] }>;
+		};
+		const installs = Object.entries(jobs).flatMap(([id, job]) => {
+			const steps = job.steps.filter(installsDependencies);
+			const deadlines = steps.map((step) => step['timeout-minutes'] ?? job['timeout-minutes']);
+			expect(
+				deadlines.reduce((sum, minutes) => sum + minutes, 0),
+				`install deadlines of ${id}`
+			).toBeLessThan(job['timeout-minutes']);
+			return steps;
+		});
+
+		expect(installs.filter((step) => !runsBunInstall(step)).length).toBeGreaterThan(0);
+		for (const step of installs.filter(runsBunInstall)) {
+			expect(step.env?.BUN_CONFIG_HTTP_IDLE_TIMEOUT, step.run).toBe('30');
+		}
+	});
+
+	it('retries each verify install once on every row, into a clean destination, right after its first attempt', () => {
+		const { steps } = (
+			parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
+				jobs: { verify: { steps: InstallStep[] } };
+			}
+		).jobs.verify;
+		const sequence = steps.slice(
+			steps.findIndex(runsBunInstall),
+			steps.findLastIndex(runsBunInstall) + 1
+		);
+		const shared = {
+			shell: 'bash',
+			env: sequence[0]?.env,
+			'working-directory': undefined,
+			'timeout-minutes': sequence[0]?.['timeout-minutes']
+		};
+
+		expect(sequence.map(installControls)).toEqual(
+			VERIFY_INSTALLS.flatMap(({ id, modules, run }) => [
+				{ ...shared, id, if: undefined, 'continue-on-error': true, run },
+				{
+					...shared,
+					id: undefined,
+					if: `steps.${id}.outcome == 'failure'`,
+					'continue-on-error': undefined,
+					run: `rm -rf ${modules} && ${run}`
+				}
+			])
+		);
 	});
 
 	it('installs the frozen locks before static and Windows checks', () => {

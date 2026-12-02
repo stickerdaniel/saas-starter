@@ -139,8 +139,32 @@ jobs:
         if: runner.os == 'Windows' && matrix.artifact == false
         shell: pwsh
         run: '"BUN_INSTALL_CACHE_DIR=$env:RUNNER_TEMP/bun-package-cache" >> $env:GITHUB_ENV'
-      - run: bun install --cwd packages/create-saas-starter --frozen-lockfile
-      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: cli_install
+        continue-on-error: true
+        timeout-minutes: 4
+        shell: bash
+        env:
+          BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
+        run: exec bun install --cwd packages/create-saas-starter --frozen-lockfile
+      - if: steps.cli_install.outcome == 'failure'
+        timeout-minutes: 4
+        shell: bash
+        env:
+          BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
+        run: rm -rf packages/create-saas-starter/node_modules && exec bun install --cwd packages/create-saas-starter --frozen-lockfile
+      - id: root_install
+        continue-on-error: true
+        timeout-minutes: 4
+        shell: bash
+        env:
+          BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
+        run: exec bun install --frozen-lockfile --ignore-scripts
+      - if: steps.root_install.outcome == 'failure'
+        timeout-minutes: 4
+        shell: bash
+        env:
+          BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
+        run: rm -rf node_modules && exec bun install --frozen-lockfile --ignore-scripts
       - run: bun svelte-kit sync
         env:
           PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
@@ -207,6 +231,7 @@ jobs:
           name: create-saas-starter-${{ github.sha }}
           path: ${{ runner.temp }}/release
       - name: Generate the project from the tested tarball
+        timeout-minutes: 10
         env:
           RELEASE_DIR: ${{ runner.temp }}/release
           FLAG: ${{ matrix.flag }}
@@ -236,6 +261,9 @@ jobs:
           bun-version-file: ${{ runner.temp }}/app/package.json
       - run: bun install --frozen-lockfile
         working-directory: ${{ runner.temp }}/app
+        timeout-minutes: 4
+        env:
+          BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
       - run: bun run check
         working-directory: ${{ runner.temp }}/app
       - run: bun run lint
