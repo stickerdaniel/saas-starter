@@ -129,7 +129,7 @@ export function prefersMarkdownHeader(value: string | null): boolean {
 				best = candidate;
 			}
 		}
-		return best ?? { quality: 0, position: Infinity };
+		return best ?? { specificity: 0, quality: 0, position: Infinity };
 	}
 
 	const parameters: Record<string, string> = Object.assign(Object.create(null), {
@@ -140,6 +140,8 @@ export function prefersMarkdownHeader(value: string | null): boolean {
 	return (
 		markdown.quality > 0 &&
 		(markdown.quality > html.quality ||
-			(markdown.quality === html.quality && markdown.position < html.position))
+			(markdown.quality === html.quality &&
+				markdown.specificity === 2 &&
+				markdown.position < html.position))
 	);
 }

@@ -16,6 +16,8 @@ describe('Markdown representation selection', () => {
 		{ value: '*/*, text/markdown', expected: false },
 		{ value: 'text/markdown, text/*', expected: true },
 		{ value: 'text/*, text/markdown', expected: false },
+		{ value: '*/*, text/html', expected: false },
+		{ value: 'text/*, text/html', expected: false },
 		{ value: 'text/html;q=0, text/markdown', expected: true },
 		{ value: 'text/markdown;q=0, text/html;q=0', expected: false }
 	])('breaks an equal quality tie for $value as $expected', ({ value, expected }) => {
