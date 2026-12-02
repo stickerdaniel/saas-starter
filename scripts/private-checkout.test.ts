@@ -14,11 +14,13 @@ import {
 	symlinkSync,
 	writeFileSync
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	createPrivateCheckout,
+	linkDependencies,
 	removePrivateCheckout,
 	type PrivateCheckout
 } from './__fixtures__/static-checks/private-checkout';
@@ -300,5 +302,244 @@ describe('private checkout', () => {
 
 		expect(() => createPrivateCheckout(prefix, notARepository)).toThrow(/git clone/);
 		expect(readdirSync(TEMP_ROOT).filter((name) => name.startsWith(prefix))).toEqual([]);
+	});
+});
+
+const WORKSPACES = ['packages/*', 'apps/web'];
+const STORE_PACKAGES = [
+	['root-only', 'root-only@1.0.0'],
+	['app-only', 'app-only@1.0.0'],
+	['@external/ui-only', '@external+ui-only@1.0.0']
+] as const;
+const MEMBER_MANIFESTS = ['apps/web', 'packages/ui', 'packages/plain'].map(
+	(member) => `${member}/package.json`
+);
+
+function storeDirectory(name: string): string {
+	const entry = STORE_PACKAGES.find(([candidate]) => candidate === name)![1];
+	return path.join('node_modules', '.bun', entry, 'node_modules', name);
+}
+
+function linkDirectory(root: string, relative: string, target: string): void {
+	const link = path.join(root, relative);
+	mkdirSync(path.dirname(link), { recursive: true });
+	symlinkSync(path.relative(path.dirname(link), path.join(root, target)), link, 'dir');
+}
+
+function createWorkspace(source: string, workspaces: unknown): string {
+	write(source, 'package.json', JSON.stringify({ name: 'fixture-root', workspaces }));
+	write(source, 'apps/web/package.json', '{"name":"@scope/web"}\n');
+	write(source, 'packages/ui/package.json', '{"name":"@scope/ui"}\n');
+	write(source, 'packages/plain/package.json', '{"name":"@scope/plain"}\n');
+	for (const [name] of STORE_PACKAGES) {
+		write(source, path.join(storeDirectory(name), 'index.js'), `module.exports = '${name}';\n`);
+	}
+	linkDirectory(source, 'node_modules/root-only', storeDirectory('root-only'));
+	linkDirectory(source, 'node_modules/@scope/ui', 'packages/ui');
+	linkDirectory(source, 'node_modules/@scope/web', 'apps/web');
+	write(source, 'node_modules/.bin/root-tool', '#!/bin/sh\n');
+	linkDirectory(source, 'apps/web/node_modules/app-only', storeDirectory('app-only'));
+	linkDirectory(source, 'apps/web/node_modules/@scope/ui', 'packages/ui');
+	write(source, 'apps/web/node_modules/.bin/app-tool', '#!/bin/sh\n');
+	write(source, 'apps/web/node_modules/$app/marker', 'source app\n');
+	write(source, 'apps/web/node_modules/.vite/marker', 'source cache\n');
+	linkDirectory(
+		source,
+		'packages/ui/node_modules/@external/ui-only',
+		storeDirectory('@external/ui-only')
+	);
+	return source;
+}
+
+function createDestination(repository: string, manifests: readonly string[]): string {
+	for (const manifest of ['package.json', ...manifests]) write(repository, manifest, '{}\n');
+	return repository;
+}
+
+function entriesBelow(root: string, relative = ''): string[] {
+	return readdirSync(path.join(root, relative), { withFileTypes: true }).flatMap((entry) => {
+		const child = path.join(relative, entry.name);
+		return entry.isDirectory() ? [child, ...entriesBelow(root, child)] : [child];
+	});
+}
+
+function linkListing(source: string, repository: string): string[] {
+	const roots = [
+		['private', realpathSync.native(repository)],
+		['source', realpathSync.native(source)]
+	] as const;
+	const posix = (file: string) => file.split(path.sep).join('/');
+	return entriesBelow(repository)
+		.filter((entry) => lstatSync(path.join(repository, entry)).isSymbolicLink())
+		.map((entry) => {
+			const target = realpathSync.native(path.join(repository, entry));
+			const [label, root] = roots.find(([, candidate]) => target.startsWith(candidate + path.sep))!;
+			return `${posix(entry)} -> ${label}/${posix(path.relative(root, target))}`;
+		})
+		.sort();
+}
+
+function moduleDirectories(repository: string): string[] {
+	return entriesBelow(repository).filter((entry) => path.basename(entry) === 'node_modules');
+}
+
+describe('workspace member dependencies', () => {
+	let directory: string;
+	const allocated: PrivateCheckout[] = [];
+	let count = 0;
+	const fresh = (name: string) => path.join(directory, `${name}-${++count}`);
+
+	beforeAll(() => {
+		directory = mkdtempSync(path.join(TEMP_ROOT, 'private-checkout-members-'));
+	});
+
+	afterAll(() => {
+		for (const checkout of allocated) removePrivateCheckout(checkout);
+		rmSync(directory, { recursive: true, force: true });
+	});
+
+	const checkoutOfWorkspace = (): { source: string; repository: string } => {
+		const source = createWorkspace(fresh('source'), WORKSPACES);
+		git(source, ['init', '--quiet', '--initial-branch=main']);
+		write(source, '.gitignore', 'node_modules\n');
+		commitAll(source, 'Workspace');
+		const checkout = createPrivateCheckout('private-checkout-members-', source);
+		allocated.push(checkout);
+		return { source, repository: checkout.repository };
+	};
+
+	it('resolves a package installed in one member alone from the private member', () => {
+		const { source, repository } = checkoutOfWorkspace();
+		const resolved = (member: string, name: string) =>
+			realpathSync.native(
+				createRequire(path.join(repository, member, 'package.json')).resolve(name)
+			);
+		const store = (name: string) =>
+			realpathSync.native(path.join(source, storeDirectory(name), 'index.js'));
+
+		expect(resolved('apps/web', 'app-only')).toBe(store('app-only'));
+		expect(resolved('packages/ui', '@external/ui-only')).toBe(store('@external/ui-only'));
+	});
+
+	it('links workspace packages to the private member', () => {
+		const { repository } = checkoutOfWorkspace();
+		const privateUi = realpathSync.native(path.join(repository, 'packages/ui'));
+		write(repository, 'packages/ui/written.cjs', "module.exports = 'private';\n");
+
+		for (const modules of ['node_modules', 'apps/web/node_modules']) {
+			expect(realpathSync.native(path.join(repository, modules, '@scope/ui')), modules).toBe(
+				privateUi
+			);
+		}
+		expect(
+			createRequire(path.join(repository, 'apps/web/package.json'))('@scope/ui/written.cjs')
+		).toBe('private');
+	});
+
+	it('keeps generated output below a member node_modules private', () => {
+		const { source, repository } = checkoutOfWorkspace();
+		const modules = path.join(repository, 'apps/web/node_modules');
+		const sourceModules = path.join(source, 'apps/web/node_modules');
+
+		expect(lstatSync(modules).isDirectory()).toBe(true);
+		expect(realpathSync(path.join(modules, '.bin'))).toBe(
+			realpathSync(path.join(sourceModules, '.bin'))
+		);
+		expect(exists(path.join(modules, '$app'))).toBe(false);
+		expect(exists(path.join(modules, '.vite'))).toBe(false);
+
+		write(modules, '$app/marker', 'private app\n');
+		expect(readFileSync(path.join(sourceModules, '$app', 'marker'), 'utf8')).toBe('source app\n');
+	});
+
+	it('leaves a member out when the destination lacks its package.json', () => {
+		const source = createWorkspace(fresh('source'), WORKSPACES);
+		const repository = createDestination(fresh('repository'), [
+			'packages/ui/package.json',
+			'packages/plain/package.json'
+		]);
+		write(repository, 'apps/web/README.md', 'no manifest\n');
+
+		linkDependencies(source, repository);
+
+		expect(exists(path.join(repository, 'apps/web/node_modules'))).toBe(false);
+		expect(realpathSync.native(path.join(repository, 'node_modules/@scope/web'))).toBe(
+			realpathSync.native(path.join(source, 'apps/web'))
+		);
+		expect(realpathSync.native(path.join(repository, 'node_modules/@scope/ui'))).toBe(
+			realpathSync.native(path.join(repository, 'packages/ui'))
+		);
+	});
+
+	it('links the same members from the object form and from a member matched twice', () => {
+		const listing = (workspaces: unknown) => {
+			const source = createWorkspace(fresh('source'), workspaces);
+			const repository = createDestination(fresh('repository'), MEMBER_MANIFESTS);
+			linkDependencies(source, repository);
+			expect(exists(path.join(repository, 'packages/plain/node_modules'))).toBe(false);
+			return linkListing(source, repository);
+		};
+		const store = (name: string) => `source/${storeDirectory(name).split(path.sep).join('/')}`;
+		const arrayForm = listing(WORKSPACES);
+
+		expect(arrayForm).toEqual(
+			[
+				'apps/web/node_modules/.bin -> source/apps/web/node_modules/.bin',
+				'apps/web/node_modules/@scope/ui -> private/packages/ui',
+				`apps/web/node_modules/app-only -> ${store('app-only')}`,
+				'node_modules/.bin -> source/node_modules/.bin',
+				'node_modules/@scope/ui -> private/packages/ui',
+				'node_modules/@scope/web -> private/apps/web',
+				`node_modules/root-only -> ${store('root-only')}`,
+				`packages/ui/node_modules/@external/ui-only -> ${store('@external/ui-only')}`
+			].sort()
+		);
+		expect(listing({ packages: WORKSPACES })).toEqual(arrayForm);
+		expect(listing(['packages/*', 'packages/ui', 'apps/web'])).toEqual(arrayForm);
+	});
+
+	it.each([
+		['an installed source', true],
+		['a source without a root node_modules', false]
+	])('refuses a workspace exclusion pattern in %s before it writes', (_, installed) => {
+		const source = createWorkspace(fresh('source'), ['packages/*', '!packages/excluded']);
+		write(source, 'packages/excluded/package.json', '{"name":"@scope/excluded"}\n');
+		write(source, 'packages/excluded/node_modules/excluded-only/index.js', 'excluded\n');
+		if (!installed) rmSync(path.join(source, 'node_modules'), { recursive: true });
+		const repository = createDestination(fresh('repository'), [
+			...MEMBER_MANIFESTS,
+			'packages/excluded/package.json'
+		]);
+
+		expect(() => linkDependencies(source, repository)).toThrow('!packages/excluded');
+		expect(moduleDirectories(repository)).toEqual([]);
+	});
+
+	it('refuses a member pattern that leaves the source and writes nothing outside the destination', () => {
+		const sourceSide = fresh('source-side');
+		const repositorySide = fresh('repository-side');
+		const source = createWorkspace(path.join(sourceSide, 'source'), [...WORKSPACES, '../outside']);
+		write(sourceSide, 'outside/package.json', '{"name":"outside"}\n');
+		write(sourceSide, 'outside/node_modules/outside-only/index.js', 'outside\n');
+		const repository = createDestination(path.join(repositorySide, 'repository'), MEMBER_MANIFESTS);
+		write(repositorySide, 'outside/package.json', '{"name":"outside"}\n');
+		write(repositorySide, 'outside/marker', 'outside\n');
+
+		expect(() => linkDependencies(source, repository)).toThrow(/leaves the private checkout/);
+		expect(readFileSync(path.join(repositorySide, 'outside/marker'), 'utf8')).toBe('outside\n');
+		expect(exists(path.join(repositorySide, 'outside/node_modules'))).toBe(false);
+	});
+
+	it('refuses a member below a linked destination directory and writes nothing through it', () => {
+		const source = createWorkspace(fresh('source'), WORKSPACES);
+		const outside = fresh('outside-packages');
+		write(outside, 'ui/package.json', '{}\n');
+		write(outside, 'ui/marker', 'outside\n');
+		const repository = createDestination(fresh('repository'), ['apps/web/package.json']);
+		symlinkSync(outside, path.join(repository, 'packages'), POSIX ? 'dir' : 'junction');
+
+		expect(() => linkDependencies(source, repository)).toThrow(/linked ancestor/);
+		expect(readFileSync(path.join(outside, 'ui/marker'), 'utf8')).toBe('outside\n');
+		expect(exists(path.join(outside, 'ui/node_modules'))).toBe(false);
 	});
 });
