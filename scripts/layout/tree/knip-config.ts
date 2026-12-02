@@ -64,7 +64,7 @@ export default {
 			]
 		},
 		'packages/emails': {
-			entry: ['scripts/build-emails.ts', 'src/templates/**/*.svelte'],
+			entry: ['scripts/build-emails.ts', 'src/renderer.ts', 'src/templates/**/*.svelte'],
 			project: ['{src,scripts}/**/*.{ts,svelte}'],
 			ignore: ['src/**'],
 			ignoreDependencies: ['@better-svelte-email/server']
