@@ -149,16 +149,18 @@ describe('CSS package inputs', () => {
 			[
 				{ name: 'unused-style', components: ['styles'] },
 				{ name: 'unused-mixed', components: ['client', 'styles'] },
+				{ name: 'unused-repeated', components: ['styles', 'styles'] },
 				{ name: 'client-only', components: ['client'] }
 			],
 			CONFIG,
 			['empty']
 		);
-		expect(problems).toHaveLength(2);
+		expect(problems).toHaveLength(3);
 		expect(problems[0]).toContain(`extraPackages in ${CONFIG} lists unused-style`);
 		expect(problems[0]).toContain('no stylesheet in empty names it');
 		expect(problems[0]).toContain(`or remove its entry from ${CONFIG}.`);
 		expect(problems[1]).toContain(`or remove its styles component from ${CONFIG}.`);
+		expect(problems[2]).toContain(`or remove its entry from ${CONFIG}.`);
 	});
 
 	it('accepts an empty scan without styles entries and an input with a client entry', () => {
