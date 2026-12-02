@@ -75,7 +75,9 @@ export async function syncAdminPreferences(
 		// A new email that is already a custom recipient merges into the admin row,
 		// which takes over the custom recipient's toggles.
 		const customRecipient =
-			existing.email === email ? null : await customRecipientsAt(ctx, email).first();
+			existing.email === email || (await adminRecipientsAt(ctx, email).first())
+				? null
+				: await customRecipientsAt(ctx, email).first();
 		if (customRecipient) {
 			await ctx.db.delete('adminNotificationPreferences', customRecipient._id);
 		}

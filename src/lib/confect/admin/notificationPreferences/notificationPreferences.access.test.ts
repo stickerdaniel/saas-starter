@@ -414,6 +414,27 @@ describe('notification preferences as an admin', () => {
 		expect(warning).toHaveBeenCalledOnce();
 	});
 
+	it('keeps a custom recipient and its own toggles when an admin with a row moves to an email another admin holds', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		const own = {
+			...preference('kim@example.com', userId),
+			isAdminUser: true,
+			notifyNewSignups: true
+		};
+		const owner = { ...preference('kim@new.example.com', 'other-admin'), isAdminUser: true };
+		const custom = preference('kim@new.example.com');
+		await seed(t, own, owner, custom);
+
+		await changeEmail(t, userId, 'kim@new.example.com');
+
+		expect(await stored(t)).toEqual([
+			{ ...own, email: 'kim@new.example.com', updatedAt: expect.any(Number) },
+			owner,
+			custom
+		]);
+	});
+
 	it.each([
 		['an admin row and a custom row', preference('kim@example.com')],
 		['two admin rows', { ...preference('kim@example.com', 'other-admin'), isAdminUser: true }]
