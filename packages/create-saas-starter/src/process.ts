@@ -11,7 +11,8 @@ import type { TemplateSetupVersion } from './archive.js';
 import { DOCS_FLAGS } from './options.js';
 import type { ResolvedOptions } from './prompts.js';
 
-const MINIMUM_BUN_VERSION = [1, 3, 9] as const;
+const MINIMUM_BUN_VERSION = [1, 4, 0] as const;
+const BUN_REQUIREMENT = `Bun ${MINIMUM_BUN_VERSION.join('.')} or newer is required for setup and installation. Run "bun upgrade" or install it from https://bun.com/docs/installation.`;
 const TERMINATION_GRACE_MS = 2_000;
 const ENVIRONMENT_ALLOWLIST = new Set([
 	'PATH',
@@ -80,7 +81,7 @@ export async function resolveBunExecutable(
 			}
 		}
 	}
-	throw new Error('Bun 1.3.9 or newer is required for setup and installation.');
+	throw new Error(BUN_REQUIREMENT);
 }
 
 export function filteredEnvironment(
@@ -230,7 +231,7 @@ export function assertSupportedBunVersion(value: string): void {
 	for (let index = 0; index < MINIMUM_BUN_VERSION.length; index++) {
 		if (version[index]! > MINIMUM_BUN_VERSION[index]!) return;
 		if (version[index]! < MINIMUM_BUN_VERSION[index]!) {
-			throw new Error('Bun 1.3.9 or newer is required for setup and installation.');
+			throw new Error(BUN_REQUIREMENT);
 		}
 	}
 }

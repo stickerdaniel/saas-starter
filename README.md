@@ -21,7 +21,7 @@ The docs explain [why you can build on it](https://saas.daniel.sticker.name/en/d
 
 ## Quick Start
 
-Start the app with a local Convex backend and a seeded admin account.
+Start the app with a local Convex backend and a seeded admin account. The project needs Bun 1.4.0 or newer.
 
 <!-- template-only -->
 

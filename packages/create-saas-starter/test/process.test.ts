@@ -211,12 +211,46 @@ describe('process contract', () => {
 		).resolves.toBe(fixtureBun);
 	});
 
-	it.each(['1.3.9', '1.3.10', '2.0.0'])('accepts Bun %s', (version) => {
+	it.each(['1.4.0', '1.4.10', '2.0.0'])('accepts Bun %s', (version) => {
 		expect(() => assertSupportedBunVersion(version)).not.toThrow();
 	});
 
-	it.each(['1.3.8', '1.2.99', 'invalid'])('rejects Bun %s', (version) => {
-		expect(() => assertSupportedBunVersion(version)).toThrow();
+	it.each(['1.3.14', '1.3.99', '0.9.9'])(
+		'rejects Bun %s with the version it requires',
+		(version) => {
+			expect(() => assertSupportedBunVersion(version)).toThrow(
+				'Bun 1.4.0 or newer is required for setup and installation. Run "bun upgrade" or install it from https://bun.com/docs/installation.'
+			);
+		}
+	);
+
+	it('rejects an unrecognized Bun version', () => {
+		expect(() => assertSupportedBunVersion('invalid')).toThrow(
+			'Bun returned an unrecognized version.'
+		);
+	});
+
+	it('requires the Bun version the template declares, and the pinned Bun meets it', async () => {
+		const read = (relative: string) => readFile(new URL(relative, import.meta.url), 'utf8');
+		const [rootManifest, creatorManifest, rootReadme, creatorReadme] = await Promise.all([
+			read('../../../package.json'),
+			read('../package.json'),
+			read('../../../README.md'),
+			read('../README.md')
+		]);
+		const root: { engines?: { bun?: string }; packageManager?: string } = JSON.parse(rootManifest);
+		const creator: { engines?: { bun?: string } } = JSON.parse(creatorManifest);
+		const minimum = /^>=(\d+\.\d+\.\d+)$/.exec(root.engines?.bun ?? '')?.[1];
+		const pinned = /^bun@(\d+\.\d+\.\d+)$/.exec(root.packageManager ?? '')?.[1];
+
+		expect(minimum).toBeDefined();
+		expect(pinned).toBeDefined();
+		expect(creator.engines?.bun).toBe(`>=${minimum}`);
+		expect(rootReadme).toContain(`Bun ${minimum} or newer`);
+		expect(creatorReadme).toContain(`Bun ${minimum} or newer`);
+		expect(() => assertSupportedBunVersion(minimum!)).not.toThrow();
+		expect(() => assertSupportedBunVersion('0.0.0')).toThrow(`Bun ${minimum} or newer`);
+		expect(() => assertSupportedBunVersion(pinned!)).not.toThrow();
 	});
 
 	it('keeps setup arguments as exact argv values', () => {

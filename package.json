@@ -90,6 +90,9 @@
 		"upstream:changes": "bun .agents/skills/upstream-sync/scripts/list-upstream-changes.ts"
 	},
 	"packageManager": "bun@1.4.5",
+	"engines": {
+		"bun": ">=1.4.0"
+	},
 	"dependencies": {
 		"@ai-sdk/provider": "4.0.35",
 		"@better-auth/oauth-provider": "1.7.26",
