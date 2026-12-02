@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- The CLI requires Bun 1.4.0 or newer and names that version in its refusal. A project created with an older Bun failed `bun run build` with `Cannot find module '#lib/i18n/languages.js'`.
+- The default template revision is `956dea278e1a081f08a88ee30bf3916d0df5551a`. Its `package.json` has `engines.bun` at `>=1.4.0`.
+- The CLI depends on tar 8.0.5. tar below 8.0.2 is affected by GHSA-7c32-79xj-j3jp.
+
 ## 0.3.1
 
 - Each legal prompt has the hint "Leave blank to use the setup default". With the default template revision, each blank operator, address or email field gets its own placeholder, and a blank company name stays empty.
