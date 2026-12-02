@@ -10,7 +10,8 @@ import { createBuilder } from 'vite';
 import { describe, expect, it } from 'vitest';
 import en from '../src/i18n/en.json';
 import {
-	OUTFIT_FONT,
+	SANS_FAMILY,
+	SANS_FONT,
 	criticalFont,
 	marketingFontCharacters,
 	marketingFonts,
@@ -43,18 +44,18 @@ describe('critical marketing fonts', () => {
 		expect(marketingFontCharacters([changed, changed], 'Crème™')).toBe(glyphs);
 	});
 
-	it('names the served Outfit file after its bytes, so its immutable URL changes with them', async () => {
+	it('names the served sans file after its bytes, so its immutable URL changes with them', async () => {
 		const digest = createHash('sha256')
-			.update(await readFile(OUTFIT_FONT))
+			.update(await readFile(SANS_FONT))
 			.digest('hex');
 		expect(
-			path.basename(fileURLToPath(OUTFIT_FONT)),
+			path.basename(fileURLToPath(SANS_FONT)),
 			'Fontless names the cached font asset after its source path. Rename the file to end with the first 8 hex digits of its SHA-256 whenever its bytes change.'
 		).toMatch(new RegExp(`\\.${digest.slice(0, 8)}\\.woff2$`));
 	});
 
 	it('embeds a WOFF2 subset registered for regular through bold', async () => {
-		const original = await readFile(OUTFIT_FONT);
+		const original = await readFile(SANS_FONT);
 		const { css, href } = await criticalFont(original, 'Ship faster.');
 		const registeredWeights = new Set<number>();
 		postcss.parse(css).walkAtRules('font-face', (rule) => {
@@ -67,7 +68,7 @@ describe('critical marketing fonts', () => {
 		});
 		expect(
 			registeredWeights,
-			'Outfit registers regular through bold from OUTFIT_WEIGHTS, which both Fontless and the critical face read, so public headings use real outlines.'
+			'The sans font registers regular through bold from SANS_WEIGHTS, which both Fontless and the critical face read, so public headings use real outlines.'
 		).toEqual(new Set([400, 500, 600, 700]));
 		const encoded = /data:font\/woff2;base64,([A-Za-z0-9+/=]+)/.exec(css)?.[1];
 		expect(encoded).toBeDefined();
@@ -109,8 +110,8 @@ describe('critical font module', () => {
 			const { default: fonts } = (await import(
 				pathToFileURL(path.join(root, 'server', entry!)).href
 			)) as { default: typeof criticalFonts };
-			expect(fonts?.home.css).toContain('font-family:"Outfit Critical"');
-			expect(fonts?.public.css).toContain('font-family:Outfit;');
+			expect(fonts?.home.css).toContain(`font-family:"${SANS_FAMILY} Critical"`);
+			expect(fonts?.public.css).toContain(`font-family:${SANS_FAMILY};`);
 			for (const { href } of [fonts!.home, fonts!.public]) {
 				const subset = Buffer.from(href.replace('data:font/woff2;base64,', ''), 'base64');
 				// Pinning fails on a font without a weight axis.
@@ -123,7 +124,7 @@ describe('critical font module', () => {
 				);
 				expect(
 					Boolean(regular && bold && !regular.equals(bold)),
-					'The critical faces subset OUTFIT_FONT, the variable file Fontless serves, so 400 and 700 render distinct outlines.'
+					'The critical faces subset SANS_FONT, the variable file Fontless serves, so 400 and 700 render distinct outlines.'
 				).toBe(true);
 			}
 

@@ -28,7 +28,7 @@ export function createColumns(
 	return [
 		{
 			accessorKey: 'timestamp',
-			// Fits the widest time, 10/30/2044, 10:44:44 AM, in Outfit, system-ui and Inter.
+			// Fits the widest time, 10/30/2044, 10:44:44 AM, in Geist, system-ui and Inter.
 			size: 188,
 			minSize: 150,
 			enableSorting: true,

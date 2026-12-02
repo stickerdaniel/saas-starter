@@ -10,7 +10,7 @@ import { handleFontPreload } from './font-preload';
 
 describe('HTML font preloads', () => {
 	it("advertises the head's font preloads once without replacing existing resource hints or the body", async () => {
-		const font = '<link rel="preload" as="font" href="/_fonts/outfit.woff2" crossorigin="">';
+		const font = '<link rel="preload" as="font" href="/_fonts/geist.woff2" crossorigin="">';
 		const html = `<html><head>${font}${font}<link rel="preload" as="image" href="/hero.png"></head><body><h1>Headline</h1></body></html>`;
 		const result = await handleFontPreload({
 			event: { route: { id: '/[[lang]]/(app)/dashboard' } } as never,
@@ -23,7 +23,7 @@ describe('HTML font preloads', () => {
 				})
 		});
 		expect(result.headers.get('link')).toBe(
-			'</_fonts/outfit.woff2>; rel=preload; as=font; crossorigin; fetchpriority=high, </app.js>; rel=modulepreload'
+			'</_fonts/geist.woff2>; rel=preload; as=font; crossorigin; fetchpriority=high, </app.js>; rel=modulepreload'
 		);
 		expect(await result.text()).toBe(html);
 	});
@@ -70,7 +70,7 @@ describe('HTML font preloads', () => {
 	it.each(['/[[lang]]/(marketing)/pricing', '/[[lang]]/(auth)/signin'])(
 		'decodes the font before layout and preserves form script hints on %s',
 		async (route) => {
-			const fullFace = '<style>@font-face{font-family:Outfit;src:url(/full.woff2)}</style>';
+			const fullFace = '<style>@font-face{font-family:Geist;src:url(/full.woff2)}</style>';
 			const result = await handleFontPreload({
 				event: { route: { id: route } } as never,
 				resolve: async (_event, options) => {

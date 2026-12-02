@@ -4,8 +4,8 @@
 
 	let { children }: { children?: Snippet } = $props();
 
-	// Self-host the Outfit brand sans inside the email <head>. The email build
-	// inlines font-sans on <Body> as font-family:'Outfit', so without an
+	// Self-host the Geist brand sans inside the email <head>. The email build
+	// inlines font-sans on <Body> as font-family:'Geist', so without an
 	// @font-face the brand font is referenced but never loads, and clients fall
 	// back to system sans. We inject the rules as a raw string via {@html}
 	// because a Svelte <style> block compiles to scoped component CSS and never
@@ -14,9 +14,9 @@
 	// clients (Apple Mail, iOS) load the woff2 and render the brand font;
 	// everything else keeps the existing system-sans fallback in the stack.
 	const fontFaceStyle = `<style>
-@font-face{font-family:'Outfit';font-style:normal;font-weight:400;font-display:swap;src:url('__BASEURL__/fonts/outfit-v15-latin-regular.woff2') format('woff2');mso-generic-font-family:sans-serif;mso-font-alt:'Arial';}
-@font-face{font-family:'Outfit';font-style:normal;font-weight:500;font-display:swap;src:url('__BASEURL__/fonts/outfit-v15-latin-500.woff2') format('woff2');mso-generic-font-family:sans-serif;mso-font-alt:'Arial';}
-@font-face{font-family:'Outfit';font-style:normal;font-weight:600;font-display:swap;src:url('__BASEURL__/fonts/outfit-v15-latin-600.woff2') format('woff2');mso-generic-font-family:sans-serif;mso-font-alt:'Arial';}
+@font-face{font-family:'Geist';font-style:normal;font-weight:400;font-display:swap;src:url('__BASEURL__/fonts/geist-v5-latin-regular.woff2') format('woff2');mso-generic-font-family:sans-serif;mso-font-alt:'Arial';}
+@font-face{font-family:'Geist';font-style:normal;font-weight:500;font-display:swap;src:url('__BASEURL__/fonts/geist-v5-latin-500.woff2') format('woff2');mso-generic-font-family:sans-serif;mso-font-alt:'Arial';}
+@font-face{font-family:'Geist';font-style:normal;font-weight:600;font-display:swap;src:url('__BASEURL__/fonts/geist-v5-latin-600.woff2') format('woff2');mso-generic-font-family:sans-serif;mso-font-alt:'Arial';}
 </style>`;
 
 	// Apple Mail on iOS and macOS never enters dark mode without both of these
