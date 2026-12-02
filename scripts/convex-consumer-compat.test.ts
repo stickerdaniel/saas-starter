@@ -1086,6 +1086,25 @@ export const load = () => api.users.settings;
 			TWO_CONFIGS
 		],
 		[
+			'a launcher config with a drive-letter functions path',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: 'C:/../../../packages/backend/convex/'
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with another value for a setting of its backend config',
+			(files: CheckoutFiles) =>
+				launcherCheckout(
+					files,
+					(config) => ({ ...config, node: { externalPackages: ['sharp'] } }),
+					() => ({ functions: LAUNCHED_FUNCTIONS, node: { externalPackages: ['other'] } })
+				),
+			TWO_CONFIGS
+		],
+		[
 			'a launcher config without a setting of its backend config',
 			(files: CheckoutFiles) =>
 				launcherCheckout(
@@ -1217,6 +1236,11 @@ describe('Convex compatibility with a launcher config', () => {
 		[
 			'beside a backend config without functions',
 			({ functions: _functions, ...config }: ConvexConfig) => config,
+			undefined
+		],
+		[
+			'beside a backend config with the functions entry /convex/',
+			launchedAs('/convex/'),
 			undefined
 		],
 		[

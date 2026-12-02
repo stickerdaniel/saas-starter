@@ -389,6 +389,7 @@ function functionsRootOf(directory: string, functions: string): string {
 type MemberConfig = {
 	readonly member: string;
 	readonly functions: string;
+	readonly functionsRoot: string;
 	readonly settings: Record<string, unknown>;
 };
 
@@ -399,16 +400,26 @@ function backendRootAmong(tree: RevisionTree, candidates: readonly string[]): st
 		const config = jsonObjectAt(tree, path.posix.join(member, 'convex.json'));
 		if (typeof config === 'string') return undefined;
 		const { functions = 'convex', ...settings } = config;
-		if (typeof functions !== 'string' || path.posix.isAbsolute(functions)) return undefined;
-		configs.push({ member, functions: functionsRootOf(member, functions), settings });
+		if (typeof functions !== 'string') return undefined;
+		configs.push({
+			member,
+			functions,
+			functionsRoot: functionsRootOf(member, functions),
+			settings
+		});
 	}
 	const [owner, ...otherOwners] = configs.filter(
-		({ member, functions }) => isBelowAny(functions, [member]) && tree.isDirectory(functions)
+		({ member, functionsRoot }) =>
+			isBelowAny(functionsRoot, [member]) && tree.isDirectory(functionsRoot)
 	);
 	if (!owner || otherOwners.length > 0) return undefined;
 	const launchesOwner = configs.every(
-		({ functions, settings }) =>
-			functions === owner.functions && isDeepStrictEqual(settings, owner.settings)
+		(config) =>
+			config === owner ||
+			(!path.posix.isAbsolute(config.functions) &&
+				!path.win32.isAbsolute(config.functions) &&
+				config.functionsRoot === owner.functionsRoot &&
+				isDeepStrictEqual(config.settings, owner.settings))
 	);
 	return launchesOwner ? owner.member : undefined;
 }
