@@ -6,6 +6,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	readlinkSync,
 	renameSync,
 	rmSync,
 	symlinkSync,
@@ -28,6 +29,11 @@ import {
 } from './confect-codegen';
 
 const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function storeEntry(name: string): string {
+	const entry = path.join(REPOSITORY, 'node_modules', name);
+	return path.resolve(path.dirname(entry), readlinkSync(entry));
+}
 const INSTALLED_PACKAGES = ['@confect/cli', '@confect/core', '@confect/server', 'convex', 'effect'];
 
 const TABLE = `import { Table } from '@confect/core';
@@ -131,11 +137,7 @@ function checkout({ git = true, under = '' }: { git?: boolean; under?: string } 
 	write(root, '.gitignore', 'node_modules\n');
 	for (const name of INSTALLED_PACKAGES) {
 		mkdirSync(path.dirname(path.join(root, 'node_modules', name)), { recursive: true });
-		symlinkSync(
-			path.join(REPOSITORY, 'node_modules', name),
-			path.join(root, 'node_modules', name),
-			'junction'
-		);
+		symlinkSync(storeEntry(name), path.join(root, 'node_modules', name), 'junction');
 	}
 	if (git) runGit(root, ['init', '-q']);
 	return root;

@@ -45,6 +45,7 @@ const SPEC_EXCLUDED_DIRECTORIES: ReadonlySet<string> = new Set([
 ]);
 const CLI_ENTRY = 'node_modules/@confect/cli/bin/confect.mjs';
 const NODE_MODULES = 'node_modules';
+const STORE_DIRECTORY = '.bun';
 const GIT_DIRECTORY = '.git';
 const PACKAGE_MANIFEST = 'package.json';
 const MEMBER_SECTIONS = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const;
@@ -73,7 +74,7 @@ export type Scratch = { parent: string; backend: string };
 
 type Section = (typeof BACKEND_SECTIONS)[number];
 
-type Declaration = { name: string; peer: boolean; optional: boolean; workspace: boolean };
+type Declaration = { name: string; peer: boolean; optional: boolean };
 
 type AncestorLink = { directory: string; name: string; target: string };
 
@@ -107,7 +108,6 @@ export class CodegenError extends Error {
 const GITLINK_MODE = '160000';
 const FILE_PREFIX = 'file:';
 const LINK_PREFIX = 'link:';
-const WORKSPACE_PROTOCOL = 'workspace:';
 
 export function manifest(
 	directory: string,
@@ -233,12 +233,16 @@ function isWithin(file: string, directory: string, paths: typeof path = path): b
 	);
 }
 
-function isFirstParty(target: string, holder: string): boolean {
-	return !path
-		.relative(holder, target)
-		.split(path.sep)
-		.filter((segment) => segment !== '..')
-		.includes(NODE_MODULES);
+function inStore(file: string): boolean {
+	const segments = file.split(path.sep);
+	const depth = segments.at(-2)?.startsWith('@') ? 2 : 1;
+	const [nodeModules, store, , packages] = segments.slice(-depth - 4, -depth);
+	return nodeModules === NODE_MODULES && store === STORE_DIRECTORY && packages === NODE_MODULES;
+}
+
+function isInstalled(entry: string): boolean {
+	if (!lstatSync(entry).isSymbolicLink()) return true;
+	return inStore(path.resolve(path.dirname(entry), readlinkSync(entry)));
 }
 
 function gitHolds(member: string): boolean {
@@ -298,17 +302,15 @@ function declarations(member: string, sections: readonly Section[]): Declaration
 		if (entries === undefined) continue;
 		if (!isObject(entries)) throw new CodegenError(`${file} has a ${section} that is no object.`);
 		const peer = section === 'peerDependencies';
-		for (const [name, specifier] of Object.entries(entries)) {
+		for (const name of Object.keys(entries)) {
 			const flags = isObject(meta) ? meta[name] : undefined;
 			const optional =
 				section === 'optionalDependencies' || (peer && isObject(flags) && flags.optional === true);
-			const workspace = typeof specifier === 'string' && specifier.startsWith(WORKSPACE_PROTOCOL);
 			const previous = declared.get(name);
 			declared.set(name, {
 				name,
 				peer: peer && (previous?.peer ?? true),
-				optional: optional && (previous?.optional ?? true),
-				workspace: workspace || (previous?.workspace ?? false)
+				optional: optional && (previous?.optional ?? true)
 			});
 		}
 	}
@@ -326,7 +328,7 @@ function backendClosure(root: string): Closure {
 	const ancestorLinks: AncestorLink[] = [];
 	for (const member of members) {
 		const sections = member === backend ? BACKEND_SECTIONS : MEMBER_SECTIONS;
-		for (const { name, peer, optional, workspace } of declarations(member, sections)) {
+		for (const { name, peer, optional } of declarations(member, sections)) {
 			const directory = lookupDirectories(member, peer).find((candidate) =>
 				existsSync(path.join(candidate, NODE_MODULES, name))
 			);
@@ -336,9 +338,10 @@ function backendClosure(root: string): Closure {
 					`${path.join(member, PACKAGE_MANIFEST)} declares ${name}, which is not installed. Run bun install.`
 				);
 			}
-			const target = realpathSync.native(path.join(directory, NODE_MODULES, name));
+			const entry = path.join(directory, NODE_MODULES, name);
+			const target = realpathSync.native(entry);
 			if (directory !== member) ancestorLinks.push({ directory, name, target });
-			if (workspace || isFirstParty(target, directory)) members.add(target);
+			if (!isInstalled(entry)) members.add(target);
 		}
 	}
 	return { backend, members, ancestorLinks };
@@ -394,15 +397,16 @@ function rebuildNodeModules(
 	const nodeModules = path.join(member, NODE_MODULES);
 	if (!existsSync(nodeModules)) return;
 	for (const name of installedPackages(nodeModules)) {
+		const entry = path.join(nodeModules, name);
 		let target: string;
 		try {
-			target = realpathSync.native(path.join(nodeModules, name));
+			target = realpathSync.native(entry);
 		} catch {
 			continue;
 		}
 		if (!statSync(target).isDirectory()) continue;
 		const destination = linked(target);
-		if (destination === target && isFirstParty(target, member) && leftOut.has(name)) continue;
+		if (destination === target && !isInstalled(entry) && leftOut.has(name)) continue;
 		linkPackage(destination, path.join(copy, NODE_MODULES, name));
 	}
 }
@@ -416,35 +420,29 @@ function devOnlyNames(member: string): Set<string> {
 	);
 }
 
-function packageHolder(directory: string): string | undefined {
+function holdsPackages(directory: string): boolean {
 	const name = path.basename(directory);
-	if (name === NODE_MODULES) return path.dirname(directory);
-	const scope = path.dirname(directory);
-	return name.startsWith('@') && path.basename(scope) === NODE_MODULES
-		? path.dirname(scope)
-		: undefined;
+	return (
+		name === NODE_MODULES ||
+		(name.startsWith('@') && path.basename(path.dirname(directory)) === NODE_MODULES)
+	);
 }
 
-function insideMember(target: string, members: readonly string[]): boolean {
-	return members.some((member) => isWithin(target, member) && isFirstParty(target, member));
-}
-
-function assertPrivateLinks(parent: string, base: string, members: readonly string[]): void {
+function assertPrivateLinks(parent: string, base: string): void {
 	const own = realpathSync.native(parent);
 	const visit = (directory: string) => {
-		const holder = packageHolder(directory);
-		const live = holder === undefined ? undefined : path.join(base, path.relative(parent, holder));
+		const packages = holdsPackages(directory);
 		for (const entry of readdirSync(directory, { withFileTypes: true })) {
 			const child = path.join(directory, entry.name);
 			if (entry.isDirectory()) visit(child);
-			if (!entry.isSymbolicLink() || live === undefined) continue;
+			if (!entry.isSymbolicLink() || !packages) continue;
 			let target: string;
 			try {
 				target = realpathSync.native(child);
 			} catch {
 				continue;
 			}
-			if ((isFirstParty(target, live) || insideMember(target, members)) && !isWithin(target, own)) {
+			if (!isWithin(target, own) && !isInstalled(path.join(base, path.relative(parent, child)))) {
 				throw new CodegenError(
 					`${path.relative(parent, child).split(path.sep).join('/')} resolves to the live workspace member ${target} outside the scratch copy.`
 				);
@@ -494,7 +492,7 @@ export function prepareScratch(root: string): Scratch {
 	]);
 	const parent = mkdtempSync(path.join(tmpdir(), 'confect-codegen-'));
 	const place = (live: string) => path.join(parent, path.relative(base, live));
-	const linked = (target: string) => (insideMember(target, members) ? place(target) : target);
+	const linked = (target: string) => (closure.members.has(target) ? place(target) : target);
 	try {
 		for (const file of listed) {
 			copyListedFile(file, place(file), path.relative(closure.backend, file));
@@ -507,7 +505,7 @@ export function prepareScratch(root: string): Scratch {
 			if (closure.members.has(directory)) continue;
 			linkPackage(linked(target), path.join(place(directory), NODE_MODULES, name));
 		}
-		assertPrivateLinks(parent, base, members);
+		assertPrivateLinks(parent, base);
 		return { parent, backend: place(closure.backend) };
 	} catch (error) {
 		rmSync(parent, { recursive: true, force: true });
