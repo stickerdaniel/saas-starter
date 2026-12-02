@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BASE_TABLE } from '../../.agents/skills/upstream-sync/layout/v3.ts';
+import { BASE_TABLE, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import {
 	fileReferences,
 	trackedPaths
@@ -14,7 +14,14 @@ import { WORKSPACE_CHECK_LAYOUT } from '../__fixtures__/static-checks/workspace-
 import { apply, PartialTree } from './apply.ts';
 import { layoutDifferences, layoutPaths } from './checkout-layout.ts';
 import { unservedAliases } from './exports.ts';
-import { moveScript, ownerProblems, pinProblems, sorted } from './manifests.ts';
+import {
+	INSTALL_HOOKS,
+	installHookProblems,
+	moveScript,
+	ownerProblems,
+	pinProblems,
+	sorted
+} from './manifests.ts';
 import { editedText } from './mapper-steps.ts';
 import { globImage, imageLiterals } from './policy.ts';
 import { OWNERS } from './owners.ts';
@@ -41,6 +48,45 @@ const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
 const rootManifest = (): Manifest => JSON.parse(read('package.json'));
 const flat = { flatPaths: trackedPaths(checkout), table: BASE_TABLE };
 const noScript = () => undefined;
+
+describe('the install hooks of the workspace manifests', () => {
+	it('names the four install hooks and passes the creator with prepack and the root with its hooks', () => {
+		expect(INSTALL_HOOKS).toEqual(['preinstall', 'install', 'postinstall', 'prepare']);
+		expect(
+			installHookProblems(
+				new Map<StarterWorkspace, Manifest>([
+					[
+						'root',
+						{ name: 'saas-starter', scripts: { prepare: 'husky', postinstall: 'bun run codegen' } }
+					],
+					[
+						'create-saas-starter',
+						{ name: 'create-saas-starter', scripts: { prepack: 'bun run build' } }
+					]
+				])
+			)
+		).toEqual([]);
+	});
+
+	it('fails each install hook in a member manifest', () => {
+		const members = ['ui', 'emails', 'tooling', 'backend'] as const;
+		expect(
+			installHookProblems(
+				new Map<StarterWorkspace, Manifest>(
+					INSTALL_HOOKS.map((hook, index) => [
+						members[index]!,
+						{ name: members[index]!, scripts: { [hook]: 'bun run build' } }
+					])
+				)
+			)
+		).toEqual([
+			'packages/ui/package.json declares the install hook preinstall',
+			'packages/emails/package.json declares the install hook install',
+			'packages/tooling/package.json declares the install hook postinstall',
+			'packages/backend/package.json declares the install hook prepare'
+		]);
+	});
+});
 
 describe('the stylesheet reader', () => {
 	const refs = (path: string, text: string) =>
@@ -161,9 +207,9 @@ describe('pathSetProblems', () => {
 		const dependencies = { ...OWNERS.dependencies, 'strip-ansi': ['web'] } as const;
 		expect(pathSetProblems({ ...OWNERS, scripts, dependencies })).toEqual([
 			'the tests set of scripts/path-sets.ts for the root package.json removes the scripts [check:reduced-export, test:upstream-report], and owners.ts places [check:reduced-export] there',
-			'the tests set of scripts/path-sets.ts for the root package.json removes the devDependencies [strip-ansi], and owners.ts places [] there',
+			'the tests set of scripts/path-sets.ts for the root package.json removes the devDependencies [strip-ansi, tinyglobby], and owners.ts places [tinyglobby] there',
 			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the scripts [check:docs-fixture, test:e2e, test:e2e:headed], and owners.ts places [check:docs-fixture, test:e2e, test:e2e:headed, test:upstream-report] there',
-			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the devDependencies [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, tinyglobby], and owners.ts places [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, strip-ansi, tinyglobby] there'
+			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the devDependencies [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare], and owners.ts places [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, strip-ansi] there'
 		]);
 	});
 });

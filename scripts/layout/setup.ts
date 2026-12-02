@@ -49,13 +49,13 @@ describe('reduceManifest', () => {
 			'',
 			"bun run --filter './apps/*' --filter './packages/*' test",
 			['check:reduced-export', 'test:upstream-report'],
-			['strip-ansi']
+			['strip-ansi', 'tinyglobby']
 		],
 		[
 			'apps/web/',
 			'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay',
 			['check:docs-fixture', 'test:e2e', 'test:e2e:headed'],
-			['@axe-core/playwright', '@sentry/core', 'dom-accessibility-api', 'miniflare', 'tinyglobby']
+			['@axe-core/playwright', '@sentry/core', 'dom-accessibility-api', 'miniflare']
 		],
 		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], []]
 	])(
@@ -92,7 +92,7 @@ describe('reduceManifest', () => {
 				const { 'test:e2e': e2e = '', ...scripts } = full.scripts;
 				return { ...full, scripts: { ...scripts, 'ci:e2e': e2e } };
 			},
-			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@sentry/core","dom-accessibility-api","miniflare","tinyglobby"]'
+			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@sentry/core","dom-accessibility-api","miniflare"]'
 		],
 		[
 			'that is reduced but has miniflare back',

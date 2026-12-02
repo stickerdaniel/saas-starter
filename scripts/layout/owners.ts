@@ -138,7 +138,7 @@ export const DEPENDENCY_OWNERS = {
 	'tailwind-merge': ['ui'],
 	'tailwind-variants': ['ui', 'emails'],
 	tailwindcss: ['web', 'ui', 'emails'],
-	tinyglobby: ['web'],
+	tinyglobby: ['root'],
 	'tw-animate-css': ['web', 'ui'],
 	typescript: ['root', 'web', 'backend', 'ui', 'emails', 'product-config', 'tooling'],
 	'typescript-eslint': ['root', 'eslint-plugin'],

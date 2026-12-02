@@ -448,7 +448,21 @@ const FIELD_ORDER = [
 ];
 
 /** Writes the manifests the steps built. A new manifest takes one field order; a flat one keeps its own. */
+export const INSTALL_HOOKS = ['preinstall', 'install', 'postinstall', 'prepare'] as const;
+
+export function installHookProblems(manifests: ReadonlyMap<StarterWorkspace, Manifest>): string[] {
+	return [...manifests].flatMap(([workspace, { scripts = {} }]) =>
+		workspace === 'root'
+			? []
+			: INSTALL_HOOKS.filter((hook) => Object.hasOwn(scripts, hook)).map(
+					(hook) => `${manifestPath(workspace)} declares the install hook ${hook}`
+				)
+	);
+}
+
 export function saveManifests(run: Run): void {
+	const hooks = installHookProblems(run.manifests);
+	if (hooks.length) throw new StaleInput(hooks.join('\n'));
 	for (const [workspace, manifest] of run.manifests) {
 		const path = manifestPath(workspace);
 		const flat = run.flatPaths.includes(path);
