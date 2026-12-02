@@ -681,6 +681,9 @@ describe('Convex compatibility fixture inputs', () => {
 
 			expect(flatCheckout({}, undefined, workspace)).toEqual(flatCheckout({}, undefined, flat));
 			expect(workspaceCheckout({}, workspace)).toEqual(workspaceCheckout({}, flat));
+			expect(workspaceCheckout({}, workspace)['packages/backend/convex/tsconfig.json']).toBe(
+				tsconfig
+			);
 
 			const resolve = (inputs: CompatInputs, name: string) =>
 				withLayoutFixture(
