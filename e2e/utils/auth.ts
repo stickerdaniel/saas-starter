@@ -3,8 +3,16 @@ import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../src/lib/convex/_generated/api';
 import { resolveConvexUrl } from './convex-url';
 import { getPreviewBypass } from './preview-bypass';
+import {
+	formatSignUpFailure,
+	readPreviewIdentity,
+	responseFacts,
+	type ResponseFacts
+} from './request-evidence';
 import { resolveSiteUrl } from './site-url';
 import type { AccountRole, TestAccount } from './types';
+
+let lastSuccessfulSignUp: ResponseFacts | null = null;
 
 /**
  * Creates an email/password account: Better Auth's sign-up endpoint, then a test
@@ -15,6 +23,8 @@ import type { AccountRole, TestAccount } from './types';
  * The sign-up request runs once. Global setup has already warmed the auth
  * handler through the signing-key request, so a failed sign-up is a defect to
  * report, and a retry could hide a half-created account behind a duplicate.
+ * Its error names the layer that answered, the preview's identity read right
+ * after it, and the last sign-up this worker process completed.
  */
 export async function createTestAccount(account: TestAccount, role: AccountRole = 'user') {
 	const secret = process.env.AUTH_E2E_TEST_SECRET;
@@ -22,17 +32,28 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
 	if (!secret || !convexUrl)
 		throw new Error('Test accounts need AUTH_E2E_TEST_SECRET and a backend');
 	const siteUrl = resolveSiteUrl();
+	const bypassHeaders = getPreviewBypass().headers;
 	const signUp = await fetch(`${siteUrl}/api/auth/sign-up/email`, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json', Origin: siteUrl, ...getPreviewBypass().headers },
+		headers: { 'Content-Type': 'application/json', Origin: siteUrl, ...bypassHeaders },
 		body: JSON.stringify({ email: account.email, password: account.password, name: account.name })
 	});
+	const response = responseFacts(signUp);
 	if (!signUp.ok) {
-		const body = await signUp.text().catch(() => '');
+		const body = await signUp
+			.text()
+			.catch((error: unknown) => `(body unreadable: ${String(error)})`);
 		throw new Error(
-			`Sign-up of ${account.email} failed: HTTP ${signUp.status} ${body.slice(0, 300)}`
+			formatSignUpFailure({
+				email: account.email,
+				response,
+				body,
+				identity: await readPreviewIdentity(siteUrl, bypassHeaders),
+				lastSuccess: lastSuccessfulSignUp
+			})
 		);
 	}
+	lastSuccessfulSignUp = response;
 	const client = new ConvexHttpClient(convexUrl);
 	const result =
 		role === 'admin'

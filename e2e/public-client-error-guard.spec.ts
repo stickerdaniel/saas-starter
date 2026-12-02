@@ -78,6 +78,57 @@ test.describe('an allowed error', () => {
 	});
 });
 
+// Every response comes from page.route on an origin that resolves nowhere, so
+// the case sends no request to the deployment.
+test("a failed /_app/ request is recorded with the page's app entry", async ({
+	page,
+	appRequestFailures
+}) => {
+	const origin = 'https://client-error-guard.invalid';
+	const javascript = { status: 200, contentType: 'text/javascript' };
+	await page.route(`${origin}/**`, async (route) => {
+		const { pathname } = new URL(route.request().url());
+		if (pathname === '/')
+			return route.fulfill({
+				contentType: 'text/html',
+				body: '<script type="module" src="/_app/immutable/entry/app.Guard1.js"></script>'
+			});
+		if (pathname === '/_app/immutable/entry/app.Guard1.js')
+			return route.fulfill({
+				...javascript,
+				body: [
+					"await import('/_app/immutable/chunks/served.js');",
+					"await import('/_app/immutable/nodes/1.Missing.js').catch(() => {});",
+					"await import('/_app/immutable/nodes/2.Html.js').catch(() => {});",
+					"await import('/_app/immutable/nodes/3.Dropped.js').catch(() => {});",
+					'document.body.dataset.done = "1";'
+				].join('\n')
+			});
+		if (pathname === '/_app/immutable/chunks/served.js')
+			return route.fulfill({ ...javascript, body: 'export {};' });
+		if (pathname === '/_app/immutable/nodes/1.Missing.js')
+			return route.fulfill({
+				status: 404,
+				contentType: 'text/plain',
+				headers: { 'cf-ray': '8f1d-PDX' },
+				body: 'Not Found'
+			});
+		if (pathname === '/_app/immutable/nodes/2.Html.js')
+			return route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' });
+		return route.abort('failed');
+	});
+	await page.goto(`${origin}/`);
+	await expect(page.locator('body[data-done]')).toBeAttached();
+	await expect
+		.poll(() => [...appRequestFailures])
+		.toEqual([
+			'HTTP 404 /_app/immutable/nodes/1.Missing.js content-type=text/plain cf-ray=8f1d-PDX entry=app.Guard1.js',
+			'failed net::ERR_ABORTED /_app/immutable/nodes/1.Missing.js entry=app.Guard1.js',
+			'HTTP 200 /_app/immutable/nodes/2.Html.js content-type=text/html cf-ray=- entry=app.Guard1.js',
+			'failed net::ERR_FAILED /_app/immutable/nodes/3.Dropped.js entry=app.Guard1.js'
+		]);
+});
+
 // The guard must not pull a browser into tests that only use `request`.
 const withoutBrowser = test.extend({
 	browser: [
@@ -88,7 +139,11 @@ const withoutBrowser = test.extend({
 	]
 });
 
-withoutBrowser('a request-only test starts no browser', async ({ request, clientErrors }) => {
-	expect(request).toBeDefined();
-	expect(clientErrors).toEqual([]);
-});
+withoutBrowser(
+	'a request-only test starts no browser',
+	async ({ request, clientErrors, appRequestFailures }) => {
+		expect(request).toBeDefined();
+		expect(clientErrors).toEqual([]);
+		expect(appRequestFailures).toEqual([]);
+	}
+);

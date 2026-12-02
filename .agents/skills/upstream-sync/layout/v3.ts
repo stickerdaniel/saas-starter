@@ -357,6 +357,7 @@ const WEB_SCRIPTS = [
 	'e2e-ci.fixtures.ts',
 	'e2e-ci.test.ts',
 	'e2e-convex-url.test.ts',
+	'e2e-request-evidence.test.ts',
 	'e2e-signing-key.test.ts',
 	'env-schema-parity.contract.test.ts',
 	'env-schema-parity.test.ts',
