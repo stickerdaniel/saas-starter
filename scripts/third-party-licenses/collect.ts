@@ -9,7 +9,12 @@ import {
 	type Catalogue
 } from '../../src/lib/licenses/catalogue';
 import { loadThirdPartyLicensesConfig, type ThirdPartyLicensesConfig } from './config';
-import { findCssPackageInputs, findServiceWorkerEntry, uncoveredCssInputProblems } from './inputs';
+import {
+	cssInputProblems,
+	findCssPackageInputs,
+	findServiceWorkerEntry,
+	type RepositoryStylePackage
+} from './inputs';
 import { resolveThirdPartyNotices, type ShippedInput } from './resolve';
 import { buildCatalogue, serializeCatalogueJson, serializeCatalogueText } from './serialize';
 
@@ -18,6 +23,7 @@ export interface ThirdPartyLicensesOptions {
 	configFile?: string;
 	/** Directories, relative to the Vite root, whose CSS package directives must be covered. */
 	cssDirectories?: string[];
+	repositoryStylePackages?: RepositoryStylePackage[];
 }
 
 /** What one worker build shipped, captured before Vite folds it into the parent. */
@@ -193,6 +199,7 @@ export function thirdPartyLicenses(options: ThirdPartyLicensesOptions = {}): {
 } {
 	const configFile = options.configFile ?? 'third-party-licenses.config.json';
 	const cssDirectories = options.cssDirectories ?? ['src'];
+	const repositoryStylePackages = options.repositoryStylePackages ?? [];
 	const workers: WorkerRecord[] = [];
 	let config: ResolvedConfig;
 	let licenseConfig: ThirdPartyLicensesConfig | undefined;
@@ -254,10 +261,11 @@ export function thirdPartyLicenses(options: ThirdPartyLicensesOptions = {}): {
 				const configName = path
 					.relative(root, path.resolve(root, configFile))
 					.replaceAll('\\', '/');
-				const cssProblems = uncoveredCssInputProblems(
-					findCssPackageInputs(root, cssDirectories),
+				const cssProblems = cssInputProblems(
+					findCssPackageInputs(root, cssDirectories, repositoryStylePackages),
 					licenseConfig.extraPackages,
-					configName
+					configName,
+					[...cssDirectories, ...repositoryStylePackages.map((declared) => declared.directory)]
 				);
 				const result = resolveThirdPartyNotices({
 					root,
