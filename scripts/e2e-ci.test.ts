@@ -241,8 +241,8 @@ describe('Cloudflare build record selection', () => {
 });
 
 afterEach(() => {
-	vi.useRealTimers();
 	vi.restoreAllMocks();
+	vi.useRealTimers();
 	closeServers();
 });
 
@@ -688,21 +688,15 @@ describe('preview metadata policies', () => {
 			vi.useFakeTimers();
 			vi.spyOn(console, 'log').mockImplementation(() => {});
 			const onTime = globalThis.setTimeout;
-			const late = vi
-				.spyOn(globalThis, 'setTimeout')
-				.mockImplementation(((run: () => void, ms = 0) =>
-					onTime(run, ms + 101)) as typeof setTimeout);
+			vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms = 0) =>
+				onTime(run, ms + 101)) as typeof setTimeout);
 			const sample = alias([
 				['accepted', 'rebuilt'],
 				['accepted', 'accepted']
 			]);
-			try {
-				expect(await settle(waitForBuild(sample, expected, 600))).toContain(
-					'Preview build changed'
-				);
-			} finally {
-				late.mockRestore();
-			}
+			const message = await settle(waitForBuild(sample, expected, 600));
+			expect(message).toContain('Preview build changed');
+			expect(message).toContain(uuid('d'));
 			expect(sample).toHaveBeenCalledTimes(1);
 		});
 	});
