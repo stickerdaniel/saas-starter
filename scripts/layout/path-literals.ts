@@ -1,5 +1,6 @@
 import type { Edit } from './replacements.ts';
 import type { ReadExport } from './run.ts';
+import { CREATED_PROJECT_CASES, DEV_NOTICE_TEST_EDITS } from './tree/created-project-cases.ts';
 import { HARNESS_CASES } from './tree/harness-cases.ts';
 import { UNIT_SHARDS_TEST_EDITS } from './tree/unit-shards-test.ts';
 import { WORKFLOW_GUARD } from './tree/workflow-guard.ts';
@@ -14,6 +15,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 	...WORKFLOW_EDITS,
 	...WORKFLOW_GUARD,
 	...HARNESS_CASES,
+	...CREATED_PROJECT_CASES,
 	'.agents/skills/upstream-sync/scripts/list-upstream-changes.ts': {
 		sha256: 'b4e52afc4dc0131d067fd35b132f2870aecca70ee8e21fbc2b5c623db525a4c4',
 		edits: [
@@ -309,7 +311,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			],
 			[
 				"path.join('..', '..', 'scripts', 'local-convex-env.ts')",
-				"path.join('..', '..', 'packages', 'backend', 'scripts', 'local-convex-env.ts')"
+				"path.join('..', '..', '..', '..', 'packages', 'backend', 'scripts', 'local-convex-env.ts')"
 			],
 			[
 				"['run', script]",
@@ -333,7 +335,8 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				'cwd: checkout().repository\n\t\t\t\t})',
 				"cwd: path.join(checkout().repository, 'apps/web')\n\t\t\t\t})"
-			]
+			],
+			...DEV_NOTICE_TEST_EDITS
 		]
 	},
 	'scripts/create-saas-starter.integration.test.ts': {
