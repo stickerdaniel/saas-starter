@@ -161,6 +161,19 @@ function installsDependencies(step: InstallStep): boolean {
 	);
 }
 
+const VERIFY_INSTALLS = [
+	{
+		id: 'cli_install',
+		modules: 'packages/create-saas-starter/node_modules',
+		run: 'exec bun install --cwd packages/create-saas-starter --frozen-lockfile'
+	},
+	{
+		id: 'root_install',
+		modules: 'node_modules',
+		run: 'exec bun install --frozen-lockfile --ignore-scripts'
+	}
+] as const;
+
 const ROOT_TESTS_RUN = 'bun vitest --config vitest.tooling.config.ts --run ';
 const PACKAGE_TESTS_RUN = 'bun run --cwd packages/create-saas-starter vitest --run ';
 const SELECTOR_ASSIGNMENT = /^(?:runner|test)_pattern='/;
@@ -520,42 +533,31 @@ describe('creator workflows', () => {
 				jobs: { verify: { steps: InstallStep[] } };
 			}
 		).jobs.verify;
-		const attempts = steps.filter(runsBunInstall);
-		const firstAttempts = attempts.filter((step) => step['continue-on-error'] === true);
+		const start = steps.findIndex(runsBunInstall);
+		const end = steps.findLastIndex(runsBunInstall);
+		const sequence = steps.slice(start, end + 1);
 		const firstUse = steps.findIndex(
 			(step) => /\bbunx? /.test(step.run ?? '') && !runsBunInstall(step)
 		);
+		const shared = {
+			shell: 'bash',
+			env: sequence[0]?.env,
+			'working-directory': undefined,
+			'timeout-minutes': sequence[0]?.['timeout-minutes']
+		};
 
-		const destination = (step: InstallStep) =>
-			path.posix.join(
-				step['working-directory'] ?? '.',
-				/--cwd (\S+)/.exec(step.run ?? '')?.[1] ?? '.'
-			);
-
-		expect(firstAttempts.map(destination).sort()).toEqual(['.', 'packages/create-saas-starter']);
-		expect(firstUse).toBeGreaterThan(steps.findLastIndex(runsBunInstall));
-		for (const first of firstAttempts) {
-			expect(first.if, first.run).toBeUndefined();
-			expect(first.shell, first.run).toBe('bash');
-			expect(first.run).toMatch(/^exec bun install /);
-			expect(steps[steps.indexOf(first) + 1]?.if, first.run).toBe(
-				`steps.${first.id}.outcome == 'failure'`
-			);
-		}
-		expect(attempts.map(installControls)).toEqual(
-			firstAttempts.flatMap((first) => {
-				const directory = /--cwd (\S+)/.exec(first.run ?? '')?.[1];
-				return [
-					installControls(first),
-					{
-						...installControls(first),
-						id: undefined,
-						'continue-on-error': undefined,
-						if: `steps.${first.id}.outcome == 'failure'`,
-						run: `rm -rf ${directory === undefined ? '' : `${directory}/`}node_modules && ${first.run}`
-					}
-				];
-			})
+		expect(firstUse).toBeGreaterThan(end);
+		expect(sequence.map(installControls)).toEqual(
+			VERIFY_INSTALLS.flatMap(({ id, modules, run }) => [
+				{ ...shared, id, if: undefined, 'continue-on-error': true, run },
+				{
+					...shared,
+					id: undefined,
+					if: `steps.${id}.outcome == 'failure'`,
+					'continue-on-error': undefined,
+					run: `rm -rf ${modules} && ${run}`
+				}
+			])
 		);
 	});
 
