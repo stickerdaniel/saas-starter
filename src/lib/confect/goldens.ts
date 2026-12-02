@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { format } from 'prettier';
 
 export type Json =
 	null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
-export const GOLDENS_DIR = 'src/lib/confect/__goldens__';
+export const GOLDENS_DIR = fileURLToPath(new URL('./__goldens__', import.meta.url));
 
 export function isJsonList(value: Json | undefined): value is readonly Json[] {
 	return Array.isArray(value);

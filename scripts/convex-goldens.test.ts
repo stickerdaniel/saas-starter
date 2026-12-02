@@ -13,7 +13,7 @@ import {
 } from './convex-goldens';
 import { freshSurfaceOf } from './convex-surface';
 
-const golden = (name: string) => `../${GOLDENS_DIR}/${name}`;
+const golden = (name: string) => path.join(GOLDENS_DIR, name);
 
 function entriesOf(value: unknown): Array<[string, unknown]> {
 	return typeof value === 'object' && value !== null ? Object.entries(value) : [];
