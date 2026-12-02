@@ -179,9 +179,11 @@ describe('Convex compatibility entrypoint', () => {
 			mkdirSync(path.join(directory, 'src/lib/confect'), { recursive: true });
 			mkdirSync(path.join(directory, 'src/lib/convex'), { recursive: true });
 			const flat = flatCheckout({});
-			for (const file of ['convex.json', 'src/lib/convex/tsconfig.json']) {
-				writeFileSync(path.join(directory, file), flat[file]!);
-			}
+			writeFileSync(path.join(directory, 'convex.json'), flat['convex.json']!);
+			writeFileSync(
+				path.join(directory, 'src/lib/convex/tsconfig.json'),
+				flat['src/lib/convex/tsconfig.json']!
+			);
 			writeFileSync(path.join(directory, 'src/lib/confect/old.ts'), unresolvedHelper('pickOld()'));
 			commit('Baseline');
 			const baseline = git(['rev-parse', 'HEAD']).stdout.trim();
