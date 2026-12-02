@@ -2,10 +2,12 @@ import { spawnSync } from 'node:child_process';
 import {
 	copyFileSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync
@@ -20,6 +22,7 @@ import {
 } from '../../../.agents/skills/upstream-sync/layout/v3';
 import { sanitizedGitEnv } from '../../git-context';
 import { testExecutable } from '../../test-executable';
+import { linkDependencies } from './private-checkout';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -53,11 +56,7 @@ export function createCheckerClone(): { directory: string; repository: string } 
 			}
 		);
 		if (result.status !== 0) throw new Error(`Local checker clone failed: ${result.stderr}`);
-		symlinkSync(
-			path.join(ROOT, 'node_modules'),
-			path.join(repository, 'node_modules'),
-			process.platform === 'win32' ? 'junction' : 'dir'
-		);
+		linkDependencies(realpathSync.native(ROOT), repository);
 		// Every script, not the three the checker is spelled in. It imports `convex-surface.ts`
 		// and `terminal-output.ts` among others, and copying only the entrypoints left those at
 		// the committed revision: measured, a working-tree change that made the surface reader
@@ -110,16 +109,38 @@ type Manifest = Record<string, unknown> & {
 	devDependencies?: Record<string, string>;
 };
 
-const REAL_MANIFEST = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as Manifest;
-const REAL_CONVEX_JSON = JSON.parse(readFileSync(path.join(ROOT, 'convex.json'), 'utf8')) as {
-	functions: string;
-};
+const FLAT_FUNCTIONS = 'src/lib/convex/';
 
-function realVersion(name: string): string {
-	const version = REAL_MANIFEST.dependencies?.[name] ?? REAL_MANIFEST.devDependencies?.[name];
-	if (!version) throw new Error(`package.json declares no ${name}`);
-	return version;
+export function readCompatInputs(root: string) {
+	const placed = path.join(root, path.posix.dirname(BASE_TABLE.place('convex.json')!.to!));
+	const backend = existsSync(path.join(placed, 'convex.json')) ? placed : root;
+	const { name, version, type } = JSON.parse(
+		readFileSync(path.join(root, 'package.json'), 'utf8')
+	) as Manifest;
+	const backendManifestFile = path.join(backend, 'package.json');
+	const backendManifest = JSON.parse(readFileSync(backendManifestFile, 'utf8')) as Manifest;
+	const pin = (dependency: string) => {
+		const pinned =
+			backendManifest.dependencies?.[dependency] ?? backendManifest.devDependencies?.[dependency];
+		if (!pinned) throw new Error(`${backendManifestFile} declares no ${dependency}`);
+		return pinned;
+	};
+	const config = JSON.parse(readFileSync(path.join(backend, 'convex.json'), 'utf8')) as Record<
+		string,
+		unknown
+	> & { functions: string };
+	return {
+		manifest: { name, version, type },
+		config,
+		pins: { convex: pin('convex'), nodeTypes: pin('@types/node'), typescript: pin('typescript') },
+		tsconfig: readFileSync(path.join(backend, config.functions, 'tsconfig.json'), 'utf8'),
+		modules: path.join(backend, 'node_modules')
+	};
 }
+
+export type CompatInputs = ReturnType<typeof readCompatInputs>;
+
+const INPUTS = readCompatInputs(ROOT);
 
 function json(value: unknown): string {
 	return `${JSON.stringify(value, null, '\t')}\n`;
@@ -129,30 +150,28 @@ export type CheckoutFiles = Readonly<Record<string, string>>;
 
 export function flatCheckout(
 	files: CheckoutFiles,
-	manifest: (real: Manifest) => Manifest = (real) => real
+	manifest: (real: Manifest) => Manifest = (real) => real,
+	inputs: CompatInputs = INPUTS
 ): CheckoutFiles {
-	const { name, version, templateSetupVersion, type } = REAL_MANIFEST;
+	const { name, version, type } = inputs.manifest;
 	return {
 		'.gitignore': 'node_modules\n',
 		'bunfig.toml': readFileSync(path.join(ROOT, 'bunfig.toml'), 'utf8'),
-		'convex.json': json(REAL_CONVEX_JSON),
+		'convex.json': json({ ...inputs.config, functions: FLAT_FUNCTIONS }),
 		'package.json': json(
 			manifest({
 				name,
 				version,
-				templateSetupVersion,
+				templateSetupVersion: 2,
 				type,
-				dependencies: { convex: realVersion('convex') },
+				dependencies: { convex: inputs.pins.convex },
 				devDependencies: {
-					'@types/node': realVersion('@types/node'),
-					typescript: realVersion('typescript')
+					'@types/node': inputs.pins.nodeTypes,
+					typescript: inputs.pins.typescript
 				}
 			})
 		),
-		'src/lib/convex/tsconfig.json': readFileSync(
-			path.join(ROOT, 'src/lib/convex/tsconfig.json'),
-			'utf8'
-		),
+		'src/lib/convex/tsconfig.json': inputs.tsconfig,
 		...files
 	};
 }
@@ -168,17 +187,20 @@ export function memberManifest(name: string, dependencies: Record<string, string
 	});
 }
 
-export function workspaceCheckout(files: CheckoutFiles): CheckoutFiles {
-	const flat = flatCheckout(files);
+export function workspaceCheckout(
+	files: CheckoutFiles,
+	inputs: CompatInputs = INPUTS
+): CheckoutFiles {
+	const flat = flatCheckout(files, undefined, inputs);
 	const placed: Record<string, string> = {};
 	for (const [file, text] of Object.entries(flat)) {
 		const to = BASE_TABLE.place(file)?.to ?? file;
 		placed[to] = text;
 	}
 	const config = BASE_TABLE.place('convex.json')!.to!;
-	const functions = BASE_TABLE.place(REAL_CONVEX_JSON.functions)!.to!;
+	const functions = BASE_TABLE.place(FLAT_FUNCTIONS)!.to!;
 	placed[config] = json({
-		...REAL_CONVEX_JSON,
+		...inputs.config,
 		functions: `${path.posix.relative(path.posix.dirname(config), functions)}/`
 	});
 	const root = JSON.parse(flat['package.json']!) as Manifest;
@@ -194,7 +216,7 @@ export function workspaceCheckout(files: CheckoutFiles): CheckoutFiles {
 		const { root: directory, name } = WORKSPACES[workspace];
 		placed[`${directory}package.json`] ??= memberManifest(
 			name ?? workspace,
-			workspace === 'backend' ? { convex: realVersion('convex') } : {}
+			workspace === 'backend' ? { convex: inputs.pins.convex } : {}
 		);
 	}
 	return placed;
@@ -208,7 +230,10 @@ export interface LayoutFixture {
 	run(): { status: number | null; output: string };
 }
 
-export function withLayoutFixture<T>(body: (fixture: LayoutFixture) => T): T {
+export function withLayoutFixture<T>(
+	body: (fixture: LayoutFixture) => T,
+	inputs: CompatInputs = INPUTS
+): T {
 	const directory = mkdtempSync(path.join(tmpdir(), 'convex-compat-layout-'));
 	const repository = path.join(directory, 'repository');
 	const env = sanitizedGitEnv();
@@ -288,7 +313,7 @@ export function withLayoutFixture<T>(body: (fixture: LayoutFixture) => T): T {
 		mkdirSync(repository);
 		git(['init', '--quiet', '--initial-branch=main']);
 		symlinkSync(
-			path.join(ROOT, 'node_modules'),
+			inputs.modules,
 			path.join(repository, 'node_modules'),
 			process.platform === 'win32' ? 'junction' : 'dir'
 		);

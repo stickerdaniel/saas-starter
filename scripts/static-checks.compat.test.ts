@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	chmodSync,
+	mkdtempSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -198,6 +206,12 @@ describe('Convex compatibility static-check entrypoint', { timeout: CHECKER_SPAW
 			const foreignGit = (args: string[]) =>
 				spawnSync('git', args, { cwd: foreignRepository, env, encoding: 'utf8' });
 			try {
+				const modules = path.join(checkout.repository, 'node_modules');
+				expect(lstatSync(modules).isDirectory()).toBe(true);
+				expect(existsSync(path.join(modules, '$app'))).toBe(false);
+				expect(
+					existsSync(path.join(checkout.repository, 'packages/eslint-plugin/node_modules'))
+				).toBe(true);
 				mkdirSync(foreignRepository, { recursive: true });
 				expect(foreignGit(['init', '--quiet', '--initial-branch=main']).status).toBe(0);
 				expect(foreignGit(['config', 'core.hooksPath', 'original-hooks']).status).toBe(0);
