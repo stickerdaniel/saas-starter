@@ -187,6 +187,7 @@
 		},
 		"auth": {
 			"getAvailableOAuthProviders": ["public", "query", "5151b7eb8536aa97", "3bde3f56ec759292"],
+			"issuePasswordReset": ["internal", "action", "045a237d0128e948", "bcde375ebd4cbacf"],
 			"onCreate": ["internal", "mutation", "4a114ce21fdc770e", "74234e98afe7498f"],
 			"onDelete": ["internal", "mutation", "4a114ce21fdc770e", "74234e98afe7498f"],
 			"onUpdate": ["internal", "mutation", "c231f2075d06af1f", "74234e98afe7498f"]

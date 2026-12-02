@@ -3,12 +3,17 @@ import { requireRunMutationCtx } from '@convex-dev/better-auth/utils';
 import { convex } from '@convex-dev/better-auth/plugins';
 import { components, internal } from '../convex/_generated/api';
 import type { DataModel } from '../convex/_generated/dataModel';
-import type { GenericMutationCtx } from 'convex/server';
+import type { GenericActionCtx, GenericMutationCtx } from 'convex/server';
 import { passkey } from '@better-auth/passkey';
 import { admin } from 'better-auth/plugins/admin';
 import { anonymous } from 'better-auth/plugins/anonymous';
-import { betterAuth, type BetterAuthOptions } from 'better-auth';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from 'better-auth';
+import {
+	APIError,
+	createAuthEndpoint,
+	createAuthMiddleware,
+	requestPasswordReset
+} from 'better-auth/api';
 import * as val from 'valibot';
 import { asOAuthError, assertConsentIsCurrent, assertRefreshHasGrant } from './oauth/grants';
 import { createOAuthProvider, mcpAccess } from './oauth/provider';
@@ -549,22 +554,22 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			// Invalidate all other sessions after a password reset (e.g. account recovery after takeover)
 			revokeSessionsOnPasswordReset: true,
 			requireEmailVerification: true,
-			// Password reset email. Better Auth awaits this callback for a known
-			// address and skips it for an unknown one, so the callback only schedules:
-			// rendering and the Resend enqueue stay off the response path that would
-			// reveal the account. The route's email-configuration preflight has run.
 			sendResetPassword: async ({ user, url }: SendResetPasswordArgs) => {
 				const mutationCtx = requireRunMutationCtx(ctx);
 				const email = requireAuthUserEmail(user, 'reset password email');
 				// Better Auth sends this for an OAuth-only account too, and the link
 				// works there: resetPassword creates the credential account it lacks.
 				// Only the wording has to know the difference.
-				await mutationCtx.scheduler.runAfter(0, internal.emails.send.sendResetPasswordEmail, {
-					email,
-					resetUrl: url,
-					userName: user.name ?? undefined,
-					userId: user.id
-				});
+				try {
+					await mutationCtx.scheduler.runAfter(0, internal.emails.send.sendResetPasswordEmail, {
+						email,
+						resetUrl: url,
+						userName: user.name ?? undefined,
+						userId: user.id
+					});
+				} catch {
+					console.error({ code: 'password_reset_mail_schedule_failed' });
+				}
 			}
 		},
 		emailVerification: {
@@ -652,6 +657,69 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 	} satisfies BetterAuthOptions;
 };
 
+type PasswordResetRequest = { email: string; redirectTo?: string };
+
+const PASSWORD_RESET_ACCEPTED = {
+	status: true,
+	message: 'If this email exists in our system, check your email for the reset link'
+};
+
+const passwordResetAdmission = (ctx: GenericCtx<DataModel>) =>
+	({
+		id: 'password-reset-admission',
+		endpoints: {
+			requestPasswordReset: createAuthEndpoint(
+				requestPasswordReset.path,
+				requestPasswordReset.options,
+				async (endpointCtx) => {
+					if (!endpointCtx.context.options.emailAndPassword?.sendResetPassword) {
+						throw APIError.from('BAD_REQUEST', {
+							message: "Reset password isn't enabled",
+							code: 'RESET_PASSWORD_DISABLED'
+						});
+					}
+					const { email, redirectTo } = endpointCtx.body;
+					try {
+						await requireRunMutationCtx(ctx).scheduler.runAfter(
+							0,
+							internal.auth.issuePasswordReset,
+							{ email, redirectTo }
+						);
+					} catch {
+						throw APIError.from('SERVICE_UNAVAILABLE', {
+							message: 'Password reset is unavailable, try again later',
+							code: 'PASSWORD_RESET_UNAVAILABLE'
+						});
+					}
+					return endpointCtx.json(PASSWORD_RESET_ACCEPTED);
+				}
+			)
+		}
+	}) satisfies BetterAuthPlugin;
+
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
-	return betterAuth(createAuthOptions(ctx));
+	const options = createAuthOptions(ctx);
+	return betterAuth({ ...options, plugins: [...options.plugins, passwordResetAdmission(ctx)] });
+};
+
+const issuanceLogger: BetterAuthOptions['logger'] = {
+	log: (level) => {
+		const event = { code: 'password_reset_auth_log', level };
+		if (level === 'error') console.error(event);
+		else console.warn(event);
+	}
+};
+
+export const issuePasswordReset = async (
+	ctx: GenericActionCtx<DataModel>,
+	request: PasswordResetRequest
+): Promise<void> => {
+	try {
+		await betterAuth({
+			...createAuthOptions(ctx),
+			logger: issuanceLogger
+		}).api.requestPasswordReset({ body: request });
+	} catch {
+		console.error({ code: 'password_reset_issuance_failed' });
+	}
 };
