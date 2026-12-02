@@ -1093,17 +1093,40 @@ describe('confect codegen closure', () => {
 		expect(codegen).not.toHaveBeenCalled();
 	});
 
-	it('links a nested package of a member to its copy without its own node_modules', async () => {
+	it.each([
+		{ held: 'one.js', ignored: 'two.js' },
+		{ held: 'two.js', ignored: 'one.js' }
+	])(
+		'refuses a link whose target has the listed file $held and the ignored file $ignored',
+		async ({ held, ignored }) => {
+			const root = workspace();
+			const backend = path.join(root, BACKEND);
+			write(backend, `extra/${held}`, "export const fieldName = 'label';\n");
+			write(backend, `extra/${ignored}`, 'LIVE\n');
+			write(backend, '.gitignore', `node_modules\nextra/${ignored}\n`);
+			runGit(backend, ['init', '-q']);
+			symlinkSync(
+				path.join(backend, 'extra'),
+				path.join(backend, 'node_modules/@fixture/extra'),
+				'junction'
+			);
+			const codegen = vi.fn<Codegen>();
+
+			await expect(preflight(root, codegen)).rejects.toThrow(
+				/node_modules\/@fixture\/extra resolves to live source at/
+			);
+			expect(codegen).not.toHaveBeenCalled();
+		}
+	);
+
+	it('links a nested package of a member to its copy and refuses it once it has a node_modules of its own', async () => {
 		const root = workspace();
 		const backend = path.join(root, BACKEND);
 		const sub = path.join(backend, 'packages/extra/sub');
 		writeJson(sub, 'package.json', { name: '@fixture/sub', version: '1.0.0' });
 		write(sub, 'index.js', "export const fieldName = 'label';\n");
-		writeJson(sub, 'node_modules/dependency/package.json', {
-			name: 'dependency',
-			version: '1.0.0'
-		});
 		symlinkSync(sub, path.join(backend, 'node_modules/@fixture/sub'), 'junction');
+		const codegen = vi.fn<Codegen>();
 		let observed: Json = {};
 
 		await preflight(
@@ -1112,13 +1135,20 @@ describe('confect codegen closure', () => {
 				const target = realpathSync(path.join(scratch, 'node_modules/@fixture/sub'));
 				observed = {
 					live: isLiveOf(root, target),
-					index: existsSync(path.join(target, 'index.js')),
-					nodeModules: existsSync(path.join(target, 'node_modules'))
+					index: existsSync(path.join(target, 'index.js'))
 				};
 			})
 		);
+		writeJson(sub, 'node_modules/dependency/package.json', {
+			name: 'dependency',
+			version: '1.0.0'
+		});
 
-		expect(observed).toEqual({ live: false, index: true, nodeModules: false });
+		await expect(preflight(root, codegen)).rejects.toThrow(
+			/node_modules\/@fixture\/sub resolves to live source at .* A node_modules directory below it is never in the copy/
+		);
+		expect(observed).toEqual({ live: false, index: true });
+		expect(codegen).not.toHaveBeenCalled();
 	});
 
 	it('refuses a link into the node_modules of a member before the generation', async () => {
@@ -1340,6 +1370,32 @@ describe('confect codegen closure', () => {
 		);
 
 		expect(target).toBe(realpathSync(path.join(packages, '@fixture/real')));
+	});
+
+	it("links a fixture package from a store-linked source entry by the entry's own link", async () => {
+		const root = workspace();
+		const source = scratchDirectory('confect-source-');
+		const packages = path.join(source, 'node_modules');
+		const cached = path.join(source, 'cache/links/vendor/node_modules/@fixture/vendor');
+		const stored = path.join(packages, '.bun/vendor@1/node_modules/@fixture/vendor');
+		writeJson(cached, 'package.json', { name: '@fixture/vendor', version: '1.0.0' });
+		mkdirSync(path.dirname(stored), { recursive: true });
+		symlinkSync(cached, stored, 'junction');
+		mkdirSync(path.join(packages, '@fixture'), { recursive: true });
+		symlinkSync(stored, path.join(packages, '@fixture/vendor'), 'junction');
+		const entry = installedEntry('@fixture/vendor', path.join(root, '.installed'), packages);
+		symlinkSync(entry, path.join(root, BACKEND, 'node_modules/@fixture/vendor'), 'junction');
+		let target = '';
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				target = realpathSync(path.join(scratch, 'node_modules/@fixture/vendor'));
+			})
+		);
+
+		expect(entry).toBe(stored);
+		expect(target).toBe(realpathSync(cached));
 	});
 });
 

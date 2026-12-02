@@ -202,11 +202,17 @@ function assertNoGitlinks(root: string): void {
 	}
 }
 
-function* walk(root: string, relative = ''): Generator<string> {
+function* walk(
+	root: string,
+	relative = '',
+	installs: 'skipped' | 'named' = 'skipped'
+): Generator<string> {
 	for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
-		if (entry.name === NODE_MODULES || entry.name === GIT_DIRECTORY) continue;
+		if (entry.name === GIT_DIRECTORY) continue;
 		const child = relative === '' ? entry.name : `${relative}/${entry.name}`;
-		if (entry.isDirectory()) yield* walk(root, child);
+		if (entry.name === NODE_MODULES) {
+			if (installs === 'named') yield child;
+		} else if (entry.isDirectory()) yield* walk(root, child, installs);
 		else yield child;
 	}
 }
@@ -217,7 +223,7 @@ function walkedFiles(root: string): string[] {
 
 function holdsEvery(listed: ReadonlySet<string>, directory: string): boolean {
 	let files = 0;
-	for (const file of walk(directory)) {
+	for (const file of walk(directory, '', 'named')) {
 		if (!listed.has(path.join(directory, file))) return false;
 		files += 1;
 	}
@@ -452,7 +458,7 @@ function assertPrivateLinks(parent: string, base: string): void {
 			}
 			if (!isWithin(target, own) && !isInstalled(path.join(base, path.relative(parent, child)))) {
 				throw new CodegenError(
-					`${path.relative(parent, child).split(path.sep).join('/')} resolves to live source at ${target} outside the scratch copy. The copy links a live directory only when it is a member of the closure or when it holds files and the copy holds every one of them.`
+					`${path.relative(parent, child).split(path.sep).join('/')} resolves to live source at ${target} outside the scratch copy. The copy links a live directory only when it is a member of the closure or when it holds files and the copy holds every one of them. A node_modules directory below it is never in the copy.`
 				);
 			}
 		}
