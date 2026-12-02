@@ -307,6 +307,46 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			]
 		]
 	},
+	'scripts/dev-lockfile-notice.test.ts': {
+		sha256: 'fb9c337aba2977077ab8a353bc7cae218dd04cb7f5b275c43a8f7a544ea3df08',
+		edits: [
+			[
+				"const LOCKFILE_NOTICE = '[confect-dev] bun.lock changed. Restart the dev server to apply it.';",
+				"const LOCKFILE_NOTICE =\n\t'[confect-dev] ../../bun.lock changed. Restart the dev server to apply it.';"
+			],
+			[
+				"const INSTALLED = ['src/lib/emails/generated'];",
+				"const INSTALLED = ['packages/emails/src/generated'];"
+			],
+			[
+				"path.join('..', '..', 'scripts', 'local-convex-env.ts')",
+				"path.join('..', '..', 'packages', 'backend', 'scripts', 'local-convex-env.ts')"
+			],
+			[
+				"['run', script]",
+				"script === 'dev' ? ['run', script] : ['run', '--cwd', 'apps/web', script]"
+			],
+			[
+				'lines.push(...parts.map((line) => line.trimEnd()));',
+				"lines.push(...parts.map((line) => line.replace(/^@repo\\/web [\\w:]+: /, '').trimEnd()));"
+			],
+			["'package.json',\n", "'packages/backend/package.json',\n"],
+			["original('package.json')", "original('packages/backend/package.json')"],
+			[
+				"rewrite('convex.json', Buffer.concat([original('convex.json'), Buffer.from('\\n')]));",
+				"rewrite(\n\t\t'packages/backend/convex.json',\n\t\tBuffer.concat([original('packages/backend/convex.json'), Buffer.from('\\n')])\n\t);"
+			],
+			{
+				all: "rewrite('vite.config.ts', Buffer.concat([original('vite.config.ts'), Buffer.from('\\n')]));",
+				to: "rewrite(\n\t'apps/web/vite.config.ts',\n\tBuffer.concat([original('apps/web/vite.config.ts'), Buffer.from('\\n')])\n);"
+			},
+			{ all: "noticeOf('vite.config.ts')", to: "noticeOf('../../apps/web/vite.config.ts')" },
+			[
+				'cwd: checkout().repository\n\t\t\t\t})',
+				"cwd: path.join(checkout().repository, 'apps/web')\n\t\t\t\t})"
+			]
+		]
+	},
 	'scripts/lighthouse-budget.test.ts': {
 		sha256: '977a24acb89c1573629050e5dc91f82e940c3d50e1a55a236c6d0a94750200bd',
 		edits: [
