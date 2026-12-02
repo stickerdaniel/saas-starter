@@ -66,7 +66,8 @@ describe('reduceManifest', () => {
 				'miniflare'
 			]
 		],
-		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], []]
+		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], []],
+		['packages/create-saas-starter/', 'vitest run --passWithNoTests', [], []]
 	])(
 		'runs only the remaining suites of %spackage.json and drops what only the tests used',
 		(root, test, scripts, dependencies) => {
@@ -78,6 +79,14 @@ describe('reduceManifest', () => {
 			expect(removed(full.devDependencies, reduced.devDependencies)).toEqual(dependencies);
 		}
 	);
+
+	it('keeps the creator test strict in the full tree and its reduced manifest as it is', () => {
+		const root = 'packages/create-saas-starter/';
+		const reduced = reduceManifest(manifestText(root), ['tests'], root);
+
+		expect(JSON.parse(manifestText(root)).scripts.test).toBe('vitest run');
+		expect(reduceManifest(reduced, ['tests'], root)).toBe(reduced);
+	});
 
 	it.each<[WorkspaceRoot, number]>([
 		['packages/backend/', 19],
