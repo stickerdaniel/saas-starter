@@ -1103,6 +1103,11 @@
 		"signup": "Registrarse"
 	},
 	"pricing": {
+		"allowance": {
+			"community_messages": "{count, plural, one {# mensaje en la comunidad} other {# mensajes en la comunidad}} por {period}",
+			"community_messages_total": "{count, plural, one {# mensaje en la comunidad} other {# mensajes en la comunidad}}",
+			"community_messages_unlimited": "Mensajes en la comunidad ilimitados"
+		},
 		"buttons": {
 			"loading": "Cargando..."
 		},
@@ -1116,19 +1121,18 @@
 				"3": "Funciones de seguridad avanzadas"
 			},
 			"free": {
-				"0": "3 mensajes por mes",
-				"1": "Acceso completo al código fuente",
-				"2": "Todas las funciones incluidas",
-				"3": "Licencia MIT"
+				"0": "Acceso completo al código fuente",
+				"1": "Todas las funciones incluidas",
+				"2": "Licencia MIT"
 			},
 			"pro": {
-				"0": "Mensajes ilimitados",
-				"1": "Acceso completo al código fuente",
-				"2": "Todas las funciones incluidas",
-				"3": "Soporte prioritario"
+				"0": "Acceso completo al código fuente",
+				"1": "Todas las funciones incluidas",
+				"2": "Soporte prioritario"
 			}
 		},
 		"popular_badge": "Popular",
+		"price": "{amount} / {period}",
 		"tiers": {
 			"enterprise": {
 				"button": "Contactar Ventas",
@@ -1139,16 +1143,14 @@
 			"free": {
 				"button": "Gratis para siempre",
 				"description": "Perfecto para comenzar",
-				"name": "Gratis",
-				"price": "$0 / mes"
+				"name": "Gratis"
 			},
 			"pro": {
-				"button": "Actualizar a Pro",
+				"button": "Actualizar a {name}",
 				"button_loading": "Procesando...",
 				"button_manage": "Gestionar Suscripción",
-				"description": "Mensajes ilimitados y soporte prioritario",
-				"name": "Pro",
-				"price": "$10 / mes"
+				"description": "Mensajes en la comunidad ilimitados y soporte prioritario",
+				"name": "Pro"
 			}
 		},
 		"title": "Precios que Escalan Contigo"

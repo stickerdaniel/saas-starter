@@ -1103,6 +1103,11 @@
 		"signup": "Registrieren"
 	},
 	"pricing": {
+		"allowance": {
+			"community_messages": "{count, plural, one {# Community-Nachricht} other {# Community-Nachrichten}} pro {period}",
+			"community_messages_total": "{count, plural, one {# Community-Nachricht} other {# Community-Nachrichten}}",
+			"community_messages_unlimited": "Unbegrenzte Community-Nachrichten"
+		},
 		"buttons": {
 			"loading": "Lädt..."
 		},
@@ -1116,19 +1121,18 @@
 				"3": "Erweiterte Sicherheitsfunktionen"
 			},
 			"free": {
-				"0": "3 Nachrichten pro Monat",
-				"1": "Vollständiger Quellcode-Zugriff",
-				"2": "Alle Funktionen enthalten",
-				"3": "MIT-Lizenz"
+				"0": "Vollständiger Quellcode-Zugriff",
+				"1": "Alle Funktionen enthalten",
+				"2": "MIT-Lizenz"
 			},
 			"pro": {
-				"0": "Unbegrenzte Nachrichten",
-				"1": "Vollständiger Quellcode-Zugriff",
-				"2": "Alle Funktionen enthalten",
-				"3": "Priority-Support"
+				"0": "Vollständiger Quellcode-Zugriff",
+				"1": "Alle Funktionen enthalten",
+				"2": "Priority-Support"
 			}
 		},
 		"popular_badge": "Beliebt",
+		"price": "{amount} / {period}",
 		"tiers": {
 			"enterprise": {
 				"button": "Vertrieb kontaktieren",
@@ -1139,16 +1143,14 @@
 			"free": {
 				"button": "Für immer kostenlos",
 				"description": "Perfekt für den Einstieg",
-				"name": "Kostenlos",
-				"price": "0€ / Monat"
+				"name": "Kostenlos"
 			},
 			"pro": {
-				"button": "Auf Pro upgraden",
+				"button": "Auf {name} upgraden",
 				"button_loading": "Wird verarbeitet...",
 				"button_manage": "Abonnement verwalten",
-				"description": "Unbegrenzte Nachrichten und Priority-Support",
-				"name": "Pro",
-				"price": "10€ / Monat"
+				"description": "Unbegrenzte Community-Nachrichten und Priority-Support",
+				"name": "Pro"
 			}
 		},
 		"title": "Preise, die mit dir wachsen"

@@ -1,33 +1,52 @@
 import { LEGAL_CONFIG } from '#lib/config/legal.js';
 import { markdownText } from '#lib/markdown/literals.js';
 import type { MarketingMarkdownDocument } from '#lib/markdown/types.js';
+import { publicPricing, type PublicPlan } from '#lib/server/pricing.js';
+
+const { free, pro } = publicPricing('en');
+
+function priceBullet(plan: PublicPlan) {
+	return plan.billingPeriod
+		? markdownText`Price: ${plan.price} per ${plan.billingPeriod}`
+		: markdownText`Price: ${plan.price}`;
+}
+
+function communityMessagesBullets(plan: PublicPlan) {
+	const messages = plan.communityMessages;
+	if (!messages) return [];
+	if (messages.unlimited) return ['Unlimited community messages'];
+	const allowance = `${messages.included} community ${messages.included === 1 ? 'message' : 'messages'}`;
+	return [
+		messages.period ? markdownText`${allowance} per ${messages.period}` : markdownText`${allowance}`
+	];
+}
 
 export const marketingMarkdown: MarketingMarkdownDocument = {
 	title: 'Pricing',
-	description: markdownText`Review the public pricing structure for the ${LEGAL_CONFIG.brandName} template, including the free, pro, and enterprise tiers shown on the marketing site.`,
+	description: markdownText`Review the public pricing structure for the ${LEGAL_CONFIG.brandName} template, including the ${free.name}, ${pro.name}, and Enterprise tiers shown on the marketing site.`,
 	sections: [
 		{
 			heading: 'Pricing summary',
 			paragraphs: [
-				'The starter exposes three public pricing tiers: Free, Pro, and Enterprise.',
+				markdownText`The starter exposes three public pricing tiers: ${free.name}, ${pro.name}, and Enterprise.`,
 				'The pricing page includes interactive billing actions in the HTML experience, but the markdown representation is intentionally descriptive and excludes live billing behavior.'
 			]
 		},
 		{
-			heading: 'Free tier',
+			heading: markdownText`${free.name} tier`,
 			bullets: [
-				'Price: $0 per month',
-				'3 messages per month',
+				priceBullet(free),
+				...communityMessagesBullets(free),
 				'Full source code access',
 				'All features included',
 				'MIT License'
 			]
 		},
 		{
-			heading: 'Pro tier',
+			heading: markdownText`${pro.name} tier`,
 			bullets: [
-				'Price: $10 per month',
-				'Unlimited messages',
+				priceBullet(pro),
+				...communityMessagesBullets(pro),
 				'Full source code access',
 				'All features included',
 				'Priority support'

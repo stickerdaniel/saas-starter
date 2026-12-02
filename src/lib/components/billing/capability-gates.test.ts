@@ -7,7 +7,13 @@ import type * as Svelte from 'svelte';
 import type * as SvelteReactivity from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
+import { FormatIcu } from '@tolgee/format-icu';
+import { TolgeeCore } from '@tolgee/svelte';
 import en from '../../../i18n/en.json';
+import de from '../../../i18n/de.json';
+import es from '../../../i18n/es.json';
+import fr from '../../../i18n/fr.json';
+import { SUPPORTED_LANGUAGES, type LanguageCode } from '#lib/i18n/languages.js';
 
 vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
@@ -89,6 +95,44 @@ vi.mock('#lib/components/SEOHead.svelte', () => ({ default: () => {} }));
 vi.mock('../../../routes/[[lang]]/app/ai-chat/thread-chat.svelte', () => ({
 	default: threadChat
 }));
+vi.mock('#lib/server/auth-layout-data.js', () => ({ billingPageAuthLoad: async () => ({}) }));
+vi.mock('../../../../autumn.config', async () => {
+	const { feature, plan } = await import('atmn');
+	const messages = feature({
+		featureId: 'messages',
+		name: 'Messages',
+		type: 'metered',
+		consumable: true
+	});
+	const monthly = { interval: 'month' } as const;
+	return {
+		baseCurrency: 'USD',
+		messages,
+		plans: [
+			plan({
+				planId: 'free',
+				name: 'Free',
+				versionSlug: 'v1',
+				active: false,
+				items: [{ featureId: messages.featureId, included: 3, reset: monthly }]
+			}),
+			plan({
+				planId: 'free',
+				name: 'Free',
+				versionSlug: 'v2',
+				active: true,
+				items: [{ featureId: messages.featureId, included: 5, reset: monthly }]
+			}),
+			plan({
+				planId: 'pro',
+				name: 'Builder',
+				active: true,
+				price: { amount: 12, interval: 'year' },
+				items: [{ featureId: messages.featureId, unlimited: true, reset: monthly }]
+			})
+		]
+	};
+});
 
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
 import CheckoutProviderHarness from './test-fixtures/CheckoutProviderHarness.svelte';
@@ -96,12 +140,20 @@ import CheckoutManagerProbe from './test-fixtures/CheckoutManagerProbe.svelte';
 import type { BillingCheckoutManager } from './checkout-context.svelte.ts';
 import NavUserHarness from './test-fixtures/NavUserHarness.svelte';
 import PricingThree from '#blocks/pricing/pricing-three.svelte';
+import { load as loadPricingPage } from '../../../routes/[[lang]]/(marketing)/pricing/+page.server';
 import AIChatPage from '../../../routes/[[lang]]/app/ai-chat/+page.svelte';
+import { publicPricing } from '#lib/server/pricing.js';
+import {
+	createMarketingMarkdownResponse,
+	getMarketingMarkdownDocument
+} from '#lib/markdown/marketing.js';
 
 // Carried by every rejected operation below; no console argument may reveal it.
 const secret = 'provider-secret-5a';
 const usable = { usable: true } as const;
 const unavailable = { usable: false, reason: 'unavailable' } as const;
+const pricing = publicPricing('en');
+const catalogs = { en, de, es, fr } satisfies Record<LanguageCode, unknown>;
 
 let component: ReturnType<typeof mount> | undefined;
 let client: ConvexClient;
@@ -109,15 +161,22 @@ let consoleOutput: () => string;
 
 async function mountUnderProvider<Props extends Record<string, unknown>>(
 	content: Component<Props>,
-	contentProps: Props
+	contentProps: Props,
+	language: LanguageCode = 'en'
 ): Promise<void> {
+	const tolgee = TolgeeCore()
+		.use(FormatIcu())
+		.init({ language, staticData: { [language]: catalogs[language] } });
+	await tolgee.run();
 	component = mount(ChatTestProvider, {
 		target: document.body,
 		props: {
 			client,
 			content: CheckoutProviderHarness as unknown as Component<Record<string, unknown>>,
-			contentProps: { content, contentProps }
-		}
+			contentProps: { content, contentProps },
+			provideTolgee: false
+		},
+		context: new Map([['tolgeeContext', { tolgee }]])
 	});
 	await tick();
 }
@@ -229,7 +288,7 @@ describe('billing checkout provider', () => {
 		]
 	])('offers no checkout while billing is %s', async (_state, data) => {
 		state.page.data = data;
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 
 		expect(checkoutButton().disabled).toBe(true);
 		expect(statusText()).toContain(en.capabilities.billing_unavailable);
@@ -244,7 +303,7 @@ describe('billing checkout provider', () => {
 	])('starts checkout when billing is %s', async (_state, data) => {
 		state.page.data = data;
 		autumn.checkout.mockReturnValue(new Promise(() => {}));
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 
 		expect(statusText()).not.toContain(en.capabilities.billing_unavailable);
 		checkoutButton().click();
@@ -258,7 +317,7 @@ describe('billing checkout provider', () => {
 		state.page.data = { capabilities: { billing: usable, ai: unavailable } };
 		autumn.checkout.mockResolvedValue(null);
 		autumn.errors.set(autumn.checkout, new Error(secret));
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 
 		checkoutButton().click();
 
@@ -274,7 +333,7 @@ describe('billing checkout provider', () => {
 		autumn.checkout.mockResolvedValue(confirmationPreview);
 		autumn.attach.mockResolvedValue(null);
 		autumn.errors.set(autumn.attach, new Error(secret));
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 		checkoutButton().click();
 		const confirm = await vi.waitFor(() => {
 			const button = document.querySelector<HTMLButtonElement>(
@@ -305,7 +364,7 @@ describe('billing checkout provider', () => {
 		state.page.data = { capabilities: { billing: usable, ai: unavailable } };
 		autumn.checkout.mockResolvedValue(confirmationPreview);
 		const chunk = holdDialogChunk();
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 
 		checkoutButton().click();
 		await vi.waitFor(() => expect(chunk.requested).toBe(true));
@@ -323,7 +382,7 @@ describe('billing checkout provider', () => {
 			.mockResolvedValueOnce(confirmationPreview)
 			.mockResolvedValue({ ...confirmationPreview, total: 20 });
 		const chunk = holdDialogChunk();
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 		checkoutButton().click();
 		await new Promise((resolve) => setTimeout(resolve));
 		expect(checkoutButton().disabled).toBe(false);
@@ -347,7 +406,7 @@ describe('billing checkout provider', () => {
 		vi.doMock('./checkout-dialog.svelte', () => {
 			throw new Error('Failed to fetch dynamically imported module');
 		});
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 
 		checkoutButton().click();
 		await vi.waitFor(() =>
@@ -388,7 +447,7 @@ describe('billing checkout provider', () => {
 		state.page.data = { capabilities: { billing: usable, ai: unavailable } };
 		autumn.checkout.mockReturnValue(new Promise(() => {}));
 		live.set('authenticated', false);
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 
 		live.set('authenticated', true);
 		await tick();
@@ -402,7 +461,7 @@ describe('billing checkout provider', () => {
 
 	it('offers billing management once the customer becomes Pro after mount', async () => {
 		state.page.data = { capabilities: { billing: usable, ai: unavailable } };
-		await mountUnderProvider(PricingThree, {});
+		await mountUnderProvider(PricingThree, { pricing });
 		expect(checkoutButton()).not.toBeNull();
 
 		live.set('customer', { ...autumn.customer, products: [{ id: 'pro' }] });
@@ -565,5 +624,62 @@ describe('AI chat page capability gate', () => {
 		expect(goto).not.toHaveBeenCalled();
 		expect(statusText()).toContain(en.aria.loading);
 		expect(consoleOutput()).not.toContain(secret);
+	});
+});
+
+describe('public pricing', () => {
+	const cards = {
+		en: {
+			free: ['Free', '$0', '5 community messages per month'],
+			pro: ['Builder', '$12 / year', 'Unlimited community messages', 'Upgrade to Builder']
+		},
+		de: {
+			free: ['Free', '0 $', '5 Community-Nachrichten pro Monat'],
+			pro: ['Builder', '12 $ / Jahr', 'Unbegrenzte Community-Nachrichten', 'Auf Builder upgraden']
+		},
+		es: {
+			free: ['Free', '0 US$', '5 mensajes en la comunidad por mes'],
+			pro: [
+				'Builder',
+				'12 US$ / año',
+				'Mensajes en la comunidad ilimitados',
+				'Actualizar a Builder'
+			]
+		},
+		fr: {
+			free: ['Free', '0 $US', '5 messages communautaires par mois'],
+			pro: ['Builder', '12 $US / an', 'Messages communautaires illimités', 'Passer à Builder']
+		}
+	} satisfies Record<LanguageCode, { free: string[]; pro: string[] }>;
+
+	const readable = (text: string | null) => (text ?? '').replace(/\s+/g, ' ');
+
+	const languages = SUPPORTED_LANGUAGES.map(({ code }) => code);
+
+	it.each(languages)('shows the active catalog plans on the %s page', async (lang) => {
+		const data = await loadPricingPage({ params: { lang } } as unknown as Parameters<
+			typeof loadPricingPage
+		>[0]);
+		await mountUnderProvider(PricingThree, { pricing: data.pricing }, lang);
+
+		const [free, pro] = [...document.querySelectorAll('[data-slot="card"]')].map((card) =>
+			readable(card.textContent)
+		);
+		for (const text of cards[lang].free) expect(free).toContain(text);
+		for (const text of cards[lang].pro) expect(pro).toContain(text);
+	});
+
+	it.each(languages)('describes the same plans in the %s Markdown', async (lang) => {
+		const response = createMarketingMarkdownResponse(getMarketingMarkdownDocument('pricing'), {
+			origin: 'https://example.com',
+			pathname: `/${lang}/pricing`,
+			lang
+		});
+		const text = (await response.text()).replace(/\\([!-/:-@[-`{-~])/g, '$1');
+
+		expect(text).toContain('## Free tier\n\n- Price: $0\n- 5 community messages per month\n');
+		expect(text).toContain(
+			'## Builder tier\n\n- Price: $12 per year\n- Unlimited community messages\n'
+		);
 	});
 });

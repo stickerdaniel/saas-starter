@@ -5,21 +5,66 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import catalog from '../autumn.config';
+import { atmn, feature, plan } from 'atmn';
+import catalog, { plans } from '../autumn.config';
 import { testExecutable } from './test-executable';
 
 describe('Autumn CLI 2 catalog', () => {
-	it('preserves the sandbox plan versions, active pointers and monthly allowances', () => {
-		expect(catalog.features).toEqual([
-			{ feature_id: 'messages', name: 'Messages', type: 'metered', consumable: true },
-			{
-				feature_id: 'ai_chat_messages',
-				name: 'AI Chat Messages',
-				type: 'metered',
-				consumable: true
-			}
+	it('pushes every plan version the config defines', () => {
+		const pushed = (catalog.plans as Array<Record<string, unknown>>).map(
+			({ plan_id, version_slug, active }) => ({ plan_id, version_slug, active })
+		);
+		expect(pushed).toEqual(
+			plans.map(({ planId, versionSlug, active }) => ({
+				plan_id: planId,
+				version_slug: versionSlug,
+				active
+			}))
+		);
+	});
+
+	it('converts versions, active pointers, prices and allowances to the wire format', () => {
+		const messages = feature({
+			featureId: 'messages',
+			name: 'Messages',
+			type: 'metered',
+			consumable: true
+		});
+		const wire = atmn({
+			features: [messages],
+			plans: [
+				plan({
+					planId: 'free',
+					name: 'Free',
+					versionSlug: 'v1',
+					active: false,
+					autoEnable: false,
+					items: [{ featureId: 'messages', included: 3, reset: { interval: 'month' } }]
+				}),
+				plan({
+					planId: 'free',
+					name: 'Free',
+					versionSlug: 'v2',
+					active: true,
+					autoEnable: true,
+					items: [{ featureId: 'messages', included: 5, reset: { interval: 'month' } }]
+				}),
+				plan({
+					planId: 'pro',
+					name: 'Pro',
+					versionSlug: 'v1',
+					active: true,
+					autoEnable: false,
+					price: { amount: 10, interval: 'month' },
+					items: [{ featureId: 'messages', unlimited: true, reset: { interval: 'month' } }]
+				})
+			]
+		});
+
+		expect(wire.features).toEqual([
+			{ feature_id: 'messages', name: 'Messages', type: 'metered', consumable: true }
 		]);
-		expect(catalog.plans).toEqual([
+		expect(wire.plans).toEqual([
 			{
 				plan_id: 'free',
 				name: 'Free',
@@ -34,10 +79,7 @@ describe('Autumn CLI 2 catalog', () => {
 				version_slug: 'v2',
 				active: true,
 				auto_enable: true,
-				items: [
-					{ feature_id: 'messages', included: 3, reset: { interval: 'month' } },
-					{ feature_id: 'ai_chat_messages', included: 3, reset: { interval: 'month' } }
-				]
+				items: [{ feature_id: 'messages', included: 5, reset: { interval: 'month' } }]
 			},
 			{
 				plan_id: 'pro',
@@ -46,10 +88,7 @@ describe('Autumn CLI 2 catalog', () => {
 				active: true,
 				auto_enable: false,
 				price: { amount: 10, interval: 'month' },
-				items: [
-					{ feature_id: 'messages', unlimited: true, reset: { interval: 'month' } },
-					{ feature_id: 'ai_chat_messages', included: 30, reset: { interval: 'month' } }
-				]
+				items: [{ feature_id: 'messages', unlimited: true, reset: { interval: 'month' } }]
 			}
 		]);
 	});

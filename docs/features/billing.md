@@ -6,6 +6,8 @@ Billing runs on [Autumn](https://docs.useautumn.com/welcome), which sits on top 
 
 Define your own plans in `autumn.config.ts`, or generate a starter config at [app.useautumn.com/sandbox/quickstart](https://app.useautumn.com/sandbox/quickstart).
 
+The pricing page and its Markdown take the name, price, billing interval and community-message allowance of the active `free` and `pro` plans from `autumn.config.ts`. A list-price change edits that file alone. Autumn charges a base price in the organisation's default currency, and a plan states no currency, so `baseCurrency` in the same file names it for display. Set it to the default currency of your Autumn organisation. The Autumn CLI pushes only the default export, so a regenerated config keeps the named exports `baseCurrency`, `messages` and `plans` beside it.
+
 ## Where to start in the code
 
 - [`autumn.config.ts`](../../autumn.config.ts): features and plans

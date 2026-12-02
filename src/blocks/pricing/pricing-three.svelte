@@ -20,6 +20,9 @@
 	import { page } from '$app/state';
 	import { haptic } from '#lib/hooks/use-haptic.svelte.ts';
 	import { useBillingCheckout } from '#lib/components/billing/index.js';
+	import type { PublicPlan, PublicPricing } from '#lib/server/pricing.js';
+
+	let { pricing }: { pricing: PublicPricing } = $props();
 
 	// Keep both objects: their customer and isAuthenticated are live getters, and
 	// destructuring them would freeze the values read during setup.
@@ -112,6 +115,38 @@
 	});
 </script>
 
+{#snippet price(plan: PublicPlan)}
+	<span class="my-3 block text-2xl font-semibold">
+		{#if plan.billingPeriod}
+			<T keyName="pricing.price" params={{ amount: plan.price, period: plan.billingPeriod }} />
+		{:else}
+			{plan.price}
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet allowance(plan: PublicPlan)}
+	{#if plan.communityMessages}
+		{@const messages = plan.communityMessages}
+		<li class="flex items-center gap-2">
+			<Check class="size-3" />
+			{#if messages.unlimited}
+				<T keyName="pricing.allowance.community_messages_unlimited" />
+			{:else if messages.period}
+				<T
+					keyName="pricing.allowance.community_messages"
+					params={{ count: messages.included, period: messages.period }}
+				/>
+			{:else}
+				<T
+					keyName="pricing.allowance.community_messages_total"
+					params={{ count: messages.included }}
+				/>
+			{/if}
+		</li>
+	{/if}
+{/snippet}
+
 <section class="py-16 md:py-24">
 	<div class="mx-auto max-w-6xl px-6 lg:px-12">
 		<div class="mt-12 gap-4 sm:grid sm:grid-cols-2 md:mt-24">
@@ -131,7 +166,7 @@
 			<Card>
 				<CardHeader>
 					<CardTitle>
-						<T keyName="pricing.tiers.free.name" />
+						{pricing.free.name}
 						{#if isFree}
 							<span class="ml-2 text-xs font-normal text-muted-foreground">
 								<T keyName="pricing.current_plan_badge" />
@@ -139,9 +174,7 @@
 						{/if}
 					</CardTitle>
 
-					<span class="my-3 block text-2xl font-semibold">
-						<T keyName="pricing.tiers.free.price" />
-					</span>
+					{@render price(pricing.free)}
 
 					<CardDescription>
 						<T keyName="pricing.tiers.free.description" />
@@ -155,6 +188,7 @@
 					<hr class="border-dashed" />
 
 					<ul class="list-outside space-y-3 text-sm">
+						{@render allowance(pricing.free)}
 						{#each freeFeatureKeys as key (key)}
 							<li class="flex items-center gap-2">
 								<Check class="size-3" />
@@ -174,7 +208,7 @@
 
 				<CardHeader>
 					<CardTitle>
-						<T keyName="pricing.tiers.pro.name" />
+						{pricing.pro.name}
 						{#if isPro}
 							<span class="ml-2 text-xs font-normal text-muted-foreground">
 								<T keyName="pricing.current_plan_badge" />
@@ -182,9 +216,7 @@
 						{/if}
 					</CardTitle>
 
-					<span class="my-3 block text-2xl font-semibold">
-						<T keyName="pricing.tiers.pro.price" />
-					</span>
+					{@render price(pricing.pro)}
 
 					<CardDescription>
 						<T keyName="pricing.tiers.pro.description" />
@@ -214,7 +246,7 @@
 							{#if billingCheckout.isLoading}
 								<T keyName="pricing.tiers.pro.button_loading" />
 							{:else}
-								<T keyName="pricing.tiers.pro.button" />
+								<T keyName="pricing.tiers.pro.button" params={{ name: pricing.pro.name }} />
 							{/if}
 						</Button>
 					{/if}
@@ -229,6 +261,7 @@
 					<hr class="border-dashed" />
 
 					<ul class="list-outside space-y-3 text-sm">
+						{@render allowance(pricing.pro)}
 						{#each proFeatureKeys as key (key)}
 							<li class="flex items-center gap-2">
 								<Check class="size-3" />

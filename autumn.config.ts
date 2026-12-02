@@ -3,10 +3,12 @@ import { atmn, feature, plan } from 'atmn';
 // CLI 2 removes omitted versions, so retain inactive history alongside active plans.
 // Omit dashboard-managed rewards, referrals, settings and webhooks to preserve them.
 
+export const baseCurrency = 'USD';
+
 /**
  * Community chat messages - metered per month.
  */
-const messages = feature({
+export const messages = feature({
 	featureId: 'messages',
 	name: 'Messages',
 	type: 'metered',
@@ -76,7 +78,9 @@ const pro = plan({
 	]
 });
 
+export const plans = [freeV1, free, pro];
+
 export default atmn({
 	features: [messages, aiChatMessages],
-	plans: [freeV1, free, pro]
+	plans
 });
