@@ -129,12 +129,36 @@ interface InstallStep {
 	run?: string;
 	shell?: string;
 	env?: Record<string, string>;
+	'working-directory'?: string;
 	'timeout-minutes'?: number;
 	'continue-on-error'?: boolean;
 }
 
-function isInstall(step: InstallStep): boolean {
-	return /^(?:exec )?bun install\b/.test(step.run ?? '');
+const INSTALL_CONTROLS = [
+	'id',
+	'if',
+	'run',
+	'shell',
+	'env',
+	'working-directory',
+	'timeout-minutes',
+	'continue-on-error'
+] as const;
+
+function installControls(step: InstallStep) {
+	return Object.fromEntries(INSTALL_CONTROLS.map((key) => [key, step[key]]));
+}
+
+function runsBunInstall(step: InstallStep): boolean {
+	return /\bbun install\b/.test(step.run ?? '');
+}
+
+function installsDependencies(step: InstallStep): boolean {
+	const run = step.run ?? '';
+	return (
+		runsBunInstall(step) ||
+		(/\bcreate-saas-starter app\b/.test(run) && !run.includes('--skip-install'))
+	);
 }
 
 const ROOT_TESTS_RUN = 'bun vitest --config vitest.tooling.config.ts --run ';
@@ -475,7 +499,7 @@ describe('creator workflows', () => {
 			jobs: Record<string, { 'timeout-minutes': number; steps: InstallStep[] }>;
 		};
 		const installs = Object.entries(jobs).flatMap(([id, job]) => {
-			const steps = job.steps.filter(isInstall);
+			const steps = job.steps.filter(installsDependencies);
 			const deadlines = steps.map((step) => step['timeout-minutes'] ?? job['timeout-minutes']);
 			expect(
 				deadlines.reduce((sum, minutes) => sum + minutes, 0),
@@ -484,36 +508,45 @@ describe('creator workflows', () => {
 			return steps;
 		});
 
-		expect(installs.length).toBeGreaterThan(0);
-		for (const step of installs) {
+		expect(installs.filter((step) => !runsBunInstall(step)).length).toBeGreaterThan(0);
+		for (const step of installs.filter(runsBunInstall)) {
 			expect(step.env?.BUN_CONFIG_HTTP_IDLE_TIMEOUT, step.run).toBe('30');
 		}
 	});
 
-	it('retries each verify install once, after a first attempt its deadline stops', () => {
-		const { verify } = (
+	it('retries each verify install once on every row, into a clean destination, before any use', () => {
+		const { steps } = (
 			parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
 				jobs: { verify: { steps: InstallStep[] } };
 			}
-		).jobs;
-		const installs = verify.steps.filter(isInstall);
-		const firstAttempts = installs.filter((step) => step['continue-on-error'] === true);
+		).jobs.verify;
+		const attempts = steps.filter(runsBunInstall);
+		const firstAttempts = attempts.filter((step) => step['continue-on-error'] === true);
+		const firstUse = steps.findIndex(
+			(step) => /\bbunx? /.test(step.run ?? '') && !runsBunInstall(step)
+		);
 
 		expect(firstAttempts.length).toBeGreaterThan(0);
+		expect(firstUse).toBeGreaterThan(steps.findLastIndex(runsBunInstall));
 		for (const first of firstAttempts) {
+			expect(first.if, first.run).toBeUndefined();
 			expect(first.shell, first.run).toBe('bash');
 			expect(first.run).toMatch(/^exec bun install /);
 		}
-		expect(installs).toEqual(
-			firstAttempts.flatMap((first) => [
-				first,
-				{
-					...first,
-					id: undefined,
-					'continue-on-error': undefined,
-					if: `steps.${first.id}.outcome == 'failure'`
-				}
-			])
+		expect(attempts.map(installControls)).toEqual(
+			firstAttempts.flatMap((first) => {
+				const directory = /--cwd (\S+)/.exec(first.run ?? '')?.[1];
+				return [
+					installControls(first),
+					{
+						...installControls(first),
+						id: undefined,
+						'continue-on-error': undefined,
+						if: `steps.${first.id}.outcome == 'failure'`,
+						run: `rm -rf ${directory === undefined ? '' : `${directory}/`}node_modules && ${first.run}`
+					}
+				];
+			})
 		);
 	});
 

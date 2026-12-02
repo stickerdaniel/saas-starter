@@ -151,7 +151,7 @@ jobs:
         shell: bash
         env:
           BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
-        run: exec bun install --cwd packages/create-saas-starter --frozen-lockfile
+        run: rm -rf packages/create-saas-starter/node_modules && exec bun install --cwd packages/create-saas-starter --frozen-lockfile
       - id: root_install
         continue-on-error: true
         timeout-minutes: 4
@@ -164,7 +164,7 @@ jobs:
         shell: bash
         env:
           BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
-        run: exec bun install --frozen-lockfile --ignore-scripts
+        run: rm -rf node_modules && exec bun install --frozen-lockfile --ignore-scripts
       - run: bun svelte-kit sync
         env:
           PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
@@ -231,6 +231,7 @@ jobs:
           name: create-saas-starter-${{ github.sha }}
           path: ${{ runner.temp }}/release
       - name: Generate the project from the tested tarball
+        timeout-minutes: 10
         env:
           RELEASE_DIR: ${{ runner.temp }}/release
           FLAG: ${{ matrix.flag }}
