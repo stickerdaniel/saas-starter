@@ -9,7 +9,7 @@ import {
 	NOTIFICATION_PREFERENCE_ERROR_CODES,
 	type NotificationPreferenceErrorCode
 } from './errors';
-import { syncAdminPreferences } from './helpers';
+import { adminRecipientsAt, customRecipientsAt, syncAdminPreferences } from './helpers';
 import type { PreferenceBatchArgsSchema, PreferenceToggleArgsSchema } from './schemas';
 
 const MAX_PREFERENCE_BATCH_SIZE = 50;
@@ -30,17 +30,21 @@ const findByEmail = (email: string) =>
 
 const togglablePreference = (email: string) =>
 	Effect.gen(function* () {
-		const pref = yield* withCtx((ctx) =>
-			ctx.db
-				.query('adminNotificationPreferences')
-				.withIndex('by_email', (q) => q.eq('email', email))
-				.unique()
-		);
-		if (!pref) return yield* refuse(NOTIFICATION_PREFERENCE_ERROR_CODES.notFound);
-		if (!pref.isAdminUser && pref.userId !== undefined) {
-			return yield* refuse(NOTIFICATION_PREFERENCE_ERROR_CODES.dormant);
+		const active = yield* withCtx(async (ctx) => [
+			...(await adminRecipientsAt(ctx, email).take(2)),
+			...(await customRecipientsAt(ctx, email).take(2))
+		]);
+		if (active.length > 1) {
+			return yield* Effect.die(
+				new Error('More than one active notification recipient has this email')
+			);
 		}
-		return pref;
+		if (active[0]) return active[0];
+		return yield* refuse(
+			(yield* findByEmail(email))
+				? NOTIFICATION_PREFERENCE_ERROR_CODES.dormant
+				: NOTIFICATION_PREFERENCE_ERROR_CODES.notFound
+		);
 	});
 
 export const updateOnePreference = ({
@@ -112,13 +116,17 @@ export const addCustomRecipient = (rawEmail: string) =>
 
 export const removeCustomRecipient = (rawEmail: string) =>
 	Effect.gen(function* () {
-		const pref = yield* findByEmail(rawEmail.toLowerCase().trim());
-		if (!pref) return yield* refuse(NOTIFICATION_PREFERENCE_ERROR_CODES.emailNotFound);
-		if (pref.userId !== undefined) {
-			return yield* refuse(NOTIFICATION_PREFERENCE_ERROR_CODES.adminRecipientRequired);
+		const email = rawEmail.toLowerCase().trim();
+		const custom = yield* withCtx((ctx) => customRecipientsAt(ctx, email).first());
+		if (custom) {
+			yield* withCtx((ctx) => ctx.db.delete('adminNotificationPreferences', custom._id));
+			return null;
 		}
-		yield* withCtx((ctx) => ctx.db.delete('adminNotificationPreferences', pref._id));
-		return null;
+		return yield* refuse(
+			(yield* findByEmail(email))
+				? NOTIFICATION_PREFERENCE_ERROR_CODES.adminRecipientRequired
+				: NOTIFICATION_PREFERENCE_ERROR_CODES.emailNotFound
+		);
 	});
 
 export const syncAllAdmins = withCtx(async (ctx) => {

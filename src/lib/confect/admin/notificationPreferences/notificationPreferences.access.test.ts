@@ -194,6 +194,7 @@ describe('notification preference refusals', () => {
 					[
 						admin.mutation(group.addCustomEmail, { email: 'not-an-email' }),
 						admin.mutation(group.addCustomEmail, { email: ' Custom@Example.com ' }),
+						admin.mutation(group.addCustomEmail, { email: 'kim@example.com' }),
 						admin.mutation(group.removeCustomEmail, { email: 'missing@example.com' }),
 						admin.mutation(group.removeCustomEmail, { email: 'kim@example.com' }),
 						admin.mutation(group.updatePreference, {
@@ -220,6 +221,7 @@ describe('notification preference refusals', () => {
 				)
 			).toEqual([
 				{ code: NOTIFICATION_PREFERENCE_ERROR_CODES.invalidEmail },
+				{ code: NOTIFICATION_EMAIL_ALREADY_EXISTS },
 				{ code: NOTIFICATION_EMAIL_ALREADY_EXISTS },
 				{ code: NOTIFICATION_PREFERENCE_ERROR_CODES.emailNotFound },
 				{ code: NOTIFICATION_PREFERENCE_ERROR_CODES.adminRecipientRequired },
@@ -326,14 +328,90 @@ describe('notification preferences as an admin', () => {
 
 		await changeEmail(t, userId, 'kim@new.example.com');
 
+		const merged = {
+			...preference('kim@new.example.com', userId),
+			isAdminUser: true,
+			notifyNewSignups: true,
+			updatedAt: expect.any(Number)
+		};
+		expect(await stored(t)).toEqual([dormant, merged]);
+
+		const admin = await signIn(t, 'admin', 'admin@example.com');
+		await admin.mutation(api.admin.notificationPreferences.mutations.updatePreference, {
+			email: 'kim@new.example.com',
+			field: 'notifyCancellations',
+			value: false
+		});
+		expect(await stored(t)).toEqual([dormant, { ...merged, notifyCancellations: false }]);
+	});
+
+	it('gives an admin without a preference a new one at an address a dormant row holds', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		const dormant = preference('kim@new.example.com', 'former-admin');
+		await seed(t, dormant);
+
+		await changeEmail(t, userId, 'kim@new.example.com');
+
 		expect(await stored(t)).toEqual([
 			dormant,
 			{
 				...preference('kim@new.example.com', userId),
 				isAdminUser: true,
 				notifyNewSignups: true,
+				createdAt: expect.any(Number),
 				updatedAt: expect.any(Number)
 			}
 		]);
+	});
+
+	it('toggles and removes active recipients whose emails older dormant rows share', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		const dormantAdmin = preference('kim@example.com', 'former-admin');
+		const dormantCustom = preference('custom@example.com', 'other-former-admin');
+		const admin = { ...preference('kim@example.com', userId), isAdminUser: true };
+		const custom = preference('custom@example.com');
+		await seed(t, dormantAdmin, dormantCustom, admin, custom);
+		const caller = await signIn(t, 'admin', 'admin@example.com');
+		const { mutations } = api.admin.notificationPreferences;
+
+		await caller.mutation(mutations.updatePreferences, {
+			emails: ['custom@example.com', 'kim@example.com'],
+			field: 'notifyCancellations',
+			value: false
+		});
+		const toggled = { notifyCancellations: false, updatedAt: expect.any(Number) };
+		expect(await stored(t)).toEqual([
+			dormantAdmin,
+			dormantCustom,
+			{ ...admin, ...toggled },
+			{ ...custom, ...toggled }
+		]);
+
+		await caller.mutation(mutations.removeCustomEmail, { email: 'custom@example.com' });
+		expect(await stored(t)).toEqual([dormantAdmin, dormantCustom, { ...admin, ...toggled }]);
+	});
+
+	it('refuses a toggle on an email that an admin row and a custom row share, writing nothing', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		await seed(
+			t,
+			{ ...preference('kim@example.com', userId), isAdminUser: true },
+			preference('kim@example.com'),
+			preference('custom@example.com')
+		);
+		const admin = await signIn(t, 'admin', 'admin@example.com');
+		const before = await stored(t);
+
+		await expect(
+			admin.mutation(api.admin.notificationPreferences.mutations.updatePreferences, {
+				emails: ['custom@example.com', 'kim@example.com'],
+				field: 'notifyCancellations',
+				value: false
+			})
+		).rejects.toThrow();
+		expect(await stored(t)).toEqual(before);
 	});
 });

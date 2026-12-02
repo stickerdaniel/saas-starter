@@ -13,8 +13,6 @@ import type { MutationCtx } from '../../../convex/_generated/server';
 
 export const PREVIEW_ADMIN_EMAIL = 'admin@preview.dev';
 
-const ROWS_PER_EMAIL_LIMIT = 16;
-
 function normalizeNotificationEmail(email: string): string {
 	return email.trim().toLowerCase();
 }
@@ -22,6 +20,20 @@ function normalizeNotificationEmail(email: string): string {
 export function isPreviewAdminEmail(email: string): boolean {
 	return normalizeNotificationEmail(email) === PREVIEW_ADMIN_EMAIL;
 }
+
+export const adminRecipientsAt = (ctx: MutationCtx, email: string) =>
+	ctx.db
+		.query('adminNotificationPreferences')
+		.withIndex('by_email_and_isAdminUser_and_userId', (q) =>
+			q.eq('email', email).eq('isAdminUser', true)
+		);
+
+export const customRecipientsAt = (ctx: MutationCtx, email: string) =>
+	ctx.db
+		.query('adminNotificationPreferences')
+		.withIndex('by_email_and_isAdminUser_and_userId', (q) =>
+			q.eq('email', email).eq('isAdminUser', false).eq('userId', undefined)
+		);
 
 /**
  * Upsert admin notification preferences
@@ -61,16 +73,9 @@ export async function syncAdminPreferences(
 
 	if (existing) {
 		// A new email that is already a custom recipient merges into the admin row,
-		// which takes over the custom recipient's toggles. Older user rows can share
-		// the email, so the custom row is searched among all rows on it.
-		const rowsOnEmail =
-			existing.email === email
-				? []
-				: await ctx.db
-						.query('adminNotificationPreferences')
-						.withIndex('by_email', (q) => q.eq('email', email))
-						.take(ROWS_PER_EMAIL_LIMIT);
-		const customRecipient = rowsOnEmail.find((row) => row.userId === undefined);
+		// which takes over the custom recipient's toggles.
+		const customRecipient =
+			existing.email === email ? null : await customRecipientsAt(ctx, email).first();
 		if (customRecipient) {
 			await ctx.db.delete('adminNotificationPreferences', customRecipient._id);
 		}
@@ -90,29 +95,24 @@ export async function syncAdminPreferences(
 			updatedAt: now
 		});
 	} else {
-		// Check if there's a custom email entry with same email
-		const existingByEmail = await ctx.db
-			.query('adminNotificationPreferences')
-			.withIndex('by_email', (q) => q.eq('email', email))
-			.first();
+		const claimable =
+			(await customRecipientsAt(ctx, email).first()) ??
+			(isPreviewAdminEmail(email)
+				? await ctx.db
+						.query('adminNotificationPreferences')
+						.withIndex('by_email', (q) => q.eq('email', email))
+						.first()
+				: null);
+		const owner = claimable ? null : await adminRecipientsAt(ctx, email).first();
 
-		if (existingByEmail && existingByEmail.userId === undefined) {
-			// Convert custom email to admin user preference
-			await ctx.db.patch('adminNotificationPreferences', existingByEmail._id, {
+		if (claimable) {
+			await ctx.db.patch('adminNotificationPreferences', claimable._id, {
 				userId: args.userId,
 				isAdminUser: true,
 				...previewAdminPatch,
 				updatedAt: now
 			});
-		} else if (existingByEmail && isPreviewAdminEmail(email)) {
-			await ctx.db.patch('adminNotificationPreferences', existingByEmail._id, {
-				userId: args.userId,
-				isAdminUser: true,
-				...previewAdminPatch,
-				updatedAt: now
-			});
-		} else if (!existingByEmail) {
-			// Create new preference with the appropriate notification defaults
+		} else if (!owner) {
 			await ctx.db.insert('adminNotificationPreferences', {
 				email,
 				userId: args.userId,
@@ -126,11 +126,9 @@ export async function syncAdminPreferences(
 				updatedAt: now
 			});
 		} else {
-			// existingByEmail exists with a different userId - data integrity issue
-			// Log warning but don't throw to avoid blocking auth flow
 			console.warn(
 				`[syncAdminPreferences] Email collision detected: ` +
-					`email=${email} already belongs to userId=${existingByEmail.userId} ` +
+					`email=${email} already belongs to userId=${owner.userId} ` +
 					`but attempting to assign to userId=${args.userId}. Skipping update.`
 			);
 		}
