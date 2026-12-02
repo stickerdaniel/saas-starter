@@ -453,7 +453,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'knip.config.ts',
-		sha256: '63b5d83418a1b9a50b5154b1724cb517ff7bb978d5e220c2fd78b9e1e8b0dfcf',
+		sha256: 'b2fc6448a14dd344068708ef817b5605ee303ec69a4f45418df0448eab2bf01a',
 		content: {
 			image: 'literals',
 			within: 'apps/web/',
@@ -484,7 +484,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 					''
 				],
 				[
-					"\t\t// Dynamically loaded by Varlock's SvelteKit plugin for Cloudflare runtime injection.\n\t\t'@varlock/cloudflare-integration',\n\t\t// Required by patches/oxlint-plugin-convex@0.1.1.patch.\n\t\t'@oxlint/plugins',\n\t\t// The Confect CLI and test harness, pinned with the peers they resolve against. No module\n\t\t// imports them: scripts/confect-codegen.ts runs the CLI by path.\n\t\t'@confect/cli',\n\t\t'@confect/test',\n\t\t'@effect/platform-node-shared',\n\t\t// Tests import it; a project without them keeps it for its first Convex test.\n\t\t'convex-test',\n\t\t// Declared for the layout mapper under .agents/skills/upstream-sync/, which a fork runs\n\t\t// before its tree moves; .agents/ lies outside this Knip project.\n\t\t'postcss-value-parser'\n",
+					"\t\t// Dynamically loaded by Varlock's SvelteKit plugin for Cloudflare runtime injection.\n\t\t'@varlock/cloudflare-integration',\n\t\t// Required by patches/oxlint-plugin-convex@0.1.1.patch.\n\t\t'@oxlint/plugins',\n\t\t// The Confect CLI and test harness, pinned with the peers they resolve against. No module\n\t\t// imports them: scripts/confect-codegen.ts runs the CLI by path.\n\t\t'@confect/cli',\n\t\t'@confect/test',\n\t\t'@effect/platform-node-shared',\n\t\t// Tests import it; a project without them keeps it for its first Convex test.\n\t\t'convex-test'\n",
 					''
 				],
 				[

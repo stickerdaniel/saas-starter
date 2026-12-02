@@ -115,7 +115,7 @@ export const DEPENDENCY_OWNERS = {
 	paneforge: ['web'],
 	parse5: ['web', 'backend'],
 	postcss: ['root', 'web', 'emails'],
-	'postcss-value-parser': ['root'],
+	'postcss-value-parser': ['root', 'web'],
 	'posthog-js': ['web'],
 	prettier: ['root', 'web', 'backend'],
 	'prettier-plugin-svelte': ['root'],

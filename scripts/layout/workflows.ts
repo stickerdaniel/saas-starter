@@ -222,7 +222,7 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'.github/workflows/static-checks.yml': {
-		sha256: 'da5da813c8205d144f2fc45af91ad6e498b3964789247da070fd78cbf8fb276c',
+		sha256: '42d8fe8b51d2319bbaac4bc680316bea7aa39e1f35304bfd949eb033e1ebb3dc',
 		edits: [
 			[
 				'          bun run confect:codegen\n',
