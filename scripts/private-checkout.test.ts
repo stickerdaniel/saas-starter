@@ -471,16 +471,17 @@ describe('workspace member dependencies', () => {
 		);
 	});
 
-	it('links the same members from the object form and from a member matched twice', () => {
-		const listing = (workspaces: unknown) => {
-			const source = createWorkspace(fresh('source'), workspaces);
+	it('links the same members from every pattern form that names them', () => {
+		const listing = (workspaces: (source: string) => unknown) => {
+			const source = fresh('source');
+			createWorkspace(source, workspaces(source));
 			const repository = createDestination(fresh('repository'), MEMBER_MANIFESTS);
 			linkDependencies(source, repository);
 			expect(exists(path.join(repository, 'packages/plain/node_modules'))).toBe(false);
 			return linkListing(source, repository);
 		};
 		const store = (name: string) => `source/${storeDirectory(name).split(path.sep).join('/')}`;
-		const arrayForm = listing(WORKSPACES);
+		const arrayForm = listing(() => WORKSPACES);
 
 		expect(arrayForm).toEqual(
 			[
@@ -494,8 +495,15 @@ describe('workspace member dependencies', () => {
 				`packages/ui/node_modules/@external/ui-only -> ${store('@external/ui-only')}`
 			].sort()
 		);
-		expect(listing({ packages: WORKSPACES })).toEqual(arrayForm);
-		expect(listing(['packages/*', 'packages/ui', 'apps/web'])).toEqual(arrayForm);
+		expect(listing(() => ({ packages: WORKSPACES }))).toEqual(arrayForm);
+		expect(listing(() => ['packages/*', 'packages/ui', 'apps/web'])).toEqual(arrayForm);
+		expect(listing(() => ['.', '**'])).toEqual(arrayForm);
+		expect(
+			listing((source) => {
+				const absolute = source.split(path.sep).join('/');
+				return [`${absolute}/packages/*`, `${absolute}/apps/web`];
+			})
+		).toEqual(arrayForm);
 	});
 
 	it.each([
@@ -526,6 +534,7 @@ describe('workspace member dependencies', () => {
 		write(repositorySide, 'outside/marker', 'outside\n');
 
 		expect(() => linkDependencies(source, repository)).toThrow(/leaves the private checkout/);
+		expect(moduleDirectories(repository)).toEqual([]);
 		expect(readFileSync(path.join(repositorySide, 'outside/marker'), 'utf8')).toBe('outside\n');
 		expect(exists(path.join(repositorySide, 'outside/node_modules'))).toBe(false);
 	});
@@ -539,6 +548,7 @@ describe('workspace member dependencies', () => {
 		symlinkSync(outside, path.join(repository, 'packages'), POSIX ? 'dir' : 'junction');
 
 		expect(() => linkDependencies(source, repository)).toThrow(/linked ancestor/);
+		expect(moduleDirectories(repository)).toEqual([]);
 		expect(readFileSync(path.join(outside, 'ui/marker'), 'utf8')).toBe('outside\n');
 		expect(exists(path.join(outside, 'ui/node_modules'))).toBe(false);
 	});

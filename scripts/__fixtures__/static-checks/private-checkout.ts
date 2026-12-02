@@ -235,10 +235,13 @@ function workspaceMembers(source: string): string[] {
 	}
 	const members = patterns.flatMap((pattern) =>
 		globSync(`${pattern}/package.json`, { cwd: source }).map((file) =>
-			path.dirname(file).split(path.sep).join('/')
+			path
+				.relative(source, path.resolve(source, path.dirname(file)))
+				.split(path.sep)
+				.join('/')
 		)
 	);
-	return [...new Set(members)];
+	return [...new Set(members)].filter((member) => member !== '');
 }
 
 function linkModules(
@@ -266,14 +269,10 @@ function linkModules(
 }
 
 /**
- * Builds a real `node_modules` in `repository`, and in each workspace member of the source's
- * root manifest whose `package.json` the repository holds, that links every package of the
- * matching source `node_modules` to its physical directory, inside a real directory per scope.
- * A link to a source member the repository holds points to the private member instead.
- * `source` is a physical path. `$app` and dot entries other than `.bin` stay out: SvelteKit
- * sync writes `$app/types` and `$app/tsconfig.json` relative to the project root, and Vite,
- * Vitest and jiti write `.vite`, `.vite-temp`, `.vitest-cache` and `.cache` there, so linking
- * them would send a private run's output into the shared tree.
+ * `source` is a physical path. `$app` and dot entries other than `.bin` stay out: SvelteKit sync
+ * writes `$app/types` and `$app/tsconfig.json` relative to the project root, and Vite, Vitest and
+ * jiti write `.vite`, `.vite-temp`, `.vitest-cache` and `.cache` there, so linking them would
+ * send a private run's output into the shared tree.
  */
 export function linkDependencies(source: string, repository: string): void {
 	const members = workspaceMembers(source);
