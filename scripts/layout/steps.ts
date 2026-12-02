@@ -1,4 +1,5 @@
 import { checkCheckoutLayout, verifyCheckoutLayout } from './checkout-layout.ts';
+import { rewriteDocumentLinks } from './documents.ts';
 import { checkExports, LITERAL_EXPORTS, writeExports, writeImports } from './exports.ts';
 import { formatTree } from './format.ts';
 import { checkGraph, checkIgnores } from './graph.ts';
@@ -67,6 +68,11 @@ export const STEPS: readonly Step[] = [
 		}
 	},
 	{ name: 'check renovate', input: 'renovate.json and the written manifests', run: checkRenovate },
+	{
+		name: 'documents',
+		input: 'the relative links of guides, skills and agent files',
+		run: rewriteDocumentLinks
+	},
 	{
 		name: 'imports',
 		input: 'the alias imports that apply-layout.ts keeps',

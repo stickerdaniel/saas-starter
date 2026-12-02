@@ -318,6 +318,17 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			]
 		]
 	},
+	'scripts/docs-source-links.test.ts': {
+		sha256: 'b41e72a3ff7e495583a9b3bcdf08a1c34d326c57f120653f2ba8bb3755be97ed',
+		edits: [
+			[
+				"import { FLAT_TREE, inPathSets } from '../packages/tooling/src/path-sets';",
+				"import { inPathSets } from '../packages/tooling/src/path-sets';"
+			],
+			['const { creator } = SETUP_LAYOUTS[2];', 'const { creator, tree } = SETUP_LAYOUTS[3];'],
+			["inPathSets(FLAT_TREE, file, ['tests'])", "inPathSets(tree, file, ['tests'])"]
+		]
+	},
 	'scripts/lighthouse-budget.ts': {
 		sha256: '7e2715f1d1bcc42f18bff68bafac710577c47654efa825eab44aa41024300bea',
 		edits: [
