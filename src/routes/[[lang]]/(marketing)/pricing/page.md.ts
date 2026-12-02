@@ -23,17 +23,17 @@ function communityMessagesBullets(plan: PublicPlan) {
 
 export const marketingMarkdown: MarketingMarkdownDocument = {
 	title: 'Pricing',
-	description: markdownText`Review the public pricing structure for the ${LEGAL_CONFIG.brandName} template, including the ${free.name}, ${pro.name}, and Enterprise tiers shown on the marketing site.`,
+	description: markdownText`Review the public pricing structure for the ${LEGAL_CONFIG.brandName} template, including the free, pro, and enterprise tiers shown on the marketing site.`,
 	sections: [
 		{
 			heading: 'Pricing summary',
 			paragraphs: [
-				markdownText`The starter exposes three public pricing tiers: ${free.name}, ${pro.name}, and Enterprise.`,
+				'The starter exposes three public pricing tiers: Free, Pro, and Enterprise.',
 				'The pricing page includes interactive billing actions in the HTML experience, but the markdown representation is intentionally descriptive and excludes live billing behavior.'
 			]
 		},
 		{
-			heading: markdownText`${free.name} tier`,
+			heading: 'Free tier',
 			bullets: [
 				priceBullet(free),
 				...communityMessagesBullets(free),
@@ -43,7 +43,7 @@ export const marketingMarkdown: MarketingMarkdownDocument = {
 			]
 		},
 		{
-			heading: markdownText`${pro.name} tier`,
+			heading: 'Pro tier',
 			bullets: [
 				priceBullet(pro),
 				...communityMessagesBullets(pro),

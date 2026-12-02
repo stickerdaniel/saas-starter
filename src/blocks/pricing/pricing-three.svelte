@@ -166,7 +166,7 @@
 			<Card>
 				<CardHeader>
 					<CardTitle>
-						{pricing.free.name}
+						<T keyName="pricing.tiers.free.name" />
 						{#if isFree}
 							<span class="ml-2 text-xs font-normal text-muted-foreground">
 								<T keyName="pricing.current_plan_badge" />
@@ -208,7 +208,7 @@
 
 				<CardHeader>
 					<CardTitle>
-						{pricing.pro.name}
+						<T keyName="pricing.tiers.pro.name" />
 						{#if isPro}
 							<span class="ml-2 text-xs font-normal text-muted-foreground">
 								<T keyName="pricing.current_plan_badge" />
@@ -246,7 +246,7 @@
 							{#if billingCheckout.isLoading}
 								<T keyName="pricing.tiers.pro.button_loading" />
 							{:else}
-								<T keyName="pricing.tiers.pro.button" params={{ name: pricing.pro.name }} />
+								<T keyName="pricing.tiers.pro.button" />
 							{/if}
 						</Button>
 					{/if}

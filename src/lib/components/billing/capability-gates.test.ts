@@ -125,7 +125,7 @@ vi.mock('../../../../autumn.config', async () => {
 			}),
 			plan({
 				planId: 'pro',
-				name: 'Builder',
+				name: 'Pro',
 				active: true,
 				price: { amount: 12, interval: 'year' },
 				items: [{ featureId: messages.featureId, unlimited: true, reset: monthly }]
@@ -630,25 +630,20 @@ describe('AI chat page capability gate', () => {
 describe('public pricing', () => {
 	const cards = {
 		en: {
-			free: ['Free', '$0', '5 community messages per month'],
-			pro: ['Builder', '$12 / year', 'Unlimited community messages', 'Upgrade to Builder']
+			free: ['$0', '5 community messages per month'],
+			pro: ['$12 / year', 'Unlimited community messages']
 		},
 		de: {
-			free: ['Free', '0 $', '5 Community-Nachrichten pro Monat'],
-			pro: ['Builder', '12 $ / Jahr', 'Unbegrenzte Community-Nachrichten', 'Auf Builder upgraden']
+			free: ['0 $', '5 Community-Nachrichten pro Monat'],
+			pro: ['12 $ / Jahr', 'Unbegrenzte Community-Nachrichten']
 		},
 		es: {
-			free: ['Free', '0 US$', '5 mensajes en la comunidad por mes'],
-			pro: [
-				'Builder',
-				'12 US$ / año',
-				'Mensajes en la comunidad ilimitados',
-				'Actualizar a Builder'
-			]
+			free: ['0 US$', '5 mensajes en la comunidad por mes'],
+			pro: ['12 US$ / año', 'Mensajes en la comunidad ilimitados']
 		},
 		fr: {
-			free: ['Free', '0 $US', '5 messages communautaires par mois'],
-			pro: ['Builder', '12 $US / an', 'Messages communautaires illimités', 'Passer à Builder']
+			free: ['0 $US', '5 messages communautaires par mois'],
+			pro: ['12 $US / an', 'Messages communautaires illimités']
 		}
 	} satisfies Record<LanguageCode, { free: string[]; pro: string[] }>;
 
@@ -679,7 +674,7 @@ describe('public pricing', () => {
 
 		expect(text).toContain('## Free tier\n\n- Price: $0\n- 5 community messages per month\n');
 		expect(text).toContain(
-			'## Builder tier\n\n- Price: $12 per year\n- Unlimited community messages\n'
+			'## Pro tier\n\n- Price: $12 per year\n- Unlimited community messages\n'
 		);
 	});
 });

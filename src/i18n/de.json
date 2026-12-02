@@ -1146,7 +1146,7 @@
 				"name": "Kostenlos"
 			},
 			"pro": {
-				"button": "Auf {name} upgraden",
+				"button": "Auf Pro upgraden",
 				"button_loading": "Wird verarbeitet...",
 				"button_manage": "Abonnement verwalten",
 				"description": "Unbegrenzte Community-Nachrichten und Priority-Support",

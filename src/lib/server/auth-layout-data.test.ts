@@ -36,6 +36,7 @@ function fakeEvent(locals: App.Locals, cookies: Record<string, string> = {}): Se
 	return {
 		locals,
 		depends: vi.fn(),
+		params: { lang: 'en' },
 		request: new Request('https://example.com/en'),
 		cookies: { get: (name: string) => cookies[name] }
 	} as unknown as ServerLoadEvent;

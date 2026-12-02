@@ -19,7 +19,6 @@ type CommunityMessages =
 	{ unlimited: true } | { unlimited: false; included: number; period: string | null };
 
 export interface PublicPlan {
-	name: string;
 	price: string;
 	billingPeriod: string | null;
 	communityMessages: CommunityMessages | null;
@@ -58,7 +57,6 @@ function publicPlan(planId: string, locale: string): PublicPlan {
 		trailingZeroDisplay: 'stripIfInteger'
 	});
 	return {
-		name: plan.name,
 		price: amount.format(plan.price?.amount ?? 0),
 		billingPeriod: plan.price
 			? formatPeriod(locale, plan.price.interval, plan.price.intervalCount)
