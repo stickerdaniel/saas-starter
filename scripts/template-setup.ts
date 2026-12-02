@@ -2061,19 +2061,25 @@ export function replaceReadmeSource(
 	const { brand, repository, oldGithubUrl, githubUrl } = options;
 	const repositoryBasename = repository.split('/')[1]!;
 	const structure = findReadmeStructure(source);
-	const { cloneLine, directoryLine } = structure.candidate;
+	const { cloneLine, directoryLine, clone } = structure.candidate;
+	const quickStartRepository = /^git clone https:\/\/github\.com\/(.+)\.git$/.exec(clone)?.[1];
+	const previousGithubUrls = new Set([oldGithubUrl]);
+	if (quickStartRepository && isValidGithubRepository(quickStartRepository)) {
+		previousGithubUrls.add(`https://github.com/${quickStartRepository}`);
+	}
+	previousGithubUrls.delete(githubUrl);
 	let updated =
 		source.slice(0, cloneLine.start) +
 		`git clone ${githubUrl}.git${cloneLine.lineBreak}cd ./${repositoryBasename}` +
 		source.slice(directoryLine.end);
 
-	if (oldGithubUrl !== githubUrl) {
+	for (const previousGithubUrl of previousGithubUrls) {
 		const updatedStructure = findReadmeStructure(updated);
 		const excluded = updatedStructure.fences.map(({ openLine, closeLine }) => ({
 			start: updatedStructure.lines[openLine]!.start,
 			end: updatedStructure.lines[closeLine]!.fullEnd
 		}));
-		updated = replaceGithubRepositoryUrls(updated, oldGithubUrl, githubUrl, excluded);
+		updated = replaceGithubRepositoryUrls(updated, previousGithubUrl, githubUrl, excluded);
 	}
 	updated = removeTemplateLiveDemoParagraph(updated, findReadmeStructure(updated));
 	updated = removeTemplateOnlyRegions(updated, findReadmeStructure(updated));
