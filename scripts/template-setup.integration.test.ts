@@ -2203,6 +2203,53 @@ describe.each(LAYOUTS)('template setup retry after a failed write in the $name t
 		expect(siteSource(dir)).toContain("githubSlug: 'northwind/northwind-labs'");
 	});
 
+	it.each([
+		{ label: 'another repository', configured: undefined, retry: 'northwind/northwind-cloud' },
+		{
+			label: 'the repository site.ts still names',
+			configured: 'northwind/northwind-labs',
+			retry: 'northwind/northwind-labs'
+		}
+	])('moves every README link to $label on a retry', ({ configured, retry }) => {
+		const dir = createFixture(layout);
+		const repoFlags = (repo: string) => ['--slug', repo.split('/')[1]!, '--repo', repo];
+		const readme = () => readFileSync(at(dir, 'README.md'), 'utf-8');
+		const expectReadmeRepository = (repo: string) => {
+			const source = readme();
+			expect(source).toContain(
+				`git clone https://github.com/${repo}.git\ncd ./${repo.split('/')[1]}\n`
+			);
+			for (const workflow of ['static-checks.yml', 'e2e-preview-cf.yml']) {
+				const url = `https://github.com/${repo}/actions/workflows/${workflow}`;
+				expect(source).toContain(`(${url}/badge.svg)](${url})`);
+			}
+		};
+		const failed = 'northwind/northwind-edge';
+		const siteRepository = configured ?? 'stickerdaniel/saas-starter';
+		if (configured) expect(runSetup(dir, [...repoFlags(configured), ...IDENTITY]).code).toBe(0);
+
+		const fault = createFaultPreload(dir, {
+			phase: 'single-install',
+			target: 'src/lib/config/site.ts'
+		});
+		expectFault(
+			runSetup(dir, [...repoFlags(failed), ...IDENTITY], fault.path),
+			fault,
+			'renameSync'
+		);
+		expect(siteSource(dir)).toContain(`githubSlug: '${siteRepository}'`);
+		expectReadmeRepository(failed);
+		const sourceLink = (repo: string) => `[Source](https://github.com/${repo})`;
+		writeFileSync(at(dir, 'README.md'), `${readme()}\n${sourceLink(siteRepository)}\n`);
+
+		const run = runSetup(dir, [...repoFlags(retry), '--brand', 'Northwind Labs']);
+		expect(run.code, run.stderr).toBe(0);
+		expect(siteSource(dir)).toContain(`githubSlug: '${retry}'`);
+		expectReadmeRepository(retry);
+		expect(readme()).toContain(sourceLink(retry));
+		expect(readme()).not.toContain(failed);
+	});
+
 	it('writes the placeholders on a retry after the legal pair rolled back', () => {
 		const firstRunDir = createFixture(layout);
 		cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(firstRunDir, 'src/lib/config/legal.ts'));
