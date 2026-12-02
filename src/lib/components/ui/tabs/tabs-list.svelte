@@ -5,7 +5,7 @@
 		base: 'rounded-lg group-data-horizontal/tabs:h-9 data-[variant=line]:rounded-none group/tabs-list inline-flex w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col relative p-0.75',
 		variants: {
 			variant: {
-				default: 'bg-muted',
+				default: 'border border-border bg-muted',
 				line: 'gap-1 bg-transparent'
 			}
 		},
@@ -129,7 +129,7 @@
 			'pointer-events-none absolute top-0 left-0 z-0 opacity-0 transition-[transform,width,height] duration-(--motion-duration-base) ease-(--motion-ease-out) motion-reduce:transition-none',
 			variant === 'line'
 				? 'top-auto bottom-0 h-0.5 bg-foreground transition-[transform,width]'
-				: 'rounded-md border border-transparent bg-background shadow-sm dark:border-input dark:bg-input/30'
+				: 'rounded-md border border-transparent bg-card dark:border-input dark:bg-input/30'
 		)
 	);
 </script>
