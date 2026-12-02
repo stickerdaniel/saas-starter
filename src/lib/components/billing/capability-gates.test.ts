@@ -7,6 +7,7 @@ import type * as Svelte from 'svelte';
 import type * as SvelteReactivity from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
+import type { Plan } from 'atmn';
 import { FormatIcu } from '@tolgee/format-icu';
 import { TolgeeCore } from '@tolgee/svelte';
 import en from '../../../i18n/en.json';
@@ -96,8 +97,9 @@ vi.mock('../../../routes/[[lang]]/app/ai-chat/thread-chat.svelte', () => ({
 	default: threadChat
 }));
 vi.mock('#lib/server/auth-layout-data.js', () => ({ billingPageAuthLoad: async () => ({}) }));
+const catalog = vi.hoisted(() => ({ pro: {} as Partial<Plan> }));
 vi.mock('../../../../autumn.config', async () => {
-	const { feature, plan } = await import('atmn');
+	const { atmn, feature, plan } = await import('atmn');
 	const messages = feature({
 		featureId: 'messages',
 		name: 'Messages',
@@ -105,32 +107,35 @@ vi.mock('../../../../autumn.config', async () => {
 		consumable: true
 	});
 	const monthly = { interval: 'month' } as const;
+	const plans = () => [
+		plan({
+			planId: 'free',
+			name: 'Free',
+			versionSlug: 'v1',
+			active: false,
+			items: [{ featureId: messages.featureId, included: 3, reset: monthly }]
+		}),
+		plan({
+			planId: 'free',
+			name: 'Free',
+			versionSlug: 'v2',
+			active: true,
+			items: [{ featureId: messages.featureId, included: 5, reset: monthly }]
+		}),
+		plan({
+			planId: 'pro',
+			name: 'Pro',
+			versionSlug: 'v1',
+			active: true,
+			price: { amount: 12, interval: 'year' },
+			items: [{ featureId: messages.featureId, unlimited: true, reset: monthly }],
+			...catalog.pro
+		})
+	];
 	return {
-		baseCurrency: 'USD',
-		messages,
-		plans: [
-			plan({
-				planId: 'free',
-				name: 'Free',
-				versionSlug: 'v1',
-				active: false,
-				items: [{ featureId: messages.featureId, included: 3, reset: monthly }]
-			}),
-			plan({
-				planId: 'free',
-				name: 'Free',
-				versionSlug: 'v2',
-				active: true,
-				items: [{ featureId: messages.featureId, included: 5, reset: monthly }]
-			}),
-			plan({
-				planId: 'pro',
-				name: 'Pro',
-				active: true,
-				price: { amount: 12, interval: 'year' },
-				items: [{ featureId: messages.featureId, unlimited: true, reset: monthly }]
-			})
-		]
+		get default() {
+			return atmn({ features: [messages], plans: plans() });
+		}
 	};
 });
 
@@ -651,30 +656,117 @@ describe('public pricing', () => {
 
 	const languages = SUPPORTED_LANGUAGES.map(({ code }) => code);
 
-	it.each(languages)('shows the active catalog plans on the %s page', async (lang) => {
+	beforeEach(() => {
+		catalog.pro = {};
+	});
+
+	async function renderCards(lang: LanguageCode) {
 		const data = await loadPricingPage({ params: { lang } } as unknown as Parameters<
 			typeof loadPricingPage
 		>[0]);
 		await mountUnderProvider(PricingThree, { pricing: data.pricing }, lang);
-
-		const [free, pro] = [...document.querySelectorAll('[data-slot="card"]')].map((card) =>
+		const [free = '', pro = ''] = [...document.querySelectorAll('[data-slot="card"]')].map((card) =>
 			readable(card.textContent)
 		);
-		for (const text of cards[lang].free) expect(free).toContain(text);
-		for (const text of cards[lang].pro) expect(pro).toContain(text);
-	});
+		return { free, pro };
+	}
 
-	it.each(languages)('describes the same plans in the %s Markdown', async (lang) => {
+	async function pricingMarkdown(lang: LanguageCode) {
 		const response = createMarketingMarkdownResponse(getMarketingMarkdownDocument('pricing'), {
 			origin: 'https://example.com',
 			pathname: `/${lang}/pricing`,
 			lang
 		});
-		const text = (await response.text()).replace(/\\([!-/:-@[-`{-~])/g, '$1');
+		return (await response.text()).replace(/\\([!-/:-@[-`{-~])/g, '$1');
+	}
+
+	it.each(languages)('shows the active catalog plans on the %s page', async (lang) => {
+		const { free, pro } = await renderCards(lang);
+
+		for (const text of cards[lang].free) expect(free).toContain(text);
+		for (const text of cards[lang].pro) expect(pro).toContain(text);
+	});
+
+	it.each(languages)('describes the same plans in the %s Markdown', async (lang) => {
+		const text = await pricingMarkdown(lang);
 
 		expect(text).toContain('## Free tier\n\n- Price: $0\n- 5 community messages per month\n');
 		expect(text).toContain(
 			'## Pro tier\n\n- Price: $12 per year\n- Unlimited community messages\n'
 		);
+	});
+
+	const limited = {
+		en: ['2 community messages per month', 'unlimited'],
+		de: ['2 Community-Nachrichten pro Monat', 'unbegrenzt'],
+		es: ['2 mensajes en la comunidad por mes', 'ilimitado'],
+		fr: ['2 messages communautaires par mois', 'illimité']
+	} satisfies Record<LanguageCode, [string, string]>;
+
+	it.each(languages)(
+		'makes no unlimited claim for a limited Pro plan on the %s page',
+		async (lang) => {
+			catalog.pro = {
+				items: [{ featureId: 'messages', included: 2, reset: { interval: 'month' } }]
+			};
+			const [allowance, unlimited] = limited[lang];
+			const { pro } = await renderCards(lang);
+
+			expect(pro).toContain(allowance);
+			expect(pro.toLowerCase()).not.toContain(unlimited);
+		}
+	);
+
+	const oneOff = {
+		en: '$12 one-time',
+		de: '12 $ einmalig',
+		es: '12 US$ pago único',
+		fr: '12 $US paiement unique'
+	} satisfies Record<LanguageCode, string>;
+
+	it.each(languages)('labels a one-time Pro price on the %s page', async (lang) => {
+		catalog.pro = { price: { amount: 12, interval: 'one_off' } };
+		const { pro } = await renderCards(lang);
+
+		expect(pro).toContain(oneOff[lang]);
+		expect(await pricingMarkdown(lang)).toContain('## Pro tier\n\n- Price: $12 one-time\n');
+	});
+
+	it.each(languages)(
+		'shows no base price for a usage-priced Pro plan on the %s page',
+		async (lang) => {
+			catalog.pro = {
+				price: null,
+				items: [
+					{
+						featureId: 'messages',
+						reset: { interval: 'month' },
+						price: { amount: 2, interval: 'month', billingMethod: 'usage_based' }
+					}
+				]
+			};
+			const { free, pro } = await renderCards(lang);
+			const zero = cards[lang].free[0]!;
+
+			expect(free).toContain(zero);
+			expect(pro).not.toContain(zero);
+			expect(await pricingMarkdown(lang)).toContain(
+				'## Pro tier\n\n- 0 community messages per month\n'
+			);
+		}
+	);
+
+	it('loads the Markdown registry while the catalog has no purchasable Pro plan', async () => {
+		catalog.pro = { archived: true };
+		vi.resetModules();
+		const markdown = await import('#lib/markdown/marketing.js');
+		const context = { origin: 'https://example.com', pathname: '/en', lang: 'en' };
+
+		expect(
+			markdown.renderMarketingMarkdown(markdown.getMarketingMarkdownDocument('home'), context)
+		).toContain('content_type');
+		expect(() =>
+			markdown.renderMarketingMarkdown(markdown.getMarketingMarkdownDocument('pricing'), context)
+		).toThrow('no active pro plan');
 	});
 });

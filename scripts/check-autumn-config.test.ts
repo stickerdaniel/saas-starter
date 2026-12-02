@@ -6,21 +6,19 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { atmn, feature, plan } from 'atmn';
-import catalog, { plans } from '../autumn.config';
+import catalog from '../autumn.config';
 import { testExecutable } from './test-executable';
 
 describe('Autumn CLI 2 catalog', () => {
-	it('pushes every plan version the config defines', () => {
-		const pushed = (catalog.plans as Array<Record<string, unknown>>).map(
+	it('keeps the retired Free version beside the active plans', () => {
+		const versions = (catalog.plans as Array<Record<string, unknown>>).map(
 			({ plan_id, version_slug, active }) => ({ plan_id, version_slug, active })
 		);
-		expect(pushed).toEqual(
-			plans.map(({ planId, versionSlug, active }) => ({
-				plan_id: planId,
-				version_slug: versionSlug,
-				active
-			}))
-		);
+		expect(versions).toEqual([
+			{ plan_id: 'free', version_slug: 'v1', active: false },
+			{ plan_id: 'free', version_slug: 'v2', active: true },
+			{ plan_id: 'pro', version_slug: 'v1', active: true }
+		]);
 	});
 
 	it('converts versions, active pointers, prices and allowances to the wire format', () => {

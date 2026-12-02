@@ -115,12 +115,14 @@
 	});
 </script>
 
-{#snippet price(plan: PublicPlan)}
+{#snippet price({ price }: PublicPlan)}
 	<span class="my-3 block text-2xl font-semibold">
-		{#if plan.billingPeriod}
-			<T keyName="pricing.price" params={{ amount: plan.price, period: plan.billingPeriod }} />
-		{:else}
-			{plan.price}
+		{#if price?.billing === 'recurring'}
+			<T keyName="pricing.price" params={{ amount: price.amount, period: price.period }} />
+		{:else if price?.billing === 'one_off'}
+			<T keyName="pricing.one_off_price" params={{ amount: price.amount }} />
+		{:else if price?.billing === 'free'}
+			{price.amount}
 		{/if}
 	</span>
 {/snippet}
@@ -163,8 +165,8 @@
 		</div>
 
 		<div class="mt-12 grid gap-6 md:mt-24 md:grid-cols-2 lg:grid-cols-3">
-			<Card>
-				<CardHeader>
+			<Card class="row-span-2 grid grid-rows-subgrid">
+				<CardHeader class="flex flex-col">
 					<CardTitle>
 						<T keyName="pricing.tiers.free.name" />
 						{#if isFree}
@@ -176,7 +178,7 @@
 
 					{@render price(pricing.free)}
 
-					<CardDescription>
+					<CardDescription class="flex-1">
 						<T keyName="pricing.tiers.free.description" />
 					</CardDescription>
 					<Button variant="outline" class="mt-4 w-full" disabled>
@@ -199,14 +201,14 @@
 				</CardContent>
 			</Card>
 
-			<Card class="relative overflow-visible">
+			<Card class="relative row-span-2 grid grid-rows-subgrid overflow-visible">
 				<span
 					class="absolute inset-x-0 -top-3 mx-auto flex h-6 w-fit items-center rounded-full bg-linear-to-br/increasing from-premium-foreground to-premium-accent px-3 py-1 text-xs font-medium text-premium-accent-foreground ring-1 ring-white/20 ring-offset-1 ring-offset-premium-ring/5 ring-inset"
 				>
 					<T keyName="pricing.popular_badge" />
 				</span>
 
-				<CardHeader>
+				<CardHeader class="flex flex-col">
 					<CardTitle>
 						<T keyName="pricing.tiers.pro.name" />
 						{#if isPro}
@@ -218,7 +220,7 @@
 
 					{@render price(pricing.pro)}
 
-					<CardDescription>
+					<CardDescription class="flex-1">
 						<T keyName="pricing.tiers.pro.description" />
 					</CardDescription>
 
@@ -272,8 +274,8 @@
 				</CardContent>
 			</Card>
 
-			<Card>
-				<CardHeader>
+			<Card class="row-span-2 grid grid-rows-subgrid">
+				<CardHeader class="flex flex-col">
 					<CardTitle>
 						<T keyName="pricing.tiers.enterprise.name" />
 					</CardTitle>
@@ -282,7 +284,7 @@
 						<T keyName="pricing.tiers.enterprise.price" />
 					</span>
 
-					<CardDescription>
+					<CardDescription class="flex-1">
 						<T keyName="pricing.tiers.enterprise.description" />
 					</CardDescription>
 

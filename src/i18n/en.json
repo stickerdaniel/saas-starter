@@ -1131,6 +1131,7 @@
 				"2": "Priority support"
 			}
 		},
+		"one_off_price": "{amount} one-time",
 		"popular_badge": "Popular",
 		"price": "{amount} / {period}",
 		"tiers": {
@@ -1149,7 +1150,7 @@
 				"button": "Upgrade to Pro",
 				"button_loading": "Processing...",
 				"button_manage": "Manage Subscription",
-				"description": "Unlimited community messages and priority support",
+				"description": "Priority support for growing projects",
 				"name": "Pro"
 			}
 		},

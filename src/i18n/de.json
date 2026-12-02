@@ -1131,6 +1131,7 @@
 				"2": "Priority-Support"
 			}
 		},
+		"one_off_price": "{amount} einmalig",
 		"popular_badge": "Beliebt",
 		"price": "{amount} / {period}",
 		"tiers": {
@@ -1149,7 +1150,7 @@
 				"button": "Auf Pro upgraden",
 				"button_loading": "Wird verarbeitet...",
 				"button_manage": "Abonnement verwalten",
-				"description": "Unbegrenzte Community-Nachrichten und Priority-Support",
+				"description": "Priority-Support für wachsende Projekte",
 				"name": "Pro"
 			}
 		},

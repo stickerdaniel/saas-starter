@@ -1131,6 +1131,7 @@
 				"2": "Soporte prioritario"
 			}
 		},
+		"one_off_price": "{amount} pago único",
 		"popular_badge": "Popular",
 		"price": "{amount} / {period}",
 		"tiers": {
@@ -1149,7 +1150,7 @@
 				"button": "Actualizar a Pro",
 				"button_loading": "Procesando...",
 				"button_manage": "Gestionar Suscripción",
-				"description": "Mensajes en la comunidad ilimitados y soporte prioritario",
+				"description": "Soporte prioritario para proyectos en crecimiento",
 				"name": "Pro"
 			}
 		},
