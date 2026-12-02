@@ -1131,7 +1131,7 @@
 				"2": "Support prioritaire"
 			}
 		},
-		"one_off_price": "{amount} paiement unique",
+		"one_off_price": "{amount} (paiement unique)",
 		"popular_badge": "Populaire",
 		"price": "{amount} / {period}",
 		"tiers": {

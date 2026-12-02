@@ -4,7 +4,10 @@ import catalog from '../../../autumn.config';
 import { DEFAULT_LANGUAGE, isSupportedLanguage } from '#lib/i18n/languages.js';
 
 const BASE_CURRENCY = 'USD';
-const COMMUNITY_MESSAGES = 'messages';
+export const COMMUNITY_MESSAGES = 'messages';
+
+const OMITTED_BASE_PRICE = { free: 'zero', pro: 'unknown' } as const;
+type PublicPlanId = keyof typeof OMITTED_BASE_PRICE;
 
 type Interval = NonNullable<NonNullable<Plan['items']>[number]['reset']>['interval'];
 type BillingInterval = NonNullable<Plan['price']>['interval'];
@@ -101,7 +104,7 @@ function formatPeriod(locale: string, interval: Interval, count = 1): string | n
 		.join('');
 }
 
-function publicPrice(plan: WirePlan, locale: string): PublicPrice | null {
+function publicPrice(plan: WirePlan, planId: PublicPlanId, locale: string): PublicPrice | null {
 	const currency = new Intl.NumberFormat(locale, {
 		style: 'currency',
 		currency: BASE_CURRENCY,
@@ -110,7 +113,8 @@ function publicPrice(plan: WirePlan, locale: string): PublicPrice | null {
 	if (!plan.price) {
 		const usagePriced =
 			plan.items?.some((item) => item.price !== undefined && item.price !== null) ?? false;
-		return usagePriced ? null : { billing: 'free', amount: currency.format(0) };
+		const unknown = plan.price === undefined && OMITTED_BASE_PRICE[planId] === 'unknown';
+		return usagePriced || unknown ? null : { billing: 'free', amount: currency.format(0) };
 	}
 	const amount = currency.format(plan.price.amount);
 	const period = formatPeriod(locale, plan.price.interval, plan.price.interval_count);
@@ -130,10 +134,13 @@ function communityMessages(plan: WirePlan, locale: string): CommunityMessages | 
 	};
 }
 
-function publicPlan(plans: WirePlan[], planId: string, locale: string): PublicPlan {
+function publicPlan(plans: WirePlan[], planId: PublicPlanId, locale: string): PublicPlan {
 	const plan = plans.find((entry) => entry.plan_id === planId && entry.active && !entry.archived);
 	if (!plan) throw new Error(`autumn.config.ts has no active ${planId} plan`);
-	return { price: publicPrice(plan, locale), communityMessages: communityMessages(plan, locale) };
+	return {
+		price: publicPrice(plan, planId, locale),
+		communityMessages: communityMessages(plan, locale)
+	};
 }
 
 export function publicPricing(language: string | undefined) {

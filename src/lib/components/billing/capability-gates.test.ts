@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { inspect } from 'node:util';
 import { getFunctionName } from 'convex/server';
 import type { ConvexClient } from 'convex/browser';
-import { mount, tick, unmount, type Component } from 'svelte';
+import { mount, tick, unmount, type Component, type ComponentProps } from 'svelte';
 import type * as Svelte from 'svelte';
 import type * as SvelteReactivity from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
@@ -97,7 +97,10 @@ vi.mock('../../../routes/[[lang]]/app/ai-chat/thread-chat.svelte', () => ({
 	default: threadChat
 }));
 vi.mock('#lib/server/auth-layout-data.js', () => ({ billingPageAuthLoad: async () => ({}) }));
-const catalog = vi.hoisted(() => ({ pro: {} as Partial<Plan> }));
+const catalog = vi.hoisted(() => {
+	const yearly: Partial<Plan> = { price: { amount: 12, interval: 'year' } };
+	return { yearly, pro: yearly };
+});
 vi.mock('../../../../autumn.config', async () => {
 	const { atmn, feature, plan } = await import('atmn');
 	const messages = feature({
@@ -127,7 +130,6 @@ vi.mock('../../../../autumn.config', async () => {
 			name: 'Pro',
 			versionSlug: 'v1',
 			active: true,
-			price: { amount: 12, interval: 'year' },
 			items: [{ featureId: messages.featureId, unlimited: true, reset: monthly }],
 			...catalog.pro
 		})
@@ -145,6 +147,7 @@ import CheckoutManagerProbe from './test-fixtures/CheckoutManagerProbe.svelte';
 import type { BillingCheckoutManager } from './checkout-context.svelte.ts';
 import NavUserHarness from './test-fixtures/NavUserHarness.svelte';
 import PricingThree from '#blocks/pricing/pricing-three.svelte';
+import PricingPage from '../../../routes/[[lang]]/(marketing)/pricing/+page.svelte';
 import { load as loadPricingPage } from '../../../routes/[[lang]]/(marketing)/pricing/+page.server';
 import AIChatPage from '../../../routes/[[lang]]/app/ai-chat/+page.svelte';
 import { publicPricing } from '#lib/server/pricing.js';
@@ -657,14 +660,18 @@ describe('public pricing', () => {
 	const languages = SUPPORTED_LANGUAGES.map(({ code }) => code);
 
 	beforeEach(() => {
-		catalog.pro = {};
+		catalog.pro = catalog.yearly;
 	});
 
 	async function renderCards(lang: LanguageCode) {
 		const data = await loadPricingPage({ params: { lang } } as unknown as Parameters<
 			typeof loadPricingPage
 		>[0]);
-		await mountUnderProvider(PricingThree, { pricing: data.pricing }, lang);
+		await mountUnderProvider(
+			PricingPage,
+			{ data } as unknown as ComponentProps<typeof PricingPage>,
+			lang
+		);
 		const [free = '', pro = ''] = [...document.querySelectorAll('[data-slot="card"]')].map((card) =>
 			readable(card.textContent)
 		);
@@ -707,6 +714,7 @@ describe('public pricing', () => {
 		'makes no unlimited claim for a limited Pro plan on the %s page',
 		async (lang) => {
 			catalog.pro = {
+				...catalog.yearly,
 				items: [{ featureId: 'messages', included: 2, reset: { interval: 'month' } }]
 			};
 			const [allowance, unlimited] = limited[lang];
@@ -720,8 +728,8 @@ describe('public pricing', () => {
 	const oneOff = {
 		en: '$12 one-time',
 		de: '12 $ einmalig',
-		es: '12 US$ pago único',
-		fr: '12 $US paiement unique'
+		es: '12 US$ (pago único)',
+		fr: '12 $US (paiement unique)'
 	} satisfies Record<LanguageCode, string>;
 
 	it.each(languages)('labels a one-time Pro price on the %s page', async (lang) => {
@@ -746,13 +754,36 @@ describe('public pricing', () => {
 				]
 			};
 			const { free, pro } = await renderCards(lang);
-			const zero = cards[lang].free[0]!;
 
-			expect(free).toContain(zero);
-			expect(pro).not.toContain(zero);
+			expect(free).toContain(cards[lang].free[0]);
+			expect(pro).not.toContain('$');
 			expect(await pricingMarkdown(lang)).toContain(
 				'## Pro tier\n\n- 0 community messages per month\n'
 			);
+		}
+	);
+
+	it.each(languages)(
+		'shows no price for a Pro plan whose base price is omitted on the %s page',
+		async (lang) => {
+			catalog.pro = {};
+			const { pro } = await renderCards(lang);
+
+			expect(pro).not.toContain('$');
+			expect(await pricingMarkdown(lang)).toContain(
+				'## Pro tier\n\n- Unlimited community messages\n'
+			);
+		}
+	);
+
+	it.each(languages)(
+		'shows a zero price for a Pro plan whose base price is removed on the %s page',
+		async (lang) => {
+			catalog.pro = { price: null };
+			const { pro } = await renderCards(lang);
+
+			expect(pro).toContain(cards[lang].free[0]);
+			expect(await pricingMarkdown(lang)).toContain('## Pro tier\n\n- Price: $0\n');
 		}
 	);
 

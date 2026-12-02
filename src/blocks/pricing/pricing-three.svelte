@@ -223,6 +223,11 @@
 					<CardDescription class="flex-1">
 						<T keyName="pricing.tiers.pro.description" />
 					</CardDescription>
+					{#if !billingUsable}
+						<p class="mt-2 text-sm text-muted-foreground" role="status">
+							{$t('capabilities.billing_unavailable')}
+						</p>
+					{/if}
 
 					{#if isPro}
 						<Button
@@ -251,11 +256,6 @@
 								<T keyName="pricing.tiers.pro.button" />
 							{/if}
 						</Button>
-					{/if}
-					{#if !billingUsable}
-						<p class="mt-2 text-sm text-muted-foreground" role="status">
-							{$t('capabilities.billing_unavailable')}
-						</p>
 					{/if}
 				</CardHeader>
 

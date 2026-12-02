@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { atmn, feature, plan } from 'atmn';
 import catalog from '../autumn.config';
+import { COMMUNITY_MESSAGES } from '../src/lib/server/pricing';
 import { testExecutable } from './test-executable';
 
 describe('Autumn CLI 2 catalog', () => {
@@ -19,6 +20,13 @@ describe('Autumn CLI 2 catalog', () => {
 			{ plan_id: 'free', version_slug: 'v2', active: true },
 			{ plan_id: 'pro', version_slug: 'v1', active: true }
 		]);
+	});
+
+	it('defines the community-message feature the pricing page reads', () => {
+		const features = (catalog.features as Array<Record<string, unknown>>).map(
+			({ feature_id }) => feature_id
+		);
+		expect(features).toContain(COMMUNITY_MESSAGES);
 	});
 
 	it('converts versions, active pointers, prices and allowances to the wire format', () => {
