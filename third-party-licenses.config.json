@@ -116,11 +116,11 @@
 			"noticeFiles": ["third-party-notices/anatomy-desk-computer.txt"]
 		},
 		{
-			"id": "outfit-font",
-			"name": "Outfit",
+			"id": "geist-font",
+			"name": "Geist",
 			"components": ["fonts"],
 			"license": "OFL-1.1",
-			"sourceUrl": "https://github.com/Outfitio/Outfit-Fonts",
+			"sourceUrl": "https://github.com/vercel/geist-font",
 			"noticeFiles": ["static/fonts/OFL.txt"]
 		},
 		{

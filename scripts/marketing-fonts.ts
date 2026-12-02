@@ -8,20 +8,23 @@ import { STATIC_TRANSLATIONS } from '../src/lib/i18n/static-translations.generat
 
 const MODULE = 'virtual:marketing-fonts/server';
 
+/** Family name `tokens.css` and the email head declare. */
+export const SANS_FAMILY = 'Geist';
+
 /**
- * The Outfit file Fontless serves and the critical faces subset, so the two cannot drift.
- * Source: https://fonts.gstatic.com/s/outfit/v15/QGYvz_MVcBeNP4NJtEtqUYLknw.woff2
+ * The sans file Fontless serves and the critical faces subset, so the two cannot drift.
+ * Source: https://fonts.gstatic.com/s/geist/v5/gyByhwUxId8gMEwcGFWNOITd.woff2
  *
  * The name ends with the first 8 hex digits of the file's SHA-256. Fontless names the
  * immutably cached asset after this path, not the bytes, so new bytes need a new name.
  */
-export const OUTFIT_FONT = new URL(
-	'../src/lib/assets/fonts/outfit-v15-latin-wght.92684e4a.woff2',
+export const SANS_FONT = new URL(
+	'../src/lib/assets/fonts/geist-v5-latin-wght.9b6f5ff4.woff2',
 	import.meta.url
 );
 
-/** Characters `OUTFIT_FONT` covers: the unicode-range Google Fonts declares for its latin file. */
-export const OUTFIT_UNICODE_RANGE = [
+/** Characters `SANS_FONT` covers: the unicode-range Google Fonts declares for its latin file. */
+export const SANS_UNICODE_RANGE = [
 	'U+0000-00FF',
 	'U+0131',
 	'U+0152-0153',
@@ -44,12 +47,13 @@ export const OUTFIT_UNICODE_RANGE = [
 ] as const;
 
 /**
- * Outfit weights the UI authors. Fontless registers each one and the critical face spans
+ * Sans weights the UI authors. Fontless registers each one and the critical face spans
  * them, so a weight the variable font already contains renders its real outlines instead
  * of the nearest registered weight.
  */
-export const OUTFIT_WEIGHTS = [400, 500, 600, 700] as const;
-const OUTFIT_WEIGHT_SPAN = `${Math.min(...OUTFIT_WEIGHTS)} ${Math.max(...OUTFIT_WEIGHTS)}`;
+export const SANS_WEIGHTS = [400, 500, 600, 700] as const;
+const SANS_WEIGHT_SPAN = `${Math.min(...SANS_WEIGHTS)} ${Math.max(...SANS_WEIGHTS)}`;
+const CRITICAL_FAMILY = `${SANS_FAMILY} Critical`;
 
 /** Derive glyphs from authored copy, including every locale and header state. */
 export function marketingFontCharacters(
@@ -91,13 +95,13 @@ export async function criticalFont(font: Buffer, characters: string) {
 		.join(',');
 	// These bytes are inline; wait for decoding rather than painting a fallback frame.
 	const css =
-		`@font-face{font-family:"Outfit Critical";font-style:normal;font-weight:${OUTFIT_WEIGHT_SPAN};` +
+		`@font-face{font-family:"${CRITICAL_FAMILY}";font-style:normal;font-weight:${SANS_WEIGHT_SPAN};` +
 		'font-display:block;src:url("' +
 		href +
 		'") format("woff2");unicode-range:' +
 		ranges +
 		'}' +
-		':root{--font-marketing-critical:"Outfit Critical",Outfit,"Outfit Fallback: Arial",ui-sans-serif,system-ui,sans-serif}';
+		`:root{--font-marketing-critical:"${CRITICAL_FAMILY}",${SANS_FAMILY},"${SANS_FAMILY} Fallback: Arial",ui-sans-serif,system-ui,sans-serif}`;
 	return { css, href };
 }
 
@@ -127,7 +131,7 @@ export function marketingFonts(): Plugin {
 			filter: { id: /^\0virtual:marketing-fonts\/server$/ },
 			async handler() {
 				if (config.command === 'serve') return 'export default null;';
-				const font = await readFile(OUTFIT_FONT);
+				const font = await readFile(SANS_FONT);
 				const critical = await criticalFont(
 					font,
 					marketingFontCharacters(Object.values(STATIC_TRANSLATIONS), LEGAL_CONFIG.brandName)
@@ -144,8 +148,8 @@ export function marketingFonts(): Plugin {
 				// Declared after Fontless's full face: covered glyphs use the inline font,
 				// while the full face remains available for other text and languages.
 				publicCritical.css = publicCritical.css
-					.replace('font-family:"Outfit Critical"', 'font-family:Outfit')
-					.replace('"Outfit Critical",Outfit,', 'Outfit,');
+					.replace(`font-family:"${CRITICAL_FAMILY}"`, `font-family:${SANS_FAMILY}`)
+					.replace(`"${CRITICAL_FAMILY}",${SANS_FAMILY},`, `${SANS_FAMILY},`);
 				return `export default ${JSON.stringify({ home: critical, public: publicCritical })};\n`;
 			}
 		}

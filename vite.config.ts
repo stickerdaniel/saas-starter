@@ -25,9 +25,10 @@ import { prepareEmbeddedEnvManifest } from './scripts/strip-varlock-secrets';
 import { clearTestBackendExit, recordTestBackendExit } from './scripts/test-backend-exit';
 import { thirdPartyLicenses } from './scripts/third-party-licenses/index';
 import {
-	OUTFIT_FONT,
-	OUTFIT_UNICODE_RANGE,
-	OUTFIT_WEIGHTS,
+	SANS_FAMILY,
+	SANS_FONT,
+	SANS_UNICODE_RANGE,
+	SANS_WEIGHTS,
 	marketingFonts
 } from './scripts/marketing-fonts';
 import { kitGeneratedHmr } from './scripts/kit-generated-hmr';
@@ -454,18 +455,18 @@ export default defineConfig(async ({ command, mode }) => {
 			// Keep web-only fallback families out of the tokens shared with email rendering.
 			processCSSVariables: false,
 			// One face per authored weight, all pointing at the variable file.
-			families: OUTFIT_WEIGHTS.map((weight) => ({
-				name: 'Outfit',
-				src: OUTFIT_FONT.href,
+			families: SANS_WEIGHTS.map((weight) => ({
+				name: SANS_FAMILY,
+				src: SANS_FONT.href,
 				weight,
 				style: 'normal',
 				display: 'swap' as const,
-				unicodeRange: [...OUTFIT_UNICODE_RANGE],
+				unicodeRange: [...SANS_UNICODE_RANGE],
 				fallbacks: ['Arial'],
 				// Every face shares one file, so the single preloaded face covers all weights.
 				preload: true
 			})),
-			// Keep an installed Outfit version from replacing the self-hosted files.
+			// Keep an installed font version from replacing the self-hosted files.
 			experimental: { disableLocalFallbacks: true }
 		}),
 		moduleGraph({
