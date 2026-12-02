@@ -2145,6 +2145,119 @@ describe.each(LAYOUTS)('template setup contact email end to end in the $name tre
 	});
 });
 
+const CORE_FLAGS = [...REQUIRED, '--brand', 'Northwind Labs'];
+
+function packageAuthor(dir: string): unknown {
+	return (JSON.parse(readFileSync(at(dir, 'package.json'), 'utf8')) as { author?: unknown }).author;
+}
+
+function siteSource(dir: string): string {
+	return readFileSync(at(dir, 'src/lib/config/site.ts'), 'utf-8');
+}
+
+function failSiteInstall(dir: string, args: string[]): void {
+	const fault = createFaultPreload(dir, {
+		phase: 'single-install',
+		target: 'src/lib/config/site.ts'
+	});
+	expectFault(runSetup(dir, args, fault.path), fault, 'renameSync');
+	expect(siteSource(dir)).toContain("githubSlug: 'stickerdaniel/saas-starter'");
+}
+
+function removeSetupStamp(dir: string): void {
+	const legal = at(dir, 'src/lib/config/legal.ts');
+	const source = readFileSync(legal, 'utf-8');
+	const updated = source.replace(/,\n\tconfiguredBySetup: true(?=\n\} as const;)/, '');
+	expect(updated).not.toBe(source);
+	writeFileSync(legal, updated, 'utf-8');
+}
+
+describe.each(LAYOUTS)('template setup retry after a failed write in the $name tree', (layout) => {
+	it('keeps the identity a run saved before its site.ts install failed', () => {
+		const dir = createFixture(layout);
+		failSiteInstall(dir, [...REQUIRED, ...IDENTITY]);
+		const saved = required(importLegalConfig(dir).value, 'saved legal config');
+		expect(saved.identity.operatorName).toBe('Anne Weber');
+
+		const retry = runSetup(dir, CORE_FLAGS);
+		expect(retry.code, retry.stderr).toBe(0);
+		expect(required(importLegalConfig(dir).value, 'retry legal config').identity).toEqual(
+			saved.identity
+		);
+		expect(packageAuthor(dir)).toBe('Anne Weber');
+		expect(siteSource(dir)).toContain("githubSlug: 'northwind/northwind-labs'");
+	});
+
+	it('keeps the saved identity when the retry fails at the same install again', () => {
+		const dir = createFixture(layout);
+		failSiteInstall(dir, [...REQUIRED, ...IDENTITY]);
+		const saved = required(importLegalConfig(dir).value, 'saved legal config');
+		failSiteInstall(dir, CORE_FLAGS);
+
+		const retry = runSetup(dir, CORE_FLAGS);
+		expect(retry.code, retry.stderr).toBe(0);
+		expect(required(importLegalConfig(dir).value, 'retry legal config').identity).toEqual(
+			saved.identity
+		);
+		expect(packageAuthor(dir)).toBe('Anne Weber');
+		expect(siteSource(dir)).toContain("githubSlug: 'northwind/northwind-labs'");
+	});
+
+	it('writes the placeholders on a retry after the legal pair rolled back', () => {
+		const firstRunDir = createFixture(layout);
+		cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(firstRunDir, 'src/lib/config/legal.ts'));
+		expect(runSetup(firstRunDir, CORE_FLAGS).code).toBe(0);
+		const placeholders = required(importLegalConfig(firstRunDir).value, 'first run legal config');
+
+		const dir = createFixture(layout);
+		cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(dir, 'src/lib/config/legal.ts'));
+		const template = required(importLegalConfig(dir).value, 'template legal config');
+		const before = snapshot(dir);
+		const fault = createFaultPreload(dir, {
+			phase: 'legal-dates-install',
+			target: 'src/lib/config/legal.ts'
+		});
+		expectFault(runSetup(dir, [...REQUIRED, ...IDENTITY], fault.path), fault, 'renameSync');
+		expect(snapshot(dir)).toEqual(before);
+
+		const retry = runSetup(dir, CORE_FLAGS);
+		expect(retry.code, retry.stderr).toBe(0);
+		const project = required(importLegalConfig(dir).value, 'retry legal config');
+		expect(project.identity).toEqual(placeholders.identity);
+		expect(project.identity.operatorName).not.toBe(template.identity.operatorName);
+		expect(project.mailto).not.toBe(template.mailto);
+	});
+
+	it.each([
+		{ label: 'without flags', args: [] },
+		{ label: 'with unchanged core flags', args: CORE_FLAGS }
+	])(
+		'stamps a fork configured before the stamp $label and keeps its identity and dates',
+		({ args }) => {
+			const dir = createFixture(layout);
+			expect(runSetup(dir, [...REQUIRED, ...IDENTITY]).code).toBe(0);
+			removeSetupStamp(dir);
+			backdateLegalDates(dir);
+			const configured = required(importLegalConfig(dir).value, 'configured legal config');
+			expect(configured.config).not.toHaveProperty('configuredBySetup');
+			const dates = readFileSync(at(dir, LEGAL_DATES), 'utf-8');
+
+			const run = runSetup(dir, args);
+			expect(run.code, run.stderr).toBe(0);
+			const stamped = required(importLegalConfig(dir).value, 'stamped legal config');
+			expect(stamped.config.configuredBySetup).toBe(true);
+			expect(stamped.identity).toEqual(configured.identity);
+			expect(packageAuthor(dir)).toBe('Anne Weber');
+			expect(readFileSync(at(dir, LEGAL_DATES), 'utf-8')).toBe(dates);
+
+			const settled = snapshot(dir);
+			const again = runSetup(dir, args);
+			expect(again.code, again.stderr).toBe(0);
+			expect(snapshot(dir)).toEqual(settled);
+		}
+	);
+});
+
 const SINGLE_REPLACE_OUTPUTS = [
 	'package.json',
 	'bun.lock',

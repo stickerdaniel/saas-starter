@@ -2407,8 +2407,9 @@ async function main() {
 
 	// A chosen template brand and hand-edited package name are valid only with a complete README state.
 	const alreadySetUp = readmeShowsCompletedSetup(readmeFile.source, oldRepo, oldBrand);
+	const stamped = legalConfig.configuredBySetup === true;
 	// Only the template's own repository still holds the template legal identity.
-	const templateIdentity = !alreadySetUp && oldRepo === TEMPLATE_REPOSITORY;
+	const templateIdentity = !stamped && !alreadySetUp && oldRepo === TEMPLATE_REPOSITORY;
 
 	if (!interactive && !alreadySetUp) {
 		// The three core values remain required until Quick Start carries the generated form.
@@ -2530,6 +2531,7 @@ async function main() {
 	nextLegalConfig.address =
 		oldAddress.kind === 'fields' ? { ...oldAddress.object, ...address } : address;
 	nextLegalConfig.email = { ...legalEmail, user: emailUser, domain: emailDomain, tld: emailTld };
+	nextLegalConfig.configuredBySetup = true;
 
 	let nextPackageJson: string;
 	let nextWrangler: string;
