@@ -219,6 +219,7 @@ const BACKEND_SCRIPTS = [
 	'confect-codegen.ts',
 	'confect-codegen.test.ts',
 	'confect-codegen.closure.test.ts',
+	'confect-codegen.fixtures.ts',
 	'confect-dev.ts',
 	'confect-dev.test.ts',
 	'confect-parity.ts',

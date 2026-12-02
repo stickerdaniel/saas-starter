@@ -202,18 +202,26 @@ function assertNoGitlinks(root: string): void {
 	}
 }
 
+function* walk(root: string, relative = ''): Generator<string> {
+	for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
+		if (entry.name === NODE_MODULES || entry.name === GIT_DIRECTORY) continue;
+		const child = relative === '' ? entry.name : `${relative}/${entry.name}`;
+		if (entry.isDirectory()) yield* walk(root, child);
+		else yield child;
+	}
+}
+
 function walkedFiles(root: string): string[] {
-	const files: string[] = [];
-	const visit = (relative: string) => {
-		for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
-			if (entry.name === NODE_MODULES || entry.name === GIT_DIRECTORY) continue;
-			const child = relative === '' ? entry.name : `${relative}/${entry.name}`;
-			if (entry.isDirectory()) visit(child);
-			else files.push(child);
-		}
-	};
-	visit('');
-	return files;
+	return [...walk(root)];
+}
+
+function holdsEvery(listed: ReadonlySet<string>, directory: string): boolean {
+	let files = 0;
+	for (const file of walk(directory)) {
+		if (!listed.has(path.join(directory, file))) return false;
+		files += 1;
+	}
+	return files > 0;
 }
 
 function hasEntry(file: string): boolean {
@@ -392,7 +400,8 @@ function rebuildNodeModules(
 	member: string,
 	copy: string,
 	linked: (target: string) => string,
-	leftOut: ReadonlySet<string>
+	leftOut: ReadonlySet<string>,
+	members: ReadonlySet<string>
 ): void {
 	const nodeModules = path.join(member, NODE_MODULES);
 	if (!existsSync(nodeModules)) return;
@@ -405,9 +414,8 @@ function rebuildNodeModules(
 			continue;
 		}
 		if (!statSync(target).isDirectory()) continue;
-		const destination = linked(target);
-		if (destination === target && !isInstalled(entry) && leftOut.has(name)) continue;
-		linkPackage(destination, path.join(copy, NODE_MODULES, name));
+		if (!members.has(target) && !isInstalled(entry) && leftOut.has(name)) continue;
+		linkPackage(linked(target), path.join(copy, NODE_MODULES, name));
 	}
 }
 
@@ -444,7 +452,7 @@ function assertPrivateLinks(parent: string, base: string): void {
 			}
 			if (!isWithin(target, own) && !isInstalled(path.join(base, path.relative(parent, child)))) {
 				throw new CodegenError(
-					`${path.relative(parent, child).split(path.sep).join('/')} resolves to the live workspace member ${target} outside the scratch copy.`
+					`${path.relative(parent, child).split(path.sep).join('/')} resolves to the live workspace member ${target} outside the scratch copy. The copy links a live directory only when it is a member of the closure or when it holds files and the copy holds every one of them.`
 				);
 			}
 		}
@@ -492,14 +500,15 @@ export function prepareScratch(root: string): Scratch {
 	]);
 	const parent = mkdtempSync(path.join(tmpdir(), 'confect-codegen-'));
 	const place = (live: string) => path.join(parent, path.relative(base, live));
-	const linked = (target: string) => (closure.members.has(target) ? place(target) : target);
+	const linked = (target: string) =>
+		closure.members.has(target) || holdsEvery(listed, target) ? place(target) : target;
 	try {
 		for (const file of listed) {
 			copyListedFile(file, place(file), path.relative(closure.backend, file));
 		}
 		for (const member of members) {
 			const leftOut = member === closure.backend ? new Set<string>() : devOnlyNames(member);
-			rebuildNodeModules(member, place(member), linked, leftOut);
+			rebuildNodeModules(member, place(member), linked, leftOut, closure.members);
 		}
 		for (const { directory, name, target } of closure.ancestorLinks) {
 			if (closure.members.has(directory)) continue;

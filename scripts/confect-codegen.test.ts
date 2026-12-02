@@ -6,7 +6,6 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
-	readlinkSync,
 	renameSync,
 	rmSync,
 	symlinkSync,
@@ -14,7 +13,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutLockPath, withCheckoutLock } from './checkout-lock';
 import {
@@ -27,14 +25,7 @@ import {
 	withScratchCodegen,
 	type Codegen
 } from './confect-codegen';
-
-const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-function storeEntry(name: string): string {
-	const entry = path.join(REPOSITORY, 'node_modules', name);
-	return path.resolve(path.dirname(entry), readlinkSync(entry));
-}
-const INSTALLED_PACKAGES = ['@confect/cli', '@confect/core', '@confect/server', 'convex', 'effect'];
+import { linkInstalledPackages } from './confect-codegen.fixtures';
 
 const TABLE = `import { Table } from '@confect/core';
 import * as Schema from 'effect/Schema';
@@ -135,10 +126,7 @@ function checkout({ git = true, under = '' }: { git?: boolean; under?: string } 
 	write(root, `${CONVEX_DIR}/convex.config.ts`, APP_CONFIG);
 	write(root, 'src/lib/confect/tables/notes.ts', TABLE);
 	write(root, '.gitignore', 'node_modules\n');
-	for (const name of INSTALLED_PACKAGES) {
-		mkdirSync(path.dirname(path.join(root, 'node_modules', name)), { recursive: true });
-		symlinkSync(storeEntry(name), path.join(root, 'node_modules', name), 'junction');
-	}
+	linkInstalledPackages(path.join(root, 'node_modules'), path.join(base, '.installed'));
 	if (git) runGit(root, ['init', '-q']);
 	return root;
 }

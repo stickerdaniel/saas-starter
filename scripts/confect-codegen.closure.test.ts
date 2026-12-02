@@ -17,7 +17,6 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutLockPath } from './checkout-lock';
 import {
@@ -31,14 +30,8 @@ import {
 	manifest,
 	type Codegen
 } from './confect-codegen';
+import { installedEntry, linkInstalledPackages } from './confect-codegen.fixtures';
 
-const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-function storeEntry(name: string): string {
-	const entry = path.join(REPOSITORY, 'node_modules', name);
-	return path.resolve(path.dirname(entry), readlinkSync(entry));
-}
-const INSTALLED_PACKAGES = ['@confect/cli', '@confect/core', '@confect/server', 'convex', 'effect'];
 const BACKEND = 'packages/backend';
 
 const TABLE = `import { Table } from '@confect/core';
@@ -46,6 +39,12 @@ import * as Schema from 'effect/Schema';
 import { fieldName } from '@fixture/emails';
 
 export default Table.make(() => Schema.Struct({ [fieldName]: Schema.String }));
+`;
+
+const PLAIN_TABLE = `import { Table } from '@confect/core';
+import * as Schema from 'effect/Schema';
+
+export default Table.make(() => Schema.Struct({ label: Schema.String }));
 `;
 
 const APP_CONFIG = `import { defineApp } from 'convex/server';
@@ -161,19 +160,24 @@ function writeMember(root: string, { directory, manifest: fields, files = {} }: 
 	}
 }
 
-function install(root: string, env: NodeJS.ProcessEnv = {}): void {
-	const result = spawnSync(bunExecutable(), ['install'], {
-		cwd: root,
+function bun(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): void {
+	const result = spawnSync(bunExecutable(), args, {
+		cwd,
 		encoding: 'utf8',
 		env: { ...process.env, ...env }
 	});
-	if (result.status !== 0) throw new Error(`bun install failed: ${result.stdout}${result.stderr}`);
-	for (const name of INSTALLED_PACKAGES) {
-		const link = path.join(root, BACKEND, 'node_modules', name);
-		if (existsSync(link)) continue;
-		mkdirSync(path.dirname(link), { recursive: true });
-		symlinkSync(storeEntry(name), link, 'junction');
+	if (result.status !== 0) {
+		throw new Error(`bun ${args.join(' ')} failed: ${result.stdout}${result.stderr}`);
 	}
+}
+
+function install(
+	root: string,
+	env: NodeJS.ProcessEnv = {},
+	backend = path.join(root, BACKEND)
+): void {
+	bun(root, ['install'], env);
+	linkInstalledPackages(path.join(backend, 'node_modules'), path.join(root, '.installed'));
 }
 
 const OFFLINE: NodeJS.ProcessEnv = { BUN_CONFIG_REGISTRY: 'http://127.0.0.1:9' };
@@ -223,14 +227,35 @@ function outsideCheckout(
 	return { base, root };
 }
 
-function preflight(root: string, codegen?: Codegen) {
-	const backend = path.join(root, BACKEND);
+function preflight(root: string, codegen?: Codegen, backend = path.join(root, BACKEND)) {
 	locks.push(checkoutLockPath(backend));
 	return confectPreflight(backend, { codegen, generateContent: () => {} });
 }
 
 function probing(probe: (scratch: string) => void): Codegen {
 	return (scratch) => probe(scratch);
+}
+
+function generating(probe: (scratch: string) => void): Codegen {
+	return (scratch, profile) => {
+		probe(scratch);
+		confectCodegen(scratch, profile);
+	};
+}
+
+function rootBackend(linker: 'isolated' | 'hoisted', fields: Json = {}): string {
+	const root = path.join(scratchDirectory('confect-closure-'), 'backend');
+	write(root, 'bunfig.toml', `[install]\nlinker = "${linker}"\n`);
+	writeMember(root, {
+		directory: '.',
+		manifest: { name: 'backend-root', ...fields },
+		files: {
+			'convex.json': JSON.stringify({ functions: `${CONVEX_DIR}/` }),
+			[`${CONVEX_DIR}/convex.config.ts`]: APP_CONFIG,
+			'src/lib/confect/tables/notes.ts': PLAIN_TABLE
+		}
+	});
+	return root;
 }
 
 function resolvedFrom(directory: string, specifier: string): string {
@@ -992,7 +1017,7 @@ describe('confect codegen closure', () => {
 		expect(readFileSync(value, 'utf8')).toBe("export const fieldName = 'label';\n");
 	});
 
-	it('refuses a stray link into a subdirectory of a member before the generation', async () => {
+	it('maps a stray link into a subdirectory of a member and refuses one outside every member', async () => {
 		const { base, root } = outsideCheckout(
 			{ '@fixture/emails': 'workspace:*' },
 			[],
@@ -1007,16 +1032,314 @@ describe('confect codegen closure', () => {
 			]
 		);
 		const data = path.join(base, 'node_modules/shared/emails/data');
-		symlinkSync(data, path.join(root, BACKEND, 'node_modules/@fixture/stray'), 'junction');
-		const codegen = vi.fn<Codegen>((scratch) =>
+		const elsewhere = path.join(base, 'elsewhere/data');
+		write(elsewhere, 'sentinel.txt', 'LIVE\n');
+		const stray = path.join(root, BACKEND, 'node_modules/@fixture/stray');
+		symlinkSync(data, stray, 'junction');
+		const writing = vi.fn<Codegen>((scratch) =>
 			writeFileSync(path.join(scratch, 'node_modules/@fixture/stray/sentinel.txt'), 'ALTERED\n')
+		);
+		let target = '';
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				target = realpathSync(path.join(scratch, 'node_modules/@fixture/stray'));
+			})
+		);
+		await expect(preflight(root, writing)).rejects.toThrow(
+			'changed ../../../node_modules/shared/emails/data/sentinel.txt'
+		);
+		rmSync(stray);
+		symlinkSync(elsewhere, stray, 'junction');
+		writing.mockClear();
+
+		await expect(preflight(root, writing)).rejects.toThrow(
+			/node_modules\/@fixture\/stray resolves to the live workspace member/
+		);
+		expect(isLiveOf(base, target)).toBe(false);
+		expect(target.endsWith(path.join('node_modules/shared/emails/data'))).toBe(true);
+		expect(writing).not.toHaveBeenCalled();
+		expect(readFileSync(path.join(data, 'sentinel.txt'), 'utf8')).toBe('LIVE\n');
+		expect(readFileSync(path.join(elsewhere, 'sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	});
+
+	it('maps a link into untracked files of a member and refuses it once Git ignores one of them', async () => {
+		const root = workspace();
+		const backend = path.join(root, BACKEND);
+		write(backend, 'extra/index.js', "export const fieldName = 'label';\n");
+		write(backend, '.gitignore', 'node_modules\nextra/cache.txt\n');
+		runGit(backend, ['init', '-q']);
+		symlinkSync(
+			path.join(backend, 'extra'),
+			path.join(backend, 'node_modules/@fixture/extra'),
+			'junction'
+		);
+		const codegen = vi.fn<Codegen>();
+		let target = '';
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				target = realpathSync(path.join(scratch, 'node_modules/@fixture/extra'));
+			})
+		);
+		write(backend, 'extra/cache.txt', 'LIVE\n');
+
+		await expect(preflight(root, codegen)).rejects.toThrow(
+			/node_modules\/@fixture\/extra resolves to the live workspace member .* the copy holds every one of them/
+		);
+		expect(isLiveOf(root, target)).toBe(false);
+		expect(codegen).not.toHaveBeenCalled();
+	});
+
+	it('links a nested package of a member to its copy without its own node_modules', async () => {
+		const root = workspace();
+		const backend = path.join(root, BACKEND);
+		const sub = path.join(backend, 'packages/extra/sub');
+		writeJson(sub, 'package.json', { name: '@fixture/sub', version: '1.0.0' });
+		write(sub, 'index.js', "export const fieldName = 'label';\n");
+		writeJson(sub, 'node_modules/dependency/package.json', {
+			name: 'dependency',
+			version: '1.0.0'
+		});
+		symlinkSync(sub, path.join(backend, 'node_modules/@fixture/sub'), 'junction');
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				const target = realpathSync(path.join(scratch, 'node_modules/@fixture/sub'));
+				observed = {
+					live: isLiveOf(root, target),
+					index: existsSync(path.join(target, 'index.js')),
+					nodeModules: existsSync(path.join(target, 'node_modules'))
+				};
+			})
+		);
+
+		expect(observed).toEqual({ live: false, index: true, nodeModules: false });
+	});
+
+	it('refuses a link into the node_modules of a member before the generation', async () => {
+		const root = workspace();
+		const nodeModules = path.join(root, BACKEND, 'node_modules');
+		write(nodeModules, '.local/thing/sentinel.txt', 'LIVE\n');
+		symlinkSync(
+			path.join(nodeModules, '.local/thing'),
+			path.join(nodeModules, '@fixture/thing'),
+			'junction'
+		);
+		const codegen = vi.fn<Codegen>((scratch) =>
+			writeFileSync(path.join(scratch, 'node_modules/@fixture/thing/sentinel.txt'), 'ALTERED\n')
 		);
 
 		await expect(preflight(root, codegen)).rejects.toThrow(
-			/node_modules\/@fixture\/stray resolves to the live workspace member/
+			/node_modules\/@fixture\/thing resolves to the live workspace member/
 		);
 		expect(codegen).not.toHaveBeenCalled();
-		expect(readFileSync(path.join(data, 'sentinel.txt'), 'utf8')).toBe('LIVE\n');
+		expect(readFileSync(path.join(nodeModules, '.local/thing/sentinel.txt'), 'utf8')).toBe(
+			'LIVE\n'
+		);
+	});
+
+	it('refuses a link to an empty directory of a member before the generation', async () => {
+		const root = workspace();
+		const backend = path.join(root, BACKEND);
+		mkdirSync(path.join(backend, 'empty'));
+		symlinkSync(
+			path.join(backend, 'empty'),
+			path.join(backend, 'node_modules/@fixture/empty'),
+			'junction'
+		);
+		const codegen = vi.fn<Codegen>();
+
+		await expect(preflight(root, codegen)).rejects.toThrow(
+			/node_modules\/@fixture\/empty resolves to the live workspace member/
+		);
+		expect(codegen).not.toHaveBeenCalled();
+	});
+
+	it('leaves out a development-only member of a reached member whose files the copy holds', async () => {
+		const root = workspace(
+			[member('dev', 'packages/emails/dev')],
+			declaring('packages/emails', { devDependencies: { '@fixture/dev': 'workspace:*' } })
+		);
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					files: existsSync(path.join(scratch, '../emails/dev/index.ts')),
+					link: existsSync(path.join(scratch, '../emails/node_modules/@fixture/dev'))
+				};
+			})
+		);
+
+		expect(existsSync(path.join(root, 'packages/emails/node_modules/@fixture/dev'))).toBe(true);
+		expect(observed).toEqual({ files: true, link: false });
+	});
+
+	it('links a development-only member of a reached member that another edge reaches to its copy', async () => {
+		const root = workspace([member('config', 'packages/config')], (members) =>
+			declaring('packages/emails', { devDependencies: { '@fixture/config': 'workspace:*' } })(
+				declaring(BACKEND, {
+					dependencies: { '@fixture/emails': 'workspace:*', '@fixture/config': 'workspace:*' }
+				})(members)
+			)
+		);
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					resolved: realpathSync(path.join(scratch, '../emails/node_modules/@fixture/config')),
+					copy: realpathSync(path.join(scratch, '../config'))
+				};
+			})
+		);
+
+		expect(observed.resolved).toBe(observed.copy);
+		expect(isLiveOf(root, String(observed.copy))).toBe(false);
+	});
+
+	it('generates at a hoisted workspace root with an unused workspace package', async () => {
+		const root = rootBackend('hoisted', { workspaces: ['packages/*'] });
+		writeMember(root, sentinelMember('extra', 'packages/extra'));
+		install(root, OFFLINE, root);
+		const entry = path.join(root, 'node_modules/@fixture/extra');
+		let target = '';
+
+		await preflight(
+			root,
+			generating((scratch) => {
+				target = realpathSync(path.join(scratch, 'node_modules/@fixture/extra'));
+			}),
+			root
+		);
+
+		expect(path.normalize(readlinkSync(entry))).toBe(path.normalize('../../packages/extra'));
+		expect(isLiveOf(root, target)).toBe(false);
+		expect([...outputs(root).confect.keys()]).toContain('tables/notes.ts');
+		expect(readFileSync(path.join(root, 'packages/extra/sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	}, 120_000);
+
+	it('generates with a package that bun link registers below the backend without saving it', async () => {
+		const root = rootBackend('isolated');
+		const sub = 'packages/extra/sub';
+		writeMember(root, sentinelMember('sub', sub));
+		const home = path.dirname(root);
+		const env = {
+			...OFFLINE,
+			BUN_INSTALL_GLOBAL_DIR: path.join(home, 'global'),
+			BUN_INSTALL_BIN: path.join(home, 'bin'),
+			BUN_INSTALL_CACHE_DIR: path.join(home, 'cache')
+		};
+		bun(path.join(root, sub), ['link'], env);
+		bun(root, ['link', '@fixture/sub', '--no-save', '--ignore-scripts'], env);
+		linkInstalledPackages(path.join(root, 'node_modules'), path.join(home, '.installed'));
+		let target = '';
+
+		await preflight(
+			root,
+			generating((scratch) => {
+				target = realpathSync(path.join(scratch, 'node_modules/@fixture/sub'));
+			}),
+			root
+		);
+
+		expect(readJson(root, 'package.json').dependencies).toBeUndefined();
+		expect(isLiveOf(root, target)).toBe(false);
+		expect([...outputs(root).confect.keys()]).toContain('tables/notes.ts');
+		expect(readFileSync(path.join(root, sub, 'sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	}, 120_000);
+
+	it('maps a link dependency whose path has the store shape under another directory name', async () => {
+		const base = scratchDirectory('confect-closure-');
+		const root = path.join(base, 'checkout');
+		const source = 'node_modules/sources/mail/node_modules/@fixture/emails';
+		writeJson(root, 'package.json', { name: 'fixture', private: true, workspaces: ['packages/*'] });
+		write(root, 'bunfig.toml', '[install]\nlinker = "isolated"\n');
+		writeMember(root, {
+			...BACKEND_MEMBER,
+			manifest: {
+				...BACKEND_MEMBER.manifest,
+				dependencies: { '@fixture/emails': `link:../../../${source}` }
+			}
+		});
+		writeMember(base, {
+			...member('emails', source),
+			files: { 'index.ts': "export const fieldName = 'label';\n", 'data/sentinel.txt': 'LIVE\n' }
+		});
+		install(root, OFFLINE);
+		const entry = path.join(root, BACKEND, 'node_modules/@fixture/emails');
+		let target = '';
+
+		await expect(
+			preflight(
+				root,
+				probing((scratch) => {
+					const link = path.join(scratch, 'node_modules/@fixture/emails');
+					target = realpathSync(link);
+					writeFileSync(path.join(link, 'data/sentinel.txt'), 'ALTERED\n');
+				})
+			)
+		).rejects.toThrow(`changed ../../../${source}/data/sentinel.txt`);
+		expect(path.normalize(readlinkSync(entry))).toBe(path.normalize(`../../../../../${source}`));
+		expect(isLiveOf(base, target)).toBe(false);
+		expect(readFileSync(path.join(base, source, 'data/sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	});
+
+	it('keeps the relative store link of a local tarball at a backend root as installed', async () => {
+		const root = rootBackend('isolated', {
+			dependencies: { '@fixture/vendor': 'file:../vendor.tgz' }
+		});
+		const vendor = path.join(path.dirname(root), 'vendor');
+		writeJson(vendor, 'package.json', {
+			name: '@fixture/vendor',
+			version: '1.0.0',
+			type: 'module',
+			exports: './index.js'
+		});
+		write(vendor, 'index.js', 'export const value = 1;\n');
+		bun(vendor, ['pm', 'pack', '--filename', path.join(path.dirname(root), 'vendor.tgz')]);
+		install(root, OFFLINE, root);
+		const entry = path.join(root, 'node_modules/@fixture/vendor');
+		const installed = realpathSync(entry);
+		const targets: string[] = [];
+		const observe = probing((scratch) => {
+			targets.push(realpathSync(path.join(scratch, 'node_modules/@fixture/vendor')));
+		});
+
+		await preflight(root, observe, root);
+		editManifest(root, '.', (fields) => ({ ...fields, dependencies: {} }));
+		await preflight(root, observe, root);
+
+		expect(readlinkSync(entry).startsWith(`..${path.sep}.bun${path.sep}`)).toBe(true);
+		expect(targets).toEqual([installed, installed]);
+	});
+
+	it('links a fixture package from a real-directory source entry as installed', async () => {
+		const root = workspace();
+		const packages = path.join(scratchDirectory('confect-source-'), 'node_modules');
+		writeJson(packages, '@fixture/real/package.json', { name: '@fixture/real', version: '1.0.0' });
+		symlinkSync(
+			installedEntry('@fixture/real', path.join(root, '.installed'), packages),
+			path.join(root, BACKEND, 'node_modules/@fixture/real'),
+			'junction'
+		);
+		let target = '';
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				target = realpathSync(path.join(scratch, 'node_modules/@fixture/real'));
+			})
+		);
+
+		expect(target).toBe(realpathSync(path.join(packages, '@fixture/real')));
 	});
 });
 
