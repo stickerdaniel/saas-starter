@@ -312,6 +312,34 @@ describe('option resolution and trust', () => {
 		});
 	});
 
+	it('tells the user that a blank legal answer takes the setup default', async () => {
+		const placeholderByMessage = new Map<string, string | undefined>();
+		const prompts: PromptAdapter = {
+			text: async (options) => {
+				placeholderByMessage.set(String(options.message), options.placeholder);
+				return '';
+			},
+			confirm: async () => true,
+			isCancel: clack.isCancel,
+			cancel: vi.fn()
+		};
+
+		await resolveOptions(
+			parseCliOptions(['project', '--slug', 'project', '--repo', 'owner/project', '--brand', 'P']),
+			{ interactive: true, prompts }
+		);
+
+		expect(Object.fromEntries(placeholderByMessage)).toEqual({
+			'Legal company name': 'Leave blank to use the setup default',
+			'Legal operator name': 'Leave blank to use the setup default',
+			'Legal street address': 'Leave blank to use the setup default',
+			'Legal postal code': 'Leave blank to use the setup default',
+			'Legal city': 'Leave blank to use the setup default',
+			'Legal country code (two letters, such as US)': 'Leave blank to use the setup default',
+			'Legal contact email': 'Leave blank to use the setup default'
+		});
+	});
+
 	it('uses the real Clack cancellation result at every prompt boundary', async () => {
 		const input = new PromptInput();
 		const output = new PromptOutput();

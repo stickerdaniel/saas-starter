@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Each legal prompt has the hint "Leave blank to use the setup default". With the default template revision, each blank operator, address or email field gets its own placeholder, and a blank company name stays empty.
+
 ## 0.3.0
 
 - The default template revision is `b7b5b70848fae36083dd1806daa692a7448cb61e`. A new project publishes the starter docs at `/docs`.
