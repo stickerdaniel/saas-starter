@@ -454,7 +454,12 @@ interface AliasEntry {
 	readonly root: string;
 }
 
-function servingEntry(prefix: string, path: string, next: string): AliasEntry | undefined {
+function servingEntry(
+	prefix: string,
+	path: string,
+	next: string,
+	workspaceRoot: string | undefined
+): AliasEntry | undefined {
 	const named = path.slice(prefix.length).split('/');
 	const placed = next.split('/');
 	let shared = 0;
@@ -464,12 +469,13 @@ function servingEntry(prefix: string, path: string, next: string): AliasEntry | 
 	) {
 		shared += 1;
 	}
-	if (shared === 0) return undefined;
 	const directory = (parts: readonly string[]) =>
 		parts
 			.slice(0, parts.length - shared)
 			.map((part) => `${part}/`)
 			.join('');
+	if (directory(placed) === workspaceRoot) shared = Math.max(0, shared - 1);
+	if (shared === 0) return undefined;
 	return { key: prefix + directory(named), root: directory(placed) };
 }
 
@@ -487,7 +493,11 @@ interface AliasImport {
 function aliasEntries(imports: readonly AliasImport[]): Map<string, AliasEntry> {
 	const votes = new Map<string, Map<string, { entry: AliasEntry; count: number }>>();
 	for (const { owner, prefix, path, next } of imports) {
-		const entry = prefix === undefined ? undefined : servingEntry(prefix, path, next);
+		if (prefix === undefined) continue;
+		const workspaceRoot = isStarterWorkspace(owner)
+			? WORKSPACES[owner].root || undefined
+			: undefined;
+		const entry = servingEntry(prefix, path, next, workspaceRoot);
 		if (!entry) continue;
 		const group = `${owner}\t${prefix}`;
 		const candidates = votes.get(group) ?? new Map<string, { entry: AliasEntry; count: number }>();

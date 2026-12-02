@@ -317,6 +317,42 @@ describe('apply-layout plans', () => {
 		]);
 	});
 
+	function backendPlan(importers: Record<string, string>) {
+		const root = repository({
+			'package.json': JSON.stringify({ imports: { '#backend/*': './flat/backend/*' } }),
+			'flat/backend/value.ts': '',
+			'flat/backend/confect/nested.ts': '',
+			...Object.fromEntries(
+				Object.entries(importers).map(([file, specifier]) => [
+					`flat/backend/${file}`,
+					`import '${specifier}';\n`
+				])
+			)
+		});
+		const table = createMoveTable([
+			{ from: 'flat/backend/', to: 'packages/backend/', owner: 'backend' }
+		]);
+		return plannedSpecifiers(table, readImportEdges(root, trackedPaths(root)), aliasMap(root));
+	}
+
+	it('gives an alias to a file at the root of a starter workspace a relative path', () => {
+		expect(backendPlan({ 'use.ts': '#backend/value.js' })).toEqual([
+			{ file: 'packages/backend/use.ts', specifier: '#backend/value.js', next: './value.js' }
+		]);
+	});
+
+	it('keeps a nested alias of a starter workspace beside imports of a file at its root', () => {
+		const plan = backendPlan({
+			'a.ts': '#backend/value.js',
+			'b.ts': '#backend/value.js',
+			'c.ts': '#backend/confect/nested.js'
+		});
+		expect(plan.sort((x, y) => x.file.localeCompare(y.file))).toEqual([
+			{ file: 'packages/backend/a.ts', specifier: '#backend/value.js', next: './value.js' },
+			{ file: 'packages/backend/b.ts', specifier: '#backend/value.js', next: './value.js' }
+		]);
+	});
+
 	it('gives an alias into another product workspace a relative path', () => {
 		const root = repository({
 			'package.json': JSON.stringify({ imports: { '#voice/*': './voice/*' } }),
