@@ -43,6 +43,7 @@ export const UNIT_SHARDS = [
 	['packages/emails', 'test:files', 'emails', 1],
 	['packages/emails', 'test:files', 'tooling', 1],
 	['packages/tooling', 'test:files', 'tooling', 1],
+	['packages/tooling', 'test:files', 'tooling-jsdom', 1],
 	['packages/eslint-plugin', 'test:files', 'tooling', 1],
 	['.', 'test:root', 'tooling', 8]
 ] as const;
