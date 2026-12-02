@@ -8,6 +8,7 @@ import {
 	packageProblems,
 	pathProblems,
 	readCheckout,
+	registryProblems,
 	sources,
 	summary,
 	type Checkout,
@@ -42,11 +43,20 @@ const STARTER: readonly Workspace[] = [
 	workspace('packages/tooling/', '@repo/tooling')
 ];
 
+const registryConfig = (css: string) => JSON.stringify({ tailwind: { css } });
+
+const REGISTRY: Readonly<Record<string, string>> = {
+	'packages/ui/src/components/ui/primitives.css': '',
+	'packages/ui/components.json': registryConfig('src/components/ui/primitives.css'),
+	'packages/emails/components.json': registryConfig('../ui/src/components/ui/primitives.css')
+};
+
 function checkout(
 	workspaces: readonly Workspace[] = STARTER,
-	files: Readonly<Record<string, string>> = {},
+	given: Readonly<Record<string, string>> = {},
 	bunfigs?: ReadonlyMap<'' | `${string}/`, unknown>
 ): Checkout {
+	const files = { ...REGISTRY, ...given };
 	return {
 		manifest: { name: 'saas-starter', workspaces: ['apps/*', 'packages/*'] },
 		workspaces,
@@ -327,7 +337,7 @@ describe('rules 5 and 6 on static forms beyond imports', () => {
 			'- paths computed at run time',
 			'- a literal joined to the working directory or to a base other than the module',
 			'- Markdown and MDX',
-			'- JSON other than manifests and TypeScript project files'
+			'- JSON other than manifests, TypeScript project files and registry configs'
 		]);
 	});
 });
@@ -464,6 +474,39 @@ describe('rule 7 and the testing entries', () => {
 			'rule 6: apps/web/src/a.ts:2 imports #root-only, and @repo/web declares no eslint-plugin-root-only',
 			'testing: apps/web/src/a.ts:1 imports #schema outside a suite',
 			'testing: scripts/report.ts:1 imports @repo/backend/testing/confect/modules.ts outside a suite'
+		]);
+	});
+});
+
+describe('the registry configs', () => {
+	const registry = (files: Readonly<Record<string, string>>) =>
+		registryProblems(checkout(STARTER, { 'apps/web/src/routes/layout.css': '', ...files }));
+
+	it('passes the stylesheet of the UI and one from emails to the UI', () => {
+		expect(registry({})).toEqual([]);
+	});
+
+	it('fails a stylesheet of the app named from the UI or from emails', () => {
+		expect(
+			registry({
+				'packages/ui/components.json': registryConfig('../../apps/web/src/routes/layout.css'),
+				'packages/emails/components.json': registryConfig('../../apps/web/src/routes/layout.css')
+			})
+		).toEqual([
+			'registry: packages/ui/components.json names ../../apps/web/src/routes/layout.css, a stylesheet of web, over no allowed edge from ui',
+			'registry: packages/emails/components.json names ../../apps/web/src/routes/layout.css, a stylesheet of web, over no allowed edge from emails'
+		]);
+	});
+
+	it('fails a components.json at the root and one in apps/', () => {
+		expect(
+			registry({
+				'components.json': registryConfig('apps/web/src/routes/layout.css'),
+				'apps/components.json': registryConfig('web/src/routes/layout.css')
+			})
+		).toEqual([
+			'registry: components.json is a components.json outside packages/emails/components.json and packages/ui/components.json',
+			'registry: apps/components.json is a components.json outside packages/emails/components.json and packages/ui/components.json'
 		]);
 	});
 });

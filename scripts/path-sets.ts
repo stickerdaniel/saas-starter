@@ -201,6 +201,11 @@ export const pathSets = {
 				removedScripts: [],
 				replacedScripts: { test: 'vitest run --passWithNoTests' },
 				devDependencies: []
+			},
+			'packages/ui/': {
+				removedScripts: [],
+				replacedScripts: {},
+				devDependencies: ['@tailwindcss/node']
 			}
 		}
 	}

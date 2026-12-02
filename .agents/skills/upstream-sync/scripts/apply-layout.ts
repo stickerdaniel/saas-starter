@@ -22,6 +22,9 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import postcss from 'postcss';
+import valueParser, { type Node as ValueNode } from 'postcss-value-parser';
+import { parse as parseSvelte } from 'svelte/compiler';
 import ts from 'typescript';
 import {
 	BASE_RULES,
@@ -280,62 +283,98 @@ export interface FileReference {
 	readonly typeOnly: boolean;
 }
 
-/** The `<script>` blocks of a Svelte component, each with the line it starts on. */
-function scriptBlocks(
-	path: string,
-	text: string
-): Array<{ code: string; firstLine: number; offset: number }> {
-	if (!path.endsWith('.svelte')) return [{ code: text, firstLine: 0, offset: 0 }];
-	return taggedBlocks('script', text);
+type Block = { code: string; firstLine: number; offset: number };
+
+function blockAt(text: string, start: number, end: number): Block {
+	return {
+		code: text.slice(start, end),
+		firstLine: text.slice(0, start).split('\n').length - 1,
+		offset: start
+	};
 }
 
-function taggedBlocks(
-	tag: 'script' | 'style',
-	text: string
-): Array<{ code: string; firstLine: number; offset: number }> {
-	return [...text.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'g'))].map(
-		(match) => {
-			const offset = match.index + match[0].indexOf('>') + 1;
-			return {
-				code: match[1]!,
-				firstLine: text.slice(0, offset).split('\n').length - 1,
-				offset
-			};
-		}
-	);
+function svelteBlocks(path: string, text: string): { scripts: Block[]; styles: Block[] } {
+	const ast = parseSvelte(text, { modern: true, filename: path });
+	const scripts = [ast.module, ast.instance]
+		.flatMap((script) => (script ? [script] : []))
+		.sort((a, b) => a.start - b.start)
+		.map(({ start, end, attributes }) =>
+			blockAt(
+				text,
+				text.indexOf('>', attributes.at(-1)?.end ?? start) + 1,
+				text.lastIndexOf('</', end)
+			)
+		);
+	const styles = ast.css ? [blockAt(text, ast.css.content.start, ast.css.content.end)] : [];
+	return { scripts, styles };
 }
 
 const STYLESHEET = /\.css$/;
-const STYLE_DIRECTIVE =
-	/@(import|reference|plugin|config|source)\s+(not\s+)?(['"])([^'"]*)\3([^;]*)/g;
-const SOURCE_FUNCTION = /\bsource\(\s*(['"])([^'"]*)\1\s*\)/g;
+const STYLE_DIRECTIVES: ReadonlySet<string> = new Set([
+	'import',
+	'reference',
+	'plugin',
+	'config',
+	'source'
+]);
 
-function styleReferences(text: string, firstLine: number, offset: number): FileReference[] {
-	const code = text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
-	const lineAt = (index: number) => firstLine + code.slice(0, index).split('\n').length;
+const significant = (nodes: readonly ValueNode[]) =>
+	nodes.filter((node) => node.type !== 'space' && node.type !== 'comment');
+
+function styleReferences(path: string, { code, firstLine, offset }: Block): FileReference[] {
 	const found: FileReference[] = [];
-	for (const match of code.matchAll(STYLE_DIRECTIVE)) {
-		const [whole, directive, , quote, value, rest] = match;
-		const literalAt = match.index + whole.indexOf(quote!);
+	const add = (at: number, text: string, kind: FileReference['kind']) =>
 		found.push({
-			text: value!,
-			line: lineAt(match.index),
-			literalOffset: offset + literalAt,
-			kind: directive === 'source' ? 'source' : 'style',
+			text,
+			line: firstLine + code.slice(0, at).split('\n').length,
+			literalOffset: offset + at,
+			kind,
 			typeOnly: false
 		});
-		if (directive !== 'import') continue;
-		const restAt = match.index + whole.length - rest!.length;
-		for (const source of rest!.matchAll(SOURCE_FUNCTION)) {
-			found.push({
-				text: source[2]!,
-				line: lineAt(restAt + source.index),
-				literalOffset: offset + restAt + source.index + source[0].indexOf(source[1]!),
-				kind: 'source',
-				typeOnly: false
-			});
+	const argumentOf = (node: ValueNode) => {
+		if (node.type !== 'function') return undefined;
+		const [argument] = significant(node.nodes);
+		return argument?.type === 'string' || argument?.type === 'word' ? argument : undefined;
+	};
+	const urls = (nodes: readonly ValueNode[], at: number) =>
+		valueParser.walk([...nodes], (node) => {
+			if (node.type !== 'function' || node.value !== 'url') return;
+			const argument = argumentOf(node);
+			if (argument) add(at + argument.sourceIndex, argument.value, 'url');
+			return false;
+		});
+	postcss.parse(code, { from: path }).walk((node) => {
+		const start = node.source?.start?.offset ?? 0;
+		if (node.type === 'decl') {
+			urls(
+				valueParser(node.value).nodes,
+				start + node.prop.length + (node.raws.between?.length ?? 0)
+			);
+			return;
 		}
-	}
+		if (node.type !== 'atrule') return;
+		const at = start + 1 + node.name.length + (node.raws.afterName?.length ?? 0);
+		const params = valueParser(node.params).nodes;
+		if (!STYLE_DIRECTIVES.has(node.name)) {
+			urls(params, at);
+			return;
+		}
+		const [first, second, ...rest] = significant(params);
+		const negated = node.name === 'source' && first?.type === 'word' && first.value === 'not';
+		const target = negated ? second : first;
+		const kind = node.name === 'source' ? 'source' : 'style';
+		if (target?.type === 'string') add(at + target.sourceIndex, target.value, kind);
+		else if (node.name === 'import' && target?.type === 'function' && target.value === 'url') {
+			const argument = argumentOf(target);
+			if (argument) add(at + argument.sourceIndex, argument.value, kind);
+		}
+		if (node.name !== 'import') return;
+		for (const option of negated ? rest : [second, ...rest]) {
+			if (option?.type !== 'function' || option.value !== 'source') continue;
+			const argument = argumentOf(option);
+			if (argument?.type === 'string') add(at + argument.sourceIndex, argument.value, 'source');
+		}
+	});
 	return found;
 }
 
@@ -348,14 +387,13 @@ const isImportMetaGlob = (node: ts.Expression, source: ts.SourceFile) =>
  * stylesheets. Code inside string literals is no reference.
  */
 export function fileReferences(path: string, text: string): FileReference[] {
-	if (STYLESHEET.test(path)) return styleReferences(text, 0, 0);
+	if (STYLESHEET.test(path)) return styleReferences(path, blockAt(text, 0, text.length));
 	const found: FileReference[] = [];
-	if (path.endsWith('.svelte')) {
-		for (const { code, firstLine, offset } of taggedBlocks('style', text)) {
-			found.push(...styleReferences(code, firstLine, offset));
-		}
-	}
-	for (const { code, firstLine, offset } of scriptBlocks(path, text)) {
+	const blocks = path.endsWith('.svelte')
+		? svelteBlocks(path, text)
+		: { scripts: [blockAt(text, 0, text.length)], styles: [] };
+	for (const style of blocks.styles) found.push(...styleReferences(path, style));
+	for (const { code, firstLine, offset } of blocks.scripts) {
 		const scriptKind = path.endsWith('.tsx')
 			? ts.ScriptKind.TSX
 			: path.endsWith('.jsx')

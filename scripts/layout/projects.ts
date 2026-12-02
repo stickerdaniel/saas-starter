@@ -101,11 +101,11 @@ export default defineConfig({
 });
 `;
 
-const BASE = '../../tsconfig.base.json';
+const BASE = '@repo/tooling/tsconfig.base.json';
 
 export const PROJECT_FILES: readonly ProjectFile[] = [
 	{
-		path: 'tsconfig.base.json',
+		path: 'packages/tooling/tsconfig.base.json',
 		text: json({
 			compilerOptions: {
 				target: 'esnext',
@@ -131,7 +131,7 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 	{
 		path: 'tsconfig.json',
 		text: json({
-			extends: './tsconfig.base.json',
+			extends: './packages/tooling/tsconfig.base.json',
 			compilerOptions: { types: ['node', 'bun-types'] },
 			include: ['*.ts']
 		})
@@ -139,7 +139,7 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 	{
 		path: 'scripts/tsconfig.json',
 		text: json({
-			extends: '../tsconfig.base.json',
+			extends: '../packages/tooling/tsconfig.base.json',
 			compilerOptions: { types: ['node', 'bun-types'] },
 			include: ['**/*.ts', '../apps/web/src/legal-document.d.ts']
 		})
@@ -154,7 +154,8 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 				'scripts/__fixtures__/convex-surface-broken/**',
 				'scripts/__fixtures__/convex-surface-any/**'
 			]
-		})
+		}),
+		imports: ['tooling']
 	},
 	{
 		path: 'packages/backend/vitest.config.ts',
@@ -168,7 +169,8 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 			extends: BASE,
 			compilerOptions: { types: ['vite/client'] },
 			include: ['src/**/*.ts', 'src/**/*.svelte', 'vitest.config.ts']
-		})
+		}),
+		imports: ['tooling']
 	},
 	{ path: 'packages/ui/vitest.config.ts', text: UI_PROJECT, imports: ['tooling'] },
 	{
@@ -177,7 +179,8 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 			extends: BASE,
 			compilerOptions: { types: ['node', 'bun-types', 'vite/client'] },
 			include: ['src/**/*.ts', 'src/**/*.svelte', 'scripts/**/*.ts', 'vitest.config.ts']
-		})
+		}),
+		imports: ['tooling']
 	},
 	{
 		path: 'packages/emails/vitest.config.ts',
@@ -188,7 +191,7 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		path: 'packages/emails/components.json',
 		text: json({
 			$schema: 'https://shadcn-svelte.com/schema.json',
-			tailwind: { css: '../../apps/web/src/routes/layout.css' }
+			tailwind: { css: '../ui/src/components/ui/primitives.css' }
 		})
 	},
 	{
@@ -197,12 +200,13 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 			extends: BASE,
 			compilerOptions: { types: ['node'] },
 			include: ['src/**/*.ts', 'scripts/**/*.ts']
-		})
+		}),
+		imports: ['tooling']
 	},
 	{
 		path: 'packages/tooling/tsconfig.json',
 		text: json({
-			extends: BASE,
+			extends: './tsconfig.base.json',
 			compilerOptions: { types: ['node', 'bun-types'] },
 			include: ['src/**/*.ts', 'vitest.config.ts']
 		})

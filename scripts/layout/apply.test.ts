@@ -34,7 +34,6 @@ import {
 	type KeptAlias,
 	type Manifest
 } from './run.ts';
-import { moduleSpecifiers } from './tree/workspace-exports.ts';
 import { INPUTS, STEPS } from './steps.ts';
 
 const checkout = fileURLToPath(new URL('../..', import.meta.url));
@@ -42,6 +41,53 @@ const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
 const rootManifest = (): Manifest => JSON.parse(read('package.json'));
 const flat = { flatPaths: trackedPaths(checkout), table: BASE_TABLE };
 const noScript = () => undefined;
+
+describe('the stylesheet reader', () => {
+	const refs = (path: string, text: string) =>
+		fileReferences(path, text).map(({ text: literal, kind, line }) => [literal, kind, line]);
+
+	it('reads a directive after source globs and skips one in a comment', () => {
+		const css = [
+			"@source not './**/*.test.ts';",
+			"@source not '../test/**';",
+			"/* @import 'commented-out'; */",
+			"@plugin '@tailwindcss/typography';",
+			"@import '@repo/ui/primitives.css';",
+			".a { background: url('./bg.png'); }"
+		].join('\n');
+		expect(refs('apps/web/src/routes/layout.css', css)).toEqual([
+			['./**/*.test.ts', 'source', 1],
+			['../test/**', 'source', 2],
+			['@tailwindcss/typography', 'style', 4],
+			['@repo/ui/primitives.css', 'style', 5],
+			['./bg.png', 'url', 6]
+		]);
+	});
+
+	it('reads both scripts and the style of a component with generics', () => {
+		const svelte = [
+			'<script lang="ts" module>',
+			"\timport { a } from './a.ts';",
+			'</script>',
+			'<script lang="ts" generics="Props extends Record<string, unknown>">',
+			"\timport { b } from './b.ts';",
+			'</script>',
+			'<style>',
+			"\t@reference '@repo/ui/primitives.css';",
+			'\t/* @import "hidden.css"; */',
+			'</style>'
+		].join('\n');
+		expect(refs('apps/web/src/C.svelte', svelte)).toEqual([
+			['@repo/ui/primitives.css', 'style', 8],
+			['./a.ts', 'module', 2],
+			['./b.ts', 'module', 5]
+		]);
+	});
+
+	it('stops on a stylesheet it cannot parse', () => {
+		expect(() => fileReferences('apps/web/src/a.css', '.a { color: red;')).toThrow();
+	});
+});
 
 describe('reads across workspaces', () => {
 	const read =
@@ -51,7 +97,6 @@ describe('reads across workspaces', () => {
 		expect(fileReferences('apps/web/a.ts', read).map(({ text, kind }) => [text, kind])).toEqual([
 			['@repo/backend/convex/schema.ts', 'module']
 		]);
-		expect(moduleSpecifiers('apps/web/a.ts', read)).toEqual(['@repo/backend/convex/schema.ts']);
 	});
 
 	it('adds an entry for each read, under ./testing/ for a suite, and refuses a foreign path', () => {
@@ -354,7 +399,7 @@ describe('replacementProblems', () => {
 });
 
 describe('the app stylesheet', () => {
-	it('imports the tokens of @repo/ui through its export', () => {
+	it('imports the primitives of @repo/ui through their literal export', () => {
 		const layout = REPLACEMENTS.find(({ from }) => from === 'src/routes/layout.css');
 		const edits =
 			typeof layout?.content === 'object' && !('image' in layout.content) ? layout.content : [];
@@ -363,8 +408,8 @@ describe('the app stylesheet', () => {
 			read('src/routes/layout.css'),
 			edits
 		);
-		expect(text).toContain("@import '@repo/ui/src/components/ui/tokens.css';");
-		expect(text).not.toContain('../lib/components/ui/tokens.css');
+		expect(text).toContain("@import '@repo/ui/primitives.css';");
+		expect(text).not.toContain('../lib/components/ui/primitives.css');
 	});
 });
 

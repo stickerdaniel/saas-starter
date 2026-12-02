@@ -22,6 +22,7 @@ import { inPathSets, type Tree, type WorkspaceRoot } from '../path-sets.ts';
 import type { OwnerTables } from './owners.ts';
 import type { ProjectFile } from './projects.ts';
 import type { Replacement } from './replacements.ts';
+import type { ExportValue } from './tree/workspace-exports.ts';
 
 export class StaleInput extends Error {}
 
@@ -31,11 +32,18 @@ export interface ReadExport {
 	readonly suite: boolean;
 }
 
+export interface LiteralExport {
+	readonly owner: StarterWorkspace;
+	readonly key: `./${string}`;
+	readonly value: ExportValue;
+}
+
 export interface Inputs {
 	readonly owners: OwnerTables;
 	readonly projectFiles: readonly ProjectFile[];
 	readonly replacements: readonly Replacement[];
 	readonly readExports?: readonly ReadExport[];
+	readonly literalExports?: readonly LiteralExport[];
 	readonly repositoryChecks: boolean;
 }
 
@@ -67,7 +75,7 @@ export type Manifest = Record<string, unknown> & {
 	peerDependencies?: Record<string, string>;
 	overrides?: Record<string, string>;
 	imports?: Record<string, string>;
-	exports?: Record<string, string>;
+	exports?: Record<string, ExportValue>;
 };
 
 /** One import of the flat tree that the mapper rewrites, joined with where both ends land. */
@@ -198,7 +206,7 @@ export const WORKSPACE_TREE: Tree = {
 
 export const isSuiteFile = (path: string): boolean => inPathSets(WORKSPACE_TREE, path, ['tests']);
 
-export type ExportEntries = ReadonlyMap<StarterWorkspace, Readonly<Record<string, string>>>;
+export type ExportEntries = ReadonlyMap<StarterWorkspace, Readonly<Record<string, ExportValue>>>;
 
 export function planExports(rewrites: readonly Rewrite[]): {
 	rewrites: Rewrite[];
@@ -242,6 +250,34 @@ export function planExports(rewrites: readonly Rewrite[]): {
 		}),
 		entries
 	};
+}
+
+const exportTargets = (value: ExportValue) =>
+	new Set(typeof value === 'string' ? [value] : Object.values(value));
+
+export function withLiteralExports(
+	planned: { rewrites: readonly Rewrite[]; entries: ExportEntries },
+	literals: readonly LiteralExport[]
+): { rewrites: Rewrite[]; entries: ExportEntries } {
+	const entries = new Map(planned.entries);
+	const keyOf = new Map<string, string>();
+	for (const { owner, key, value } of literals) {
+		const { root, name } = WORKSPACES[owner];
+		if (name === null) throw new StaleInput(`${owner} has no package name for ${key}`);
+		const targets = exportTargets(value);
+		for (const target of targets) keyOf.set(posix.join(root, target), `${name}/${key.slice(2)}`);
+		const kept = Object.entries(entries.get(owner) ?? {}).filter(
+			([, derived]) => typeof derived !== 'string' || !targets.has(derived)
+		);
+		entries.set(owner, { ...Object.fromEntries(kept), [key]: value });
+	}
+	const rewrites = planned.rewrites.map((rewrite) => {
+		const specifier = keyOf.get(rewrite.target);
+		if (specifier === undefined || rewrite.owner === rewrite.targetOwner) return rewrite;
+		const query = rewrite.next.includes('?') ? rewrite.next.slice(rewrite.next.indexOf('?')) : '';
+		return { ...rewrite, next: `${specifier}${query}` };
+	});
+	return { rewrites, entries };
 }
 
 export function importsProblems(manifest: Manifest): string[] {
@@ -292,7 +328,10 @@ export async function prepareRun(checkout: string, source: string, inputs: Input
 	}
 	const edges = readImportEdges(checkout, flatPaths);
 	const joined = joinRewrites(table, edges, checkout);
-	const { rewrites, entries } = planExports(joined);
+	const { rewrites, entries } = withLiteralExports(
+		planExports(joined),
+		inputs.literalExports ?? []
+	);
 	return {
 		checkout,
 		inputs,

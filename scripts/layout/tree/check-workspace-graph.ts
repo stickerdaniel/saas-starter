@@ -11,6 +11,7 @@ import {
 	isAllowedEdge,
 	SHARED_EDGES,
 	WORKSPACES,
+	workspaceAt,
 	type StarterWorkspace
 } from '../../../.agents/skills/upstream-sync/layout/v3.ts';
 import {
@@ -62,8 +63,13 @@ export const UNREAD = [
 	'paths computed at run time',
 	'a literal joined to the working directory or to a base other than the module',
 	'Markdown and MDX',
-	'JSON other than manifests and TypeScript project files'
+	'JSON other than manifests, TypeScript project files and registry configs'
 ] as const;
+
+export const REGISTRY_CONFIGS: readonly string[] = [
+	'packages/emails/components.json',
+	'packages/ui/components.json'
+];
 
 export interface Judged {
 	readonly files: readonly string[];
@@ -328,19 +334,8 @@ function reference(
 	return { text: value, line: lineAt(text, at), literalOffset: at, kind, typeOnly };
 }
 
-const STYLE_URL = /(@import\s+)?url\(\s*(['"]?)([^'")\s]+)\2\s*\)/g;
 const TEMPLATE_IMPORT = /\bimport\(\s*(['"`])([^'"`$]+)\1\s*\)/g;
 const BLOCK = /<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g;
-
-function styleUrls(text: string, offset: number, whole: string): Reference[] {
-	const code = text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
-	return [...code.matchAll(STYLE_URL)].flatMap((match) => {
-		const [, imported, , value] = match;
-		if (!value || SCHEME.test(value) || /^[/#]/.test(value)) return [];
-		const kind = imported === undefined ? 'url' : 'style';
-		return [reference(whole, offset + match.index, value, kind)];
-	});
-}
 
 function projectReferences(file: string, text: string): Reference[] {
 	const parsed: unknown = ts.parseConfigFileTextToJson(file, text).config;
@@ -378,13 +373,10 @@ function projectReferences(file: string, text: string): Reference[] {
 
 export function referencesOf(file: string, text: string): Reference[] {
 	if (PROJECT_FILE.test(file)) return projectReferences(file, text);
-	const found: Reference[] = fileReferences(file, text);
-	if (file.endsWith('.css')) found.push(...styleUrls(text, 0, text));
+	const found: Reference[] = fileReferences(file, text).filter(
+		({ kind, text: value }) => kind !== 'url' || !(SCHEME.test(value) || /^[/#]/.test(value))
+	);
 	if (file.endsWith('.svelte')) {
-		for (const block of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
-			const offset = block.index + block[0].indexOf('>') + 1;
-			found.push(...styleUrls(block[1]!, offset, text));
-		}
 		const template = text.replace(BLOCK, (block) => block.replace(/[^\n]/g, ' '));
 		for (const match of template.matchAll(TEMPLATE_IMPORT)) {
 			found.push(reference(text, match.index, match[2]!, 'module'));
@@ -523,6 +515,45 @@ export function bunfigProblems(checkout: Checkout): string[] {
 	});
 }
 
+function registryStylesheet(text: string): unknown {
+	const parsed: unknown = JSON.parse(text);
+	const tailwind =
+		typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'tailwind') : undefined;
+	return typeof tailwind === 'object' && tailwind !== null
+		? Reflect.get(tailwind, 'css')
+		: undefined;
+}
+
+export function registryProblems(checkout: Checkout): string[] {
+	const configs = checkout.files.filter((file) => posix.basename(file) === 'components.json');
+	const problems = [
+		...configs
+			.filter((file) => !REGISTRY_CONFIGS.includes(file))
+			.map(
+				(file) => `registry: ${file} is a components.json outside ${REGISTRY_CONFIGS.join(' and ')}`
+			),
+		...REGISTRY_CONFIGS.filter((file) => !configs.includes(file)).map(
+			(file) => `registry: ${file} is missing`
+		)
+	];
+	for (const file of configs) {
+		const css = registryStylesheet(checkout.text(file));
+		if (typeof css !== 'string') {
+			problems.push(`registry: ${file} names no tailwind.css stylesheet`);
+			continue;
+		}
+		const target = posix.join(posix.dirname(file), css);
+		const [from, to] = [workspaceAt(file), workspaceAt(target)];
+		if (!isAllowedEdge(from, to))
+			problems.push(
+				`registry: ${file} names ${css}, a stylesheet of ${to}, over no allowed edge from ${from}`
+			);
+		if (!checkout.files.includes(target))
+			problems.push(`registry: ${file} names ${css}, which the checkout does not hold`);
+	}
+	return problems;
+}
+
 export function graphProblems(checkout: Checkout): Judged {
 	const read = sources(checkout);
 	const problems = [
@@ -531,7 +562,8 @@ export function graphProblems(checkout: Checkout): Judged {
 		...pathProblems(checkout, read).problems,
 		...packageProblems(read).problems,
 		...testingProblems(checkout, read),
-		...bunfigProblems(checkout)
+		...bunfigProblems(checkout),
+		...registryProblems(checkout)
 	];
 	return {
 		files: read.map(({ file }) => file),

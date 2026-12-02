@@ -7,7 +7,7 @@ import type { Edit, Replacement } from './replacements.ts';
 
 const WORKSPACE_CREATOR_STATE = `const CREATOR_SCRIPTS = ['typecheck', 'test', 'build', 'test:packed'] as const;
 
-function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {
+export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {
 	const child = path.join(REPO_ROOT, layout.owners['create-saas-starter'].directory);
 	const workflow = path.join(REPO_ROOT, '.github/workflows/create-saas-starter.yml');
 	const root = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as unknown;
@@ -86,7 +86,7 @@ function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present'
 
 export const CREATOR_CHECKER_EDITS: readonly Edit[] = [
 	{
-		from: "function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {",
+		from: "export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {",
 		until: '/**\n * Refuse a varlock install that bun.lock does not resolve.',
 		to: WORKSPACE_CREATOR_STATE
 	}
@@ -166,7 +166,7 @@ export const CREATOR_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'scripts/__fixtures__/static-checks/knip-harness.ts',
-		sha256: 'a3a196fba679f1ae3426d0968f9c790c5e007590e5d0948b16059871cb3a29db',
+		sha256: '9bd380b5c153f014f2b3049ba79af470e3d822b61c3a1144b9278a33dc63827e',
 		content: [
 			{
 				from: '\tconst template = JSON.parse(\n',

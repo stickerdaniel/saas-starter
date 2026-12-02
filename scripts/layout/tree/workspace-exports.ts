@@ -1,12 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import ts from 'typescript';
+import { referencesOf } from './check-workspace-graph.ts';
+
+export type ExportValue = string | Readonly<Record<string, string>>;
 
 export interface WorkspacePackage {
 	readonly root: `${string}/`;
 	readonly name: string;
-	readonly exports: Readonly<Record<string, string>>;
+	readonly exports: Readonly<Record<string, ExportValue>>;
 }
 
 export interface PackageImport {
@@ -16,53 +18,13 @@ export interface PackageImport {
 }
 
 const TESTING = './testing/';
-const SCANNED = /\.(?:[cm]?[jt]s|[jt]sx|svelte)$/;
-const MODULE_CALLS = new Set([
-	'require',
-	'import.meta.resolve',
-	'vi.mock',
-	'vi.doMock',
-	'vi.unmock',
-	'vi.importActual',
-	'vi.importMock'
-]);
+const READ = /\.(?:[cm]?[jt]s|[jt]sx|svelte|css)$/;
+const PROJECT_FILE = /(?:^|\/)tsconfig[\w.-]*\.json$/;
 
-function scripts(path: string, text: string): string[] {
-	if (!path.endsWith('.svelte')) return [text];
-	return [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1]!);
-}
-
-/** The module specifiers a file names in imports, exports, `import()`, `require` and mocks. */
-export function moduleSpecifiers(path: string, text: string): string[] {
-	const found: string[] = [];
-	for (const code of scripts(path, text)) {
-		const kind = /\.[jt]sx$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-		const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, false, kind);
-		const visit = (node: ts.Node): void => {
-			if (
-				(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-				node.moduleSpecifier &&
-				ts.isStringLiteral(node.moduleSpecifier)
-			) {
-				found.push(node.moduleSpecifier.text);
-			} else if (
-				ts.isImportTypeNode(node) &&
-				ts.isLiteralTypeNode(node.argument) &&
-				ts.isStringLiteral(node.argument.literal)
-			) {
-				found.push(node.argument.literal.text);
-			} else if (ts.isCallExpression(node)) {
-				const [first] = node.arguments;
-				const named =
-					node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-					MODULE_CALLS.has(node.expression.getText(source));
-				if (named && first && ts.isStringLiteralLike(first)) found.push(first.text);
-			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
-	}
-	return found;
+export function packageSpecifiers(path: string, text: string): string[] {
+	return referencesOf(path, text)
+		.filter(({ kind }) => kind === 'module' || kind === 'style')
+		.map(({ text: specifier }) => specifier);
 }
 
 function subpathOf(name: string, specifier: string): string | undefined {
@@ -77,20 +39,44 @@ function matches(key: string, subpath: string): boolean {
 	return subpath.startsWith(key.slice(0, star)) && subpath.endsWith(key.slice(star + 1));
 }
 
-const PUBLISHED_PLUGIN_NAMES: Readonly<Record<string, readonly string[]>> = {
-	'eslint-plugin-saas-starter': ['.', './control-character-policy', './effect-scope']
+const LITERAL_ENTRIES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+	'eslint-plugin-saas-starter': { '.': [], './control-character-policy': [], './effect-scope': [] },
+	'@repo/ui': { './primitives.css': ['style'], './tokens.css': ['style', 'default'] }
 };
 
 function entryProblems(workspace: WorkspacePackage, exists: (path: string) => boolean): string[] {
 	const problems: string[] = [];
 	const keysOf = new Map<string, string[]>();
-	const published = PUBLISHED_PLUGIN_NAMES[workspace.name] ?? [];
+	const literal = LITERAL_ENTRIES[workspace.name] ?? {};
 	for (const [key, value] of Object.entries(workspace.exports)) {
-		const file = posix.join(workspace.root, value);
-		keysOf.set(file, [...(keysOf.get(file) ?? []), key]);
-		if (!exists(file))
-			problems.push(`${workspace.name} exports ${key} as ${value}, which names no file`);
-		if (published.includes(key)) continue;
+		const targets = typeof value === 'string' ? [value] : Object.values(value);
+		const files = [...new Set(targets.map((target) => posix.join(workspace.root, target)))];
+		for (const file of files) keysOf.set(file, [...(keysOf.get(file) ?? []), key]);
+		for (const target of new Set(targets)) {
+			if (!exists(posix.join(workspace.root, target)))
+				problems.push(`${workspace.name} exports ${key} as ${target}, which names no file`);
+		}
+		if (files.length > 1)
+			problems.push(
+				`${workspace.name} exports ${key} as ${files.join(' and ')}, more than one file`
+			);
+		const conditions = literal[key];
+		if (conditions !== undefined) {
+			const missing = conditions.filter(
+				(condition) => typeof value === 'string' || !Object.hasOwn(value, condition)
+			);
+			if (missing.length)
+				problems.push(
+					`${workspace.name} exports ${key} without the conditions ${missing.join(' and ')}`
+				);
+			continue;
+		}
+		if (typeof value !== 'string') {
+			problems.push(
+				`${workspace.name} exports ${key} under conditions, which only a literal entry may`
+			);
+			continue;
+		}
 		const path = key.startsWith(TESTING) ? `./${key.slice(TESTING.length)}` : key;
 		if (path !== value)
 			problems.push(`${workspace.name} exports ${key} as ${value}, which is another file`);
@@ -178,7 +164,7 @@ export function readWorkspacePackages(
 	return files
 		.filter((path) => path.endsWith('/package.json') && member(path))
 		.map((path) => {
-			const manifest: { name: string; exports?: Record<string, string> | string } = JSON.parse(
+			const manifest: { name: string; exports?: Record<string, ExportValue> | string } = JSON.parse(
 				readFileSync(join(checkout, path), 'utf8')
 			);
 			const exports =
@@ -196,9 +182,12 @@ export function readPackageImports(
 ): PackageImport[] {
 	const names = packages.map((workspace) => workspace.name);
 	return files
-		.filter((path) => SCANNED.test(path) && !path.split('/').includes('node_modules'))
+		.filter(
+			(path) =>
+				(READ.test(path) || PROJECT_FILE.test(path)) && !path.split('/').includes('node_modules')
+		)
 		.flatMap((file) =>
-			moduleSpecifiers(file, readFileSync(join(checkout, file), 'utf8'))
+			packageSpecifiers(file, readFileSync(join(checkout, file), 'utf8'))
 				.filter((specifier) => names.some((name) => subpathOf(name, specifier) !== undefined))
 				.map((specifier) => ({ file, specifier, suite: isSuite(file) }))
 		);

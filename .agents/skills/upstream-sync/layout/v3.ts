@@ -576,6 +576,11 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		from: '.agents/skills/upstream-sync/scripts/workspace-boundary.test.ts',
 		to: null,
 		owner: 'root'
+	},
+	{
+		from: '.agents/skills/upstream-sync/scripts/layout-consumers.test.ts',
+		to: null,
+		owner: 'root'
 	}
 ];
 

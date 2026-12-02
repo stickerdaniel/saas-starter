@@ -36,7 +36,7 @@ export interface Replacement {
 }
 
 const SKILLS_TSCONFIG = `{
-	"extends": "../../tsconfig.base.json",
+	"extends": "../../packages/tooling/tsconfig.base.json",
 	"compilerOptions": {
 		"declaration": false,
 		"declarationMap": false,
@@ -51,7 +51,7 @@ const APP_TSCONFIG = `{
 	// SvelteKit writes this base config (paths, generated types, required compiler options)
 	// during sync. It allows explicit .ts specifiers rather than rewriting them, which this
 	// noEmit, Vite-built app relies on. The shared options of every workspace come first.
-	"extends": ["../../tsconfig.base.json", "$app/tsconfig"],
+	"extends": ["@repo/tooling/tsconfig.base.json", "$app/tsconfig"],
 	"files": ["scripts/check-table-scroll.ts", "scripts/check-streamdown-overlay.ts"],
 	"compilerOptions": {
 		"sourceMap": true,
@@ -157,6 +157,11 @@ const CHECKER_TEST_EDITS: readonly Edit[] = [
 		'expect(namesNoPath(impossible, written)).toEqual(',
 		'expect(namesNoPath(impossible, tracked)).toEqual('
 	],
+	['creatorPackageState(FLAT_CHECK_LAYOUT)', 'creatorPackageState(WORKSPACE_CHECK_LAYOUT)'],
+	[
+		"withRoute(FLAT_CHECK_LAYOUT, 'create-saas-starter', 'eslint', {",
+		"withRoute(WORKSPACE_CHECK_LAYOUT, 'create-saas-starter', 'eslint', {"
+	],
 	{
 		from: "\tit('gives every tracked path on its moved path exactly the checks it has today', () => {",
 		until:
@@ -196,7 +201,7 @@ const IMAGED_POLICY_FILES: ReadonlyArray<readonly [from: string, sha256: string]
 	],
 	[
 		'eslint/rules/no-frozen-auth-page-data.js',
-		'6233b9ded6d28efb51a5ebc8ea196ed16065a8b894d61115bb722309d490253c'
+		'c92313722b33ca1d26a0686ad2e7dc91072db8c3759990818f2be018cfb65859'
 	],
 	[
 		'eslint/rules/no-history-comment.test.ts',
@@ -239,7 +244,7 @@ const ALIASES_IMPORT = "import { aliasesFor } from '../workspace-aliases.js';\n"
 const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'eslint/config-coverage.test.ts',
-		sha256: '99f9d7960b3a758d9fcf0f9bb043d31f116b4cd9b9880ca2e0c96c562953bf91',
+		sha256: '37c5280584417295422451c6dd184cd8dc44fb20c4667026ff55ebbe0ef807bf',
 		content: {
 			image: 'literals',
 			edits: [
@@ -271,10 +276,14 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	})),
 	{
 		from: 'eslint.config.js',
-		sha256: 'bb3b6660456de872a59837261aa0e1b7fe38496d9ceb297a0a6a20beb458f435',
+		sha256: '4cbc47bb12d9c2ac06b7ca32fb0c3a065c60f9dfe8bbbcfb9a60c53cd90e938e',
 		content: {
 			image: 'literals',
 			edits: [
+				[
+					"roots: ['src', 'scripts'],",
+					"roots: ['apps/web/scripts', 'apps/web/src', 'packages/backend/confect', 'packages/backend/convex', 'packages/backend/convex-components', 'packages/backend/scripts', 'packages/backend/shared', 'packages/emails/scripts', 'packages/emails/src', 'packages/product-config/src', 'packages/tooling/src', 'packages/ui/src', 'scripts'],"
+				],
 				{
 					all: 'src/lib/confect/convex-env.d.ts',
 					to: 'packages/backend/confect/convex-env.d.ts'
@@ -352,6 +361,10 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 		content: {
 			image: 'literals',
 			edits: [
+				[
+					"roots: ['src', 'scripts'],",
+					"roots: ['apps/web/scripts', 'apps/web/src', 'packages/backend/confect', 'packages/backend/convex', 'packages/backend/convex-components', 'packages/backend/scripts', 'packages/backend/shared', 'packages/emails/scripts', 'packages/emails/src', 'packages/product-config/src', 'packages/tooling/src', 'packages/ui/src', 'scripts'],"
+				],
 				["const ROOT = 'src/lib';", "const ROOT = 'apps/web/src/lib';"],
 				['`src/lib/convex/users.ts`', '`packages/backend/convex/users.ts`'],
 				["import.meta.glob('/src/lib/convex/*.ts'", "import.meta.glob('/src/lib/server/*.ts'"],
@@ -369,7 +382,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'eslint/rules/prefer-shadcn-slider-imports.test.ts',
-		sha256: '016f0573c677ca383e15734ef46d84dbc6e18f8d5c7a25439be474a20687512c',
+		sha256: '9391026742d38cf33d4508678ae77136095d0705796df70e537e0e6cd5f07155',
 		content: {
 			image: 'literals',
 			edits: [["path.join(repoRoot, 'src')", "path.join(repoRoot, 'apps/web/src')"]]
@@ -402,7 +415,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'components.json',
 		sha256: '61c6010da9f95d7a09f3c641ba7a5ac1d4cd5ab6fa22e60513d2bf259cef880f',
-		content: [['"css": "src/routes/layout.css"', '"css": "../../apps/web/src/routes/layout.css"']]
+		content: [['"css": "src/routes/layout.css"', '"css": "src/components/ui/primitives.css"']]
 	},
 	{
 		from: '.oxlintrc.json',
@@ -436,7 +449,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'knip.config.ts',
-		sha256: '99ca077cadb791844d1ee95889ef441ab877efde7f112ec153b963d02baf2084',
+		sha256: '63b5d83418a1b9a50b5154b1724cb517ff7bb978d5e220c2fd78b9e1e8b0dfcf',
 		content: {
 			image: 'literals',
 			within: 'apps/web/',
@@ -511,12 +524,12 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	...SURROUNDING_REPLACEMENTS,
 	{
 		from: 'scripts/static-checks.ts',
-		sha256: 'c5f2156719b39158e7793b735a2461799eef993b6b89510f3b737a12fe7aa11f',
+		sha256: '77362fd02693c9745bedebb343d2070317cc031d974cd0a32f16b8ce821b6a95',
 		content: CHECKER_EDITS
 	},
 	{
 		from: 'scripts/static-checks.test.ts',
-		sha256: '07a168c9e18ff65cfd68747780e7c5d7857daf14582c805d1670eb67ded8397a',
+		sha256: 'fd8ebcbc620d743e8f25b77306ac33e08448923164344a8b78e0ff6049f2c0ae',
 		content: {
 			image: 'literals',
 			keep: ['src/'],
@@ -564,7 +577,7 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'packages/create-saas-starter/scripts/test-packed.ts',
-		sha256: '8f88ef24cd462635be40337f991bdafcc01ab680106c4238e4ea0cc0d8c603fa',
+		sha256: 'd5578284c118fda748c1142122e43a33862a8fb6d27b9b316b68899e84504273',
 		content: [
 			[
 				"readFileSync(path.resolve(root, '../../scripts/windows-job-runner.ps1'))",
@@ -588,12 +601,9 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'src/routes/layout.css',
-		sha256: 'b16a4464161fa0911cdc0f5ab2a5b29e6074e1dc4dcd86237aa7fac4148ab58f',
+		sha256: 'c6759b45da449c63c8455cfa6db26b204fdfd6c51f27fc972fb151ad59af8448',
 		content: [
-			[
-				"@import '../lib/components/ui/tokens.css';",
-				"@import '@repo/ui/src/components/ui/tokens.css';"
-			]
+			["@import '../lib/components/ui/primitives.css';", "@import '@repo/ui/primitives.css';"]
 		]
 	},
 	{

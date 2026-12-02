@@ -1,5 +1,5 @@
 import { checkCheckoutLayout, verifyCheckoutLayout } from './checkout-layout.ts';
-import { checkExports, writeExports, writeImports } from './exports.ts';
+import { checkExports, LITERAL_EXPORTS, writeExports, writeImports } from './exports.ts';
 import { formatTree } from './format.ts';
 import { checkGraph, checkIgnores } from './graph.ts';
 import { saveManifests, verifyOwners, writeManifests } from './manifests.ts';
@@ -18,6 +18,7 @@ export const INPUTS: Inputs = {
 	projectFiles: PROJECT_FILES,
 	replacements: REPLACEMENTS,
 	readExports: READ_EXPORTS,
+	literalExports: LITERAL_EXPORTS,
 	repositoryChecks: true
 };
 

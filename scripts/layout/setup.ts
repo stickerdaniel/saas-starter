@@ -26,9 +26,6 @@ const LOADER_CASES = `describe("Bun's default dotenv loader", () => {
 		const config = path.join(ROOT, directory, 'bunfig.toml');
 `;
 
-const CONSUMERS_TABLE_CASE = `
-	it('classifies every tracked file in the tests set the same before and after the table places it', () => {`;
-
 const REDUCE_MANIFEST_CASES = `const manifestText = (root: WorkspaceRoot) =>
 	readFileSync(join(import.meta.dirname, '..', root, 'package.json'), 'utf8');
 
@@ -74,8 +71,8 @@ describe('reduceManifest', () => {
 	);
 
 	it.each<[WorkspaceRoot, number]>([
-		['packages/backend/', 14],
-		['packages/ui/', 2],
+		['packages/backend/', 19],
+		['packages/ui/', 4],
 		['packages/emails/', 1],
 		['packages/tooling/', 2]
 	])('drops the %d testing entries of %spackage.json and keeps its other entries', (root, count) => {
@@ -164,7 +161,7 @@ const PATH_SET_MANIFEST_CASE = `	it('removes only scripts that the manifest of e
 export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'scripts/export-profile.test.ts',
-		sha256: '7a9691f3f0e4da9563effc527627a74fd8fa03790dbca2f60755a4edd7134eb5',
+		sha256: 'f4334698da371c42f24b563c3fac072be3c1884690a85d5bbd97268144d0b17f',
 		content: [
 			[
 				"import { FLAT_TREE } from '../packages/tooling/src/path-sets';",
@@ -178,20 +175,20 @@ export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 		]
 	},
 	{
-		from: 'scripts/path-sets.test.ts',
-		sha256: '08a25b2b4d51be8b221951a82651496cfb6f66714d733e5810ca72b3905b6779',
+		from: 'scripts/path-sets.contract.test.ts',
+		sha256: 'da9e6c1fbba4e9dbd2a88e9ab54b834a1e58f16d51f666004dc7fd7f256abd78',
 		content: [
 			[
-				"const root = join(import.meta.dirname, '..');",
-				"const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {\n\tcwd: import.meta.dirname,\n\tencoding: 'utf8'\n}).trim();"
+				"import { FLAT_TREE, inPathSets, isPathSetNameList, pathSets } from '../packages/tooling/src/path-sets';",
+				"import { inPathSets, isPathSetNameList, pathSets } from '../packages/tooling/src/path-sets';\nimport { SETUP_LAYOUTS } from './template-setup';"
 			],
 			[
 				"const confectModules = tracked('src/lib/confect/*.ts');",
 				"const confectModules = tracked('packages/backend/confect/*.ts');"
 			],
 			[
-				'expect(declarations.filter(inTests(FLAT_TREE))).toEqual([]);',
-				'expect(declarations.filter(inTests(workspaceTree))).toEqual([]);'
+				"inPathSets(FLAT_TREE, path, ['tests'])",
+				"inPathSets(SETUP_LAYOUTS[3].tree, path, ['tests'])"
 			],
 			[PATH_SET_ROOT_CASE, PATH_SET_MANIFEST_CASE]
 		]
@@ -212,22 +209,6 @@ export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 				until: '\t\texpect(existsSync(config), `${directory} has no bunfig.toml`).toBe(true);\n',
 				to: LOADER_CASES
 			}
-		]
-	},
-	{
-		from: '.agents/skills/upstream-sync/scripts/layout-consumers.test.ts',
-		sha256: 'dea2b50070f8e3800fddcbb9c6dc3c47657ce8bd82a61ace4f483d5288a74215',
-		content: [
-			[
-				"import { execFileSync } from 'node:child_process';\nimport { join } from 'node:path';\n",
-				''
-			],
-			[
-				"import { FLAT_TREE, inPathSets, type Tree } from '../../../../packages/tooling/src/path-sets';\n",
-				''
-			],
-			["const CHECKOUT = join(import.meta.dirname, '../../../..');\n", ''],
-			{ from: CONSUMERS_TABLE_CASE, until: '}\n\nif (creator)', to: '' }
 		]
 	}
 ];

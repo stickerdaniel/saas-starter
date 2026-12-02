@@ -3,11 +3,11 @@ import type { Edit } from './replacements.ts';
 export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 	[
 		"\t'knowledge-policy.config.ts',\n\t'src/lib/content/legal-content-dates.ts',\n\t'src/lib/content/legal-metadata.ts',\n\t'src/lib/i18n/language-codes.generated.js',\n\t'tsconfig.json'\n];",
-		"\t'packages/tooling/src',\n\t'packages/backend/scripts/convex-consumer-compat.ts',\n\t'knowledge-policy.config.ts',\n\t'apps/web/scripts/svelte-kit-sync-lock.ts',\n\t'apps/web/src/lib/content/legal-content-dates.ts',\n\t'apps/web/src/lib/content/legal-metadata.ts',\n\t'apps/web/src/lib/i18n/language-codes.generated.js',\n\t'tsconfig.json',\n\t'tsconfig.base.json'\n];"
+		"\t'packages/tooling/src',\n\t'scripts/convex-consumer-compat.ts',\n\t'knowledge-policy.config.ts',\n\t'apps/web/scripts/svelte-kit-sync-lock.ts',\n\t'apps/web/src/lib/content/legal-content-dates.ts',\n\t'apps/web/src/lib/content/legal-metadata.ts',\n\t'apps/web/src/lib/i18n/language-codes.generated.js',\n\t'tsconfig.json',\n\t'packages/tooling/tsconfig.base.json'\n];"
 	],
 	[
 		"\t'src/lib/content/legal-content-dates.ts',\n\t'src/lib/content/legal-metadata.ts',\n\t'scripts/terminal-output.ts',\n\t'scripts/convex-consumer-compat.ts',\n\t'scripts/english-policy/content.ts',\n\t'packages/eslint-plugin/src/control-character-policy.js',\n\t'knowledge-policy.config.ts',\n\t'src/lib/i18n/language-codes.generated.js'\n];",
-		"\t'apps/web/src/lib/content/legal-content-dates.ts',\n\t'apps/web/src/lib/content/legal-metadata.ts',\n\t'scripts/terminal-output.ts',\n\t'packages/backend/scripts/convex-consumer-compat.ts',\n\t'scripts/english-policy/content.ts',\n\t'packages/eslint-plugin/src/control-character-policy.js',\n\t'packages/tooling/src/git-context.ts',\n\t'knowledge-policy.config.ts',\n\t'apps/web/src/lib/i18n/language-codes.generated.js'\n];"
+		"\t'apps/web/src/lib/content/legal-content-dates.ts',\n\t'apps/web/src/lib/content/legal-metadata.ts',\n\t'scripts/terminal-output.ts',\n\t'scripts/convex-consumer-compat.ts',\n\t'scripts/english-policy/content.ts',\n\t'packages/eslint-plugin/src/control-character-policy.js',\n\t'packages/tooling/src/git-context.ts',\n\t'knowledge-policy.config.ts',\n\t'apps/web/src/lib/i18n/language-codes.generated.js'\n];"
 	],
 	[
 		"\t'.agents/skills/tsconfig.json',\n\t'src/lib/convex/tsconfig.json',\n\t'src/app.html',\n\t'src/lib/billing/checkout-result.ts',\n\t'src/lib/confect/constants.ts',\n\t'static/favicon.ico'\n];",

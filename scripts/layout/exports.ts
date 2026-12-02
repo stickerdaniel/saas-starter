@@ -12,6 +12,7 @@ import {
 	StaleInput,
 	treeFiles,
 	type KeptAlias,
+	type LiteralExport,
 	type Run
 } from './run.ts';
 import {
@@ -19,6 +20,16 @@ import {
 	readPackageImports,
 	readWorkspacePackages
 } from './tree/workspace-exports.ts';
+
+export const LITERAL_EXPORTS: readonly LiteralExport[] = [
+	{ owner: 'ui', key: './primitives.css', value: { style: './src/components/ui/primitives.css' } },
+	{
+		owner: 'ui',
+		key: './tokens.css',
+		value: { style: './src/components/ui/tokens.css', default: './src/components/ui/tokens.css' }
+	},
+	{ owner: 'tooling', key: './tsconfig.base.json', value: './tsconfig.base.json' }
+];
 
 const RESOLVED_SUFFIXES = ['', '.ts', '.svelte.ts', '.svelte', '/index.ts', '/index.js'];
 
