@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -1162,6 +1162,26 @@ export const load = () => api.users.settings;
 				expect(status, output).toBe(1);
 				expect(output).toContain(`convex-consumer-compat: ${refusal}`);
 				expect(output).not.toContain('referenced functions still published unchanged');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	it(
+		'refuses a revision with a launcher config whose functions path is a link to itself',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(flatCheckout(APP));
+				fixture.commit('Baseline');
+				fixture.checkout(
+					launcherCheckout(APP, undefined, (config) => ({ ...config, functions: '/loop' }))
+				);
+				symlinkSync('loop', path.join(fixture.repository, 'apps/web/loop'));
+				fixture.commit('Head');
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(1);
+				expect(output).toContain(`convex-consumer-compat: ${TWO_CONFIGS}`);
 			});
 		},
 		COMPAT_CASE_TIMEOUT_MS

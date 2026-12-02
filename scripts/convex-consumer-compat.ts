@@ -279,7 +279,7 @@ export function commitTree(commit: string, cwd = process.cwd()): RevisionTree {
 	};
 }
 
-const UNREACHABLE_PATH_CODES: ReadonlySet<unknown> = new Set(['ENOTDIR', 'ENAMETOOLONG']);
+const UNREACHABLE_PATH_CODES: ReadonlySet<unknown> = new Set(['ENOTDIR', 'ENAMETOOLONG', 'ELOOP']);
 
 function workingTree(): RevisionTree {
 	const isDirectory = (directory: string): boolean => {
