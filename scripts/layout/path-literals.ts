@@ -406,7 +406,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/template-setup.integration.test.ts': {
-		sha256: 'f6f52e4477e7fd49c77289fca3c21efe53fb5c2332e81bcf12e1106780fe95d1',
+		sha256: 'a043dd34a0535e7cf1b9f8bb3f7b739b571da9b57f612db6ce6c1acbf893de7b',
 		edits: [
 			[
 				"import { reduceManifest } from './export-profile';",
@@ -415,6 +415,14 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				'\t\telse\n\t\t\tcpSync(\n\t\t\t\tjoin(ROOT, LIVE_FILES.has(rel) ? rel : `scripts/__fixtures__/template-setup/${rel}`),\n\t\t\t\tdest\n\t\t\t);',
 				'\t\telse if (LIVE_FILES.has(rel)) writeFileSync(dest, flatLiveSource(ROOT, rel, FIXTURE_FILES));\n\t\telse cpSync(join(ROOT, `scripts/__fixtures__/template-setup/${rel}`), dest);'
+			],
+			{
+				all: "cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(dir, 'src/lib/config/legal.ts'));",
+				to: "writeFileSync(\n\t\t\tat(dir, 'src/lib/config/legal.ts'),\n\t\t\tflatLiveSource(ROOT, 'src/lib/config/legal.ts', FIXTURE_FILES)\n\t\t);"
+			},
+			[
+				"cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(firstRunDir, 'src/lib/config/legal.ts'));",
+				"writeFileSync(\n\t\t\tat(firstRunDir, 'src/lib/config/legal.ts'),\n\t\t\tflatLiveSource(ROOT, 'src/lib/config/legal.ts', FIXTURE_FILES)\n\t\t);"
 			]
 		]
 	},
