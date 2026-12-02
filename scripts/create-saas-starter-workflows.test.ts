@@ -401,7 +401,7 @@ describe('creator workflows', () => {
 	});
 
 	it('starts the creator only with a Bun it accepts, and builds a project with its minimum', () => {
-		type BunStep = { uses?: string; with?: Record<string, string> };
+		type BunStep = { uses?: string; run?: string; with?: Record<string, string> };
 		type Job = {
 			strategy: { matrix: { include: Array<{ bun?: string; build_bun?: string }> } };
 			steps: BunStep[];
@@ -422,7 +422,16 @@ describe('creator workflows', () => {
 		const verifyBuns = verify.strategy.matrix.include.map((entry) => entry.bun);
 		const buildBuns = generated.strategy.matrix.include.map((entry) => entry.build_bun);
 
+		const firstSetup = generated.steps.findIndex((step) =>
+			step.uses?.startsWith('oven-sh/setup-bun@')
+		);
+		const creatorRun = generated.steps.findIndex((step) =>
+			step.run?.includes('create-saas-starter app')
+		);
+
 		expect(minimum).toBeDefined();
+		expect(firstSetup).toBeGreaterThanOrEqual(0);
+		expect(creatorRun).toBeGreaterThan(firstSetup);
 		expect(verifySetup).toMatchObject({
 			'bun-version': '${{ matrix.bun }}',
 			'bun-version-file': 'package.json'

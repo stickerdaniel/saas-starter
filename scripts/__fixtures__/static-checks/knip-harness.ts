@@ -202,10 +202,10 @@ export function shellSingleQuote(value: string): string {
  * Creates the recorders under the names the checker uses to start its child processes.
  *
  * On POSIX these are /bin/sh wrappers. They start the real Bun by its safely quoted absolute path
- * and pass the recorder source as one argument. A file built by `bun build --compile` cannot take
- * their place on macOS with Bun 1.4.0, the oldest Bun the template supports: the file has an invalid
- * code signature, and macOS kills it before the recorder runs. Windows does not support this
- * wrapper and therefore keeps the compiled file.
+ * and pass the recorder source as one argument. A file built by `bun build --compile` with Bun
+ * 1.4.0, the oldest Bun the template supports, could not take their place on macOS 27 arm64: it
+ * failed code signature validation and was killed before the recorder ran. Windows does not support
+ * this wrapper and therefore keeps the compiled file.
  */
 export function createRecorderShims(directory: string, bunPath = BUN): void {
 	if (process.platform === 'win32') {
