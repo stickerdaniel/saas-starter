@@ -16,4 +16,5 @@ export default Table.make(() =>
 	})
 )
 	.index('by_email', ['email'])
+	.index('by_email_and_isAdminUser_and_userId', ['email', 'isAdminUser', 'userId'])
 	.index('by_user', ['userId']);

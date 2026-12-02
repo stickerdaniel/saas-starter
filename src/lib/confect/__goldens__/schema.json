@@ -1,6 +1,6 @@
 {
 	"counts": {
-		"indexes": 54,
+		"indexes": 55,
 		"searchIndexes": 1,
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
@@ -23,7 +23,11 @@
 		},
 		"adminNotificationPreferences": {
 			"documentType": "79316aef5fa89d98",
-			"indexes": { "by_email": { "fields": ["email"] }, "by_user": { "fields": ["userId"] } }
+			"indexes": {
+				"by_email": { "fields": ["email"] },
+				"by_email_and_isAdminUser_and_userId": { "fields": ["email", "isAdminUser", "userId"] },
+				"by_user": { "fields": ["userId"] }
+			}
 		},
 		"adminProfiles": {
 			"documentType": "2d2490b40bd75199",

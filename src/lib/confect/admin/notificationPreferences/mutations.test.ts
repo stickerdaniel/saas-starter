@@ -46,18 +46,21 @@ function preferencesCtx(emails: string[], dormant: string[] = []) {
 		query: () => ({
 			withIndex: (
 				_index: string,
-				configure: (q: { eq: (field: string, value: string) => unknown }) => unknown
+				configure: (q: { eq: (field: keyof Preference, value: unknown) => unknown }) => unknown
 			) => {
-				let email = '';
-				configure({ eq: (_field, value) => (email = value) });
-				// Mirrors Convex: unique() throws when more than one row matches.
-				return {
-					first: async () => rows.find((row) => row.email === email) ?? null,
-					unique: async () => {
-						const matches = rows.filter((row) => row.email === email);
-						if (matches.length > 1) throw new Error('unique() query returned more than one result');
-						return matches[0] ?? null;
+				const bounds: Array<[keyof Preference, unknown]> = [];
+				const range = {
+					eq: (field: keyof Preference, value: unknown) => {
+						bounds.push([field, value]);
+						return range;
 					}
+				};
+				configure(range);
+				const matches = () =>
+					rows.filter((row) => bounds.every(([field, value]) => row[field] === value));
+				return {
+					first: async () => matches()[0] ?? null,
+					take: async (count: number) => matches().slice(0, count)
 				};
 			}
 		}),

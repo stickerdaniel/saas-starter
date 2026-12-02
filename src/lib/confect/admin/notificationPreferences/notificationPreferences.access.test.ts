@@ -2,12 +2,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import authSchema from '../../../convex-components/betterAuth/schema';
 import { convexModules, preloadModules } from '../../convexTest.modules';
 import { NOTIFICATION_EMAIL_ALREADY_EXISTS, NOTIFICATION_PREFERENCE_ERROR_CODES } from './errors';
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../../convex-components/betterAuth/**/*.ts')
@@ -194,6 +198,7 @@ describe('notification preference refusals', () => {
 					[
 						admin.mutation(group.addCustomEmail, { email: 'not-an-email' }),
 						admin.mutation(group.addCustomEmail, { email: ' Custom@Example.com ' }),
+						admin.mutation(group.addCustomEmail, { email: 'kim@example.com' }),
 						admin.mutation(group.removeCustomEmail, { email: 'missing@example.com' }),
 						admin.mutation(group.removeCustomEmail, { email: 'kim@example.com' }),
 						admin.mutation(group.updatePreference, {
@@ -220,6 +225,7 @@ describe('notification preference refusals', () => {
 				)
 			).toEqual([
 				{ code: NOTIFICATION_PREFERENCE_ERROR_CODES.invalidEmail },
+				{ code: NOTIFICATION_EMAIL_ALREADY_EXISTS },
 				{ code: NOTIFICATION_EMAIL_ALREADY_EXISTS },
 				{ code: NOTIFICATION_PREFERENCE_ERROR_CODES.emailNotFound },
 				{ code: NOTIFICATION_PREFERENCE_ERROR_CODES.adminRecipientRequired },
@@ -326,14 +332,140 @@ describe('notification preferences as an admin', () => {
 
 		await changeEmail(t, userId, 'kim@new.example.com');
 
+		const merged = {
+			...preference('kim@new.example.com', userId),
+			isAdminUser: true,
+			notifyNewSignups: true,
+			updatedAt: expect.any(Number)
+		};
+		expect(await stored(t)).toEqual([dormant, merged]);
+
+		const admin = await signIn(t, 'admin', 'admin@example.com');
+		await admin.mutation(api.admin.notificationPreferences.mutations.updatePreference, {
+			email: 'kim@new.example.com',
+			field: 'notifyCancellations',
+			value: false
+		});
+		expect(await stored(t)).toEqual([dormant, { ...merged, notifyCancellations: false }]);
+	});
+
+	it('gives an admin without a preference a new one at an address a dormant row holds', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		const dormant = preference('kim@new.example.com', 'former-admin');
+		await seed(t, dormant);
+
+		await changeEmail(t, userId, 'kim@new.example.com');
+
 		expect(await stored(t)).toEqual([
 			dormant,
 			{
 				...preference('kim@new.example.com', userId),
 				isAdminUser: true,
 				notifyNewSignups: true,
+				createdAt: expect.any(Number),
 				updatedAt: expect.any(Number)
 			}
 		]);
+	});
+
+	it('toggles and removes active recipients whose emails older dormant rows share', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		const dormantAdmin = preference('kim@example.com', 'former-admin');
+		const dormantCustom = preference('custom@example.com', 'other-former-admin');
+		const admin = { ...preference('kim@example.com', userId), isAdminUser: true };
+		const custom = preference('custom@example.com');
+		await seed(t, dormantAdmin, dormantCustom, admin, custom);
+		const caller = await signIn(t, 'admin', 'admin@example.com');
+		const { mutations } = api.admin.notificationPreferences;
+
+		await caller.mutation(mutations.updatePreferences, {
+			emails: ['custom@example.com', 'kim@example.com'],
+			field: 'notifyCancellations',
+			value: false
+		});
+		const toggled = { notifyCancellations: false, updatedAt: expect.any(Number) };
+		expect(await stored(t)).toEqual([
+			dormantAdmin,
+			dormantCustom,
+			{ ...admin, ...toggled },
+			{ ...custom, ...toggled }
+		]);
+
+		await caller.mutation(mutations.removeCustomEmail, { email: 'custom@example.com' });
+		expect(await stored(t)).toEqual([dormantAdmin, dormantCustom, { ...admin, ...toggled }]);
+	});
+
+	it('leaves an active owner and a custom recipient alone when another admin takes their email', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		await seed(
+			t,
+			{ ...preference('kim@new.example.com', 'other-admin'), isAdminUser: true },
+			preference('kim@new.example.com')
+		);
+		const before = await stored(t);
+		const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		await changeEmail(t, userId, 'kim@new.example.com');
+
+		expect(await stored(t)).toEqual(before);
+		expect(warning).toHaveBeenCalledOnce();
+	});
+
+	it('keeps a custom recipient and its own toggles when an admin with a row moves to an email another admin holds', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		const own = {
+			...preference('kim@example.com', userId),
+			isAdminUser: true,
+			notifyNewSignups: true
+		};
+		const owner = { ...preference('kim@new.example.com', 'other-admin'), isAdminUser: true };
+		const custom = preference('kim@new.example.com');
+		await seed(t, own, owner, custom);
+
+		await changeEmail(t, userId, 'kim@new.example.com');
+
+		expect(await stored(t)).toEqual([
+			{ ...own, email: 'kim@new.example.com', updatedAt: expect.any(Number) },
+			owner,
+			custom
+		]);
+	});
+
+	it.each([
+		['an admin row and a custom row', preference('kim@example.com')],
+		['two admin rows', { ...preference('kim@example.com', 'other-admin'), isAdminUser: true }]
+	])('refuses both toggles on an email that %s share, writing nothing', async (_label, second) => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		await seed(
+			t,
+			{ ...preference('kim@example.com', userId), isAdminUser: true },
+			second,
+			preference('custom@example.com')
+		);
+		const admin = await signIn(t, 'admin', 'admin@example.com');
+		const { mutations } = api.admin.notificationPreferences;
+		const before = await stored(t);
+		const ambiguous = 'More than one active notification recipient has this email';
+
+		await expect(
+			admin.mutation(mutations.updatePreference, {
+				email: 'kim@example.com',
+				field: 'notifyCancellations',
+				value: false
+			})
+		).rejects.toThrow(ambiguous);
+		await expect(
+			admin.mutation(mutations.updatePreferences, {
+				emails: ['custom@example.com', 'kim@example.com'],
+				field: 'notifyCancellations',
+				value: false
+			})
+		).rejects.toThrow(ambiguous);
+		expect(await stored(t)).toEqual(before);
 	});
 });
