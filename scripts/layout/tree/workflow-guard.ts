@@ -331,6 +331,10 @@ export const WORKFLOW_GUARD: Readonly<Record<string, PathLiteralEdits>> = {
 				`'bun run test:root ${CREATOR_ROOT_TESTS}'`
 			],
 			[
+				"\t\texpect(windowsLifecycle).toContain(\n\t\t\t'run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts'\n\t\t);",
+				"\t\texpect(windowsLifecycle.match(/run: bun install .*/g)).toEqual([\n\t\t\t'run: bun install --frozen-lockfile --ignore-scripts'\n\t\t]);"
+			],
+			[
 				"'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'",
 				"'run: bun run --cwd packages/create-saas-starter test:files test/process.test.ts test/lifecycle.test.ts'"
 			]

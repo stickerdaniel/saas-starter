@@ -303,6 +303,10 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				'run: bun run --cwd apps/web test:files scripts/dev-cloud.test.ts'
 			],
 			[
+				"      - if: steps.changes.outputs.run_tests == 'true' && hashFiles('packages/create-saas-starter/package.json') != ''\n        run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts\n",
+				''
+			],
+			[
 				'run: bun vitest --config vitest.tooling.config.ts --run scripts/dev-lockfile.test.ts',
 				'run: bun run test:root scripts/dev-lockfile.test.ts'
 			],
