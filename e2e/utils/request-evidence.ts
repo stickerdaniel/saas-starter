@@ -212,17 +212,28 @@ function formatResponse(facts: ResponseFacts): string {
 	return `${facts.at} HTTP ${facts.status} ${facts.url} redirected=${facts.redirected} ${facts.headers}`;
 }
 
-const REGEXP_SYNTAX = /[\\^$.*+?()[\]{}|]/g;
+const URI_ESCAPES = /(?:%[0-9a-f]{2})+/gi;
+const FIELD_NAME = /^[\w-]+=/;
+
+function unescaped(escapes: string): string {
+	try {
+		return decodeURIComponent(escapes);
+	} catch {
+		return escapes;
+	}
+}
+
+function comparable(text: string): string {
+	return text.replace(URI_ESCAPES, unescaped).toLowerCase();
+}
 
 function withoutSecrets(text: string, secrets: readonly string[]): string {
-	const spellings = secrets
-		.filter((secret) => secret !== '')
-		.flatMap((secret) => [secret, encodeURI(secret), encodeURIComponent(secret)])
-		.sort((a, b) => b.length - a.length)
-		.map((spelling) => spelling.replace(REGEXP_SYNTAX, '\\$&'));
-	return spellings.length === 0
-		? text
-		: text.replace(new RegExp(spellings.join('|'), 'gi'), '[redacted]');
+	const values = secrets.filter((secret) => secret !== '').map(comparable);
+	return text.replace(/\S+/g, (word) =>
+		values.some((value) => comparable(word).includes(value))
+			? `${FIELD_NAME.exec(word)?.[0] ?? ''}[redacted]`
+			: word
+	);
 }
 
 export function formatSignUpFailure(failure: SignUpFailure): string {
@@ -288,7 +299,14 @@ export function failedAppRequest(request: Pick<BrowserRequest, 'url' | 'failure'
 	return path ? `failed ${request.failure()?.errorText ?? 'unknown'} ${path}` : null;
 }
 
-export function formatAppRequests(failures: readonly string[], entries: Iterable<string>): string {
+export function formatAppRequests(
+	failures: readonly string[],
+	entries: Iterable<string>,
+	secrets: readonly string[]
+): string {
 	const names = [...entries].join(' ');
-	return [...failures, `app entries requested: ${names || 'none'}`].join('\n');
+	return withoutSecrets(
+		[...failures, `app entries requested: ${names || 'none'}`].join('\n'),
+		secrets
+	);
 }

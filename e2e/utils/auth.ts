@@ -15,6 +15,10 @@ import type { AccountRole, TestAccount } from './types';
 
 let lastSuccessfulSignUp: ResponseFacts | null = null;
 
+export function runnerSecrets(): string[] {
+	return [...Object.values(getPreviewBypass().headers), process.env.AUTH_E2E_TEST_SECRET ?? ''];
+}
+
 /**
  * Creates an email/password account: Better Auth's sign-up endpoint, then a test
  * mutation that verifies the email, or promotes the account to a verified admin
@@ -46,7 +50,7 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
 				body: await signUpBodyFacts(signUp),
 				identity: await readPreviewIdentity(siteUrl, bypassHeaders),
 				lastSuccess: lastSuccessfulSignUp,
-				secrets: [...Object.values(bypassHeaders), secret]
+				secrets: runnerSecrets()
 			})
 		);
 	}

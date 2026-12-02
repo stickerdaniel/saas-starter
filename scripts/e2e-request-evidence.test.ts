@@ -281,14 +281,14 @@ describe('formatSignUpFailure', () => {
 			lastSuccess: responseFacts(echo(), SUCCEEDED_AT),
 			secrets: [...Object.values(bypass), spaced, '']
 		});
-		const response = `server=[redacted] content-type=application/[redacted] content-length=- x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=[redacted]`;
+		const response = `server=[redacted] content-type=[redacted] content-length=- x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=[redacted]`;
 		expect(message.split('\n')).toEqual([
 			`Sign-up of ${EMAIL} failed: HTTP 404 code=[redacted]`,
-			`  response: 2026-12-02T01:23:05.000Z HTTP 404 https://preview.example/[redacted] redirected=false cf-ray=- ${response}`,
+			`  response: 2026-12-02T01:23:05.000Z HTTP 404 [redacted] redirected=false cf-ray=- ${response}`,
 			'  response header names: content-type server x-preview-auth-upstream',
 			'  preview identity after the failure:',
 			`    /_app/version.json HTTP 404 cf-ray=- version=-`,
-			`    /.well-known/e2e-config.json HTTP 404 cf-ray=- sourceSha=- buildUuid=- convexUrl=https://[redacted] convexSiteUrl=https://[redacted]`,
+			`    /.well-known/e2e-config.json HTTP 404 cf-ray=- sourceSha=- buildUuid=- convexUrl=[redacted] convexSiteUrl=[redacted]`,
 			`    /api/auth/ok HTTP 404 cf-ray=- ${response} ok-body=true`,
 			`  last successful sign-up in this worker: 2026-12-02T01:23:04.000Z HTTP 404 - redirected=false cf-ray=- ${response}`
 		]);
@@ -302,6 +302,22 @@ describe('formatSignUpFailure', () => {
 		});
 		expect(unredacted).toContain(`server=${secret}`);
 		expect(unredacted).toContain(`code=${code}`);
+	});
+
+	it('keeps the sign-up error with a value of 48,000 characters', async () => {
+		const failed = new Response(null, { status: 404, headers: { server: 'cloudflare' } });
+		const message = formatSignUpFailure({
+			email: EMAIL,
+			response: responseFacts(failed, FAILED_AT),
+			body: await signUpBodyFacts(failed),
+			identity: [],
+			lastSuccess: null,
+			secrets: ['k'.repeat(48_000)]
+		});
+		expect(message.split('\n').slice(0, 2)).toEqual([
+			`Sign-up of ${EMAIL} failed: HTTP 404 body=empty 0 bytes content-type=-`,
+			'  response: 2026-12-02T01:23:05.000Z HTTP 404 - redirected=false cf-ray=- server=cloudflare content-type=- content-length=- x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=-'
+		]);
 	});
 
 	it('prints each identity field and header in its form alone, with a deadline', async () => {
@@ -447,9 +463,34 @@ describe('/_app/ request records', () => {
 
 	it('ends the record with the app entries requested', () => {
 		const failure = 'failed net::ERR_ABORTED /_app/immutable/nodes/33.Btkqf8uo.js';
-		expect(formatAppRequests([failure], new Set(['app.Old1.js', 'app.New2.js']))).toBe(
+		expect(formatAppRequests([failure], new Set(['app.Old1.js', 'app.New2.js']), [])).toBe(
 			`${failure}\napp entries requested: app.Old1.js app.New2.js`
 		);
-		expect(formatAppRequests([failure], new Set())).toBe(`${failure}\napp entries requested: none`);
+		expect(formatAppRequests([failure], new Set(), Object.values(BYPASS))).toBe(
+			`${failure}\napp entries requested: none`
+		);
+	});
+
+	it('prints no runner value in the record, in any URI spelling or letter case', () => {
+		const nearMiss = 'HTTP 404 /_app/BypassXValue-5f0c.js content-type=- cf-ray=-';
+		const record = formatAppRequests(
+			[
+				'HTTP 404 /_app/Path%20A/B[5f0c].js content-type=- cf-ray=-',
+				'HTTP 200 /_app/immutable/chunks/a.js content-type=text/bypass.value-5f0c cf-ray=-',
+				'failed net::ERR_ABORTED /_app/%C3%A9clair-91c4.js',
+				'HTTP 404 /_app/kelvin-77e1.js content-type=- cf-ray=-',
+				nearMiss
+			],
+			new Set(['app.Bypass.Value-5f0c.js']),
+			['Path A/B[5f0c]', 'Bypass.Value-5f0c', '\u00c9CLAIR-91c4', '\u212aelvin-77e1', '']
+		);
+		expect(record.split('\n')).toEqual([
+			'HTTP 404 [redacted] content-type=- cf-ray=-',
+			'HTTP 200 /_app/immutable/chunks/a.js content-type=[redacted] cf-ray=-',
+			'failed net::ERR_ABORTED [redacted]',
+			'HTTP 404 [redacted] content-type=- cf-ray=-',
+			nearMiss,
+			'app entries requested: [redacted]'
+		]);
 	});
 });

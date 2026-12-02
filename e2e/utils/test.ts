@@ -48,7 +48,7 @@ import {
 	type Page,
 	type WorkerInfo
 } from '@playwright/test';
-import { createTestAccount, signInAsTestUser } from './auth';
+import { createTestAccount, runnerSecrets, signInAsTestUser } from './auth';
 import { ownedRunId, ownTestEmail } from './owned-test-data';
 import {
 	appEntryName,
@@ -119,7 +119,7 @@ async function collectInto(context: BrowserContext, collector: AttemptCollector)
 function withAppRequestFailures(message: string, collector: AttemptCollector): string {
 	const { appRequestFailures, appEntries } = collector;
 	return appRequestFailures.length
-		? `${message}\nFailed /_app/ requests:\n${formatAppRequests(appRequestFailures, appEntries)}`
+		? `${message}\nFailed /_app/ requests:\n${formatAppRequests(appRequestFailures, appEntries, runnerSecrets())}`
 		: message;
 }
 
@@ -216,7 +216,11 @@ export const test = base.extend<ClientErrorFixtures, WorkerAccountFixtures>({
 			const failed = unexpected.length > 0 || testInfo.status !== testInfo.expectedStatus;
 			if (failed && collector.appRequestFailures.length) {
 				await testInfo.attach('failed-app-requests', {
-					body: formatAppRequests(collector.appRequestFailures, collector.appEntries),
+					body: formatAppRequests(
+						collector.appRequestFailures,
+						collector.appEntries,
+						runnerSecrets()
+					),
 					contentType: 'text/plain'
 				});
 			}
