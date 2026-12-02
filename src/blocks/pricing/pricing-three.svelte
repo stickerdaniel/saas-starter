@@ -20,6 +20,9 @@
 	import { page } from '$app/state';
 	import { haptic } from '#lib/hooks/use-haptic.svelte.ts';
 	import { useBillingCheckout } from '#lib/components/billing/index.js';
+	import type { PublicPlan, PublicPricing } from '#lib/server/pricing.js';
+
+	let { pricing }: { pricing: PublicPricing } = $props();
 
 	// Keep both objects: their customer and isAuthenticated are live getters, and
 	// destructuring them would freeze the values read during setup.
@@ -112,6 +115,40 @@
 	});
 </script>
 
+{#snippet price({ price }: PublicPlan)}
+	<span class="my-3 block text-2xl font-semibold">
+		{#if price?.billing === 'recurring'}
+			<T keyName="pricing.price" params={{ amount: price.amount, period: price.period }} />
+		{:else if price?.billing === 'one_off'}
+			<T keyName="pricing.one_off_price" params={{ amount: price.amount }} />
+		{:else if price?.billing === 'free'}
+			{price.amount}
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet allowance(plan: PublicPlan)}
+	{#if plan.communityMessages}
+		{@const messages = plan.communityMessages}
+		<li class="flex items-center gap-2">
+			<Check class="size-3" />
+			{#if messages.unlimited}
+				<T keyName="pricing.allowance.community_messages_unlimited" />
+			{:else if messages.period}
+				<T
+					keyName="pricing.allowance.community_messages"
+					params={{ count: messages.included, period: messages.period }}
+				/>
+			{:else}
+				<T
+					keyName="pricing.allowance.community_messages_total"
+					params={{ count: messages.included }}
+				/>
+			{/if}
+		</li>
+	{/if}
+{/snippet}
+
 <section class="py-16 md:py-24">
 	<div class="mx-auto max-w-6xl px-6 lg:px-12">
 		<div class="mt-12 gap-4 sm:grid sm:grid-cols-2 md:mt-24">
@@ -128,8 +165,8 @@
 		</div>
 
 		<div class="mt-12 grid gap-6 md:mt-24 md:grid-cols-2 lg:grid-cols-3">
-			<Card>
-				<CardHeader>
+			<Card class="row-span-2 grid grid-rows-subgrid">
+				<CardHeader class="flex flex-col">
 					<CardTitle>
 						<T keyName="pricing.tiers.free.name" />
 						{#if isFree}
@@ -139,11 +176,9 @@
 						{/if}
 					</CardTitle>
 
-					<span class="my-3 block text-2xl font-semibold">
-						<T keyName="pricing.tiers.free.price" />
-					</span>
+					{@render price(pricing.free)}
 
-					<CardDescription>
+					<CardDescription class="flex-1">
 						<T keyName="pricing.tiers.free.description" />
 					</CardDescription>
 					<Button variant="outline" class="mt-4 w-full" disabled>
@@ -155,6 +190,7 @@
 					<hr class="border-dashed" />
 
 					<ul class="list-outside space-y-3 text-sm">
+						{@render allowance(pricing.free)}
 						{#each freeFeatureKeys as key (key)}
 							<li class="flex items-center gap-2">
 								<Check class="size-3" />
@@ -165,14 +201,14 @@
 				</CardContent>
 			</Card>
 
-			<Card class="relative overflow-visible">
+			<Card class="relative row-span-2 grid grid-rows-subgrid overflow-visible">
 				<span
 					class="absolute inset-x-0 -top-3 mx-auto flex h-6 w-fit items-center rounded-full bg-linear-to-br/increasing from-premium-foreground to-premium-accent px-3 py-1 text-xs font-medium text-premium-accent-foreground ring-1 ring-white/20 ring-offset-1 ring-offset-premium-ring/5 ring-inset"
 				>
 					<T keyName="pricing.popular_badge" />
 				</span>
 
-				<CardHeader>
+				<CardHeader class="flex flex-col">
 					<CardTitle>
 						<T keyName="pricing.tiers.pro.name" />
 						{#if isPro}
@@ -182,13 +218,16 @@
 						{/if}
 					</CardTitle>
 
-					<span class="my-3 block text-2xl font-semibold">
-						<T keyName="pricing.tiers.pro.price" />
-					</span>
+					{@render price(pricing.pro)}
 
-					<CardDescription>
+					<CardDescription class="flex-1">
 						<T keyName="pricing.tiers.pro.description" />
 					</CardDescription>
+					{#if !billingUsable}
+						<p class="mt-2 text-sm text-muted-foreground" role="status">
+							{$t('capabilities.billing_unavailable')}
+						</p>
+					{/if}
 
 					{#if isPro}
 						<Button
@@ -218,17 +257,13 @@
 							{/if}
 						</Button>
 					{/if}
-					{#if !billingUsable}
-						<p class="mt-2 text-sm text-muted-foreground" role="status">
-							{$t('capabilities.billing_unavailable')}
-						</p>
-					{/if}
 				</CardHeader>
 
 				<CardContent class="space-y-4 pb-6">
 					<hr class="border-dashed" />
 
 					<ul class="list-outside space-y-3 text-sm">
+						{@render allowance(pricing.pro)}
 						{#each proFeatureKeys as key (key)}
 							<li class="flex items-center gap-2">
 								<Check class="size-3" />
@@ -239,8 +274,8 @@
 				</CardContent>
 			</Card>
 
-			<Card>
-				<CardHeader>
+			<Card class="row-span-2 grid grid-rows-subgrid">
+				<CardHeader class="flex flex-col">
 					<CardTitle>
 						<T keyName="pricing.tiers.enterprise.name" />
 					</CardTitle>
@@ -249,7 +284,7 @@
 						<T keyName="pricing.tiers.enterprise.price" />
 					</span>
 
-					<CardDescription>
+					<CardDescription class="flex-1">
 						<T keyName="pricing.tiers.enterprise.description" />
 					</CardDescription>
 

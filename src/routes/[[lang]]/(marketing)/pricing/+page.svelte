@@ -3,9 +3,11 @@
 	import SEOHead from '#lib/components/SEOHead.svelte';
 	import { getTranslate } from '@tolgee/svelte';
 
+	let { data } = $props();
+
 	const { t } = getTranslate();
 </script>
 
 <SEOHead title={$t('meta.pricing.title')} description={$t('meta.pricing.description')} />
 
-<PricingThree />
+<PricingThree pricing={data.pricing} />

@@ -1103,6 +1103,11 @@
 		"signup": "Sign up"
 	},
 	"pricing": {
+		"allowance": {
+			"community_messages": "{count, plural, one {# community message} other {# community messages}} per {period}",
+			"community_messages_total": "{count, plural, one {# community message} other {# community messages}}",
+			"community_messages_unlimited": "Unlimited community messages"
+		},
 		"buttons": {
 			"loading": "Loading..."
 		},
@@ -1116,19 +1121,19 @@
 				"3": "Advanced security features"
 			},
 			"free": {
-				"0": "3 messages per month",
-				"1": "Full source code access",
-				"2": "All features included",
-				"3": "MIT License"
+				"0": "Full source code access",
+				"1": "All features included",
+				"2": "MIT License"
 			},
 			"pro": {
-				"0": "Unlimited messages",
-				"1": "Full source code access",
-				"2": "All features included",
-				"3": "Priority support"
+				"0": "Full source code access",
+				"1": "All features included",
+				"2": "Priority support"
 			}
 		},
+		"one_off_price": "{amount} one-time",
 		"popular_badge": "Popular",
+		"price": "{amount} / {period}",
 		"tiers": {
 			"enterprise": {
 				"button": "Contact Sales",
@@ -1139,16 +1144,14 @@
 			"free": {
 				"button": "Free Forever",
 				"description": "Perfect for getting started",
-				"name": "Free",
-				"price": "$0 / month"
+				"name": "Free"
 			},
 			"pro": {
 				"button": "Upgrade to Pro",
 				"button_loading": "Processing...",
 				"button_manage": "Manage Subscription",
-				"description": "Unlimited messages and priority support",
-				"name": "Pro",
-				"price": "$10 / month"
+				"description": "Priority support for growing projects",
+				"name": "Pro"
 			}
 		},
 		"title": "Pricing that Scales with You"

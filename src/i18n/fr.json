@@ -1103,6 +1103,11 @@
 		"signup": "S'inscrire"
 	},
 	"pricing": {
+		"allowance": {
+			"community_messages": "{count, plural, one {# message communautaire} other {# messages communautaires}} par {period}",
+			"community_messages_total": "{count, plural, one {# message communautaire} other {# messages communautaires}}",
+			"community_messages_unlimited": "Messages communautaires illimités"
+		},
 		"buttons": {
 			"loading": "Chargement..."
 		},
@@ -1116,19 +1121,19 @@
 				"3": "Fonctionnalités de sécurité avancées"
 			},
 			"free": {
-				"0": "3 messages par mois",
-				"1": "Accès complet au code source",
-				"2": "Toutes les fonctionnalités incluses",
-				"3": "Licence MIT"
+				"0": "Accès complet au code source",
+				"1": "Toutes les fonctionnalités incluses",
+				"2": "Licence MIT"
 			},
 			"pro": {
-				"0": "Messages illimités",
-				"1": "Accès complet au code source",
-				"2": "Toutes les fonctionnalités incluses",
-				"3": "Support prioritaire"
+				"0": "Accès complet au code source",
+				"1": "Toutes les fonctionnalités incluses",
+				"2": "Support prioritaire"
 			}
 		},
+		"one_off_price": "{amount} (paiement unique)",
 		"popular_badge": "Populaire",
+		"price": "{amount} / {period}",
 		"tiers": {
 			"enterprise": {
 				"button": "Contacter les Ventes",
@@ -1139,16 +1144,14 @@
 			"free": {
 				"button": "Gratuit à vie",
 				"description": "Parfait pour commencer",
-				"name": "Gratuit",
-				"price": "0€ / mois"
+				"name": "Gratuit"
 			},
 			"pro": {
 				"button": "Passer à Pro",
 				"button_loading": "Traitement...",
 				"button_manage": "Gérer l'Abonnement",
-				"description": "Messages illimités et support prioritaire",
-				"name": "Pro",
-				"price": "10€ / mois"
+				"description": "Support prioritaire pour les projets en croissance",
+				"name": "Pro"
 			}
 		},
 		"title": "Tarification qui Évolue Avec Toi"
