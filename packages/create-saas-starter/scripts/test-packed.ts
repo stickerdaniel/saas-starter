@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { create, entries } from 'tar';
 import { WINDOWS_JOB_RUNNER } from '../../../scripts/windows-job.ts';
+import { installedClosure } from './installed-closure.ts';
 
 interface RegistryPackage {
 	name: string;
@@ -240,49 +241,11 @@ async function testPackedPackage(): Promise<void> {
 		return result;
 	}
 
-	function findInstalledPackage(name: string): string {
-		const segments = name.split('/');
-		let directory = root;
-		while (true) {
-			const candidate = path.join(directory, 'node_modules', ...segments);
-			if (existsSync(path.join(candidate, 'package.json'))) return candidate;
-			const parent = path.dirname(directory);
-			if (parent === directory) break;
-			directory = parent;
-		}
-		throw new Error(`Packed fixture dependency is not installed: ${name}`);
-	}
-
 	async function localDependencyFixtures(): Promise<{
 		packages: RegistryPackage[];
 		overrides: Record<string, string>;
 	}> {
-		const directories = new Map<string, string>();
-		const pending = ['@clack/prompts', 'tar'];
-		while (pending.length > 0) {
-			const name = pending.pop()!;
-			if (directories.has(name)) continue;
-			const directory = findInstalledPackage(name);
-			directories.set(name, directory);
-			const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8')) as {
-				dependencies?: Record<string, string>;
-				optionalDependencies?: Record<string, string>;
-				peerDependencies?: Record<string, string>;
-			};
-			for (const dependency of Object.keys({
-				...manifest.dependencies,
-				...manifest.optionalDependencies,
-				...manifest.peerDependencies
-			})) {
-				try {
-					findInstalledPackage(dependency);
-					pending.push(dependency);
-				} catch {
-					// Optional and platform-specific packages may not exist in this installation.
-				}
-			}
-		}
-
+		const directories = installedClosure(root, ['@clack/prompts', 'tar']);
 		const fixtureRoot = path.join(temporary, 'dependency-fixtures');
 		mkdirSync(fixtureRoot);
 		const packages: RegistryPackage[] = [];
