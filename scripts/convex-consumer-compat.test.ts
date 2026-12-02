@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -635,6 +635,30 @@ const unresolvedSchedule = [
 	''
 ].join('\n');
 
+type ConvexConfig = Record<string, unknown>;
+
+const OWNER = 'packages/backend/convex.json';
+const LAUNCHER = 'apps/web/convex.json';
+const LAUNCHED_FUNCTIONS = '../../packages/backend/convex/';
+const TWO_CONFIGS = `the working tree holds ${LAUNCHER} and ${OWNER}, so this check cannot tell which one is its backend.`;
+
+function launcherCheckout(
+	files: CheckoutFiles,
+	owner: (config: ConvexConfig) => ConvexConfig = (config) => config,
+	launcher: (owner: ConvexConfig) => ConvexConfig = (config) => ({
+		...config,
+		functions: LAUNCHED_FUNCTIONS
+	})
+): CheckoutFiles {
+	const checkout = workspaceCheckout(files);
+	const config = owner(JSON.parse(checkout[OWNER]!) as ConvexConfig);
+	return {
+		...checkout,
+		[OWNER]: JSON.stringify(config),
+		[LAUNCHER]: JSON.stringify(launcher(config))
+	};
+}
+
 describe('Convex compatibility fixture inputs', () => {
 	it('builds the same fixtures from a flat root and a workspace root', () => {
 		const directory = mkdtempSync(path.join(tmpdir(), 'convex-compat-inputs-'));
@@ -1024,6 +1048,106 @@ export const load = () => api.users.settings;
 			(files: CheckoutFiles) =>
 				flatCheckout(files, (manifest) => ({ ...manifest, templateSetupVersion: 3 })),
 			'package.json at the working tree declares templateSetupVersion 3, and convex.json gives it the flat layout, which takes 1 or 2.'
+		],
+		[
+			'a second member config with functions of its own',
+			(files: CheckoutFiles) => ({
+				...launcherCheckout(files, undefined, (config) => ({ ...config, functions: 'convex/' })),
+				'apps/web/convex/stray.ts': 'export const stray = 1;\n'
+			}),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config that names a backend directory it does not hold',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: '../../packages/backend/missing/'
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with a key its backend config lacks',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: LAUNCHED_FUNCTIONS,
+					codegen: { staticApi: true }
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with an absolute functions path',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: `/${LAUNCHED_FUNCTIONS}`
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with a drive-letter functions path',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: 'C:/../../../packages/backend/convex/'
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with a NUL in an absolute functions path',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({ ...config, functions: '/\u0000' })),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with a functions path longer than a file name can be',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: `/${'x'.repeat(256)}`
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config with a functions path below a file',
+			(files: CheckoutFiles) =>
+				launcherCheckout(files, undefined, (config) => ({
+					...config,
+					functions: '/convex.json/child'
+				})),
+			TWO_CONFIGS
+		],
+		[
+			'a lone config with a NUL in its functions path',
+			(files: CheckoutFiles) => {
+				const { [LAUNCHER]: _launcher, ...rest } = launcherCheckout(files, (config) => ({
+					...config,
+					functions: 'convex/\u0000'
+				}));
+				return rest;
+			},
+			`${OWNER} at the working tree names the functions directory packages/backend/convex/\u0000, which the working tree does not hold.`
+		],
+		[
+			'a launcher config with another value for a setting of its backend config',
+			(files: CheckoutFiles) =>
+				launcherCheckout(
+					files,
+					(config) => ({ ...config, node: { externalPackages: ['sharp'] } }),
+					() => ({ functions: LAUNCHED_FUNCTIONS, node: { externalPackages: ['other'] } })
+				),
+			TWO_CONFIGS
+		],
+		[
+			'a launcher config without a setting of its backend config',
+			(files: CheckoutFiles) =>
+				launcherCheckout(
+					files,
+					(config) => ({ ...config, node: { externalPackages: ['sharp'] } }),
+					() => ({ functions: LAUNCHED_FUNCTIONS })
+				),
+			TWO_CONFIGS
 		]
 	] as const)(
 		'refuses a revision with %s',
@@ -1038,6 +1162,26 @@ export const load = () => api.users.settings;
 				expect(status, output).toBe(1);
 				expect(output).toContain(`convex-consumer-compat: ${refusal}`);
 				expect(output).not.toContain('referenced functions still published unchanged');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	it(
+		'refuses a revision with a launcher config whose functions path is a link to itself',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(flatCheckout(APP));
+				fixture.commit('Baseline');
+				fixture.checkout(
+					launcherCheckout(APP, undefined, (config) => ({ ...config, functions: '/loop' }))
+				);
+				symlinkSync('loop', path.join(fixture.repository, 'apps/web/loop'));
+				fixture.commit('Head');
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(1);
+				expect(output).toContain(`convex-consumer-compat: ${TWO_CONFIGS}`);
 			});
 		},
 		COMPAT_CASE_TIMEOUT_MS
@@ -1078,6 +1222,106 @@ export const load = () => api.users.settings;
 				expect(status, output).toBe(1);
 				expect(output).toContain(`convex-consumer-compat: ${refusal}`);
 				expect(output).not.toContain('referenced functions still published unchanged');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+});
+
+describe('Convex compatibility with a launcher config', () => {
+	const workspaceLine = (revision: string) =>
+		`convex-consumer-compat: ${revision} has the workspace layout with its functions in packages/backend/convex: 2 consumers, 3 scheduler modules.`;
+
+	it(
+		'passes a move that adds a launcher config, and the next commit that keeps it',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(flatCheckout(APP));
+				fixture.commit('Baseline');
+				fixture.checkout(launcherCheckout(APP));
+				const move = fixture.commit('Move');
+
+				const moved = fixture.run();
+				expect(moved.status, moved.output).toBe(0);
+				expect(moved.output).toContain(workspaceLine('the working tree'));
+				expect(moved.output).toContain('4 referenced functions still published unchanged.');
+
+				fixture.edit({ 'README.md': 'next\n' });
+				fixture.commit('Next');
+
+				const next = fixture.run();
+				expect(next.status, next.output).toBe(0);
+				expect(next.output).toContain(workspaceLine(move.slice(0, 8)));
+				expect(next.output).toContain('4 referenced functions still published unchanged.');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	it(
+		'passes a head that removes the launcher config of its baseline',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(launcherCheckout(APP));
+				const baseline = fixture.commit('Baseline');
+				fixture.checkout(workspaceCheckout(APP));
+				fixture.commit('Head');
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(0);
+				expect(output).toContain(workspaceLine(baseline.slice(0, 8)));
+				expect(output).toContain('4 referenced functions still published unchanged.');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	const launchedAs =
+		(functions: string) =>
+		(config: ConvexConfig): ConvexConfig => ({ ...config, functions });
+
+	it.each([
+		['./../../packages/backend/convex', undefined, launchedAs('./../../packages/backend/convex')],
+		['../../packages/backend/convex/', undefined, launchedAs('../../packages/backend/convex/')],
+		[
+			'../../packages/backend/a/../convex/',
+			undefined,
+			launchedAs('../../packages/backend/a/../convex/')
+		],
+		[
+			'beside a backend config without functions',
+			({ functions: _functions, ...config }: ConvexConfig) => config,
+			undefined
+		],
+		[
+			'beside a backend config with the functions entry /convex/',
+			launchedAs('/convex/'),
+			undefined
+		],
+		[
+			'with the settings of its backend config in another key order',
+			(config: ConvexConfig) => ({
+				...config,
+				codegen: { staticApi: false, staticDataModel: false }
+			}),
+			() => ({
+				codegen: { staticDataModel: false, staticApi: false },
+				functions: LAUNCHED_FUNCTIONS
+			})
+		]
+	] as const)(
+		'accepts a launcher config %s',
+		(_label, owner, launcher) => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(flatCheckout(APP));
+				fixture.commit('Baseline');
+				fixture.checkout(launcherCheckout(APP, owner, launcher));
+				fixture.commit('Head');
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(0);
+				expect(output).toContain(workspaceLine('the working tree'));
+				expect(output).toContain('4 referenced functions still published unchanged.');
 			});
 		},
 		COMPAT_CASE_TIMEOUT_MS
