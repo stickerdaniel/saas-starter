@@ -258,7 +258,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 				},
 				[
 					'expect(rootTsconfig).toContain(\'"packages/create-saas-starter/**"\');',
-					"expect(rootTsconfig).not.toContain('create-saas-starter');\n\t\texpect(existsSync('packages/create-saas-starter/tsconfig.json')).toBe(true);"
+					"expect(rootTsconfig).not.toContain('create-saas-starter');"
 				]
 			]
 		}

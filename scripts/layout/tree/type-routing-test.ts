@@ -2,7 +2,13 @@ export const TYPE_ROUTING_TEST = `import { spawnSync } from 'node:child_process'
 import path from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
-import { locateOwner, routesOf, typeRuns, type TypeCheck } from './static-checks';
+import {
+	creatorPackageState,
+	locateOwner,
+	routesOf,
+	typeRuns,
+	type TypeCheck
+} from './static-checks';
 import { WORKSPACE_CHECK_LAYOUT } from './workspace-check-layout';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -22,9 +28,10 @@ function projectFiles(config: string): Set<string> {
 	return new Set((parsed?.fileNames ?? []).map((file) => path.relative(ROOT, file)));
 }
 
+const creatorAbsent = creatorPackageState(layout) === 'absent';
 const cases = (Object.keys(layout.typeProjects) as TypeCheck[]).flatMap((check) =>
 	Object.entries(layout.typeProjects[check]).flatMap(([owner, project]) =>
-		project ? [{ check, owner, project }] : []
+		project && !(check === 'cli-types' && creatorAbsent) ? [{ check, owner, project }] : []
 	)
 );
 
