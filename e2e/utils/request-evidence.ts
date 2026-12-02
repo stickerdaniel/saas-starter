@@ -3,15 +3,50 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { BUILD_IDENTITY_HEADERS, BuildUuid, SourceSha } from '../../src/lib/server/auth-proxy';
 
-const LAYER_HEADERS = [
-	'cf-ray',
-	'server',
-	'content-type',
-	'content-length',
-	...Object.values(BUILD_IDENTITY_HEADERS)
-];
 const READ_TIMEOUT_MS = 10_000;
-const AUTH_HEALTH_PATH = '/api/auth/ok';
+const UPPER_SNAKE = /^[A-Z][A-Z0-9_]{1,63}$/;
+const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
+const MIME_ESSENCE =
+	/^(?:application|audio|font|image|message|model|multipart|text|video)\/[a-z0-9!#$&^_.+-]{1,96}$/;
+
+type Form = (value: string) => string | null;
+
+const isSourceSha = Schema.is(SourceSha);
+const isBuildUuid = Schema.is(BuildUuid);
+const matching =
+	(pattern: RegExp): Form =>
+	(value) =>
+		pattern.test(value) ? value : null;
+const sha: Form = (value) => (isSourceSha(value) ? value : null);
+const uuid: Form = (value) => (isBuildUuid(value) ? value : null);
+
+function mimeEssence(value: string): string | null {
+	const [essence = ''] = value.split(';');
+	const normalized = essence.trim().toLowerCase();
+	return MIME_ESSENCE.test(normalized) ? normalized : null;
+}
+
+const HEADER_FORMS = new Map<string, Form>([
+	['cf-ray', matching(/^[0-9a-f]{16}-[A-Z]{3}$/)],
+	['server', matching(/^[\w./-]{1,32}$/)],
+	['content-type', mimeEssence],
+	['content-length', matching(/^\d{1,15}$/)],
+	[BUILD_IDENTITY_HEADERS.sourceSha, sha],
+	[BUILD_IDENTITY_HEADERS.buildUuid, uuid],
+	[BUILD_IDENTITY_HEADERS.authUpstream, matching(/^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i)]
+]);
+
+function headerFact(name: string, value: string | null | undefined): string {
+	if (value === null || value === undefined) return `${name}=-`;
+	return `${name}=${HEADER_FORMS.get(name)?.(value) ?? 'invalid'}`;
+}
+
+function headerFacts(
+	read: (name: string) => string | null | undefined,
+	names: Iterable<string> = HEADER_FORMS.keys()
+): string {
+	return [...names].map((name) => headerFact(name, read(name))).join(' ');
+}
 
 export type ResponseFacts = {
 	at: string;
@@ -32,22 +67,19 @@ export type SignUpFailure = {
 
 type FetchDocument = (url: URL, init: RequestInit) => Promise<Response>;
 
-function headerFacts(headers: Headers, names: readonly string[]): string {
-	return names.map((name) => `${name}=${headers.get(name) ?? '-'}`).join(' ');
-}
-
-function headerNames(headers: Headers): string {
-	return [...new Set(headers.keys())].sort().join(' ');
-}
-
-export function errorFacts(error: unknown): string {
+function errorFacts(error: unknown): string {
 	if (!(error instanceof Error)) return `thrown ${typeof error}`;
+	const name = IDENTIFIER.test(error.name) ? error.name : 'invalid';
 	const cause: unknown = error.cause;
 	const code =
-		typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string'
+		typeof cause === 'object' &&
+		cause !== null &&
+		'code' in cause &&
+		typeof cause.code === 'string' &&
+		UPPER_SNAKE.test(cause.code)
 			? ` cause=${cause.code}`
 			: '';
-	return `${error.name}: ${error.message}${code}`;
+	return `${name}${code}`;
 }
 
 export function responseFacts(response: Response, at = new Date()): ResponseFacts {
@@ -57,31 +89,9 @@ export function responseFacts(response: Response, at = new Date()): ResponseFact
 		status: response.status,
 		url: url ? `${url.origin}${url.pathname}` : '-',
 		redirected: response.redirected,
-		headers: headerFacts(response.headers, LAYER_HEADERS),
-		headerNames: headerNames(response.headers)
+		headers: headerFacts((name) => response.headers.get(name)),
+		headerNames: [...new Set(response.headers.keys())].sort().join(' ')
 	};
-}
-
-const isSourceSha = Schema.is(SourceSha);
-const isBuildUuid = Schema.is(BuildUuid);
-
-function webOrigin(value: unknown): string | null {
-	const url = typeof value === 'string' ? URL.parse(value) : null;
-	return url && (url.protocol === 'https:' || url.protocol === 'http:') ? url.origin : null;
-}
-
-function field(value: unknown, valid: (value: unknown) => string | null): string {
-	return value === undefined ? '-' : (valid(value) ?? 'invalid');
-}
-
-const sha = (value: unknown) => (isSourceSha(value) ? value : null);
-const uuid = (value: unknown) => (isBuildUuid(value) ? value : null);
-
-function bodyKind(parsed: Option.Option<unknown>): string {
-	if (Option.isNone(parsed)) return 'not-json';
-	const value = parsed.value;
-	if (value === null) return 'json-null';
-	return Array.isArray(value) ? 'json-array' : `json-${typeof value}`;
 }
 
 function parseJson(text: string): Option.Option<unknown> {
@@ -92,26 +102,46 @@ function parseJson(text: string): Option.Option<unknown> {
 	}
 }
 
-type Body = { object: Record<string, unknown> } | { facts: string };
+type Body = { object: Record<string, unknown> | null; shape: string };
 
 async function readBody(response: Response): Promise<Body> {
 	const bytes = new Uint8Array(await response.arrayBuffer());
 	const parsed = parseJson(new TextDecoder().decode(bytes));
 	const value = Option.getOrUndefined(parsed);
-	if (typeof value === 'object' && value !== null && !Array.isArray(value))
-		return { object: { ...value } };
+	const kind = bytes.byteLength === 0 ? 'empty' : Option.isSome(parsed) ? 'json' : 'not-json';
 	return {
-		facts: `body=${bodyKind(parsed)} ${bytes.byteLength} bytes content-type=${response.headers.get('content-type') ?? '-'}`
+		object:
+			typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : null,
+		shape: `body=${kind} ${bytes.byteLength} bytes ${headerFact('content-type', response.headers.get('content-type'))}`
 	};
 }
 
-type Read = { base: string; path: string; headers: Record<string, string> };
+export async function signUpBodyFacts(response: Response): Promise<string> {
+	try {
+		const { object, shape } = await readBody(response);
+		const code = object?.code;
+		return typeof code === 'string' && UPPER_SNAKE.test(code) ? `code=${code}` : shape;
+	} catch (error) {
+		return `body unreadable: ${errorFacts(error)}`;
+	}
+}
+
+function webOrigin(value: string): string | null {
+	const url = URL.parse(value);
+	return url && (url.protocol === 'https:' || url.protocol === 'http:') ? url.origin : null;
+}
+
+function field(value: unknown, form: Form): string {
+	if (value === undefined) return '-';
+	return (typeof value === 'string' && form(value)) || 'invalid';
+}
 
 async function read(
-	{ base, path, headers }: Read,
+	base: string,
+	path: string,
+	headers: Record<string, string>,
 	fetchDocument: FetchDocument,
-	describe: (response: Response) => Promise<string>,
-	label = path
+	describe: (response: Response) => Promise<string>
 ): Promise<string> {
 	try {
 		const url = new URL(path, base);
@@ -121,85 +151,60 @@ async function read(
 			redirect: 'manual',
 			signal: AbortSignal.timeout(READ_TIMEOUT_MS)
 		});
-		const status = `${label} HTTP ${response.status}`;
+		const status = `${path} HTTP ${response.status}`;
 		if (response.status >= 300 && response.status < 400) {
-			const location = URL.parse(response.headers.get('location') ?? '', url)?.origin ?? '-';
+			const location = response.headers.get('location');
 			await response.body?.cancel();
-			return `${status} cf-ray=${response.headers.get('cf-ray') ?? '-'} location=${location}`;
+			const origin = location === null ? '-' : (URL.parse(location, url)?.origin ?? 'invalid');
+			return `${status} ${headerFact('cf-ray', response.headers.get('cf-ray'))} location=${origin}`;
 		}
 		return `${status} ${await describe(response)}`;
 	} catch (error) {
-		return `${label} read failed: ${errorFacts(error)}`;
+		return `${path} read failed: ${errorFacts(error)}`;
 	}
 }
 
-const cfRay = (response: Response) => `cf-ray=${response.headers.get('cf-ray') ?? '-'}`;
+const cfRay = (response: Response) => headerFact('cf-ray', response.headers.get('cf-ray'));
+const version: Form = (value) => (value === 'dev' ? value : sha(value));
 
 async function describeVersion(response: Response): Promise<string> {
-	const body = await readBody(response);
-	if ('facts' in body) return `${cfRay(response)} ${body.facts}`;
-	return `${cfRay(response)} version=${field(body.object.version, sha)}`;
+	const { object, shape } = await readBody(response);
+	return `${cfRay(response)} ${object ? `version=${field(object.version, version)}` : shape}`;
 }
 
-function describeDiscovery(found: (convexSite: string | null) => void) {
-	return async (response: Response): Promise<string> => {
-		const body = await readBody(response);
-		if ('facts' in body) return `${cfRay(response)} ${body.facts}`;
-		const { sourceSha, buildUuid, convexUrl, convexSiteUrl } = body.object;
-		found(webOrigin(convexSiteUrl));
-		return [
-			cfRay(response),
-			`sourceSha=${field(sourceSha, sha)}`,
-			`buildUuid=${field(buildUuid, uuid)}`,
-			`convexUrl=${field(convexUrl, webOrigin)}`,
-			`convexSiteUrl=${field(convexSiteUrl, webOrigin)}`
-		].join(' ');
-	};
+async function describeDiscovery(response: Response): Promise<string> {
+	const { object, shape } = await readBody(response);
+	if (!object) return `${cfRay(response)} ${shape}`;
+	return [
+		cfRay(response),
+		`sourceSha=${field(object.sourceSha, sha)}`,
+		`buildUuid=${field(object.buildUuid, uuid)}`,
+		`convexUrl=${field(object.convexUrl, webOrigin)}`,
+		`convexSiteUrl=${field(object.convexSiteUrl, webOrigin)}`
+	].join(' ');
 }
 
 const isHealthyBody = Schema.is(Schema.Struct({ ok: Schema.Literal(true) }));
 
 async function describeHealth(response: Response): Promise<string> {
-	const body = await readBody(response);
-	const ok = 'object' in body && isHealthyBody(body.object);
-	return `${headerFacts(response.headers, LAYER_HEADERS)} ok-body=${ok}`;
+	const { object } = await readBody(response);
+	return `${headerFacts((name) => response.headers.get(name))} ok-body=${isHealthyBody(object)}`;
 }
 
-async function describeUpstream(response: Response): Promise<string> {
-	await response.body?.cancel();
-	return `header names: ${headerNames(response.headers)}`;
-}
-
-export async function readPreviewIdentity(
+export function readPreviewIdentity(
 	siteUrl: string,
 	bypassHeaders: Record<string, string>,
 	fetchDocument: FetchDocument = fetch
 ): Promise<string[]> {
-	const throughPreview = (path: string): Read => ({ base: siteUrl, path, headers: bypassHeaders });
-	let convexSite: string | null = null;
-	const discovery = read(
-		throughPreview('/.well-known/e2e-config.json'),
-		fetchDocument,
-		describeDiscovery((origin) => {
-			convexSite = origin;
-		})
+	return Promise.all(
+		(
+			[
+				['/_app/version.json', describeVersion],
+				['/.well-known/e2e-config.json', describeDiscovery],
+				['/api/auth/ok', describeHealth]
+			] as const
+		).map(([path, describe]) => read(siteUrl, path, bypassHeaders, fetchDocument, describe))
 	);
-	const upstream = discovery.then((): Promise<string> | string =>
-		convexSite
-			? read(
-					{ base: convexSite, path: AUTH_HEALTH_PATH, headers: {} },
-					fetchDocument,
-					describeUpstream,
-					`${convexSite}${AUTH_HEALTH_PATH}`
-				)
-			: `Convex ${AUTH_HEALTH_PATH} skipped: the discovery read gave no valid convexSiteUrl`
-	);
-	return Promise.all([
-		read(throughPreview('/_app/version.json'), fetchDocument, describeVersion),
-		discovery,
-		read(throughPreview(AUTH_HEALTH_PATH), fetchDocument, describeHealth),
-		upstream
-	]);
 }
 
 function formatResponse(facts: ResponseFacts): string {
@@ -208,7 +213,7 @@ function formatResponse(facts: ResponseFacts): string {
 
 export function formatSignUpFailure(failure: SignUpFailure): string {
 	return [
-		`Sign-up of ${failure.email} failed: HTTP ${failure.response.status} ${failure.body.slice(0, 300)}`,
+		`Sign-up of ${failure.email} failed: HTTP ${failure.response.status} ${failure.body}`,
 		`  response: ${formatResponse(failure.response)}`,
 		`  response header names: ${failure.response.headerNames}`,
 		'  preview identity after the failure:',
@@ -220,7 +225,7 @@ export function formatSignUpFailure(failure: SignUpFailure): string {
 }
 
 const APP_PATH = /^\/_app\//;
-const APP_ENTRY = /^\/_app\/immutable\/entry\/(app\.[^/]+\.js)$/;
+const APP_ENTRY = /^\/_app\/immutable\/entry\/(app\.[\w-]+\.js)$/;
 const JAVASCRIPT_MIME_TYPES = new Set([
 	'application/ecmascript',
 	'application/javascript',
@@ -250,30 +255,25 @@ function appPath(url: string): string | null {
 	return path && APP_PATH.test(path) ? path : null;
 }
 
-function isJavaScript(contentType: string | undefined): boolean {
-	const [essence = ''] = (contentType ?? '').split(';');
-	return JAVASCRIPT_MIME_TYPES.has(essence.trim().toLowerCase());
-}
-
 export function suspectAppResponse(
-	response: Pick<BrowserResponse, 'url' | 'status' | 'headers'>,
-	appEntry: string | null
+	response: Pick<BrowserResponse, 'url' | 'status' | 'headers'>
 ): string | null {
 	const path = appPath(response.url());
 	if (!path) return null;
 	const status = response.status();
 	const headers = response.headers();
 	const contentType = headers['content-type'];
-	if (status < 400 && !(path.endsWith('.js') && !isJavaScript(contentType))) return null;
-	return `HTTP ${status} ${path} content-type=${contentType ?? '-'} cf-ray=${headers['cf-ray'] ?? '-'} entry=${appEntry ?? '-'}`;
+	const javascript = JAVASCRIPT_MIME_TYPES.has(mimeEssence(contentType ?? '') ?? '');
+	if (status < 400 && (javascript || !path.endsWith('.js'))) return null;
+	return `HTTP ${status} ${path} ${headerFacts((name) => headers[name], ['content-type', 'cf-ray'])}`;
 }
 
-export function failedAppRequest(
-	request: Pick<BrowserRequest, 'url' | 'failure'>,
-	appEntry: string | null
-): string | null {
+export function failedAppRequest(request: Pick<BrowserRequest, 'url' | 'failure'>): string | null {
 	const path = appPath(request.url());
-	return path
-		? `failed ${request.failure()?.errorText ?? 'unknown'} ${path} entry=${appEntry ?? '-'}`
-		: null;
+	return path ? `failed ${request.failure()?.errorText ?? 'unknown'} ${path}` : null;
+}
+
+export function formatAppRequests(failures: readonly string[], entries: Iterable<string>): string {
+	const names = [...entries].join(' ');
+	return [...failures, `app entries requested: ${names || 'none'}`].join('\n');
 }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import type { RequestEvent, RequestHandler } from '@sveltejs/kit';
-import { buildIdentityHeaders, isAbortError, proxyAuthRequest } from './auth-proxy';
+import { identifiedAuthRouteHandlers, isAbortError, proxyAuthRequest } from './auth-proxy';
 
 function makeEvent(signal?: AbortSignal): RequestEvent {
 	return {
@@ -31,7 +31,7 @@ describe('proxyAuthRequest', () => {
 		const handler: RequestHandler = async () => {
 			throw new DOMException('aborted', 'AbortError');
 		};
-		const res = await proxyAuthRequest(handler, makeEvent(), null);
+		const res = await proxyAuthRequest(handler, makeEvent());
 		expect(res.status).toBe(499);
 	});
 
@@ -41,7 +41,7 @@ describe('proxyAuthRequest', () => {
 		const handler: RequestHandler = async () => {
 			throw new Error('socket hang up');
 		};
-		const res = await proxyAuthRequest(handler, makeEvent(controller.signal), null);
+		const res = await proxyAuthRequest(handler, makeEvent(controller.signal));
 		expect(res.status).toBe(499);
 	});
 
@@ -57,7 +57,7 @@ describe('proxyAuthRequest', () => {
 			request: new Request('http://localhost/api/auth/reset-password/token-sentinel-4b1d')
 		} as RequestEvent;
 
-		await expect(proxyAuthRequest(handler, event, null)).rejects.toBe(failure);
+		await expect(proxyAuthRequest(handler, event)).rejects.toBe(failure);
 		// handleError reports the rethrown failure with fixed fields.
 		expect(consoles.flatMap((spy) => spy.mock.calls)).toEqual([]);
 		for (const spy of consoles) spy.mockRestore();
@@ -69,7 +69,7 @@ describe('proxyAuthRequest', () => {
 				status: 200,
 				headers: { 'content-type': 'application/json' }
 			});
-		const res = await proxyAuthRequest(handler, makeEvent(), null);
+		const res = await proxyAuthRequest(handler, makeEvent());
 		expect(res.status).toBe(200);
 		expect(res.headers.get('content-type')).toBe('application/json');
 		expect(await res.text()).toBe('{"ok":true}');
@@ -86,7 +86,7 @@ describe('proxyAuthRequest', () => {
 				headers: { 'sec-fetch-mode': 'navigate' }
 			})
 		} as RequestEvent;
-		const res = await proxyAuthRequest(handler, event, null);
+		const res = await proxyAuthRequest(handler, event);
 		expect(res.status).toBe(302);
 		expect(res.headers.get('location')).toBe('/signin?client_id=a');
 		expect(res.headers.get('set-cookie')).toBe('state=1; Path=/');
@@ -105,13 +105,13 @@ describe('proxyAuthRequest', () => {
 				headers: { 'sec-fetch-mode': 'cors' }
 			})
 		} as RequestEvent;
-		const res = await proxyAuthRequest(handler, event, null);
+		const res = await proxyAuthRequest(handler, event);
 		expect(res.status).toBe(200);
 		expect(await res.json()).toEqual({ redirect: true, url: '/oauth/consent' });
 	});
 });
 
-describe('build identity on proxied auth responses', () => {
+describe('identified auth route handlers', () => {
 	const convexSiteUrl = 'https://valuable-reindeer-521.eu-west-1.convex.site';
 	const upstream = ['x-preview-auth-upstream', 'valuable-reindeer-521.eu-west-1.convex.site'];
 	const buildUuid = 'af02cb78-33ba-40b7-955e-90c69d6381fb';
@@ -127,47 +127,49 @@ describe('build identity on proxied auth responses', () => {
 			null,
 			2
 		);
-	const notFound: RequestHandler = async () => new Response(null, { status: 404 });
+	const answering =
+		(status: number): RequestHandler =>
+		async () =>
+			new Response(status === 200 ? '{"ok":true}' : null, {
+				status,
+				headers: { server: 'cloudflare' }
+			});
 	const aborted: RequestHandler = async () => {
 		throw new DOMException('aborted', 'AbortError');
 	};
-	const jsonRedirect: RequestHandler = async () =>
-		new Response('{"redirect":true,"url":"/signin"}', {
-			status: 200,
-			headers: { 'content-type': 'application/json' }
-		});
-	const navigation = {
-		request: new Request('http://localhost/api/auth/oauth2/authorize', {
-			headers: { 'sec-fetch-mode': 'navigate' }
-		})
-	} as RequestEvent;
 	const identityOf = (response: Response) =>
 		[...response.headers].filter(([name]) => name.startsWith('x-preview-'));
+	const answers = async (raw: RequestHandler, discoveryText: unknown) => {
+		const { GET, POST } = identifiedAuthRouteHandlers(
+			{ GET: raw, POST: raw },
+			discoveryText,
+			convexSiteUrl
+		);
+		return [await GET(makeEvent()), await POST(makeEvent())];
+	};
 
-	it('names the source SHA, the build UUID and the Convex host on a Cloudflare preview', async () => {
-		const identity = buildIdentityHeaders(discovery({ sourceSha, buildUuid }), convexSiteUrl);
-		const expected = [
-			upstream,
-			['x-preview-build-uuid', buildUuid],
-			['x-preview-source-sha', sourceSha]
-		];
-		for (const [handler, event] of [
-			[notFound, makeEvent()],
-			[aborted, makeEvent()],
-			[jsonRedirect, navigation]
-		] as const) {
-			expect(identityOf(await proxyAuthRequest(handler, event, identity))).toEqual(expected);
+	it.each([
+		['a 200', answering(200), 200],
+		['an upstream 404', answering(404), 404],
+		['a 499 after a client abort', aborted, 499]
+	])('names the build and the Convex host on %s of GET and POST', async (_case, raw, status) => {
+		for (const response of await answers(raw, discovery({ sourceSha, buildUuid }))) {
+			expect(response.status).toBe(status);
+			expect(identityOf(response)).toEqual([
+				upstream,
+				['x-preview-build-uuid', buildUuid],
+				['x-preview-source-sha', sourceSha]
+			]);
 		}
 	});
 
 	it('names the fields a preview document has', async () => {
-		const vercel = buildIdentityHeaders(discovery({ sourceSha: 'b'.repeat(40) }), convexSiteUrl);
-		expect(identityOf(await proxyAuthRequest(notFound, makeEvent(), vercel))).toEqual([
-			upstream,
-			['x-preview-source-sha', 'b'.repeat(40)]
+		const vercel = await answers(answering(404), discovery({ sourceSha: 'b'.repeat(40) }));
+		expect(vercel.map(identityOf)).toEqual([
+			[upstream, ['x-preview-source-sha', 'b'.repeat(40)]],
+			[upstream, ['x-preview-source-sha', 'b'.repeat(40)]]
 		]);
-		const bare = buildIdentityHeaders('{}', convexSiteUrl);
-		expect(identityOf(await proxyAuthRequest(notFound, makeEvent(), bare))).toEqual([upstream]);
+		expect((await answers(answering(404), '{}')).map(identityOf)).toEqual([[upstream], [upstream]]);
 	});
 
 	it.each([
@@ -176,15 +178,12 @@ describe('build identity on proxied auth responses', () => {
 		['malformed JSON', '{"sourceSha":'],
 		['a SHA with an embedded newline', discovery({ sourceSha: `${sourceSha}\nx-injected: 1` })],
 		['a build UUID outside UUID form', discovery({ sourceSha, buildUuid: 'build-7' })]
-	])('gives %s no identity', (_case, text) => {
-		expect(buildIdentityHeaders(text, convexSiteUrl)).toBeNull();
-	});
-
-	it('leaves a production response as the handler returned it', async () => {
-		const upstreamResponse = new Response(null, { status: 404, headers: { server: 'cloudflare' } });
-		const res = await proxyAuthRequest(async () => upstreamResponse.clone(), makeEvent(), null);
-		expect(res.status).toBe(404);
-		expect([...res.headers]).toEqual([...upstreamResponse.headers]);
-		expect(identityOf(await proxyAuthRequest(aborted, makeEvent(), null))).toEqual([]);
+	])('leaves GET and POST unchanged with %s', async (_case, text) => {
+		for (const status of [200, 404]) {
+			for (const response of await answers(answering(status), text)) {
+				expect(response.status).toBe(status);
+				expect([...response.headers]).toEqual([...(await answering(status)(makeEvent())).headers]);
+			}
+		}
 	});
 });

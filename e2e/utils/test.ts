@@ -6,11 +6,11 @@
 // `__e2eReportClientError` binding (src/lib/monitoring/e2e-client-error.ts).
 //
 // The same contexts record every `/_app/` request that failed or answered with
-// an error status or, for a `.js` file, with no JavaScript MIME type, beside
-// the app entry its page requested since the page's last navigation (`-` for
-// a request without a page or before such an entry). A failed attempt gets
-// these lines as the attachment `failed-app-requests`, and a client-error
-// failure also in its message; a passing attempt gets neither.
+// an error status or, for a `.js` file, with no JavaScript MIME type, and the
+// distinct app entry files they requested, in the order first seen. A failed
+// attempt with such a request gets these lines as the attachment
+// `failed-app-requests`, ending with `app entries requested: <names>`, and a
+// client-error failure also in its message; a passing attempt gets neither.
 //
 // The `context` fixture is instrumented only when a test asks for it, so
 // request-only tests still never launch a browser. A context the test builds
@@ -46,17 +46,22 @@ import {
 	type Browser,
 	type BrowserContext,
 	type Page,
-	type Request,
 	type WorkerInfo
 } from '@playwright/test';
 import { createTestAccount, signInAsTestUser } from './auth';
 import { ownedRunId, ownTestEmail } from './owned-test-data';
-import { appEntryName, failedAppRequest, suspectAppResponse } from './request-evidence';
+import {
+	appEntryName,
+	failedAppRequest,
+	formatAppRequests,
+	suspectAppResponse
+} from './request-evidence';
 import type { AccountRole, WorkerAccount, WorkerAccounts } from './types';
 
 type AttemptCollector = {
 	clientErrors: string[];
 	appRequestFailures: string[];
+	appEntries: Set<string>;
 };
 
 type ClientErrorFixtures = {
@@ -85,36 +90,19 @@ type WorkerAccountFixtures = WorkerAccountOptions & {
 let activeCollector: AttemptCollector | null = null;
 
 function newCollector(): AttemptCollector {
-	return { clientErrors: [], appRequestFailures: [] };
+	return { clientErrors: [], appRequestFailures: [], appEntries: new Set() };
 }
 
-function recordAppRequests(context: BrowserContext, failures: string[]): void {
-	const pageOf = new WeakMap<Request, Page>();
-	const entryOf = new WeakMap<Page, string>();
-	const entry = (request: Request) => {
-		const page = pageOf.get(request);
-		return (page && entryOf.get(page)) ?? null;
-	};
+function recordAppRequests(context: BrowserContext, collector: AttemptCollector): void {
 	const record = (line: string | null) => {
-		if (line) failures.push(line);
+		if (line) collector.appRequestFailures.push(line);
 	};
-	// Playwright emits a page's `request` event only after that page and the
-	// request's frame are attached. `frame()` throws for a request without
-	// them (a service worker's, a popup's first), so it is called only here.
-	const watch = (page: Page) =>
-		page.on('request', (request) => {
-			pageOf.set(request, page);
-			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
-				entryOf.delete(page);
-			const name = appEntryName(request.url());
-			if (name) entryOf.set(page, name);
-		});
-	context.pages().forEach(watch);
-	context.on('page', watch);
-	context.on('response', (response) =>
-		record(suspectAppResponse(response, entry(response.request())))
-	);
-	context.on('requestfailed', (request) => record(failedAppRequest(request, entry(request))));
+	context.on('request', (request) => {
+		const name = appEntryName(request.url());
+		if (name) collector.appEntries.add(name);
+	});
+	context.on('response', (response) => record(suspectAppResponse(response)));
+	context.on('requestfailed', (request) => record(failedAppRequest(request)));
 }
 
 async function collectInto(context: BrowserContext, collector: AttemptCollector): Promise<void> {
@@ -125,11 +113,14 @@ async function collectInto(context: BrowserContext, collector: AttemptCollector)
 		page.on('pageerror', (error) => collector.clientErrors.push(error.message));
 	context.pages().forEach(listen);
 	context.on('page', listen);
-	recordAppRequests(context, collector.appRequestFailures);
+	recordAppRequests(context, collector);
 }
 
-function withAppRequestFailures(message: string, failures: string[]): string {
-	return failures.length ? `${message}\nFailed /_app/ requests:\n${failures.join('\n')}` : message;
+function withAppRequestFailures(message: string, collector: AttemptCollector): string {
+	const { appRequestFailures, appEntries } = collector;
+	return appRequestFailures.length
+		? `${message}\nFailed /_app/ requests:\n${formatAppRequests(appRequestFailures, appEntries)}`
+		: message;
 }
 
 /**
@@ -169,7 +160,7 @@ async function saveSignedInState(browser: Browser, account: WorkerAccount, worke
 		await context.storageState({ path: account.storageState });
 	} catch (error) {
 		if (!collector.appRequestFailures.length) throw error;
-		throw new Error(withAppRequestFailures(String(error), collector.appRequestFailures), {
+		throw new Error(withAppRequestFailures(String(error), collector), {
 			cause: error
 		});
 	} finally {
@@ -177,10 +168,7 @@ async function saveSignedInState(browser: Browser, account: WorkerAccount, worke
 	}
 	expect(
 		collector.clientErrors,
-		withAppRequestFailures(
-			`Client errors while signing in ${account.email}`,
-			collector.appRequestFailures
-		)
+		withAppRequestFailures(`Client errors while signing in ${account.email}`, collector)
 	).toEqual([]);
 }
 
@@ -228,7 +216,7 @@ export const test = base.extend<ClientErrorFixtures, WorkerAccountFixtures>({
 			const failed = unexpected.length > 0 || testInfo.status !== testInfo.expectedStatus;
 			if (failed && collector.appRequestFailures.length) {
 				await testInfo.attach('failed-app-requests', {
-					body: collector.appRequestFailures.join('\n'),
+					body: formatAppRequests(collector.appRequestFailures, collector.appEntries),
 					contentType: 'text/plain'
 				});
 			}
@@ -236,7 +224,7 @@ export const test = base.extend<ClientErrorFixtures, WorkerAccountFixtures>({
 				unexpected,
 				withAppRequestFailures(
 					'Unexpected client errors. Fix them, or allow a deliberately provoked one with allowedClientErrors.',
-					collector.appRequestFailures
+					collector
 				)
 			).toEqual([]);
 		},

@@ -82,10 +82,9 @@ test.describe('an allowed error', () => {
 // the cases send no request to the deployment.
 const GUARD_ORIGIN = 'https://client-error-guard.invalid';
 const MISSING =
-	'HTTP 404 /_app/immutable/nodes/1.Missing.js content-type=text/javascript cf-ray=8f1d-PDX entry=app.Guard1.js';
-const HTML =
-	'HTTP 200 /_app/immutable/nodes/2.Html.js content-type=text/html cf-ray=- entry=app.Guard1.js';
-const DROPPED = 'failed net::ERR_FAILED /_app/immutable/nodes/3.Dropped.js entry=app.Guard1.js';
+	'HTTP 404 /_app/immutable/nodes/1.Missing.js content-type=text/javascript cf-ray=a637c2715c7f0e0c-TPE';
+const HTML = 'HTTP 200 /_app/immutable/nodes/2.Html.js content-type=text/html cf-ray=-';
+const DROPPED = 'failed net::ERR_FAILED /_app/immutable/nodes/3.Dropped.js';
 
 async function loadFailingChunks(page: Page, appRequestFailures: string[]): Promise<void> {
 	const javascript = { status: 200, contentType: 'text/javascript' };
@@ -110,16 +109,13 @@ async function loadFailingChunks(page: Page, appRequestFailures: string[]): Prom
 		if (pathname === '/_app/immutable/chunks/served.js')
 			return route.fulfill({ ...javascript, body: 'export {};' });
 		if (pathname === '/_app/immutable/nodes/1.Missing.js')
-			return route.fulfill({ ...javascript, status: 404, headers: { 'cf-ray': '8f1d-PDX' } });
+			return route.fulfill({
+				...javascript,
+				status: 404,
+				headers: { 'cf-ray': 'a637c2715c7f0e0c-TPE' }
+			});
 		if (pathname === '/_app/immutable/nodes/2.Html.js')
 			return route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' });
-		if (pathname === '/next')
-			return route.fulfill({
-				contentType: 'text/html',
-				body: '<script type="module" src="/_app/immutable/nodes/4.Next.js"></script>'
-			});
-		if (pathname === '/_app/immutable/nodes/4.Next.js')
-			return route.fulfill({ ...javascript, status: 404 });
 		return route.abort('failed');
 	});
 	await page.goto(`${GUARD_ORIGIN}/`);
@@ -147,16 +143,6 @@ const recordingAttachments = test.extend({
 const PASSING = "a failed /_app/ request is recorded with the page's app entry";
 const FAILING = 'a failing attempt attaches its failed /_app/ requests';
 
-test('a navigation starts a page without an app entry', async ({ page, appRequestFailures }) => {
-	await loadFailingChunks(page, appRequestFailures);
-	await page.goto(`${GUARD_ORIGIN}/next`);
-	await expect
-		.poll(() => [...appRequestFailures])
-		.toContain(
-			'HTTP 404 /_app/immutable/nodes/4.Next.js content-type=text/javascript cf-ray=- entry=-'
-		);
-});
-
 test.describe.serial('the failed-app-requests attachment', () => {
 	recordingAttachments(PASSING, async ({ page, appRequestFailures }) => {
 		await loadFailingChunks(page, appRequestFailures);
@@ -173,7 +159,9 @@ test.describe.serial('the failed-app-requests attachment', () => {
 		expect(attachmentsOf.get(PASSING)).toEqual([]);
 		const [attachment, ...others] = attachmentsOf.get(FAILING) ?? [];
 		expect(others).toEqual([]);
-		expect(attachment?.split('\n')).toEqual(expect.arrayContaining([MISSING, HTML, DROPPED]));
+		const lines = attachment?.split('\n') ?? [];
+		expect(lines).toEqual(expect.arrayContaining([MISSING, HTML, DROPPED]));
+		expect(lines.at(-1)).toBe('app entries requested: app.Guard1.js');
 	});
 });
 

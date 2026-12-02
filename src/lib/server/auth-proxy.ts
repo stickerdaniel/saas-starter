@@ -63,10 +63,7 @@ const decodeDiscovery = Schema.decodeUnknownOption(
 	)
 );
 
-export function buildIdentityHeaders(
-	discoveryText: unknown,
-	convexSiteUrl: string
-): Headers | null {
+function buildIdentityHeaders(discoveryText: unknown, convexSiteUrl: string): Headers | null {
 	const document = decodeDiscovery(discoveryText);
 	if (Option.isNone(document)) return null;
 	const headers = new Headers();
@@ -76,11 +73,6 @@ export function buildIdentityHeaders(
 	const upstream = URL.parse(convexSiteUrl)?.host;
 	if (upstream) headers.set(BUILD_IDENTITY_HEADERS.authUpstream, upstream);
 	return headers;
-}
-
-function withIdentity(response: Response, identity: Headers | null): Response {
-	identity?.forEach((value, name) => response.headers.set(name, value));
-	return response;
 }
 
 /**
@@ -93,18 +85,32 @@ function withIdentity(response: Response, identity: Headers | null): Response {
  */
 export async function proxyAuthRequest(
 	handler: RequestHandler,
-	event: RequestEvent,
-	identity: Headers | null
+	event: RequestEvent
 ): Promise<Response> {
 	try {
-		return withIdentity(
-			await navigationRedirect(event.request, normalizeResponse(await handler(event))),
-			identity
-		);
+		return await navigationRedirect(event.request, normalizeResponse(await handler(event)));
 	} catch (err) {
 		if (isAbortError(err) || event.request.signal.aborted) {
-			return withIdentity(new Response(null, { status: 499 }), identity);
+			return new Response(null, { status: 499 });
 		}
 		throw err;
 	}
+}
+
+type AuthRouteHandlers = { GET: RequestHandler; POST: RequestHandler };
+
+export function identifiedAuthRouteHandlers(
+	{ GET, POST }: AuthRouteHandlers,
+	discoveryText: unknown,
+	convexSiteUrl: string
+): AuthRouteHandlers {
+	const identity = buildIdentityHeaders(discoveryText, convexSiteUrl);
+	const identified =
+		(handler: RequestHandler): RequestHandler =>
+		async (event) => {
+			const response = await proxyAuthRequest(handler, event);
+			identity?.forEach((value, name) => response.headers.set(name, value));
+			return response;
+		};
+	return { GET: identified(GET), POST: identified(POST) };
 }

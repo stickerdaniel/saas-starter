@@ -4,10 +4,10 @@ import { api } from '../../src/lib/convex/_generated/api';
 import { resolveConvexUrl } from './convex-url';
 import { getPreviewBypass } from './preview-bypass';
 import {
-	errorFacts,
 	formatSignUpFailure,
 	readPreviewIdentity,
 	responseFacts,
+	signUpBodyFacts,
 	type ResponseFacts
 } from './request-evidence';
 import { resolveSiteUrl } from './site-url';
@@ -39,14 +39,11 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
 	});
 	const response = responseFacts(signUp);
 	if (!signUp.ok) {
-		const body = await signUp
-			.text()
-			.catch((error: unknown) => `(body unreadable: ${errorFacts(error)})`);
 		throw new Error(
 			formatSignUpFailure({
 				email: account.email,
 				response,
-				body,
+				body: await signUpBodyFacts(signUp),
 				identity: await readPreviewIdentity(siteUrl, bypassHeaders),
 				lastSuccess: lastSuccessfulSignUp
 			})

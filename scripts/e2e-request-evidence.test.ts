@@ -1,13 +1,15 @@
 // @vitest-environment node
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	appEntryName,
 	failedAppRequest,
+	formatAppRequests,
 	formatSignUpFailure,
 	readPreviewIdentity,
 	responseFacts,
+	signUpBodyFacts,
 	suspectAppResponse
 } from '../e2e/utils/request-evidence';
 
@@ -81,16 +83,19 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 };
 
 const redirect =
-	(location: string): Route =>
+	(location: string | null, status = 302): Route =>
 	(_headers, response) => {
-		response.writeHead(302, { location, 'cf-ray': '9a7e4c2fffff-PDX' });
+		response.writeHead(status, {
+			...(location === null ? {} : { location }),
+			'cf-ray': 'a637c2715c7f0e0c-TPE'
+		});
 		response.end();
 	};
 
 const signUpRoutes: Record<string, Route> = {
 	'/api/auth/sign-up/email': (headers, response) => {
 		response.writeHead(404, {
-			'cf-ray': '9a7e4c1f2b3d-PDX',
+			'cf-ray': 'a637c2715c7f0e0c-TPE',
 			server: 'cloudflare',
 			'content-length': '0',
 			'x-echo-value': String(headers['cf-access-client-secret']),
@@ -101,7 +106,7 @@ const signUpRoutes: Record<string, Route> = {
 	'/api/auth/sign-up/ok': json(
 		200,
 		{ token: SENTINEL },
-		{ 'cf-ray': '9a7e4c1e0a1b-PDX', server: 'cloudflare', ...PREVIEW_IDENTITY }
+		{ 'cf-ray': 'a637c225cd4a5793-TPE', server: 'cloudflare', ...PREVIEW_IDENTITY }
 	),
 	'/moved': redirect('/api/auth/sign-up/ok?state=private-state')
 };
@@ -119,23 +124,14 @@ const lines = (message: string) =>
 		.split('\n');
 
 describe('formatSignUpFailure', () => {
-	beforeEach(() => {
-		convex.serve({
-			'/api/auth/ok': (_headers, response) => {
-				response.writeHead(404, {
-					'content-length': '0',
-					'convex-usher': 'usher',
-					via: '1.1 Caddy'
-				});
-				response.end();
-			}
-		});
-	});
-
 	it('names the answering layer, the preview identity, the auth route and the last success', async () => {
 		preview.serve({
 			...signUpRoutes,
-			'/_app/version.json': json(200, { version: SOURCE_SHA }, { 'cf-ray': '9a7e4c20aaaa-PDX' }),
+			'/_app/version.json': json(
+				200,
+				{ version: SOURCE_SHA },
+				{ 'cf-ray': 'a637c21fefb80ff1-TPE' }
+			),
 			'/.well-known/e2e-config.json': json(200, {
 				convexUrl: `https://valuable-reindeer-521.eu-west-1.convex.cloud/?token=${SENTINEL}`,
 				convexSiteUrl: `${convex.origin}/?token=${SENTINEL}`,
@@ -147,39 +143,77 @@ describe('formatSignUpFailure', () => {
 			'/api/auth/ok': json(
 				200,
 				{ ok: true },
-				{ 'cf-ray': '9a7e4c21bbbb-PDX', server: 'cloudflare', ...PREVIEW_IDENTITY }
+				{ 'cf-ray': 'a637c225cd4a5793-TPE', server: 'cloudflare', ...PREVIEW_IDENTITY }
 			)
 		});
+		convex.serve({});
 		const success = responseFacts(await signUp('/moved'), SUCCEEDED_AT);
 		const failed = await signUp('/api/auth/sign-up/email');
 		const message = formatSignUpFailure({
 			email: EMAIL,
 			response: responseFacts(failed, FAILED_AT),
-			body: await failed.text(),
+			body: await signUpBodyFacts(failed),
 			identity: await readPreviewIdentity(preview.origin, BYPASS),
 			lastSuccess: success
 		});
 		const identity = `x-preview-source-sha=${SOURCE_SHA} x-preview-build-uuid=${BUILD_UUID} x-preview-auth-upstream=valuable-reindeer-521.eu-west-1.convex.site`;
 		expect(lines(message)).toEqual([
-			`Sign-up of ${EMAIL} failed: HTTP 404 `,
-			'  response: 2026-12-02T01:23:05.000Z HTTP 404 https://preview.example/api/auth/sign-up/email redirected=false cf-ray=9a7e4c1f2b3d-PDX server=cloudflare content-type=- content-length=0 x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=-',
+			`Sign-up of ${EMAIL} failed: HTTP 404 body=empty 0 bytes content-type=-`,
+			'  response: 2026-12-02T01:23:05.000Z HTTP 404 https://preview.example/api/auth/sign-up/email redirected=false cf-ray=a637c2715c7f0e0c-TPE server=cloudflare content-type=- content-length=0 x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=-',
 			'  response header names: cf-ray connection content-length date keep-alive server set-cookie x-echo-value',
 			'  preview identity after the failure:',
-			`    /_app/version.json HTTP 200 cf-ray=9a7e4c20aaaa-PDX version=${SOURCE_SHA}`,
+			`    /_app/version.json HTTP 200 cf-ray=a637c21fefb80ff1-TPE version=${SOURCE_SHA}`,
 			`    /.well-known/e2e-config.json HTTP 200 cf-ray=- sourceSha=${SOURCE_SHA} buildUuid=${BUILD_UUID} convexUrl=https://valuable-reindeer-521.eu-west-1.convex.cloud convexSiteUrl=https://convex.example`,
-			`    /api/auth/ok HTTP 200 cf-ray=9a7e4c21bbbb-PDX server=cloudflare content-type=application/json content-length=- ${identity} ok-body=true`,
-			'    https://convex.example/api/auth/ok HTTP 404 header names: connection content-length convex-usher date keep-alive via',
-			`  last successful sign-up in this worker: 2026-12-02T01:23:04.000Z HTTP 200 https://preview.example/api/auth/sign-up/ok redirected=true cf-ray=9a7e4c1e0a1b-PDX server=cloudflare content-type=application/json content-length=- ${identity}`
+			`    /api/auth/ok HTTP 200 cf-ray=a637c225cd4a5793-TPE server=cloudflare content-type=application/json content-length=- ${identity} ok-body=true`,
+			`  last successful sign-up in this worker: 2026-12-02T01:23:04.000Z HTTP 200 https://preview.example/api/auth/sign-up/ok redirected=true cf-ray=a637c225cd4a5793-TPE server=cloudflare content-type=application/json content-length=- ${identity}`
 		]);
 		for (const secret of [BYPASS_VALUE, 'client-id-77e1', SENTINEL, 'private-state'])
 			expect(message).not.toContain(secret);
-		expect(convex.received.map(({ path, headers }) => [path, Object.keys(headers)])).toEqual([
-			[
-				'/api/auth/ok',
-				expect.not.arrayContaining(['cf-access-client-id', 'cf-access-client-secret'])
-			]
+		expect(convex.received).toEqual([]);
+	});
+
+	it('gives the sign-up body as its error code or its shape, never its text', async () => {
+		const body = (text: string, contentType?: string) =>
+			signUpBodyFacts(
+				new Response(text, {
+					status: 422,
+					headers: contentType ? { 'content-type': contentType } : {}
+				})
+			);
+		const validation = JSON.stringify({
+			code: 'VALIDATION_ERROR',
+			message: `[body.locale] Invalid type: Expected "en" but received "${SENTINEL}"`
+		});
+		const unreadable = new Response(
+			new ReadableStream({
+				start(controller) {
+					controller.error(new TypeError(SENTINEL, { cause: { code: 'ECONNRESET' } }));
+				}
+			})
+		);
+		const facts = [
+			await body(
+				'{"code":"USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL","message":"User already exists. Use another email."}',
+				'application/json'
+			),
+			await body(validation, 'application/json'),
+			await body(
+				JSON.stringify({ code: `code ${SENTINEL}`, message: SENTINEL }),
+				'application/json'
+			),
+			await body(`<html><body>${SENTINEL}</body></html>`, `text/html; charset=utf-8; ${SENTINEL}`),
+			await body('', `${SENTINEL}`),
+			await signUpBodyFacts(unreadable)
+		];
+		expect(facts).toEqual([
+			'code=USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL',
+			'code=VALIDATION_ERROR',
+			'body=json 67 bytes content-type=application/json',
+			'body=not-json 45 bytes content-type=text/html',
+			'body=empty 0 bytes content-type=invalid',
+			'body unreadable: TypeError cause=ECONNRESET'
 		]);
-		expect(JSON.stringify(convex.received)).not.toContain(BYPASS_VALUE);
+		expect(facts.join('\n')).not.toContain(SENTINEL);
 	});
 
 	it('keeps the sign-up error when every identity read fails', async () => {
@@ -187,9 +221,12 @@ describe('formatSignUpFailure', () => {
 		const failed = await signUp('/api/auth/sign-up/email');
 		const identity = await readPreviewIdentity(preview.origin, BYPASS, async (url) => {
 			if (url.pathname === '/_app/version.json')
-				throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
-			if (url.pathname === '/api/auth/ok') throw new DOMException('timed out', 'TimeoutError');
-			return new Response('<html>Not Found</html>', {
+				throw new TypeError(`fetch failed ${SENTINEL}`, { cause: { code: 'ECONNRESET' } });
+			if (url.pathname === '/api/auth/ok')
+				throw Object.assign(new Error(SENTINEL, { cause: { code: SENTINEL } }), {
+					name: 'TimeoutError'
+				});
+			return new Response(`<html>${SENTINEL}</html>`, {
 				status: 404,
 				headers: { 'content-type': 'text/html' }
 			});
@@ -197,70 +234,70 @@ describe('formatSignUpFailure', () => {
 		const message = formatSignUpFailure({
 			email: EMAIL,
 			response: responseFacts(failed, FAILED_AT),
-			body: await failed.text(),
+			body: await signUpBodyFacts(failed),
 			identity,
 			lastSuccess: null
 		});
 		expect(lines(message).slice(3)).toEqual([
 			'  preview identity after the failure:',
-			'    /_app/version.json read failed: TypeError: fetch failed cause=ECONNRESET',
-			'    /.well-known/e2e-config.json HTTP 404 cf-ray=- body=not-json 22 bytes content-type=text/html',
-			'    /api/auth/ok read failed: TimeoutError: timed out',
-			'    Convex /api/auth/ok skipped: the discovery read gave no valid convexSiteUrl',
+			'    /_app/version.json read failed: TypeError cause=ECONNRESET',
+			'    /.well-known/e2e-config.json HTTP 404 cf-ray=- body=not-json 32 bytes content-type=text/html',
+			'    /api/auth/ok read failed: TimeoutError',
 			'  last successful sign-up in this worker: none'
 		]);
-		expect(lines(message)[0]).toBe(`Sign-up of ${EMAIL} failed: HTTP 404 `);
+		expect(lines(message)[0]).toBe(
+			`Sign-up of ${EMAIL} failed: HTTP 404 body=empty 0 bytes content-type=-`
+		);
+		expect(message).not.toContain(SENTINEL);
 	});
 
-	it('prints the shape of an identity body that is no JSON object, never its text', async () => {
-		const identity = await readPreviewIdentity(preview.origin, BYPASS, async (url) => {
-			if (url.pathname === '/_app/version.json')
-				return new Response(JSON.stringify(SENTINEL), {
-					headers: { 'content-type': 'application/json' }
-				});
-			if (url.pathname === '/api/auth/ok') return new Response('[true]');
-			return new Response(`{"sourceSha":"${SENTINEL}`, {
-				headers: { 'content-type': 'application/json' }
+	it('prints each identity field and header in its form alone, with a deadline', async () => {
+		const signals: unknown[] = [];
+		const identity = await readPreviewIdentity(preview.origin, BYPASS, async (url, init) => {
+			signals.push(init.signal);
+			if (url.pathname === '/_app/version.json') return Response.json({ version: 'dev' });
+			if (url.pathname === '/api/auth/ok')
+				return Response.json(
+					{ ok: SENTINEL },
+					{
+						headers: {
+							'cf-ray': SENTINEL,
+							server: `cloudflare ${SENTINEL}`,
+							'content-type': `${SENTINEL}; charset=utf-8`,
+							'content-length': SENTINEL,
+							'x-preview-source-sha': SENTINEL,
+							'x-preview-build-uuid': SENTINEL,
+							'x-preview-auth-upstream': `${SENTINEL}@convex.site`
+						}
+					}
+				);
+			return Response.json({
+				sourceSha: `${SOURCE_SHA}\n${SENTINEL}`,
+				buildUuid: SENTINEL,
+				convexUrl: `javascript:${SENTINEL}`
 			});
 		});
 		expect(identity).toEqual([
-			'/_app/version.json HTTP 200 cf-ray=- body=json-string 21 bytes content-type=application/json',
-			'/.well-known/e2e-config.json HTTP 200 cf-ray=- body=not-json 33 bytes content-type=application/json',
-			'/api/auth/ok HTTP 200 cf-ray=- server=- content-type=text/plain;charset=UTF-8 content-length=- x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=- ok-body=false',
-			'Convex /api/auth/ok skipped: the discovery read gave no valid convexSiteUrl'
+			'/_app/version.json HTTP 200 cf-ray=- version=dev',
+			'/.well-known/e2e-config.json HTTP 200 cf-ray=- sourceSha=invalid buildUuid=invalid convexUrl=invalid convexSiteUrl=-',
+			'/api/auth/ok HTTP 200 cf-ray=invalid server=invalid content-type=invalid content-length=invalid x-preview-source-sha=invalid x-preview-build-uuid=invalid x-preview-auth-upstream=invalid ok-body=false'
 		]);
 		expect(identity.join('\n')).not.toContain(SENTINEL);
-	});
-
-	it('marks identity fields outside their form', async () => {
-		const identity = await readPreviewIdentity(preview.origin, BYPASS, async (url) =>
-			url.pathname === '/.well-known/e2e-config.json'
-				? Response.json({
-						sourceSha: `${SOURCE_SHA}\n${SENTINEL}`,
-						buildUuid: SENTINEL,
-						convexUrl: `javascript:${SENTINEL}`
-					})
-				: Response.json({})
-		);
-		expect(identity.slice(0, 2)).toEqual([
-			'/_app/version.json HTTP 200 cf-ray=- version=-',
-			'/.well-known/e2e-config.json HTTP 200 cf-ray=- sourceSha=invalid buildUuid=invalid convexUrl=invalid convexSiteUrl=-'
-		]);
-		expect(identity.join('\n')).not.toContain(SENTINEL);
+		expect(signals).toEqual(Array.from({ length: 3 }, () => expect.any(AbortSignal)));
 	});
 
 	it('reads the preview at its own origin and follows no redirect', async () => {
 		preview.serve({
 			'/_app/version.json': redirect(`${convex.origin}/_app/version.json`),
 			'/.well-known/e2e-config.json': redirect(`${convex.origin}/.well-known/e2e-config.json`),
-			'/api/auth/ok': redirect('/signin?token=private-state')
+			'/api/auth/ok': redirect(null, 304)
 		});
+		convex.serve({});
 		const identity = await readPreviewIdentity(preview.origin, BYPASS);
 		expect(identity.map((line) => lines(line)[0])).toEqual([
-			'/_app/version.json HTTP 302 cf-ray=9a7e4c2fffff-PDX location=https://convex.example',
-			'/.well-known/e2e-config.json HTTP 302 cf-ray=9a7e4c2fffff-PDX location=https://convex.example',
-			'/api/auth/ok HTTP 302 cf-ray=9a7e4c2fffff-PDX location=https://preview.example',
-			'Convex /api/auth/ok skipped: the discovery read gave no valid convexSiteUrl'
+			'/_app/version.json HTTP 302 cf-ray=a637c2715c7f0e0c-TPE location=https://convex.example',
+			'/.well-known/e2e-config.json HTTP 302 cf-ray=a637c2715c7f0e0c-TPE location=https://convex.example',
+			'/api/auth/ok HTTP 304 cf-ray=a637c2715c7f0e0c-TPE location=-'
 		]);
 		expect(
 			preview.received.map(({ path, headers }) => [path, headers['cf-access-client-secret']]).sort()
@@ -274,7 +311,6 @@ describe('formatSignUpFailure', () => {
 });
 
 describe('/_app/ request records', () => {
-	const entry = 'app.DmCEZj0N.js';
 	const chunk = 'https://preview.example/_app/immutable/nodes/33.Btkqf8uo.js';
 	const response = (url: string, status: number, headers: Record<string, string>) => ({
 		url: () => url,
@@ -283,6 +319,7 @@ describe('/_app/ request records', () => {
 	});
 
 	it('reads the app entry from its immutable URL', () => {
+		const entry = 'app.DmCEZj0N.js';
 		expect(appEntryName(`https://preview.example/_app/immutable/entry/${entry}`)).toBe(entry);
 		expect(appEntryName('https://preview.example/_app/immutable/entry/start.B1.js')).toBeNull();
 		expect(appEntryName(`https://preview.example/_app/immutable/chunks/${entry}`)).toBeNull();
@@ -291,22 +328,28 @@ describe('/_app/ request records', () => {
 	it('records an error status of JavaScript with repeated cookies', () => {
 		const edge404 = response(chunk, 404, {
 			'content-type': 'text/javascript',
-			'cf-ray': '9a7e4c1f2b3d-PDX',
+			'cf-ray': 'a637c2715c7f0e0c-TPE',
 			'set-cookie': 'a=1\nb=2'
 		});
-		expect(suspectAppResponse(edge404, entry)).toBe(
-			`HTTP 404 /_app/immutable/nodes/33.Btkqf8uo.js content-type=text/javascript cf-ray=9a7e4c1f2b3d-PDX entry=${entry}`
+		expect(suspectAppResponse(edge404)).toBe(
+			'HTTP 404 /_app/immutable/nodes/33.Btkqf8uo.js content-type=text/javascript cf-ray=a637c2715c7f0e0c-TPE'
 		);
 	});
 
 	it('records a .js file served without a JavaScript MIME type', () => {
-		for (const contentType of ['text/not-javascript', 'text/html; charset=utf-8'])
-			expect(suspectAppResponse(response(chunk, 200, { 'content-type': contentType }), null)).toBe(
-				`HTTP 200 /_app/immutable/nodes/33.Btkqf8uo.js content-type=${contentType} cf-ray=- entry=-`
-			);
-		expect(suspectAppResponse(response(chunk, 200, {}), null)).toBe(
-			'HTTP 200 /_app/immutable/nodes/33.Btkqf8uo.js content-type=- cf-ray=- entry=-'
-		);
+		const record = (headers: Record<string, string>) =>
+			suspectAppResponse(response(chunk, 200, headers));
+		expect([
+			record({ 'content-type': 'text/not-javascript' }),
+			record({ 'content-type': 'text/html; charset=utf-8', 'cf-ray': SENTINEL }),
+			record({ 'content-type': SENTINEL }),
+			record({})
+		]).toEqual([
+			'HTTP 200 /_app/immutable/nodes/33.Btkqf8uo.js content-type=text/not-javascript cf-ray=-',
+			'HTTP 200 /_app/immutable/nodes/33.Btkqf8uo.js content-type=text/html cf-ray=invalid',
+			'HTTP 200 /_app/immutable/nodes/33.Btkqf8uo.js content-type=invalid cf-ray=-',
+			'HTTP 200 /_app/immutable/nodes/33.Btkqf8uo.js content-type=- cf-ray=-'
+		]);
 	});
 
 	it('accepts every spelling of a JavaScript MIME type', () => {
@@ -316,15 +359,13 @@ describe('/_app/ request records', () => {
 			' Text/JavaScript ;charset=UTF-8',
 			'application/x-javascript'
 		])
-			expect(
-				suspectAppResponse(response(chunk, 200, { 'content-type': contentType }), entry)
-			).toBeNull();
+			expect(suspectAppResponse(response(chunk, 200, { 'content-type': contentType }))).toBeNull();
 	});
 
 	it('records a request that got no response', () => {
 		const request = { url: () => chunk, failure: () => ({ errorText: 'net::ERR_ABORTED' }) };
-		expect(failedAppRequest(request, entry)).toBe(
-			`failed net::ERR_ABORTED /_app/immutable/nodes/33.Btkqf8uo.js entry=${entry}`
+		expect(failedAppRequest(request)).toBe(
+			'failed net::ERR_ABORTED /_app/immutable/nodes/33.Btkqf8uo.js'
 		);
 	});
 
@@ -336,19 +377,26 @@ describe('/_app/ request records', () => {
 				throw new TypeError('headers read');
 			}
 		};
-		expect(suspectAppResponse(unreadable, entry)).toBeNull();
+		expect(suspectAppResponse(unreadable)).toBeNull();
 		expect(
 			suspectAppResponse(
 				response('https://preview.example/_app/version.json', 200, {
 					'content-type': 'application/json'
-				}),
-				entry
+				})
 			)
 		).toBeNull();
 		const favicon = {
 			url: () => 'https://preview.example/favicon.ico',
 			failure: () => ({ errorText: 'net::ERR_FAILED' })
 		};
-		expect(failedAppRequest(favicon, entry)).toBeNull();
+		expect(failedAppRequest(favicon)).toBeNull();
+	});
+
+	it('ends the record with the app entries requested', () => {
+		const failure = 'failed net::ERR_ABORTED /_app/immutable/nodes/33.Btkqf8uo.js';
+		expect(formatAppRequests([failure], new Set(['app.Old1.js', 'app.New2.js']))).toBe(
+			`${failure}\napp entries requested: app.Old1.js app.New2.js`
+		);
+		expect(formatAppRequests([failure], new Set())).toBe(`${failure}\napp entries requested: none`);
 	});
 });
