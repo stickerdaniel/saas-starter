@@ -28,8 +28,8 @@ export function createColumns(
 	return [
 		{
 			accessorKey: 'timestamp',
-			// Fits the widest time, 10/30/2044, 10:44:44 AM, in Geist, system-ui and Inter.
-			size: 188,
+			// Fits the widest time until 2099, 10/20/2030, 10:00:00 AM, in Geist, system-ui and Inter.
+			size: 190,
 			minSize: 150,
 			enableSorting: true,
 			header: ({ column }) =>

@@ -10,7 +10,6 @@ import { createBuilder } from 'vite';
 import { describe, expect, it } from 'vitest';
 import en from '../src/i18n/en.json';
 import {
-	SANS_FAMILY,
 	SANS_FONT,
 	criticalFont,
 	marketingFontCharacters,
@@ -110,8 +109,8 @@ describe('critical font module', () => {
 			const { default: fonts } = (await import(
 				pathToFileURL(path.join(root, 'server', entry!)).href
 			)) as { default: typeof criticalFonts };
-			expect(fonts?.home.css).toContain(`font-family:"${SANS_FAMILY} Critical"`);
-			expect(fonts?.public.css).toContain(`font-family:${SANS_FAMILY};`);
+			expect(fonts?.home.css).toContain('font-family:"Geist Critical"');
+			expect(fonts?.public.css).toContain('font-family:Geist;');
 			for (const { href } of [fonts!.home, fonts!.public]) {
 				const subset = Buffer.from(href.replace('data:font/woff2;base64,', ''), 'base64');
 				// Pinning fails on a font without a weight axis.
