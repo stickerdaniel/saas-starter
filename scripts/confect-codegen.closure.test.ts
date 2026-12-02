@@ -90,16 +90,18 @@ function member(name: string, directory: string, manifest: Json = {}): Member {
 	};
 }
 
+const BACKEND_MEMBER: Member = {
+	directory: BACKEND,
+	manifest: { name: '@fixture/backend', dependencies: { '@fixture/emails': 'workspace:*' } },
+	files: {
+		'convex.json': JSON.stringify({ functions: `${CONVEX_DIR}/` }),
+		[`${CONVEX_DIR}/convex.config.ts`]: APP_CONFIG,
+		'src/lib/confect/tables/notes.ts': TABLE
+	}
+};
+
 const BASE_MEMBERS: readonly Member[] = [
-	{
-		directory: BACKEND,
-		manifest: { name: '@fixture/backend', dependencies: { '@fixture/emails': 'workspace:*' } },
-		files: {
-			'convex.json': JSON.stringify({ functions: `${CONVEX_DIR}/` }),
-			[`${CONVEX_DIR}/convex.config.ts`]: APP_CONFIG,
-			'src/lib/confect/tables/notes.ts': TABLE
-		}
-	},
+	BACKEND_MEMBER,
 	{
 		directory: 'packages/emails',
 		manifest: {
@@ -141,14 +143,16 @@ function workspace(
 		...rootManifest
 	});
 	write(root, 'bunfig.toml', '[install]\nlinker = "isolated"\n');
-	for (const { directory, manifest: fields, files = {} } of members) {
-		writeJson(root, `${directory}/package.json`, { private: true, type: 'module', ...fields });
-		for (const [file, contents] of Object.entries(files)) {
-			write(root, `${directory}/${file}`, contents);
-		}
-	}
+	for (const entry of members) writeMember(root, entry);
 	install(root);
 	return root;
+}
+
+function writeMember(root: string, { directory, manifest: fields, files = {} }: Member): void {
+	writeJson(root, `${directory}/package.json`, { private: true, type: 'module', ...fields });
+	for (const [file, contents] of Object.entries(files)) {
+		write(root, `${directory}/${file}`, contents);
+	}
 }
 
 function install(root: string): void {
@@ -659,11 +663,121 @@ describe('confect codegen closure', () => {
 			}
 		};
 		const directories = ['C:\\repo\\packages\\backend', 'D:\\shared\\emails'];
+		const belowNodeModules = ['C:\\repo\\packages\\backend', 'D:\\node_modules\\project\\emails'];
 
 		expect(() => commonDirectory(directories, win32)).toThrow(CodegenError);
 		expect(() => commonDirectory(directories, win32)).toThrow(
 			`${directories[0]} and ${directories[1]} have no common directory`
 		);
+		expect(() => commonDirectory(belowNodeModules, win32)).toThrow(
+			`${belowNodeModules[0]} and ${belowNodeModules[1]} have no common directory`
+		);
+	});
+
+	it('maps a workspace member below an outside node_modules directory and a stray link to it into the copy', async () => {
+		const base = scratchDirectory('confect-closure-');
+		const root = path.join(base, 'checkout');
+		const shared = 'node_modules/shared/emails';
+		writeJson(root, 'package.json', { name: 'fixture', private: true, workspaces: ['packages/*'] });
+		write(root, 'bunfig.toml', '[install]\nlinker = "isolated"\n');
+		writeMember(root, BACKEND_MEMBER);
+		writeMember(base, {
+			...member('emails', shared),
+			files: { 'index.ts': "export const fieldName = 'label';\n", 'sentinel.txt': 'LIVE\n' }
+		});
+		symlinkSync(path.join(base, shared), path.join(root, 'packages/emails'), 'junction');
+		install(root);
+		symlinkSync(
+			path.join(base, shared),
+			path.join(root, BACKEND, 'node_modules/@fixture/stray'),
+			'junction'
+		);
+
+		await expect(
+			preflight(
+				root,
+				probing((scratch) => {
+					for (const name of ['@fixture/emails', '@fixture/stray']) {
+						writeFileSync(path.join(scratch, 'node_modules', name, 'sentinel.txt'), `${name}\n`);
+					}
+				})
+			)
+		).rejects.toThrow(`changed ../../../${shared}/sentinel.txt`);
+		expect(readFileSync(path.join(base, shared, 'sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	});
+
+	it('generates with a nested member that the backend repository ignores', async () => {
+		const mail: Member = {
+			directory: `${BACKEND}/src/packages/mail`,
+			manifest: { name: '@fixture/mail', exports: './index.ts' },
+			files: { 'index.ts': "export const fieldName = 'nested_label';\n" }
+		};
+		const root = workspace(
+			[mail],
+			declaring(BACKEND, {
+				dependencies: { '@fixture/emails': 'workspace:*', '@fixture/mail': 'workspace:*' }
+			})
+		);
+		const backend = path.join(root, BACKEND);
+		write(
+			backend,
+			'src/lib/confect/tables/notes.ts',
+			TABLE.replace('@fixture/emails', '@fixture/mail')
+		);
+		write(backend, '.gitignore', 'node_modules\nsrc/packages/mail/\n');
+		runGit(backend, ['init', '-q']);
+
+		await preflight(root);
+
+		expect([...outputs(backend).confect.keys()]).toContain('tables/notes.ts');
+	}, 120_000);
+
+	it('refuses a link to a live member in a checkout below a directory named node_modules', async () => {
+		const root = workspace([], undefined, {}, 'node_modules/project');
+		write(root, 'packages/web/sentinel.txt', 'LIVE\n');
+		symlinkSync(
+			path.join(root, 'packages/web'),
+			path.join(root, BACKEND, 'node_modules/@fixture/web'),
+			'junction'
+		);
+		const codegen = vi.fn<Codegen>((scratch) =>
+			writeFileSync(path.join(scratch, 'node_modules/@fixture/web/sentinel.txt'), 'ALTERED\n')
+		);
+
+		await expect(preflight(root, codegen)).rejects.toThrow(
+			/node_modules\/@fixture\/web resolves to the live workspace member/
+		);
+		expect(codegen).not.toHaveBeenCalled();
+		expect(readFileSync(path.join(root, 'packages/web/sentinel.txt'), 'utf8')).toBe('LIVE\n');
+	});
+
+	it('prepares a nested member whose link both the backend and the member list', async () => {
+		const mail: Member = {
+			directory: `${BACKEND}/packages/mail`,
+			manifest: { name: '@fixture/mail', exports: './index.ts' },
+			files: { 'value.ts': "export const fieldName = 'nested';\n" }
+		};
+		const root = workspace(
+			[mail],
+			declaring(BACKEND, {
+				dependencies: { '@fixture/emails': 'workspace:*', '@fixture/mail': 'workspace:*' }
+			})
+		);
+		symlinkSync('value.ts', path.join(root, mail.directory, 'index.ts'));
+		let observed: Json = {};
+
+		await preflight(
+			root,
+			probing((scratch) => {
+				observed = {
+					resolved: resolvedFrom(scratch, '@fixture/mail'),
+					copy: realpathSync(path.join(scratch, 'packages/mail/value.ts'))
+				};
+			})
+		);
+
+		expect(observed.resolved).toBe(observed.copy);
+		expect(isLiveOf(root, String(observed.copy))).toBe(false);
 	});
 });
 

@@ -419,7 +419,7 @@ describe('confect codegen preflight', () => {
 		expect(codegen).not.toHaveBeenCalled();
 	});
 
-	it('lists the files of its own repository whatever Git variables the caller sets', async () => {
+	it('lists the files of its own repository when the caller sets GIT_DIR and GIT_WORK_TREE', async () => {
 		const root = checkout({ git: false, under: 'project' });
 		const outer = path.dirname(root);
 		write(outer, '.gitignore', 'project/\n');

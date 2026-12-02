@@ -73,7 +73,7 @@ export type Scratch = { parent: string; backend: string };
 
 type Section = (typeof BACKEND_SECTIONS)[number];
 
-type Declaration = { name: string; peer: boolean; optional: boolean };
+type Declaration = { name: string; peer: boolean; optional: boolean; workspace: boolean };
 
 type AncestorLink = { directory: string; name: string; target: string };
 
@@ -107,6 +107,7 @@ export class CodegenError extends Error {
 const GITLINK_MODE = '160000';
 const FILE_PREFIX = 'file:';
 const LINK_PREFIX = 'link:';
+const WORKSPACE_PROTOCOL = 'workspace:';
 
 export function manifest(
 	directory: string,
@@ -275,13 +276,8 @@ function gitFiles(member: string): string[] {
 	];
 }
 
-function memberFiles(member: string, excluded: string, copied: boolean): string[] {
-	const listed = !copied
-		? ignoredGeneratedFiles(member)
-		: gitHolds(member)
-			? gitFiles(member)
-			: walkedFiles(member);
-	return listed
+function memberFiles(member: string, excluded: string): string[] {
+	return (gitHolds(member) ? gitFiles(member) : walkedFiles(member))
 		.filter((file) => !file.split('/').includes(NODE_MODULES))
 		.map((file) => path.join(member, file))
 		.filter((file) => !isWithin(file, excluded));
@@ -302,15 +298,17 @@ function declarations(member: string, sections: readonly Section[]): Declaration
 		if (entries === undefined) continue;
 		if (!isObject(entries)) throw new CodegenError(`${file} has a ${section} that is no object.`);
 		const peer = section === 'peerDependencies';
-		for (const name of Object.keys(entries)) {
+		for (const [name, specifier] of Object.entries(entries)) {
 			const flags = isObject(meta) ? meta[name] : undefined;
 			const optional =
 				section === 'optionalDependencies' || (peer && isObject(flags) && flags.optional === true);
+			const workspace = typeof specifier === 'string' && specifier.startsWith(WORKSPACE_PROTOCOL);
 			const previous = declared.get(name);
 			declared.set(name, {
 				name,
 				peer: peer && (previous?.peer ?? true),
-				optional: optional && (previous?.optional ?? true)
+				optional: optional && (previous?.optional ?? true),
+				workspace: workspace || (previous?.workspace ?? false)
 			});
 		}
 	}
@@ -328,7 +326,7 @@ function backendClosure(root: string): Closure {
 	const ancestorLinks: AncestorLink[] = [];
 	for (const member of members) {
 		const sections = member === backend ? BACKEND_SECTIONS : MEMBER_SECTIONS;
-		for (const { name, peer, optional } of declarations(member, sections)) {
+		for (const { name, peer, optional, workspace } of declarations(member, sections)) {
 			const directory = lookupDirectories(member, peer).find((candidate) =>
 				existsSync(path.join(candidate, NODE_MODULES, name))
 			);
@@ -340,7 +338,7 @@ function backendClosure(root: string): Closure {
 			}
 			const target = realpathSync.native(path.join(directory, NODE_MODULES, name));
 			if (directory !== member) ancestorLinks.push({ directory, name, target });
-			if (isFirstParty(target, directory)) members.add(target);
+			if (workspace || isFirstParty(target, directory)) members.add(target);
 		}
 	}
 	return { backend, members, ancestorLinks };
@@ -390,7 +388,7 @@ function linkPackage(target: string, destination: string): void {
 function rebuildNodeModules(
 	member: string,
 	copy: string,
-	linked: (target: string, holder: string) => string,
+	linked: (target: string) => string,
 	leftOut: ReadonlySet<string>
 ): void {
 	const nodeModules = path.join(member, NODE_MODULES);
@@ -403,7 +401,7 @@ function rebuildNodeModules(
 			continue;
 		}
 		if (!statSync(target).isDirectory()) continue;
-		const destination = linked(target, member);
+		const destination = linked(target);
 		if (destination === target && isFirstParty(target, member) && leftOut.has(name)) continue;
 		linkPackage(destination, path.join(copy, NODE_MODULES, name));
 	}
@@ -427,7 +425,11 @@ function packageHolder(directory: string): string | undefined {
 		: undefined;
 }
 
-function assertPrivateLinks(parent: string, base: string): void {
+function insideMember(target: string, members: readonly string[]): boolean {
+	return members.some((member) => isWithin(target, member) && isFirstParty(target, member));
+}
+
+function assertPrivateLinks(parent: string, base: string, members: readonly string[]): void {
 	const own = realpathSync.native(parent);
 	const visit = (directory: string) => {
 		const holder = packageHolder(directory);
@@ -442,7 +444,7 @@ function assertPrivateLinks(parent: string, base: string): void {
 			} catch {
 				continue;
 			}
-			if (isFirstParty(target, live) && !isWithin(target, own)) {
+			if ((isFirstParty(target, live) || insideMember(target, members)) && !isWithin(target, own)) {
 				throw new CodegenError(
 					`${path.relative(parent, child).split(path.sep).join('/')} resolves to the live workspace member ${target} outside the scratch copy.`
 				);
@@ -483,13 +485,8 @@ export function prepareScratch(root: string): Scratch {
 			`${repository} has a .git entry of its own. A repository or a submodule cannot join the copy of the backend.`
 		);
 	}
-	const copies = members.filter(
-		(member) => !members.some((other) => other !== member && isWithin(member, other))
-	);
 	const excluded = path.join(closure.backend, CONFECT_GENERATED_DIR);
-	const listed = new Set(
-		members.flatMap((member) => memberFiles(member, excluded, copies.includes(member)))
-	);
+	const listed = new Set(members.flatMap((member) => memberFiles(member, excluded)));
 	assertRealWriteRoots(root);
 	const base = commonDirectory([
 		...members,
@@ -497,10 +494,7 @@ export function prepareScratch(root: string): Scratch {
 	]);
 	const parent = mkdtempSync(path.join(tmpdir(), 'confect-codegen-'));
 	const place = (live: string) => path.join(parent, path.relative(base, live));
-	const linked = (target: string, holder: string) =>
-		isFirstParty(target, holder) && copies.some((member) => isWithin(target, member))
-			? place(target)
-			: target;
+	const linked = (target: string) => (insideMember(target, members) ? place(target) : target);
 	try {
 		for (const file of listed) {
 			copyListedFile(file, place(file), path.relative(closure.backend, file));
@@ -511,9 +505,9 @@ export function prepareScratch(root: string): Scratch {
 		}
 		for (const { directory, name, target } of closure.ancestorLinks) {
 			if (closure.members.has(directory)) continue;
-			linkPackage(linked(target, directory), path.join(place(directory), NODE_MODULES, name));
+			linkPackage(linked(target), path.join(place(directory), NODE_MODULES, name));
 		}
-		assertPrivateLinks(parent, base);
+		assertPrivateLinks(parent, base, members);
 		return { parent, backend: place(closure.backend) };
 	} catch (error) {
 		rmSync(parent, { recursive: true, force: true });
