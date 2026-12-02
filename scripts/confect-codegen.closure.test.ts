@@ -342,7 +342,7 @@ describe('confect codegen closure', () => {
 		const codegen = vi.fn<Codegen>();
 
 		await expect(preflight(root, codegen)).rejects.toThrow(
-			/node_modules\/@fixture\/web resolves to the live workspace member/
+			/node_modules\/@fixture\/web resolves to live source at/
 		);
 		expect(codegen).not.toHaveBeenCalled();
 	});
@@ -849,7 +849,7 @@ describe('confect codegen closure', () => {
 		);
 
 		await expect(preflight(root, codegen)).rejects.toThrow(
-			/node_modules\/@fixture\/web resolves to the live workspace member/
+			/node_modules\/@fixture\/web resolves to live source at/
 		);
 		expect(codegen).not.toHaveBeenCalled();
 		expect(readFileSync(path.join(root, 'packages/web/sentinel.txt'), 'utf8')).toBe('LIVE\n');
@@ -1011,7 +1011,7 @@ describe('confect codegen closure', () => {
 		);
 
 		await expect(preflight(root, codegen)).rejects.toThrow(
-			/node_modules\/@src\/index\.ts resolves to the live workspace member/
+			/node_modules\/@src\/index\.ts resolves to live source at/
 		);
 		expect(codegen).not.toHaveBeenCalled();
 		expect(readFileSync(value, 'utf8')).toBe("export const fieldName = 'label';\n");
@@ -1055,7 +1055,7 @@ describe('confect codegen closure', () => {
 		writing.mockClear();
 
 		await expect(preflight(root, writing)).rejects.toThrow(
-			/node_modules\/@fixture\/stray resolves to the live workspace member/
+			/node_modules\/@fixture\/stray resolves to live source at/
 		);
 		expect(isLiveOf(base, target)).toBe(false);
 		expect(target.endsWith(path.join('node_modules/shared/emails/data'))).toBe(true);
@@ -1087,7 +1087,7 @@ describe('confect codegen closure', () => {
 		write(backend, 'extra/cache.txt', 'LIVE\n');
 
 		await expect(preflight(root, codegen)).rejects.toThrow(
-			/node_modules\/@fixture\/extra resolves to the live workspace member .* the copy holds every one of them/
+			/node_modules\/@fixture\/extra resolves to live source at .* the copy holds every one of them/
 		);
 		expect(isLiveOf(root, target)).toBe(false);
 		expect(codegen).not.toHaveBeenCalled();
@@ -1135,7 +1135,7 @@ describe('confect codegen closure', () => {
 		);
 
 		await expect(preflight(root, codegen)).rejects.toThrow(
-			/node_modules\/@fixture\/thing resolves to the live workspace member/
+			/node_modules\/@fixture\/thing resolves to live source at/
 		);
 		expect(codegen).not.toHaveBeenCalled();
 		expect(readFileSync(path.join(nodeModules, '.local/thing/sentinel.txt'), 'utf8')).toBe(
@@ -1155,7 +1155,7 @@ describe('confect codegen closure', () => {
 		const codegen = vi.fn<Codegen>();
 
 		await expect(preflight(root, codegen)).rejects.toThrow(
-			/node_modules\/@fixture\/empty resolves to the live workspace member/
+			/node_modules\/@fixture\/empty resolves to live source at/
 		);
 		expect(codegen).not.toHaveBeenCalled();
 	});

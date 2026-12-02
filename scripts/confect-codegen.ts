@@ -452,7 +452,7 @@ function assertPrivateLinks(parent: string, base: string): void {
 			}
 			if (!isWithin(target, own) && !isInstalled(path.join(base, path.relative(parent, child)))) {
 				throw new CodegenError(
-					`${path.relative(parent, child).split(path.sep).join('/')} resolves to the live workspace member ${target} outside the scratch copy. The copy links a live directory only when it is a member of the closure or when it holds files and the copy holds every one of them.`
+					`${path.relative(parent, child).split(path.sep).join('/')} resolves to live source at ${target} outside the scratch copy. The copy links a live directory only when it is a member of the closure or when it holds files and the copy holds every one of them.`
 				);
 			}
 		}

@@ -107,6 +107,7 @@ const WINDOWS_LIFECYCLE_DEPENDENCIES = [
 	'scripts/checkout-lock.test.ts',
 	'scripts/confect-codegen.ts',
 	'scripts/confect-codegen.closure.test.ts',
+	'scripts/confect-codegen.fixtures.ts',
 	'scripts/terminal-output.ts',
 	'scripts/test-executable.ts',
 	'scripts/__fixtures__/static-checks/command-recorder.ts',
