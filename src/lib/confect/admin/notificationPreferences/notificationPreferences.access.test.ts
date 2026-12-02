@@ -2,12 +2,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import authSchema from '../../../convex-components/betterAuth/schema';
 import { convexModules, preloadModules } from '../../convexTest.modules';
 import { NOTIFICATION_EMAIL_ALREADY_EXISTS, NOTIFICATION_PREFERENCE_ERROR_CODES } from './errors';
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../../convex-components/betterAuth/**/*.ts')
@@ -393,25 +397,54 @@ describe('notification preferences as an admin', () => {
 		expect(await stored(t)).toEqual([dormantAdmin, dormantCustom, { ...admin, ...toggled }]);
 	});
 
-	it('refuses a toggle on an email that an admin row and a custom row share, writing nothing', async () => {
+	it('leaves an active owner and a custom recipient alone when another admin takes their email', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'admin', 'kim@example.com');
+		await seed(
+			t,
+			{ ...preference('kim@new.example.com', 'other-admin'), isAdminUser: true },
+			preference('kim@new.example.com')
+		);
+		const before = await stored(t);
+		const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		await changeEmail(t, userId, 'kim@new.example.com');
+
+		expect(await stored(t)).toEqual(before);
+		expect(warning).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		['an admin row and a custom row', preference('kim@example.com')],
+		['two admin rows', { ...preference('kim@example.com', 'other-admin'), isAdminUser: true }]
+	])('refuses both toggles on an email that %s share, writing nothing', async (_label, second) => {
 		const t = harness();
 		const userId = await createUser(t, 'admin', 'kim@example.com');
 		await seed(
 			t,
 			{ ...preference('kim@example.com', userId), isAdminUser: true },
-			preference('kim@example.com'),
+			second,
 			preference('custom@example.com')
 		);
 		const admin = await signIn(t, 'admin', 'admin@example.com');
+		const { mutations } = api.admin.notificationPreferences;
 		const before = await stored(t);
+		const ambiguous = 'More than one active notification recipient has this email';
 
 		await expect(
-			admin.mutation(api.admin.notificationPreferences.mutations.updatePreferences, {
+			admin.mutation(mutations.updatePreference, {
+				email: 'kim@example.com',
+				field: 'notifyCancellations',
+				value: false
+			})
+		).rejects.toThrow(ambiguous);
+		await expect(
+			admin.mutation(mutations.updatePreferences, {
 				emails: ['custom@example.com', 'kim@example.com'],
 				field: 'notifyCancellations',
 				value: false
 			})
-		).rejects.toThrow();
+		).rejects.toThrow(ambiguous);
 		expect(await stored(t)).toEqual(before);
 	});
 });

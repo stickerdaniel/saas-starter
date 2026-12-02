@@ -95,15 +95,11 @@ export async function syncAdminPreferences(
 			updatedAt: now
 		});
 	} else {
+		const owner = await adminRecipientsAt(ctx, email).first();
 		const claimable =
-			(await customRecipientsAt(ctx, email).first()) ??
-			(isPreviewAdminEmail(email)
-				? await ctx.db
-						.query('adminNotificationPreferences')
-						.withIndex('by_email', (q) => q.eq('email', email))
-						.first()
-				: null);
-		const owner = claimable ? null : await adminRecipientsAt(ctx, email).first();
+			owner && receivesAdminNotifications
+				? null
+				: (owner ?? (await customRecipientsAt(ctx, email).first()));
 
 		if (claimable) {
 			await ctx.db.patch('adminNotificationPreferences', claimable._id, {

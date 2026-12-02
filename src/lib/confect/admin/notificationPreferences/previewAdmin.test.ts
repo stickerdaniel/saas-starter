@@ -187,6 +187,27 @@ describe('preview admin notification preferences', () => {
 		expect(ctx.runMutation).not.toHaveBeenCalled();
 	});
 
+	it("keeps a former preview admin's dormant preference and gives the new preview admin its own", async () => {
+		const dormant = makePreference('admin@preview.dev', 'former-preview-user', {
+			isAdminUser: false
+		});
+		const { db, rows } = createPreferenceStore([dormant]);
+
+		await syncAdminPreferences(dbContext(db), {
+			userId: 'preview-user',
+			email: 'admin@preview.dev'
+		});
+
+		expect(rows).toHaveLength(2);
+		expect(rows[0]).toEqual(dormant);
+		expect(rows[1]).toMatchObject({
+			email: 'admin@preview.dev',
+			userId: 'preview-user',
+			isAdminUser: true
+		});
+		expectEmailToggles(rows[1], false);
+	});
+
 	it('keeps a real email collision attached to its existing user', async () => {
 		const existing = makePreference('owner@example.com', 'existing-owner');
 		const { db, rows } = createPreferenceStore([existing]);
