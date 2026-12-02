@@ -100,10 +100,10 @@ export function cssInputProblems(
 		);
 	const unused = extraPackages
 		.filter((entry) => entry.components.includes('styles') && !named.has(entry.name))
-		.map(
-			(entry) =>
-				`${entry.name} [styles]\n  extraPackages in ${configFileName} lists ${entry.name} with the styles component, but no stylesheet in ${directories.join(', ')} names it in a quoted \`@import\` or \`@plugin\`.\n  Fix: scan the directory whose stylesheets import ${entry.name}, or remove its styles component from ${configFileName}.`
-		);
+		.map((entry) => {
+			const removal = entry.components.length === 1 ? 'its entry' : 'its styles component';
+			return `${entry.name} [styles]\n  extraPackages in ${configFileName} lists ${entry.name} with the styles component, but no stylesheet in ${directories.join(', ')} names it in a quoted \`@import\` or \`@plugin\`.\n  Fix: scan the directory whose stylesheets import ${entry.name}, or remove ${removal} from ${configFileName}.`;
+		});
 	return [...uncovered, ...unused];
 }
 
