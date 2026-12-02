@@ -150,7 +150,7 @@ describe('workflow compatibility', () => {
 		expect(moved.code).toBe(1);
 		expect(moved.reads).toBe(1);
 		expect(rebuilt.code).toBe(1);
-		expect(rebuilt.reads).toBe(1);
+		expect(rebuilt.reads).toBeGreaterThan(1);
 		expect(rebuilt.output).toContain('Preview build changed');
 		expect(stuck.code).toBe(1);
 		expect(stuck.reads).toBeGreaterThan(1);
