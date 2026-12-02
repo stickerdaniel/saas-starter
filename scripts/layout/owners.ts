@@ -171,8 +171,7 @@ export const SECTION_OVERRIDES = {
 	ui: { '@tolgee/format-icu': 'devDependencies' },
 	web: {
 		'@confect/core': 'devDependencies',
-		'@confect/server': 'devDependencies',
-		atmn: 'devDependencies'
+		'@confect/server': 'devDependencies'
 	}
 } as const satisfies Partial<
 	Record<Holder, Readonly<Partial<Record<keyof typeof DEPENDENCY_OWNERS, Section>>>>

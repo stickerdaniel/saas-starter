@@ -40,7 +40,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'e2e/forgot-reset-password.spec.ts': {
-		sha256: 'd2b3b92586c7e7207f54b99dec6b13ed867181735c5ecc8cd395f003086a2fcb',
+		sha256: '95dd9080dd4634493f015b4b58aac40f8c6552582dc9db08deed81fdf8901073',
 		edits: [
 			[
 				"import path from 'path';\n",
@@ -194,19 +194,6 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				"\t'scripts/dev.ts',\n\t'scripts/dev-test.ts',\n\t'scripts/dev-convex-cloud.ts',\n\t'scripts/dev-cloud.ts'\n];",
 				"\t'apps/web/scripts/dev.ts',\n\t'apps/web/scripts/dev-test.ts',\n\t'apps/web/scripts/dev-convex-cloud.ts',\n\t'apps/web/scripts/dev-cloud.ts'\n];"
-			]
-		]
-	},
-	'scripts/dev-cloud.test.ts': {
-		sha256: 'fb12cd1740a719765403dea10d0d50144f0d922ad5049ae5afd54b9c30f336cd',
-		edits: [
-			[
-				"import path from 'node:path';\n",
-				"import path from 'node:path';\nimport { fileURLToPath } from 'node:url';\n"
-			],
-			[
-				"readFileSync(path.join(process.cwd(), 'scripts/windows-job-runner.ps1'), 'utf8')",
-				"readFileSync(fileURLToPath(import.meta.resolve('@repo/tooling/src/windows-job-runner.ps1')), 'utf8')"
 			]
 		]
 	},
@@ -384,7 +371,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/convex-goldens.test.ts': {
-		sha256: '0fa15192a8dc18d449c4406c3c84a1eced876a5ed6d6121f71e18da9805e429c',
+		sha256: 'b624eee4448d53f15059787aefcfe355bf1d87ae46ddc4525b2cf7865e8cae8f',
 		edits: [{ all: 'src/lib/convex', to: 'convex' }]
 	},
 	'scripts/convex-references.test.ts': {
@@ -406,7 +393,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/template-setup.integration.test.ts': {
-		sha256: '673031ade49330e7d9f8999272daa6d5c8b1e21557c04b39c026720e4645eef1',
+		sha256: 'f5324a37a2a8063a010a5a1b93cf51ccd9b6e7d95a3a2908f63ade85bdcff5bc',
 		edits: [
 			[
 				"import { reduceManifest } from './export-profile';",
@@ -471,7 +458,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/check-autumn-config.test.ts': {
-		sha256: '84d6c09bd8475bd3b23c41caf549818a0c2bbdabc533679ba9f7449272d9ea41',
+		sha256: '8b9ea14b47ad2fd67f815b1f097ff88abd5d36cab545fa4524f49166a29ab55b',
 		edits: [
 			[
 				"\t\t\twriteFileSync(\n\t\t\t\tpath.join(directory, 'autumn.config.ts'),",
@@ -600,19 +587,6 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				all: "vi.doUnmock('./ui/sonner/sonner.svelte');",
 				to: "vi.doUnmock('@repo/ui/testing/src/components/ui/sonner/sonner.svelte');"
 			}
-		]
-	},
-	'src/lib/confect/goldens.ts': {
-		sha256: '070727a749d94b8456b662524ee72d4569bbcdd661dcedc0fe62bd97a57cbe26',
-		edits: [
-			[
-				"import { format } from 'prettier';\n",
-				"import { fileURLToPath } from 'node:url';\nimport { format } from 'prettier';\n"
-			],
-			[
-				"export const GOLDENS_DIR = 'src/lib/confect/__goldens__';",
-				"export const GOLDENS_DIR = fileURLToPath(new URL('./__goldens__', import.meta.url));"
-			]
 		]
 	},
 	'src/lib/docs/catalog.test.ts': {
@@ -773,6 +747,5 @@ export const READ_EXPORTS: readonly ReadExport[] = [
 	{ owner: 'backend', path: 'packages/backend/convex/convex.config.ts', suite: true },
 	{ owner: 'product-config', path: 'packages/product-config/package.json', suite: true },
 	{ owner: 'product-config', path: 'packages/product-config/scripts/sync-locales.ts', suite: true },
-	{ owner: 'tooling', path: 'packages/tooling/src/windows-job-runner.ps1', suite: false },
 	{ owner: 'ui', path: 'packages/ui/package.json', suite: true }
 ];

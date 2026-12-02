@@ -314,7 +314,7 @@ const CREATOR_ROOT_TESTS =
 /** The workflow guard of the tree: command forms per workspace, tree paths and the rules of W2. */
 export const WORKFLOW_GUARD: Readonly<Record<string, PathLiteralEdits>> = {
 	'scripts/create-saas-starter-workflows.test.ts': {
-		sha256: '760852750a23291880dd404f54d021fafb7bf885b65d50df134e6839be7e599b',
+		sha256: 'bb7a76af8a5fb706249c4eb7599f4ebac7bed08155b212c705454dd3725a7bda',
 		edits: [
 			{
 				from: "const ROOT_TESTS_RUN = 'bun vitest",

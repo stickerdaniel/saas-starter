@@ -153,7 +153,7 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'.github/workflows/create-saas-starter.yml': {
-		sha256: '6f3fb5ee58974d9a5fbc710555516cb5d6d75e9321b782f222fce28873e02d3c',
+		sha256: '6ea675b664f8dd5c2bf7b9f976df57e36dea26a0acf388c0676d21ec31c8e0ec',
 		edits: [
 			...CREATOR_FILTERS,
 			['      - run: bun svelte-kit sync\n', '      - run: bun run --cwd apps/web kit:sync\n'],

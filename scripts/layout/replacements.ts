@@ -587,26 +587,6 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 		]
 	},
 	{
-		from: 'packages/create-saas-starter/scripts/build.ts',
-		sha256: '966fcfb472712fde345ee073647b9f59a4e9a8c045a4fabcd2343060e04a1e5f',
-		content: [
-			[
-				"path.resolve(root, '../../scripts/windows-job-runner.ps1'),",
-				"fileURLToPath(import.meta.resolve('@repo/tooling/src/windows-job-runner.ps1')),"
-			]
-		]
-	},
-	{
-		from: 'packages/create-saas-starter/scripts/test-packed.ts',
-		sha256: 'd5578284c118fda748c1142122e43a33862a8fb6d27b9b316b68899e84504273',
-		content: [
-			[
-				"readFileSync(path.resolve(root, '../../scripts/windows-job-runner.ps1'))",
-				"readFileSync(fileURLToPath(import.meta.resolve('@repo/tooling/src/windows-job-runner.ps1')))"
-			]
-		]
-	},
-	{
 		from: 'src/lib/confect/goldens.runtime.test.ts',
 		sha256: '8ab5c1724b038067e8ec46c80b45b24b6a2e849ead9971806eb9fc4d7df8e005',
 		content: [
