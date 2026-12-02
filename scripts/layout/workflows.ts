@@ -129,6 +129,7 @@ const TEMPLATE_SETUP_FILTERS: readonly Edit[] = [
 		'packages/tooling/tsconfig.base.json',
 		'tsconfig.tooling.json',
 		'vitest.tooling.config.ts',
+		'apps/web/scripts/legal-document.ts',
 		'packages/tooling/src/vitest-settings.ts',
 		'packages/tooling/src/vitest-git-env.ts',
 		'scripts/heavy-suites.ts',
