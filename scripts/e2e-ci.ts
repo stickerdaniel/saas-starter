@@ -404,6 +404,7 @@ export async function waitForBuild(
 			if (!(error instanceof RevisionMismatch) || deadline - Date.now() <= sampleMs) throw error;
 			console.log(`${error.message}; sampling again in ${sampleMs}ms`);
 			await new Promise((resolve) => setTimeout(resolve, sampleMs));
+			if (Date.now() >= deadline) throw error;
 		}
 	}
 }

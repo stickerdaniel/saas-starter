@@ -672,7 +672,7 @@ describe('preview metadata policies', () => {
 			vi.useFakeTimers();
 			vi.spyOn(console, 'log').mockImplementation(() => {});
 			const sample = alias([
-				['accepted', 'rebuilt'],
+				...Array.from({ length: 19 }, (): [Build, Build] => ['accepted', 'rebuilt']),
 				['accepted', 'previous']
 			]);
 			const message = await settle(waitForBuild(sample, expected, 10_000));
@@ -682,6 +682,20 @@ describe('preview metadata policies', () => {
 			const after = alias([['accepted', 'previous']]);
 			expect(await settle(waitForBuild(after, expected, 0))).toContain('Preview build changed');
 			expect(after).toHaveBeenCalledTimes(1);
+		});
+
+		it('starts no sample once the wait ended behind a late timer', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			const onTime = globalThis.setTimeout;
+			vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms = 0) =>
+				onTime(run, ms + 101)) as typeof setTimeout);
+			const sample = alias([
+				['accepted', 'rebuilt'],
+				['accepted', 'accepted']
+			]);
+			expect(await settle(waitForBuild(sample, expected, 600))).toContain('Preview build changed');
+			expect(sample).toHaveBeenCalledTimes(1);
 		});
 	});
 
