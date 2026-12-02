@@ -511,6 +511,14 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				"const suite = 'scripts/playwright-selection.test.ts';",
 				"const suite = 'scripts/static-checks.test.ts';"
+			],
+			[
+				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from '../apps/web/scripts/vitest-sequencer';",
+				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './heavy-suites';"
+			],
+			[
+				'exclude: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude]',
+				"exclude: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude, 'apps/**', 'packages/**']"
 			]
 		]
 	},
@@ -518,8 +526,21 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		sha256: 'c819ac3986d8acb033a4a638a9888b562c1f44e02e294527516d827ebadf2fea',
 		edits: [
 			[
-				"\t'scripts/playwright-selection.test.ts',\n\t'scripts/third-party-licenses/kit-build.test.ts',\n",
-				''
+				"import { BaseSequencer, type TestSpecification } from 'vitest/node';",
+				"import {\n\tBaseSequencer,\n\ttype TestSequencerConstructor,\n\ttype TestSpecification\n} from 'vitest/node';"
+			],
+			{
+				from: '/**\n * Root-relative paths of the slowest tooling suites',
+				until: '/**\n * The 0-based shard',
+				to: "export const HEAVY_TOOLING_SUITES = [\n\t'scripts/playwright-selection.test.ts',\n\t'scripts/third-party-licenses/kit-build.test.ts'\n];\n\n"
+			},
+			[
+				'export class HeavySuiteSequencer extends BaseSequencer {',
+				'export function heavySuiteSequencer(\n\theavySuites: readonly string[]\n): TestSequencerConstructor {\n\tconst heavyPositions = new Map(heavySuites.map((file, position) => [file, position]));\n\treturn class HeavySuiteSequencer extends BaseSequencer {'
+			],
+			[
+				'\t\treturn [...others, ...light, ...heavy];\n\t}\n}\n',
+				'\t\treturn [...others, ...light, ...heavy];\n\t}\n\t};\n}\n\nexport const HeavySuiteSequencer = heavySuiteSequencer(HEAVY_TOOLING_SUITES);\n'
 			]
 		]
 	},
@@ -538,6 +559,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"fs.readFileSync(path.join(cwd, 'src/app.html'), 'utf8')",
 				"fs.readFileSync(path.join(import.meta.dirname, 'src/app.html'), 'utf8')"
 			],
+			["convexDir: 'src/lib/convex'", "convexDir: '../../packages/backend/convex'"],
 			[
 				'const licenses = thirdPartyLicenses();',
 				"const licenses = thirdPartyLicenses({\n\tcssDirectories: ['src', path.dirname(createRequire(import.meta.url).resolve('@repo/ui/tokens.css'))]\n});"

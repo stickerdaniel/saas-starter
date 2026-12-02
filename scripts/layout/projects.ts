@@ -13,6 +13,7 @@ import { compareCodeUnits, jsonText, StaleInput, writeText, type Run } from './r
 import { SURROUNDING_PROJECT_FILES } from './surroundings.ts';
 import { BACKEND_INVENTORY } from './tree/backend-inventory.ts';
 import { COMMAND_SURFACE_TEST } from './tree/command-surface-test.ts';
+import { HEAVY_SUITES } from './tree/heavy-suites.ts';
 import { KNIP_CONFIG, KNIP_CONFIG_TEST } from './tree/knip-config.ts';
 import { TYPE_ROUTING_TEST } from './tree/type-routing-test.ts';
 import { WORKSPACE_EXPORTS_TEST } from './tree/workspace-exports-test.ts';
@@ -227,6 +228,7 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 	{ path: 'knip.config.ts', text: KNIP_CONFIG },
 	{ path: 'scripts/knip-config.test.ts', text: KNIP_CONFIG_TEST },
 	{ path: 'scripts/command-surface.test.ts', text: COMMAND_SURFACE_TEST },
+	{ path: 'scripts/heavy-suites.ts', text: HEAVY_SUITES },
 	{
 		path: 'eslint/workspace-aliases.js',
 		text: readFileSync(new URL('./tree/workspace-aliases.js', import.meta.url), 'utf8')

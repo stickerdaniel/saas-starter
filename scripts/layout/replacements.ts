@@ -71,6 +71,7 @@ import {
 	sharedTestSettings,
 	toolingTestSettings
 } from './packages/tooling/src/vitest-settings.ts';
+import { HeavySuiteSequencer } from './scripts/heavy-suites.ts';
 
 export default defineConfig({
 	plugins: [svelte({ configFile: false })],
@@ -78,7 +79,8 @@ export default defineConfig({
 	tsconfig: './tsconfig.tooling.json',
 	// Every workspace runs its own tests; the root owns the files outside them.
 	test: mergeConfig(mergeConfig(sharedTestSettings, toolingTestSettings), {
-		exclude: ['apps/**', 'packages/**']
+		exclude: ['apps/**', 'packages/**'],
+		sequence: { sequencer: HeavySuiteSequencer }
 	})
 });
 `;
