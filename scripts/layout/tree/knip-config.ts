@@ -49,7 +49,8 @@ export default {
 			ignoreDependencies: [
 				'@confect/cli',
 				'@confect/test',
-				'@effect/platform-node-shared'
+				'@effect/platform-node-shared',
+				'convex-test'
 			]
 		},
 		'packages/ui': {

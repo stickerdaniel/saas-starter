@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { WORKSPACES, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
-import { OWNERS, type OwnerTables } from './owners.ts';
+import { OWNERS, type OwnerTables, type Section } from './owners.ts';
 import { pathSetProblems } from './path-set-check.ts';
 import {
 	compareCodeUnits,
@@ -10,8 +10,6 @@ import {
 	type Manifest,
 	type Run
 } from './run.ts';
-
-type Section = 'dependencies' | 'devDependencies';
 
 const PLACED_SECTIONS = ['dependencies', 'devDependencies'] as const;
 const PINNED_SECTIONS = [...PLACED_SECTIONS, 'optionalDependencies'] as const;
@@ -81,7 +79,15 @@ function ownerTableProblems(versions: ReadonlyMap<string, unknown>, owners: Owne
 			.filter((name) => !versions.has(name))
 			.map(
 				(name) => `scripts/layout/owners.ts names ${name}, which the root manifest does not declare`
-			)
+			),
+		...Object.entries(owners.sections).flatMap(([holder, sections]) =>
+			Object.keys(sections ?? {})
+				.filter((name) => !owners.dependencies[name]?.some((owner) => owner === holder))
+				.map(
+					(name) =>
+						`scripts/layout/owners.ts gives ${name} a section in ${holder}, which does not declare it`
+				)
+		)
 	];
 }
 
@@ -280,7 +286,7 @@ function dependenciesOf(
 	for (const [name, holders] of Object.entries(run.inputs.owners.dependencies)) {
 		if (!(holders as readonly StarterWorkspace[]).includes(owner)) continue;
 		const { version, section } = versions.get(name)!;
-		declared[section][name] = version;
+		declared[run.inputs.owners.sections[owner]?.[name] ?? section][name] = version;
 	}
 	for (const target of edges.get(owner) ?? []) {
 		const section = DEVELOPMENT_ONLY.has(target) ? 'devDependencies' : 'dependencies';

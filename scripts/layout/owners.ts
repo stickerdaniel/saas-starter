@@ -10,6 +10,8 @@ import type { StarterWorkspace } from '../../.agents/skills/upstream-sync/layout
 
 export type Holder = Exclude<StarterWorkspace, 'create-saas-starter'>;
 
+export type Section = 'dependencies' | 'devDependencies';
+
 export const DEPENDENCY_OWNERS = {
 	'@ai-sdk/provider': ['web', 'backend'],
 	'@axe-core/playwright': ['web'],
@@ -160,6 +162,16 @@ export const DEPENDENCY_OWNERS = {
 export const PEER_DEPENDENCIES = {
 	ui: ['svelte', 'bits-ui', '@tolgee/svelte']
 } as const satisfies Partial<Record<Holder, ReadonlyArray<keyof typeof DEPENDENCY_OWNERS>>>;
+
+export const SECTION_OVERRIDES = {
+	web: {
+		'@confect/core': 'devDependencies',
+		'@confect/server': 'devDependencies',
+		atmn: 'devDependencies'
+	}
+} as const satisfies Partial<
+	Record<Holder, Readonly<Partial<Record<keyof typeof DEPENDENCY_OWNERS, Section>>>>
+>;
 
 /**
  * The workspace each script of the flat root manifest moves to, under its present name. A
@@ -352,6 +364,7 @@ export const REPLACED_ROOT_SCRIPTS = {
 export interface OwnerTables {
 	readonly dependencies: Readonly<Record<string, readonly Holder[]>>;
 	readonly peers: Readonly<Partial<Record<Holder, readonly string[]>>>;
+	readonly sections: Readonly<Partial<Record<StarterWorkspace, Readonly<Record<string, Section>>>>>;
 	readonly scripts: Readonly<Record<string, StarterWorkspace | null>>;
 	readonly newScripts: Readonly<
 		Partial<Record<StarterWorkspace, Readonly<Record<string, string>>>>
@@ -362,6 +375,7 @@ export interface OwnerTables {
 export const OWNERS: OwnerTables = {
 	dependencies: DEPENDENCY_OWNERS,
 	peers: PEER_DEPENDENCIES,
+	sections: SECTION_OVERRIDES,
 	scripts: SCRIPT_OWNERS,
 	newScripts: NEW_SCRIPTS,
 	replacedRootScripts: REPLACED_ROOT_SCRIPTS

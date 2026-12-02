@@ -47,9 +47,17 @@ export function pathSetProblems(owners: OwnerTables): string[] {
 					`${label} removes the scripts [${listed(declared?.removedScripts ?? [])}], and owners.ts places [${expectedScripts}] there`
 				);
 			}
-			if (listed(declared?.devDependencies ?? []) !== expectedDependencies) {
+			const removed = declared?.devDependencies ?? [];
+			const derived = dependencies.get(root) ?? [];
+			const kept = derived.filter((dependency) => !removed.includes(dependency));
+			const foreign = removed.filter(
+				(dependency) =>
+					!derived.includes(dependency) &&
+					!(owners.dependencies[dependency] ?? []).some((holder) => rootOf(holder) === root)
+			);
+			if (kept.length > 0 || foreign.length > 0) {
 				problems.push(
-					`${label} removes the devDependencies [${listed(declared?.devDependencies ?? [])}], and owners.ts places [${expectedDependencies}] there`
+					`${label} removes the devDependencies [${listed(removed)}], and owners.ts places [${expectedDependencies}] there`
 				);
 			}
 			return problems;

@@ -464,7 +464,10 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 				],
 				["\t\t'eslint/shadcn-policy.js',\n", ''],
 				["\t\t'tw-animate-css',\n", "\t\t'tw-animate-css',\n\t\t'tailwindcss',\n\t\t'esm-env',\n"],
-				["\t\t'scripts/english-policy/pr-metadata.ts',\n", ''],
+				[
+					"\t\t'scripts/english-policy/pr-metadata.ts',\n",
+					"\t\t'scripts/deploy/delete-preview.ts',\n"
+				],
 				[
 					"\t\t// The move generator, which the move deletes with its inputs.\n\t\t'scripts/layout/apply.ts',\n",
 					''

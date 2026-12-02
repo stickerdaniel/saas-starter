@@ -218,7 +218,11 @@ describe('pathSetProblems', () => {
 			'the tests set of scripts/path-sets.ts for the root package.json removes the scripts [check:created-project, check:reduced-export, test:upstream-report], and owners.ts places [check:created-project, check:reduced-export] there',
 			'the tests set of scripts/path-sets.ts for the root package.json removes the devDependencies [strip-ansi, tinyglobby], and owners.ts places [tinyglobby] there',
 			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the scripts [check:docs-fixture, test:e2e, test:e2e:headed], and owners.ts places [check:docs-fixture, test:e2e, test:e2e:headed, test:upstream-report] there',
-			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the devDependencies [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare], and owners.ts places [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, strip-ansi] there'
+			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the devDependencies [@axe-core/playwright, @confect/core, @confect/server, @sentry/core, atmn, convex-test, dom-accessibility-api, miniflare], and owners.ts places [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare, strip-ansi] there'
+		]);
+		const backendOnly = { ...OWNERS.dependencies, atmn: ['backend'] } as const;
+		expect(pathSetProblems({ ...OWNERS, dependencies: backendOnly })).toEqual([
+			'the tests set of scripts/path-sets.ts for apps/web/package.json removes the devDependencies [@axe-core/playwright, @confect/core, @confect/server, @sentry/core, atmn, convex-test, dom-accessibility-api, miniflare], and owners.ts places [@axe-core/playwright, @sentry/core, dom-accessibility-api, miniflare] there'
 		]);
 	});
 });
@@ -242,6 +246,13 @@ describe('ownerProblems', () => {
 		manifest.dependencies = dependencies;
 		expect(ownerProblems(manifest)).toEqual([
 			'scripts/layout/owners.ts names svix, which the root manifest does not declare'
+		]);
+	});
+
+	it('names a section override for a dependency its workspace does not declare', () => {
+		const sections = { ...OWNERS.sections, ui: { atmn: 'devDependencies' } } as const;
+		expect(ownerProblems(rootManifest(), { ...OWNERS, sections })).toEqual([
+			'scripts/layout/owners.ts gives atmn a section in ui, which does not declare it'
 		]);
 	});
 
@@ -617,7 +628,14 @@ describe('apply on an invented flat tree', () => {
 		directory = undefined;
 	});
 	const inputs: Inputs = {
-		owners: { dependencies: {}, peers: {}, scripts: {}, newScripts: {}, replacedRootScripts: {} },
+		owners: {
+			dependencies: {},
+			peers: {},
+			sections: {},
+			scripts: {},
+			newScripts: {},
+			replacedRootScripts: {}
+		},
 		projectFiles: [],
 		replacements: [],
 		repositoryChecks: false

@@ -55,7 +55,16 @@ describe('reduceManifest', () => {
 			'apps/web/',
 			'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay',
 			['check:docs-fixture', 'test:e2e', 'test:e2e:headed'],
-			['@axe-core/playwright', '@sentry/core', 'dom-accessibility-api', 'miniflare']
+			[
+				'@axe-core/playwright',
+				'@confect/core',
+				'@confect/server',
+				'@sentry/core',
+				'atmn',
+				'convex-test',
+				'dom-accessibility-api',
+				'miniflare'
+			]
 		],
 		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], []]
 	])(
@@ -92,7 +101,7 @@ describe('reduceManifest', () => {
 				const { 'test:e2e': e2e = '', ...scripts } = full.scripts;
 				return { ...full, scripts: { ...scripts, 'ci:e2e': e2e } };
 			},
-			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@sentry/core","dom-accessibility-api","miniflare"]'
+			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@confect/core","@confect/server","@sentry/core","atmn","convex-test","dom-accessibility-api","miniflare"]'
 		],
 		[
 			'that is reduced but has miniflare back',
