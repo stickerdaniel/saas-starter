@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
-import { readText, writeText, type Run } from './run.ts';
+import { WORKSPACES, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
+import { readText, treeFiles, writeText, type Run } from './run.ts';
 
 const DOCUMENT =
 	/^(?:docs\/.*\.md|README\.md|(?:.*\/)?AGENTS\.md|\.(?:agents|claude|codex)\/.*\.md|\.cursor\/.*\.mdc?)$/;
@@ -64,6 +65,71 @@ export function rewriteDocumentLinks(run: Run): void {
 			LINK,
 			(_whole, link: string) => `](${rewriteLink(run, document, link, destination) ?? link})`
 		);
+		if (next !== text) writeText(run, at, next);
+	}
+}
+
+const RUN = /\bbun run ([\w:.-]*\w)(?![\w./-])/g;
+const DIRECT = /\bbun (?!run\b)((?:\.\/)?[\w@-][\w./@-]*\.(?:ts|js|mjs|cjs))(?![\w./-])/g;
+const ROOT_DIRECTORY_ROW = /^\|\s*Root directory\s*\|/m;
+const FENCE = /^\s*```/;
+
+/** Lines of a guide whose commands start at the repository root: no cd line before them in their code block, no host Root directory row for their table. */
+function rootLines(text: string, isDirectory: (path: string) => boolean): boolean[] {
+	const rooted = ROOT_DIRECTORY_ROW.test(text);
+	let fenced = false;
+	let moved = false;
+	return text.split('\n').map((line) => {
+		if (FENCE.test(line)) {
+			fenced = !fenced;
+			moved = false;
+			return false;
+		}
+		const cd = fenced ? /^\s*(?:\$\s*)?cd ([\w./-]+)\s*$/.exec(line) : null;
+		if (cd) moved = isDirectory(posix.normalize(cd[1]!));
+		if (fenced) return !moved;
+		return !(rooted && line.startsWith('|'));
+	});
+}
+
+/**
+ * Rewrites the commands of guides, skills and agent files that leave the root: a root script that
+ * moved to a workspace to its owner form, the web app first, and a direct path to the file the
+ * move table gives it.
+ */
+export function rewriteDocumentCommands(run: Run): void {
+	const files = new Set(treeFiles(run));
+	const isDirectory = (path: string) => [...files].some((file) => file.startsWith(`${path}/`));
+	const rootScripts = run.manifests.get('root')?.scripts ?? {};
+	const owners = (script: string) =>
+		(['web', ...Object.keys(WORKSPACES)] as StarterWorkspace[]).filter(
+			(workspace) =>
+				workspace !== 'root' && run.manifests.get(workspace)?.scripts?.[script] !== undefined
+		);
+	for (const document of run.flatPaths.filter((path) => DOCUMENT.test(path))) {
+		const at = run.table.place(document)?.to;
+		if (!at) continue;
+		const text = readText(run, at);
+		const rooted = rootLines(text, isDirectory);
+		const next = text
+			.split('\n')
+			.map((line, index) =>
+				rooted[index]
+					? line
+							.replace(RUN, (whole, script: string) => {
+								if (rootScripts[script] !== undefined) return whole;
+								const [owner] = owners(script);
+								return owner ? `bun run --filter ${WORKSPACES[owner].name} ${script}` : whole;
+							})
+							.replace(DIRECT, (whole, target: string) => {
+								const path = posix.normalize(target);
+								if (files.has(path)) return whole;
+								const to = run.table.place(path)?.to;
+								return to && files.has(to) ? `bun ${to}` : whole;
+							})
+					: line
+			)
+			.join('\n');
 		if (next !== text) writeText(run, at, next);
 	}
 }

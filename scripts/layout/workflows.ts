@@ -149,10 +149,7 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		sha256: '6f3fb5ee58974d9a5fbc710555516cb5d6d75e9321b782f222fce28873e02d3c',
 		edits: [
 			...CREATOR_FILTERS,
-			[
-				'      - run: bun svelte-kit sync\n',
-				'      - run: bun svelte-kit sync\n        working-directory: apps/web\n'
-			],
+			['      - run: bun svelte-kit sync\n', '      - run: bun run --cwd apps/web kit:sync\n'],
 			[
 				`      - run: bun vitest --config vitest.tooling.config.ts --run ${CREATOR_ROOT_TESTS}\n`,
 				`      - run: bun run test:root ${CREATOR_ROOT_TESTS}\n`
@@ -327,6 +324,10 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				'        shell: bash\n        run: |\n          config=node_modules/.cache/kit-sync-ci/vite.config.mjs',
 				'        shell: bash\n        working-directory: apps/web\n        run: |\n          config=node_modules/.cache/kit-sync-ci/vite.config.mjs'
+			],
+			[
+				'          bun svelte-kit sync --config "$config"',
+				'          bun run kit:sync --config "$config"'
 			],
 			[
 				'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts',

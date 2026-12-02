@@ -268,6 +268,7 @@ export const NEW_SCRIPTS = {
 	},
 	web: {
 		codegen: 'bun svelte-kit sync && varlock codegen',
+		'kit:sync': 'svelte-kit sync',
 		'i18n:pull':
 			'varlock run -- bun run _tolgee:pull && prettier --ignore-path ../../.prettierignore --write ../../packages/product-config/src/i18n/*.json && bun run i18n:sync',
 		'i18n:sync': 'bun run --filter @repo/product-config i18n:sync && bun scripts/sync-locales.ts',

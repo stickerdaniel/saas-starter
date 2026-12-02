@@ -26,6 +26,15 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		sha256: 'a15b05aaf190bde453730f5dbce8950b4d13cac6e88d2388b147b7b51b362bda',
 		edits: [['"functions": "src/lib/convex/"', '"functions": "convex/"']]
 	},
+	'docs/deployment/cloudflare.md': {
+		sha256: '58e6f22f9067a1b6f25124a0799cbe87169519fc73d234ba4a75ef3baa148279',
+		edits: [
+			[
+				'| ------------------------------------ | ------------------------------------------- |\n',
+				'| ------------------------------------ | ------------------------------------------- |\n| Root directory | `apps/web` |\n'
+			]
+		]
+	},
 	'e2e/forgot-reset-password.spec.ts': {
 		sha256: 'd2b3b92586c7e7207f54b99dec6b13ed867181735c5ecc8cd395f003086a2fcb',
 		edits: [
