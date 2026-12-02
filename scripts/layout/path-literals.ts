@@ -139,7 +139,18 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"\tconst source = watch(path.join(checkout, 'src'), { recursive: true }, (_event, filename) => {\n\t\tif (filename === null) handlers.onSource();\n\t\telse dispatch(`src/${slashed(filename.toString())}`);\n\t});\n",
 				'\tconst sources = SOURCE_DIRECTORIES.filter((directory) =>\n\t\texistsSync(path.join(checkout, directory))\n\t).map((directory) =>\n\t\twatch(path.join(checkout, directory), { recursive: true }, (_event, filename) => {\n\t\t\tif (filename === null) handlers.onSource();\n\t\t\telse dispatch(`${directory}/${slashed(filename.toString())}`);\n\t\t})\n\t);\n'
 			],
-			['\t\tsource,\n\t\t...[...directories]', '\t\t...sources,\n\t\t...[...directories]'],
+			[
+				'\t\tsource,\n\t\t...[...directories]',
+				'\t\t...sources,\n\t\t...edges,\n\t\t...[...directories]'
+			],
+			[
+				'\tconst directories = new Set([...named.keys()].map((file) => path.dirname(file)));\n',
+				"\tconst edges = edgeDirectories(checkout).map((directory) =>\n\t\twatch(directory, { recursive: true }, (_event, filename) => {\n\t\t\tif (filename === null) handlers.onSource();\n\t\t\telse if (\n\t\t\t\t!slashed(filename.toString()).split('/').includes('node_modules') &&\n\t\t\t\tchanged(path.join(directory, filename.toString()))\n\t\t\t)\n\t\t\t\thandlers.onSource();\n\t\t})\n\t);\n\tconst directories = new Set([...named.keys()].map((file) => path.dirname(file)));\n"
+			],
+			[
+				'export function watchCheckout(',
+				"function edgeDirectories(root: string): string[] {\n\tconst manifest = path.join(root, 'package.json');\n\tif (!existsSync(manifest)) return [];\n\tconst { dependencies = {} } = JSON.parse(readFileSync(manifest, 'utf8')) as {\n\t\tdependencies?: Record<string, string>;\n\t};\n\treturn Object.entries(dependencies).flatMap(([name, version]) => {\n\t\tconst link = path.join(root, 'node_modules', name);\n\t\treturn version.startsWith('workspace:') && existsSync(link) ? [realpathSync.native(link)] : [];\n\t});\n}\n\nexport function watchCheckout("
+			],
 			{ all: '\troot = process.cwd()\n', to: '\troot = BACKEND_ROOT\n' },
 			[
 				"\tconst statusFile = path.join(root, '.convex', files.status);\n\tconst urlFile = path.join(root, '.convex', files.backendUrl);\n",
