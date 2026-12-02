@@ -51,6 +51,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
 	backendPaths,
@@ -381,6 +382,37 @@ async function membersOf(tree: RevisionTree, workspaces: unknown): Promise<strin
 		.sort();
 }
 
+function functionsRootOf(directory: string, functions: string): string {
+	return path.posix.normalize(path.posix.join(directory, functions)).replace(/\/$/, '');
+}
+
+type MemberConfig = {
+	readonly member: string;
+	readonly functions: string;
+	readonly settings: Record<string, unknown>;
+};
+
+function backendRootAmong(tree: RevisionTree, candidates: readonly string[]): string | undefined {
+	if (candidates.includes('')) return undefined;
+	const configs: MemberConfig[] = [];
+	for (const member of candidates) {
+		const config = jsonObjectAt(tree, path.posix.join(member, 'convex.json'));
+		if (typeof config === 'string') return undefined;
+		const { functions = 'convex', ...settings } = config;
+		if (typeof functions !== 'string' || path.posix.isAbsolute(functions)) return undefined;
+		configs.push({ member, functions: functionsRootOf(member, functions), settings });
+	}
+	const [owner, ...otherOwners] = configs.filter(
+		({ member, functions }) => isBelowAny(functions, [member]) && tree.isDirectory(functions)
+	);
+	if (!owner || otherOwners.length > 0) return undefined;
+	const launchesOwner = configs.every(
+		({ functions, settings }) =>
+			functions === owner.functions && isDeepStrictEqual(settings, owner.settings)
+	);
+	return launchesOwner ? owner.member : undefined;
+}
+
 async function layoutOf(tree: RevisionTree): Promise<LayoutReading> {
 	const manifest = tree.isFile('package.json') ? jsonObjectAt(tree, 'package.json') : {};
 	if (typeof manifest === 'string') return { refusal: manifest };
@@ -389,7 +421,8 @@ async function layoutOf(tree: RevisionTree): Promise<LayoutReading> {
 	const candidates = ['', ...members].filter((directory) =>
 		tree.isFile(path.posix.join(directory, 'convex.json'))
 	);
-	if (candidates.length !== 1) {
+	const backendRoot = candidates.length === 1 ? candidates[0] : backendRootAmong(tree, candidates);
+	if (backendRoot === undefined) {
 		const named = candidates.map((directory) => path.posix.join(directory, 'convex.json'));
 		return {
 			refusal:
@@ -398,7 +431,6 @@ async function layoutOf(tree: RevisionTree): Promise<LayoutReading> {
 					: `convex-consumer-compat: ${tree.name} holds ${named.join(' and ')}, so this check cannot tell which one is its backend.`
 		};
 	}
-	const backendRoot = candidates[0]!;
 	const configFile = path.posix.join(backendRoot, 'convex.json');
 	const config = jsonObjectAt(tree, configFile);
 	if (typeof config === 'string') return { refusal: config };
@@ -407,9 +439,7 @@ async function layoutOf(tree: RevisionTree): Promise<LayoutReading> {
 			refusal: `convex-consumer-compat: the functions entry of ${configFile} at ${tree.name} is no path.`
 		};
 	}
-	const convexRoot = path.posix
-		.normalize(path.posix.join(backendRoot, config.functions ?? 'convex'))
-		.replace(/\/$/, '');
+	const convexRoot = functionsRootOf(backendRoot, config.functions ?? 'convex');
 	if (convexRoot.startsWith('..') || !tree.isDirectory(convexRoot)) {
 		return {
 			refusal: `convex-consumer-compat: ${configFile} at ${tree.name} names the functions directory ${convexRoot}, which ${tree.name} does not hold.`
