@@ -368,7 +368,9 @@ describe('password reset issuance job', () => {
 		const t = harness();
 		await createUser(t, KNOWN, 'credential');
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const seedFailure = new Error(`resource lookup failed near ${KNOWN}`);
+		const seedFailure = Object.assign(new Error(`resource lookup failed near ${KNOWN}`), {
+			name: `LookupError ${KNOWN}`
+		});
 
 		await t.run(async (ctx) => {
 			let failed = false;
@@ -382,9 +384,7 @@ describe('password reset issuance job', () => {
 			await issuePasswordReset({ ...ctx, runQuery } as never, { email: KNOWN });
 		});
 
-		expect(errors.mock.calls).toEqual([
-			[{ code: 'password_reset_auth_log', level: 'error', error: 'Error' }]
-		]);
+		expect(errors.mock.calls).toEqual([[{ code: 'password_reset_auth_log', level: 'error' }]]);
 		expect(await verifications(t)).toHaveLength(1);
 	});
 

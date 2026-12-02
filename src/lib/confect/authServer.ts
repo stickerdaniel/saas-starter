@@ -703,12 +703,8 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
 };
 
 const issuanceLogger: BetterAuthOptions['logger'] = {
-	log: (level, _message, ...args: unknown[]) => {
-		const event = {
-			code: 'password_reset_auth_log',
-			level,
-			error: args.find((arg): arg is Error => arg instanceof Error)?.name
-		};
+	log: (level) => {
+		const event = { code: 'password_reset_auth_log', level };
 		if (level === 'error') console.error(event);
 		else console.warn(event);
 	}
