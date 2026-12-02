@@ -389,7 +389,7 @@ export function assertBuildMetadata(
 	assertMetadata(version, config, expected);
 }
 
-/** After a mismatch, wait 500 ms and sample the alias again if the deadline has not passed, until it serves the accepted build. */
+/** Sample the alias until it serves the accepted build. A build identity mismatch with more than 500 ms left gets a 500 ms wait and, before the deadline, another sample. Any other failure is final. */
 export async function waitForBuild(
 	sample: () => Promise<readonly [unknown, unknown]>,
 	expected: Parameters<typeof assertBuildMetadata>[2],
