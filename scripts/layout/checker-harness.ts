@@ -27,7 +27,7 @@ export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 	],
 	[
 		"\t\tlinkDependencies(realpathSync.native(ROOT), checkerTemplateRepository);\n\t\tconst templateAppBeforeSeed = existsSync(\n\t\t\tpath.join(checkerTemplateRepository, 'node_modules', '$app')\n\t\t);",
-		"\t\tlinkDependencies(realpathSync.native(ROOT), checkerTemplateRepository);\n\t\tconst templateApp = path.join(checkerTemplateRepository, 'apps/web');\n\t\tlinkDependencies(realpathSync.native(path.join(ROOT, 'apps/web')), templateApp);\n\t\tconst templateAppBeforeSeed = existsSync(path.join(templateApp, 'node_modules', '$app'));"
+		"\t\tlinkDependencies(realpathSync.native(ROOT), checkerTemplateRepository);\n\t\tconst templateApp = path.join(checkerTemplateRepository, 'apps/web');\n\t\tconst templateAppBeforeSeed = existsSync(path.join(templateApp, 'node_modules', '$app'));"
 	],
 	[
 		'\t\t\tseedGeneratedKitProject(checkerTemplateRepository);',
