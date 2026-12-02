@@ -702,12 +702,27 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
 	return betterAuth({ ...options, plugins: [...options.plugins, passwordResetAdmission(ctx)] });
 };
 
+const issuanceLogger: BetterAuthOptions['logger'] = {
+	log: (level, _message, ...args: unknown[]) => {
+		const event = {
+			code: 'password_reset_auth_log',
+			level,
+			error: args.find((arg): arg is Error => arg instanceof Error)?.name
+		};
+		if (level === 'error') console.error(event);
+		else console.warn(event);
+	}
+};
+
 export const issuePasswordReset = async (
 	ctx: GenericActionCtx<DataModel>,
 	request: PasswordResetRequest
 ): Promise<void> => {
 	try {
-		await betterAuth(createAuthOptions(ctx)).api.requestPasswordReset({ body: request });
+		await betterAuth({
+			...createAuthOptions(ctx),
+			logger: issuanceLogger
+		}).api.requestPasswordReset({ body: request });
 	} catch {
 		console.error({ code: 'password_reset_issuance_failed' });
 	}

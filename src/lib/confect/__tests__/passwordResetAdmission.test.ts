@@ -1,7 +1,7 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import type { SendEmailOptions } from '@convex-dev/resend';
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { convexTest } from 'convex-test';
 import { getFunctionName, type FunctionReference } from 'convex/server';
@@ -13,6 +13,7 @@ import { createAuth, createAuthOptions, issuePasswordReset } from '../authServer
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
 import { resend } from '../emails/resend';
+import { t as translate } from '../i18n/translations';
 
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
@@ -58,11 +59,14 @@ function admissionCtx(runAfter = vi.fn(async () => 'scheduled-job-id')) {
 type AdmissionCtx = ReturnType<typeof admissionCtx>;
 
 function productionAuth(ctx: AdmissionCtx) {
-	const { options } = createAuth(ctx as never);
+	const options: BetterAuthOptions = createAuth(ctx as never).options;
 	return betterAuth({
 		...options,
-		rateLimit: { enabled: true },
-		advanced: { disableOriginCheck: false }
+		rateLimit: { ...options.rateLimit, enabled: options.rateLimit?.enabled ?? true },
+		advanced: {
+			...options.advanced,
+			disableOriginCheck: options.advanced?.disableOriginCheck ?? false
+		}
 	});
 }
 
@@ -72,12 +76,12 @@ const clientAddress = () => `198.51.100.${++nextAddress}`;
 async function requestReset(
 	auth: { handler: (request: Request) => Promise<Response> },
 	body: unknown,
-	ip = clientAddress()
+	{ ip = clientAddress(), headers = {} }: { ip?: string; headers?: Record<string, string> } = {}
 ) {
 	const response = await auth.handler(
 		new Request(`${SITE_URL}/api/auth/request-password-reset`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+			headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, ...headers },
 			body: JSON.stringify(body)
 		})
 	);
@@ -159,10 +163,23 @@ describe('password reset admission', () => {
 			(await requestReset(auth, { email: KNOWN, redirectTo: 'https://attacker.example/reset' }))
 				.status
 		).toBe(403);
+		expect(
+			(
+				await requestReset(
+					auth,
+					{ email: KNOWN },
+					{ headers: { cookie: 'session=present', origin: 'https://attacker.example' } }
+				)
+			).status
+		).toBe(403);
 
 		const withoutCallback = betterAuth({
 			...auth.options,
-			emailAndPassword: { ...auth.options.emailAndPassword, sendResetPassword: undefined }
+			emailAndPassword: {
+				...auth.options.emailAndPassword,
+				enabled: true,
+				sendResetPassword: undefined
+			}
 		});
 		const disabled = await requestReset(withoutCallback, { email: KNOWN });
 		expect(disabled.status).toBe(400);
@@ -182,7 +199,7 @@ describe('password reset admission', () => {
 
 		const statuses = [];
 		for (const email of [KNOWN, UNKNOWN, KNOWN, UNKNOWN]) {
-			statuses.push((await requestReset(auth, { email }, ip)).status);
+			statuses.push((await requestReset(auth, { email }, { ip })).status);
 		}
 
 		expect(statuses).toEqual([200, 200, 200, 429]);
@@ -252,7 +269,7 @@ async function verifications(t: Harness) {
 	return result.page as Array<{ identifier: string; value: string; expiresAt: number }>;
 }
 
-async function sentTemplate(t: Harness, args: unknown) {
+async function sentMail(t: Harness, args: unknown) {
 	const sent: SendEmailOptions[] = [];
 	vi.spyOn(resend, 'sendEmail').mockImplementation((async (
 		_ctx: unknown,
@@ -262,8 +279,18 @@ async function sentTemplate(t: Harness, args: unknown) {
 		return 'email-id';
 	}) as never);
 	await t.mutation(internal.emails.send.sendResetPasswordEmail, args as never);
-	return sent[0]?.headers?.find((header) => header.name === 'X-Email-Template')?.value;
+	const [mail] = sent;
+	return {
+		template: mail?.headers?.find((header) => header.name === 'X-Email-Template')?.value,
+		subject: mail?.subject,
+		text: mail?.text
+	};
 }
+
+const mailWording = (kind: 'reset_password' | 'set_password') => ({
+	subject: translate('en', `email.subject.${kind}`),
+	text: expect.stringContaining(translate('en', `email.${kind}.body`))
+});
 
 describe('password reset issuance job', () => {
 	beforeEach(() => vi.useFakeTimers());
@@ -290,7 +317,10 @@ describe('password reset issuance job', () => {
 				}
 			]
 		]);
-		expect(await sentTemplate(t, (await pendingJobs(t))[0]![1])).toBe('password-reset');
+		expect(await sentMail(t, (await pendingJobs(t))[0]![1])).toEqual({
+			template: 'password-reset',
+			...mailWording('reset_password')
+		});
 
 		const reset = (newPassword: string) =>
 			t.run(async (ctx) => createAuth(ctx).api.resetPassword({ body: { token, newPassword } }));
@@ -306,7 +336,10 @@ describe('password reset issuance job', () => {
 
 		const [job] = await pendingJobs(t);
 		expect(job?.[0]).toBe('emails/send:sendResetPasswordEmail');
-		expect(await sentTemplate(t, job![1])).toBe('password-set');
+		expect(await sentMail(t, job![1])).toEqual({
+			template: 'password-set',
+			...mailWording('set_password')
+		});
 	});
 
 	it('writes and schedules nothing for an unknown address', async () => {
@@ -329,6 +362,30 @@ describe('password reset issuance job', () => {
 
 		expect(errors.mock.calls).toEqual([[{ code: 'password_reset_issuance_failed' }]]);
 		expect(await verifications(t)).toEqual([]);
+	});
+
+	it('reports a failed resource seed without the raw error and still issues the token', async () => {
+		const t = harness();
+		await createUser(t, KNOWN, 'credential');
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const seedFailure = new Error(`resource lookup failed near ${KNOWN}`);
+
+		await t.run(async (ctx) => {
+			let failed = false;
+			const runQuery = (reference: unknown, args: { model?: string }) => {
+				if (failed || args.model !== 'oauthResource') {
+					return ctx.runQuery(reference as never, args as never);
+				}
+				failed = true;
+				return Promise.reject(seedFailure);
+			};
+			await issuePasswordReset({ ...ctx, runQuery } as never, { email: KNOWN });
+		});
+
+		expect(errors.mock.calls).toEqual([
+			[{ code: 'password_reset_auth_log', level: 'error', error: 'Error' }]
+		]);
+		expect(await verifications(t)).toHaveLength(1);
 	});
 
 	it('reports a failed mail scheduling with a fixed code and no address', async () => {
