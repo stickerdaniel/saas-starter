@@ -725,7 +725,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			["convexDir: 'src/lib/convex'", "convexDir: '../../packages/backend/convex'"],
 			[
 				'const licenses = thirdPartyLicenses();',
-				"const licenses = thirdPartyLicenses({\n\tcssDirectories: ['src', path.dirname(createRequire(import.meta.url).resolve('@repo/ui/tokens.css'))]\n});"
+				"const licenses = thirdPartyLicenses({\n\trepositoryStylePackages: [\n\t\t{\n\t\t\tname: '@repo/ui',\n\t\t\tdirectory: path.dirname(createRequire(import.meta.url).resolve('@repo/ui/tokens.css'))\n\t\t}\n\t]\n});"
 			]
 		]
 	}
