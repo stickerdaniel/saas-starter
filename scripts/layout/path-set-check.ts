@@ -1,5 +1,5 @@
 import { WORKSPACES, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
-import { compareCodeUnits } from '../../.agents/skills/upstream-sync/scripts/apply-layout.ts';
+import { compareCodeUnits } from '../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
 import { pathSets, type ManifestReduction, type WorkspaceRoot } from '../path-sets.ts';
 import type { OwnerTables } from './owners.ts';
 

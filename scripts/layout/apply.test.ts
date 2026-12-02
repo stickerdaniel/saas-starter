@@ -9,7 +9,7 @@ import { BASE_TABLE, type StarterWorkspace } from '../../.agents/skills/upstream
 import {
 	fileReferences,
 	trackedPaths
-} from '../../.agents/skills/upstream-sync/scripts/apply-layout.ts';
+} from '../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
 import { WORKSPACE_CHECK_LAYOUT } from '../__fixtures__/static-checks/workspace-layout.ts';
 import { apply, PartialTree } from './apply.ts';
 import { layoutDifferences, layoutPaths } from './checkout-layout.ts';

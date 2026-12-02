@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compareCodeUnits } from '../../.agents/skills/upstream-sync/scripts/apply-layout.ts';
+import { compareCodeUnits } from '../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
 import { StaleInput, type Run } from './run.ts';
 
 const PRETTIER = createRequire(import.meta.url).resolve('prettier/bin/prettier.cjs');

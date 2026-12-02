@@ -76,6 +76,17 @@ fork was forked from another fork, pass `--upstream <url>` (or set `upstreamUrl`
 marker) to point at the right template. Both scripts stop when `origin` has a newer
 marker than this checkout; start over from a fresh worktree.
 
+## Map the workspace move
+
+`scripts/apply-layout.ts` maps this fork's paths and imports through the move table
+`layout/v3.ts` and the fork's `.upstream-sync.layout.ts`. Before its first mapper command, a fork syncs to the parent of the move commit while flat and runs `bun install` there.
+A module that does not resolve ends the command with exit 2, the specifier, the importing
+file and that sentence. Exit 1 is a check that ran and failed.
+
+```bash
+bun .agents/skills/upstream-sync/scripts/apply-layout.ts --check   # every tracked path lands on one destination
+```
+
 ## Detect this fork's divergences
 
 Do not assume; detect from the diff against the fork point. Categories: branding/legal

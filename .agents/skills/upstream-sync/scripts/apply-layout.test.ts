@@ -26,7 +26,7 @@ import {
 	trackedPaths,
 	UPSTREAM_CONTEXT,
 	UPSTREAM_REPOSITORY
-} from './apply-layout';
+} from './layout-mapper';
 
 vi.setConfig({ testTimeout: 60_000 });
 

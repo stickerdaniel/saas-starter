@@ -18,7 +18,7 @@ import {
 	compareCodeUnits,
 	fileReferences,
 	type FileReference
-} from '../../../.agents/skills/upstream-sync/scripts/apply-layout.ts';
+} from '../../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
 import { inPathSets, type WorkspaceRoot } from '../../path-sets.ts';
 
 const SECTIONS = [
