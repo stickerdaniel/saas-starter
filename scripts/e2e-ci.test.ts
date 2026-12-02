@@ -14,6 +14,7 @@ import {
 	resolveBuild,
 	triggeringCheckId,
 	verifiedCloudflarePreview,
+	waitForBuild,
 	backendKey,
 	cases,
 	reconcile,
@@ -241,6 +242,7 @@ describe('Cloudflare build record selection', () => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 	closeServers();
 });
 
@@ -593,6 +595,86 @@ describe('preview metadata policies', () => {
 
 	it('keeps the generic check for configs without a build identity', () => {
 		expect(() => assertMetadata(version, backends, expected)).not.toThrow();
+	});
+
+	describe('waiting for the accepted build', () => {
+		const previous = 'f'.repeat(40);
+		const builds = {
+			previous: {
+				version: { version: previous },
+				config: {
+					convexUrl: 'https://previous-heron.convex.cloud',
+					convexSiteUrl: 'https://previous-heron.convex.site',
+					sourceSha: previous,
+					buildUuid: old,
+					generatedAt: 'earlier'
+				}
+			},
+			accepted: {
+				version,
+				config: { ...backends, sourceSha: sha, buildUuid: current, generatedAt: 'now' }
+			}
+		};
+		type Build = keyof typeof builds;
+		/** Each sample reads the version file and the discovery file in separate requests. */
+		function alias(samples: Array<[Build, Build]>) {
+			const reads = vi.fn(async () => {
+				const [front, discovery] = required(
+					samples[Math.min(reads.mock.calls.length - 1, samples.length - 1)],
+					'served sample'
+				);
+				return [builds[front].version, builds[discovery].config] as const;
+			});
+			return reads;
+		}
+		async function settle(check: Promise<unknown>) {
+			let outcome = 'pending';
+			void check.then(
+				() => (outcome = 'passed'),
+				(error: Error) => (outcome = error.message)
+			);
+			await vi.advanceTimersByTimeAsync(20_000);
+			return outcome;
+		}
+
+		it('samples again while the alias mixes the previous and the accepted build', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			const sample = alias([
+				['previous', 'previous'],
+				['accepted', 'previous'],
+				['accepted', 'accepted']
+			]);
+			expect(await settle(waitForBuild(sample, expected, 10_000))).toBe('passed');
+			expect(sample).toHaveBeenCalledTimes(3);
+		});
+
+		it('fails at once when the accepted build names other backends', async () => {
+			vi.useFakeTimers();
+			const sample = vi.fn(
+				async () =>
+					[
+						version,
+						{ ...builds.accepted.config, convexUrl: builds.previous.config.convexUrl }
+					] as const
+			);
+			expect(await settle(waitForBuild(sample, expected, 10_000))).toBe(
+				'Preview backend discovery changed'
+			);
+			expect(sample).toHaveBeenCalledTimes(1);
+		});
+
+		it('names the last mixed sample when the wait ends', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			const sample = alias([['accepted', 'previous']]);
+			const message = await settle(waitForBuild(sample, expected, 10_000));
+			expect(message).toContain(`served build "${old}" of "${previous}", expected ${current}`);
+			expect(sample).toHaveBeenCalledTimes(20);
+			const after = alias([['accepted', 'previous']]);
+			expect(await settle(waitForBuild(after, expected, 0))).toContain('Preview build changed');
+			expect(after).toHaveBeenCalledTimes(1);
+		});
 	});
 
 	it('maps only known action policies', () => {

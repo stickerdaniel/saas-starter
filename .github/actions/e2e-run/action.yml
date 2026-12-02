@@ -12,7 +12,7 @@ inputs:
     description: Public shard count
   metadata-policy:
     default: generic
-    description: generic checks frontend revision and backends; cf-build also requires the accepted Workers build and waits up to 10s for its revision before execution
+    description: generic checks frontend revision and backends; cf-build also requires the accepted Workers build and waits up to 10s for that build before execution
   auth-secret:
     default: ''
     description: Test helper secret, exclusive lane only

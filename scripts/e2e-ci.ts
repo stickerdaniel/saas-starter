@@ -377,12 +377,35 @@ export function assertBuildMetadata(
 ) {
 	if (!SHA.test(expected.sha) || !BUILD_UUID.test(expected.buildUuid))
 		throw new Error('Strict preview check requires the accepted source SHA and build UUID');
-	assertMetadata(version, config, expected);
-	const served = config as { sourceSha?: unknown; buildUuid?: unknown };
-	if (served.sourceSha !== expected.sha || served.buildUuid !== expected.buildUuid)
-		throw new Error(
-			`Preview build changed: expected ${expected.buildUuid}, served ${JSON.stringify(served.buildUuid ?? null).slice(0, 80)}`
+	const served = (config ?? {}) as { sourceSha?: unknown; buildUuid?: unknown };
+	if (served.sourceSha !== expected.sha || served.buildUuid !== expected.buildUuid) {
+		const [uuid, source] = [served.buildUuid, served.sourceSha].map((value) =>
+			JSON.stringify(value ?? null).slice(0, 80)
 		);
+		throw new RevisionMismatch(
+			`Preview build changed: served ${servedRevision(version)}, expected ${expected.sha}; served build ${uuid} of ${source}, expected ${expected.buildUuid}`
+		);
+	}
+	assertMetadata(version, config, expected);
+}
+
+/** Sample the alias every 500 ms until it serves the accepted build or the wait ends. */
+export async function waitForBuild(
+	sample: () => Promise<readonly [unknown, unknown]>,
+	expected: Parameters<typeof assertBuildMetadata>[2],
+	waitMs: number
+) {
+	const sampleMs = 500;
+	const deadline = Date.now() + waitMs;
+	for (;;) {
+		try {
+			return assertBuildMetadata(...(await sample()), expected);
+		} catch (error) {
+			if (!(error instanceof RevisionMismatch) || deadline - Date.now() <= sampleMs) throw error;
+			console.log(`${error.message}; sampling again in ${sampleMs}ms`);
+			await new Promise((resolve) => setTimeout(resolve, sampleMs));
+		}
+	}
 }
 
 /** Map the e2e-run action's metadata-policy input to its CLI check. */
@@ -509,19 +532,11 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 	} else if (mode === 'check') {
 		assertMetadata(...(await metadata()), expectedTarget());
 	} else if (mode === 'check-cf-build') {
-		const expected = { ...expectedTarget(), buildUuid: process.env.E2E_BUILD_UUID ?? '' };
-		const sampleMs = 500;
-		const deadline = Date.now() + revisionWaitMs;
-		for (;;) {
-			try {
-				assertBuildMetadata(...(await metadata()), expected);
-				break;
-			} catch (error) {
-				if (!(error instanceof RevisionMismatch) || deadline - Date.now() <= sampleMs) throw error;
-				console.log(`${error.message}; sampling again in ${sampleMs}ms`);
-				await new Promise((resolve) => setTimeout(resolve, sampleMs));
-			}
-		}
+		await waitForBuild(
+			metadata,
+			{ ...expectedTarget(), buildUuid: process.env.E2E_BUILD_UUID ?? '' },
+			revisionWaitMs
+		);
 		console.log(`Preview still serves build ${process.env.E2E_BUILD_UUID}`);
 	} else if (mode === 'reconcile') {
 		const directory = required(process.argv[3], 'evidence directory argument');
