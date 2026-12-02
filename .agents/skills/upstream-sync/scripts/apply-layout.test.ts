@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,12 +18,14 @@ import {
 	aliasImportEntries,
 	aliasMap,
 	checkTotality,
+	classifyTarget,
 	compareEdges,
 	forbiddenPairs,
 	loadTable,
 	plannedSpecifiers,
 	readImportEdges,
 	selectRatchet,
+	stylesheetSelections,
 	trackedPaths,
 	UPSTREAM_CONTEXT,
 	UPSTREAM_REPOSITORY
@@ -139,6 +142,156 @@ describe('apply-layout --check', () => {
 		const result = layout(root, '--check');
 		expect(result.stderr).toContain('src/lib/voice/ collides with the rule for src/');
 		expect(result.status).toBe(1);
+	});
+});
+
+const product = (rules: readonly MoveRule[]) => ({
+	'.upstream-sync.layout.ts': `export default { rules: ${JSON.stringify(rules)} };\n`
+});
+
+const site = (css: string, rules: readonly MoveRule[], files: Record<string, string> = {}) => ({
+	'site/package.json': '{ "name": "site" }\n',
+	'site/src/app.css': css,
+	...files,
+	...product([
+		{ from: 'site/package.json', to: 'apps/site/package.json', owner: 'site' },
+		{ from: 'site/src/', to: 'apps/site/src/', owner: 'site' },
+		...rules
+	])
+});
+
+function treeDigest(root: string): string {
+	const listed = run(root, 'git', ['ls-files', '--cached', '--others']).stdout.trim().split('\n');
+	return createHash('sha256')
+		.update(listed.map((path) => `${path}\0${readFileSync(join(root, path), 'utf8')}`).join('\0'))
+		.digest('hex');
+}
+
+describe('stylesheet targets of the move', () => {
+	it.each([
+		['https://host/a b', 'url', 'outside'],
+		['//host/x', 'url', 'outside'],
+		['data:text/plain,a b', 'url', 'outside'],
+		['#icon', 'url', 'outside'],
+		['/fonts/a.woff2', 'url', 'root'],
+		['./font.woff2?v=1#top', 'url', 'relative'],
+		['../fonts/a.woff2', 'url', 'relative'],
+		['https://host/a.css', 'style', 'outside'],
+		['./a.css', 'style', 'relative'],
+		['declared', 'style', 'package'],
+		['@repo/ui/cfg', 'style', 'package']
+	] as const)('accepts %s in a %s place as %s', (text, kind, form) => {
+		expect(classifyTarget({ text, kind })).toMatchObject({ form });
+	});
+
+	it('keeps the suffix of a path target apart from its key', () => {
+		expect(classifyTarget({ text: './font.woff2?v=1#top', kind: 'url' })).toEqual({
+			form: 'relative',
+			key: './font.woff2',
+			suffix: '?v=1#top'
+		});
+	});
+
+	it.each([
+		['@repo/ui/logo.svg', 'url', 'Write ./name'],
+		['image1.jpg', 'url', 'Write ./name'],
+		['asset-key?v=1', 'url', 'Write ./name'],
+		['./My Font.woff2', 'url', 'no relative path'],
+		['./Local File.css', 'style', 'no relative path'],
+		['/fonts/Family Name.woff2', 'url', 'no root path'],
+		['@repo\\/ui/logo.svg', 'style', 'no accepted directive'],
+		['/../x', 'url', 'no root path'],
+		['/@fs/x', 'url', 'no root path'],
+		['./%2e%2e/x', 'url', 'no relative path'],
+		['pkg:alias', 'url', 'Write ./name'],
+		['./font[1].woff2', 'url', 'no relative path'],
+		['./schrift-ä.woff2', 'url', 'no relative path'],
+		['./CON.css', 'style', 'no relative path'],
+		['./trailing.', 'url', 'no relative path'],
+		[`./${'a'.repeat(256)}.css`, 'style', 'no relative path'],
+		['favicon.ico', 'style', 'no accepted directive'],
+		['./a.css?inline', 'style', 'no relative path']
+	] as const)('refuses %s in a %s place', (text, kind, reason) => {
+		const verdict = classifyTarget({ text, kind });
+		expect(verdict).toEqual(expect.stringContaining(reason));
+		expect(verdict).toEqual(expect.stringContaining('accepted:'));
+	});
+
+	it.each([
+		[
+			'two rules that exchange the names of a public file that a root URL names',
+			site(
+				'.a { background: url("/logo.svg"); }\n',
+				[
+					{ from: 'site/static/logo.svg', to: 'apps/site/static/mark.svg', owner: 'site' },
+					{ from: 'site/static/mark.svg', to: 'apps/site/static/logo.svg', owner: 'site' }
+				],
+				{ 'site/static/logo.svg': '<svg/>\n', 'site/static/mark.svg': '<svg></svg>\n' }
+			),
+			'site/src/app.css:1: /logo.svg selects site/static/logo.svg before the move and apps/site/static/logo.svg after it as /logo.svg'
+		],
+		[
+			'two rules that exchange the names of the one exported file of a product workspace',
+			site(
+				"@import '@fork/brand/a.css';\n",
+				[
+					{ from: 'brand/package.json', to: 'packages/brand/package.json', owner: 'brand' },
+					{ from: 'brand/a.css', to: 'packages/brand/b.css', owner: 'brand' },
+					{ from: 'brand/b.css', to: 'packages/brand/a.css', owner: 'brand' }
+				],
+				{
+					'brand/package.json': '{ "name": "@fork/brand", "exports": { "./a.css": "./a.css" } }\n',
+					'brand/a.css': '.a {}\n',
+					'brand/b.css': '.b {}\n'
+				}
+			),
+			'site/src/app.css:1: @fork/brand/a.css selects brand/a.css before the move and packages/brand/a.css after it as @fork/brand/a.css'
+		],
+		[
+			'a rule that moves a file onto the pathname of an unresolved relative asset',
+			site(
+				'.a { background: url("./missing.png"); }\n',
+				[{ from: 'site/img/x.png', to: 'apps/site/src/missing.png', owner: 'site' }],
+				{ 'site/img/x.png': 'png\n' }
+			),
+			'site/src/app.css:1: ./missing.png selects no file before the move and apps/site/src/missing.png after it as ./missing.png'
+		],
+		[
+			'an ignored local file as a relative target',
+			site('.a { background: url("./local.png"); }\n', [], {
+				'.gitignore': 'site/src/local.png\n'
+			}),
+			'site/src/app.css:1: ./local.png selects site/src/local.png, which is not tracked'
+		]
+	])('refuses %s before any write', (_, files, refusal) => {
+		const root = repository(files);
+		if (refusal.endsWith('not tracked')) writeFileSync(join(root, 'site/src/local.png'), 'png\n');
+		const before = treeDigest(root);
+		const result = layout(root, '--check');
+		expect(result.stdout).toContain(`stylesheet target ${refusal}`);
+		expect(result.status).toBe(1);
+		expect(treeDigest(root)).toBe(before);
+	});
+
+	it('rewrites a relative directive to the destination of the file it named', async () => {
+		const root = repository(
+			site(
+				"@import '../styles/a.css';\n",
+				[
+					{ from: 'site/styles/a.css', to: 'apps/site/styles/b.css', owner: 'site' },
+					{ from: 'site/styles/b.css', to: 'apps/site/styles/a.css', owner: 'site' }
+				],
+				{ 'site/styles/a.css': '.a {}\n', 'site/styles/b.css': '.b {}\n' }
+			)
+		);
+		const { table } = await loadTable(root);
+		expect(stylesheetSelections(table, root, trackedPaths(root))).toEqual({
+			refusals: [],
+			rewrites: [
+				{ file: 'site/src/app.css', line: 1, literal: '../styles/a.css', next: '../styles/b.css' }
+			]
+		});
+		expect(layout(root, '--check').status).toBe(0);
 	});
 });
 

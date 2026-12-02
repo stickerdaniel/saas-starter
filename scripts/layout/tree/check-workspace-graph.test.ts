@@ -326,7 +326,38 @@ describe('rules 5 and 6 on static forms beyond imports', () => {
 			'rule 5: apps/web/src/probe.css:5 names ../../../packages/ui/static/logo.svg, which resolves to packages/ui/static/logo.svg in @repo/ui, outside @repo/web',
 			'rule 5: apps/web/tsconfig.probe.json:1 names ../../packages/backend/convex/schema.ts, which resolves to packages/backend/convex/schema.ts in @repo/backend, outside @repo/web',
 			'rule 6: apps/web/src/probe.css:2 imports undeclared-probe/style.css, and @repo/web declares no undeclared-probe',
-			'rule 6: apps/web/tsconfig.probe.json:1 imports undeclared-types, and @repo/web declares no undeclared-types'
+			'rule 6: apps/web/tsconfig.probe.json:1 imports undeclared-types, and @repo/web declares no undeclared-types',
+			expect.stringMatching(
+				/^text contract: apps\/web\/src\/probe\.css:4: __BASEURL__\/fonts\/outfit\.woff2 is a bare URL/
+			)
+		]);
+	});
+
+	it('refuses a stylesheet target outside the text contract and passes the accepted forms', () => {
+		expect(
+			problemsOf(
+				checkout(STARTER, {
+					'apps/web/src/forms.css': [
+						".a { background: url('image1.jpg'); }",
+						".b { src: url('./My Font.woff2'); }",
+						".c { background: url('/@fs/x'); }",
+						".d { background: url('./font.woff2?v=1#top'); }",
+						".e { background: url('https://host/a b'); }",
+						".f { background: url('data:text/plain,a b'); }",
+						".g { background: url('/fonts/a.woff2'); }"
+					].join('\n')
+				})
+			)
+		).toEqual([
+			expect.stringMatching(
+				/^text contract: apps\/web\/src\/forms\.css:1: image1\.jpg is a bare URL/
+			),
+			expect.stringMatching(
+				/^text contract: apps\/web\/src\/forms\.css:2: \.\/My Font\.woff2 is no relative path/
+			),
+			expect.stringMatching(
+				/^text contract: apps\/web\/src\/forms\.css:3: \/@fs\/x is no root path/
+			)
 		]);
 	});
 

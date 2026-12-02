@@ -16,6 +16,7 @@ import {
 } from '../../../.agents/skills/upstream-sync/layout/v3.ts';
 import {
 	compareCodeUnits,
+	classifyTarget,
 	fileReferences,
 	type FileReference
 } from '../../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
@@ -373,9 +374,11 @@ function projectReferences(file: string, text: string): Reference[] {
 
 export function referencesOf(file: string, text: string): Reference[] {
 	if (PROJECT_FILE.test(file)) return projectReferences(file, text);
-	const found: Reference[] = fileReferences(file, text).filter(
-		({ kind, text: value }) => kind !== 'url' || !(SCHEME.test(value) || /^[/#]/.test(value))
-	);
+	const found: Reference[] = fileReferences(file, text).filter((reference) => {
+		if (reference.kind !== 'url') return true;
+		const verdict = classifyTarget(reference);
+		return typeof verdict === 'string' || verdict.form === 'relative';
+	});
 	if (file.endsWith('.svelte')) {
 		const template = text.replace(BLOCK, (block) => block.replace(/[^\n]/g, ' '));
 		for (const match of template.matchAll(TEMPLATE_IMPORT)) {
@@ -457,6 +460,16 @@ function packageName(workspace: Workspace, specifier: string): string | undefine
 	const segments = bare.split('/');
 	const name = bare.startsWith('@') ? segments.slice(0, 2).join('/') : segments[0]!;
 	return BUILTINS.has(name) ? undefined : name;
+}
+
+export function targetProblems(read: readonly Source[]): string[] {
+	return read.flatMap(({ file, references }) =>
+		references.flatMap(({ kind, text, line }) => {
+			if (kind !== 'url' && kind !== 'style') return [];
+			const verdict = classifyTarget({ kind, text });
+			return typeof verdict === 'string' ? [`text contract: ${file}:${line}: ${verdict}`] : [];
+		})
+	);
 }
 
 export function packageProblems(read: readonly Source[]): Judged {
@@ -561,6 +574,7 @@ export function graphProblems(checkout: Checkout): Judged {
 		...edgeProblems(checkout),
 		...pathProblems(checkout, read).problems,
 		...packageProblems(read).problems,
+		...targetProblems(read),
 		...testingProblems(checkout, read),
 		...bunfigProblems(checkout),
 		...registryProblems(checkout)

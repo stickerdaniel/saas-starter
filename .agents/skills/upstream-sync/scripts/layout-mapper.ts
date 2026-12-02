@@ -450,6 +450,268 @@ export function fileReferences(path: string, text: string): FileReference[] {
 	return found;
 }
 
+const ORDINARY_SEGMENT = /^[A-Za-z0-9._~@+-]{1,255}$/;
+const DEVICE_STEM = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+const PACKAGE_PART = /^[a-z0-9-][a-z0-9._-]*$/;
+const EXTERNAL_URL = /^(?:[a-z]+:)?\/\//;
+const PUBLIC_DIRECTORY = 'static/';
+const ACCEPTED_FORMS =
+	'accepted: an external URL, a data: URL, a #fragment, a /root path, a ./ or ../ path, or a package name for a directive';
+
+const isOrdinary = (segment: string) =>
+	ORDINARY_SEGMENT.test(segment) &&
+	segment !== '.' &&
+	segment !== '..' &&
+	!segment.endsWith('.') &&
+	!DEVICE_STEM.test(segment);
+
+const isRelativeKey = (key: string) => {
+	if (!key.startsWith('./') && !key.startsWith('../')) return false;
+	const segments = key.split('/');
+	return (
+		isOrdinary(segments.at(-1) ?? '') &&
+		segments
+			.slice(0, -1)
+			.every((segment) => segment === '.' || segment === '..' || isOrdinary(segment))
+	);
+};
+
+function packageRequest(literal: string): { name: string; subpath: string } | undefined {
+	const parts = literal.split('/');
+	const scoped = parts[0]?.startsWith('@') ?? false;
+	const nameParts = parts.slice(0, scoped ? 2 : 1);
+	const subpath = parts.slice(nameParts.length);
+	const name = nameParts.join('/');
+	const valid =
+		nameParts.length === (scoped ? 2 : 1) &&
+		nameParts.every((part, index) =>
+			PACKAGE_PART.test(scoped && index === 0 ? part.slice(1) : part)
+		) &&
+		subpath.every(isOrdinary) &&
+		literal.length <= 214 &&
+		!(scoped ? false : name === 'favicon.ico' || name === 'node_modules');
+	return valid ? { name, subpath: subpath.join('/') } : undefined;
+}
+
+export type TargetForm = 'outside' | 'root' | 'relative' | 'package';
+
+export interface StyleTarget {
+	readonly file: string;
+	readonly line: number;
+	readonly literal: string;
+	readonly form: TargetForm;
+	readonly key: string;
+	readonly suffix: string;
+}
+
+/** The form of a stylesheet target, or why the written spelling is no accepted target. */
+export function classifyTarget(
+	reference: Pick<FileReference, 'text' | 'kind'>
+): { form: TargetForm; key: string; suffix: string } | string {
+	const literal = reference.text;
+	const cut = literal.search(/[?#]/);
+	const [key, suffix] = cut < 0 ? [literal, ''] : [literal.slice(0, cut), literal.slice(cut)];
+	const directive = reference.kind === 'style';
+	if (directive ? /^https?:\/\//.test(literal) : EXTERNAL_URL.test(literal)) {
+		return { form: 'outside', key: literal, suffix: '' };
+	}
+	if (!directive && (literal.startsWith('data:') || literal.startsWith('#'))) {
+		return { form: 'outside', key: literal, suffix: '' };
+	}
+	if (!directive && key.startsWith('/')) {
+		const segments = key.slice(1).split('/');
+		return segments.every(isOrdinary) && !segments[0]!.startsWith('@')
+			? { form: 'root', key, suffix }
+			: `${literal} is no root path of ordinary segments (${ACCEPTED_FORMS})`;
+	}
+	if (key.startsWith('./') || key.startsWith('../')) {
+		return isRelativeKey(key) && (!directive || suffix === '')
+			? { form: 'relative', key, suffix }
+			: `${literal} is no relative path of ordinary segments (${ACCEPTED_FORMS})`;
+	}
+	if (directive && packageRequest(literal)) return { form: 'package', key: literal, suffix: '' };
+	return directive
+		? `${literal} is no accepted directive target (${ACCEPTED_FORMS})`
+		: `${literal} is a bare URL, which the tools read as relative. Write ./name for a relative stylesheet URL (${ACCEPTED_FORMS})`;
+}
+
+type Selection = { readonly file: string } | 'no file' | 'nothing of the tree';
+
+interface TreeView {
+	readonly files: ReadonlySet<string>;
+	readonly manifests: ReadonlyMap<string, { readonly name?: unknown; readonly exports?: unknown }>;
+}
+
+function workspaceRootOf(view: TreeView, file: string): string {
+	return [...view.manifests.keys()]
+		.filter((root) => file.startsWith(root))
+		.reduce((longest, root) => (root.length > longest.length ? root : longest), '');
+}
+
+function exportTarget(exports: unknown, key: string): string | undefined {
+	const pick = (value: unknown): string | undefined => {
+		if (typeof value === 'string') return value;
+		if (typeof value !== 'object' || value === null) return undefined;
+		const conditions = value as Record<string, unknown>;
+		for (const condition of ['style', 'import', 'default']) {
+			const found = pick(conditions[condition]);
+			if (found !== undefined) return found;
+		}
+		return undefined;
+	};
+	if (
+		typeof exports === 'string' ||
+		(typeof exports === 'object' &&
+			exports !== null &&
+			!Object.keys(exports).some((entry) => entry.startsWith('.')))
+	) {
+		return key === '.' ? pick(exports) : undefined;
+	}
+	if (typeof exports !== 'object' || exports === null) return undefined;
+	const entries = exports as Record<string, unknown>;
+	if (key in entries) return pick(entries[key]);
+	for (const [pattern, value] of Object.entries(entries)) {
+		const [head = '', tail = ''] = pattern.split('*');
+		if (!pattern.includes('*') || !key.startsWith(head) || !key.endsWith(tail)) continue;
+		return pick(value)?.replaceAll('*', key.slice(head.length, key.length - tail.length));
+	}
+	return undefined;
+}
+
+function select(
+	view: TreeView,
+	file: string,
+	target: Pick<StyleTarget, 'form' | 'key'>
+): Selection {
+	const found = (path: string): Selection => (view.files.has(path) ? { file: path } : 'no file');
+	if (target.form === 'outside') return 'nothing of the tree';
+	if (target.form === 'relative') {
+		return found(posix.normalize(posix.join(posix.dirname(file), target.key)));
+	}
+	if (target.form === 'root') {
+		const root = workspaceRootOf(view, file);
+		const candidates = [
+			`${root}${PUBLIC_DIRECTORY}${target.key.slice(1)}`,
+			`${root}${target.key.slice(1)}`
+		];
+		const hit = candidates.find((candidate) => view.files.has(candidate));
+		return hit === undefined ? 'no file' : { file: hit };
+	}
+	const request = packageRequest(target.key);
+	const workspace = [...view.manifests].find(([, manifest]) => manifest.name === request?.name);
+	if (!request || !workspace) return 'nothing of the tree';
+	const [root, manifest] = workspace;
+	const exported = exportTarget(manifest.exports, request.subpath ? `./${request.subpath}` : '.');
+	return exported === undefined ? 'no file' : found(posix.normalize(posix.join(root, exported)));
+}
+
+const describeSelection = (selection: Selection) =>
+	typeof selection === 'string' ? selection : selection.file;
+
+const sameSelection = (a: Selection, b: Selection) =>
+	typeof a === 'string' || typeof b === 'string' ? a === b : a.file === b.file;
+
+export interface StyleRewrite {
+	readonly file: string;
+	readonly line: number;
+	readonly literal: string;
+	readonly next: string;
+}
+
+export interface SelectionReport {
+	readonly refusals: readonly string[];
+	readonly rewrites: readonly StyleRewrite[];
+}
+
+const STYLED = /\.(?:css|svelte)$/;
+
+/**
+ * Every stylesheet target of the tracked files that the move maps, read before any write. A target
+ * that the text contract refuses, that selects an untracked file, or whose selection the move
+ * changes is refused with its file, line and literal. A relative target gets the literal that
+ * names the destination of its selection.
+ */
+export function stylesheetSelections(
+	table: MoveTable,
+	checkout: string,
+	paths: readonly string[]
+): SelectionReport {
+	const manifestOf = (path: string) =>
+		JSON.parse(readFileSync(join(checkout, path), 'utf8')) as { name?: unknown; exports?: unknown };
+	const before: TreeView = {
+		files: new Set(paths),
+		manifests: new Map(
+			paths
+				.filter((path) => path === 'package.json' || path.endsWith('/package.json'))
+				.map((path) => [path.slice(0, -'package.json'.length), manifestOf(path)])
+		)
+	};
+	const destination = (path: string) => table.place(path)?.to;
+	const after: TreeView = {
+		files: new Set(paths.flatMap((path) => destination(path) ?? [])),
+		manifests: new Map([
+			...(Object.values(WORKSPACES).map(({ root, name }) => [root, { name }]) as Array<
+				[string, { name: unknown }]
+			>),
+			...[...before.manifests].flatMap(([root, manifest]) => {
+				const to = destination(`${root}package.json`);
+				return to ? [[to.slice(0, -'package.json'.length), manifest] as const] : [];
+			})
+		])
+	};
+	const refusals: string[] = [];
+	const rewrites: StyleRewrite[] = [];
+	for (const file of paths) {
+		const to = destination(file);
+		if (!STYLED.test(file) || !to) continue;
+		const absolute = join(checkout, file);
+		if (!existsSync(absolute) || !lstatSync(absolute).isFile()) continue;
+		for (const reference of fileReferences(file, readFileSync(absolute, 'utf8'))) {
+			if (reference.kind !== 'url' && reference.kind !== 'style') continue;
+			const at = `${file}:${reference.line}: ${reference.text}`;
+			const target = classifyTarget(reference);
+			if (typeof target === 'string') {
+				refusals.push(`${file}:${reference.line}: ${target}`);
+				continue;
+			}
+			const old = select(before, file, target);
+			if (old === 'no file' && target.form !== 'package') {
+				const lexical =
+					target.form === 'relative'
+						? posix.normalize(posix.join(posix.dirname(file), target.key))
+						: `${workspaceRootOf(before, file)}${target.key.slice(1)}`;
+				if (existsSync(join(checkout, lexical))) {
+					refusals.push(`${at} selects ${lexical}, which is not tracked`);
+					continue;
+				}
+			}
+			let next = reference.text;
+			if (target.form === 'relative') {
+				const named =
+					typeof old === 'string'
+						? posix.normalize(posix.join(posix.dirname(file), target.key))
+						: old.file;
+				const placed = destination(named) ?? named;
+				const relative = posix.relative(posix.dirname(to), placed);
+				next = `${relative.startsWith('.') ? '' : './'}${relative}${target.suffix}`;
+			}
+			const nextTarget = classifyTarget({ text: next, kind: reference.kind });
+			const now = typeof nextTarget === 'string' ? 'no file' : select(after, to, nextTarget);
+			const expected: Selection =
+				typeof old === 'string' ? old : { file: destination(old.file) ?? old.file };
+			if (!sameSelection(expected, now)) {
+				refusals.push(
+					`${at} selects ${describeSelection(old)} before the move and ${describeSelection(now)} after it as ${next}`
+				);
+				continue;
+			}
+			if (next !== reference.text)
+				rewrites.push({ file, line: reference.line, literal: reference.text, next });
+		}
+	}
+	return { refusals, rewrites };
+}
+
 /** Every import and path read of the scanned tracked files under `checkout`. */
 export function readImportEdges(checkout: string, paths: readonly string[]): ImportEdge[] {
 	const tracked = new Set([...paths, ...PRODUCED_FILES.flatMap(({ outputs }) => outputs)]);
@@ -777,8 +1039,15 @@ export async function main(args: readonly string[]) {
 				console.log(`${from}\t${to}`);
 			}
 		}
+		const { refusals } = values.check
+			? stylesheetSelections(table, checkout, paths)
+			: { refusals: [] };
+		for (const refusal of refusals) log(`  stylesheet target ${refusal}`);
 		const failures =
-			report.unmapped.length + report.sharedDestinations.length + report.splitSets.length;
+			report.unmapped.length +
+			report.sharedDestinations.length +
+			report.splitSets.length +
+			refusals.length;
 		process.exit(failures ? 1 : 0);
 	}
 	if (values.renames) {

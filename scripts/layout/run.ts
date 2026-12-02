@@ -9,6 +9,7 @@ import {
 	loadTable,
 	plannedSpecifiers,
 	readImportEdges,
+	stylesheetSelections,
 	trackedPaths,
 	type AliasImportEntry,
 	type ImportEdge
@@ -325,6 +326,12 @@ export async function prepareRun(checkout: string, source: string, inputs: Input
 	];
 	if (problems.length) {
 		throw new StaleInput(`The move table does not map the checkout:\n${problems.join('\n')}`);
+	}
+	const selections = stylesheetSelections(table, checkout, flatPaths);
+	if (selections.refusals.length) {
+		throw new StaleInput(
+			`The move refuses these stylesheet targets:\n${selections.refusals.join('\n')}`
+		);
 	}
 	const edges = readImportEdges(checkout, flatPaths);
 	const joined = joinRewrites(table, edges, checkout);
