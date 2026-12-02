@@ -138,6 +138,7 @@ export const pathSets = {
 				? flatTests(workspace + relativePath)
 				: (workspaceTests.get(workspace) ?? productWorkspaceTests)(relativePath),
 		removedScripts: [
+			'check:created-project',
 			'check:docs-fixture',
 			'check:reduced-export',
 			'test:bun',

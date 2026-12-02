@@ -49,3 +49,15 @@ jobs:
           test "$("$GOBIN/misspell" -v)" = "$MISSPELL_VERSION"
           echo "$GOBIN" >> "$GITHUB_PATH"
       - run: bun run check:reduced-export
+
+  with-tests:
+    name: Created Project With Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
+      PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun run check:created-project

@@ -1,13 +1,18 @@
 /**
- * Builds the project without the test suite in a temporary copy and checks it like CI does.
+ * Builds a project from the tracked tree in a temporary copy and checks it like CI does.
  *
- * Usage: bun scripts/check-reduced-export.ts
+ * Usage: bun scripts/check-reduced-export.ts [--created-project]
  *
- * The copy gets the exporter, a non-frozen install that reconciles bun.lock, a frozen install,
- * Confect codegen with its clean-output check, the lint scope (both Knip runs included), the
- * types scope and the build. The check fails when a step fails, or when the copy differs from
- * the full tree outside the export contract: every tracked path of the removed sets is gone, and
- * of the other tracked files only `contractFiles` may change their content, none its mode.
+ * Without a flag, the copy gets the exporter, a non-frozen install that reconciles bun.lock, a
+ * frozen install, Confect codegen with its clean-output check, the lint scope (both Knip runs
+ * included), the types scope and the build. The check fails when a step fails, or when the copy
+ * differs from the full tree outside the export contract: every tracked path of the removed sets
+ * is gone, and of the other tracked files only `contractFiles` may change their content, none its
+ * mode.
+ *
+ * With `--created-project`, the copy gets `bun run setup` with the three core options, as the
+ * creator passes them for a project with tests, the creator's install steps for the tree's setup
+ * version, and every tooling test under `vitest.tooling.config.ts`.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,11 +20,35 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deletePathSets, reduceManifest, trackedFiles } from './export-profile';
 import { FLAT_TREE, inPathSets, type PathSetName } from './path-sets';
+import { setupLayoutOf, type TemplateSetupVersion } from './template-setup';
 
 const sets: readonly PathSetName[] = ['tests'];
 const contractFiles = new Set(['package.json', 'bun.lock']);
 const codegenRoots = ['src/lib/convex', 'src/lib/confect/_generated'];
 const env = { ...process.env, HUSKY: '0' };
+
+const FROZEN_INSTALL = ['install', '--frozen-lockfile'];
+
+export const CREATED_PROJECT_INSTALLS = {
+	2: [FROZEN_INSTALL],
+	3: [['install'], FROZEN_INSTALL]
+} as const satisfies Record<TemplateSetupVersion, ReadonlyArray<readonly string[]>>;
+
+interface CoreOptions {
+	slug: string;
+	repo: string;
+	brand: string;
+}
+
+export const CREATED_PROJECT: CoreOptions = {
+	slug: 'created-project',
+	repo: 'example-owner/created-project',
+	brand: 'Created Project'
+};
+
+export function createdProjectSetupArguments({ slug, repo, brand }: CoreOptions): string[] {
+	return ['run', 'setup', `--slug=${slug}`, `--repo=${repo}`, `--brand=${brand}`];
+}
 
 function fail(message: string): never {
 	throw new Error(message);
@@ -40,7 +69,11 @@ function git(cwd: string, ...args: string[]): string {
 function step(cwd: string, label: string, ...command: [string, ...string[]]): void {
 	console.log(`\n== ${label}: ${command.join(' ')}`);
 	const started = performance.now();
-	const result = spawnSync(command[0], command.slice(1), { cwd, env, stdio: 'inherit' });
+	const result = spawnSync(command[0], command.slice(1), {
+		cwd,
+		env,
+		stdio: ['ignore', 'inherit', 'inherit']
+	});
 	const seconds = ((performance.now() - started) / 1000).toFixed(0);
 	if (result.status !== 0)
 		fail(`${label} exited with ${result.status ?? result.signal} after ${seconds} s`);
@@ -95,11 +128,7 @@ function contractViolations(copy: string, full: string, omitted: readonly string
 	return [...violations, ...[...pending].map((path) => `kept\t${path}`)];
 }
 
-const root = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
-const copy = mkdtempSync(join(tmpdir(), 'reduced-export-'));
-const started = performance.now();
-try {
-	const tracked = trackedFiles(root);
+function checkReducedExport(root: string, copy: string, tracked: readonly string[]): void {
 	const omitted = tracked.filter((path) => inPathSets(FLAT_TREE, path, sets));
 	const full = copyTree(root, copy, tracked);
 	const deleted = deletePathSets(copy, tracked, sets, FLAT_TREE);
@@ -131,10 +160,55 @@ try {
 	console.log(
 		`\nThe export passed. It differs by ${omitted.length} deleted paths and its contract files.`
 	);
-} catch (error) {
-	console.error(`\n${error instanceof Error ? error.message : String(error)}`);
-	process.exitCode = 1;
-} finally {
-	console.log(`Duration: ${((performance.now() - started) / 1000).toFixed(0)} s`);
-	rmSync(copy, { recursive: true, force: true });
+}
+
+function checkCreatedProject(root: string, copy: string, tracked: readonly string[]): void {
+	copyTree(root, copy, tracked);
+	const manifest: { templateSetupVersion: TemplateSetupVersion } = JSON.parse(
+		readFileSync(join(copy, 'package.json'), 'utf8')
+	);
+	setupLayoutOf(manifest);
+	console.log(`Copied ${copy} at setup version ${manifest.templateSetupVersion}.`);
+
+	step(copy, 'Setup', 'bun', ...createdProjectSetupArguments(CREATED_PROJECT));
+	commit(copy, 'setup');
+	for (const [index, args] of CREATED_PROJECT_INSTALLS[manifest.templateSetupVersion].entries()) {
+		step(copy, `Install ${index + 1}`, 'bun', ...args);
+	}
+	step(
+		copy,
+		'Tooling tests',
+		'bunx',
+		'--no-install',
+		'vitest',
+		'run',
+		'--config',
+		'vitest.tooling.config.ts',
+		'--maxWorkers=4',
+		'--passWithNoTests=false'
+	);
+	console.log('\nThe created project passed every tooling test.');
+}
+
+function inCopy(
+	prefix: string,
+	check: (root: string, copy: string, tracked: readonly string[]) => void
+): void {
+	const root = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
+	const copy = mkdtempSync(join(tmpdir(), prefix));
+	const started = performance.now();
+	try {
+		check(root, copy, trackedFiles(root));
+	} catch (error) {
+		console.error(`\n${error instanceof Error ? error.message : String(error)}`);
+		process.exitCode = 1;
+	} finally {
+		console.log(`Duration: ${((performance.now() - started) / 1000).toFixed(0)} s`);
+		rmSync(copy, { recursive: true, force: true });
+	}
+}
+
+if (import.meta.main) {
+	if (process.argv.includes('--created-project')) inCopy('created-project-', checkCreatedProject);
+	else inCopy('reduced-export-', checkReducedExport);
 }
