@@ -446,6 +446,16 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			]
 		]
 	},
+	'scripts/vitest-sequencer.contract.test.ts': {
+		sha256: '16294a466f03cc5ab0654f8bb4baf116a6e5fcffd25648aec607ae0263965aa9',
+		edits: [
+			[
+				"import { creatorPackageState, FLAT_CHECK_LAYOUT } from './static-checks';",
+				"import { creatorPackageState } from './static-checks';\nimport { WORKSPACE_CHECK_LAYOUT } from './workspace-check-layout';"
+			],
+			['creatorPackageState(FLAT_CHECK_LAYOUT)', 'creatorPackageState(WORKSPACE_CHECK_LAYOUT)']
+		]
+	},
 	'vite.config.ts': {
 		sha256: '8e84f23ef630c4da6722bf6f89385ad488c55014f14991be6fd6f4085a01b217',
 		edits: [
