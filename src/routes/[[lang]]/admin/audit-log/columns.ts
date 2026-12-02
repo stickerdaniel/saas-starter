@@ -28,7 +28,7 @@ export function createColumns(
 	return [
 		{
 			accessorKey: 'timestamp',
-			// Fits the widest time until 2099, 10/20/2030, 10:00:00 AM, in Geist, system-ui and Inter.
+			// Fits the widest en-US time from 2025 through 2099, 10/20/2030, 10:00:00 AM, in Geist at 14px.
 			size: 190,
 			minSize: 150,
 			enableSorting: true,
