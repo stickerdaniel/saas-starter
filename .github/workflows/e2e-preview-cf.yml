@@ -467,6 +467,7 @@ jobs:
           name: lighthouse-${{ github.run_id }}-${{ github.run_attempt }}
           path: lighthouse-reports
           if-no-files-found: ignore
+          retention-days: 7
       - name: Cancel a failed audit that a newer push superseded
         if: failure()
         env: *supersession-env

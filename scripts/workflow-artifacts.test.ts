@@ -24,19 +24,20 @@ import {
  * deployment depends on. Diagnostic uploads without retention-days use the
  * repository default of 90 days, accumulating reports beyond their useful life.
  *
- * This guard enforces bounded artifact retention for every workflow:
+ * This guard enforces bounded artifact retention for every workflow and local
+ * composite action:
  * - every upload-artifact step declares retention-days;
  * - no retention exceeds MAX_RETENTION_DAYS;
  * - diagnostic artifacts expire within DIAGNOSTIC_RETENTION_DAYS, including
  *   passing Playwright runs whose retry traces and timings remain useful.
  *
- * Forks extend DIAGNOSTIC_ARTIFACTS with their own diagnostic names and list
- * deployment-critical artifacts (e.g. release manifests) in
- * LONG_LIVED_ARTIFACT_PREFIXES so they may keep MAX_RETENTION_DAYS.
+ * Forks extend DIAGNOSTIC_ARTIFACT_PREFIXES with the name prefixes of their own
+ * diagnostic artifacts and list deployment-critical artifacts (e.g. release
+ * manifests) in LONG_LIVED_ARTIFACT_PREFIXES so they may keep MAX_RETENTION_DAYS.
  */
 
 // Short-lived reports, including retries hidden by an overall successful run.
-const DIAGNOSTIC_ARTIFACTS = new Set(['playwright-report']);
+const DIAGNOSTIC_ARTIFACT_PREFIXES = ['e2e-', 'lighthouse-'];
 
 // Name prefixes of artifacts a machine consumer reads later (deploy manifests,
 // audit evidence). They may upload unconditionally and keep the maximum.
@@ -45,75 +46,110 @@ const LONG_LIVED_ARTIFACT_PREFIXES = ['create-saas-starter-'];
 const DIAGNOSTIC_RETENTION_DAYS = 7;
 const MAX_RETENTION_DAYS = 30;
 
-const WORKFLOWS_DIR = path.resolve(import.meta.dirname, '../.github/workflows');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const WORKFLOWS_DIR = path.join(REPO_ROOT, '.github/workflows');
+const ACTIONS_DIR = path.join(REPO_ROOT, '.github/actions');
 
 interface UploadStep {
-	workflow: string;
+	file: string;
 	stepName: string;
-	condition: string | null;
 	artifactName: string | null;
 	retentionDays: number | null;
 }
 
-function parseUploadSteps(workflow: string): UploadStep[] {
-	const source = fs.readFileSync(path.join(WORKFLOWS_DIR, workflow), 'utf-8');
-	const lines = source.split('\n');
-	const steps: UploadStep[] = [];
-
-	for (let i = 0; i < lines.length; i++) {
-		if (!/^\s*uses:\s*actions\/upload-artifact@/.test(lines[i]!)) continue;
-
-		// Walk up to the step's dash line to find its boundary indentation and
-		// any name/if keys declared before the uses line.
-		let start = i;
-		while (start > 0 && !/^\s*- /.test(lines[start]!)) start--;
-		const dashIndent = lines[start]!.match(/^(\s*)- /)![1]!.length;
-
-		let end = i + 1;
-		while (end < lines.length) {
-			const line = lines[end]!;
-			const stepBoundary = new RegExp(`^\\s{${dashIndent}}- `);
-			const dedent =
-				line.trim() !== '' && line.search(/\S/) <= dashIndent && !stepBoundary.test(line);
-			if (stepBoundary.test(line) || dedent) break;
-			end++;
-		}
-
-		const block = lines.slice(start, end).join('\n');
-		const stepName = block.match(/^\s*(?:- )?name:\s*(.+)$/m)?.[1]?.trim() ?? '(unnamed)';
-		const condition = block.match(/^\s*(?:- )?if:\s*(.+)$/m)?.[1]?.trim() ?? null;
-		const artifactName = block.match(/^\s{2,}name:\s*(.+)$/m)?.[1]?.trim() ?? null;
-		const retention = block.match(/^\s*retention-days:\s*(\d+)\s*$/m)?.[1];
-
-		steps.push({
-			workflow,
-			stepName,
-			condition,
-			artifactName,
-			retentionDays: retention === undefined ? null : Number(retention)
-		});
-	}
-
-	return steps;
+interface StepDocument {
+	jobs?: Record<string, WorkflowJob>;
+	runs?: { steps?: WorkflowStep[] };
 }
+
+function uploadSteps(file: string, source: string): UploadStep[] {
+	const document = parseYaml(source) as StepDocument;
+	return [
+		...Object.values(document.jobs ?? {}).flatMap((job) => job.steps ?? []),
+		...(document.runs?.steps ?? [])
+	]
+		.filter((step) => step.uses?.startsWith('actions/upload-artifact@'))
+		.map((step) => ({
+			file,
+			stepName: step.name ?? '(unnamed)',
+			artifactName: step.with?.name ?? null,
+			retentionDays: step.with?.['retention-days'] ?? null
+		}));
+}
+
+const named = (prefixes: readonly string[], artifactName: string) =>
+	prefixes.some((prefix) => artifactName.startsWith(prefix));
 
 const workflows = fs
 	.readdirSync(WORKFLOWS_DIR)
 	.filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'));
 
-const uploads = workflows.flatMap(parseUploadSteps);
+const actions = fs
+	.readdirSync(ACTIONS_DIR, { recursive: true, encoding: 'utf-8' })
+	.filter((file) => /(?:^|[\\/])action\.ya?ml$/.test(file))
+	.map((file) => path.join(ACTIONS_DIR, file));
+
+const uploads = [...workflows.map((file) => path.join(WORKFLOWS_DIR, file)), ...actions].flatMap(
+	(file) => uploadSteps(path.relative(REPO_ROOT, file), fs.readFileSync(file, 'utf-8'))
+);
 
 describe('workflow artifact retention', () => {
+	it('reads an upload step in each form a step can start with', () => {
+		const workflow = [
+			'jobs:',
+			'  report:',
+			'    steps:',
+			'      - uses: actions/checkout@v6',
+			'      - uses: actions/upload-artifact@v7',
+			'        with:',
+			'          name: bare',
+			'          retention-days: 1',
+			'      - name: Upload named',
+			'        uses: actions/upload-artifact@v7',
+			'        with:',
+			'          name: named',
+			'          retention-days: 2',
+			'      - if: always()',
+			'        uses: actions/upload-artifact@v7',
+			'        with:',
+			'          name: conditional'
+		].join('\n');
+		const action = [
+			'runs:',
+			'  using: composite',
+			'  steps:',
+			'    - uses: actions/upload-artifact@v7',
+			'      with:',
+			'        name: composite',
+			'        retention-days: 3'
+		].join('\n');
+
+		expect([
+			...uploadSteps('workflow.yml', workflow),
+			...uploadSteps('action.yml', action)
+		]).toEqual([
+			{ file: 'workflow.yml', stepName: '(unnamed)', artifactName: 'bare', retentionDays: 1 },
+			{ file: 'workflow.yml', stepName: 'Upload named', artifactName: 'named', retentionDays: 2 },
+			{
+				file: 'workflow.yml',
+				stepName: '(unnamed)',
+				artifactName: 'conditional',
+				retentionDays: null
+			},
+			{ file: 'action.yml', stepName: '(unnamed)', artifactName: 'composite', retentionDays: 3 }
+		]);
+	});
+
 	it('finds the known upload sites (parser sanity check)', () => {
 		expect(uploads.length).toBeGreaterThan(0);
 		for (const upload of uploads) {
-			expect(upload.artifactName, `${upload.workflow}: ${upload.stepName}`).not.toBeNull();
+			expect(upload.artifactName, `${upload.file}: ${upload.stepName}`).not.toBeNull();
 		}
 	});
 
 	it('bounds every artifact upload to the maximum retention', () => {
 		for (const upload of uploads) {
-			const label = `${upload.workflow}: ${upload.stepName}`;
+			const label = `${upload.file}: ${upload.stepName}`;
 			expect(upload.retentionDays, `${label} must declare retention-days`).not.toBeNull();
 			expect(upload.retentionDays!, label).toBeLessThanOrEqual(MAX_RETENTION_DAYS);
 		}
@@ -121,24 +157,21 @@ describe('workflow artifact retention', () => {
 
 	it('keeps diagnostic artifacts on short retention', () => {
 		for (const upload of uploads) {
-			const longLived = LONG_LIVED_ARTIFACT_PREFIXES.some((prefix) =>
-				upload.artifactName!.startsWith(prefix)
-			);
-			if (longLived || !DIAGNOSTIC_ARTIFACTS.has(upload.artifactName!)) continue;
-			const label = `${upload.workflow}: ${upload.stepName}`;
+			if (!named(DIAGNOSTIC_ARTIFACT_PREFIXES, upload.artifactName!)) continue;
+			const label = `${upload.file}: ${upload.stepName}`;
 			expect(upload.retentionDays!, label).toBeLessThanOrEqual(DIAGNOSTIC_RETENTION_DAYS);
 		}
 	});
 
 	it('classifies every artifact name (no unreviewed upload sites)', () => {
 		for (const upload of uploads) {
-			const label = `${upload.workflow}: ${upload.stepName} (${upload.artifactName})`;
+			const label = `${upload.file}: ${upload.stepName} (${upload.artifactName})`;
 			const known =
-				DIAGNOSTIC_ARTIFACTS.has(upload.artifactName!) ||
-				LONG_LIVED_ARTIFACT_PREFIXES.some((prefix) => upload.artifactName!.startsWith(prefix));
+				named(DIAGNOSTIC_ARTIFACT_PREFIXES, upload.artifactName!) ||
+				named(LONG_LIVED_ARTIFACT_PREFIXES, upload.artifactName!);
 			expect(
 				known,
-				`${label} — add it to DIAGNOSTIC_ARTIFACTS or LONG_LIVED_ARTIFACT_PREFIXES`
+				`${label}: add its name prefix to DIAGNOSTIC_ARTIFACT_PREFIXES or LONG_LIVED_ARTIFACT_PREFIXES`
 			).toBe(true);
 		}
 	});
@@ -165,6 +198,8 @@ interface WorkflowConcurrency {
 interface WorkflowStep {
 	name?: string;
 	if?: unknown;
+	uses?: string;
+	with?: { name?: string; 'retention-days'?: number };
 	'continue-on-error'?: unknown;
 }
 
