@@ -688,13 +688,21 @@ describe('preview metadata policies', () => {
 			vi.useFakeTimers();
 			vi.spyOn(console, 'log').mockImplementation(() => {});
 			const onTime = globalThis.setTimeout;
-			vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms = 0) =>
-				onTime(run, ms + 101)) as typeof setTimeout);
+			const late = vi
+				.spyOn(globalThis, 'setTimeout')
+				.mockImplementation(((run: () => void, ms = 0) =>
+					onTime(run, ms + 101)) as typeof setTimeout);
 			const sample = alias([
 				['accepted', 'rebuilt'],
 				['accepted', 'accepted']
 			]);
-			expect(await settle(waitForBuild(sample, expected, 600))).toContain('Preview build changed');
+			try {
+				expect(await settle(waitForBuild(sample, expected, 600))).toContain(
+					'Preview build changed'
+				);
+			} finally {
+				late.mockRestore();
+			}
 			expect(sample).toHaveBeenCalledTimes(1);
 		});
 	});

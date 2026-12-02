@@ -389,7 +389,7 @@ export function assertBuildMetadata(
 	assertMetadata(version, config, expected);
 }
 
-/** Sample the alias every 500 ms until it serves the accepted build or the wait ends. */
+/** Sample the alias again 500 ms after a mismatch, until it serves the accepted build or the time for a new sample is over. */
 export async function waitForBuild(
 	sample: () => Promise<readonly [unknown, unknown]>,
 	expected: Parameters<typeof assertBuildMetadata>[2],
