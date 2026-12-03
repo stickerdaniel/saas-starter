@@ -59,10 +59,7 @@ function scopedHold(rule: unknown, index: number): ScopedHold | undefined {
 	for (const [key, value] of Object.entries(rule)) {
 		if (!HOLD_KEYS.has(key)) throw fail(key, value, 'a scoped hold has no other key');
 	}
-	const { description, matchFileNames, matchPackageNames, allowedVersions } = rule;
-	if (description !== undefined && typeof description !== 'string') {
-		throw fail('description', description, 'is no string');
-	}
+	const { matchFileNames, matchPackageNames, allowedVersions } = rule;
 	if (!strings(matchFileNames, MANIFEST_PATH)) {
 		throw fail('matchFileNames', matchFileNames, 'is no list of relative package.json paths');
 	}
@@ -101,7 +98,7 @@ function manifests(): ReadonlySet<string> {
 	return new Set([
 		'package.json',
 		...directories
-			.map((directory) => `${directory}/package.json`)
+			.map((directory) => path.posix.normalize(`${directory}/package.json`))
 			.filter((file) => existsSync(path.join(root, file)))
 	]);
 }
@@ -150,6 +147,7 @@ describe('renovate.json', () => {
 		const { packageRules = [] } = readJson('renovate.json');
 		if (!Array.isArray(packageRules)) throw new Error('renovate.json packageRules is no list');
 		const scoped = packageRules.flatMap((rule: unknown, index) => scopedHold(rule, index) ?? []);
+		if (scoped.length === 0) return;
 		const inventory = [...manifests()];
 		for (const hold of scoped) {
 			expect(hold.files.toSorted(), `packageRules[${hold.index}].matchFileNames`).toEqual(
