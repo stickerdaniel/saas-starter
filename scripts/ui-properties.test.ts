@@ -30,30 +30,63 @@ const RECORDED_LINE = JSON.stringify({
 			}
 		},
 		state: { url: `${ORIGIN}/en?support=open`, screenshot: 'jpeg', branches: [] },
-		snapshots: [{ index: 1, name: 'reportedClientErrors', value: [], time: 1796302893823200 }],
+		snapshots: [
+			{ index: 1, name: 'reportedClientErrors', value: [], time: 1796302893823200 },
+			{
+				index: 2,
+				name: 'place',
+				value: { path: '/en', open: true, document: 1796310984144.1 },
+				time: 1796302893823200
+			},
+			{
+				index: 3,
+				name: 'composers',
+				value: [{ thread: 'm97bjccey9tvm1rqj8v85jgk998kd7x8', draft: 'zq/o#Ò+\u2009)w9' }],
+				time: 1796302893823200
+			}
+		],
 		violations: []
 	},
 	payload_bytes: 37378
 });
+
+const DOCUMENT = 1796310984144.1;
+const THREAD = 'm97bjccey9tvm1rqj8v85jgk998kd7x8';
+const OTHER_THREAD = 'm975vpyrdknkdgk2hbwfzv0ays7kd8sh';
+
+type Composer = { thread: string | null; draft: string };
 
 function state(
 	index: number,
 	second: number,
 	url: string,
 	action: TraceState['metadata']['action'],
-	violations: TraceState['metadata']['violations'] = []
+	violations: TraceState['metadata']['violations'] = [],
+	composers: Composer[] = [],
+	document = DOCUMENT
 ): TraceState {
+	const { pathname, searchParams } = new URL(`${ORIGIN}${url}`);
 	return {
 		index,
 		metadata: {
 			timestamp: 1_796_302_893_000_000 + second * 1e6,
 			action,
 			state: { url: `${ORIGIN}${url}` },
-			snapshots: [{ name: 'reportedClientErrors', value: [] }],
+			snapshots: [
+				{ name: 'reportedClientErrors', value: [] },
+				{
+					name: 'place',
+					value: { path: pathname, open: searchParams.get('support') === 'open', document }
+				},
+				{ name: 'composers', value: composers }
+			],
 			violations
 		}
 	};
 }
+
+const showing = (index: number, composers: Composer[], document = DOCUMENT) =>
+	state(index, index, '/en?support=open', { Click: {} }, [], composers, document);
 
 const clean: TraceSummary = {
 	states: 1245,
@@ -62,6 +95,12 @@ const clean: TraceSummary = {
 	surfaceActions: 1200,
 	launcherToggles: 76,
 	typedTexts: 72,
+	composerEdits: 60,
+	departures: 30,
+	comparisons: 26,
+	held: 26,
+	dropped: 2,
+	openAtEnd: 1,
 	missingCells: [],
 	violations: []
 };
@@ -116,8 +155,22 @@ describe('summarizeTrace', () => {
 
 	it('names a cell that a state does not carry', () => {
 		const bare = state(0, 0, '/en', null);
-		bare.metadata.snapshots = [];
-		expect(summarizeTrace([bare]).missingCells).toEqual(['reportedClientErrors']);
+		bare.metadata.snapshots = bare.metadata.snapshots.filter(({ name }) => name !== 'composers');
+		expect(summarizeTrace([bare]).missingCells).toEqual(['composers']);
+	});
+
+	it('names a place cell that a state does not carry', () => {
+		const bare = state(0, 0, '/en', null);
+		bare.metadata.snapshots = bare.metadata.snapshots.filter(({ name }) => name !== 'place');
+		expect(summarizeTrace([bare]).missingCells).toEqual(['place']);
+	});
+
+	it('names a cell whose value it cannot read', () => {
+		const garbled = state(0, 0, '/en', null);
+		garbled.metadata.snapshots = garbled.metadata.snapshots.map((snapshot) =>
+			snapshot.name === 'composers' ? { ...snapshot, value: [{ thread: 7 }] } : snapshot
+		);
+		expect(summarizeTrace([garbled]).missingCells).toEqual(['composers']);
 	});
 
 	it('keeps every violation with its state and second', () => {
@@ -135,6 +188,86 @@ describe('summarizeTrace', () => {
 				text: '{"False":"planted uncaught exception"}'
 			}
 		]);
+	});
+});
+
+describe('summarizeTrace on thread drafts', () => {
+	it('counts a return that keeps the draft as a held comparison', () => {
+		const summary = summarizeTrace([
+			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
+			showing(1, [{ thread: null, draft: '' }]),
+			showing(2, [{ thread: THREAD, draft: 'zq/o and more' }])
+		]);
+		expect(summary).toMatchObject({ departures: 1, comparisons: 1, held: 1, openAtEnd: 0 });
+	});
+
+	it('counts a return that lost the draft as a comparison that failed', () => {
+		const summary = summarizeTrace([
+			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
+			showing(1, [{ thread: OTHER_THREAD, draft: '' }]),
+			showing(2, [{ thread: THREAD, draft: '' }])
+		]);
+		expect(summary).toMatchObject({ departures: 1, comparisons: 1, held: 0 });
+	});
+
+	it('drops the obligation when the document changes during the absence', () => {
+		const summary = summarizeTrace([
+			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
+			showing(1, []),
+			showing(2, [{ thread: THREAD, draft: '' }], DOCUMENT + 9000)
+		]);
+		expect(summary).toMatchObject({ departures: 1, dropped: 1, comparisons: 0 });
+	});
+
+	it('leaves an obligation open when the run ends during the absence', () => {
+		const summary = summarizeTrace([
+			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
+			showing(1, [])
+		]);
+		expect(summary).toMatchObject({ departures: 1, comparisons: 0, openAtEnd: 1 });
+	});
+
+	it('opens no obligation for a blank draft or for two thread composers at once', () => {
+		const summary = summarizeTrace([
+			showing(0, [{ thread: THREAD, draft: '  ' }]),
+			showing(1, []),
+			showing(2, [
+				{ thread: THREAD, draft: 'zq/o' },
+				{ thread: OTHER_THREAD, draft: 'w9' }
+			]),
+			showing(3, [])
+		]);
+		expect(summary).toMatchObject({ departures: 0, openAtEnd: 0 });
+	});
+
+	it('opens no obligation for two composers of one thread', () => {
+		const summary = summarizeTrace([
+			showing(0, [
+				{ thread: THREAD, draft: 'zq/o' },
+				{ thread: THREAD, draft: 'zq/o' }
+			]),
+			showing(1, []),
+			showing(2, [{ thread: THREAD, draft: 'zq/o' }])
+		]);
+		expect(summary).toMatchObject({ departures: 0, comparisons: 0 });
+	});
+
+	it('compares a return against the first composer of the thread', () => {
+		const summary = summarizeTrace([
+			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
+			showing(1, []),
+			showing(2, [
+				{ thread: THREAD, draft: 'zq/o' },
+				{ thread: THREAD, draft: '' }
+			])
+		]);
+		expect(summary).toMatchObject({ comparisons: 1, held: 1 });
+	});
+
+	it('counts typing that changes a composer draft as an edit', () => {
+		const typed = (index: number, draft: string) =>
+			state(index, index, '/en?support=open', { TypeText: {} }, [], [{ thread: null, draft }]);
+		expect(summarizeTrace([typed(0, ''), typed(1, 'zq'), typed(2, 'zq')]).composerEdits).toBe(1);
 	});
 });
 
@@ -177,12 +310,15 @@ describe('classifyRun without a plant', () => {
 		});
 	});
 
-	it('refuses a run below a minimum', () => {
-		expect(classifyRun(facts({ summary: { ...clean, typedTexts: 29 } }))).toEqual({
-			outcome: 'harness-error',
-			reason: 'under-explored'
-		});
-	});
+	it.each([{ comparisons: 9 }, { composerEdits: 9 }])(
+		'refuses a run below a minimum: %o',
+		(short) => {
+			expect(classifyRun(facts({ summary: { ...clean, ...short } }))).toEqual({
+				outcome: 'harness-error',
+				reason: 'under-explored'
+			});
+		}
+	);
 
 	it('scales the minimums with the time limit', () => {
 		const short = {
@@ -190,7 +326,9 @@ describe('classifyRun without a plant', () => {
 			spanSeconds: 58,
 			surfaceActions: 210,
 			launcherToggles: 9,
-			typedTexts: 10
+			typedTexts: 10,
+			composerEdits: 4,
+			comparisons: 4
 		};
 		expect(classifyRun(facts({ limitSeconds: 60, summary: short }))).toEqual({
 			outcome: 'completed'
