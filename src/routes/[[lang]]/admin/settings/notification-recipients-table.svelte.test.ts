@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
 import type * as SvelteReactivity from 'svelte/reactivity';
+import type { ConvexClient } from 'convex/browser';
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import type { NotificationRecipient } from '#lib/confect/admin/notificationPreferences/queries.js';
 import en from '../../../../i18n/en.json';
@@ -34,58 +35,98 @@ vi.hoisted(() => {
 	});
 });
 vi.mock('$app/env', () => ({ browser: true, dev: true, building: false }));
+vi.mock('$app/navigation', () => ({ goto: async () => {} }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('https://example.com/admin/settings') }
+}));
 vi.mock('#lib/hooks/use-haptic.svelte.ts', () => ({ haptic: { trigger: () => {} } }));
 // The dialog posts through a remote form, which needs a SvelteKit server.
 vi.mock('./add-email-dialog.svelte', () => ({ default: () => {} }));
-
-const mocks = vi.hoisted(() => ({
-	mutation: vi.fn(),
-	rows: [] as NotificationRecipient[]
-}));
-
-vi.mock('convex-svelte', () => ({
-	useConvexClient: () => ({ mutation: mocks.mutation, query: vi.fn() })
-}));
 // The toggle reports through a toast; a rejected update is expected here.
 vi.mock('svelte-sonner', () => ({
 	toast: { promise: (update: Promise<unknown>) => void update.catch(() => {}) }
 }));
-// One loaded page of server rows; paging and URL state are outside these tests.
-vi.mock('#lib/tables/convex/create-convex-cursor-table.svelte.ts', () => ({
-	createConvexCursorTable: () => ({
-		rows: mocks.rows,
-		currentUrlState: { search: '' },
-		filters: { type: 'all' },
-		pageIndex: 0,
-		pageSize: 10,
-		pageSizes: [10],
-		pageCount: 1,
-		totalCount: mocks.rows.length,
-		hasLoadedCount: true,
-		isUnfiltered: true,
-		isLoading: false,
-		error: null,
-		canPreviousPage: false,
-		canNextPage: false,
-		sortBy: undefined,
-		setSort: () => {},
-		setFilter: () => {},
-		setSearch: () => {},
-		setPageSize: () => {},
-		goFirst: () => {},
-		goPrevious: () => {},
-		goNext: () => {},
-		goLast: () => {}
-	})
-}));
 
 import { useDictionary } from '../support/test-fixtures/translation';
-import NotificationRecipientsTable from './notification-recipients-table.svelte';
+import RecipientsTableHarness from './test-fixtures/RecipientsTableHarness.svelte';
 
 type Field = 'notifyNewSupportTickets' | 'notifyNewSignups';
+type UpdateArgs = ({ email: string } | { emails: string[] }) & { field: Field; value: boolean };
+type Operation = {
+	name: string;
+	args: UpdateArgs;
+	resolve: () => void;
+	reject: (error: Error) => void;
+};
 
 const emails = ['first@example.com', 'second@example.com', 'third@example.com'];
 
+/** A Convex deployment whose query transitions and mutation settlements the test sends. */
+function createServer(initialRows: NotificationRecipient[]) {
+	let rows = initialRows;
+	const results = new Map<string, unknown>();
+	const subscriptions = new Map<string, { name: string; callback: (value: unknown) => void }>();
+	const operations: Operation[] = [];
+	const key = (name: string, args: unknown) => JSON.stringify([name, args]);
+	const answer = (name: string) =>
+		name.endsWith(':getNotificationRecipientCount')
+			? rows.length
+			: { items: rows, continueCursor: null, isDone: true };
+
+	const client = {
+		disabled: false,
+		closed: false,
+		client: { localQueryResult: (name: string, args: unknown) => results.get(key(name, args)) },
+		onUpdate(query: FunctionReference<'query'>, args: unknown, callback: (value: unknown) => void) {
+			const name = getFunctionName(query);
+			const queryKey = key(name, args);
+			subscriptions.set(queryKey, { name, callback });
+			return () => {
+				subscriptions.delete(queryKey);
+				results.delete(queryKey);
+			};
+		},
+		mutation: (reference: FunctionReference<'mutation'>, args: UpdateArgs) =>
+			new Promise<void>((resolve, reject) =>
+				operations.push({ name: getFunctionName(reference), args, resolve, reject })
+			)
+	};
+
+	function write(email: string, field: Field, value: boolean) {
+		rows = rows.map((row) => (row.email === email ? { ...row, [field]: value } : row));
+	}
+
+	function publish() {
+		for (const [queryKey, { name, callback }] of subscriptions) {
+			const value = answer(name);
+			results.set(queryKey, value);
+			callback(value);
+		}
+	}
+
+	return {
+		client: client as unknown as ConvexClient,
+		operations,
+		operation(index: number) {
+			const operation = operations[index];
+			if (!operation) throw new Error(`No mutation ${index} was sent`);
+			return operation;
+		},
+		write,
+		publish,
+		/** Convex resolves a mutation, then hands its queries the transition that contains it. */
+		commit(operation: Operation) {
+			const { args } = operation;
+			for (const email of 'emails' in args ? args.emails : [args.email]) {
+				write(email, args.field, args.value);
+			}
+			operation.resolve();
+			publish();
+		}
+	};
+}
+
+let server: ReturnType<typeof createServer>;
 let component: ReturnType<typeof mount> | undefined;
 
 beforeEach(() => {
@@ -99,22 +140,26 @@ beforeEach(() => {
 			disconnect() {}
 		}
 	);
-	mocks.mutation.mockReset();
-	mocks.rows = emails.map((email, index) => ({
-		email,
-		name: index === 0 ? 'Ada Lovelace' : undefined,
-		isAdminUser: false,
-		notifyNewSupportTickets: false,
-		notifyUserReplies: false,
-		notifyNewSignups: false,
-		notifyNewCustomers: false,
-		notifyCancellations: false,
-		createdAt: 0,
-		updatedAt: 0
-	}));
-	component = mount(NotificationRecipientsTable, { target: document.body });
+	server = createServer(
+		emails.map((email, index) => ({
+			email,
+			name: index === 0 ? 'Ada Lovelace' : undefined,
+			isAdminUser: false,
+			notifyNewSupportTickets: false,
+			notifyUserReplies: false,
+			notifyNewSignups: false,
+			notifyNewCustomers: false,
+			notifyCancellations: false,
+			createdAt: 0,
+			updatedAt: 0
+		}))
+	);
+	component = mount(RecipientsTableHarness, {
+		target: document.body,
+		props: { client: server.client }
+	});
 	flushSync();
-	document.querySelector<HTMLElement>(`[aria-label="${en.admin.users.select_all}"]`)!.click();
+	server.publish();
 	flushSync();
 });
 
@@ -125,25 +170,21 @@ afterEach(async () => {
 	vi.unstubAllGlobals();
 });
 
-/** Holds each bulk update open until the test settles it. */
-function holdBulkUpdates() {
-	const pending = new Map<Field, { reject: (error: Error) => void }>();
-	mocks.mutation.mockImplementation(
-		(reference: FunctionReference<'mutation'>, args: { field: Field }) => {
-			expect(getFunctionName(reference)).toBe(
-				'admin/notificationPreferences/mutations:updatePreferences'
-			);
-			return new Promise((_, reject) => pending.set(args.field, { reject }));
-		}
-	);
-	return pending;
-}
-
 const toggle = (field: Field, email: string) =>
 	document.querySelector<HTMLElement>(`[data-testid="toggle-${field}-${email}"]`)!;
 
 const shown = (field: Field) =>
 	emails.map((email) => toggle(field, email).getAttribute('aria-checked'));
+
+const click = (field: Field, email: string) => {
+	toggle(field, email).click();
+	flushSync();
+};
+
+const selectAll = () => {
+	document.querySelector<HTMLElement>(`[aria-label="${en.admin.users.select_all}"]`)!.click();
+	flushSync();
+};
 
 const emailAndName = (email: string) =>
 	Array.from(document.querySelectorAll(`[data-testid="recipient-row-${email}"] td`), (cell) =>
@@ -156,38 +197,88 @@ const settle = async () => {
 };
 
 it('shows the target value on every selected row until the update fails', async () => {
-	const updates = holdBulkUpdates();
+	selectAll();
+	click('notifyNewSignups', 'second@example.com');
 
-	toggle('notifyNewSignups', 'second@example.com').click();
-	flushSync();
-
-	expect(mocks.mutation).toHaveBeenCalledWith(expect.anything(), {
-		emails,
-		field: 'notifyNewSignups',
-		value: true
-	});
+	expect(server.operations.map(({ name, args }) => [name, args])).toEqual([
+		[
+			'admin/notificationPreferences/mutations:updatePreferences',
+			{ emails, field: 'notifyNewSignups', value: true }
+		]
+	]);
 	expect(shown('notifyNewSignups')).toEqual(['true', 'true', 'true']);
 
-	updates.get('notifyNewSignups')!.reject(new Error('Refused third@example.com'));
+	server.operation(0).reject(new Error('Refused third@example.com'));
 	await settle();
 
 	expect(shown('notifyNewSignups')).toEqual(['false', 'false', 'false']);
 });
 
 it('rolls back only the failed field on rows with another update in flight', async () => {
-	const updates = holdBulkUpdates();
-
-	toggle('notifyNewSupportTickets', 'first@example.com').click();
-	flushSync();
-	toggle('notifyNewSignups', 'first@example.com').click();
-	flushSync();
+	selectAll();
+	click('notifyNewSupportTickets', 'first@example.com');
+	click('notifyNewSignups', 'first@example.com');
 	expect(shown('notifyNewSignups')).toEqual(['true', 'true', 'true']);
 
-	updates.get('notifyNewSignups')!.reject(new Error('Refused third@example.com'));
+	server.operation(1).reject(new Error('Refused third@example.com'));
 	await settle();
 
 	expect(shown('notifyNewSignups')).toEqual(['false', 'false', 'false']);
 	expect(shown('notifyNewSupportTickets')).toEqual(['true', 'true', 'true']);
+});
+
+it('follows a later server change once the toggle has settled', async () => {
+	click('notifyNewSupportTickets', 'first@example.com');
+	server.write('first@example.com', 'notifyNewSupportTickets', true);
+	server.publish();
+	flushSync();
+	server.operation(0).resolve();
+	await settle();
+	expect(shown('notifyNewSupportTickets')).toEqual(['true', 'false', 'false']);
+
+	server.write('first@example.com', 'notifyNewSupportTickets', false);
+	server.write('second@example.com', 'notifyNewSupportTickets', true);
+	server.publish();
+	flushSync();
+
+	expect(shown('notifyNewSupportTickets')).toEqual(['false', 'true', 'false']);
+});
+
+it('keeps the last of three quick toggles while the earlier ones settle', async () => {
+	click('notifyNewSupportTickets', 'first@example.com');
+	click('notifyNewSupportTickets', 'first@example.com');
+	click('notifyNewSupportTickets', 'first@example.com');
+	expect(server.operations.map(({ args }) => args.value)).toEqual([true, false, true]);
+
+	const shownAfter = [];
+	for (const operation of server.operations) {
+		server.commit(operation);
+		await settle();
+		shownAfter.push(shown('notifyNewSupportTickets')[0]);
+	}
+	expect(shownAfter).toEqual(['true', 'true', 'true']);
+
+	server.write('first@example.com', 'notifyNewSupportTickets', false);
+	server.publish();
+	flushSync();
+	expect(shown('notifyNewSupportTickets')[0]).toBe('false');
+});
+
+it('restores the server value only when the last of three quick toggles fails', async () => {
+	click('notifyNewSupportTickets', 'first@example.com');
+	click('notifyNewSupportTickets', 'first@example.com');
+	click('notifyNewSupportTickets', 'first@example.com');
+	server.operation(0).reject(new Error('Refused'));
+	await settle();
+	expect(shown('notifyNewSupportTickets')[0]).toBe('true');
+
+	server.commit(server.operation(1));
+	await settle();
+	expect(shown('notifyNewSupportTickets')[0]).toBe('true');
+
+	server.operation(2).reject(new Error('Refused'));
+	await settle();
+	expect(shown('notifyNewSupportTickets')[0]).toBe('false');
 });
 
 it('shows each recipient email with its name, or a dash without one', () => {
