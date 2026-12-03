@@ -66,6 +66,7 @@ const GENERATED_NAME = /\.(generated|bundle)\./;
 const TEST_DIRECTORIES = new Set(['__tests__', '__fixtures__', 'test-fixtures']);
 const UNEXPANDED_GLOB = /[\\[()|]/;
 const MAX_BRACE_ALTERNATIVES = 1024;
+const MAX_OPEN_BRACES = 16;
 const WHY_AND_EXEMPTION =
 	"a test that reads production source as text passes while behaviour breaks. The one exemption is a two-sided contract that reads both producer and consumer, rejects a planted corruption, and is listed in this rule's `contracts` option in `eslint.config.js`; a human approves each new entry.";
 const TS_WRAPPERS = new Set([
@@ -104,21 +105,29 @@ function findVariable(scope, name) {
 	return undefined;
 }
 
+function append(sequence, item) {
+	if (typeof item === 'string' && typeof sequence.at(-1) === 'string') {
+		sequence[sequence.length - 1] += item;
+	} else sequence.push(item);
+}
+
 function braceSequence(pattern) {
 	if (UNEXPANDED_GLOB.test(pattern)) return undefined;
 	const groups = [[[]]];
 	let previous;
 	for (const char of pattern) {
 		const options = groups.at(-1);
-		if (char === '{') groups.push([[]]);
-		else if (char === ',' && groups.length > 1) options.push([]);
+		if (char === '{') {
+			if (groups.length > MAX_OPEN_BRACES) return undefined;
+			groups.push([[]]);
+		} else if (char === ',' && groups.length > 1) options.push([]);
 		else if (char === '}' && groups.length > 1) {
 			groups.pop();
 			const parent = groups.at(-1).at(-1);
 			if (options.length > 1) parent.push(options);
-			else parent.push('{', ...options[0], '}');
+			else for (const item of ['{', ...options[0], '}']) append(parent, item);
 		} else if (char === '.' && previous === '.' && groups.length > 1) return undefined;
-		else options.at(-1).push(char);
+		else append(options.at(-1), char);
 		previous = char;
 	}
 	return groups.length === 1 ? groups[0][0] : undefined;
@@ -536,14 +545,36 @@ export default {
 			return reads.flatMap((read) => readTargets(read, argumentsEnv));
 		}
 
-		/** A Vite import specifier as a path: relative to this file, an alias, or rooted at the repository. */
-		function specifierPath(specifier) {
+		/** A Vite import specifier as the directory it starts from and the authored text after it. */
+		function specifierParts(specifier) {
 			if (specifier.startsWith('./') || specifier.startsWith('../')) {
-				return path.resolve(directory, specifier);
+				return { base: directory, authored: specifier };
 			}
 			const alias = Object.keys(ALIASES).find((prefix) => specifier.startsWith(prefix));
-			if (alias) return path.join(cwd, ALIASES[alias], specifier.slice(alias.length));
-			return specifier.startsWith('/') ? path.join(cwd, specifier) : undefined;
+			if (alias) {
+				return { base: path.join(cwd, ALIASES[alias]), authored: specifier.slice(alias.length) };
+			}
+			return specifier.startsWith('/') ? { base: cwd, authored: specifier.slice(1) } : undefined;
+		}
+
+		function specifierPath(specifier) {
+			const parts = specifierParts(specifier);
+			return parts && path.join(parts.base, parts.authored);
+		}
+
+		/**
+		 * The files a raw glob can match, the pattern text last. Braces count only in the
+		 * authored text: the directory it starts from, and every directory its leading
+		 * `../` segments climb to, stays literal, as Vite escapes it.
+		 */
+		function globFiles(specifier) {
+			const parts = specifierParts(specifier);
+			if (parts === undefined) return [];
+			const authored = path.posix.normalize(parts.authored);
+			const parents = /^(?:\.\.\/)*/.exec(authored)[0];
+			const base = path.join(parts.base, parents);
+			const pattern = authored.slice(parents.length);
+			return [...braceAlternatives(pattern), pattern].map((file) => path.join(base, file));
 		}
 
 		/** The repository-relative path when `value` is authored source under a root. */
@@ -686,10 +717,7 @@ export default {
 			for (const pattern of list) {
 				const value = evaluate(pattern, new Map());
 				if (value === undefined || value.startsWith('!')) continue;
-				const file = specifierPath(value);
-				if (file === undefined) continue;
-				const relative = path.relative(cwd, file).split(path.sep).join('/');
-				check(node, [...braceAlternatives(relative), relative].find(authoredSource));
+				check(node, globFiles(value).find(authoredSource));
 			}
 		}
 

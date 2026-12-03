@@ -145,6 +145,14 @@ describe('no-source-text-read', () => {
 		[
 			'21 repeated brace groups',
 			`import.meta.glob('/src/${'{a,b}'.repeat(21)}.ts', { query: '?raw' });`
+		],
+		[
+			'11000 nested brace groups',
+			`import.meta.glob('/src/${'{a,'.repeat(11_000)}b${'}'.repeat(11_000)}.ts', { query: '?raw' });`
+		],
+		[
+			'a literal brace group of 500000 characters',
+			`import.meta.glob('/src/{${'a'.repeat(500_000)}}.ts', { query: '?raw' });`
 		]
 	])(
 		'reports a raw glob of %s once',
@@ -153,6 +161,16 @@ describe('no-source-text-read', () => {
 		},
 		250
 	);
+
+	it.each([
+		['{src,docs}/example.test.ts', './foo.ts', []],
+		['src/{__tests__,lib}/example.test.ts', './foo.ts', ['src/{__tests__,lib}/foo.ts']],
+		['src/{__tests__,lib}/example.test.ts', './*.{css,ts}', ['src/{__tests__,lib}/*.ts']],
+		['src/{a,b}/c/example.test.ts', '../{d,e}.ts', ['src/{a,b}/d.ts']]
+	])('keeps the brace directory of %s literal for the raw glob %s', (testFile, glob, targets) => {
+		const code = `import.meta.glob('${glob}', { query: '?raw' });`;
+		expect(reports(code, testFile).map(({ message }) => message.split('`')[1])).toEqual(targets);
+	});
 
 	it('reports the call to a wrapper on the line of the call', () => {
 		const code = `${fsImport}const read = (p: string) => readFileSync(p, 'utf8');\n\nread('src/lib/convex/users.ts');`;
