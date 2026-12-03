@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	symlinkSync,
@@ -12,6 +13,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutLockPath } from './checkout-lock';
 import {
@@ -24,9 +27,11 @@ import {
 	createRun,
 	createRunQueue,
 	readAdminKey,
+	type localDevPaths,
 	watchCheckoutForRuns
 } from './confect-dev';
 import {
+	bunExecutable,
 	CONFECT_GENERATED_DIR,
 	CONVEX_DIR,
 	confectPreflight,
@@ -393,6 +398,64 @@ describe('restart notice', () => {
 	});
 });
 
+describe('linked workspace dependency', () => {
+	it('requests a run for a change in its sources and for none below its node_modules, in a checkout without sources', async () => {
+		const root = checkout();
+		rmSync(path.join(root, 'src'), { recursive: true });
+		const linked = mkdtempSync(path.join(tmpdir(), 'confect-dev-linked-'));
+		roots.push(linked);
+		write(linked, 'index.ts', 'export default {};\n');
+		write(linked, 'node_modules/nested/index.js', 'export default {};\n');
+		write(root, 'node_modules/registry/index.js', 'export default {};\n');
+		mkdirSync(path.join(root, 'node_modules/@repo'));
+		symlinkSync(linked, path.join(root, 'node_modules/@repo/linked'), 'junction');
+		write(
+			root,
+			'package.json',
+			JSON.stringify({
+				dependencies: {
+					'@repo/linked': 'workspace:*',
+					'@repo/unlinked': 'workspace:*',
+					registry: '1.0.0'
+				}
+			})
+		);
+		await delay(20);
+		let requests = 0;
+		const settled = async () => {
+			for (let seen = -1; seen !== requests;) {
+				seen = requests;
+				await delay(300);
+			}
+		};
+		const watcher = watchCheckoutForRuns({
+			root,
+			restartFiles: [],
+			request: () => {
+				requests += 1;
+			},
+			log: () => {}
+		});
+		try {
+			await until(() => {
+				edit(path.join(linked, 'index.ts'));
+				return requests >= 1;
+			});
+			await settled();
+			requests = 0;
+			edit(path.join(linked, 'node_modules/nested/index.js'));
+			edit(path.join(root, 'node_modules/registry/index.js'));
+			edit(path.join(linked, 'index.ts'));
+			await until(() => requests >= 1);
+			await settled();
+		} finally {
+			watcher.close();
+		}
+
+		expect(requests).toBe(1);
+	}, 60_000);
+});
+
 describe('change filter', () => {
 	it('ignores an event for a file nobody changed since the watch started', async () => {
 		const root = checkout();
@@ -611,6 +674,48 @@ describe('local credentials', () => {
 
 		expect(() => readAdminKey(root, 'dev:test')).toThrow('holds no admin key');
 	});
+});
+
+describe('local development paths', () => {
+	it('take the backend from beside the scripts and the local state from the process directory', () => {
+		const fixture = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'confect-dev-roots-')));
+		roots.push(fixture);
+		const backend = path.join(fixture, 'backend');
+		const state = path.join(fixture, 'web');
+		const bundle = path.join(backend, 'scripts/confect-dev.js');
+		const bun = (args: string[], cwd?: string) => {
+			const result = spawnSync(bunExecutable(), args, { cwd, encoding: 'utf8' });
+			if (result.status !== 0) throw new Error(result.stderr);
+			return result.stdout;
+		};
+		bun([
+			'build',
+			path.join(import.meta.dirname, 'confect-dev.ts'),
+			'--target=bun',
+			`--outfile=${bundle}`
+		]);
+		write(
+			backend,
+			`.convex/${computeLocalConvexStateId(backend)}/keys.json`,
+			'{"adminKey":"backend-key"}'
+		);
+		write(
+			state,
+			`.convex/${computeLocalConvexStateId(state)}/keys.json`,
+			'{"adminKey":"state-key"}'
+		);
+		const probe = `const { localDevPaths } = await import(${JSON.stringify(pathToFileURL(bundle).href)});
+const paths = localDevPaths('dev');
+console.log(JSON.stringify({ ...paths, adminKey: paths.adminKey() }));`;
+
+		const paths: Omit<ReturnType<typeof localDevPaths>, 'adminKey'> & { adminKey: string } =
+			JSON.parse(bun(['-e', probe], state));
+
+		expect(paths.root).toBe(backend);
+		expect(path.dirname(paths.statusFile)).toBe(path.join(state, '.convex'));
+		expect(path.dirname(paths.urlFile)).toBe(path.join(state, '.convex'));
+		expect(paths.adminKey).toBe('state-key');
+	}, 60_000);
 });
 
 describe('cloud push environment', () => {
