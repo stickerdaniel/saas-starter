@@ -123,18 +123,19 @@ export interface CanaryOutcome {
 	log: CommandInvocation[];
 }
 
-export type SharedKitState = { app: string[] | 'absent'; seeds: string[] };
+export type SharedKitState = { directory: string; app: string[] | 'absent'; seeds: string[] };
 
 /**
  * What a SvelteKit seed sync would leave in this checkout's `node_modules`: the generated `$app`
- * entries and `.cache/kit-sync-*` scratch configs. Other `.cache` entries belong to tools that
- * concurrent suites run, so they are not compared.
+ * entries and `.cache/kit-sync-*` scratch configs, with that directory relative to this checkout.
+ * Other `.cache` entries belong to tools that concurrent suites run, so they are not compared.
  */
 function sharedKitState(): SharedKitState {
 	const modules = path.join(ROOT, 'node_modules');
 	const app = path.join(modules, '$app');
 	const cache = path.join(modules, '.cache');
 	return {
+		directory: path.relative(ROOT, modules),
 		app: existsSync(app) ? readdirSync(app).sort() : 'absent',
 		seeds: existsSync(cache)
 			? readdirSync(cache)

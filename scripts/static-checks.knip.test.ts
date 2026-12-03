@@ -291,6 +291,9 @@ describe('checker template dependencies', () => {
 		expect(realpathSync(path.join(app, 'tsconfig.json'))).toBe(
 			path.join(realpathSync(checkerTemplateRepository), 'node_modules', '$app', 'tsconfig.json')
 		);
+		expect(sharedKitStateBefore.directory).toBe(
+			path.relative(checkerTemplateRepository, path.dirname(app))
+		);
 		expect(sharedKitStateAfter).toEqual(sharedKitStateBefore);
 	});
 });
