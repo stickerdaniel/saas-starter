@@ -74,7 +74,7 @@ const ROUTES_BY_KEY = {
 };
 
 export const PUBLIC_MARKETING_ROUTES: PublicMarketingRouteDefinition[] =
-	Object.values(ROUTES_BY_KEY);
+	/* @__PURE__ */ Object.values(ROUTES_BY_KEY);
 
 const SECTIONS = 'pricing|about|contact|privacy|terms|impressum';
 const PAGE_PATH = new RegExp(`^/([a-z]{2})(?:/(${SECTIONS}))?$`);
