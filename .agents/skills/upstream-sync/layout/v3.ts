@@ -248,6 +248,8 @@ const BACKEND_SCRIPTS = [
 const ROOT_SCRIPTS = [
 	'AGENTS.md',
 	'bun-dotenv-loader.test.ts',
+	'bun-pin.ts',
+	'bun-pin.test.ts',
 	'check-english.ts',
 	'check-english.test.ts',
 	'check-pr-title.ts',

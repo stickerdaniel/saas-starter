@@ -22,6 +22,7 @@ import { spawnSync } from 'child_process';
 import { chmodSync, existsSync, copyFileSync, mkdirSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { parseArgs } from 'util';
+import { refuseOlderBun } from './bun-pin';
 import { parseRemoteSlug } from './prune-worktrees';
 import { required } from './required';
 
@@ -154,6 +155,10 @@ function setupWorktree(
 	rootPath: string,
 	contribution?: { remote: string; slug: string | null }
 ): void {
+	refuseOlderBun(
+		process.cwd(),
+		`Run "bun upgrade", then "bun run worktree:setup" in ${process.cwd()}.`
+	);
 	console.log('');
 	console.log('======================================================');
 	console.log('Setting up worktree');

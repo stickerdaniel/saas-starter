@@ -60,6 +60,7 @@ import {
 } from '../.agents/skills/upstream-sync/layout/v3';
 import knowledgePolicy from '../knowledge-policy.config';
 import { findLiteralControlCharacters } from '../packages/eslint-plugin/src/control-character-policy.js';
+import { refuseOlderBun } from './bun-pin';
 import {
 	checkEnglishText,
 	formatEnglishFinding,
@@ -2464,6 +2465,10 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 // Guarded so static-checks.test.ts can import resolveInputs and ROUTES without
 // running the gate or changing the importing process's exit code.
 if (import.meta.main) {
+	refuseOlderBun(
+		REPO_ROOT,
+		'Run "bun upgrade", then "bun install --frozen-lockfile", then this command again.'
+	);
 	// Default-deny: finish() is the only path that writes a zero exit code.
 	process.exitCode = 2;
 	runStaticChecks(CHECKOUT_LAYOUT).catch((error: Error) => {
