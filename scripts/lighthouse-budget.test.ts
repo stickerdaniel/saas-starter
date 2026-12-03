@@ -1,18 +1,36 @@
-import { realpathSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { scanStylesheet } from '../src/lib/components/ui/test-fixtures/tailwind-scan';
 import {
+	ATTEMPT_MS,
 	breaches,
 	canChangeLanding,
+	LIGHTHOUSE,
 	lighthouseArgs,
 	median,
 	summarize,
 	type FormFactorBudget,
 	type Sample
 } from './lighthouse-budget';
+import { testExecutable } from './test-executable';
 
 const repoRoot = realpathSync(join(import.meta.dirname, '..'));
+const run = promisify(execFile);
 
 const sample = (score: number, fcp: number, cls = 0): Sample => ({
 	score,
@@ -108,6 +126,122 @@ describe('lighthouseArgs', () => {
 				.find((arg) => arg.startsWith('--blank-page='))
 				?.slice('--blank-page='.length);
 			expect(new URL(startPage ?? 'about:blank').origin).toBe(new URL(url).origin);
+		}
+	});
+});
+
+const BUN_DEFAULT_IDLE_SECONDS = 300;
+const BUN_TIMER_PAD_SECONDS = 4;
+const REGISTRY_REQUESTS_PER_ATTEMPT = 3;
+
+const bunIdleSeconds = (setting: string | null) =>
+	setting === null ? BUN_DEFAULT_IDLE_SECONDS : Number(setting) || Infinity;
+
+const LIGHTHOUSE_STAND_IN = `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const url = args.find((arg) => !arg.startsWith('--'));
+const base = args.find((arg) => arg.startsWith('--output-path=')).slice('--output-path='.length);
+const metrics = ['first-contentful-paint', 'largest-contentful-paint', 'total-blocking-time', 'cumulative-layout-shift', 'speed-index'];
+fs.writeFileSync(base + '.report.html', '');
+fs.writeFileSync(base + '.report.json', JSON.stringify({
+	mainDocumentUrl: url,
+	finalDisplayedUrl: url,
+	categories: { performance: { score: 1 } },
+	audits: Object.fromEntries(metrics.map((id) => [id, { numericValue: 0 }])),
+	bunIdleTimeout: process.env.BUN_CONFIG_HTTP_IDLE_TIMEOUT ?? null
+}));
+`;
+
+async function serveRegistry(name: string, version: string, tarball: Buffer) {
+	const server = createServer((request, response) => {
+		if (request.url?.endsWith('.tgz')) return void response.end(tarball);
+		response.setHeader('content-type', 'application/json');
+		response.end(
+			JSON.stringify({
+				name,
+				'dist-tags': { latest: version },
+				versions: {
+					[version]: {
+						name,
+						version,
+						bin: { [name]: 'cli.js' },
+						dist: {
+							tarball: `${origin}/${name}/-/${name}-${version}.tgz`,
+							integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}`
+						}
+					}
+				},
+				time: { [version]: '2020-01-01T00:00:00.000Z' }
+			})
+		);
+	});
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return { origin, close: () => server.close() };
+}
+
+describe('audit attempt', () => {
+	it('lets Bun retry a silent registry request twice before the attempt times out', async () => {
+		const work = mkdtempSync(join(tmpdir(), 'lighthouse-budget-'));
+		const [name = '', version = ''] = LIGHTHOUSE.split('@');
+		const bun = testExecutable('bun');
+		try {
+			const pkg = join(work, 'package');
+			mkdirSync(pkg);
+			writeFileSync(
+				join(pkg, 'package.json'),
+				JSON.stringify({ name, version, bin: { [name]: 'cli.js' } })
+			);
+			writeFileSync(join(pkg, 'cli.js'), LIGHTHOUSE_STAND_IN);
+			await run(bun, ['pm', 'pack', '--destination', work, '--quiet'], { cwd: pkg });
+			const registry = await serveRegistry(
+				name,
+				version,
+				readFileSync(join(work, `${name}-${version}.tgz`))
+			);
+			copyFileSync(join(repoRoot, 'lighthouse-budget.json'), join(work, 'lighthouse-budget.json'));
+			const inherited = Object.entries(process.env).filter(
+				([key]) => !key.toLowerCase().startsWith('npm_')
+			);
+			try {
+				await run(
+					bun,
+					[
+						join(repoRoot, 'scripts/lighthouse-budget.ts'),
+						'--url',
+						'http://127.0.0.1:9/',
+						'--runs',
+						'1',
+						'--out',
+						'reports'
+					],
+					{
+						cwd: work,
+						timeout: 50_000,
+						env: {
+							...Object.fromEntries(inherited),
+							BUN_CONFIG_HTTP_IDLE_TIMEOUT: '300',
+							BUN_CONFIG_REGISTRY: `${registry.origin}/`,
+							BUN_INSTALL_CACHE_DIR: join(work, 'cache'),
+							TMPDIR: work
+						}
+					}
+				);
+			} finally {
+				registry.close();
+			}
+
+			const { bunIdleTimeout }: { bunIdleTimeout: string | null } = JSON.parse(
+				readFileSync(join(work, 'reports', 'desktop-1-1.report.json'), 'utf8')
+			);
+			expect(
+				REGISTRY_REQUESTS_PER_ATTEMPT *
+					(bunIdleSeconds(bunIdleTimeout) + BUN_TIMER_PAD_SECONDS) *
+					1000
+			).toBeLessThanOrEqual(ATTEMPT_MS);
+		} finally {
+			rmSync(work, { recursive: true, force: true });
 		}
 	});
 });
