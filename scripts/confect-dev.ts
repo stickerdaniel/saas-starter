@@ -24,6 +24,7 @@ import {
 } from './confect-codegen';
 import { computeLocalConvexStateId, type LocalConvexMode } from './local-convex-env';
 
+const BACKEND_ROOT = path.resolve(import.meta.dirname, '..');
 const SOURCE_DIRECTORIES: readonly string[] = ['src'];
 const STARTUP_DEADLINE_MS = 300_000;
 const STARTUP_POLL_MS = 100;
@@ -476,6 +477,17 @@ export function readAdminKey(root: string, mode: LocalConvexMode): string {
 	throw new StartupError(`${keys} holds no admin key`);
 }
 
+export function localDevPaths(mode: LocalConvexMode) {
+	const state = process.cwd();
+	const files = LOCAL_FILES[mode];
+	return {
+		root: BACKEND_ROOT,
+		statusFile: path.join(state, '.convex', files.status),
+		urlFile: path.join(state, '.convex', files.backendUrl),
+		adminKey: () => readAdminKey(state, mode)
+	};
+}
+
 function onShutdown(stop: (signal: NodeJS.Signals) => void): void {
 	process.on('SIGINT', () => stop('SIGINT'));
 	process.on('SIGTERM', () => stop('SIGTERM'));
@@ -485,15 +497,14 @@ export async function runLocalConfectDev({
 	mode,
 	command,
 	restartFiles,
-	env,
-	root = process.cwd()
+	env
 }: {
 	mode: LocalConvexMode;
 	command: readonly string[];
 	restartFiles: readonly string[];
 	env: NodeJS.ProcessEnv;
-	root?: string;
 }): Promise<number> {
+	const { root, statusFile, urlFile, adminKey: readLocalAdminKey } = localDevPaths(mode);
 	const controller = new AbortController();
 	const queue = createRunQueue();
 	const watcher = watchCheckoutForRuns({
@@ -502,9 +513,6 @@ export async function runLocalConfectDev({
 		request: queue.request,
 		log
 	});
-	const files = LOCAL_FILES[mode];
-	const statusFile = path.join(root, '.convex', files.status);
-	const urlFile = path.join(root, '.convex', files.backendUrl);
 	const nonce = randomUUID();
 	const backend = () =>
 		checkStartupStatus(readText(statusFile), {
@@ -541,7 +549,7 @@ export async function runLocalConfectDev({
 			},
 			{ signal: controller.signal, onWait: () => log('Waiting for the checkout lock.') }
 		);
-		const adminKey = readAdminKey(root, mode);
+		const adminKey = readLocalAdminKey();
 		queue.open(
 			createRun({
 				root,
@@ -574,14 +582,13 @@ export async function runLocalConfectDev({
 export async function runCloudConfectDev({
 	args,
 	restartFiles,
-	env,
-	root = process.cwd()
+	env
 }: {
 	args: readonly string[];
 	restartFiles: readonly string[];
 	env: NodeJS.ProcessEnv;
-	root?: string;
 }): Promise<number> {
+	const root = BACKEND_ROOT;
 	const controller = new AbortController();
 	const queue = createRunQueue();
 	const watcher = watchCheckoutForRuns({
