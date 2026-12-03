@@ -23,6 +23,7 @@
 	import { ClockSkewState, clockSkewContext } from '#lib/hooks/clock-skew.svelte.ts';
 	import InvestigationBar from '#lib/components/authenticated/investigation-bar.svelte';
 	import { ImpersonationState, impersonationContext } from '#lib/hooks/use-impersonation.svelte.ts';
+	import { fadePageNavigation } from '#lib/hooks/page-transition.js';
 	import {
 		ActiveUploads,
 		activeUploadsContext,
@@ -127,29 +128,7 @@
 		})
 	);
 
-	// Fade page navigations via the View Transitions API (see layout.css).
-	// Same-path navigations (table sort/pagination/search param churn) and
-	// reduced motion stay instant. Rendering is frozen on the old snapshot
-	// while the transition waits for the navigation, which would hide
-	// RouteProgress on slow loads - so slow navigations bail out of the
-	// transition and fall back to the progress bar.
-	onNavigate((navigation) => {
-		if (!document.startViewTransition) return;
-		if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
-		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-		return new Promise((resolve) => {
-			let completed = false;
-			const transition = document.startViewTransition(async () => {
-				resolve();
-				await navigation.complete;
-				completed = true;
-			});
-			setTimeout(() => {
-				if (!completed) transition.skipTransition();
-			}, 250);
-		});
-	});
+	onNavigate(fadePageNavigation);
 
 	// Detect a misconfigured device clock, which silently breaks cookie-based auth
 	// (the browser drops freshly minted short-TTL auth cookies it thinks are
