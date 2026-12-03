@@ -38,7 +38,8 @@ const entries = (output: string) => output.split('\0').filter(Boolean);
 function treeIgnored(
 	run: Run,
 	paths: readonly string[],
-	ignoredRules: readonly string[]
+	ignoredRules: readonly string[],
+	localExclude = true
 ): Set<string> {
 	const scratch = mkdtempSync(join(tmpdir(), 'layout-ignores-'));
 	try {
@@ -51,7 +52,7 @@ function treeIgnored(
 		]).trim();
 		writeFileSync(
 			join(scratch, '.git/info/exclude'),
-			existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
+			localExclude && existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
 		);
 		for (const from of run.flatPaths.filter((path) => posix.basename(path) === '.gitignore')) {
 			const to = run.table.place(from)?.to;
@@ -84,7 +85,7 @@ function filesBelow(run: Run, directory: string): string[] {
 }
 
 export function exposedOutputs(run: Run): {
-	readonly outputs: string[];
+	readonly files: string[];
 	readonly problems: string[];
 } {
 	const ignored = entries(
@@ -113,19 +114,37 @@ export function exposedOutputs(run: Run): {
 	const below = open.filter((path) => path.endsWith('/')).flatMap((path) => filesBelow(run, path));
 	const keptBelow = treeIgnored(run, below, ignoredRules);
 	const exposed = [
-		...open.filter((path) => !path.endsWith('/')),
-		...below.filter((path) => !keptBelow.has(path))
+		...new Set([
+			...open.filter((path) => !path.endsWith('/')),
+			...below.filter((path) => !keptBelow.has(path))
+		])
 	];
+	const images = run.flatPaths.flatMap((from) => {
+		const to = run.table.place(from)?.to;
+		return to ? [{ from, to }] : [];
+	});
+	const ignoredImages = treeIgnored(
+		run,
+		images.map(({ to }) => to),
+		ignoredRules,
+		false
+	);
 	return {
-		outputs: INSTALL_OUTPUTS.filter((output) =>
-			exposed.some((path) => (output.endsWith('/') ? path.startsWith(output) : path === output))
-		),
-		problems: exposed
-			.filter((path) => !isOutput(path))
-			.map(
-				(path) =>
-					`${path} is ignored on the flat tree, and the ignore rules of the tree leave it untracked; move or remove it before the generator runs`
-			)
+		files: exposed.filter(isOutput),
+		problems: [
+			...exposed
+				.filter((path) => !isOutput(path))
+				.map(
+					(path) =>
+						`${path} is ignored on the flat tree, and the ignore rules of the tree leave it untracked; move or remove it before the generator runs`
+				),
+			...images
+				.filter(({ to }) => ignoredImages.has(to))
+				.map(
+					({ from, to }) =>
+						`${from} is tracked, and the ignore rules of the tree ignore its place ${to}; untrack it or change the ignore rules before the generator runs`
+				)
+		]
 	};
 }
 
@@ -135,7 +154,16 @@ export function verifyIgnoredOutputs(run: Run): void {
 }
 
 export function removeFlatOutputs(run: Run): void {
-	for (const output of exposedOutputs(run).outputs) {
-		rmSync(join(run.checkout, output), { recursive: true, force: true });
+	const directories = new Set<string>();
+	for (const file of exposedOutputs(run).files) {
+		rmSync(join(run.checkout, file));
+		for (let parent = posix.dirname(file); parent !== '.'; parent = posix.dirname(parent)) {
+			directories.add(parent);
+		}
+	}
+	for (const directory of [...directories].sort((a, b) => b.length - a.length)) {
+		const absolute = join(run.checkout, directory);
+		if (existsSync(absolute) && readdirSync(absolute).length === 0)
+			rmSync(absolute, { recursive: true });
 	}
 }

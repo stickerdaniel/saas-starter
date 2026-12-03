@@ -721,16 +721,19 @@ describe('apply on an invented flat tree', () => {
 		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
 	});
 
-	it('stops on a tracked path that the ignore rules of the tree ignore, and names it', async () => {
+	it('stops before any write on a tracked path that the ignore rules of the tree ignore, and names it', async () => {
 		const root = flatTree({ ...tree, '.gitignore': '*.gen.d.ts\n' });
 		writeFileSync(join(root, 'src/lib/env.gen.d.ts'), 'export {};\n');
 		spawnSync('git', ['add', '--force', 'src/lib/env.gen.d.ts'], { cwd: root });
 		spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'generated'], {
 			cwd: root
 		});
-		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
-			'The ignore rules of the tree ignore paths that the tree tracks:\napps/web/src/lib/env.gen.d.ts'
+		const run = apply(root, () => {}, inputs);
+		await expect(run).rejects.toThrow(
+			'src/lib/env.gen.d.ts is tracked, and the ignore rules of the tree ignore its place apps/web/src/lib/env.gen.d.ts'
 		);
+		await expect(run).rejects.not.toThrow(PartialTree);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
 	});
 
 	const withIgnores = (rules: string) => {
@@ -755,6 +758,46 @@ describe('apply on an invented flat tree', () => {
 			encoding: 'utf8'
 		}).stdout;
 		expect(untracked).not.toContain('src/lib/emails/generated');
+	});
+
+	it('removes only the ignored files of an install output and moves a tracked file beside them', async () => {
+		const { root, inputs: imaged } = withIgnores('src/lib/emails/generated/*.gen.ts\n');
+		mkdirSync(join(root, 'src/lib/emails/generated'), { recursive: true });
+		writeFileSync(join(root, 'src/lib/emails/generated/kept.ts'), 'export const kept = 1;\n');
+		spawnSync('git', ['add', 'src/lib/emails/generated/kept.ts'], { cwd: root });
+		spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'tracked'], {
+			cwd: root
+		});
+		writeFileSync(join(root, 'src/lib/emails/generated/verification.gen.ts'), 'export {};\n');
+		await apply(root, () => {}, imaged);
+		expect(readFileSync(join(root, 'packages/emails/src/generated/kept.ts'), 'utf8')).toBe(
+			'export const kept = 1;\n'
+		);
+		const untracked = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+			cwd: root,
+			encoding: 'utf8'
+		}).stdout;
+		expect(untracked).not.toContain('verification.gen.ts');
+	});
+
+	it('stops before any write on a tracked file below an install output that the tree ignores', async () => {
+		const { root, inputs: imaged } = withIgnores('src/lib/emails/generated/\n');
+		mkdirSync(join(root, 'src/lib/emails/generated'), { recursive: true });
+		writeFileSync(join(root, 'src/lib/emails/generated/tracked.ts'), 'export const tracked = 1;\n');
+		spawnSync('git', ['add', '--force', 'src/lib/emails/generated/tracked.ts'], { cwd: root });
+		spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'tracked'], {
+			cwd: root
+		});
+		writeFileSync(join(root, 'src/lib/emails/generated/verification.ts'), 'export {};\n');
+		const run = apply(root, () => {}, imaged);
+		await expect(run).rejects.toThrow(
+			'src/lib/emails/generated/tracked.ts is tracked, and the ignore rules of the tree ignore its place packages/emails/src/generated/tracked.ts'
+		);
+		await expect(run).rejects.not.toThrow(PartialTree);
+		expect(readFileSync(join(root, 'src/lib/emails/generated/tracked.ts'), 'utf8')).toBe(
+			'export const tracked = 1;\n'
+		);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
 	});
 
 	it('keeps an ignored directory in place that ignores itself, as a hook installer writes it', async () => {
