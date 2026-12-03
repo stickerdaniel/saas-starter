@@ -5,9 +5,8 @@ import {
 	APP_TYPES,
 	CLI_KNIP,
 	CLI_TYPES,
-	KNIP,
-	cliKnipInvocations,
-	knipInvocations,
+	knipRunsByDirectory,
+	knipRunsIn,
 	knipSuite,
 	readCommandLog,
 	runChecker,
@@ -122,8 +121,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(24);
-			expect(knipInvocations(checkout)).toEqual([KNIP]);
-			expect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);
+			expect(knipRunsByDirectory(checkout)).toEqual(
+				knipRunsIn(['', 'packages/create-saas-starter'])
+			);
 			expect(output).toContain(
 				'Command failed: bun run --cwd packages/create-saas-starter knip --no-progress'
 			);

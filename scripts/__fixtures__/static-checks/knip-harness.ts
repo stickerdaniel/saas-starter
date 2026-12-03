@@ -484,29 +484,38 @@ function commandRuns(checkout: CheckerClone): CommandRun[] {
 }
 
 /**
- * Every Knip run with its directory, in both common Bun forms.
+ * A Knip run with its directory, in both common Bun forms.
  *
  * Measurements show that `bun knip …` and `bun run knip …` start the same package script with
  * the same arguments. Counting only the short form would hide a second invocation in the long
  * form and render the exactly-once contract ineffective. Therefore, `run` is stripped only
- * for comparison; the flags after the script name remain unchanged and are still checked
- * exactly.
+ * for comparison, and `--cwd <directory>` becomes the run's directory; the flags after the
+ * script name remain unchanged and are still checked exactly.
  */
+function knipRun({ command, args, cwd }: CommandRun): CommandRun | undefined {
+	if (command !== 'bun') return undefined;
+	const script = args[0] === 'run' ? args.slice(1) : args;
+	const run =
+		script[0] === '--cwd'
+			? { command, args: script.slice(2), cwd: path.posix.join(cwd, script[1]!) }
+			: { command, args: script, cwd };
+	return run.args[0] === 'knip' ? run : undefined;
+}
+
+export function withKnipDirectories(runs: readonly CommandRun[]): CommandRun[] {
+	return runs.map((run) => knipRun(run) ?? run);
+}
+
 export function knipRuns(checkout: CheckerClone): CommandRun[] {
-	return commandRuns(checkout)
-		.filter((run) => run.command === 'bun')
-		.map((run) => (run.args[0] === 'run' ? { ...run, args: run.args.slice(1) } : run))
-		.filter((run) => run.args[0] === 'knip');
+	return commandRuns(checkout).flatMap((run) => knipRun(run) ?? []);
 }
 
-export function knipInvocations(checkout: CheckerClone): CommandInvocation[] {
-	return knipRuns(checkout)
-		.filter((run) => run.cwd === '')
-		.map(({ command, args }) => ({ command, args }));
+export function knipRunsByDirectory(checkout: CheckerClone): CommandRun[] {
+	return knipRuns(checkout).toSorted((left, right) => left.cwd.localeCompare(right.cwd));
 }
 
-export function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {
-	return commandRuns(checkout).filter((run) => JSON.stringify(run) === JSON.stringify(CLI_KNIP));
+export function knipRunsIn(directories: readonly string[]): CommandRun[] {
+	return directories.map((cwd) => ({ ...KNIP, cwd }));
 }
 
 /** Stages `git rm` of a committed path, or `git mv` to `destination`, in the private clone. */
@@ -572,11 +581,13 @@ export function knipSuite() {
 			);
 			if (clone.status !== 0) throw new Error(`Local checker clone failed: ${clone.stderr}`);
 			// The template's own node_modules, which holds the seeded `$app`.
-			symlinkSync(
-				path.join(checkerTemplateRepository, 'node_modules'),
-				path.join(repository, 'node_modules'),
-				process.platform === 'win32' ? 'junction' : 'dir'
-			);
+			for (const modules of ['node_modules']) {
+				symlinkSync(
+					path.join(checkerTemplateRepository, modules),
+					path.join(repository, modules),
+					process.platform === 'win32' ? 'junction' : 'dir'
+				);
+			}
 			seedCreatorState(repository, state, seed);
 
 			return {

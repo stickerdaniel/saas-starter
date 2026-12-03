@@ -24,12 +24,12 @@ import {
 	KNIP,
 	PRETTIER_README,
 	TEMP_ROOT,
-	cliKnipInvocations,
 	configureFixtureGitIdentity,
 	createRecorderShims,
 	indexOfInvocation,
-	knipInvocations,
 	knipRuns,
+	knipRunsByDirectory,
+	knipRunsIn,
 	knipSuite,
 	overlayIndexedSources,
 	readCommandLog,
@@ -38,9 +38,11 @@ import {
 	runFixtureGit,
 	shellSingleQuote,
 	stageRemoval,
+	withKnipDirectories,
 	type CanaryOutcome,
 	type CheckerClone,
 	type CommandInvocation,
+	type CommandRun,
 	type SharedKitState
 } from './__fixtures__/static-checks/knip-harness';
 import { sanitizedGitEnv } from './git-context';
@@ -119,6 +121,14 @@ const WINDOWS_LIFECYCLE_DEPENDENCIES = [
 // A tracked TypeScript file that the local pre-push run passes to the mutating linters;
 // with only Markdown input, the checker skips ESLint entirely.
 const LINTED_SOURCE = 'scripts/test-executable.ts';
+const EVERY_KNIP_PROJECT = ['', 'packages/create-saas-starter'];
+const ELSEWHERE: CommandRun[] = [];
+const AT_ROOT: CommandInvocation[] = [CLI_KNIP];
+const WINDOWS_LIFECYCLE_INSTALLS = [
+	'run: bun install --frozen-lockfile --ignore-scripts',
+	'run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts'
+];
+const WINDOWS_LIFECYCLE_VITEST = 'bun vitest --config vitest.tooling.config.ts --run';
 
 interface WorkflowSelectorOutcome {
 	status: number | null;
@@ -361,11 +371,16 @@ describe('Windows lifecycle workflow coverage', () => {
 	});
 	it('runs every root Vitest command from the standalone tooling config', () => {
 		// The application config bootstraps Varlock; these tests need no SvelteKit environment.
-		const commands = readFileSync(WINDOWS_LIFECYCLE_WORKFLOW, 'utf8').match(
-			/^ +run: (?:bunx|bun(?: run)?) vitest\b.*$/gm
-		);
-		expect(commands?.length).toBeGreaterThan(0);
-		for (const command of commands!) expect(command).toContain('--config vitest.tooling.config.ts');
+		const commands = (
+			readFileSync(WINDOWS_LIFECYCLE_WORKFLOW, 'utf8').match(/^ +run: .+$/gm) ?? []
+		).map((line) => line.trim().slice('run: '.length));
+		const standalone = (command: string) => command.startsWith(`${WINDOWS_LIFECYCLE_VITEST} `);
+		expect(commands.filter(standalone).length).toBeGreaterThan(0);
+		expect(
+			commands.filter(
+				(command) => /^(?:bunx|bun(?: run)?) vitest\b/.test(command) && !standalone(command)
+			)
+		).toEqual([]);
 	});
 	it('keeps push, pull-request, and native-runner dependencies aligned', () => {
 		const workflow = readFileSync(WINDOWS_LIFECYCLE_WORKFLOW, 'utf8');
@@ -382,9 +397,7 @@ describe('Windows lifecycle workflow coverage', () => {
 		expect(workflow).toContain('CHANGED_FILES: ${{ github.event.pull_request.changed_files }}');
 		expect(workflow).toContain('SELECTED_RUN_TESTS: ${{ needs.runner.outputs.run_tests }}');
 		expect(workflow).toContain("if ($env:SELECTED_RUN_TESTS -notin @('true', 'false')) {");
-		expect(workflow).toContain(
-			'run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts'
-		);
+		expect(workflow.match(/run: bun install .*/g)).toEqual(WINDOWS_LIFECYCLE_INSTALLS);
 		expect(workflow).toContain(
 			'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'
 		);
@@ -624,9 +637,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			expect(knipRuns(checkout)).toEqual([
 				{ command: 'bun', args: ['knip', '--no-progress'], cwd: 'nested' },
 				{ command: 'bun', args: ['knip', '--no-progress'], cwd: 'nested' },
-				{ command: 'bun', args: ['knip', '--unexpected'], cwd: 'nested' }
+				{ command: 'bun', args: ['knip', '--unexpected'], cwd: 'nested' },
+				{ command: 'bun', args: ['knip', '--no-progress'], cwd: 'nested' }
 			]);
-			expect(knipInvocations(checkout)).toEqual([]);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
@@ -695,8 +708,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 			expect(result.status, output).toBe(0);
 			expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toEqual([PRETTIER_README]);
-			expect(knipInvocations(checkout)).toHaveLength(0);
-			expect(cliKnipInvocations(checkout)).toHaveLength(0);
+			expect(knipRuns(checkout)).toEqual([]);
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -704,25 +716,30 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	}, 30_000);
 
 	it.each([
-		['the full CI gate', ['--ci'], undefined],
-		['the full-project lint scope', ['--ci', '--scope', 'lint'], undefined],
-		['a named lint file', ['--ci', '--scope', 'lint', 'README.md'], undefined],
+		['the full CI gate', ['--ci'], undefined, EVERY_KNIP_PROJECT],
+		['the full-project lint scope', ['--ci', '--scope', 'lint'], undefined, EVERY_KNIP_PROJECT],
+		[
+			'a named lint file',
+			['--ci', '--scope', 'lint', 'README.md'],
+			undefined,
+			['', 'packages/create-saas-starter']
+		],
 		[
 			'a nonempty files-from stream',
 			['--ci', '--scope', 'lint', '--files-from', '-'],
-			'README.md\0'
+			'README.md\0',
+			['', 'packages/create-saas-starter']
 		]
 	] as const)(
-		'runs both Knip configs once in %s',
-		(_label, args, input) => {
+		'runs each selected Knip project once in %s',
+		(_label, args, input, directories) => {
 			const checkout = createCheckerClone();
 			try {
 				const result = runChecker(checkout, [...args], input);
 				const output = `${result.stdout}${result.stderr}`;
 
 				expect(result.status, output).toBe(0);
-				expect(knipInvocations(checkout)).toEqual([KNIP]);
-				expect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);
+				expect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(directories));
 				expect(output).toContain('All checks passed!');
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
@@ -745,10 +762,13 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const result = runChecker(checkout, ['README.md', LINTED_SOURCE]);
 			const output = `${result.stdout}${result.stderr}`;
 			const log = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);
+			const runs = withKnipDirectories(
+				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+			);
+			const directories = ['', 'packages/create-saas-starter'];
 
 			expect(result.status, output).toBe(0);
-			expect(knipInvocations(checkout)).toEqual([KNIP]);
-			expect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);
+			expect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(directories));
 			// The second name resolved through PATH: only this case actually dispatches misspell and
 			// proves that resolution does not work merely for bun.
 			expect(log).toContainEqual({
@@ -762,8 +782,12 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			// Read-only checks may follow, so there is no contract that Knip is the final step.
 			expect(log, JSON.stringify(log)).toContainEqual(PRETTIER_WRITE);
 			expect(log, JSON.stringify(log)).toContainEqual(ESLINT_FIX);
-			expect(indexOfInvocation(log, KNIP)).toBeGreaterThan(indexOfInvocation(log, PRETTIER_WRITE));
-			expect(indexOfInvocation(log, KNIP)).toBeGreaterThan(indexOfInvocation(log, ESLINT_FIX));
+			for (const knip of knipRunsIn(directories)) {
+				expect(indexOfInvocation(runs, knip)).toBeGreaterThan(
+					indexOfInvocation(runs, PRETTIER_WRITE)
+				);
+				expect(indexOfInvocation(runs, knip)).toBeGreaterThan(indexOfInvocation(runs, ESLINT_FIX));
+			}
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -781,8 +805,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(0);
-			expect(knipInvocations(checkout)).toEqual([KNIP]);
-			expect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);
+			expect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(EVERY_KNIP_PROJECT));
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -796,8 +819,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(0);
-			expect(knipInvocations(checkout)).toHaveLength(0);
-			expect(cliKnipInvocations(checkout)).toHaveLength(0);
+			expect(knipRuns(checkout)).toEqual([]);
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -830,7 +852,11 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 	it('propagates a creator typecheck failure', () => {
 		const checkout = createCheckerClone();
-		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...CLI_TYPES, status: 25 });
+		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
+			...CLI_TYPES,
+			cwd: '',
+			status: 25
+		});
 		try {
 			const result = runChecker(checkout, [
 				'--ci',
@@ -841,6 +867,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(25);
+			expect(
+				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+			).toContainEqual({ ...CLI_TYPES, cwd: '' });
 			expect(output).toContain('Command failed: bun run check:cli');
 			expect(output).not.toContain('All checks passed!');
 		} finally {
@@ -861,8 +890,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toEqual([
 				{ command: 'compat', args: [] }
 			]);
-			expect(knipInvocations(checkout)).toHaveLength(0);
-			expect(cliKnipInvocations(checkout)).toHaveLength(0);
+			expect(knipRuns(checkout)).toEqual([]);
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -877,8 +905,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(0);
-			expect(knipInvocations(checkout)).toHaveLength(0);
-			expect(cliKnipInvocations(checkout)).toHaveLength(0);
+			expect(knipRuns(checkout)).toEqual([]);
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -981,8 +1008,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(0);
-			expect(knipInvocations(checkout)).toHaveLength(0);
-			expect(cliKnipInvocations(checkout)).toHaveLength(0);
+			expect(knipRuns(checkout)).toEqual([]);
 			expect(output).toContain('staged changes only delete paths absent from the final index');
 			expect(rootIndexSnapshot()).toBe(rootIndex);
 		} finally {
@@ -993,19 +1019,24 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	// The type checks read the whole project, so a path that left the index must still start
 	// them: removing an imported module breaks its importers without leaving a file to route.
 	it.each([
-		['deleting an imported module', 'src/lib/billing/checkout-result.ts', undefined, APP_TYPES],
+		['deleting an imported module', 'src/lib/billing/checkout-result.ts', undefined, APP_TYPES, ''],
 		[
 			'renaming a module to a non-source name',
 			'src/lib/billing/checkout-result.ts',
 			'docs/checkout-result.txt',
-			APP_TYPES
+			APP_TYPES,
+			''
 		],
-		['deleting a Convex module', 'src/lib/confect/constants.ts', undefined, CONVEX_TYPES]
+		['deleting a Convex module', 'src/lib/confect/constants.ts', undefined, CONVEX_TYPES, '']
 	] as const)(
 		'fails a staged type run when %s breaks the project typecheck',
-		(_label, source, destination, typecheck) => {
+		(_label, source, destination, typecheck, cwd) => {
 			const checkout = createCheckerClone();
-			checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...typecheck, status: 1 });
+			checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
+				...typecheck,
+				cwd,
+				status: 1
+			});
 			try {
 				stageRemoval(checkout, source, destination);
 				const result = runChecker(checkout, ['--staged', '--scope', 'types']);
@@ -1023,6 +1054,12 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 });
 
 describe('subprocess working directories', { concurrent: false }, () => {
+	function expectRunsElsewhere(runs: readonly CommandRun[], elsewhere: readonly CommandRun[]) {
+		const outside = runs.filter((run) => run.cwd !== '');
+		expect(outside).toHaveLength(elsewhere.length);
+		expect(outside).toEqual(expect.arrayContaining([...elsewhere]));
+	}
+
 	function writeProbe(checkout: CheckerClone, relative: string, text: string): void {
 		const file = path.join(checkout.repository, relative);
 		mkdirSync(path.dirname(file), { recursive: true });
@@ -1045,12 +1082,28 @@ describe('subprocess working directories', { concurrent: false }, () => {
 
 			expect(result.status, output).toBe(0);
 			expect(runs.length).toBeGreaterThan(5);
-			expect(runs.filter((run) => run.cwd !== '')).toEqual([]);
-			expect(runs).toContainEqual({ ...CLI_KNIP, cwd: '' });
+			expectRunsElsewhere(runs, ELSEWHERE);
+			expect(runs).toEqual(expect.arrayContaining(AT_ROOT));
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
 		}
 	}, 60_000);
+
+	it('compares the runs outside the root by count and membership', () => {
+		const first: CommandRun = { command: 'bun', args: ['run', 'check'], cwd: 'packages/first' };
+		const second: CommandRun = {
+			command: 'bun',
+			args: ['scripts/build.ts'],
+			cwd: 'packages/second'
+		};
+		const runs = [{ ...KNIP, cwd: '' }, first, second];
+
+		expectRunsElsewhere(runs, [second, first]);
+		expect(() => expectRunsElsewhere(runs, [second])).toThrow();
+		expect(() =>
+			expectRunsElsewhere(runs, [first, { ...second, cwd: 'packages/third' }])
+		).toThrow();
+	});
 
 	it('routes moved files and runs each subprocess in the directory its layout names', () => {
 		const checkout = createCheckerClone();
@@ -1060,7 +1113,7 @@ describe('subprocess working directories', { concurrent: false }, () => {
 		writeProbe(checkout, backend, 'export const backendProbe = 1;\n');
 		writeProbe(checkout, app, 'export const appProbe = 1;\n');
 		writeProbe(checkout, catalog, '{}\n');
-		mkdirSync(path.join(checkout.repository, 'packages', 'emails'));
+		mkdirSync(path.join(checkout.repository, 'packages', 'emails'), { recursive: true });
 		try {
 			const result = spawnSync(
 				BUN,

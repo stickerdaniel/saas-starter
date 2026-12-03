@@ -4,18 +4,19 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	APP_TYPES,
-	CLI_KNIP,
 	CLI_TYPES,
 	CONVEX_TYPES,
-	KNIP,
 	TEMP_ROOT,
-	cliKnipInvocations,
 	indexOfInvocation,
-	knipInvocations,
+	knipRuns,
+	knipRunsByDirectory,
+	knipRunsIn,
 	knipSuite,
 	readCommandLog,
+	readCommandRuns,
 	runChecker,
 	stageRemoval,
+	withKnipDirectories,
 	type CommandInvocation
 } from './__fixtures__/static-checks/knip-harness';
 
@@ -30,7 +31,11 @@ const ESLINT_PROJECT: CommandInvocation = {
 };
 const OXLINT: CommandInvocation = { command: 'bun', args: ['oxlint'] };
 /** The whole-project lint commands a GitHub Actions lint run starts right after sync. */
-const PROJECT_LINTERS = [ESLINT_PROJECT, OXLINT, KNIP, CLI_KNIP];
+const PROJECT_LINTERS: CommandInvocation[] = [
+	ESLINT_PROJECT,
+	OXLINT,
+	...knipRunsIn(['', 'packages/create-saas-starter'])
+];
 /** Every checker clone links this repository's packages, so this is the clone's varlock. */
 const INSTALLED_VARLOCK = (
 	JSON.parse(readFileSync(path.join(ROOT, 'node_modules/varlock/package.json'), 'utf8')) as {
@@ -120,7 +125,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 				expect(result.status, output).toBe(0);
 				expect(output).not.toContain('Staged file contents differ from the worktree');
-				expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toContainEqual(APP_TYPES);
+				expect(
+					readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+				).toContainEqual({ ...APP_TYPES, cwd: '' });
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
 			}
@@ -157,7 +164,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		});
 		try {
 			const result = runChecker(checkout, ['--ci', '--scope', 'lint']);
-			const log = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);
+			const log = withKnipDirectories(
+				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+			);
 			return {
 				status: result.status,
 				output: `${result.stdout}${result.stderr}`,
@@ -204,7 +213,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			try {
 				const result = runChecker(checkout, ['--ci', '--scope', scope]);
 				const output = `${result.stdout}${result.stderr}`;
-				const log = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);
+				const log = withKnipDirectories(
+					readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+				);
 
 				expect(result.status, output).toBe(0);
 				expect(PROJECT_LINTERS.map((invocation) => indexOfInvocation(log, invocation))).toEqual(
@@ -246,8 +257,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		const checkout = createCheckerClone();
 		const escape = String.fromCharCode(0x1b);
 		const bell = String.fromCharCode(0x07);
+		const failing = { command: 'bun', args: ['knip', '--no-progress'], cwd: '' };
 		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
-			...KNIP,
+			...failing,
 			status: 23,
 			stderr: `knip${escape}]0;fixture${bell}\n`
 		});
@@ -256,11 +268,13 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(23);
-			expect(knipInvocations(checkout)).toEqual([KNIP]);
+			expect(knipRuns(checkout).filter(({ cwd }) => cwd === failing.cwd)).toEqual(
+				knipRunsIn([failing.cwd])
+			);
 			// A GitHub Actions run starts creator knip early, so only its step stays unreached.
-			expect(output).not.toContain('create-saas-starter knip');
+			for (const header of ['create-saas-starter knip']) expect(output).not.toContain(header);
 			expect(output).toContain('knipU+001B]0;fixtureU+0007');
-			expect(output).toContain('Command failed: bun knip --no-progress');
+			expect(output).toContain(`Command failed: bun ${failing.args.join(' ')}`);
 			expect(output).not.toContain(escape);
 			expect(output).not.toContain(bell);
 			expect(output).not.toContain('All checks passed!');
@@ -275,8 +289,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const result = runChecker(checkout, ['--ci']);
 			const output = `${result.stdout}${result.stderr}`;
 			expect(result.status, output).toBe(0);
-			expect(knipInvocations(checkout)).toEqual([KNIP]);
-			expect(cliKnipInvocations(checkout)).toEqual([]);
+			expect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(['']));
 			expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).not.toContainEqual(CLI_TYPES);
 			expect(output).toContain('cli knip         skipped — creator package removed by setup');
 			expect(output).toContain('cli-types        skipped — creator package removed by setup');
