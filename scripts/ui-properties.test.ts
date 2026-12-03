@@ -307,37 +307,54 @@ describe('classifyRun with a plant', () => {
 	});
 });
 
+async function summaryOfEarlyFailure(testPort: string) {
+	const run = await promisify(execFile)(
+		'bun',
+		[path.join(import.meta.dirname, 'ui-properties.ts')],
+		{
+			env: { ...process.env, TEST_VITE_PORT: testPort }
+		}
+	).then(
+		() => ({ code: 0, stdout: '' }),
+		(failure: { code: number; stdout: string }) => failure
+	);
+	const runDir = /^Run directory: (.+)$/m.exec(run.stdout)?.[1];
+	if (!runDir) throw new Error(`no run directory in:\n${run.stdout}`);
+	try {
+		return {
+			code: run.code,
+			summary: JSON.parse(readFileSync(path.join(runDir, 'summary.json'), 'utf8'))
+		};
+	} finally {
+		rmSync(runDir, { recursive: true });
+	}
+}
+
 describe('a run that fails before Bombadil starts', () => {
-	it('writes summary.json with the reason and exit 1 when the test port already answers', async () => {
-		const server = createServer((_, response) => response.end('taken'));
+	it('writes summary.json with port-taken and exit 1 when anything answers on the test port', async () => {
+		const server = createServer((_, response) => {
+			response.statusCode = 404;
+			response.end();
+		});
 		await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
 		const { port } = server.address() as AddressInfo;
 		try {
-			const run = await promisify(execFile)(
-				'bun',
-				[path.join(import.meta.dirname, 'ui-properties.ts')],
-				{
-					env: { ...process.env, TEST_VITE_PORT: String(port) }
-				}
-			).then(
-				() => ({ code: 0, stdout: '' }),
-				(failure: { code: number; stdout: string }) => failure
-			);
-			const runDir = /^Run directory: (.+)$/m.exec(run.stdout)?.[1];
-			if (!runDir) throw new Error(`no run directory in:\n${run.stdout}`);
-			try {
-				expect(run.code).toBe(1);
-				expect(JSON.parse(readFileSync(path.join(runDir, 'summary.json'), 'utf8'))).toMatchObject({
-					outcome: 'harness-error',
-					reason: 'port-taken',
-					exitCode: 1,
-					bombadilExitCode: null
-				});
-			} finally {
-				rmSync(runDir, { recursive: true });
-			}
+			const { code, summary } = await summaryOfEarlyFailure(String(port));
+			expect(code).toBe(1);
+			expect(summary).toMatchObject({
+				outcome: 'harness-error',
+				reason: 'port-taken',
+				exitCode: 1,
+				bombadilExitCode: null
+			});
 		} finally {
 			server.close();
 		}
+	});
+
+	it('writes summary.json with the reason unexpected when an error has no harness reason', async () => {
+		const { code, summary } = await summaryOfEarlyFailure('not-a-port');
+		expect(code).toBe(1);
+		expect(summary).toMatchObject({ outcome: 'harness-error', reason: 'unexpected', exitCode: 1 });
 	});
 });

@@ -143,7 +143,8 @@ export type HarnessReason =
 	| 'missing-cell'
 	| 'plant-missed'
 	| 'plant-wrong-property'
-	| 'interrupted';
+	| 'interrupted'
+	| 'unexpected';
 
 export type Outcome =
 	| { outcome: 'completed' | 'finding' | 'void' | 'plant-found' }
@@ -241,13 +242,15 @@ async function mustRun(spec: CommandSpec, reason: HarnessReason): Promise<Comman
 	return result;
 }
 
-async function answers(url: string, signal: AbortSignal): Promise<boolean> {
+async function statusOf(url: string, signal: AbortSignal): Promise<number | null> {
 	try {
-		return (await fetch(url, { signal })).status === 200;
+		return (await fetch(url, { signal })).status;
 	} catch {
-		return false;
+		return null;
 	}
 }
+
+const answers = async (url: string, signal: AbortSignal) => (await statusOf(url, signal)) === 200;
 
 const getUsability = makeFunctionReference<'query'>('capabilities:getUsability');
 
@@ -285,9 +288,10 @@ async function waitUntilReady(
 	const elapsed = () => Number(((performance.now() - started) / 1000).toFixed(1));
 	const deadline = AbortSignal.any([signal, AbortSignal.timeout(READY_DEADLINE_MS)]);
 	let stackEnded = false;
-	void stack.then(() => {
+	const ended = () => {
 		stackEnded = true;
-	});
+	};
+	void stack.then(ended, ended);
 	while (!deadline.aborted && !stackEnded) {
 		if (readiness.backendSeconds === null && (await backendAnswers(cwd, deadline))) {
 			readiness.backendSeconds = elapsed();
@@ -407,7 +411,7 @@ async function main(): Promise<number> {
 	try {
 		const port = resolveTestPort();
 		const origin = `http://localhost:${port}`;
-		if (await answers(origin, AbortSignal.timeout(2000))) {
+		if ((await statusOf(origin, AbortSignal.timeout(2000))) !== null) {
 			throw new HarnessFailure(
 				'port-taken',
 				`${origin} already answers; the run must own its stack`
@@ -439,7 +443,7 @@ async function main(): Promise<number> {
 		const bombadil = await runCommand({
 			command: 'bun',
 			args: [
-				'x',
+				'run',
 				'bombadil',
 				'browser',
 				'test',
@@ -473,7 +477,7 @@ async function main(): Promise<number> {
 
 		const statesFile = path.join(runDir, 'states.jsonl');
 		if (existsSync(trace)) {
-			const decoder = Bun.spawn(['bun', 'x', 'bombadil', 'trace', trace, '--json'], {
+			const decoder = Bun.spawn(['bun', 'run', 'bombadil', 'trace', trace, '--json'], {
 				cwd,
 				stdout: Bun.file(statesFile),
 				stderr: 'pipe'
@@ -497,10 +501,10 @@ async function main(): Promise<number> {
 		outcome = classifyRun({ ...facts, summary });
 		if (summary.violations.length > 0) {
 			const last = summary.states;
-			await runCommand({
+			const screenshots = await runCommand({
 				command: 'bun',
 				args: [
-					'x',
+					'run',
 					'bombadil',
 					'trace',
 					trace,
@@ -512,11 +516,20 @@ async function main(): Promise<number> {
 				cwd,
 				signal: interrupt.signal
 			});
+			if (!screenshots.ok) {
+				writeFileSync(path.join(runDir, 'screenshots.err.log'), `${screenshots.diagnostic}\n`);
+			}
 		}
 	} catch (error) {
-		if (!(error instanceof HarnessFailure)) throw error;
-		outcome = harnessError(error.reason);
-		writeFileSync(path.join(runDir, 'error.log'), `${error.reason}: ${error.message}\n`);
+		const failure =
+			error instanceof HarnessFailure
+				? error
+				: new HarnessFailure(
+						'unexpected',
+						error instanceof Error ? (error.stack ?? error.message) : String(error)
+					);
+		outcome = harnessError(failure.reason);
+		writeFileSync(path.join(runDir, 'error.log'), `${failure.reason}: ${failure.message}\n`);
 	} finally {
 		stackControl.abort();
 		if (stack) {
