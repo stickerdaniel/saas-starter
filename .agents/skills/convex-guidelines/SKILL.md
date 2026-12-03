@@ -13,7 +13,7 @@ A function in `src/lib/confect/` is registered as a native Confect spec and impl
 
 ### HTTP Endpoint Syntax
 
-- HTTP endpoints are defined in `src/lib/confect/http.ts` and require an `httpAction` decorator. The router there is a plain Convex `httpRouter()`: register every route on it first, then append the catch-all routes of `HttpRouter.make(Layer.empty).getRoutes()` from `@confect/server` last, because Better Auth registers `/.well-known/openid-configuration` only when no route matches it. The route golden in `src/lib/confect/__goldens__/http-routes.json` fails on another order. `convex/http.ts` in the example below is the plain Convex form:
+- HTTP endpoints are defined in `src/lib/confect/http.ts` and served through the Confect `HttpRouter`; `httpAction` stays only on the paths in `PLAIN_HTTP_ROUTES` (`eslint/convex-registrars.js`). The router there is a plain Convex `httpRouter()`: register every route on it first, then append the catch-all routes of `HttpRouter.make(Layer.empty).getRoutes()` from `@confect/server` last, because Better Auth registers `/.well-known/openid-configuration` only when no route matches it. The route golden in `src/lib/confect/__goldens__/http-routes.json` lists the routes sorted and fails when that route is missing. `convex/http.ts` in the example below is the plain Convex form:
 
 ```typescript
 import { httpRouter } from 'convex/server';
@@ -83,11 +83,11 @@ export const g = query({
 
 ### Function References (File-Based Routing)
 
-- Use the `api` object from `convex/_generated/api.ts` to reference public functions (`query`, `mutation`, `action`).
-- Use the `internal` object from `convex/_generated/api.ts` to reference private functions (`internalQuery`, `internalMutation`, `internalAction`).
-- Public function `f` in `convex/example.ts` → `api.example.f`.
-- Private function `g` in `convex/example.ts` → `internal.example.g`.
-- Nested directories: `convex/messages/access.ts` → `api.messages.access.h`.
+- Use the `api` object from `src/lib/convex/_generated/api.js` to reference public functions (`query`, `mutation`, `action`).
+- Use the `internal` object from `src/lib/convex/_generated/api.js` to reference private functions (`internalQuery`, `internalMutation`, `internalAction`).
+- Public function `f` in `src/lib/convex/example.ts` → `api.example.f`.
+- Private function `g` in `src/lib/convex/example.ts` → `internal.example.g`.
+- Nested directories: `src/lib/convex/messages/access.ts` → `api.messages.access.h`.
 
 ### Pagination
 
@@ -127,8 +127,8 @@ This section applies to projects using `@convex-dev/better-auth` with a local in
 ### Server-side (Convex Backend)
 
 - Auth is configured via `createAuth()` and `createAuthOptions()`.
-- Use `authComponent.getAuthUser(ctx)` to get the current authenticated user in any query, mutation, or action. It throws `ConvexError('Unauthenticated')` if there is no authenticated user, and otherwise returns the user (never `null`), so no `if (!user)` guard is needed after it. When unauthenticated should be a valid, non-throwing case, use `authComponent.safeGetAuthUser(ctx)`, which returns `undefined` instead of throwing.
-- NEVER accept a `userId` or any user identifier as a function argument for authorization. Always derive identity server-side via `authComponent.getAuthUser(ctx)`.
+- Use `authComponent.getAuthUser(ctx)` to get the current authenticated user from a raw query, mutation, or action context. It throws `ConvexError('Unauthenticated')` if there is no authenticated user, and otherwise returns the user (never `null`), so no `if (!user)` guard is needed after it. When unauthenticated should be a valid, non-throwing case, use `authComponent.safeGetAuthUser(ctx)`, which returns `undefined` instead of throwing.
+- NEVER accept a `userId` or any user identifier as a function argument for authorization. Always derive identity server-side: in a native query or mutation from the service its access middleware provides (`CurrentUser`, `SupportOwner`), elsewhere via `authComponent.getAuthUser(ctx)`.
 - Register the HTTP auth routes with `authComponent.registerRoutesLazy(http, createAuth)` in `src/lib/confect/http.ts`. `registerRoutes` builds an auth instance without a Convex context when the router loads, and the OAuth provider then logs a failed resource seed at error level on every request.
 - Auth tables (`user`, `session`, `account`, `verification`, `jwks`, `passkey`) are managed by the Better Auth component.
 - Supported auth methods: email/password, OAuth (Google, GitHub), passkeys.
@@ -136,7 +136,7 @@ This section applies to projects using `@convex-dev/better-auth` with a local in
 ### Client-side (SvelteKit)
 
 - Auth client is created via `createAuthClient()` with plugins: `convexClient()`, `passkeyClient()`, `adminClient()`.
-- Use `useAuth()` for reactive auth state (`isAuthenticated`, `session`, `user`).
+- Use `useAuth()` for reactive auth state (`isLoading`, `isAuthenticated`, `fetchAccessToken`).
 - Route protection is handled in `hooks.server.ts`: JWT extracted from cookies, `/app/**` requires auth, `/admin/**` requires `role === 'admin'`.
 - Sign-in/sign-up: `authClient.signIn.email()`, `authClient.signUp.email()`, `authClient.signIn.social()`, `authClient.signIn.passkey()`.
 
@@ -150,7 +150,7 @@ This section applies to projects using `@convex-dev/better-auth` with a local in
 ## Query Guidelines
 
 - Do NOT use `filter` in queries. Define an index in the schema and use `withIndex` instead.
-- Convex queries do NOT support `.delete()`. Instead, `.collect()` the results, iterate, and call `ctx.db.delete(row._id)` on each.
+- Convex queries do NOT support `.delete()`. Instead, read a bounded batch with `.take(n)`, iterate, and call `ctx.db.delete('table', row._id)` on each.
 - Use `.unique()` to get a single document. Throws if multiple documents match.
 - When using async iteration, do NOT use `.collect()`, `.take(n)`, or `.iter()`. Use `for await (const row of query)` directly.
 
@@ -178,7 +178,7 @@ const messages = await ctx.db
 
 ## Action Guidelines
 
-- Always add `"use node";` to the top of files containing actions that use Node.js built-in modules.
+- Declare an action that uses Node.js built-in modules with `FunctionSpec.publicNodeAction` or `internalNodeAction` in a `GroupSpec.makeNode()` group; codegen writes `"use node";` at the top of its Convex module.
 - NEVER add `"use node";` to a file that also exports queries or mutations. Only actions can run in the Node.js runtime; queries and mutations must stay in the default Convex runtime. If you need Node.js built-ins alongside queries or mutations, put the action in a separate file.
 - `fetch()` is available in the default Convex runtime. You do NOT need `"use node";` just to use `fetch()`.
 - Never use `ctx.db` inside of an action. Actions don't have access to the database. Use `ctx.runQuery` or `ctx.runMutation` instead.
@@ -216,7 +216,7 @@ export default crons;
 
 ## File Storage Guidelines
 
-- `ctx.storage.getUrl()` returns a signed URL for a given file. Returns `null` if the file doesn't exist.
+- `ctx.storage.getUrl()` returns an unsigned URL that serves the file to anyone who holds it. Returns `null` if the file doesn't exist.
 - Do NOT use the deprecated `ctx.storage.getMetadata`. Query the `_storage` system table instead:
 
 ```typescript

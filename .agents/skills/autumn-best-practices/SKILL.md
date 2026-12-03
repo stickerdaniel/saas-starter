@@ -40,10 +40,10 @@ pip install autumn-py    # Python
 
 ## Core Config Options
 
-| Option      | Notes                                             |
-| ----------- | ------------------------------------------------- |
-| `secretKey` | Required. From env `AUTUMN_SECRET_KEY`            |
-| `baseURL`   | Optional. Defaults to `https://api.useautumn.com` |
+| Option      | Notes                                                |
+| ----------- | ---------------------------------------------------- |
+| `secretKey` | Required. From env `AUTUMN_SECRET_KEY`               |
+| `url`       | Optional. Defaults to `https://api.useautumn.com/v1` |
 
 ---
 
@@ -51,7 +51,7 @@ pip install autumn-py    # Python
 
 ### Check → Work → Track
 
-Always follow this order for protected actions:
+This is Autumn's generic order. Metered gates here use `checkAndCountUsage`, which checks and counts in one step, and `refundUsage` when the work fails:
 
 ```typescript
 const { data } = await autumn.check({ customer_id, feature_id: 'api_calls' });
@@ -93,11 +93,11 @@ Use `products.list` to get scenarios. Don't build custom logic.
 
 ## Feature Types
 
-| Type            | Behavior                    |
-| --------------- | --------------------------- |
-| `boolean`       | Access granted or denied    |
-| `metered`       | Usage tracked against limit |
-| `credit_system` | Pool for multiple features  |
+| Type                           | Behavior                    |
+| ------------------------------ | --------------------------- |
+| `boolean`                      | Access granted or denied    |
+| `single_use`, `continuous_use` | Usage tracked against limit |
+| `credit_system`                | Pool for multiple features  |
 
 ---
 
@@ -133,7 +133,7 @@ import { AutumnProvider } from 'autumn-js/react';
 
 1. **URL field.** The checkout URL is `data.url`, not `data.checkout_url`
 2. **Frontend checks.** For UX only. Always enforce on the backend
-3. **Track after success.** Only track usage after the work completes
+3. **Count with the check.** `checkAndCountUsage` counts before the work; `refundUsage` credits a failed operation
 4. **Credit systems.** Track metered features, not the credit system itself
 5. **Cancel via free plan.** Prefer `attach({ product_id: "free" })` over `cancel()`
 6. **Idempotent creation.** `customers.create` returns the existing customer if the ID exists

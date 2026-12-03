@@ -7,7 +7,7 @@ description: Configure multi-tenant organizations, manage members and invitation
 
 1. Add `organization()` plugin to server config
 2. Add `organizationClient()` plugin to client config
-3. Run `npx @better-auth/cli migrate`
+3. Regenerate the component schema as `src/lib/convex-components/betterAuth/schema.ts` describes
 4. Verify: check that organization, member, invitation tables exist in your database
 
 ```ts
@@ -61,8 +61,8 @@ organization({
 		return user.emailVerified === true;
 	},
 	organizationLimit: async (user) => {
-		// Premium users get more organizations
-		return user.plan === 'premium' ? 20 : 3;
+		// Return true when the user has reached their limit
+		return user.plan !== 'premium';
 	}
 });
 ```
@@ -97,7 +97,7 @@ const setActive = async (organizationId: string) => {
 
 Many endpoints use the active organization when `organizationId` is not provided (`listMembers`, `listInvitations`, `inviteMember`, etc.).
 
-Use `getFullOrganization()` to retrieve the active org with all members, invitations, and teams.
+Use `getFullOrganization()` to retrieve the active org with its invitations, its teams when enabled, and members up to `membersLimit` (default `membershipLimit`).
 
 ## Members
 
@@ -191,16 +191,15 @@ await authClient.organization.inviteMember({
 ### Shareable Invitation URLs
 
 ```ts
-const { data } = await authClient.organization.getInvitationURL({
+const { data } = await authClient.organization.inviteMember({
 	email: 'newuser@example.com',
-	role: 'member',
-	callbackURL: 'https://yourapp.com/dashboard'
+	role: 'member'
 });
 
-// Share data.url via any channel
+const url = `https://yourapp.com/accept-invitation/${data?.id}`;
 ```
 
-This endpoint does not call `sendInvitationEmail` — handle delivery yourself.
+Better Auth has no invitation URL endpoint. `inviteMember` calls `sendInvitationEmail` when it is configured; the app builds the URL from the invitation ID.
 
 ### Invitation Configuration
 
@@ -220,10 +219,10 @@ Default roles: `owner` (full access), `admin` (manage members/invitations/settin
 
 ```ts
 const { data } = await authClient.organization.hasPermission({
-	permission: 'member:write'
+	permissions: { member: ['create'] }
 });
 
-if (data?.hasPermission) {
+if (data?.success) {
 	// User can manage members
 }
 ```
@@ -280,7 +279,6 @@ organization({
 
 ```ts
 import { organization } from 'better-auth/plugins';
-import { dynamicAccessControl } from '@better-auth/organization/addons';
 
 export const auth = betterAuth({
 	plugins: [
@@ -305,7 +303,7 @@ await authClient.organization.createRole({
 });
 ```
 
-Use `updateRole({ roleId, permission })` and `deleteRole({ roleId })`. Pre-defined roles (owner, admin, member) cannot be deleted. Roles assigned to members cannot be deleted until reassigned.
+Use `updateRole({ roleId, data: { permission } })` and `deleteRole({ roleId })`. Pre-defined roles (owner, admin, member) cannot be deleted. Roles assigned to members cannot be deleted until reassigned.
 
 ## Lifecycle Hooks
 
@@ -313,35 +311,29 @@ Execute custom logic at various points in the organization lifecycle:
 
 ```ts
 organization({
-	hooks: {
-		organization: {
-			beforeCreate: async ({ data, user }) => {
-				// Validate or modify data before creation
-				return {
-					data: {
-						...data,
-						metadata: { ...data.metadata, createdBy: user.id }
-					}
-				};
-			},
-			afterCreate: async ({ organization, member }) => {
-				// Post-creation logic (e.g., send welcome email, create default resources)
-				await createDefaultResources(organization.id);
-			},
-			beforeDelete: async ({ organization }) => {
-				// Cleanup before deletion
-				await archiveOrganizationData(organization.id);
-			}
+	organizationHooks: {
+		beforeCreateOrganization: async ({ organization, user }) => {
+			// Validate or modify data before creation
+			return {
+				data: {
+					...organization,
+					metadata: { ...organization.metadata, createdBy: user.id }
+				}
+			};
 		},
-		member: {
-			afterCreate: async ({ member, organization }) => {
-				await notifyAdmins(organization.id, `New member joined`);
-			}
+		afterCreateOrganization: async ({ organization, member }) => {
+			// Post-creation logic (e.g., send welcome email, create default resources)
+			await createDefaultResources(organization.id);
 		},
-		invitation: {
-			afterCreate: async ({ invitation, organization, inviter }) => {
-				await logInvitation(invitation);
-			}
+		beforeDeleteOrganization: async ({ organization }) => {
+			// Cleanup before deletion
+			await archiveOrganizationData(organization.id);
+		},
+		afterAddMember: async ({ member, organization }) => {
+			await notifyAdmins(organization.id, `New member joined`);
+		},
+		afterCreateInvitation: async ({ invitation, organization, inviter }) => {
+			await logInvitation(invitation);
 		}
 	}
 });
@@ -404,7 +396,7 @@ await authClient.organization.updateMemberRole({
 
 ### Organization Deletion
 
-Deleting an organization removes all associated data (members, invitations, teams). Prevent accidental deletion:
+Deleting an organization removes its members, its invitations and the organization itself; the plugin deletes no teams or application data. Prevent accidental deletion:
 
 ```ts
 organization({
@@ -416,13 +408,11 @@ Or implement soft delete via hooks:
 
 ```ts
 organization({
-	hooks: {
-		organization: {
-			beforeDelete: async ({ organization }) => {
-				// Archive instead of delete
-				await archiveOrganization(organization.id);
-				throw new Error('Organization archived, not deleted');
-			}
+	organizationHooks: {
+		beforeDeleteOrganization: async ({ organization }) => {
+			// Archive instead of delete
+			await archiveOrganization(organization.id);
+			throw new Error('Organization archived, not deleted');
 		}
 	}
 });
@@ -450,9 +440,6 @@ export const auth = betterAuth({
 			membershipLimit: 100,
 			creatorRole: 'owner',
 
-			// Slugs
-			defaultOrganizationIdField: 'slug',
-
 			// Invitations
 			invitationExpiresIn: 60 * 60 * 24 * 7, // 7 days
 			invitationLimit: 50,
@@ -465,11 +452,9 @@ export const auth = betterAuth({
 			},
 
 			// Hooks
-			hooks: {
-				organization: {
-					afterCreate: async ({ organization }) => {
-						console.log(`Organization ${organization.name} created`);
-					}
+			organizationHooks: {
+				afterCreateOrganization: async ({ organization }) => {
+					console.log(`Organization ${organization.name} created`);
 				}
 			}
 		})

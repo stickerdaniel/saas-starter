@@ -2,7 +2,7 @@
 
 ## What belongs here
 
-Every step here is charged to the whole repository. On CI the suite runs four workers against one shared preview Convex backend (local runs use one), `E2E Tests` is a required check on `main`, and against a CF preview each Playwright step pays a round trip: measured in the traces at roughly 2s to resolve a locator and 3s to dispatch a click. What the suite spends is steps, so a spec costs whatever its interactions cost, however few tests it declares.
+Every step here is charged to the whole repository. On CI each Playwright run uses four workers against one shared preview Convex backend (local runs use one), `E2E Tests` is a required check on `main`, and against a CF preview each Playwright step pays a round trip: measured in the traces at roughly 2s to resolve a locator and 3s to dispatch a click. What the suite spends is steps, so a spec costs whatever its interactions cost, however few tests it declares.
 
 - A test earns a place here when its failure needs a real browser **and** a deployed backend to appear at all: sign-up and sign-in, entitlement and payment, gates and redirects, prerender and preview-bypass paths, anything whose breakage would be silent in production.
 - A deployed failure that needs no browser earns a request-only spec here instead, driven by Playwright's `request` fixture: adapter output, response headers, edge caching, discovery documents. It is the cheaper form and the right one whenever no page has to open.
@@ -15,7 +15,7 @@ Every step here is charged to the whole repository. On CI the suite runs four wo
 
 - Justify the deployment before writing the spec, in the PR body or a comment on the spec: `Cheaper layers rejected because: <the browser or deployed behavior they cannot reach>`. A spec that opens a page also says why a request-only check cannot reach it.
 - Run `bun run test:e2e` after every E2E change.
-- Tests run against isolated deterministic ports and an isolated local Convex backend. Do not point them at a developer's cloud deployment.
+- Local runs use isolated deterministic ports and an isolated local Convex backend; CI and `E2E_OVERRIDE_SITE_URL` target a deployed site instead. Do not point them at a developer's cloud deployment.
 - The local Convex backend counts wall time against its 1 s function limit, CPU wait included. The fixture mutations take 40 to 130 ms, so `Function execution timed out (maximum duration: 1s)` on a host whose load average is above its core count is host contention. Rerun on an idle host or in CI before reading it as a product failure.
 - Sign in as the worker's own accounts from the `workerAccounts` fixture (`e2e/utils/test.ts`) rather than introducing production bypasses.
 - A spec that reads data other specs write without an owner filter (an unfiltered list, a global count or a global ordering) belongs to `chromium-serial` in `playwright.config.ts`, which runs after every writing project.

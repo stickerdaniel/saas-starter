@@ -8,7 +8,7 @@ description: Configure email verification, implement password reset flows, set p
 1. Enable email/password: `emailAndPassword: { enabled: true }`
 2. Configure `emailVerification.sendVerificationEmail`
 3. Add `sendResetPassword` for password reset flows
-4. Run `npx @better-auth/cli@latest migrate`
+4. Regenerate the component schema as `src/lib/convex-components/betterAuth/schema.ts` describes
 5. Verify: attempt sign-up and confirm verification email triggers
 
 ---
@@ -38,7 +38,7 @@ export const auth = betterAuth({
 
 ### Requiring Email Verification
 
-For stricter security, enable `emailAndPassword.requireEmailVerification` to block sign-in until the user verifies their email. When enabled, unverified users will receive a new verification email on each sign-in attempt.
+For stricter security, enable `emailAndPassword.requireEmailVerification` to block sign-in until the user verifies their email. With `emailVerification.sendOnSignIn` also enabled, unverified users receive a new verification email on each sign-in with a correct password.
 
 ```ts
 export const auth = betterAuth({
@@ -179,7 +179,7 @@ const { data, error } = await authClient.requestPasswordReset({
 
 ## Password Hashing
 
-Default: `scrypt` (Node.js native, no external dependencies).
+Default: `scrypt`, through `node:crypto` where the runtime has it and `@noble/hashes` otherwise.
 
 ### Custom Hashing Algorithm
 

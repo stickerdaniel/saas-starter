@@ -45,11 +45,12 @@ Every rule takes `files` and `allow` globs in `eslint.config.js`. A converted di
 
 ```ts
 import * as Effect from 'effect/Effect';
+import type { Id } from '#lib/convex/_generated/dataModel.js';
 import { NotFound } from '#lib/effect/errors.js';
 
-const loadThread = (id: string) =>
+const loadThread = (id: Id<'supportThreads'>) =>
 	Effect.gen(function* () {
-		const thread = yield* Effect.promise(() => ctx.db.get(id));
+		const thread = yield* Effect.promise(() => ctx.db.get('supportThreads', id));
 		if (!thread) return yield* new NotFound({ code: 'THREAD_NOT_FOUND' });
 		return thread;
 	});
@@ -83,7 +84,7 @@ const sendBounded = (body: string) =>
 	);
 ```
 
-`withRetry` defaults to `retryPolicy`, 3 retries after the first attempt and `isRetryable`. `while` receives every failure, tagged or not, and runs only before a retry that `times` still allows, so it can carry an `onRetry` side effect. Delays run on the fiber's `Clock`. A fixed policy: `withRetry(effect, { schedule: Schedule.spaced('300 millis'), times: 1 })`.
+`withRetry` defaults to `retryPolicy`, 3 retries after the first attempt and `isRetryable`. `while` receives a failure, tagged or not, only when the schedule and `times` still allow a retry, so it can carry an `onRetry` side effect. Delays run on the fiber's `Clock`. A fixed policy: `withRetry(effect, { schedule: Schedule.spaced('300 millis'), times: 1 })`.
 
 **Browser.** Svelte state stays in runes. Effect runs in the async flows behind a component, never in a `(marketing)` route's initial JS: `bun run build` fails when a marketing page or a layout above it imports an Effect module. A lazy chunk, such as the support widget's, may hold Effect.
 
@@ -106,7 +107,7 @@ Finalizers:
 Children:
 
 - Work on a lifetime starts children only through `lifetime.run` or `Effect.forkChild` without options.
-- `Effect.forkChild` with `{ uninterruptible: true }` keeps running after `end()`. With `{ startImmediately: true }` it takes one more step after an `end()` in its first slice. `Effect.forkScoped` attaches to a scope other than the lifetime's.
+- `Effect.forkChild` with `{ uninterruptible: true }` keeps running after `end()`. With `{ startImmediately: true }` it takes one more step after an `end()` in its first slice. `Effect.forkScoped` attaches to the ambient scope, which inside `lifetime.run` is the lifetime's scope unless the program provides another.
 
 Accepted work, such as a write the user already saw confirmed, must finish even when the owner ends. It runs off the lifetime, on the process runtime.
 
@@ -126,6 +127,6 @@ Facades:
 `bun run build` runs `scripts/check-bundle-budget.ts`. It reads the client module graph that `scripts/module-graph-plugin.ts` writes, builds each route's initial closure (Kit entries, layouts, page, static imports) and lazy closure, and sums gzip -9 sizes.
 
 - It fails when a `(marketing)` route's initial closure holds a module from `effect` or `@effect/*`, and when a route has no entry in `bundle-budget.json`.
-- Public variables gate client code (`PUBLIC_SENTRY_DSN` moves Sentry into every initial closure). Sizes are compared only on a build whose unset public variables equal the file's `unsetPublicEnv`: the CI Node container build and a local build with the same configuration.
+- Public variables gate client code (`PUBLIC_SENTRY_DSN` adds the lazily loaded Sentry SDK). Sizes are compared only on a build whose unset public variables equal the file's `unsetPublicEnv`: the CI Node container build and a local build with the same configuration.
 - The allowance over each baseline is 40 KB gzip for app routes and 1 KB for `(marketing)` routes, which covers inlined URL lengths.
 - A new route gets its entry by running `bun scripts/check-bundle-budget.ts --write` after a build with the file's configuration, then reverting every other changed entry. A baseline moves only with a reviewed reason.
