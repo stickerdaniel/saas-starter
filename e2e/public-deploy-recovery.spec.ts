@@ -98,16 +98,19 @@ test.describe('deploy stale-chunk recovery on the landing', () => {
 		});
 
 		let failedUrl: string | null = null;
-		let notFoundCount = 0;
+		let replaced = false;
+		page.on('request', (request) => {
+			if (failedUrl && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+				replaced = true;
+			}
+		});
 		await page.route('**/_app/immutable/**/*.js', async (route) => {
-			if (failedUrl) return route.fallback();
+			if (replaced) return route.fallback();
+			const url = route.request().url();
 			const response = await route.fetch();
 			const body = await response.text();
-			if (!failedUrl && body.includes('support.screenshot.error.email_subject')) {
-				failedUrl = route.request().url();
-				notFoundCount += 1;
-				return route.fulfill({ status: 404, body: '' });
-			}
+			if (body.includes('support.screenshot.error.email_subject')) failedUrl ??= url;
+			if (url === failedUrl) return route.fulfill({ status: 404, body: '' });
 			return route.fulfill({ response, body });
 		});
 
@@ -117,7 +120,6 @@ test.describe('deploy stale-chunk recovery on the landing', () => {
 		});
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		expect(failedUrl).not.toBeNull();
-		expect(notFoundCount).toBe(1);
 
 		await expect.poll(() => preloadErrors.length).toBe(1);
 		const [firstDocument] = documents;
