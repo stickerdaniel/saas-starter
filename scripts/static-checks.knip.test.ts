@@ -29,6 +29,7 @@ import {
 	createRecorderShims,
 	indexOfInvocation,
 	knipInvocations,
+	knipRuns,
 	knipSuite,
 	overlayIndexedSources,
 	readCommandLog,
@@ -252,7 +253,10 @@ function replaceCompatWithRecorder(checkout: CheckerClone): void {
 
 const logPath = process.env.STATIC_CHECKS_COMMAND_LOG;
 if (!logPath) throw new Error('Static-check command log is not configured.');
-appendFileSync(logPath, JSON.stringify({ command: 'compat', args: process.argv.slice(2) }) + '\\n');
+appendFileSync(
+	logPath,
+	JSON.stringify({ command: 'compat', args: process.argv.slice(2), cwd: process.cwd() }) + '\\n'
+);
 `
 	);
 }
@@ -549,6 +553,93 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			expect(readCommandLog(logPath), context).toEqual([
 				{ command: 'bun', args: ['prettier', '--check', 'README.md'] }
 			]);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it('answers the same command differently in the root and in a child directory', () => {
+		const directory = mkdtempSync(path.join(TEMP_ROOT, 'static-recorder-directories-'));
+		const repository = path.join(directory, 'repository');
+		const child = path.join(repository, 'nested');
+		const alias = path.join(directory, 'alias');
+		const logPath = path.join(directory, 'commands.jsonl');
+		const env = recorderEnv(logPath, alias);
+		const knip: CommandInvocation = { command: 'bun', args: ['run', 'knip', '--no-progress'] };
+		env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify([
+			{ ...knip, cwd: 'nested', status: 24 },
+			{ ...knip, cwd: '', status: 23 }
+		]);
+		try {
+			mkdirSync(child, { recursive: true });
+			symlinkSync(repository, alias, process.platform === 'win32' ? 'junction' : 'dir');
+			const results = [repository, child].map((cwd) =>
+				spawnSync(knip.command, knip.args, { cwd, env, encoding: 'utf8' })
+			);
+			const runs = readCommandRuns(logPath, alias);
+			const context = results.map(({ stdout, stderr }) => `${stdout}${stderr}`).join('\n');
+
+			expect(
+				results.map(({ status }) => status),
+				context
+			).toEqual([23, 24]);
+			expect(runs).toEqual([
+				{ ...knip, cwd: '' },
+				{ ...knip, cwd: 'nested' }
+			]);
+			expect(indexOfInvocation(runs, { ...knip, cwd: 'nested' })).toBe(1);
+			expect(indexOfInvocation(runs, knip)).toBe(0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it('reads each Knip run with its directory in both Bun forms', () => {
+		const directory = mkdtempSync(path.join(TEMP_ROOT, 'static-knip-runs-'));
+		const repository = path.join(directory, 'repository');
+		const child = path.join(repository, 'nested');
+		const logPath = path.join(directory, 'commands.jsonl');
+		try {
+			mkdirSync(child, { recursive: true });
+			writeFileSync(
+				logPath,
+				[
+					{ args: ['run', 'knip', '--no-progress'], cwd: child },
+					{ args: ['knip', '--no-progress'], cwd: child },
+					{ args: ['run', 'knip', '--unexpected'], cwd: child },
+					{ args: ['run', '--cwd', 'nested', 'knip', '--no-progress'], cwd: repository }
+				]
+					.map((record) => `${JSON.stringify({ command: 'bun', ...record })}\n`)
+					.join('')
+			);
+			const checkout: CheckerClone = {
+				directory,
+				repository,
+				env: { STATIC_CHECKS_COMMAND_LOG: logPath }
+			};
+
+			expect(knipRuns(checkout)).toEqual([
+				{ command: 'bun', args: ['knip', '--no-progress'], cwd: 'nested' },
+				{ command: 'bun', args: ['knip', '--no-progress'], cwd: 'nested' },
+				{ command: 'bun', args: ['knip', '--unexpected'], cwd: 'nested' }
+			]);
+			expect(knipInvocations(checkout)).toEqual([]);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it('rejects a response with a directory when the recorder has no root', () => {
+		const directory = mkdtempSync(path.join(TEMP_ROOT, 'static-recorder-rootless-'));
+		const env = recorderEnv(path.join(directory, 'commands.jsonl'));
+		env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...KNIP, cwd: '', status: 23 });
+		try {
+			const result = spawnSync(KNIP.command, KNIP.args, { cwd: directory, env, encoding: 'utf8' });
+
+			expect(result.status, `${result.stdout}${result.stderr}`).toBe(78);
+			expect(result.stderr).toContain(
+				'A static-check command response sets cwd, but STATIC_CHECKS_COMMAND_ROOT is not set.'
+			);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
