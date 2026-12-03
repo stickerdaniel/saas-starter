@@ -8,9 +8,12 @@ import { readText, StaleInput, treeFiles, writeText, type Run } from './run.ts';
 
 const DOCUMENT =
 	/^(?:docs\/.*\.md|README\.md|(?:.*\/)?AGENTS\.md|\.(?:agents|claude|codex)\/.*\.md|\.cursor\/.*\.mdc?)$/;
-const LINK = /\]\(([^)\s]+)\)/g;
-const LINK_DEFINITION = /^(\s{0,3}\[[^\]]+\]:\s*)(\S+)/gm;
+const LINK_START = /\]\(/g;
+const LINK_END =
+	/[ \t]*\n?[ \t]*(?:(?<=\s)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))[ \t]*\n?[ \t]*)?\)/y;
+const LINK_DEFINITION = /^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\n?[ \t]*/gm;
 const EXTERNAL = /^(?:[a-z][\w+.-]*:|#|\/)/i;
+const ESCAPED = /\\([!-/:-@[-`{-~])/g;
 const ENCODED = /[[\]() ]/g;
 
 const encode = (path: string) =>
@@ -38,47 +41,122 @@ function directoryDestination(
 	return bases.size === 1 ? base : undefined;
 }
 
+interface LinkDestination {
+	readonly start: number;
+	readonly end: number;
+	readonly target: string;
+	readonly angle: boolean;
+}
+
+function destinationAt(text: string, start: number): LinkDestination | undefined {
+	if (text[start] === '<') {
+		const end = text.slice(start + 1).search(/[<>\n]/) + start + 1;
+		return end > start && text[end] === '>'
+			? { start, end: end + 1, target: text.slice(start + 1, end), angle: true }
+			: undefined;
+	}
+	let depth = 0;
+	let end = start;
+	for (; end < text.length; end++) {
+		const character = text[end]!;
+		const code = character.charCodeAt(0);
+		if (character === '\\') end++;
+		else if (code <= 0x20 || code === 0x7f) break;
+		else if (character === '(') depth++;
+		else if (character === ')' && depth-- === 0) break;
+	}
+	return end > start && depth <= 0
+		? { start, end, target: text.slice(start, end), angle: false }
+		: undefined;
+}
+
+export function linkDestinations(text: string): LinkDestination[] {
+	const inline = [...text.matchAll(LINK_START)].flatMap((match) => {
+		const opening = /[ \t]*\n?[ \t]*/y;
+		opening.lastIndex = match.index + 2;
+		opening.exec(text);
+		const found = destinationAt(text, opening.lastIndex);
+		if (found === undefined) return [];
+		LINK_END.lastIndex = found.end;
+		return LINK_END.test(text) ? [found] : [];
+	});
+	const definitions = [...text.matchAll(LINK_DEFINITION)].flatMap((match) => {
+		const found = destinationAt(text, match.index + match[0].length);
+		return found === undefined ? [] : [found];
+	});
+	return [...inline, ...definitions].sort((left, right) => left.start - right.start);
+}
+
+type Placed = (flat: string) => string | null | undefined;
+
+const decoded = (text: string) => {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return undefined;
+	}
+};
+
 export function rewriteLink(
 	run: Pick<Run, 'flatPaths'>,
 	document: string,
 	link: string,
-	destination: Destination
-): string | undefined {
+	placed: Placed
+): { readonly to: string } | { readonly stop: string } | undefined {
 	if (EXTERNAL.test(link)) return undefined;
-	const [target = '', anchor] = link.split(/(?=#)/);
-	const flat = posix.normalize(posix.join(posix.dirname(document), decodeURIComponent(target)));
+	const [target = '', anchor = ''] = link.split(/(?=#)/);
+	const written = decoded(target.replace(ESCAPED, '$1'));
+	if (written === undefined) return undefined;
+	const flat = posix.normalize(posix.join(posix.dirname(document), written)).replace(/\/$/, '');
 	if (flat.startsWith('..')) return undefined;
-	const isDirectory = target.endsWith('/');
-	const moved = isDirectory
-		? directoryDestination(run, flat.replace(/\/$/, ''), destination)
-		: run.flatPaths.includes(flat)
-			? destination(flat)
-			: undefined;
+	const destination: Destination = (path) => placed(path) ?? undefined;
+	const inside = run.flatPaths.filter((path) => path.startsWith(`${flat}/`));
+	let moved: string | undefined;
+	if (run.flatPaths.includes(flat)) {
+		const to = placed(flat);
+		if (to === null) return { stop: `${flat}, which the move deletes` };
+		moved = to;
+	} else if (inside.length) {
+		if (inside.every((path) => placed(path) === null))
+			return { stop: `${flat}/, which the move deletes` };
+		moved = directoryDestination(run, flat, destination);
+		if (moved === undefined) return { stop: `${flat}/, which the move splits` };
+	}
 	const from = destination(document);
 	if (moved === undefined || from === undefined) return undefined;
 	const relative = posix.relative(posix.dirname(from), moved) || '.';
-	const next = `${encode(relative)}${isDirectory ? '/' : ''}${anchor ?? ''}`;
-	return next === link ? undefined : next;
+	if (relative === posix.normalize(written).replace(/(.)\/$/, '$1')) return undefined;
+	return { to: `${encode(relative)}${target.endsWith('/') ? '/' : ''}${anchor}` };
 }
 
+const lineOf = (text: string, index: number) => text.slice(0, index).split('\n').length;
+
 export function rewriteDocumentLinks(run: Run): void {
-	const destination: Destination = (flat) => run.table.place(flat)?.to ?? undefined;
+	const placed: Placed = (flat) => run.table.place(flat)?.to;
+	const problems: string[] = [];
+	const writes: Array<[path: string, text: string]> = [];
 	for (const document of run.flatPaths.filter((path) => DOCUMENT.test(path))) {
-		const at = destination(document);
-		if (at === undefined) continue;
+		const at = placed(document);
+		if (!at) continue;
 		const text = readText(run, at);
-		const next = text
-			.replace(
-				LINK,
-				(_whole, link: string) => `](${rewriteLink(run, document, link, destination) ?? link})`
-			)
-			.replace(
-				LINK_DEFINITION,
-				(_whole, label: string, link: string) =>
-					`${label}${rewriteLink(run, document, link, destination) ?? link}`
-			);
-		if (next !== text) writeText(run, at, next);
+		let next = text;
+		for (const found of linkDestinations(text).toReversed()) {
+			const image = rewriteLink(run, document, found.target, placed);
+			if (image === undefined) continue;
+			if ('stop' in image) {
+				const link = found.angle ? `<${found.target}>` : found.target;
+				problems.push(
+					`${document}:${lineOf(text, found.start)}: the link ${link} names ${image.stop}; bind the link in scripts/layout/path-literals.ts`
+				);
+				continue;
+			}
+			const written = found.angle ? `<${image.to}>` : image.to;
+			next = `${next.slice(0, found.start)}${written}${next.slice(found.end)}`;
+		}
+		if (next !== text) writes.push([at, next]);
 	}
+	if (problems.length) throw new StaleInput(problems.sort().join('\n'));
+	for (const [path, text] of writes) writeText(run, path, text);
 }
 
 const RUN = /\bbun run ([\w:.-]*\w)(?![\w./-])/g;

@@ -946,6 +946,38 @@ describe('apply on an invented flat tree', () => {
 		);
 	});
 
+	it('moves angle-delimited and titled destinations and a directory link without its slash, then formats them', async () => {
+		const root = flatTree({
+			...tree,
+			'docs/guide.md': [
+				'See [types](<../src/lib/chat/core/types.ts> "Types") and [core](../src/lib/chat/core).',
+				'',
+				'[types]: <../src/lib/chat/core/types.ts>',
+				''
+			].join('\n')
+		});
+		await apply(root, () => {}, inputs);
+		expect(readFileSync(join(root, 'docs/guide.md'), 'utf8')).toBe(
+			[
+				"See [types](../packages/backend/shared/chat/core/types.ts 'Types') and [core](../packages/backend/shared/chat/core).",
+				'',
+				'[types]: ../packages/backend/shared/chat/core/types.ts',
+				''
+			].join('\n')
+		);
+	});
+
+	it('stops on a guide link whose flat directory the move splits, and names the document and the link', async () => {
+		const root = flatTree({
+			...tree,
+			'docs/guide.md':
+				'Read [the guide](../README.md).\n\nShared code lives in [lib](<../src/lib/> "Lib").\n'
+		});
+		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
+			'docs/guide.md:3: the link <../src/lib/> names src/lib/, which the move splits; bind the link in scripts/layout/path-literals.ts'
+		);
+	});
+
 	it('stops on a guide span whose flat directory the move splits, and names the document and the span', async () => {
 		const root = flatTree({ ...tree, 'docs/guide.md': 'Shared code lives in `src/lib/`.\n' });
 		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
