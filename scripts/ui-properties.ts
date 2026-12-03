@@ -230,6 +230,11 @@ class HarnessFailure extends Error {
 
 const outputOf = (result: CommandResult) => `${result.stdout}${result.stderr}`;
 
+function writeStackLogs(runDir: string, { stdout, stderr }: CommandResult) {
+	writeFileSync(path.join(runDir, 'stack.log'), stdout);
+	writeFileSync(path.join(runDir, 'stack.err.log'), stderr);
+}
+
 async function mustRun(spec: CommandSpec, reason: HarnessReason): Promise<CommandResult> {
 	const result = await runCommand(spec);
 	if (!result.ok) throw new HarnessFailure(reason, result.diagnostic);
@@ -276,8 +281,8 @@ async function waitUntilReady(
 	});
 	while (!deadline.aborted && !stackEnded) {
 		if (
-			(await answers(`${origin}${SURFACE_PATH}`, deadline)) &&
-			(await backendAnswers(cwd, deadline))
+			(await backendAnswers(cwd, deadline)) &&
+			(await answers(`${origin}${SURFACE_PATH}`, deadline))
 		)
 			return;
 		await sleep(1000, undefined, { signal: deadline }).catch(() => {});
@@ -443,8 +448,9 @@ async function main(): Promise<number> {
 			throw new HarnessFailure('interrupted', 'the run was interrupted');
 
 		stackControl.abort();
-		const stackLog = outputOf(await stack);
-		writeFileSync(path.join(runDir, 'stack.log'), stackLog);
+		const stackResult = await stack;
+		writeStackLogs(runDir, stackResult);
+		const stackLog = outputOf(stackResult);
 
 		const statesFile = path.join(runDir, 'states.jsonl');
 		if (existsSync(trace)) {
@@ -495,8 +501,7 @@ async function main(): Promise<number> {
 	} finally {
 		stackControl.abort();
 		if (stack) {
-			const stackPath = path.join(runDir, 'stack.log');
-			if (!existsSync(stackPath)) writeFileSync(stackPath, outputOf(await stack));
+			if (!existsSync(path.join(runDir, 'stack.log'))) writeStackLogs(runDir, await stack);
 		}
 		if (tree) rmSync(tree, { recursive: true, force: true });
 		process.off('SIGINT', onSignal);
