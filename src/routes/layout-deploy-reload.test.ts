@@ -173,19 +173,39 @@ describe('navigation after a deploy', () => {
 	});
 });
 
+/**
+ * SvelteKit's `goto`, reduced to what decides whether the layout's callback
+ * sees a navigation. The route resolves asynchronously before the navigation
+ * starts. Each navigation takes over from the one before it; the callbacks run
+ * only while no other navigation is under way. A superseded navigation settles
+ * once its own load finishes, and only the latest one ends the navigating
+ * state.
+ */
 function router(from: string) {
-	let underWay = 0;
+	let latest: object | undefined;
+	let underWay = false;
 	return {
 		goto(to: string) {
-			const cancelled = underWay === 0 && navigate(from, to, 'goto');
-			if (cancelled) return { cancelled, settled: Promise.resolve(), finish: () => {} };
-			underWay++;
-			const { promise, resolve } = Promise.withResolvers<void>();
-			const finish = () => {
-				underWay--;
-				resolve();
-			};
-			return { cancelled, settled: promise, finish };
+			const started = Promise.withResolvers<'cancelled' | 'under way'>();
+			const load = Promise.withResolvers<void>();
+			const outcome = (async () => {
+				await Promise.resolve();
+				const token = {};
+				const previous = latest;
+				latest = token;
+				if (!underWay && navigate(from, to, 'goto')) {
+					latest = previous;
+					started.resolve('cancelled');
+					return 'cancelled';
+				}
+				underWay = true;
+				started.resolve('under way');
+				await load.promise;
+				if (latest !== token) return 'superseded';
+				underWay = false;
+				return 'arrived';
+			})();
+			return { started: started.promise, loaded: load.resolve, outcome };
 		}
 	};
 }
@@ -195,46 +215,72 @@ describe('upload guard around a sign-out navigation', () => {
 	const home = 'https://example.com/en';
 	const pricing = 'https://example.com/en/pricing';
 
+	function signOut(kit: ReturnType<typeof router>) {
+		let leaving: ReturnType<typeof kit.goto> | undefined;
+		const settled = provided.uploads!.exempt(home, async (target) => {
+			leaving = kit.goto(target);
+			await leaving.outcome;
+		});
+		return { settled, leaving: leaving! };
+	}
+
 	beforeEach(() => {
 		provided.uploads!.claim({});
 	});
 
 	it('lets the sign-out navigation through while a file is uploading', async () => {
 		const kit = router(app);
-		let leaving: ReturnType<typeof kit.goto> | undefined;
 
-		const signedOut = provided.uploads!.exempt(() => {
-			leaving = kit.goto(home);
-			leaving.finish();
-			return leaving.settled;
-		});
-		await signedOut;
+		const { settled, leaving } = signOut(kit);
+		leaving.loaded();
+		await settled;
 
-		expect(leaving?.cancelled).toBe(false);
-		expect(navigate(home, pricing)).toBe(true);
+		expect(await leaving.outcome).toBe('arrived');
+		expect(await kit.goto(pricing).started).toBe('cancelled');
 	});
 
 	it('blocks a later navigation after the sign-out ran while another was under way', async () => {
 		const kit = router(app);
 		const pending = kit.goto(`${app}?thread=2`);
-		let leaving: ReturnType<typeof kit.goto> | undefined;
+		await pending.started;
 
-		const signedOut = provided.uploads!.exempt(() => {
-			leaving = kit.goto(home);
-			return leaving.settled;
-		});
-		pending.finish();
-		leaving?.finish();
-		await signedOut;
+		const { settled, leaving } = signOut(kit);
+		await leaving.started;
+		pending.loaded();
+		leaving.loaded();
+		await settled;
 
-		expect(navigate(app, pricing)).toBe(true);
+		expect(await leaving.outcome).toBe('arrived');
+		expect(await kit.goto(pricing).started).toBe('cancelled');
+	});
+
+	it('blocks a navigation while a superseded sign-out navigation still loads', async () => {
+		const kit = router(app);
+		const pending = kit.goto(`${app}?thread=2`);
+		await pending.started;
+		const { settled, leaving } = signOut(kit);
+		await leaving.started;
+		const support = kit.goto(`${app}?support=open`);
+		await support.started;
+		pending.loaded();
+		support.loaded();
+		expect(await support.outcome).toBe('arrived');
+
+		expect(await kit.goto(pricing).started).toBe('cancelled');
+
+		leaving.loaded();
+		await settled;
+		expect(await leaving.outcome).toBe('superseded');
 	});
 
 	it('blocks a later navigation after the sign-out navigation failed', async () => {
+		const kit = router(app);
 		const failure = new Error('redirect loop');
 
-		await expect(provided.uploads!.exempt(() => Promise.reject(failure))).rejects.toBe(failure);
+		await expect(provided.uploads!.exempt(home, () => Promise.reject(failure))).rejects.toBe(
+			failure
+		);
 
-		expect(navigate(app, pricing)).toBe(true);
+		expect(await kit.goto(home).started).toBe('cancelled');
 	});
 });

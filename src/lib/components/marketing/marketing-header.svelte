@@ -74,8 +74,8 @@
 		if (!result.error) {
 			clearPersistedChatState();
 			// The session is already gone; see nav-user.svelte.
-			const leave = () => goto(resolve(localizedHref('/')));
-			await (activeUploads?.exempt(leave) ?? leave());
+			const home = resolve(localizedHref('/'));
+			await (activeUploads?.exempt(home, goto) ?? goto(home));
 		} else {
 			signingOut = false;
 		}

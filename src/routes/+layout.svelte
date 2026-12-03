@@ -102,7 +102,7 @@
 	// hashes are fetched instead of importing a now-deleted hash and blanking
 	// the page. Covers goto() and back/forward, unlike data-sveltekit-reload.
 	beforeNavigate((nav) => {
-		const exempt = activeUploads.consumeSuspension();
+		const exempt = activeUploads.consumeSuspension(nav);
 		if (!exempt && shouldBlockNavigation(nav, activeUploads.any)) {
 			nav.cancel();
 			// Leaving the document: SvelteKit turns the cancel into the browser's own

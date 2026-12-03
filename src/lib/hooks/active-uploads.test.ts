@@ -66,8 +66,20 @@ describe('ActiveUploads', () => {
 		const uploads = new ActiveUploads();
 
 		uploads.suspendOnce();
-		expect(uploads.consumeSuspension()).toBe(true);
-		expect(uploads.consumeSuspension()).toBe(false);
+		expect(uploads.consumeSuspension(nav('/en/app', '/en/pricing'))).toBe(true);
+		expect(uploads.consumeSuspension(nav('/en/app', '/en/pricing'))).toBe(false);
+	});
+
+	it('keeps a suspension that arrives while a sign-out navigation is pending', async () => {
+		const uploads = new ActiveUploads();
+		const leaving = Promise.withResolvers<void>();
+
+		const signedOut = uploads.exempt('/en', () => leaving.promise);
+		uploads.suspendOnce();
+		leaving.resolve();
+		await signedOut;
+
+		expect(uploads.consumeSuspension(nav('/en/app', '/en/pricing'))).toBe(true);
 	});
 
 	it('counts stopped in-app navigations so the UI can explain them', () => {

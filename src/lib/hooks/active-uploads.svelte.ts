@@ -154,6 +154,11 @@ export function deployReloadTarget(
 	return nav.to.url;
 }
 
+/** The URL SvelteKit's router resolves `href` to, as `goto` resolves it. */
+function routerHref(href: string): string {
+	return new URL(href, document.baseURI).href;
+}
+
 /**
  * Which surfaces have a file in flight, shared via context.
  *
@@ -172,6 +177,7 @@ export class ActiveUploads {
 	// releasing twice is harmless here.
 	readonly #owners = new SvelteSet<object>();
 	#suspended = false;
+	readonly #exemptions: string[] = [];
 
 	get any(): boolean {
 		return this.#owners.size > 0;
@@ -198,20 +204,33 @@ export class ActiveUploads {
 		this.#suspended = true;
 	}
 
-	async exempt(navigation: () => Promise<void>): Promise<void> {
-		this.#suspended = true;
+	/**
+	 * Lets the client navigation `go` starts to `href` through without asking,
+	 * until that call settles.
+	 *
+	 * SvelteKit skips the guard for a navigation that starts while another one is
+	 * under way, so the exempt navigation may never spend its exemption. Bound to
+	 * its target, the exemption leaves every other navigation during the call to
+	 * the guard.
+	 */
+	async exempt(href: string, go: (target: string) => Promise<void>): Promise<void> {
+		const target = routerHref(href);
+		this.#exemptions.push(target);
 		try {
-			await navigation();
+			await go(target);
 		} finally {
-			this.#suspended = false;
+			this.#exemptions.splice(this.#exemptions.indexOf(target), 1);
 		}
 	}
 
-	/** Reads and clears the suspension. The guard calls this once per navigation. */
-	consumeSuspension(): boolean {
+	/**
+	 * Whether the guard lets this navigation through without asking. Spends the
+	 * suspension; the guard calls this once per navigation.
+	 */
+	consumeSuspension(nav: GuardedNavigation): boolean {
 		const suspended = this.#suspended;
 		this.#suspended = false;
-		return suspended;
+		return suspended || this.#exemptions.some((target) => target === nav.to?.url.href);
 	}
 
 	/**

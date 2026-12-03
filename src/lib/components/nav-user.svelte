@@ -91,8 +91,8 @@
 			clearPersistedChatState();
 			// The session is already gone. Stopping this would strand the user on a
 			// signed-out page, so an upload does not get a say.
-			const leave = () => goto(resolve(localizedHref('/')));
-			await (activeUploads?.exempt(leave) ?? leave());
+			const home = resolve(localizedHref('/'));
+			await (activeUploads?.exempt(home, goto) ?? goto(home));
 		}
 	}
 </script>
