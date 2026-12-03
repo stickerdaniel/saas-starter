@@ -129,6 +129,20 @@ const WINDOWS_LIFECYCLE_INSTALLS = [
 	'run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts'
 ];
 const WINDOWS_LIFECYCLE_VITEST = 'bun vitest --config vitest.tooling.config.ts --run';
+const STANDALONE_CONFIG = '--config vitest.tooling.config.ts';
+
+/** Every line of a workflow that installs dependencies, without its indentation and list marker. */
+const installLines = (workflow: string) =>
+	workflow
+		.split('\n')
+		.filter((line) => /\bbun install\b/.test(line))
+		.map((line) => line.trim().replace(/^- /, ''));
+
+/** The command behind a runner: the package script of `bun run <script>`, else the runner itself. */
+const runnerCommand = (runner: string, scripts: Record<string, string | undefined>) => {
+	const script = runner.match(/^bun run (\S+)$/)?.[1];
+	return script === undefined ? runner : scripts[script];
+};
 
 interface WorkflowSelectorOutcome {
 	status: number | null;
@@ -381,6 +395,32 @@ describe('Windows lifecycle workflow coverage', () => {
 				(command) => /^(?:bunx|bun(?: run)?) vitest\b/.test(command) && !standalone(command)
 			)
 		).toEqual([]);
+		const { scripts } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+			scripts: Record<string, string>;
+		};
+		expect(runnerCommand(WINDOWS_LIFECYCLE_VITEST, scripts)).toContain(STANDALONE_CONFIG);
+	});
+	it('reads the command of a root runner behind its package script', () => {
+		const scripts = { 'test:root': `vitest ${STANDALONE_CONFIG} --run` };
+		expect(runnerCommand('bun run test:root', scripts)).toBe(scripts['test:root']);
+		expect(runnerCommand('bun run test:root', {})).toBeUndefined();
+	});
+	it('lists every line of a workflow that installs dependencies', () => {
+		expect(
+			installLines(
+				[
+					'      - run: bun install',
+					'        run: bun install --frozen-lockfile',
+					'          cd packages/app && bun install --ignore-scripts',
+					'        run: bun installer',
+					'        run: bunx vitest --run'
+				].join('\n')
+			)
+		).toEqual([
+			'run: bun install',
+			'run: bun install --frozen-lockfile',
+			'cd packages/app && bun install --ignore-scripts'
+		]);
 	});
 	it('keeps push, pull-request, and native-runner dependencies aligned', () => {
 		const workflow = readFileSync(WINDOWS_LIFECYCLE_WORKFLOW, 'utf8');
@@ -397,7 +437,7 @@ describe('Windows lifecycle workflow coverage', () => {
 		expect(workflow).toContain('CHANGED_FILES: ${{ github.event.pull_request.changed_files }}');
 		expect(workflow).toContain('SELECTED_RUN_TESTS: ${{ needs.runner.outputs.run_tests }}');
 		expect(workflow).toContain("if ($env:SELECTED_RUN_TESTS -notin @('true', 'false')) {");
-		expect(workflow.match(/run: bun install .*/g)).toEqual(WINDOWS_LIFECYCLE_INSTALLS);
+		expect(installLines(workflow)).toEqual(WINDOWS_LIFECYCLE_INSTALLS);
 		expect(workflow).toContain(
 			'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'
 		);
