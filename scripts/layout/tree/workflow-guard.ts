@@ -154,9 +154,30 @@ interface WorkflowSteps extends InheritedSettings {
 	>;
 }
 
+const MEMBER_DISCOVERY = new Map<string, ReadonlySet<string>>();
+
+function memberDiscovery(workspace: string): ReadonlySet<string> {
+	const known = MEMBER_DISCOVERY.get(workspace);
+	if (known !== undefined) return known;
+	const directory = path.join(REPOSITORY_ROOT, workspace);
+	const listed = spawnSync(
+		process.execPath,
+		[path.join(directory, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly', '--json'],
+		{ cwd: directory, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+	);
+	if (listed.status !== 0) throw new Error('vitest list failed in ' + workspace + ': ' + listed.stderr);
+	const files = new Set(
+		(JSON.parse(listed.stdout) as Array<{ file: string }>).map(({ file }) =>
+			path.relative(directory, file).split(path.sep).join('/')
+		)
+	);
+	MEMBER_DISCOVERY.set(workspace, files);
+	return files;
+}
+
 function discovers(workspace: string, file: string): boolean {
-	const { include = DEFAULT_INCLUDE, exclude = [] } =
-		workspace === ROOT ? (toolingConfig.test ?? {}) : {};
+	if (workspace !== ROOT) return memberDiscovery(workspace).has(file);
+	const { include = DEFAULT_INCLUDE, exclude = [] } = toolingConfig.test ?? {};
 	return (
 		include.some((glob) => path.posix.matchesGlob(file, glob)) &&
 		!exclude.some((glob) => path.posix.matchesGlob(file, glob))
@@ -316,6 +337,10 @@ export const WORKFLOW_GUARD: Readonly<Record<string, PathLiteralEdits>> = {
 	'scripts/create-saas-starter-workflows.test.ts': {
 		sha256: 'bb7a76af8a5fb706249c4eb7599f4ebac7bed08155b212c705454dd3725a7bda',
 		edits: [
+			[
+				"import { readFileSync, statSync } from 'node:fs';\n",
+				"import { spawnSync } from 'node:child_process';\nimport { readFileSync, statSync } from 'node:fs';\n"
+			],
 			{
 				from: "const ROOT_TESTS_RUN = 'bun vitest",
 				until: "describe('creator workflows', () => {",
