@@ -27,6 +27,7 @@ export class SupportNavigationState {
 	}
 
 	setView(view: SupportView): void {
+		this.invalidateOperation();
 		this.currentView = view;
 	}
 

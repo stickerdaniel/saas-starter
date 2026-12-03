@@ -372,7 +372,7 @@ export class SupportConversation implements ChatSessionPort {
 				.then((result) => {
 					if (!this.#admits(scope)) return result.threadId;
 					if (conversation.threadId === null) conversation.assign(result.threadId);
-					if (!this.threadId && this.navigation.currentView === 'chat') {
+					if (!this.threadId) {
 						this.threadId = result.threadId;
 						this.notificationEmail = result.notificationEmail ?? null;
 						this.navigation.emitThreadChange(result.threadId);
