@@ -1,10 +1,11 @@
+import type { PageRouteId } from '$app/types';
 import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, isSupportedLanguage } from '#lib/i18n/languages.js';
 import { LEGAL_CONTENT_DATES } from '#lib/content/legal-content-dates.js';
 
-export type PublicMarketingRouteKey =
-	'home' | 'pricing' | 'about' | 'contact' | 'privacy' | 'terms' | 'impressum';
-export type PublicMarketingPathSuffix =
-	'' | '/pricing' | '/about' | '/contact' | '/privacy' | '/terms' | '/impressum';
+type MarketingPathSuffix<Id> = Id extends `/[[lang]]/(marketing)${infer Suffix}` ? Suffix : never;
+export type PublicMarketingPathSuffix = MarketingPathSuffix<PageRouteId>;
+type RouteKey<Suffix extends string> = Suffix extends `/${infer Key}` ? Key : 'home';
+export type PublicMarketingRouteKey = RouteKey<PublicMarketingPathSuffix>;
 
 export interface PublicMarketingRouteDefinition {
 	key: PublicMarketingRouteKey;
@@ -19,53 +20,61 @@ export interface MatchedPublicMarketingRoute {
 	routeKey: PublicMarketingRouteKey;
 }
 
-export const PUBLIC_MARKETING_ROUTES: PublicMarketingRouteDefinition[] = [
-	{
+const ROUTES_BY_KEY = {
+	home: {
 		key: 'home',
 		pathSuffix: '',
 		agentLabel: 'Home',
 		agentDescription: 'product overview, positioning, and core integrations'
 	},
-	{
+	pricing: {
 		key: 'pricing',
 		pathSuffix: '/pricing',
 		agentLabel: 'Pricing',
 		agentDescription: 'pricing tiers, included features, and billing notes'
 	},
-	{
+	about: {
 		key: 'about',
 		pathSuffix: '/about',
 		agentLabel: 'About',
 		agentDescription: 'who publishes the product and what it does'
 	},
-	{
+	contact: {
 		key: 'contact',
 		pathSuffix: '/contact',
 		agentLabel: 'Contact',
 		agentDescription: 'provider address, email, and support chat'
 	},
-	{
+	privacy: {
 		key: 'privacy',
 		pathSuffix: '/privacy',
 		agentLabel: 'Privacy Policy',
 		agentDescription: 'how personal data is collected, used, and protected',
 		lastModified: LEGAL_CONTENT_DATES.privacy
 	},
-	{
+	terms: {
 		key: 'terms',
 		pathSuffix: '/terms',
 		agentLabel: 'Terms of Service',
 		agentDescription: 'terms and conditions for using the service',
 		lastModified: LEGAL_CONTENT_DATES.terms
 	},
-	{
+	impressum: {
 		key: 'impressum',
 		pathSuffix: '/impressum',
 		agentLabel: 'Impressum',
 		agentDescription: 'provider identification and contact details',
 		lastModified: LEGAL_CONTENT_DATES.impressum
 	}
-];
+} satisfies {
+	[Suffix in PublicMarketingPathSuffix as RouteKey<Suffix>]: PublicMarketingRouteDefinition & {
+		key: RouteKey<Suffix>;
+		pathSuffix: Suffix;
+	};
+};
+
+export const PUBLIC_MARKETING_ROUTES: PublicMarketingRouteDefinition[] =
+	Object.values(ROUTES_BY_KEY);
 
 const SECTIONS = 'pricing|about|contact|privacy|terms|impressum';
 const PAGE_PATH = new RegExp(`^/([a-z]{2})(?:/(${SECTIONS}))?$`);

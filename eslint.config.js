@@ -10,8 +10,6 @@ import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
-import requireMarketingMarkdownRule from './eslint/rules/require-marketing-markdown.js';
-import requireMarketingRouteRegistrationRule from './eslint/rules/require-marketing-route-registration.js';
 import noHardcodedAriaLabelRule from './eslint/rules/no-hardcoded-aria-label.js';
 import noHardcodedSrOnlyRule from './eslint/rules/no-hardcoded-sr-only.js';
 import noDebounceInRuneRule from './eslint/rules/no-debounce-in-rune.js';
@@ -211,8 +209,6 @@ const localPlugin = {
 	},
 	rules: {
 		...saasStarterPlugin.rules,
-		'require-marketing-markdown': requireMarketingMarkdownRule,
-		'require-marketing-route-registration': requireMarketingRouteRegistrationRule,
 		'no-hardcoded-aria-label': noHardcodedAriaLabelRule,
 		'no-hardcoded-sr-only': noHardcodedSrOnlyRule,
 		'no-debounce-in-rune': noDebounceInRuneRule,
@@ -454,16 +450,6 @@ export default defineConfig(
 		ignores: convexRuntimeTrees,
 		rules: {
 			'no-console': ['error', { allow: ['warn', 'error'] }]
-		}
-	},
-	{
-		files: ['src/routes/**/*.svelte'],
-		plugins: {
-			local: localPlugin
-		},
-		rules: {
-			'local/require-marketing-markdown': 'error',
-			'local/require-marketing-route-registration': 'error'
 		}
 	},
 	{
