@@ -276,6 +276,7 @@ const ROOT_SCRIPTS = [
 	'playwright-lifecycle.test.ts',
 	'prune-worktrees.ts',
 	'prune-worktrees.test.ts',
+	'renovate-holds.test.ts',
 	'static-checks.ts',
 	'static-checks.test.ts',
 	'static-checks.compat-contract.test.ts',
