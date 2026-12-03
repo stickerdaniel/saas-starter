@@ -131,11 +131,14 @@ const WINDOWS_LIFECYCLE_INSTALLS = [
 const WINDOWS_LIFECYCLE_VITEST = 'bun vitest --config vitest.tooling.config.ts --run';
 const STANDALONE_CONFIG = '--config vitest.tooling.config.ts';
 
-/** Every line of a workflow that installs dependencies, without its indentation and list marker. */
+/**
+ * Every line of a workflow with the command `bun install`, without its indentation and list
+ * marker. The two words may have any run of blanks between them; this is no shell parser.
+ */
 const installLines = (workflow: string) =>
 	workflow
 		.split('\n')
-		.filter((line) => /\bbun install\b/.test(line))
+		.filter((line) => /\bbun[ \t]+install\b/.test(line))
 		.map((line) => line.trim().replace(/^- /, ''));
 
 /** The command behind a runner: the package script of `bun run <script>`, else the runner itself. */
@@ -411,7 +414,8 @@ describe('Windows lifecycle workflow coverage', () => {
 				[
 					'      - run: bun install',
 					'        run: bun install --frozen-lockfile',
-					'          cd packages/app && bun install --ignore-scripts',
+					'        run: bun  install',
+					'          cd packages/app && bun\tinstall --ignore-scripts',
 					'        run: bun installer',
 					'        run: bunx vitest --run'
 				].join('\n')
@@ -419,7 +423,8 @@ describe('Windows lifecycle workflow coverage', () => {
 		).toEqual([
 			'run: bun install',
 			'run: bun install --frozen-lockfile',
-			'cd packages/app && bun install --ignore-scripts'
+			'run: bun  install',
+			'cd packages/app && bun\tinstall --ignore-scripts'
 		]);
 	});
 	it('keeps push, pull-request, and native-runner dependencies aligned', () => {
