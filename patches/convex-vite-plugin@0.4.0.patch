@@ -5,7 +5,7 @@ diff --git a/node_modules/convex-vite-plugin/.bun-tag-f7bcc5c18e81cda6 b/.bun-ta
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/dist/backend-CgypcZjo.mjs b/dist/backend-CgypcZjo.mjs
-index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..9f482667fa588d2d8f3b5bcb953e3665972fec94 100644
+index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21271d7dc3 100644
 --- a/dist/backend-CgypcZjo.mjs
 +++ b/dist/backend-CgypcZjo.mjs
 @@ -321,14 +321,40 @@ async function waitForHttpOk(url, timeoutMs = 3e4) {
@@ -258,6 +258,79 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..9f482667fa588d2d8f3b5bcb953e3665
  		this.logger.info(`  Backend URL:     ${this.backendUrl}`, { timestamp: true });
  	}
  	/**
+@@ -597,31 +720,50 @@ var ConvexBackend = class {
+ 	* Deploy Convex functions to the backend.
+ 	*/
+ 	deploy() {
+-		if (!this.port) throw new Error("Backend not started");
++		if (!this.port) return Promise.reject(/* @__PURE__ */ new Error("Backend not started"));
+ 		const backendUrl = `http://localhost:${this.port}`;
+ 		const { cmd, args } = getExecCommand(detectPackageManager());
+-		const deployResult = ChildProcess$1.spawnSync(cmd, [
+-			...args,
+-			"convex",
+-			"deploy",
+-			"--admin-key",
+-			this.adminKey,
+-			"--url",
+-			backendUrl
+-		], {
+-			cwd: this.projectDir,
+-			encoding: "utf-8",
+-			stdio: [
+-				"ignore",
+-				"pipe",
+-				"pipe"
+-			],
+-			timeout: this.deployTimeout
++		return new Promise((resolve, reject) => {
++			const child = ChildProcess$1.spawn(cmd, [
++				...args,
++				"convex",
++				"deploy",
++				"--admin-key",
++				this.adminKey,
++				"--url",
++				backendUrl
++			], {
++				cwd: this.projectDir,
++				stdio: [
++					"ignore",
++					"pipe",
++					"pipe"
++				]
++			});
++			let stdout = "";
++			let stderr = "";
++			child.stdout.setEncoding("utf-8").on("data", (chunk) => {
++				stdout += chunk;
++			});
++			child.stderr.setEncoding("utf-8").on("data", (chunk) => {
++				stderr += chunk;
++			});
++			const timer = setTimeout(() => {
++				child.kill("SIGTERM");
++				reject(/* @__PURE__ */ new Error(`Deploy timed out after ${this.deployTimeout} ms`));
++			}, this.deployTimeout);
++			child.once("error", (error) => {
++				clearTimeout(timer);
++				reject(/* @__PURE__ */ new Error(`Failed to spawn convex deploy: ${error.message}`));
++			});
++			child.once("close", (status) => {
++				clearTimeout(timer);
++				const output = (stdout + stderr).trim();
++				if (output) this.logger.info(`Deploy output:\n${output}`, { timestamp: true });
++				if (status !== 0) reject(/* @__PURE__ */ new Error(`Deploy failed with exit code ${status}`));
++				else resolve();
++			});
+ 		});
+-		if (deployResult.error) throw new Error(`Failed to spawn convex deploy: ${deployResult.error.message}`);
+-		const output = (deployResult.stdout + deployResult.stderr).trim();
+-		if (output) this.logger.info(`Deploy output:\n${output}`, { timestamp: true });
+-		if (deployResult.status !== 0) throw new Error(`Deploy failed with exit code ${deployResult.status}`);
+ 	}
+ 	/**
+ 	* Set an environment variable on the backend.
 diff --git a/dist/index.d.mts b/dist/index.d.mts
 index f94f821bfc625a3d896c5c1c779c42ea52bc039d..4d211d89bb441d3e6eea5c62a2288e92707f9d24 100644
 --- a/dist/index.d.mts
@@ -290,7 +363,7 @@ index f94f821bfc625a3d896c5c1c779c42ea52bc039d..4d211d89bb441d3e6eea5c62a2288e92
    deployTimeout?: number | undefined;
    /** Timeout for backend health check in milliseconds (defaults to 10000) */
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..b48bd4b7fc3194021e70bc74b214a6ba862c2438 100644
+index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..d543d34ea945035d57050643399beb25122022f2 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
 @@ -1,5 +1,6 @@
@@ -346,8 +419,12 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..b48bd4b7fc3194021e70bc74b214a6ba
  function savePersistedKeys(keysPath, keys) {
  	const dir = path.dirname(keysPath);
  	fs.mkdirSync(dir, { recursive: true });
-@@ -68,23 +108,25 @@ function convexLocal(options = {}) {
- 	const deploy = () => {
+@@ -65,26 +105,28 @@ function convexLocal(options = {}) {
+ 		const ignored = ignorePatterns.some((p) => matchPattern(relativePath, p));
+ 		return matches && !ignored;
+ 	};
+-	const deploy = () => {
++	const deploy = async () => {
  		if (!backend?.port) {
  			logger.warn("Cannot deploy: backend not running", { timestamp: true });
 -			return;
@@ -361,7 +438,8 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..b48bd4b7fc3194021e70bc74b214a6ba
  		isDeploying = true;
  		logger.info("Deploying...", { timestamp: true });
  		try {
- 			backend.deploy();
+-			backend.deploy();
++			await backend.deploy();
  			logger.info("Deploy successful", { timestamp: true });
 +			return true;
  		} catch (error) {
@@ -449,7 +527,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..b48bd4b7fc3194021e70bc74b214a6ba
  							}
  						}
 -						deploy();
-+						const initialDeploySucceeded = deploy();
++						const initialDeploySucceeded = await deploy();
 +						if (!initialDeploySucceeded) startup.fail();
 +						if (initialDeploySucceeded) for (const name of envVarsToRemove) {
 +							await backend.setEnv(name, null);
@@ -478,7 +556,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..b48bd4b7fc3194021e70bc74b214a6ba
  					}
  				})();
 diff --git a/dist/lib.d.mts b/dist/lib.d.mts
-index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..71ea391542beafccb02e35d28f834c122a81e16f 100644
+index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..4c0cd8da114f806e94d7ed41fda0a090d5115445 100644
 --- a/dist/lib.d.mts
 +++ b/dist/lib.d.mts
 @@ -86,6 +86,14 @@ interface ConvexBackendOptions {
@@ -504,6 +582,15 @@ index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..71ea391542beafccb02e35d28f834c12
    /**
     * Create a new ConvexBackend instance.
     *
+@@ -168,7 +177,7 @@ declare class ConvexBackend {
+   /**
+    * Deploy Convex functions to the backend.
+    */
+-  deploy(): void;
++  deploy(): Promise<void>;
+   /**
+    * Set an environment variable on the backend.
+    */
 @@ -214,5 +223,5 @@ declare function generateKeyPair(instanceName: string): {
    adminKey: string;
  };
@@ -513,7 +600,7 @@ index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..71ea391542beafccb02e35d28f834c12
  //# sourceMappingURL=lib.d.mts.map
 \ No newline at end of file
 diff --git a/src/backend.ts b/src/backend.ts
-index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..903bfba691ed258eb420e707ba7661f1e30e7b9d 100644
+index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..a24a859a21c5ed0145965e5e5a062b5a19adf785 100644
 --- a/src/backend.ts
 +++ b/src/backend.ts
 @@ -45,6 +45,37 @@ export interface ConvexBackendOptions {
@@ -575,8 +662,8 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..903bfba691ed258eb420e707ba7661f1
      );
  
 -    this.process = childProcess.spawn(
-+    // A file, not a pipe: deploy() blocks the event loop in spawnSync, and a pipe
-+    // nobody drains fills up and stalls the backend that the deploy waits on.
++    // A file, not a pipe: a pipe nobody drains fills up and stalls the backend that
++    // the deploy waits on.
 +    const outputFile = this.stdio === "ignore" ? path.join(backendDir, "backend.log") : undefined;
 +    const outputFd = outputFile ? fs.openSync(outputFile, "w") : undefined;
 +    const child = childProcess.spawn(
@@ -627,7 +714,87 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..903bfba691ed258eb420e707ba7661f1
      this.logger.info(`  Backend URL:     ${this.backendUrl}`, { timestamp: true });
    }
  
-@@ -260,7 +319,7 @@ export class ConvexBackend {
+@@ -222,45 +281,60 @@ export class ConvexBackend {
+   /**
+    * Deploy Convex functions to the backend.
+    */
+-  deploy(): void {
+-    if (!this.port) throw new Error("Backend not started");
++  deploy(): Promise<void> {
++    if (!this.port) return Promise.reject(new Error("Backend not started"));
+ 
+     const backendUrl = `http://localhost:${this.port}`;
+ 
+     const pm = detectPackageManager();
+     const { cmd, args } = getExecCommand(pm);
+ 
+-    const deployResult = childProcess.spawnSync(
+-      cmd,
+-      [...args, "convex", "deploy", "--admin-key", this.adminKey, "--url", backendUrl],
+-      {
+-        cwd: this.projectDir,
+-        encoding: "utf-8",
+-        stdio: ["ignore", "pipe", "pipe"],
+-        timeout: this.deployTimeout,
+-      },
+-    );
+-
+-    if (deployResult.error) {
+-      throw new Error(`Failed to spawn convex deploy: ${deployResult.error.message}`);
+-    }
+-
+-    // Log stderr (convex deploy writes progress to stderr)
+-    const output = (deployResult.stdout + deployResult.stderr).trim();
+-    if (output) {
+-      this.logger.info(`Deploy output:\n${output}`, { timestamp: true });
+-    }
+-
+-    if (deployResult.status !== 0) {
+-      // Error details already logged above, just throw concise message
+-      throw new Error(`Deploy failed with exit code ${deployResult.status}`);
+-    }
++    return new Promise((resolve, reject) => {
++      const child = childProcess.spawn(
++        cmd,
++        [...args, "convex", "deploy", "--admin-key", this.adminKey, "--url", backendUrl],
++        { cwd: this.projectDir, stdio: ["ignore", "pipe", "pipe"] },
++      );
++      let stdout = "";
++      let stderr = "";
++      child.stdout.setEncoding("utf-8").on("data", (chunk: string) => {
++        stdout += chunk;
++      });
++      child.stderr.setEncoding("utf-8").on("data", (chunk: string) => {
++        stderr += chunk;
++      });
++
++      const timer = setTimeout(() => {
++        child.kill("SIGTERM");
++        reject(new Error(`Deploy timed out after ${this.deployTimeout} ms`));
++      }, this.deployTimeout);
++
++      child.once("error", (error) => {
++        clearTimeout(timer);
++        reject(new Error(`Failed to spawn convex deploy: ${error.message}`));
++      });
++
++      child.once("close", (status) => {
++        clearTimeout(timer);
++        // Log stderr (convex deploy writes progress to stderr)
++        const output = (stdout + stderr).trim();
++        if (output) {
++          this.logger.info(`Deploy output:\n${output}`, { timestamp: true });
++        }
++        if (status !== 0) {
++          // Error details already logged above, just reject with a concise message
++          reject(new Error(`Deploy failed with exit code ${status}`));
++        } else {
++          resolve();
++        }
++      });
++    });
+   }
+ 
    /**
     * Set an environment variable on the backend.
     */
@@ -637,7 +804,7 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..903bfba691ed258eb420e707ba7661f1
  
      const backendUrl = `http://localhost:${this.port}`;
 diff --git a/src/index.ts b/src/index.ts
-index 9ed17e6d7512b75cce299b04e762380e6636a2d3..c0c53c4eefad992383adca54eac2896ebafc871b 100644
+index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5e305b600 100644
 --- a/src/index.ts
 +++ b/src/index.ts
 @@ -1,5 +1,6 @@
@@ -731,12 +898,12 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..c0c53c4eefad992383adca54eac2896e
    /** Timeout for deploy operations in milliseconds (defaults to 60000) */
    deployTimeout?: number | undefined;
    /** Timeout for backend health check in milliseconds (defaults to 10000) */
-@@ -183,15 +238,15 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -183,34 +238,36 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
      return matches && !ignored;
    };
  
 -  const deploy = (): void => {
-+  const deploy = (): boolean => {
++  const deploy = async (): Promise<boolean> => {
      if (!backend?.port) {
        logger.warn("Cannot deploy: backend not running", { timestamp: true });
 -      return;
@@ -750,9 +917,11 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..c0c53c4eefad992383adca54eac2896e
      }
  
      isDeploying = true;
-@@ -200,12 +255,14 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+     logger.info("Deploying...", { timestamp: true });
+ 
      try {
-       backend.deploy();
+-      backend.deploy();
++      await backend.deploy();
        logger.info("Deploy successful", { timestamp: true });
 +      return true;
      } catch (error) {
@@ -765,6 +934,12 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..c0c53c4eefad992383adca54eac2896e
      } finally {
        isDeploying = false;
        if (pendingDeploy) {
+         pendingDeploy = false;
+-        deploy();
++        void deploy();
+       }
+     }
+   };
 @@ -228,6 +285,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
    // Compute deterministic state directory based on git branch + cwd + optional suffix
    const stateId = computeStateId(projectDir, options.stateIdSuffix);
@@ -854,7 +1029,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..c0c53c4eefad992383adca54eac2896e
  
              // Initial deploy
 -            deploy();
-+            const initialDeploySucceeded = deploy();
++            const initialDeploySucceeded = await deploy();
 +            if (!initialDeploySucceeded) startup.fail();
 +            if (initialDeploySucceeded) {
 +              for (const name of envVarsToRemove) {
