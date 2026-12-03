@@ -292,7 +292,7 @@ const COMPAT_CONTRACT_TEST_EDITS: readonly Edit[] = [
 
 export const HARNESS_CASES: Readonly<Record<string, PathLiteralEdits>> = {
 	'scripts/static-checks.knip.test.ts': {
-		sha256: '9a47818e2c328fe8c0a95b5714f5e0a856b5f8169f9c3ed177c78286da49a952',
+		sha256: 'f34458c421a8d8593efba955cd5891f3092e62c2d5efaeb138292ec6be1493e6',
 		edits: KNIP_TEST_EDITS
 	},
 	'scripts/static-checks.knip-cli.test.ts': {

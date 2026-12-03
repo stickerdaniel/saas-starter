@@ -207,7 +207,7 @@ export const CREATOR_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'scripts/__fixtures__/static-checks/knip-harness.ts',
-		sha256: '3f71515c976222e7144410962157a4bfd3322f80340aa1f1ed55ce54cdd7bc5c',
+		sha256: 'ee1bc09881b40b71468949ad0fb321c27bbc244e174366260ba7b1fee7f80ee4',
 		content: [
 			{
 				from: '\tconst template = JSON.parse(\n',
