@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { BaseSequencer, type TestSpecification } from 'vitest/node';
+import { BaseSequencer, type TestSequencerConstructor, type TestSpecification } from 'vitest/node';
 import { toolingTestSettings } from './vitest-settings.ts';
 
 /**
@@ -25,8 +25,6 @@ export const HEAVY_TOOLING_SUITES = [
 	'scripts/static-checks.test.ts'
 ];
 
-const heavyPositions = new Map(HEAVY_TOOLING_SUITES.map((file, position) => [file, position]));
-
 /**
  * The 0-based shard of the heavy suite at `position` when the list is dealt in snake order:
  * positions 0..n-1 go to shards 1..n, the next n back to shards n..1, and so on, so the
@@ -39,25 +37,32 @@ function snakeShard(position: number, count: number): number {
 
 /**
  * Shards like `BaseSequencer`, except that the heavy tooling suites are dealt over the shards
- * in snake order of `HEAVY_TOOLING_SUITES`. The SHA-1 path placement of `BaseSequencer` put
+ * in snake order of `heavySuites`. The SHA-1 path placement of `BaseSequencer` put
  * two or three heavy suites into one tooling shard, which then set the time of the whole
  * check. Every other file keeps the shard `BaseSequencer` gives it within its own project.
  */
-export class HeavySuiteSequencer extends BaseSequencer {
-	override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
-		const { root, shard } = this.ctx.config;
-		if (!shard) throw new Error('Vitest calls shard() only with --shard');
-		const isTooling = (spec: TestSpecification) => spec.project.name === toolingTestSettings.name;
-		const heavyPosition = (spec: TestSpecification) =>
-			heavyPositions.get(path.relative(root, spec.moduleId).replaceAll('\\', '/'));
+export function heavySuiteSequencer(heavySuites: readonly string[]): TestSequencerConstructor {
+	const heavyPositions = new Map(heavySuites.map((file, position) => [file, position]));
+	return class HeavySuiteSequencer extends BaseSequencer {
+		override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
+			const { root, shard } = this.ctx.config;
+			if (!shard) throw new Error('Vitest calls shard() only with --shard');
+			const isTooling = (spec: TestSpecification) => spec.project.name === toolingTestSettings.name;
+			const heavyPosition = (spec: TestSpecification) =>
+				heavyPositions.get(path.relative(root, spec.moduleId).replaceAll('\\', '/'));
 
-		const tooling = files.filter(isTooling);
-		const others = await super.shard(files.filter((spec) => !isTooling(spec)));
-		const light = (await super.shard(tooling)).filter((spec) => heavyPosition(spec) === undefined);
-		const heavy = tooling.filter((spec) => {
-			const position = heavyPosition(spec);
-			return position !== undefined && snakeShard(position, shard.count) === shard.index - 1;
-		});
-		return [...others, ...light, ...heavy];
-	}
+			const tooling = files.filter(isTooling);
+			const others = await super.shard(files.filter((spec) => !isTooling(spec)));
+			const light = (await super.shard(tooling)).filter(
+				(spec) => heavyPosition(spec) === undefined
+			);
+			const heavy = tooling.filter((spec) => {
+				const position = heavyPosition(spec);
+				return position !== undefined && snakeShard(position, shard.count) === shard.index - 1;
+			});
+			return [...others, ...light, ...heavy];
+		}
+	};
 }
+
+export const HeavySuiteSequencer = heavySuiteSequencer(HEAVY_TOOLING_SUITES);

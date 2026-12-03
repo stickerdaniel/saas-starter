@@ -14,7 +14,7 @@ import {
 import { parse as parseYaml } from 'yaml';
 import { creatorPackageState, FLAT_CHECK_LAYOUT } from './static-checks';
 import { SETUP_LAYOUTS } from './template-setup';
-import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './vitest-sequencer';
+import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer, heavySuiteSequencer } from './vitest-sequencer';
 import { sharedTestSettings, toolingTestSettings } from './vitest-settings';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -182,6 +182,18 @@ describe('heavy suite sequencer', () => {
 			heavySuitesOf(HEAVY_TOOLING_SUITES, CHECKOUT).missing,
 			'listed suites that are not tooling test files'
 		).toEqual([]);
+	});
+
+	it('deals the suites of the supplied list in its order', async () => {
+		const toolingSpec = (file: string) =>
+			specification(toolingTestSettings.name, path.resolve(ROOT, file).replaceAll('\\', '/'));
+		const first = toolingSpec('scripts/first.test.ts');
+		const second = toolingSpec('scripts/second.test.ts');
+		const dealt = (order: TestSpecification[]) =>
+			partition(heavySuiteSequencer(order.map(relative)), [first, second], 2);
+
+		expect(await dealt([first, second])).toEqual([[first], [second]]);
+		expect(await dealt([second, first])).toEqual([[second], [first]]);
 	});
 
 	describe.each(COUNTS)('with %i shards', (count) => {
