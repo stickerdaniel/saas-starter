@@ -100,6 +100,44 @@ describe('SupportContext', () => {
 		expect(support.conversation.threadId).toBeNull();
 	});
 
+	it('leaves a compose send unsent and off screen when the widget falls back to the overview', async () => {
+		const warmThread = deferred<{ threadId: string }>();
+		const mutation = vi.fn().mockReturnValueOnce(warmThread.promise).mockResolvedValue({});
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const support = new SupportContext();
+		const onThreadChange = vi.fn();
+		support.navigation.setOnThreadChange(onThreadChange);
+		support.startNewThread();
+		onThreadChange.mockClear();
+
+		const send = support.conversation.sendMessage(clientWith(mutation), 'hello');
+		support.navigation.setView('overview');
+		warmThread.resolve({ threadId: 'thread-late' });
+
+		await expect(send).rejects.toThrow('Support conversation changed');
+		expect(support.navigation.currentView).toBe('overview');
+		expect(support.conversation.threadId).toBeNull();
+		expect(support.conversation.isSending).toBe(false);
+		expect(onThreadChange).not.toHaveBeenCalled();
+		expect(mutation).toHaveBeenCalledOnce();
+		errorSpy.mockRestore();
+	});
+
+	it('does not adopt a warm thread after the widget falls back to the overview', async () => {
+		const warmThread = deferred<{ threadId: string }>();
+		const client = clientWith(vi.fn(() => warmThread.promise));
+		const support = new SupportContext();
+		support.startNewThread();
+		const acquisition = support.conversation.ensureThread(client);
+
+		support.navigation.setView('overview');
+		support.navigation.showChat();
+		warmThread.resolve({ threadId: 'thread-late' });
+
+		await expect(acquisition).resolves.toBe('thread-late');
+		expect(support.conversation.threadId).toBeNull();
+	});
+
 	it('increments generation for distinct null compose sessions', () => {
 		const support = new SupportContext();
 
