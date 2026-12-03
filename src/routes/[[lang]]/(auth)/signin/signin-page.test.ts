@@ -52,13 +52,11 @@ const originalMatchMedia = vi.hoisted(() => {
 
 type AuthError = { code: string; message: string; status: number };
 type AuthResult = { data: unknown; error: AuthError | null };
+type BetterAuthEmailSignIn = ReturnType<typeof createAuthClient>['signIn']['email'];
 type EmailSignIn = (
-	body: { email: string; password: string; callbackURL: string },
-	options: {
-		onSuccess: (context: { data: { redirect: boolean; url: string } }) => void;
-		onError: (context: { error: AuthError }) => void;
-	}
-) => Promise<AuthResult>;
+	body: Parameters<BetterAuthEmailSignIn>[0] & { callbackURL: string },
+	options: Parameters<BetterAuthEmailSignIn>[1]
+) => ReturnType<BetterAuthEmailSignIn>;
 type SocialSignIn = (
 	body: { provider: 'google' | 'github'; callbackURL: string; errorCallbackURL: string },
 	options?: { onSuccess: (context: { data: { redirect: boolean; url: string } }) => void }
@@ -278,6 +276,20 @@ async function submitPassword(): Promise<void> {
 	await vi.waitFor(() => expect(state.signIn.email).toHaveBeenCalledOnce());
 }
 
+function passwordSignInAnswers(answer: (body: Parameters<EmailSignIn>[0]) => Response): void {
+	state.signIn.email.mockImplementation(async (body, options) => {
+		const betterAuth = createAuthClient({
+			baseURL: 'https://example.com',
+			fetchOptions: { customFetchImpl: async () => answer(body) }
+		});
+		const result = await betterAuth.signIn.email(body, options);
+		if (!result.error && state.sessionReachesConvex) {
+			queueMicrotask(() => (state.auth.isAuthenticated = true));
+		}
+		return result;
+	});
+}
+
 /** What the page handed to Better Auth's password sign-in. */
 function emailRequest(): Parameters<EmailSignIn>[0] {
 	expect(state.signIn.email).toHaveBeenCalledOnce();
@@ -317,15 +329,14 @@ beforeEach(() => {
 		mutation: vi.fn(),
 		query: vi.fn()
 	} as unknown as ConvexClient;
-	// Better Auth's order on success: per-call hooks, then its redirect plugin, which follows
-	// `callbackURL` unless a hook turned that off. The session reaches Convex afterwards.
-	state.signIn.email.mockImplementation(async (body, options) => {
-		const data = { redirect: true, url: body.callbackURL };
-		options.onSuccess({ data });
-		if (data.redirect) window.location.href = data.url;
-		if (state.sessionReachesConvex) queueMicrotask(() => (state.auth.isAuthenticated = true));
-		return { data, error: null };
-	});
+	passwordSignInAnswers((body) =>
+		Response.json({
+			redirect: true,
+			token: 'token-a',
+			url: body.callbackURL,
+			user: { id: OFFERED.userId, email: body.email }
+		})
+	);
 	state.claim.mockResolvedValue(null);
 	state.signIn.social.mockResolvedValue({
 		data: { url: 'https://accounts.google.com/o/oauth2', redirect: true },
@@ -376,11 +387,9 @@ describe('sign-in page destination', () => {
 	});
 
 	it('keeps the visitor on the form when the password is rejected', async () => {
-		state.signIn.email.mockImplementation(async (_body, options) => {
-			const error = { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid', status: 401 };
-			options.onError({ error });
-			return { data: null, error };
-		});
+		passwordSignInAnswers(() =>
+			Response.json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid' }, { status: 401 })
+		);
 		await renderSignIn(withDestination(DESTINATION));
 
 		await submitPassword();
