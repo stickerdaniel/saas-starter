@@ -307,7 +307,46 @@ describe('rule 5: paths stay inside their workspace', () => {
 			manifest: { ...current.manifest, imports: { '#fx': { default: 'effect/Effect' } } }
 		}));
 		expect(pathsOf({ 'packages/ui/src/a.ts': "import * as Effect from '#fx';" }, tree)).toEqual([
-			'rule 5: packages/ui/src/a.ts:1 names #fx through the conditional imports entry #fx of packages/ui/package.json, which rules 5 and 6 do not read'
+			'rule 5: packages/ui/src/a.ts:1 names #fx through the imports entry #fx of packages/ui/package.json, whose conditional target rules 5 and 6 do not read'
+		]);
+	});
+
+	it('picks an exact imports key before a pattern and the longer pattern prefix first, as Bun and Node do', () => {
+		const ui = (imports: Manifest['imports']) =>
+			replaced('@repo/ui', (current) => ({
+				...current,
+				manifest: { ...current.manifest, imports }
+			}));
+		const importing = (specifier: string) => ({
+			'packages/ui/src/a.ts': `import '${specifier}';`
+		});
+		const unread = (form: string, key = '#fx') =>
+			`rule 5: packages/ui/src/a.ts:1 names ${key} through the imports entry ${key} of packages/ui/package.json, whose ${form} target rules 5 and 6 do not read`;
+		expect(
+			pathsOf(importing('#fx'), ui({ '#*': './src/*', '#fx': { default: 'effect/Effect' } }))
+		).toEqual([unread('conditional')]);
+		expect(pathsOf(importing('#fx'), ui({ '#*': './src/*', '#fx': ['./src/fx.ts'] }))).toEqual([
+			unread('array')
+		]);
+		expect(pathsOf(importing('#fx'), ui({ '#*': './src/*', '#fx': 'node:fs' }))).toEqual([
+			unread('absolute or URL')
+		]);
+		expect(pathsOf(importing('#fx'), ui({ '#*': './src/*', '#fx': '/checkout/fx.ts' }))).toEqual([
+			unread('absolute or URL')
+		]);
+		expect(pathsOf(importing('#backend'), ui({ '#*': '../backend/*', '#backend': null }))).toEqual(
+			[]
+		);
+		expect(
+			pathsOf(
+				importing('#a/b/schema.ts'),
+				ui({ '#a/*': './src/*', '#a/b/*': '../backend/convex/*' })
+			)
+		).toEqual([
+			'rule 5: packages/ui/src/a.ts:1 names #a/b/schema.ts, which resolves to packages/backend/convex/schema.ts in @repo/backend, outside @repo/ui'
+		]);
+		expect(pathsOf(importing('#x/backend'), ui({ '#x/*': '../*/src/*.ts' }))).toEqual([
+			'rule 5: packages/ui/src/a.ts:1 names #x/backend, which resolves to packages/backend/src/backend.ts in @repo/backend, outside @repo/ui'
 		]);
 	});
 
@@ -590,6 +629,27 @@ describe('rule 7 and the testing entries', () => {
 			'testing: apps/web/src/a.ts:1 imports #schema outside a suite',
 			'testing: scripts/report.ts:1 imports @repo/backend/testing/confect/modules.ts outside a suite'
 		]);
+	});
+
+	it('reads the imports of the root as the runtime does and refuses a root alias it does not read', () => {
+		const modules = '@repo/backend/testing/confect/modules.ts';
+		const atRoot = (imports: Manifest['imports']): Checkout => {
+			const tree = checkout(STARTER, {
+				'scripts/fixture.ts': "import '#fx';",
+				'scripts/fixture.test.ts': "import '#fx';"
+			});
+			return { ...tree, manifest: { ...tree.manifest, imports } };
+		};
+		const outside = 'testing: scripts/fixture.ts:1 imports #fx outside a suite';
+		const unread = (form: string) =>
+			`testing: scripts/fixture.ts:1 names #fx through the imports entry #fx of package.json, whose ${form} target the testing rule does not read`;
+		expect(problemsOf(atRoot({ '#fx': modules }))).toEqual([outside]);
+		expect(problemsOf(atRoot({ '#*': './scripts/*', '#fx': modules }))).toEqual([outside]);
+		expect(problemsOf(atRoot({ '#fx': { default: modules } }))).toEqual([unread('conditional')]);
+		expect(problemsOf(atRoot({ '#*': './scripts/*', '#fx': { default: modules } }))).toEqual([
+			unread('conditional')
+		]);
+		expect(problemsOf(atRoot({ '#fx': [modules] }))).toEqual([unread('array')]);
 	});
 });
 

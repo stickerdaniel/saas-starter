@@ -20,7 +20,7 @@ const exports = {
 	'./src/button.ts': './src/button.ts',
 	'./testing/src/catalog.ts': './src/catalog.ts'
 };
-const ui = (entries: Record<string, string> = exports): WorkspacePackage => ({
+const ui = (entries: Record<string, unknown> = exports): WorkspacePackage => ({
 	root: 'packages/ui/',
 	name: '@repo/ui',
 	exports: entries
@@ -67,6 +67,35 @@ describe('exportProblems', () => {
 			)
 		).toEqual([
 			'@repo/ui exports ./src/button.ts for suite files alone (apps/web/src/page.test.ts); it belongs under ./testing/'
+		]);
+	});
+
+	it('gives an import to the exact entry before a pattern, as Bun and Node do', () => {
+		const patterned = ui({ './*': './*', ...exports });
+		const withPattern = (path: string) => exists(path) || path === 'packages/ui/*';
+		expect(
+			exportProblems([patterned], [...imported, appImport('@repo/ui/other.ts')], withPattern)
+		).toEqual([]);
+	});
+
+	it('fails an entry whose value is null, an array or nested conditions, which it does not read', () => {
+		expect(
+			exportProblems(
+				[
+					ui({
+						...exports,
+						'./src/button.ts': null,
+						'./src/a.ts': ['./src/a.ts'],
+						'./src/b.ts': { import: { default: './src/b.ts' } }
+					})
+				],
+				[...imported, appImport('@repo/ui/src/a.ts'), appImport('@repo/ui/src/b.ts')],
+				exists
+			)
+		).toEqual([
+			'@repo/ui exports ./src/a.ts as ["./src/a.ts"], which this check does not read',
+			'@repo/ui exports ./src/b.ts as {"import":{"default":"./src/b.ts"}}, which this check does not read',
+			'@repo/ui exports ./src/button.ts as null, which this check does not read'
 		]);
 	});
 

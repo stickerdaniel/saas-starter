@@ -273,25 +273,71 @@ function edgeProblems(checkout: Checkout): string[] {
 	return problems;
 }
 
-type Alias = { readonly path: string } | { readonly package: string } | { readonly unread: string };
+type Alias =
+	| { readonly path: string }
+	| { readonly package: string }
+	| { readonly none: string }
+	| { readonly unread: string; readonly form: string };
+
+const patternOrder = (a: string, b: string) =>
+	b.indexOf('*') - a.indexOf('*') || b.length - a.length;
+
+export function keyFor(
+	keys: readonly string[],
+	specifier: string
+): { readonly key: string; readonly match: string | undefined } | undefined {
+	if (!specifier.includes('*') && keys.includes(specifier))
+		return { key: specifier, match: undefined };
+	for (const key of keys.filter((entry) => entry.split('*').length === 2).sort(patternOrder)) {
+		const [base, trailer] = key.split('*') as [string, string];
+		if (
+			specifier.startsWith(base) &&
+			specifier !== base &&
+			(trailer === '' || (specifier.endsWith(trailer) && specifier.length >= key.length))
+		)
+			return { key, match: specifier.slice(base.length, specifier.length - trailer.length) };
+	}
+	return undefined;
+}
+
+function targetAlias(
+	workspace: Workspace,
+	key: string,
+	value: unknown,
+	match: string | undefined
+): Alias {
+	if (value === null) return { none: key };
+	if (typeof value !== 'string')
+		return {
+			unread: key,
+			form: Array.isArray(value) ? 'array' : typeof value === 'object' ? 'conditional' : 'invalid'
+		};
+	const target = match === undefined ? value : value.replaceAll('*', match);
+	if (target.startsWith('./') || target.startsWith('../'))
+		return { path: posix.join(workspace.root, target) };
+	if (target.startsWith('/') || URL.canParse(target))
+		return { unread: key, form: 'absolute or URL' };
+	return { package: target };
+}
 
 function aliasOf(workspace: Workspace, specifier: string): Alias | undefined {
-	const target = (value: string): Alias =>
-		value.startsWith('.') ? { path: posix.join(workspace.root, value) } : { package: value };
-	for (const [key, value] of Object.entries(workspace.manifest.imports ?? {})) {
-		const star = key.indexOf('*');
-		const [prefix, suffix] = star === -1 ? [key, ''] : [key.slice(0, star), key.slice(star + 1)];
-		const matches =
-			star === -1 ? key === specifier : specifier.startsWith(prefix) && specifier.endsWith(suffix);
-		if (!matches) continue;
-		if (typeof value !== 'string') return { unread: key };
-		const middle = specifier.slice(prefix.length, specifier.length - suffix.length);
-		return target(star === -1 ? value : value.replace('*', middle));
-	}
+	const imports = workspace.manifest.imports ?? {};
+	const found = keyFor(Object.keys(imports), specifier);
+	if (found !== undefined)
+		return targetAlias(workspace, found.key, imports[found.key], found.match);
 	if (declares(workspace, '@sveltejs/kit') && /^\$lib(?:\/|$)/.test(specifier)) {
 		return { path: posix.join(workspace.root, 'src/lib', specifier.slice('$lib'.length)) };
 	}
 	return undefined;
+}
+
+function unreadAlias(source: Source, reference: Reference): string | undefined {
+	if (reference.kind !== 'module' && reference.kind !== 'style') return undefined;
+	const alias = aliasOf(source.workspace, reference.text.split('?')[0]!);
+	if (alias === undefined || !('unread' in alias)) return undefined;
+	const manifest =
+		source.workspace.root === '/' ? 'package.json' : `${source.workspace.root}package.json`;
+	return `${source.file}:${reference.line} names ${reference.text} through the imports entry ${alias.unread} of ${manifest}, whose ${alias.form} target`;
 }
 
 function aliasTarget(workspace: Workspace, specifier: string): string | undefined {
@@ -454,14 +500,9 @@ export function pathProblems(checkout: Checkout, read: readonly Source[]): Judge
 				);
 				continue;
 			}
-			const alias =
-				reference.kind === 'module' || reference.kind === 'style'
-					? aliasOf(source.workspace, reference.text.split('?')[0]!)
-					: undefined;
-			if (alias !== undefined && 'unread' in alias) {
-				problems.push(
-					`rule 5: ${source.file}:${reference.line} names ${reference.text} through the conditional imports entry ${alias.unread} of ${source.workspace.root}package.json, which rules 5 and 6 do not read`
-				);
+			const unread = unreadAlias(source, reference);
+			if (unread !== undefined) {
+				problems.push(`rule 5: ${unread} rules 5 and 6 do not read`);
 				continue;
 			}
 			const target = pathOf(source, reference);
@@ -551,17 +592,21 @@ export function testingProblems(checkout: Checkout, read: readonly Source[]): st
 		layout: 'workspace',
 		workspaces: checkout.workspaces.map(({ root }) => root)
 	} as const;
-	return [...read, ...rootSources(checkout)].flatMap(({ file, workspace, references }) =>
-		inPathSets(tree, file, ['tests'])
+	const root = new Set(rootSources(checkout));
+	return [...read, ...root].flatMap((source) =>
+		inPathSets(tree, source.file, ['tests'])
 			? []
-			: references.flatMap(({ kind, text, line }) => {
+			: source.references.flatMap((reference) => {
+					const { kind, text, line } = reference;
 					if (kind !== 'module') return [];
-					const name = [text, resolvedSpecifier(workspace, text)]
+					const unread = root.has(source) ? unreadAlias(source, reference) : undefined;
+					if (unread !== undefined) return [`testing: ${unread} the testing rule does not read`];
+					const name = [text, resolvedSpecifier(source.workspace, text)]
 						.map((specifier) => TESTING.exec(specifier)?.[1])
 						.find((found) => found !== undefined && members.has(found));
 					return name === undefined
 						? []
-						: [`testing: ${file}:${line} imports ${text} outside a suite`];
+						: [`testing: ${source.file}:${line} imports ${text} outside a suite`];
 				})
 	);
 }

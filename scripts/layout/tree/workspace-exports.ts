@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { isPackageDirective, referencesOf } from './check-workspace-graph.ts';
+import { isPackageDirective, keyFor, referencesOf } from './check-workspace-graph.ts';
 
 export type ExportValue = string | Readonly<Record<string, string>>;
 
 export interface WorkspacePackage {
 	readonly root: `${string}/`;
 	readonly name: string;
-	readonly exports: Readonly<Record<string, ExportValue>>;
+	readonly exports: Readonly<Record<string, unknown>>;
 }
 
 export interface PackageImport {
@@ -35,10 +35,14 @@ function subpathOf(name: string, specifier: string): string | undefined {
 	return bare.startsWith(`${name}/`) ? `./${bare.slice(name.length + 1)}` : undefined;
 }
 
-function matches(key: string, subpath: string): boolean {
-	const star = key.indexOf('*');
-	if (star === -1) return key === subpath;
-	return subpath.startsWith(key.slice(0, star)) && subpath.endsWith(key.slice(star + 1));
+function entryOf(value: unknown): ExportValue | undefined {
+	if (typeof value === 'string') return value;
+	if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	const entries = Object.entries(value);
+	const targets = entries.filter(
+		(entry): entry is [string, string] => typeof entry[1] === 'string'
+	);
+	return targets.length === entries.length ? Object.fromEntries(targets) : undefined;
 }
 
 const LITERAL_ENTRIES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
@@ -50,7 +54,14 @@ function entryProblems(workspace: WorkspacePackage, exists: (path: string) => bo
 	const problems: string[] = [];
 	const keysOf = new Map<string, string[]>();
 	const literal = LITERAL_ENTRIES[workspace.name] ?? {};
-	for (const [key, value] of Object.entries(workspace.exports)) {
+	for (const [key, given] of Object.entries(workspace.exports)) {
+		const value = entryOf(given);
+		if (value === undefined) {
+			problems.push(
+				`${workspace.name} exports ${key} as ${JSON.stringify(given)}, which this check does not read`
+			);
+			continue;
+		}
 		const targets = typeof value === 'string' ? [value] : Object.values(value);
 		const files = [...new Set(targets.map((target) => posix.join(workspace.root, target)))];
 		for (const file of files) keysOf.set(file, [...(keysOf.get(file) ?? []), key]);
@@ -107,7 +118,7 @@ export function exportProblems(
 		for (const workspace of packages) {
 			const subpath = subpathOf(workspace.name, item.specifier);
 			if (subpath === undefined || item.file.startsWith(workspace.root)) continue;
-			const key = Object.keys(workspace.exports).find((entry) => matches(entry, subpath));
+			const key = keyFor(Object.keys(workspace.exports), subpath)?.key;
 			if (key === undefined) {
 				problems.push(
 					`${item.file} imports ${item.specifier}, which no exports entry of ${workspace.name} names`
@@ -166,7 +177,7 @@ export function readWorkspacePackages(
 	return files
 		.filter((path) => path.endsWith('/package.json') && member(path))
 		.map((path) => {
-			const manifest: { name: string; exports?: Record<string, ExportValue> | string } = JSON.parse(
+			const manifest: { name: string; exports?: Record<string, unknown> | string } = JSON.parse(
 				readFileSync(join(checkout, path), 'utf8')
 			);
 			const exports =
