@@ -26,10 +26,7 @@ export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'p
 		);
 	}
 	const invoked = Object.values(commands).some(
-		(command) =>
-			typeof command === 'string' &&
-			(referencesMaintainerCli(command) ||
-				/--filter(?:=|\\s+)["']?create-saas-starter["']?(?=\\s|$)/.test(command))
+		(command) => typeof command === 'string' && referencesMaintainerCli(command)
 	);
 	const inspect = (target: string): ReturnType<typeof lstatSync> | undefined => {
 		try {
@@ -151,7 +148,55 @@ const CREATOR_GUARD_CASES = `	it('rejects a creator workspace whose workflow is 
 
 `;
 
+const FILTER_CASES = `	it('recognizes a filter that names the creator workspace', () => {
+		for (const command of [
+			'bun run --filter create-saas-starter build',
+			'bun run --filter=create-saas-starter build',
+			'bun run --filter create-saas-"starter" build',
+			"bun --filter 'create-saas-starter' test",
+			'bun run -F create-saas-starter build',
+			'echo --filter create-saas-starter | sh'
+		]) {
+			expect(referencesMaintainerCli(command), command).toBe(true);
+		}
+		for (const command of [
+			'echo --filter create-saas-starter',
+			'printf "%s" --filter=create-saas-starter',
+			'bun run --filter create-saas-starter-docs build',
+			'bun run --filter app build'
+		]) {
+			expect(referencesMaintainerCli(command), command).toBe(false);
+		}
+	});
+
+`;
+
 export const CREATOR_REPLACEMENTS: readonly Replacement[] = [
+	{
+		from: 'scripts/template-setup.ts',
+		sha256: '338e4a55411cc287f6179e836d2936c2594529afd52849c8ed2c269e8eb0d735',
+		content: [
+			[
+				'\tpath: /(?<![\\w.-])packages[\\\\/]create-saas-starter(?=$|[\\\\/\\s;&|()<>])/\n',
+				'\tpath: /(?<![\\w.-])packages[\\\\/]create-saas-starter(?=$|[\\\\/\\s;&|()<>])/,\n\tfilter: /(?<![^\\s;&|()<>])(?:--filter|-F)(?:=|\\s+)create-saas-starter(?![^\\s;&|()<>])/\n'
+			],
+			[
+				'\t\t\tMAINTAINER_CLI_REFERENCE.script.test(segment!)\n',
+				'\t\t\t(MAINTAINER_CLI_REFERENCE.script.test(segment!) ||\n\t\t\t\tMAINTAINER_CLI_REFERENCE.filter.test(segment!))\n'
+			]
+		]
+	},
+	{
+		from: 'scripts/template-setup.test.ts',
+		sha256: '77149dffe639d093841960a0f6ec7bbe1518f945163f1e19d44b2b2287212ceb',
+		content: [
+			{
+				from: "\tit('recognizes the creator directory only as a complete path component', () => {",
+				until: "\tit('recognizes the creator directory only as a complete path component', () => {",
+				to: FILTER_CASES
+			}
+		]
+	},
 	{
 		from: 'scripts/static-checks.knip-types.test.ts',
 		sha256: '37cb6eb562285d82903db420e73e3c7e67f94ba1789c620cc4e06ae176889e96',
