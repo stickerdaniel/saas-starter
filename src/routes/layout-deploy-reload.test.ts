@@ -175,11 +175,11 @@ describe('navigation after a deploy', () => {
 
 /**
  * SvelteKit's `goto`, reduced to what decides whether the layout's callback
- * sees a navigation. The route resolves asynchronously before the navigation
- * starts. Each navigation takes over from the one before it; the callbacks run
- * only while no other navigation is under way. A superseded navigation settles
- * once its own load finishes, and only the latest one ends the navigating
- * state.
+ * sees a navigation. The target resolves against the document's base URL, and
+ * its route resolves asynchronously before the navigation starts. Each
+ * navigation takes over from the one before it; the callbacks run only while no
+ * other navigation is under way. A superseded navigation settles once its own
+ * load finishes, and only the latest one ends the navigating state.
  */
 function router(from: string) {
 	let latest: object | undefined;
@@ -190,10 +190,11 @@ function router(from: string) {
 			const load = Promise.withResolvers<void>();
 			const outcome = (async () => {
 				await Promise.resolve();
+				const url = new URL(to, document.baseURI).href;
 				const token = {};
 				const previous = latest;
 				latest = token;
-				if (!underWay && navigate(from, to, 'goto')) {
+				if (!underWay && navigate(from, url, 'goto')) {
 					latest = previous;
 					started.resolve('cancelled');
 					return 'cancelled';
@@ -211,9 +212,9 @@ function router(from: string) {
 }
 
 describe('upload guard around a sign-out navigation', () => {
-	const app = 'https://example.com/en/app';
-	const home = 'https://example.com/en';
-	const pricing = 'https://example.com/en/pricing';
+	const app = new URL('/en/app', document.baseURI).href;
+	const home = '/en/';
+	const pricing = new URL('/en/pricing', document.baseURI).href;
 
 	function signOut(kit: ReturnType<typeof router>) {
 		let leaving: ReturnType<typeof kit.goto> | undefined;
