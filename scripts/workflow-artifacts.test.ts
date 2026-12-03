@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -978,12 +979,64 @@ describe('required check producers', () => {
 	);
 });
 
+const SETTINGS = { sharedTestSettings, toolingTestSettings };
+type WithoutSelectors<T> = {
+	[K in keyof T]: [Extract<keyof T[K], 'test' | 'projects'>] extends [never] ? T[K] : never;
+};
 const SETTINGS_NAMES = new Map(
-	Object.entries({ sharedTestSettings, toolingTestSettings } satisfies Record<
-		string,
-		{ [option: string]: unknown; test?: never; projects?: never }
-	>).map(([identifier, settings]) => [identifier, 'name' in settings ? settings.name : undefined])
+	Object.entries(SETTINGS satisfies WithoutSelectors<typeof SETTINGS>).map(
+		([identifier, settings]) => [identifier, 'name' in settings ? settings.name : undefined]
+	)
 );
+const SETTINGS_FILE = createRequire(import.meta.url).resolve('./vitest-settings.ts');
+const CONFIG_FUNCTIONS = new Set(['defineConfig', 'mergeConfig']);
+
+/**
+ * The names in `source` that are the config functions of `vitest/config` or the shared settings:
+ * an import of that name, without an alias, from that module, and no other declaration of the
+ * name anywhere in the file.
+ */
+function provenImports(source: ts.SourceFile): Set<string> {
+	const { resolve } = createRequire(source.fileName);
+	const isSettings = (module: string) => {
+		try {
+			return resolve(module) === SETTINGS_FILE;
+		} catch {
+			return false;
+		}
+	};
+	const proven = new Map<string, ts.Identifier>();
+	for (const statement of source.statements) {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
+			continue;
+		}
+		const bindings = statement.importClause?.namedBindings;
+		if (!bindings || !ts.isNamedImports(bindings)) continue;
+		const module = statement.moduleSpecifier.text;
+		const names =
+			module === 'vitest/config'
+				? CONFIG_FUNCTIONS
+				: isSettings(module)
+					? SETTINGS_NAMES
+					: undefined;
+		for (const { name, propertyName } of bindings.elements) {
+			if (names?.has(name.text) && !propertyName) proven.set(name.text, name);
+		}
+	}
+	const visit = (node: ts.Node): void => {
+		if (
+			ts.isIdentifier(node) &&
+			'name' in node.parent &&
+			node.parent.name === node &&
+			proven.get(node.text) !== node
+		) {
+			proven.delete(node.text);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return new Set(proven.keys());
+}
 
 /**
  * The names of the Vitest projects in `configPath`, read as Vitest applies the config: the `test`
@@ -992,8 +1045,9 @@ const SETTINGS_NAMES = new Map(
  * last write of a key counts, as in JavaScript. A write the reader cannot follow is an error unless
  * a later property assignment replaces it: a computed key, a spread of anything but the shared
  * settings, a shorthand, a method and an accessor. So a project written in another form fails the
- * matrix check instead of escaping it. The type of `SETTINGS_NAMES` keeps `test` and `projects` out
- * of the shared settings, so a spread of them writes neither.
+ * matrix check instead of escaping it. `defineConfig`, `mergeConfig` and the shared settings count
+ * only as proven imports. The type `WithoutSelectors` allows no `test` and no `projects` key in the
+ * shared settings, so a spread of them writes neither.
  */
 function vitestProjects(configPath: string): string[] {
 	const source = ts.createSourceFile(
@@ -1002,13 +1056,19 @@ function vitestProjects(configPath: string): string[] {
 		ts.ScriptTarget.Latest,
 		true
 	);
+	const proven = provenImports(source);
+	const calls = (node: ts.Expression, name: string): node is ts.CallExpression =>
+		ts.isCallExpression(node) &&
+		ts.isIdentifier(node.expression) &&
+		node.expression.text === name &&
+		proven.has(name);
 	type Write = ts.Expression | { unreadable: ts.Node } | undefined;
 	const unreadable = (node: ts.Node) =>
 		new Error(`cannot read the name of the Vitest project ${node.getText()}`);
 	const keyOf = (name: ts.PropertyName) =>
 		ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
 	const lastWrite = (node: ts.Expression, key: string): Write => {
-		if (ts.isIdentifier(node) && SETTINGS_NAMES.has(node.text)) {
+		if (ts.isIdentifier(node) && proven.has(node.text)) {
 			const name = SETTINGS_NAMES.get(node.text);
 			return key === 'name' && name !== undefined
 				? ts.factory.createStringLiteral(name)
@@ -1023,12 +1083,7 @@ function vitestProjects(configPath: string): string[] {
 				return ts.isPropertyAssignment(entry) ? entry.initializer : { unreadable: entry };
 			}, undefined);
 		}
-		if (
-			ts.isCallExpression(node) &&
-			ts.isIdentifier(node.expression) &&
-			node.expression.text === 'mergeConfig' &&
-			node.arguments.length === 2
-		) {
+		if (calls(node, 'mergeConfig') && node.arguments.length === 2) {
 			const writes = node.arguments
 				.map((argument) => lastWrite(argument, key))
 				.filter((write) => write !== undefined);
@@ -1047,12 +1102,7 @@ function vitestProjects(configPath: string): string[] {
 		throw unreadable(name ?? test);
 	};
 	const configOf = (node: ts.Expression): ts.Expression => {
-		if (
-			ts.isCallExpression(node) &&
-			ts.isIdentifier(node.expression) &&
-			node.expression.text === 'defineConfig' &&
-			node.arguments.length === 1
-		) {
+		if (calls(node, 'defineConfig') && node.arguments.length === 1) {
 			return configOf(node.arguments[0]!);
 		}
 		if (!ts.isArrowFunction(node) || !ts.isBlock(node.body)) return node;
@@ -1378,14 +1428,18 @@ describe.skipIf(process.platform === 'win32')('superseded preview E2E cancellati
 });
 
 describe('Vitest project names', () => {
+	const settingsImport = (names: string, module = SETTINGS_FILE) =>
+		`import { ${names} } from ${JSON.stringify(module)};`;
+	const CONFIG_IMPORT = `import { defineConfig, mergeConfig } from 'vitest/config';`;
 	function projectsOf(
 		test: string,
-		source = `export default defineConfig({ test: ${test} });`
+		source = `export default defineConfig({ test: ${test} });`,
+		imports = `${CONFIG_IMPORT}\n${settingsImport('sharedTestSettings, toolingTestSettings')}`
 	): string[] {
 		const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vitest-projects-'));
 		try {
 			const file = path.join(directory, 'vitest.config.ts');
-			fs.writeFileSync(file, `${source}\n`);
+			fs.writeFileSync(file, `${imports}\n${source}\n`);
 			return vitestProjects(file);
 		} finally {
 			fs.rmSync(directory, { recursive: true, force: true });
@@ -1602,5 +1656,58 @@ describe('Vitest project names', () => {
 		[`const config = defineConfig({ test: toolingTestSettings });`, 'expected a default export']
 	])('refuses the config %s', (source, message) => {
 		expect(() => projectsOf('', source)).toThrow(message);
+	});
+
+	it.each([
+		[
+			'a local object named like the shared settings as the test block',
+			CONFIG_IMPORT,
+			`const toolingTestSettings = { name: 'actual' };
+			export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'a local object named like the shared settings in a later spread',
+			`${CONFIG_IMPORT}\n${settingsImport('toolingTestSettings')}`,
+			`export default defineConfig(() => {
+				const toolingTestSettings = { test: { name: 'actual' } };
+				return { test: { name: 'seen' }, ...toolingTestSettings };
+			});`
+		],
+		[
+			'the shared settings under another name',
+			`${CONFIG_IMPORT}\n${settingsImport('sharedTestSettings as toolingTestSettings')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'settings of another module',
+			`${CONFIG_IMPORT}\n${settingsImport('toolingTestSettings', 'node:fs')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'settings of a missing module',
+			`${CONFIG_IMPORT}\n${settingsImport('toolingTestSettings', './vitest-settings.ts')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'a local defineConfig',
+			'',
+			`const defineConfig = (_input) => ({ test: { name: 'actual' } });
+			export default defineConfig({ test: { name: 'seen' } });`
+		],
+		[
+			'a local mergeConfig',
+			`import { defineConfig } from 'vitest/config';`,
+			`const mergeConfig = (first, _second) => first;
+			export default defineConfig({ test: mergeConfig({ name: 'actual' }, { name: 'seen' }) });`
+		],
+		[
+			'a defineConfig of another module',
+			`import { defineConfig } from './define.ts';`,
+			`export default defineConfig({ test: { name: 'seen' } });`
+		]
+	])('refuses %s', (_, imports, source) => {
+		expect(() => projectsOf('', source, imports)).toThrow(
+			'cannot read the name of the Vitest project'
+		);
 	});
 });
