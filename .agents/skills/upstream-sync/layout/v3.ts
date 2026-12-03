@@ -235,6 +235,7 @@ const BACKEND_SCRIPTS = [
 	'convex-unused-functions.test.ts',
 	'convex-vite-backend-exit.test.ts',
 	'convex-vite-binary-download.test.ts',
+	'convex-vite-deploy.test.ts',
 	'convex-vite-env-order.test.ts',
 	'convex-vite-startup-status.test.ts',
 	'generate-authored-content.ts',
