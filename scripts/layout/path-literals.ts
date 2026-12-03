@@ -631,6 +631,15 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			]
 		]
 	},
+	'scripts/path-sets.ts': {
+		sha256: '1dd25249632ee7bccf149959a44ac082d5bc648ad5bbc6d20ce8ea89a2cf190e',
+		edits: [
+			[
+				"\t\t\t\t\t'@confect/server',\n\t\t\t\t\t'@sentry/core',\n",
+				"\t\t\t\t\t'@confect/server',\n\t\t\t\t\t'@repo/emails',\n\t\t\t\t\t'@sentry/core',\n"
+			]
+		]
+	},
 	'scripts/upstream-report-scope.ts': {
 		sha256: '9d8ea3f24342259e68b5c552c59b6ba5a278e164127e67fe0a7d45e66373021a',
 		edits: [

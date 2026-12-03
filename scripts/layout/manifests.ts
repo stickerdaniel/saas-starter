@@ -5,6 +5,7 @@ import { pathSetProblems } from './path-set-check.ts';
 import {
 	compareCodeUnits,
 	jsonText,
+	readText,
 	StaleInput,
 	writeText,
 	type Manifest,
@@ -365,6 +366,50 @@ export function pinProblems(
 			})
 		);
 	});
+}
+
+export function testsSetDevDependencies(text: string, root: string): string[] {
+	const block = new RegExp(`'${root}': \\{[\\s\\S]*?devDependencies: \\[([^\\]]*)\\]`).exec(
+		text
+	)?.[1];
+	return [...(block ?? '').matchAll(/'([^']+)'/g)].map(([, name]) => name!);
+}
+
+export function suiteReadProblems(run: Run): string[] {
+	const versions = rootVersions(run.flatManifest);
+	const edges = workspaceEdges(run);
+	const unread = {
+		inputs: {
+			...run.inputs,
+			readExports: (run.inputs.readExports ?? []).filter((read) => !read.suite)
+		}
+	};
+	const pathSets = run.table.place('scripts/path-sets.ts')?.to;
+	if (!pathSets || !run.flatPaths.includes('scripts/path-sets.ts')) return [];
+	const text = readText(run, pathSets);
+	return (Object.keys(WORKSPACES) as StarterWorkspace[]).flatMap((workspace) => {
+		if (workspace === 'root') return [];
+		const full = dependenciesOf(run, workspace, versions, edges);
+		const base = dependenciesOf(unread, workspace, versions, edges);
+		const { root } = WORKSPACES[workspace];
+		const removed = testsSetDevDependencies(text, root);
+		return Object.keys(full.devDependencies)
+			.filter(
+				(name) =>
+					!Object.hasOwn(base.devDependencies, name) &&
+					!Object.hasOwn(base.dependencies, name) &&
+					!removed.includes(name)
+			)
+			.map(
+				(name) =>
+					`${root}package.json declares ${name} for a suite read alone, and the tests set of ${pathSets} for ${root} keeps it; bind the entry in scripts/layout/path-literals.ts`
+			);
+	});
+}
+
+export function checkSuiteReads(run: Run): void {
+	const problems = suiteReadProblems(run);
+	if (problems.length) throw new StaleInput(problems.join('\n'));
 }
 
 function plannedManifestProblems(run: Run): string[] {

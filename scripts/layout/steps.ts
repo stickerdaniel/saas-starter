@@ -3,7 +3,7 @@ import { rewriteDocumentReferences, rewriteDocumentLinks } from './documents.ts'
 import { checkExports, LITERAL_EXPORTS, writeExports, writeImports } from './exports.ts';
 import { formatTree } from './format.ts';
 import { checkGraph, checkIgnores, checkSparseCheckouts } from './graph.ts';
-import { saveManifests, verifyOwners, writeManifests } from './manifests.ts';
+import { checkSuiteReads, saveManifests, verifyOwners, writeManifests } from './manifests.ts';
 import { movePaths, rewriteSpecifiers } from './mapper-steps.ts';
 import { removeFlatOutputs, verifyIgnoredOutputs } from './outputs.ts';
 import { OWNERS } from './owners.ts';
@@ -81,6 +81,11 @@ export const STEPS: readonly Step[] = [
 		name: 'check sparse checkouts',
 		input: 'the sparse-checkout lists of the workflows and the written manifests',
 		run: checkSparseCheckouts
+	},
+	{
+		name: 'check suite reads',
+		input: 'the read exports of scripts/layout/path-literals.ts and the tests set of the path sets',
+		run: checkSuiteReads
 	},
 	{
 		name: 'documents',

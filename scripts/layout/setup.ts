@@ -72,6 +72,7 @@ describe('reduceManifest', () => {
 				'@axe-core/playwright',
 				'@confect/core',
 				'@confect/server',
+				'@repo/emails',
 				'@sentry/core',
 				'convex-test',
 				'dom-accessibility-api',
@@ -137,7 +138,7 @@ describe('reduceManifest', () => {
 				const { 'test:e2e': e2e = '', ...scripts } = full.scripts;
 				return { ...full, scripts: { ...scripts, 'ci:e2e': e2e } };
 			},
-			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@confect/core","@confect/server","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
+			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@confect/core","@confect/server","@repo/emails","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
 		],
 		[
 			'that is reduced but has miniflare back',

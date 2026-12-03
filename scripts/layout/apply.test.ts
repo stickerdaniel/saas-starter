@@ -21,7 +21,8 @@ import {
 	moveScript,
 	ownerProblems,
 	pinProblems,
-	sorted
+	sorted,
+	testsSetDevDependencies
 } from './manifests.ts';
 import { editedText } from './mapper-steps.ts';
 import { globImage, imageLiterals } from './policy.ts';
@@ -1040,5 +1041,30 @@ describe('filterProblems', () => {
 				workflow(['apps/web/src/**'])
 			)
 		).toEqual([]);
+	});
+});
+
+describe('testsSetDevDependencies', () => {
+	const text = `export const pathSets = {
+	tests: {
+		workspaceManifests: {
+			'apps/web/': {
+				removedScripts: ['test:e2e'],
+				replacedScripts: { test: 'bun run test:unit' },
+				devDependencies: ['@repo/emails', 'miniflare']
+			},
+			'packages/ui/': {
+				removedScripts: [],
+				replacedScripts: {},
+				devDependencies: []
+			}
+		}
+	}
+};`;
+
+	it('reads the devDependencies that the tests set removes from one workspace', () => {
+		expect(testsSetDevDependencies(text, 'apps/web/')).toEqual(['@repo/emails', 'miniflare']);
+		expect(testsSetDevDependencies(text, 'packages/ui/')).toEqual([]);
+		expect(testsSetDevDependencies(text, 'packages/emails/')).toEqual([]);
 	});
 });
