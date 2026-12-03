@@ -615,6 +615,72 @@ describe('moveScript refusals', () => {
 		);
 	});
 
+	it('routes a nested run with each owner-neutral option of bun run, in both value spellings', () => {
+		const routed = (options: string) =>
+			`bun run --filter @repo/backend ${options} generate:content && vitest --run`;
+		for (const options of [
+			'--silent',
+			'-b',
+			'--bun',
+			'--if-present',
+			'--elide-lines=5',
+			'--elide-lines 5'
+		]) {
+			expect(move(`bun run ${options} generate:content && vitest --run`)()).toBe(routed(options));
+		}
+		expect(move('bun run --silent --elide-lines 5 generate:content')()).toBe(
+			'bun run --filter @repo/backend --silent --elide-lines 5 generate:content'
+		);
+	});
+
+	it('reads --cwd as the owner of a nested run and keeps it where no owner is established', () => {
+		for (const cwd of ['--cwd .', '--cwd=.', '--cwd ./']) {
+			expect(move(`bun run ${cwd} generate:content`)()).toBe(
+				'bun run --filter @repo/backend generate:content'
+			);
+			expect(move(`bun run ${cwd} lint`)()).toBe(`bun run ${cwd} lint`);
+			expect(move(`bun run ${cwd} unknown:script`)()).toBe(`bun run ${cwd} unknown:script`);
+		}
+		expect(
+			moveScript(
+				flat,
+				'bun run --cwd=packages/create-saas-starter --silent build',
+				'create-saas-starter',
+				() => 'web',
+				() => {}
+			)
+		).toBe('bun run --silent build');
+		expect(moveScript(flat, 'bun run --cwd . generate:content', 'root', owner, () => {})).toBe(
+			'bun run --filter @repo/backend generate:content'
+		);
+	});
+
+	it('stops on every other option of bun run, with or without a value, and names it', () => {
+		const refusals: Array<[string, string]> = [
+			['--filter @repo/backend', '--filter'],
+			['--filter=@repo/backend', '--filter'],
+			['-F @repo/backend', '-F'],
+			['--workspaces', '--workspaces'],
+			['--shell system', '--shell'],
+			['--shell=system', '--shell'],
+			['--env-file .env.test', '--env-file'],
+			['-r ./setup.ts', '-r'],
+			['--hot', '--hot'],
+			['--config=bunfig.toml', '--config']
+		];
+		for (const [options, flag] of refusals) {
+			expect(move(`bun run ${options} generate:content`)).toThrow(
+				`It runs generate:content with the option ${flag}, which scripts/layout/manifests.ts does not read`
+			);
+		}
+		expect(move('bun run --cwd src/lib generate:content')).toThrow(
+			'It runs generate:content in src/lib, which is no workspace after the move'
+		);
+		expect(move('bun run --cwd . --cwd . generate:content')).toThrow(
+			'It runs generate:content with --cwd twice'
+		);
+	});
+
 	it('stops on a quoted script name, a quoted path, a deleted path and a glob of two owners', () => {
 		expect(move('bun run "generate:content"')).toThrow(
 			'It runs the quoted script name "generate:content"'

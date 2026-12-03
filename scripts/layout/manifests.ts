@@ -162,9 +162,165 @@ function flagAndValue(token: string): [flag: string, value: string] {
 	const [flag = '', value = token] = token.match(FLAG_VALUE)?.slice(1) ?? [];
 	return [flag, value];
 }
-const RUN_CALL = /\bbun run((?:\s+-[\w-]+(?:=\S*)?)*)\s+(?!-)([\w:.-]+)/g;
-const VALUE_OPTIONS = new Set(['--cwd', '--filter', '-F', '--elide-lines']);
-const PLAIN_OPTIONS = new Set(['--silent', '--bun', '--if-present']);
+const BUN_RUN = /\bbun run(?=\s)/g;
+const NEXT_TOKEN = /\s+(\S+)/y;
+const SCRIPT_NAME = /^[\w:.-]+$/;
+const BUN_RUN_VALUE_OPTIONS = new Set([
+	'--elide-lines',
+	'--filter',
+	'-F',
+	'--shell',
+	'--watch-kill-signal',
+	'--preload',
+	'-r',
+	'--require',
+	'--import',
+	'--inspect',
+	'--inspect-wait',
+	'--inspect-brk',
+	'--cpu-prof-name',
+	'--cpu-prof-dir',
+	'--cpu-prof-interval',
+	'--heap-prof-name',
+	'--heap-prof-dir',
+	'--heap-prof-interval',
+	'--install',
+	'--eval',
+	'-e',
+	'--print',
+	'-p',
+	'--port',
+	'--conditions',
+	'--fetch-preconnect',
+	'--max-http-header-size',
+	'--dns-result-order',
+	'--redirect-warnings',
+	'--disable-warning',
+	'--title',
+	'--unhandled-rejections',
+	'--console-depth',
+	'--user-agent',
+	'--cron-title',
+	'--cron-period',
+	'--main-fields',
+	'--extension-order',
+	'--tsconfig-override',
+	'--define',
+	'-d',
+	'--drop',
+	'--feature',
+	'--loader',
+	'-l',
+	'--jsx-factory',
+	'--jsx-fragment',
+	'--jsx-import-source',
+	'--jsx-runtime',
+	'--env-file',
+	'--cwd',
+	'--config',
+	'-c'
+]);
+const OWNER_NEUTRAL_OPTIONS = new Set(['--silent', '--bun', '-b', '--if-present', '--elide-lines']);
+
+interface RunOption {
+	readonly flag: string;
+	readonly value: string | undefined;
+	readonly text: string;
+}
+
+function workspaceAt(run: FlatTree, directory: string): StarterWorkspace | undefined {
+	let moved: string | undefined;
+	try {
+		moved = movedPath(run, directory);
+	} catch (error) {
+		if (error instanceof StaleInput) return undefined;
+		throw error;
+	}
+	if (moved === undefined) return undefined;
+	const place = moved.replace(/\/$/, '');
+	return (Object.keys(WORKSPACES) as StarterWorkspace[]).find(
+		(workspace) => workspace !== 'root' && WORKSPACES[workspace].root === `${place}/`
+	);
+}
+
+function routedCall(
+	run: FlatTree,
+	options: readonly RunOption[],
+	name: string,
+	owner: StarterWorkspace,
+	scriptOwner: (name: string) => StarterWorkspace | null | undefined
+): string | undefined {
+	const unread = options.find(
+		(option) => option.flag !== '--cwd' && !OWNER_NEUTRAL_OPTIONS.has(option.flag)
+	);
+	if (unread !== undefined) {
+		throw new StaleInput(
+			`It runs ${name} with the option ${unread.flag}, which scripts/layout/manifests.ts does not read`
+		);
+	}
+	const directories = options.filter((option) => option.flag === '--cwd');
+	if (directories.length > 1) throw new StaleInput(`It runs ${name} with --cwd twice`);
+	const neutral = options
+		.filter((option) => option.flag !== '--cwd')
+		.map((option) => ` ${option.text}`);
+	const directory =
+		directories[0] && posix.normalize(directories[0].value ?? '').replace(/(.)\/$/, '$1');
+	if (directory !== undefined && directory !== '.') {
+		const workspace = workspaceAt(run, directory);
+		if (workspace === undefined) {
+			throw new StaleInput(`It runs ${name} in ${directory}, which is no workspace after the move`);
+		}
+		return workspace === owner ? `bun run${neutral.join('')} ${name}` : undefined;
+	}
+	const target = scriptOwner(name);
+	if (target === undefined || target === owner) return undefined;
+	if (target === null) throw new StaleInput(`It runs ${name}, which the move deletes`);
+	if (target === 'root') throw new StaleInput(`It runs the root script ${name}`);
+	return `bun run --filter ${packageName(target)}${neutral.join('')} ${name}`;
+}
+
+function routeRunCalls(
+	run: FlatTree,
+	text: string,
+	owner: StarterWorkspace,
+	scriptOwner: (name: string) => StarterWorkspace | null | undefined
+): string {
+	let routed = '';
+	let last = 0;
+	for (const match of text.matchAll(BUN_RUN)) {
+		if (match.index < last) continue;
+		NEXT_TOKEN.lastIndex = match.index + match[0].length;
+		const options: RunOption[] = [];
+		let name: string | undefined;
+		for (let token = NEXT_TOKEN.exec(text); token; token = NEXT_TOKEN.exec(text)) {
+			const word = token[1]!;
+			if (!word.startsWith('-')) {
+				name = word;
+				break;
+			}
+			const equals = word.indexOf('=');
+			const flag = equals === -1 ? word : word.slice(0, equals);
+			if (equals === -1 && BUN_RUN_VALUE_OPTIONS.has(flag)) {
+				const value = NEXT_TOKEN.exec(text);
+				if (!value) break;
+				options.push({ flag, value: value[1], text: `${word} ${value[1]}` });
+			} else {
+				options.push({
+					flag,
+					value: equals === -1 ? undefined : word.slice(equals + 1),
+					text: word
+				});
+			}
+		}
+		if (name === undefined || !SCRIPT_NAME.test(name)) continue;
+		const end = NEXT_TOKEN.lastIndex;
+		const call = routedCall(run, options, name, owner, scriptOwner);
+		if (call === undefined) continue;
+		routed += text.slice(last, match.index) + call;
+		last = end;
+	}
+	return routed + text.slice(last);
+}
 const RUN_NAME_BEFORE = /\bbun run(?:\s+--?[\w-]+(?:[ =][^\s'"]+)?)*\s+$/;
 
 function movePaths(
@@ -224,24 +380,7 @@ export function moveScript(
 				}
 				return text;
 			}
-			const filtered = text.replace(RUN_CALL, (whole, options: string, name: string) => {
-				const flags = options
-					.split(/\s+/)
-					.filter(Boolean)
-					.map((option) => option.split('=')[0]!);
-				if (flags.some((flag) => VALUE_OPTIONS.has(flag))) return whole;
-				const unread = flags.find((flag) => !PLAIN_OPTIONS.has(flag));
-				if (unread !== undefined)
-					throw new StaleInput(
-						`It runs ${name} with the option ${unread}, which scripts/layout/manifests.ts does not read`
-					);
-				const target = scriptOwner(name);
-				if (target === undefined || target === owner) return whole;
-				if (target === null) throw new StaleInput(`It runs ${name}, which the move deletes`);
-				if (target === 'root') throw new StaleInput(`It runs the root script ${name}`);
-				return `bun run --filter ${packageName(target)}${options} ${name}`;
-			});
-			return movePaths(run, filtered, owner, warn).replace(/bun run --cwd \. /g, 'bun run ');
+			return movePaths(run, routeRunCalls(run, text, owner, scriptOwner), owner, warn);
 		})
 		.join('');
 }
