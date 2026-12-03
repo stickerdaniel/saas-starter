@@ -27,11 +27,11 @@ export type AwaitedTurn =
 	| { readonly kind: 'unordered' };
 
 export class ChatConversation {
-	#threadId = $state<string | null>(null);
+	#threadId: string | null;
 	#listeners: Array<(threadId: string) => void> = [];
 
 	constructor(threadId: string | null = null) {
-		this.#threadId = threadId;
+		this.#threadId = $state(threadId);
 	}
 
 	get threadId(): string | null {
