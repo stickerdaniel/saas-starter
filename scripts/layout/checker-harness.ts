@@ -46,8 +46,12 @@ export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 		"\tfunction recorderEnv(logPath: string, repository?: string): NodeJS.ProcessEnv {\n\t\tconst env: NodeJS.ProcessEnv = {\n\t\t\t...sanitizedGitEnv(),\n\t\t\tNO_COLOR: '1',\n\t\t\tPATH: `${recorderDirectory}${path.delimiter}${process.env.PATH ?? ''}`,\n\t\t\tSTATIC_CHECKS_COMMAND_LOG: logPath,\n\t\t\t...(repository === undefined ? {} : { STATIC_CHECKS_COMMAND_ROOT: repository })\n\t\t};"
 	],
 	[
+		'/**\n * Counts Knip invocations in both common Bun forms.',
+		'function commandRecords(checkout: CheckerClone): CommandRun[] {\n\treturn readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository);\n}\n\n/**\n * Counts Knip invocations in both common Bun forms.'
+	],
+	[
 		"export function knipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)\n\t\t.filter((invocation) => invocation.command === 'bun')",
-		"function commandRecords(checkout: CheckerClone): CommandRun[] {\n\treturn readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository);\n}\n\nexport function knipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn commandRecords(checkout)\n\t\t.filter((invocation) => invocation.command === 'bun' && invocation.cwd === '')\n\t\t.map(({ command, args }) => ({ command, args }))"
+		"export function knipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn commandRecords(checkout)\n\t\t.filter((invocation) => invocation.command === 'bun' && invocation.cwd === '')\n\t\t.map(({ command, args }) => ({ command, args }))"
 	],
 	[
 		'export function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {\n\treturn readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!).filter(',
@@ -55,7 +59,7 @@ export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 	],
 	[
 		'export function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {',
-		"export function knipDirectories(checkout: CheckerClone): string[] {\n\treturn commandRecords(checkout)\n\t\t.filter(({ command, args }) => command === 'bun' && args.join(' ') === 'run knip --no-progress')\n\t\t.map(({ cwd }) => cwd);\n}\n\nexport function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {"
+		"export function knipDirectories(checkout: CheckerClone): string[] {\n\treturn commandRecords(checkout)\n\t\t.filter(({ command }) => command === 'bun')\n\t\t.map(({ args, cwd }) => ({ args: args[0] === 'run' ? args.slice(1) : args, cwd }))\n\t\t.filter(({ args }) => args[0] === 'knip')\n\t\t.map(({ args, cwd }) =>\n\t\t\targs.join(' ') === 'knip --no-progress' ? cwd : `${cwd}: ${args.join(' ')}`\n\t\t);\n}\n\nexport function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {"
 	],
 	[
 		'\t\t(entry) =>\n\t\t\tentry.command === invocation.command &&\n',
