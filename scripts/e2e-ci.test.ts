@@ -11,6 +11,7 @@ import {
 	fetchJson,
 	latestCloudflarePreview,
 	metadataCheckMode,
+	readMetadata,
 	resolveBuild,
 	triggeringCheckId,
 	verifiedCloudflarePreview,
@@ -631,15 +632,57 @@ describe('preview metadata policies', () => {
 			});
 			return reads;
 		}
-		async function settle(check: Promise<unknown>) {
+		async function settle(check: Promise<unknown>, ms = 20_000) {
 			let outcome = 'pending';
 			void check.then(
 				() => (outcome = 'passed'),
 				(error: Error) => (outcome = error.message)
 			);
-			await vi.advanceTimersByTimeAsync(20_000);
+			await vi.advanceTimersByTimeAsync(ms);
 			return outcome;
 		}
+		function preview(answers: Array<'stall' | 'ok' | number>) {
+			const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+				const answer = answers[fetcher.mock.calls.length - 1] ?? 'ok';
+				if (answer === 'stall') return new Promise<Response>(() => {});
+				if (answer !== 'ok') return new Response('unavailable', { status: answer });
+				const { pathname } = new URL(String(url));
+				return Response.json(pathname === '/_app/version.json' ? version : builds.accepted.config);
+			});
+			const sample = () =>
+				readMetadata((path) =>
+					fetchJson(new URL(path, 'https://branch.example.workers.dev'), {}, 20_000, fetcher)
+				);
+			return { fetcher, sample };
+		}
+
+		it('reads a file again after one read that times out or fails', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			for (const [answers, waitMs] of [
+				[['stall'], 10_000],
+				[['stall'], 0],
+				[[503], 10_000],
+				[['ok', 502], 0]
+			] as const) {
+				const { fetcher, sample } = preview([...answers]);
+				expect(await settle(waitForBuild(sample, expected, waitMs), 30_000)).toBe('passed');
+				expect(fetcher).toHaveBeenCalledTimes(3);
+			}
+		});
+
+		it('fails a preview that stays down after three reads of one file', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			const down = preview(['stall', 'stall', 'stall', 'stall']);
+			const check = waitForBuild(down.sample, expected, 10_000);
+			expect(await settle(check, 61_999)).toBe('pending');
+			expect(await settle(check, 1)).toBe('timed out after 20000ms');
+			expect(down.fetcher).toHaveBeenCalledTimes(3);
+			const failing = preview([503, 503, 503, 503]);
+			expect(await settle(waitForBuild(failing.sample, expected, 0), 2_000)).toBe('HTTP 503');
+			expect(failing.fetcher).toHaveBeenCalledTimes(3);
+		});
 
 		it('samples again while the alias mixes the previous and the accepted build', async () => {
 			vi.useFakeTimers();

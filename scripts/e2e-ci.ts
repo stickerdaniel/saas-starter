@@ -389,6 +389,22 @@ export function assertBuildMetadata(
 	assertMetadata(version, config, expected);
 }
 
+/** Read the version file, then the discovery file. A failed read of either gets a second and a third read, each 1 s after the last failure; the third failure is final. */
+export async function readMetadata(read: (path: string) => Promise<unknown>) {
+	const retryMs = 1_000;
+	const file = async (path: string) => {
+		for (let reads = 1; ; reads++)
+			try {
+				return await read(path);
+			} catch (error) {
+				if (reads === 3) throw error;
+				console.log(`${(error as Error).message}; reading again in ${retryMs}ms`);
+				await new Promise((resolve) => setTimeout(resolve, retryMs));
+			}
+	};
+	return [await file('/_app/version.json'), await file('/.well-known/e2e-config.json')] as const;
+}
+
 /** Sample the alias until it serves the accepted build. A build identity mismatch with more than 500 ms left gets a 500 ms wait. Another sample starts only if that wait ends before the deadline. Any other failure is final. */
 export async function waitForBuild(
 	sample: () => Promise<readonly [unknown, unknown]>,
@@ -498,7 +514,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 				throw new Error(`Preview metadata ${(error as Error).message}: ${path}`, { cause: error });
 			}
 		};
-		return [await get('/_app/version.json'), await get('/.well-known/e2e-config.json')] as const;
+		return readMetadata(get);
 	};
 	const expectedTarget = () => ({
 		sha: process.env.E2E_EXPECTED_SHA!,
