@@ -15,9 +15,11 @@ function deferred(): Deferred {
 }
 
 /**
- * A stand-in for `document.startViewTransition` that settles three independent
- * promises the way Chromium does: all three follow the asynchronous update
- * callback, and a skip rejects `ready` first.
+ * A stand-in for `document.startViewTransition` with three independent
+ * promises: all three follow the asynchronous update callback, and a skip
+ * rejects `ready` first. The specification marks `finished`, and `ready` after
+ * a failed update, as handled; the stand-in reports every rejection, so it is
+ * stricter than a browser.
  */
 function stubViewTransitions(): { skips: number } {
 	const record = { skips: 0 };
