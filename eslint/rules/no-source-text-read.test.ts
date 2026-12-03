@@ -96,7 +96,19 @@ describe('no-source-text-read', () => {
 			'a raw import.meta.glob',
 			`import.meta.glob('../convex/*.ts', { query: '?raw', import: 'default' });`
 		],
-		['a legacy raw import.meta.glob', `import.meta.glob('/src/lib/convex/*.ts', { as: 'raw' });`]
+		['a legacy raw import.meta.glob', `import.meta.glob('/src/lib/convex/*.ts', { as: 'raw' });`],
+		[
+			'a raw import.meta.glob with a brace extension',
+			`import.meta.glob('/src/**/*.{ts,svelte}', { query: '?raw' });`
+		],
+		[
+			'a raw glob whose second brace alternative alone is code',
+			`import.meta.glob('/src/**/*.{css,ts}', { query: '?raw' });`
+		],
+		[
+			'a raw glob under a literal brace group named like a test directory',
+			`import.meta.glob('/src/{__tests__}/*.{css,ts}', { query: '?raw' });`
+		]
 	])('reports a read through %s', (_kind, code) => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
 	});
@@ -127,6 +139,51 @@ describe('no-source-text-read', () => {
 		expect(reports(code)).toEqual([
 			expect.objectContaining({ line: code.split('\n').length, messageId: 'sourceTextRead' })
 		]);
+	});
+
+	it.each([
+		[
+			'21 repeated brace groups',
+			`import.meta.glob('/src/${'{a,b}'.repeat(21)}.ts', { query: '?raw' });`
+		],
+		[
+			'11000 nested brace groups',
+			`import.meta.glob('/src/${'{a,'.repeat(11_000)}b${'}'.repeat(11_000)}.ts', { query: '?raw' });`
+		],
+		[
+			'a literal brace group of 500000 characters',
+			`import.meta.glob('/src/{${'a'.repeat(500_000)}}.ts', { query: '?raw' });`
+		],
+		[
+			'10 brace groups before 200000 characters',
+			`import.meta.glob('/src/${'{a,b}'.repeat(10)}${'c'.repeat(200_000)}.ts', { query: '?raw' });`
+		]
+	])(
+		'reports a raw glob of %s once',
+		(_kind, code) => {
+			expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
+		},
+		250
+	);
+
+	it.each([
+		[1024, 'src/a'],
+		[1025, 'src/{a,b}']
+	])('names what a raw glob of %i characters reads as a path starting with %s', (length, start) => {
+		const pattern = `src/{a,b}${'c'.repeat(length - 'src/{a,b}.ts'.length)}.ts`;
+		const [report] = reports(`import.meta.glob('/${pattern}', { query: '?raw' });`);
+		expect(pattern).toHaveLength(length);
+		expect(report?.message.split('`')[1]?.slice(0, start.length + 1)).toBe(`${start}c`);
+	});
+
+	it.each([
+		['{src,docs}/example.test.ts', './foo.ts', []],
+		['src/{__tests__,lib}/example.test.ts', './foo.ts', ['src/{__tests__,lib}/foo.ts']],
+		['src/{__tests__,lib}/example.test.ts', './*.{css,ts}', ['src/{__tests__,lib}/*.ts']],
+		['src/{a,b}/c/example.test.ts', '../{d,e}.ts', ['src/{a,b}/d.ts']]
+	])('keeps the brace directory of %s literal for the raw glob %s', (testFile, glob, targets) => {
+		const code = `import.meta.glob('${glob}', { query: '?raw' });`;
+		expect(reports(code, testFile).map(({ message }) => message.split('`')[1])).toEqual(targets);
 	});
 
 	it('reports the call to a wrapper on the line of the call', () => {
@@ -185,6 +242,10 @@ describe('no-source-text-read', () => {
 		[
 			'a then callback',
 			`import('node:fs').then(({ readFileSync }) => readFileSync('src/lib/convex/users.ts', 'utf8'));`
+		],
+		[
+			'the default of an awaited module',
+			`const fs = (await import('node:fs')).default;\nfs.readFileSync('src/lib/convex/users.ts', 'utf8');`
 		]
 	])('reports a dynamic node:fs import read through %s', (_kind, code) => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
@@ -204,6 +265,7 @@ describe('no-source-text-read', () => {
 			'a const bound to Bun.file',
 			`const read = Bun.file;\nawait read('src/lib/convex/users.ts').text();`
 		],
+		['a const bound to Bun', `const B = Bun;\nawait B.file('src/lib/convex/users.ts').text();`],
 		[
 			'an alias of an alias',
 			`import { readFileSync } from 'node:fs';\nconst read = readFileSync;\nconst load = read;\nload('src/lib/convex/users.ts', 'utf8');`
@@ -312,6 +374,23 @@ describe('no-source-text-read', () => {
 			]);
 		});
 
+		it.each([
+			[
+				'a type-only import',
+				`import type { readSources } from '../../test-utils/source-scanner';\ntype Read = typeof readSources;`
+			],
+			[
+				'an inline type specifier',
+				`import { type readSources } from '../../test-utils/source-scanner';\ntype Read = typeof readSources;`
+			],
+			[
+				'a type query through a namespace import',
+				`import * as scan from '../../test-utils/source-scanner';\ntype Read = typeof scan.readSources;`
+			]
+		])('allows %s, which emits no read', (_kind, code) => {
+			expect(reports(code, helperTest)).toEqual([]);
+		});
+
 		it("allows the helper in a listed contract and the module's other exports anywhere", () => {
 			const code = `import { readSources } from '../../test-utils/source-scanner';${assertion}`;
 			expect(reports(code, 'src/lib/feature/__tests__/inventory.contract.test.ts')).toEqual([]);
@@ -376,6 +455,26 @@ describe('no-source-text-read', () => {
 		[
 			'a path under a fixture context cwd',
 			`${fsImport}import { join } from 'node:path';\nconst load = (context: { cwd: string }) => readFileSync(join(context.cwd, 'src/hooks.server.ts'), 'utf8');\nload({ cwd: '/tmp/fixture' });`
+		],
+		[
+			'a raw glob whose brace alternatives are not code',
+			`import.meta.glob('/src/**/*.{css,html}', { query: '?raw' });`
+		],
+		[
+			'a raw glob under a literal brace group named like a root',
+			`import.meta.glob('/{src}/module.ts', { query: '?raw' });`
+		],
+		[
+			'a raw glob whose brace alternative is a literal group named like a root',
+			`import.meta.glob('/{public,{src}}/module.ts', { query: '?raw' });`
+		],
+		[
+			'a raw glob with brace alternatives inside literal braces',
+			`import.meta.glob('/{{src,scripts}}/module.ts', { query: '?raw' });`
+		],
+		[
+			'a raw glob whose code alternative ends in a slash',
+			`import.meta.glob('/src/lib/{users.ts/,users.css}', { query: '?raw' });`
 		],
 		[
 			'a wrapper that ignores its parameter for the path',

@@ -48,6 +48,7 @@ const PATH_MODULES = new Set(['path', 'node:path']);
 const URL_MODULES = new Set(['url', 'node:url']);
 const READERS = new Set(['readFileSync', 'readFile']);
 const FS_OBJECT_PATHS = new Set(['', 'promises', 'default', 'default.promises']);
+const FS_OBJECT_MEMBERS = new Set(['promises', 'default']);
 const PATH_HELPERS = new Set(['resolve', 'join', 'dirname']);
 const CODE_EXTENSIONS = new Set([
 	'.ts',
@@ -63,6 +64,10 @@ const CODE_EXTENSIONS = new Set([
 const TEST_NAME = /\.(test|spec)\./;
 const GENERATED_NAME = /\.(generated|bundle)\./;
 const TEST_DIRECTORIES = new Set(['__tests__', '__fixtures__', 'test-fixtures']);
+const UNEXPANDED_GLOB = /[\\[()|]/;
+const MAX_GLOB_LENGTH = 1024;
+const MAX_BRACE_ALTERNATIVES = 1024;
+const MAX_OPEN_BRACES = 16;
 const WHY_AND_EXEMPTION =
 	"a test that reads production source as text passes while behaviour breaks. The one exemption is a two-sided contract that reads both producer and consumer, rejects a planted corruption, and is listed in this rule's `contracts` option in `eslint.config.js`; a human approves each new entry.";
 const TS_WRAPPERS = new Set([
@@ -99,6 +104,63 @@ function findVariable(scope, name) {
 		if (variable) return variable;
 	}
 	return undefined;
+}
+
+function append(sequence, item) {
+	if (typeof item === 'string' && typeof sequence.at(-1) === 'string') {
+		sequence[sequence.length - 1] += item;
+	} else sequence.push(item);
+}
+
+function braceSequence(pattern) {
+	if (UNEXPANDED_GLOB.test(pattern)) return undefined;
+	const groups = [[[]]];
+	let previous;
+	for (const char of pattern) {
+		const options = groups.at(-1);
+		if (char === '{') {
+			if (groups.length > MAX_OPEN_BRACES) return undefined;
+			groups.push([[]]);
+		} else if (char === ',' && groups.length > 1) options.push([]);
+		else if (char === '}' && groups.length > 1) {
+			groups.pop();
+			const parent = groups.at(-1).at(-1);
+			if (options.length > 1) parent.push(options);
+			else for (const item of ['{', ...options[0], '}']) append(parent, item);
+		} else if (char === '.' && previous === '.' && groups.length > 1) return undefined;
+		else append(options.at(-1), char);
+		previous = char;
+	}
+	return groups.length === 1 ? groups[0][0] : undefined;
+}
+
+const alternativeCount = (sequence) =>
+	sequence.reduce(
+		(count, item) =>
+			typeof item === 'string'
+				? count
+				: count * item.reduce((sum, option) => sum + alternativeCount(option), 0),
+		1
+	);
+
+function expand(sequence) {
+	let results = [''];
+	for (const item of sequence) {
+		const tails = typeof item === 'string' ? [item] : item.flatMap(expand);
+		results = results.flatMap((head) => tails.map((tail) => head + tail));
+	}
+	return results;
+}
+
+const isFilePath = (file) =>
+	file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+
+function braceAlternatives(pattern) {
+	if (pattern.length > MAX_GLOB_LENGTH) return [];
+	const sequence = braceSequence(pattern);
+	return sequence && alternativeCount(sequence) <= MAX_BRACE_ALTERNATIVES
+		? expand(sequence).filter(isFilePath)
+		: [];
 }
 
 const isImportMeta = (node) =>
@@ -254,11 +316,11 @@ export default {
 		/** True for a node:fs module, its `promises`, or either taken through `default`. */
 		const isFsPath = (keys) => FS_OBJECT_PATHS.has(keys.join('.'));
 
-		/** True for `fs`, `fs.promises` and `promises` bound from a node:fs module. */
+		/** True for `fs`, `fs.promises`, `fs.default` and `promises` bound from a node:fs module. */
 		function isFsObject(wrapped, seen = new Set()) {
 			const node = unwrap(wrapped);
 			if (node?.type === 'MemberExpression') {
-				return propertyName(node) === 'promises' && isFsObject(node.object, seen);
+				return FS_OBJECT_MEMBERS.has(propertyName(node)) && isFsObject(node.object, seen);
 			}
 			const loader = awaitedImport(node);
 			if (loader) return FS_MODULES.has(evaluate(loader.source, new Map()));
@@ -282,13 +344,19 @@ export default {
 			return modules.has(binding?.source) && binding.imported === 'default';
 		}
 
+		function isBun(wrapped, seen) {
+			const node = unwrap(wrapped);
+			if (node?.type === 'Identifier' && node.name === 'Bun' && isGlobal(node)) return true;
+			const alias = constAlias(node);
+			if (!alias || alias.keys.length || seen.has(alias.value)) return false;
+			return isBun(alias.value, new Set(seen).add(alias.value));
+		}
+
 		/** True when `object`, then `keys`, reaches `Bun.file` or a reader of a node:fs module. */
 		function isMemberReader(keys, object, seen) {
 			const property = keys.at(-1);
 			const prefix = keys.slice(0, -1);
-			if (property === 'file' && object.type === 'Identifier' && object.name === 'Bun') {
-				return prefix.length === 0 && isGlobal(object);
-			}
+			if (property === 'file') return prefix.length === 0 && isBun(object, seen);
 			return READERS.has(property) && isFsPath(prefix) && isFsObject(object, seen);
 		}
 
@@ -479,14 +547,36 @@ export default {
 			return reads.flatMap((read) => readTargets(read, argumentsEnv));
 		}
 
-		/** A Vite import specifier as a path: relative to this file, an alias, or rooted at the repository. */
-		function specifierPath(specifier) {
+		/** A Vite import specifier as the directory it starts from and the authored text after it. */
+		function specifierParts(specifier) {
 			if (specifier.startsWith('./') || specifier.startsWith('../')) {
-				return path.resolve(directory, specifier);
+				return { base: directory, authored: specifier };
 			}
 			const alias = Object.keys(ALIASES).find((prefix) => specifier.startsWith(prefix));
-			if (alias) return path.join(cwd, ALIASES[alias], specifier.slice(alias.length));
-			return specifier.startsWith('/') ? path.join(cwd, specifier) : undefined;
+			if (alias) {
+				return { base: path.join(cwd, ALIASES[alias]), authored: specifier.slice(alias.length) };
+			}
+			return specifier.startsWith('/') ? { base: cwd, authored: specifier.slice(1) } : undefined;
+		}
+
+		function specifierPath(specifier) {
+			const parts = specifierParts(specifier);
+			return parts && path.join(parts.base, parts.authored);
+		}
+
+		/**
+		 * The files a raw glob can match, the pattern text last. Braces count only in the
+		 * authored text: the directory it starts from, and every directory its leading
+		 * `../` segments climb to, stays literal, as Vite escapes it.
+		 */
+		function globFiles(specifier) {
+			const parts = specifierParts(specifier);
+			if (parts === undefined) return [];
+			const authored = path.posix.normalize(parts.authored);
+			const parents = /^(?:\.\.\/)*/.exec(authored)[0];
+			const base = path.join(parts.base, parents);
+			const pattern = authored.slice(parents.length);
+			return [...braceAlternatives(pattern), pattern].map((file) => path.join(base, file));
 		}
 
 		/** The repository-relative path when `value` is authored source under a root. */
@@ -563,17 +653,21 @@ export default {
 		function checkModuleVariable(variable, helper) {
 			for (const reference of variable.references) {
 				if (reference.init || !reference.isRead() || reference.isValueReference === false) continue;
-				if (reference.identifier.parent?.type === 'TSTypeQuery') continue;
+				let parent = reference.identifier.parent;
+				while (parent?.type === 'TSQualifiedName') parent = parent.parent;
+				if (parent?.type === 'TSTypeQuery') continue;
 				checkModuleValue(reference.identifier, helper);
 			}
 		}
 
 		function checkHelperImport(node) {
 			const helper = typeof node.source.value === 'string' && helperOf(node.source.value);
-			if (!helper) return;
+			if (!helper || node.importKind === 'type') return;
 			for (const specifier of node.specifiers) {
 				if (specifier.type === 'ImportSpecifier') {
-					reportHelper(specifier, helper, nameOf(specifier.imported));
+					if (specifier.importKind !== 'type') {
+						reportHelper(specifier, helper, nameOf(specifier.imported));
+					}
 					continue;
 				}
 				for (const variable of sourceCode.getDeclaredVariables(specifier)) {
@@ -625,7 +719,7 @@ export default {
 			for (const pattern of list) {
 				const value = evaluate(pattern, new Map());
 				if (value === undefined || value.startsWith('!')) continue;
-				check(node, specifierPath(value));
+				check(node, globFiles(value).find(authoredSource));
 			}
 		}
 
