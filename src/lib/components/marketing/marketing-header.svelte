@@ -72,10 +72,10 @@
 			(result) => !result.error
 		);
 		if (!result.error) {
-			// The session is already gone; see nav-user.svelte.
-			activeUploads?.suspendOnce();
 			clearPersistedChatState();
-			await goto(resolve(localizedHref('/')));
+			// The session is already gone; see nav-user.svelte.
+			const home = resolve(localizedHref('/'));
+			await (activeUploads?.exempt(home, goto) ?? goto(home));
 		} else {
 			signingOut = false;
 		}
