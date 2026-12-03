@@ -16,7 +16,7 @@ import { parseArgs, stripVTControlCharacters } from 'node:util';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import * as v from 'valibot';
-import { resolveTestPort } from './dev-ports';
+import { isPortAvailable, resolveTestPort } from './dev-ports';
 import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
 import { testBackendUrlFile } from './test-backend-url';
 
@@ -383,6 +383,7 @@ async function main(): Promise<number> {
 		`${stamp}-${randomBytes(3).toString('hex')}`
 	);
 	mkdirSync(runDir, { recursive: true });
+	console.log(`Run directory: ${runDir}`);
 
 	const interrupt = new AbortController();
 	const onSignal = () => interrupt.abort();
@@ -411,11 +412,14 @@ async function main(): Promise<number> {
 	try {
 		const port = resolveTestPort();
 		const origin = `http://localhost:${port}`;
-		if ((await statusOf(origin, AbortSignal.timeout(2000))) !== null) {
-			throw new HarnessFailure(
-				'port-taken',
-				`${origin} already answers; the run must own its stack`
-			);
+		const loopbacksFree = await Promise.all(
+			['127.0.0.1', '::1'].map((host) => isPortAvailable(port, host))
+		);
+		if (
+			loopbacksFree.includes(false) ||
+			(await statusOf(origin, AbortSignal.timeout(2000))) !== null
+		) {
+			throw new HarnessFailure('port-taken', `port ${port} is taken; the run must own its stack`);
 		}
 		let cwd = root;
 		if (plant) {
@@ -482,7 +486,13 @@ async function main(): Promise<number> {
 				stdout: Bun.file(statesFile),
 				stderr: 'pipe'
 			});
-			if ((await decoder.exited) !== 0) {
+			const stopDecoder = () => decoder.kill();
+			interrupt.signal.addEventListener('abort', stopDecoder, { once: true });
+			const decoded = await decoder.exited;
+			interrupt.signal.removeEventListener('abort', stopDecoder);
+			if (interrupt.signal.aborted)
+				throw new HarnessFailure('interrupted', 'the run was interrupted');
+			if (decoded !== 0) {
 				throw new HarnessFailure('bombadil-error', await new Response(decoder.stderr).text());
 			}
 		}
@@ -520,6 +530,8 @@ async function main(): Promise<number> {
 				writeFileSync(path.join(runDir, 'screenshots.err.log'), `${screenshots.diagnostic}\n`);
 			}
 		}
+		if (interrupt.signal.aborted)
+			throw new HarnessFailure('interrupted', 'the run was interrupted');
 	} catch (error) {
 		const failure =
 			error instanceof HarnessFailure
