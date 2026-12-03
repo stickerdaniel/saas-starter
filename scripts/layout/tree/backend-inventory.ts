@@ -2,7 +2,9 @@ export const BACKEND_INVENTORY = `import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { specInventory } from './convex-goldens';
 
-const root = path.resolve(import.meta.dirname, '..');
+const [directory] = process.argv.slice(2);
+if (directory === undefined) throw new Error('Usage: bun backend-inventory.ts <backend directory>');
+const root = path.resolve(directory);
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 	return typeof value === 'object' && value !== null;

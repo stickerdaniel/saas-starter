@@ -114,20 +114,21 @@ describe('reduceManifest', () => {
 		}
 	);
 
-	it.each<[WorkspaceRoot, number]>([
-		['packages/backend/', 19],
-		['packages/ui/', 4],
-		['packages/emails/', 1],
-		['packages/tooling/', 2]
-	])('drops the %d testing entries of %spackage.json and keeps its other entries', (root, count) => {
-		const full: Manifest = JSON.parse(manifestText(root));
-		const reduced: Manifest = JSON.parse(reduceManifest(manifestText(root), ['tests'], root));
-		const testing = Object.keys(full.exports ?? {}).filter((key) => key.startsWith('./testing/'));
+	it.each<WorkspaceRoot>(['packages/backend/', 'packages/ui/', 'packages/emails/', 'packages/tooling/'])(
+		'drops the testing entries of %spackage.json and keeps its other entries',
+		(root) => {
+			const full: Manifest = JSON.parse(manifestText(root));
+			const reduced: Manifest = JSON.parse(reduceManifest(manifestText(root), ['tests'], root));
+			const keys = Object.keys(full.exports ?? {});
+			const testing = keys.filter((key) => key.startsWith('./testing/'));
 
-		expect(testing).toHaveLength(count);
-		expect(removed(full.exports, reduced.exports)).toEqual(testing);
-		expect(Object.keys(reduced.exports ?? {}).length).toBeGreaterThan(0);
-	});
+			expect(testing).not.toEqual([]);
+			expect(removed(full.exports, reduced.exports)).toEqual(testing);
+			expect(Object.keys(reduced.exports ?? {})).toEqual(
+				keys.filter((key) => !key.startsWith('./testing/'))
+			);
+		}
+	);
 
 	it.each<[string, (full: Manifest) => Manifest, string]>([
 		[
@@ -285,7 +286,7 @@ const INVENTORY_READER = \`\${BACKEND}/scripts/backend-inventory.ts\`;
 const REDUCED_EXPORT_INVENTORY = `type Inventory = Readonly<Record<string, readonly string[]>>;
 
 function backendInventory(reader: string, checkout: string): Inventory {
-	const result = spawnSync('bun', [reader], {
+	const result = spawnSync('bun', [reader, join(checkout, BACKEND)], {
 		cwd: join(checkout, BACKEND),
 		encoding: 'utf8',
 		env,
