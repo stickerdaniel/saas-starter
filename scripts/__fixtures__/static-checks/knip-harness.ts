@@ -26,7 +26,8 @@ export const BUN = testExecutable('bun');
 export const KNIP: CommandInvocation = { command: 'bun', args: ['knip', '--no-progress'] };
 export const CLI_KNIP: CommandInvocation = {
 	command: 'bun',
-	args: ['run', '--cwd', 'packages/create-saas-starter', 'knip', '--no-progress']
+	args: ['run', '--cwd', 'packages/create-saas-starter', 'knip', '--no-progress'],
+	cwd: ''
 };
 export const CLI_TYPES: CommandInvocation = { command: 'bun', args: ['run', 'check:cli'] };
 export const APP_TYPES: CommandInvocation = {
@@ -107,6 +108,7 @@ export const TEMP_ROOT = realpathSync.native(tmpdir());
 export interface CommandInvocation {
 	command: string;
 	args: string[];
+	cwd?: string;
 }
 
 export interface CheckerClone {
@@ -470,13 +472,18 @@ export function indexOfInvocation(log: CommandInvocation[], invocation: CommandI
 	return log.findIndex(
 		(entry) =>
 			entry.command === invocation.command &&
+			(entry.cwd ?? '') === (invocation.cwd ?? '') &&
 			entry.args.length === invocation.args.length &&
 			entry.args.every((argument, index) => argument === invocation.args[index])
 	);
 }
 
+function commandRuns(checkout: CheckerClone): CommandRun[] {
+	return readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository);
+}
+
 /**
- * Counts Knip invocations in both common Bun forms.
+ * Every Knip run with its directory, in both common Bun forms.
  *
  * Measurements show that `bun knip …` and `bun run knip …` start the same package script with
  * the same arguments. Counting only the short form would hide a second invocation in the long
@@ -484,19 +491,21 @@ export function indexOfInvocation(log: CommandInvocation[], invocation: CommandI
  * for comparison; the flags after the script name remain unchanged and are still checked
  * exactly.
  */
+export function knipRuns(checkout: CheckerClone): CommandRun[] {
+	return commandRuns(checkout)
+		.filter((run) => run.command === 'bun')
+		.map((run) => (run.args[0] === 'run' ? { ...run, args: run.args.slice(1) } : run))
+		.filter((run) => run.args[0] === 'knip');
+}
+
 export function knipInvocations(checkout: CheckerClone): CommandInvocation[] {
-	return readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)
-		.filter((invocation) => invocation.command === 'bun')
-		.map((invocation) =>
-			invocation.args[0] === 'run' ? { ...invocation, args: invocation.args.slice(1) } : invocation
-		)
-		.filter((invocation) => invocation.args[0] === 'knip');
+	return knipRuns(checkout)
+		.filter((run) => run.cwd === '')
+		.map(({ command, args }) => ({ command, args }));
 }
 
 export function cliKnipInvocations(checkout: CheckerClone): CommandInvocation[] {
-	return readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!).filter(
-		(invocation) => JSON.stringify(invocation) === JSON.stringify(CLI_KNIP)
-	);
+	return commandRuns(checkout).filter((run) => JSON.stringify(run) === JSON.stringify(CLI_KNIP));
 }
 
 /** Stages `git rm` of a committed path, or `git mv` to `destination`, in the private clone. */
@@ -531,12 +540,13 @@ export function knipSuite() {
 	let checkerTemplateRepository: string;
 	let bunVersion: string;
 
-	function recorderEnv(logPath: string): NodeJS.ProcessEnv {
+	function recorderEnv(logPath: string, repository?: string): NodeJS.ProcessEnv {
 		const env: NodeJS.ProcessEnv = {
 			...sanitizedGitEnv(),
 			NO_COLOR: '1',
 			PATH: `${recorderDirectory}${path.delimiter}${process.env.PATH ?? ''}`,
-			STATIC_CHECKS_COMMAND_LOG: logPath
+			STATIC_CHECKS_COMMAND_LOG: logPath,
+			...(repository === undefined ? {} : { STATIC_CHECKS_COMMAND_ROOT: repository })
 		};
 		delete env.STATIC_CHECKS_COMMAND_NAME;
 		return env;
@@ -571,7 +581,7 @@ export function knipSuite() {
 			return {
 				directory,
 				repository,
-				env: recorderEnv(path.join(directory, 'commands.jsonl'))
+				env: recorderEnv(path.join(directory, 'commands.jsonl'), repository)
 			};
 		} catch (error) {
 			rmSync(directory, { recursive: true, force: true });

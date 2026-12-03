@@ -1,9 +1,10 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 interface CommandResponse {
 	command: string;
 	args: string[];
+	cwd?: string;
 	status: number;
 	stdout?: string;
 	stderr?: string;
@@ -28,9 +29,24 @@ const parsed = configured
 	? (JSON.parse(configured) as CommandResponse | CommandResponse[])
 	: undefined;
 const responses = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+const root = process.env.STATIC_CHECKS_COMMAND_ROOT;
+if (root === undefined && responses.some((candidate) => candidate.cwd !== undefined)) {
+	process.stderr.write(
+		'A static-check command response sets cwd, but STATIC_CHECKS_COMMAND_ROOT is not set.\n'
+	);
+	process.exit(78);
+}
+const directory =
+	root === undefined
+		? undefined
+		: path
+				.relative(realpathSync.native(root), realpathSync.native(process.cwd()))
+				.split(path.sep)
+				.join('/');
 const response = responses.find(
 	(candidate) =>
 		candidate.command === command &&
+		(candidate.cwd === undefined || candidate.cwd === directory) &&
 		candidate.args.length === args.length &&
 		candidate.args.every((arg, index) => arg === args[index])
 );
