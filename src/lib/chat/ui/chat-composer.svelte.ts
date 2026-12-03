@@ -126,6 +126,7 @@ export class ChatComposer implements PersistedChatHolder {
 	private readonly views = new SvelteMap<ComposerView, ChatConversation | null>();
 	/** The mounted views that left each conversation holding files, and may still come back to them. */
 	private readonly returning = new SvelteMap<ConversationKey, SvelteSet<ComposerView>>();
+	private keepers = 0;
 	private mounts = 0;
 	private unregister: (() => void) | null = null;
 	#session = $state(getChatSessionEpoch());
@@ -173,7 +174,7 @@ export class ChatComposer implements PersistedChatHolder {
 	 * Register a view. It shows its conversation once it calls `activate`, and
 	 * its uploads use its upload settings. Detaching a view lets go of every
 	 * conversation no remaining view shows or last left, files in transfer
-	 * included.
+	 * included, unless `keepFiles` holds them.
 	 */
 	addView(view: ComposerView): () => void {
 		this.files.checkView(view);
@@ -183,6 +184,25 @@ export class ChatComposer implements PersistedChatHolder {
 			this.syncRegistration();
 		});
 		return () => untrack(() => this.detach(view));
+	}
+
+	/**
+	 * Keep the files of every conversation the views leave, transfers included,
+	 * until the returned function runs, which lets go of what no view shows or
+	 * last left. A surface that remounts its view for each conversation holds
+	 * this while it is mounted, so an upload lands in its conversation whichever
+	 * one is on screen, also while none is. A session end still drops them.
+	 */
+	keepFiles(): () => void {
+		untrack(() => this.keepers++);
+		let kept = true;
+		return () =>
+			untrack(() => {
+				if (!kept) return;
+				kept = false;
+				this.keepers--;
+				this.letGoOfUnshown();
+			});
 	}
 
 	/**
@@ -455,6 +475,13 @@ export class ChatComposer implements PersistedChatHolder {
 			views.delete(view);
 			if (views.size === 0) this.returning.delete(key);
 		}
+		this.letGoOfUnshown();
+		this.syncRegistration();
+	}
+
+	/** Let go of every conversation no view shows or last left, unless the files are kept. */
+	private letGoOfUnshown(): void {
+		if (this.keepers > 0) return;
 		for (const key of this.files.keys()) {
 			if (this.isShown(key)) continue;
 			if (typeof key !== 'string' && this.refusedWithoutId.has(key)) continue;
@@ -462,7 +489,6 @@ export class ChatComposer implements PersistedChatHolder {
 			this.files.dispose(key);
 			if (typeof key !== 'string') this.forgetIdle(key);
 		}
-		this.syncRegistration();
 	}
 
 	/** Remember that `view` left `key` while it held files, so another view closing keeps them. */

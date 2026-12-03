@@ -1,6 +1,9 @@
 <script module lang="ts">
-	export const adminThreadLifecycle: {
+	import { ActiveUploads, activeUploadsContext } from '#lib/hooks/active-uploads.svelte.ts';
+
+	export const keyedAdminThreadLifecycle: {
 		setThreadId?: (threadId: string) => void;
+		activeUploads?: ActiveUploads;
 	} = {};
 </script>
 
@@ -9,11 +12,16 @@
 	import AdminThreadChat from '../../../../routes/[[lang]]/admin/support/thread-chat.svelte';
 
 	let { initialThreadId }: { initialThreadId: string } = $props();
-	// Initial seed for the fixture's own thread state.
+	// Initial seed for the fixture's own keyed thread state.
 	// svelte-ignore state_referenced_locally
 	let threadId = $state(initialThreadId);
+	const activeUploads = new ActiveUploads();
+	activeUploadsContext.set(activeUploads);
+	keyedAdminThreadLifecycle.activeUploads = activeUploads;
 	const composer = new ChatComposer({ surface: 'admin-support', storeFiles: true });
-	adminThreadLifecycle.setThreadId = (next) => (threadId = next);
+	keyedAdminThreadLifecycle.setThreadId = (next) => (threadId = next);
 </script>
 
-<AdminThreadChat {threadId} {composer} />
+{#key threadId}
+	<AdminThreadChat {threadId} {composer} />
+{/key}

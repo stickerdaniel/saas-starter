@@ -14,9 +14,9 @@ import FeedbackWidget from '#lib/components/customer-support/feedback-widget.sve
 import AIChatbar from '#lib/components/customer-support/ai-chatbar.svelte';
 import { toast } from 'svelte-sonner';
 import ChatTestProvider from './test-fixtures/ChatTestProvider.svelte';
-import AdminThreadLifecycleHarness, {
-	adminThreadLifecycle
-} from './test-fixtures/AdminThreadLifecycleHarness.svelte';
+import KeyedAdminThreadLifecycleHarness, {
+	keyedAdminThreadLifecycle
+} from './test-fixtures/KeyedAdminThreadLifecycleHarness.svelte';
 import { capturedAttachments } from './test-fixtures/CapturedChatAttachments.svelte';
 import en from '../../../i18n/en.json';
 
@@ -253,7 +253,7 @@ beforeEach(() => {
 		}))
 	});
 	client = new ConvexClient('https://chat-test.convex.cloud', { disabled: true });
-	delete adminThreadLifecycle.setThreadId;
+	delete keyedAdminThreadLifecycle.setThreadId;
 	delete capturedAttachments.props;
 	vi.mocked(toast.error).mockClear();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -297,7 +297,7 @@ describe('chat session lifecycle', () => {
 		const contentProps = { initialThreadId: threadId };
 		component = mount(ChatTestProvider<typeof contentProps>, {
 			target: document.body,
-			props: { client, content: AdminThreadLifecycleHarness, contentProps }
+			props: { client, content: KeyedAdminThreadLifecycleHarness, contentProps }
 		});
 		await tick();
 		const input = document.querySelector('textarea')!;
@@ -369,7 +369,7 @@ describe('chat session lifecycle', () => {
 		).toEqual(['old-file']);
 	});
 
-	it('admin A to B to A puts a rejected A snapshot back into A', async () => {
+	it('keyed admin A to B to A preserves a rejected A snapshot in the new A instance', async () => {
 		localStorage.setItem(
 			'attachments:admin-support',
 			JSON.stringify({ 'thread-a': [storedAttachment(oldAttachment)] })
@@ -383,7 +383,7 @@ describe('chat session lifecycle', () => {
 		const contentProps = { initialThreadId: 'thread-a' };
 		component = mount(ChatTestProvider<typeof contentProps>, {
 			target: document.body,
-			props: { client, content: AdminThreadLifecycleHarness, contentProps }
+			props: { client, content: KeyedAdminThreadLifecycleHarness, contentProps }
 		});
 		await tick();
 		const input = document.querySelector('textarea')!;
@@ -392,9 +392,9 @@ describe('chat session lifecycle', () => {
 		sendButton().click();
 		await tick();
 
-		flushSync(() => adminThreadLifecycle.setThreadId?.('thread-b'));
+		flushSync(() => keyedAdminThreadLifecycle.setThreadId?.('thread-b'));
 		await tick();
-		flushSync(() => adminThreadLifecycle.setThreadId?.('thread-a'));
+		flushSync(() => keyedAdminThreadLifecycle.setThreadId?.('thread-a'));
 		await tick();
 		expect(capturedAttachments.props?.attachments?.[0]).toBeUndefined();
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
+import type * as ConvexSvelte from 'convex-svelte';
 import { ConvexClient } from 'convex/browser';
 import type * as FileUploader from '#lib/chat/core/file-uploader.js';
 import type { AttachmentUploadResult } from '#lib/chat/core/file-uploader.js';
@@ -12,16 +13,45 @@ vi.mock('svelte/reactivity', () => import('#lib/chat/ui/test-fixtures/client-rea
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 vi.mock('$app/state', () => import('./test-fixtures/page-state.svelte.ts'));
 vi.mock('$app/env', () => ({ browser: true, dev: true, building: false, version: 'test-build' }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', async () => {
+	const { page } = await import('./test-fixtures/page-state.svelte.ts');
+	return {
+		goto: async (url: string) => {
+			page.url = new URL(url, page.url);
+		},
+		afterNavigate: vi.fn()
+	};
+});
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('runed/kit', () => ({
 	useSearchParams: () => ({ mode: 'all', status: 'open', search: '' })
 }));
+const impersonation = vi.hoisted(() => ({ requests: [] as Array<{ userId: string }> }));
 vi.mock('#lib/auth-client.js', () => ({
 	authClient: {
 		useSession: () => ({ subscribe: () => () => {} }),
-		admin: { checkRolePermission: () => false }
+		admin: {
+			checkRolePermission: () => true,
+			impersonateUser: (request: { userId: string }) => {
+				impersonation.requests.push(request);
+				return new Promise(() => {});
+			}
+		}
 	}
+}));
+const threads = [
+	{ _id: 'thread-a', userId: 'user-a', userName: 'Ada', userEmail: 'ada@example.test' },
+	{ _id: 'thread-b', userId: 'user-b', userName: 'Bea', userEmail: 'bea@example.test' }
+];
+vi.mock('convex-svelte', async (importOriginal) => ({
+	...(await importOriginal<typeof ConvexSvelte>()),
+	usePaginatedQuery: () => ({
+		results: threads,
+		status: 'Exhausted',
+		isLoading: false,
+		error: undefined,
+		loadMore: () => false
+	})
 }));
 const media = vi.hoisted(() => ({ sm: false, lg: false, xl: false }));
 vi.mock('#lib/hooks/use-media.svelte.ts', () => ({ useMedia: () => media }));
@@ -30,12 +60,14 @@ vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('#lib/components/SEOHead.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/components/ui/drawer/index.js', () => ({ Root: () => {}, Content: () => {} }));
 vi.mock('#lib/components/ui/sheet/index.js', () => ({ Root: () => {}, Content: () => {} }));
-vi.mock('./thread-list.svelte', () => ({ default: () => {} }));
+const threadList = vi.hoisted(() => ({ select: (_threadId: string) => {} }));
+vi.mock('./thread-list.svelte', () => ({
+	default: (_anchor: unknown, props: { onThreadSelect: (threadId: string) => void }) => {
+		threadList.select = (threadId) => props.onThreadSelect(threadId);
+	}
+}));
 vi.mock('./thread-details.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/chat/ui/ChatMessages.svelte', () => ({ default: () => {} }));
-vi.mock('#lib/chat/ui/ChatAttachments.svelte', async () => ({
-	default: (await import('#lib/chat/ui/test-fixtures/CapturedChatAttachments.svelte')).default
-}));
 const transfers = vi.hoisted(
 	() => [] as Array<{ signal: AbortSignal; settle: (result: AttachmentUploadResult) => void }>
 );
@@ -55,12 +87,19 @@ vi.mock('#lib/chat/core/file-uploader.js', async (importOriginal) => ({
 	}
 }));
 
+import { clearPersistedChatState } from '#lib/chat/core/chat-persisted-state.ts';
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
-import { capturedAttachments } from '#lib/chat/ui/test-fixtures/CapturedChatAttachments.svelte';
 import { page } from './test-fixtures/page-state.svelte.ts';
 import AdminSupportPageHarness, {
 	adminSupportPage
 } from './test-fixtures/admin-support-page-harness.svelte';
+
+const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const layouts = [
+	{ layout: 'phone', sm: false, lg: false, xl: false },
+	{ layout: 'two panes', sm: true, lg: true, xl: false },
+	{ layout: 'three panes', sm: true, lg: true, xl: true }
+];
 
 let component: ReturnType<typeof mount> | undefined;
 let client: ConvexClient;
@@ -69,6 +108,15 @@ beforeEach(() => {
 	client = new ConvexClient('https://chat-test.convex.cloud', { disabled: true });
 	localStorage.clear();
 	transfers.length = 0;
+	impersonation.requests.length = 0;
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+	);
 	vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost/attachment');
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 });
@@ -76,18 +124,69 @@ beforeEach(() => {
 afterEach(async () => {
 	if (component) await unmount(component);
 	component = undefined;
-	capturedAttachments.props = undefined;
 	await client.close();
 	document.body.replaceChildren();
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
 
+function storeImages(images: Record<string, string>) {
+	localStorage.setItem(
+		'attachments:admin-support',
+		JSON.stringify(
+			Object.fromEntries(
+				Object.entries(images).map(([threadId, name]) => [
+					threadId,
+					[
+						{
+							id: `stored-${name}`,
+							type: 'file',
+							name,
+							size: 1,
+							mimeType: 'image/gif',
+							url: PIXEL,
+							fileId: `file-${name}`,
+							savedAt: Date.now()
+						}
+					]
+				])
+			)
+		)
+	);
+}
+
+async function mountPage(layout: { sm: boolean; lg: boolean; xl: boolean }, threadId: string) {
+	Object.assign(media, layout);
+	page.url = new URL(`https://example.com/en/admin/support?thread=${threadId}`);
+	const contentProps = {};
+	component = mount(ChatTestProvider<typeof contentProps>, {
+		target: document.body,
+		props: { client, content: AdminSupportPageHarness, contentProps }
+	});
+	await tick();
+	return adminSupportPage.activeUploads!;
+}
+
 async function openThread(threadId: string) {
-	capturedAttachments.props = undefined;
 	flushSync(() => {
 		page.url = new URL(`https://example.com/en/admin/support?thread=${threadId}`);
 	});
 	await tick();
+}
+
+async function goBackToList() {
+	document.querySelector<HTMLButtonElement>('button[aria-label="Go back"]')!.click();
+	await vi.waitFor(() => expect(document.querySelector('textarea')).toBeNull());
+	expect(page.url.searchParams.has('thread')).toBe(false);
+}
+
+function chips() {
+	return [...document.querySelectorAll<HTMLElement>('[data-testid="attachment-chip"]')].map(
+		(chip) => ({
+			name: chip.textContent?.trim(),
+			uploading: chip.querySelector('[role="progressbar"]') !== null
+		})
+	);
 }
 
 function pick(file: File) {
@@ -96,39 +195,118 @@ function pick(file: File) {
 	input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-it.each([
-	{ layout: 'phone', sm: false, lg: false, xl: false },
-	{ layout: 'two panes', sm: true, lg: true, xl: false },
-	{ layout: 'three panes', sm: true, lg: true, xl: true }
-])(
+async function startUpload() {
+	pick(new File(['notes'], 'notes.txt', { type: 'text/plain' }));
+	await vi.waitFor(() => expect(transfers).toHaveLength(1));
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'notes.txt', uploading: true }]));
+}
+
+async function finishUploadAndReturn(activeUploads: { any: boolean }, returnToA: () => unknown) {
+	expect(transfers[0]!.signal.aborted).toBe(false);
+	expect(activeUploads.any).toBe(true);
+	transfers[0]!.settle({ fileId: 'file-notes', url: 'https://files.example/notes.txt' });
+	await vi.waitFor(() => expect(activeUploads.any).toBe(false));
+	await returnToA();
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'notes.txt', uploading: false }]));
+}
+
+it.each(layouts)(
 	'finishes an upload for its thread when the admin opens another thread meanwhile ($layout)',
-	async ({ sm, lg, xl }) => {
-		Object.assign(media, { sm, lg, xl });
-		page.url = new URL('https://example.com/en/admin/support?thread=thread-a');
-		const contentProps = {};
-		component = mount(ChatTestProvider<typeof contentProps>, {
-			target: document.body,
-			props: { client, content: AdminSupportPageHarness, contentProps }
-		});
-		await tick();
-		const activeUploads = adminSupportPage.activeUploads!;
-		pick(new File(['notes'], 'notes.txt', { type: 'text/plain' }));
-		await vi.waitFor(() => expect(transfers).toHaveLength(1));
-		await tick();
-		expect(capturedAttachments.props?.attachments).toMatchObject([{ name: 'notes.txt' }]);
+	async (layout) => {
+		storeImages({ 'thread-b': 'bravo.gif' });
+		const activeUploads = await mountPage(layout, 'thread-a');
+		await startUpload();
+
+		await openThread('thread-b');
+		await vi.waitFor(() => expect(chips()).toEqual([{ name: 'bravo.gif', uploading: false }]));
+
+		await finishUploadAndReturn(activeUploads, () => openThread('thread-a'));
+	}
+);
+
+it('finishes an upload for its thread when the admin goes back to the list and opens another thread (phone)', async () => {
+	storeImages({ 'thread-b': 'bravo.gif' });
+	const activeUploads = await mountPage(layouts[0]!, 'thread-a');
+	await startUpload();
+
+	await goBackToList();
+	expect(transfers[0]!.signal.aborted).toBe(false);
+	expect(activeUploads.any).toBe(true);
+	threadList.select('thread-b');
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'bravo.gif', uploading: false }]));
+
+	await finishUploadAndReturn(activeUploads, () => threadList.select('thread-a'));
+});
+
+it('cancels an upload when the admin leaves the support page from the list', async () => {
+	const activeUploads = await mountPage(layouts[0]!, 'thread-a');
+	await startUpload();
+	await goBackToList();
+
+	await unmount(component!);
+	component = undefined;
+
+	expect(transfers[0]!.signal.aborted).toBe(true);
+	expect(activeUploads.any).toBe(false);
+});
+
+it.each([
+	{ end: 'the admin signs out', endSession: () => clearPersistedChatState() },
+	{
+		end: 'the session ends in another tab',
+		endSession: () =>
+			window.dispatchEvent(
+				new StorageEvent('storage', { key: 'chat:session-ended', newValue: 'ended' })
+			)
+	}
+])('cancels an upload of a thread the admin left when $end', async ({ endSession }) => {
+	const activeUploads = await mountPage(layouts[1]!, 'thread-a');
+	await startUpload();
+	await openThread('thread-b');
+
+	flushSync(endSession);
+	await tick();
+
+	expect(transfers[0]!.signal.aborted).toBe(true);
+	expect(activeUploads.any).toBe(false);
+	await openThread('thread-a');
+	expect(chips()).toEqual([]);
+});
+
+it('closes the attachment preview of a thread when the admin returns to another thread', async () => {
+	storeImages({ 'thread-a': 'alpha.gif', 'thread-b': 'bravo.gif' });
+	await mountPage(layouts[1]!, 'thread-b');
+	const title = () =>
+		document.querySelector('[data-slot="attachment-preview-title"]')?.textContent?.trim();
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'bravo.gif', uploading: false }]));
+	await openThread('thread-a');
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'alpha.gif', uploading: false }]));
+	document.querySelector<HTMLElement>('[data-testid="attachment-chip"]')!.click();
+	await vi.waitFor(() => expect(title()).toBe('alpha.gif'));
+
+	await openThread('thread-b');
+
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'bravo.gif', uploading: false }]));
+	expect(title()).toBeUndefined();
+});
+
+it.each(layouts)(
+	'shows another thread ready to impersonate while one impersonation is pending ($layout)',
+	async (layout) => {
+		await mountPage(layout, 'thread-a');
+		const impersonate = () =>
+			document.querySelector<HTMLButtonElement>('[data-testid="admin-support-impersonate"]')!;
+		impersonate().click();
+		await vi.waitFor(() => expect(impersonate().disabled).toBe(true));
+		expect(impersonation.requests).toEqual([{ userId: 'user-a' }]);
 
 		await openThread('thread-b');
 
-		expect(transfers[0]!.signal.aborted).toBe(false);
-		expect(activeUploads.any).toBe(true);
-		expect(capturedAttachments.props?.attachments ?? []).toEqual([]);
-
-		transfers[0]!.settle({ fileId: 'file-notes', url: 'https://files.example/notes.txt' });
-		await vi.waitFor(() => expect(activeUploads.any).toBe(false));
-		await openThread('thread-a');
-
-		expect(capturedAttachments.props?.attachments).toMatchObject([
-			{ name: 'notes.txt', uploadState: { status: 'success', fileId: 'file-notes' } }
-		]);
+		await vi.waitFor(() => expect(document.body.textContent).toContain('bea@example.test'));
+		expect(impersonate().disabled).toBe(false);
+		impersonate().click();
+		await vi.waitFor(() =>
+			expect(impersonation.requests).toEqual([{ userId: 'user-a' }, { userId: 'user-b' }])
+		);
 	}
 );

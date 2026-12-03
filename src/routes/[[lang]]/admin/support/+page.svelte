@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import SEOHead from '#lib/components/SEOHead.svelte';
 	import * as v from 'valibot';
 	import { useSearchParams } from 'runed/kit';
@@ -31,10 +32,15 @@
 	// Per-request overlay state shared with thread-chat via context
 	const adminSupportUI = adminSupportUIContext.set(new AdminSupportUIManager());
 
-	// The composer outlives this page, so a reply still open when the page is
-	// left settles into the next visit. A session that ends while the page stays
-	// open empties it in place, and the thread view remounts on it below.
+	// The composer with its drafts lives outside {#key threadId}, so drafts
+	// and a reply refused after its thread was left survive thread switches, and
+	// outside this page, so a reply still open when the page is left settles into
+	// the next visit. A session that ends while the page stays open empties it in
+	// place, and the thread view remounts on it below. The page keeps the files
+	// of every thread it left until it unmounts, so an upload runs on while the
+	// admin opens another thread or the list.
 	const composer = chatComposerFor('admin-support', { storeFiles: true });
+	onDestroy(composer.keepFiles());
 
 	// Filter state schema (thread managed separately to avoid reload on selection)
 	const filterSchema = v.object({
@@ -198,13 +204,15 @@
 			<Pane defaultSize={50} minSize={30}>
 				{#if threadId}
 					{#key composer.session}
-						<ThreadChat
-							{threadId}
-							initialThread={selectedThread}
-							{canImpersonate}
-							viewerId={adminUserId}
-							{composer}
-						/>
+						{#key threadId}
+							<ThreadChat
+								{threadId}
+								initialThread={selectedThread}
+								{canImpersonate}
+								viewerId={adminUserId}
+								{composer}
+							/>
+						{/key}
 					{/key}
 				{:else}
 					<div
@@ -262,13 +270,15 @@
 			<Pane defaultSize={70} minSize={50}>
 				{#if threadId}
 					{#key composer.session}
-						<ThreadChat
-							{threadId}
-							initialThread={selectedThread}
-							{canImpersonate}
-							viewerId={adminUserId}
-							{composer}
-						/>
+						{#key threadId}
+							<ThreadChat
+								{threadId}
+								initialThread={selectedThread}
+								{canImpersonate}
+								viewerId={adminUserId}
+								{composer}
+							/>
+						{/key}
 					{/key}
 				{:else}
 					<div
@@ -306,14 +316,16 @@
 			<SlidingPanel open={!!threadId} surface="background">
 				{#if threadId}
 					{#key composer.session}
-						<ThreadChat
-							{threadId}
-							initialThread={selectedThread}
-							{canImpersonate}
-							viewerId={adminUserId}
-							onBackClick={clearThread}
-							{composer}
-						/>
+						{#key threadId}
+							<ThreadChat
+								{threadId}
+								initialThread={selectedThread}
+								{canImpersonate}
+								viewerId={adminUserId}
+								onBackClick={clearThread}
+								{composer}
+							/>
+						{/key}
 					{/key}
 				{/if}
 			</SlidingPanel>
