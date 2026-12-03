@@ -986,11 +986,12 @@ const SETTINGS_NAMES = new Map(
 );
 
 /**
- * The names of the Vitest projects in `configPath`: the inline entries of its `projects` array, or
- * the one project of its `test` block. A name comes from a string literal, from
- * `toolingTestSettings`, from an object literal that spreads the shared settings, or from
- * `mergeConfig` of such arguments. Any other form throws, so a project written in another form
- * fails the matrix check instead of escaping it.
+ * The names of the Vitest projects in `configPath`: the inline entries of the `projects` array in
+ * the `test` block of its default export, or the one project of that block. A name comes from a
+ * string literal, from `toolingTestSettings`, from an object literal that spreads the shared
+ * settings, or from `mergeConfig` of two such arguments. Any other form throws, so a project
+ * written in another form fails the matrix check instead of escaping it, and so does a `test` or
+ * `projects` property outside that place.
  */
 function vitestProjects(configPath: string): string[] {
 	const source = ts.createSourceFile(
@@ -999,25 +1000,38 @@ function vitestProjects(configPath: string): string[] {
 		ts.ScriptTarget.Latest,
 		true
 	);
-	const arrays: ts.ArrayLiteralExpression[] = [];
-	const tests: ts.Expression[] = [];
-	const visit = (node: ts.Node): void => {
-		if (ts.isPropertyAssignment(node) && node.name.getText() === 'projects') {
-			if (!ts.isArrayLiteralExpression(node.initializer)) throw unreadable(node);
-			arrays.push(node.initializer);
-		} else if (ts.isPropertyAssignment(node) && node.name.getText() === 'test') {
-			tests.push(node.initializer);
-		}
-		ts.forEachChild(node, visit);
-	};
+	type Owner = 'config' | 'test' | 'other';
+	const arrays: Array<{ node: ts.ArrayLiteralExpression; owner: Owner }> = [];
+	const tests: Array<{ node: ts.Expression; owner: Owner }> = [];
 	const unreadable = (node: ts.Node) =>
 		new Error(`cannot read the name of the Vitest project ${node.getText()}`);
-	visit(source);
+	const keyOf = (name: ts.PropertyName) =>
+		ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
+	const visit = (node: ts.Node, owner: Owner): void => {
+		if (ts.isShorthandPropertyAssignment(node) && node.name.text === 'projects') {
+			throw unreadable(node);
+		}
+		if (!ts.isPropertyAssignment(node)) {
+			ts.forEachChild(node, (child) => visit(child, owner));
+			return;
+		}
+		const key = keyOf(node.name);
+		if (key === 'projects') {
+			if (!ts.isArrayLiteralExpression(node.initializer)) throw unreadable(node);
+			arrays.push({ node: node.initializer, owner });
+		} else if (key === 'test') {
+			tests.push({ node: node.initializer, owner });
+		}
+		visit(node.initializer, owner === 'config' && key === 'test' ? 'test' : 'other');
+	};
+	const exported = source.statements.find(ts.isExportAssignment);
+	if (!exported) throw new Error(`expected a default export in ${configPath}`);
+	visit(exported.expression, 'config');
 	const property = (node: ts.Expression, key: string) =>
 		ts.isObjectLiteralExpression(node)
 			? node.properties.find(
 					(entry): entry is ts.PropertyAssignment =>
-						ts.isPropertyAssignment(entry) && entry.name.getText() === key
+						ts.isPropertyAssignment(entry) && keyOf(entry.name) === key
 				)?.initializer
 			: undefined;
 	const nameOf = (node: ts.Expression): string | undefined => {
@@ -1038,7 +1052,8 @@ function vitestProjects(configPath: string): string[] {
 		if (
 			ts.isCallExpression(node) &&
 			ts.isIdentifier(node.expression) &&
-			node.expression.text === 'mergeConfig'
+			node.expression.text === 'mergeConfig' &&
+			node.arguments.length === 2
 		) {
 			return node.arguments.reduce<string | undefined>(
 				(name, argument) => nameOf(argument) ?? name,
@@ -1055,10 +1070,13 @@ function vitestProjects(configPath: string): string[] {
 	if (arrays.length > 1) throw new Error(`expected one projects array, found ${arrays.length}`);
 	const [projects] = arrays;
 	if (projects) {
-		return projects.elements.map((element) => projectName(element, property(element, 'test')));
+		if (projects.owner !== 'test') throw unreadable(projects.node);
+		return projects.node.elements.map((element) => projectName(element, property(element, 'test')));
 	}
 	if (tests.length !== 1) throw new Error(`expected one test block, found ${tests.length}`);
-	return [projectName(tests[0]!, tests[0])];
+	const [test] = tests;
+	if (test!.owner !== 'config') throw unreadable(test!.node);
+	return [projectName(test!.node, test!.node)];
 }
 
 describe.skipIf(process.platform === 'win32')('required Unit Tests check', () => {
@@ -1356,11 +1374,14 @@ describe.skipIf(process.platform === 'win32')('superseded preview E2E cancellati
 });
 
 describe('Vitest project names', () => {
-	function projectsOf(test: string): string[] {
+	function projectsOf(
+		test: string,
+		source = `export default defineConfig({ test: ${test} });`
+	): string[] {
 		const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vitest-projects-'));
 		try {
 			const file = path.join(directory, 'vitest.config.ts');
-			fs.writeFileSync(file, `export default defineConfig({ test: ${test} });\n`);
+			fs.writeFileSync(file, `${source}\n`);
 			return vitestProjects(file);
 		} finally {
 			fs.rmSync(directory, { recursive: true, force: true });
@@ -1435,6 +1456,11 @@ describe('Vitest project names', () => {
 			'the vitest.config.ts of a lint plugin package',
 			`{ ...sharedTestSettings, ...toolingTestSettings, exclude: sharedTestSettings.exclude }`,
 			['tooling']
+		],
+		[
+			'a test block with quoted projects and test keys',
+			`{ name: 'outer', 'projects': [{ 'test': { name: 'inner' } }] }`,
+			['inner']
 		]
 	])('names the projects of %s', (_, test, names) => {
 		expect(projectsOf(test)).toEqual(names);
@@ -1463,8 +1489,32 @@ describe('Vitest project names', () => {
 		[
 			`mergeConfig(sharedTestSettings, { exclude: [] })`,
 			'cannot read the name of the Vitest project'
-		]
+		],
+		[
+			`{ ...toolingTestSettings, 'projects': inlineProjects() }`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ ...toolingTestSettings, ['projects']: [] }`, 'cannot read the name of the Vitest project'],
+		[
+			`toolingTestSettings, server: { projects: [{ test: { name: 'ghost' } }] }`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`mergeConfig(toolingTestSettings, { name: 'actual' }, { name: 'fake' })`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ ...toolingTestSettings, projects }`, 'cannot read the name of the Vitest project']
 	])('refuses the test block %s', (test, message) => {
 		expect(() => projectsOf(test)).toThrow(message);
+	});
+
+	it.each([
+		[
+			`export default defineConfig({ define: { test: { name: 'ghost' } } });`,
+			'cannot read the name of the Vitest project'
+		],
+		[`const config = defineConfig({ test: toolingTestSettings });`, 'expected a default export']
+	])('refuses the config %s', (source, message) => {
+		expect(() => projectsOf('toolingTestSettings', source)).toThrow(message);
 	});
 });
