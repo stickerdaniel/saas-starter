@@ -45,6 +45,8 @@ export type ConvexCursorTableState<TItem, TSortField extends string, TFilterKeys
 	goLast: () => Promise<void>;
 	goNext: () => void;
 	goPrevious: () => Promise<void>;
+	/** Forget every cached page snapshot. Page cursors stay, so back navigation keeps working. */
+	dropCachedPages: () => void;
 };
 
 type QueryIdentity<TFilterKeys extends string, TSortField extends string> = {
@@ -303,6 +305,7 @@ export function createConvexCursorTable<
 
 	let pageCursors = $state<Array<string | null>>([null]);
 	let pageCache = $state<Record<number, CursorListResult<TItem>>>({});
+	let cacheGeneration = 0;
 	let isJumpingToLastPage = $state(false);
 	let isResolvingPreviousPage = $state(false);
 
@@ -465,6 +468,11 @@ export function createConvexCursorTable<
 		pageCursors = nextCursors;
 	}
 
+	function dropCachedPages() {
+		cacheGeneration += 1;
+		pageCache = {};
+	}
+
 	function resetPagination() {
 		if (urlState.page !== '1' || urlState.cursor !== '') {
 			writePageCursor('1', '');
@@ -620,11 +628,14 @@ export function createConvexCursorTable<
 			isResolvingPreviousPage = true;
 			try {
 				const identitySnapshot = serializeQueryIdentity(getQueryIdentity());
+				const generation = cacheGeneration;
 				const hydrated = await hydrateCursorPathToPage(previousIndex, identitySnapshot);
 				if (!hydrated || !isIdentitySnapshotCurrent(identitySnapshot)) return;
 
 				pageCursors = hydrated.cursors;
-				pageCache = buildTrimmedCache(hydrated.cache, pageIndex, maxCachedPages);
+				if (generation === cacheGeneration) {
+					pageCache = buildTrimmedCache(hydrated.cache, pageIndex, maxCachedPages);
+				}
 				previousCursor = hydrated.cursors[previousIndex];
 			} catch (error) {
 				console.error('Failed to navigate to previous page', error);
@@ -744,6 +755,7 @@ export function createConvexCursorTable<
 		goFirst,
 		goLast,
 		goNext,
-		goPrevious
+		goPrevious,
+		dropCachedPages
 	};
 }

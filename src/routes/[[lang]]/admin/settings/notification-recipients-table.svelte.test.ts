@@ -335,7 +335,10 @@ it('follows a later server change once a bulk update has settled', async () => {
 	expect(shown('notifyNewSignups')).toEqual(['false', 'true', 'true']);
 });
 
-it('keeps a settled toggle on a cached page until the page refreshes', async () => {
+const firstSwitch = () =>
+	toggle('notifyNewSupportTickets', 'first@example.com')?.getAttribute('aria-checked') ?? 'loading';
+
+const mountTwoPages = async () => {
 	await unmount(component!);
 	document.body.replaceChildren();
 	mountTable(
@@ -343,23 +346,69 @@ it('keeps a settled toggle on a cached page until the page refreshes', async () 
 			recipient(index ? `paged${index}@example.com` : 'first@example.com')
 		)
 	);
-	click('notifyNewSupportTickets', 'first@example.com');
+};
+
+const leavePageOne = async () => {
 	await turnPage('next');
 	server.publish();
 	await settle();
-	expect(toggle('notifyNewSupportTickets', 'first@example.com')).toBeNull();
+	expect(firstSwitch()).toBe('loading');
+};
 
+it('loads page one again when a toggle on it settles on page two', async () => {
+	await mountTwoPages();
+	click('notifyNewSupportTickets', 'first@example.com');
+	await leavePageOne();
 	server.commit(server.operation(0));
 	await settle();
+
 	await turnPage('prev');
-	expect(toggle('notifyNewSupportTickets', 'first@example.com').getAttribute('aria-checked')).toBe(
-		'true'
-	);
+	expect(firstSwitch()).toBe('loading');
+	server.publish();
+	await settle();
+	expect(firstSwitch()).toBe('true');
 
 	server.write('first@example.com', 'notifyNewSupportTickets', false);
 	server.publish();
+	flushSync();
+	expect(firstSwitch()).toBe('false');
+});
+
+it('loads page one again when the last of three toggles settles on page two', async () => {
+	await mountTwoPages();
+	click('notifyNewSupportTickets', 'first@example.com');
+	click('notifyNewSupportTickets', 'first@example.com');
+	click('notifyNewSupportTickets', 'first@example.com');
+	server.commit(server.operation(0));
 	await settle();
-	expect(toggle('notifyNewSupportTickets', 'first@example.com').getAttribute('aria-checked')).toBe(
-		'false'
-	);
+	server.commit(server.operation(1));
+	await settle();
+	expect(firstSwitch()).toBe('true');
+
+	await leavePageOne();
+	server.commit(server.operation(2));
+	await settle();
+	await turnPage('prev');
+	expect(firstSwitch()).toBe('loading');
+	server.publish();
+	await settle();
+	expect(firstSwitch()).toBe('true');
+});
+
+it('keeps a settled toggle when a later toggle on the returned page fails', async () => {
+	await mountTwoPages();
+	click('notifyNewSupportTickets', 'first@example.com');
+	await leavePageOne();
+	server.commit(server.operation(0));
+	await settle();
+	await turnPage('prev');
+	expect(firstSwitch()).toBe('loading');
+	server.publish();
+	await settle();
+
+	click('notifyNewSupportTickets', 'first@example.com');
+	expect(firstSwitch()).toBe('false');
+	server.operation(1).reject(new Error('Refused'));
+	await settle();
+	expect(firstSwitch()).toBe('true');
 });

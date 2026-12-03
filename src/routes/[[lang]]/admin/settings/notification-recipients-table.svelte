@@ -117,13 +117,7 @@
 	// Track pending updates for optimistic UI
 	const pendingUpdates = new SvelteMap<
 		string,
-		{
-			email: string;
-			field: ToggleField;
-			value: boolean;
-			since: number | undefined;
-			settled: boolean;
-		}
+		{ email: string; field: ToggleField; value: boolean }
 	>();
 
 	// Row selection state
@@ -138,10 +132,8 @@
 	const recipientsWithUpdates: NotificationRecipient[] = $derived.by(() =>
 		recipientsTable.rows.map((recipient) => {
 			let shown = recipient;
-			for (const { email, field, value, since, settled } of pendingUpdates.values()) {
-				if (email === recipient.email && (!settled || recipient.updatedAt === since)) {
-					shown = { ...shown, [field]: value };
-				}
+			for (const { email, field, value } of pendingUpdates.values()) {
+				if (email === recipient.email) shown = { ...shown, [field]: value };
 			}
 			return shown;
 		})
@@ -154,47 +146,47 @@
 
 	function setPending(email: string, field: ToggleField, value: boolean) {
 		const key = `${field}:${email}`;
-		const since = recipientsTable.rows.find((row) => row.email === email)?.updatedAt;
-		const update = { email, field, value, since, settled: false };
+		const update = { email, field, value };
 		pendingUpdates.set(key, update);
-		return (succeeded: boolean) => {
-			if (pendingUpdates.get(key) !== update) return;
-			if (succeeded) pendingUpdates.set(key, { ...update, settled: true });
-			else pendingUpdates.delete(key);
+		return () => {
+			if (pendingUpdates.get(key) === update) pendingUpdates.delete(key);
 		};
 	}
 
-	async function togglePreference(email: string, field: ToggleField, currentValue: boolean) {
-		const newValue = !currentValue;
-		const settle = setPending(email, field, newValue);
-
+	async function update(
+		emails: string[],
+		field: ToggleField,
+		value: boolean,
+		write: () => Promise<null>
+	) {
+		const settles = emails.map((email) => setPending(email, field, value));
 		try {
-			await client.mutation(api.admin.notificationPreferences.mutations.updatePreference, {
-				email,
-				field,
-				value: newValue
-			});
-		} catch (error) {
-			settle(false);
-			throw error;
+			await write();
+			recipientsTable.dropCachedPages();
+		} finally {
+			for (const settle of settles) settle();
 		}
-		settle(true);
 	}
 
-	async function setPreferenceForMany(emails: string[], field: ToggleField, value: boolean) {
-		const settles = emails.map((email) => setPending(email, field, value));
+	function togglePreference(email: string, field: ToggleField, currentValue: boolean) {
+		const value = !currentValue;
+		return update([email], field, value, () =>
+			client.mutation(api.admin.notificationPreferences.mutations.updatePreference, {
+				email,
+				field,
+				value
+			})
+		);
+	}
 
-		try {
-			await client.mutation(api.admin.notificationPreferences.mutations.updatePreferences, {
+	function setPreferenceForMany(emails: string[], field: ToggleField, value: boolean) {
+		return update(emails, field, value, () =>
+			client.mutation(api.admin.notificationPreferences.mutations.updatePreferences, {
 				emails,
 				field,
 				value
-			});
-		} catch (error) {
-			for (const settle of settles) settle(false);
-			throw error;
-		}
-		for (const settle of settles) settle(true);
+			})
+		);
 	}
 
 	async function removeEmail(email: string) {

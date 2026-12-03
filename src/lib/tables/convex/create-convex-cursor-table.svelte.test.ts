@@ -103,3 +103,113 @@ it('keeps the total through page navigation and updates it for changed filters',
 	expect(component.table.isUnfiltered).toBe(false);
 	expect(document.body.textContent).toContain('Page 1 of 1');
 });
+
+type ListArgs = { cursor?: string; role: string };
+
+/** Three pages of one row each; every row carries the server version it was read at. */
+function mountVersionedPages(href: string) {
+	let url = $state.raw(new URL(href));
+	routing.getUrl = () => url;
+	const server = { version: 1 };
+	const results = new Map<string, unknown>();
+	const pending: Array<() => void> = [];
+	const heldQueries: Array<() => void> = [];
+	const pages: Record<string, { row: string; next: string | null }> = {
+		'': { row: 'a', next: 'p2' },
+		p2: { row: 'b', next: 'p3' },
+		p3: { row: 'c', next: null }
+	};
+	const read = (name: string, args: ListArgs) => {
+		if (name === 'test:count') return 3;
+		const page = pages[args.cursor ?? '']!;
+		return {
+			items: [`${page.row}${server.version}`],
+			continueCursor: page.next,
+			isDone: page.next === null
+		};
+	};
+	const key = (name: string, args: unknown) => JSON.stringify([name, args]);
+	const client = {
+		disabled: false,
+		closed: false,
+		client: { localQueryResult: (name: string, args: unknown) => results.get(key(name, args)) },
+		onUpdate: (
+			query: FunctionReference<'query'>,
+			args: ListArgs,
+			callback: (value: unknown) => void
+		) => {
+			const name = getFunctionName(query);
+			let active = true;
+			pending.push(() => {
+				if (!active) return;
+				const value = read(name, args);
+				results.set(key(name, args), value);
+				callback(value);
+			});
+			return () => {
+				active = false;
+				results.delete(key(name, args));
+			};
+		},
+		query: (query: FunctionReference<'query'>, args: ListArgs) => {
+			const value = read(getFunctionName(query), args);
+			return new Promise((resolve) => heldQueries.push(() => resolve(value)));
+		}
+	};
+	const deliver = () => {
+		flushSync();
+		for (const callback of pending.splice(0)) callback();
+		flushSync();
+	};
+	const followNavigation = () => {
+		flushSync(() => {
+			url = new URL(routing.goto.mock.lastCall![0], url);
+		});
+	};
+	component = mount(CursorTableHarness, {
+		target: document.body,
+		props: { client: client as unknown as ConvexClient }
+	});
+	deliver();
+	return { server, heldQueries, deliver, followNavigation, table: component.table };
+}
+
+it('loads a revisited page again after its cached copy is dropped', async () => {
+	const pages = mountVersionedPages('https://example.com/users');
+	pages.table.goNext();
+	pages.followNavigation();
+	pages.deliver();
+	pages.table.goNext();
+	pages.followNavigation();
+	pages.deliver();
+	expect(pages.table.rows).toEqual(['c1']);
+
+	pages.server.version = 2;
+	pages.table.dropCachedPages();
+	const back = pages.table.goPrevious();
+	expect(pages.heldQueries).toHaveLength(0);
+	await back;
+	pages.followNavigation();
+	expect(pages.table.rows).toEqual([]);
+	pages.deliver();
+	expect(pages.table.rows).toEqual(['b2']);
+});
+
+it('keeps pages read before a drop out of the cache', async () => {
+	const pages = mountVersionedPages('https://example.com/users?page=3&cursor=p3');
+	expect(pages.table.rows).toEqual(['c1']);
+
+	const back = pages.table.goPrevious();
+	flushSync();
+	pages.server.version = 2;
+	pages.table.dropCachedPages();
+	for (const release of pages.heldQueries.splice(0)) release();
+	await back;
+	pages.followNavigation();
+	pages.deliver();
+	expect(pages.table.rows).toEqual(['b2']);
+
+	await pages.table.goPrevious();
+	pages.followNavigation();
+	expect(pages.table.rows).toEqual(['a2']);
+});
