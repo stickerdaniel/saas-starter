@@ -801,7 +801,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/vitest-sequencer.contract.test.ts': {
-		sha256: '16294a466f03cc5ab0654f8bb4baf116a6e5fcffd25648aec607ae0263965aa9',
+		sha256: '71f63e837835c8b81c9ca1c22f18cf04ed49c991cd30e37f6cfb990b65f08252',
 		edits: [
 			[
 				"import { creatorPackageState, FLAT_CHECK_LAYOUT } from './static-checks';",
@@ -813,8 +813,8 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"const suite = 'scripts/static-checks.test.ts';"
 			],
 			[
-				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from '../apps/web/scripts/vitest-sequencer';",
-				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './heavy-suites';"
+				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer, heavySuiteSequencer } from '../apps/web/scripts/vitest-sequencer';",
+				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './heavy-suites';\nimport { heavySuiteSequencer } from '../apps/web/scripts/vitest-sequencer';"
 			],
 			[
 				'exclude: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude]',
@@ -823,25 +823,13 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/vitest-sequencer.ts': {
-		sha256: 'c819ac3986d8acb033a4a638a9888b562c1f44e02e294527516d827ebadf2fea',
+		sha256: '9322d32addace5958f7de5ad470f21ff2aae2ad7ff6045e6adbf718a1fb11443',
 		edits: [
-			[
-				"import { BaseSequencer, type TestSpecification } from 'vitest/node';",
-				"import {\n\tBaseSequencer,\n\ttype TestSequencerConstructor,\n\ttype TestSpecification\n} from 'vitest/node';"
-			],
 			{
 				from: '/**\n * Root-relative paths of the slowest tooling suites',
 				until: '/**\n * The 0-based shard',
 				to: "export const HEAVY_TOOLING_SUITES = [\n\t'scripts/playwright-selection.test.ts',\n\t'scripts/third-party-licenses/kit-build.test.ts'\n];\n\n"
-			},
-			[
-				'export class HeavySuiteSequencer extends BaseSequencer {',
-				'export function heavySuiteSequencer(\n\theavySuites: readonly string[]\n): TestSequencerConstructor {\n\tconst heavyPositions = new Map(heavySuites.map((file, position) => [file, position]));\n\treturn class HeavySuiteSequencer extends BaseSequencer {'
-			],
-			[
-				'\t\treturn [...others, ...light, ...heavy];\n\t}\n}\n',
-				'\t\treturn [...others, ...light, ...heavy];\n\t}\n\t};\n}\n\nexport const HeavySuiteSequencer = heavySuiteSequencer(HEAVY_TOOLING_SUITES);\n'
-			]
+			}
 		]
 	},
 	'vite.config.ts': {
