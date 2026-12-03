@@ -117,7 +117,13 @@
 	// Track pending updates for optimistic UI
 	const pendingUpdates = new SvelteMap<
 		string,
-		{ email: string; field: ToggleField; value: boolean }
+		{
+			email: string;
+			field: ToggleField;
+			value: boolean;
+			since: number | undefined;
+			settled: boolean;
+		}
 	>();
 
 	// Row selection state
@@ -132,8 +138,10 @@
 	const recipientsWithUpdates: NotificationRecipient[] = $derived.by(() =>
 		recipientsTable.rows.map((recipient) => {
 			let shown = recipient;
-			for (const { email, field, value } of pendingUpdates.values()) {
-				if (email === recipient.email) shown = { ...shown, [field]: value };
+			for (const { email, field, value, since, settled } of pendingUpdates.values()) {
+				if (email === recipient.email && (!settled || recipient.updatedAt === since)) {
+					shown = { ...shown, [field]: value };
+				}
 			}
 			return shown;
 		})
@@ -146,10 +154,13 @@
 
 	function setPending(email: string, field: ToggleField, value: boolean) {
 		const key = `${field}:${email}`;
-		const update = { email, field, value };
+		const since = recipientsTable.rows.find((row) => row.email === email)?.updatedAt;
+		const update = { email, field, value, since, settled: false };
 		pendingUpdates.set(key, update);
-		return () => {
-			if (pendingUpdates.get(key) === update) pendingUpdates.delete(key);
+		return (succeeded: boolean) => {
+			if (pendingUpdates.get(key) !== update) return;
+			if (succeeded) pendingUpdates.set(key, { ...update, settled: true });
+			else pendingUpdates.delete(key);
 		};
 	}
 
@@ -163,9 +174,11 @@
 				field,
 				value: newValue
 			});
-		} finally {
-			settle();
+		} catch (error) {
+			settle(false);
+			throw error;
 		}
+		settle(true);
 	}
 
 	async function setPreferenceForMany(emails: string[], field: ToggleField, value: boolean) {
@@ -177,9 +190,11 @@
 				field,
 				value
 			});
-		} finally {
-			for (const settle of settles) settle();
+		} catch (error) {
+			for (const settle of settles) settle(false);
+			throw error;
 		}
+		for (const settle of settles) settle(true);
 	}
 
 	async function removeEmail(email: string) {

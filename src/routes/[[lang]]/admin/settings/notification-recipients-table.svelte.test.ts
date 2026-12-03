@@ -52,6 +52,7 @@ import RecipientsTableHarness from './test-fixtures/RecipientsTableHarness.svelt
 
 type Field = 'notifyNewSupportTickets' | 'notifyNewSignups';
 type UpdateArgs = ({ email: string } | { emails: string[] }) & { field: Field; value: boolean };
+type PageArgs = { cursor?: string; numItems?: number };
 type Operation = {
 	name: string;
 	args: UpdateArgs;
@@ -61,29 +62,57 @@ type Operation = {
 
 const emails = ['first@example.com', 'second@example.com', 'third@example.com'];
 
+const recipient = (email: string, name?: string): NotificationRecipient => ({
+	email,
+	name,
+	isAdminUser: false,
+	notifyNewSupportTickets: false,
+	notifyUserReplies: false,
+	notifyNewSignups: false,
+	notifyNewCustomers: false,
+	notifyCancellations: false,
+	createdAt: 0,
+	updatedAt: 0
+});
+
 /** A Convex deployment whose query transitions and mutation settlements the test sends. */
 function createServer(initialRows: NotificationRecipient[]) {
 	let rows = initialRows;
+	let clock = 0;
 	const results = new Map<string, unknown>();
-	const subscriptions = new Map<string, { name: string; callback: (value: unknown) => void }>();
+	const subscriptions = new Set<{
+		queryKey: string;
+		name: string;
+		args: PageArgs;
+		callback: (value: unknown) => void;
+	}>();
 	const operations: Operation[] = [];
 	const key = (name: string, args: unknown) => JSON.stringify([name, args]);
-	const answer = (name: string) =>
-		name.endsWith(':getNotificationRecipientCount')
-			? rows.length
-			: { items: rows, continueCursor: null, isDone: true };
+	const answer = (name: string, { cursor, numItems }: PageArgs) => {
+		if (name.endsWith(':getNotificationRecipientCount')) return rows.length;
+		const start = Number(cursor ?? 0);
+		const end = start + (numItems ?? rows.length);
+		const isDone = end >= rows.length;
+		return { items: rows.slice(start, end), continueCursor: isDone ? null : `${end}`, isDone };
+	};
 
 	const client = {
 		disabled: false,
 		closed: false,
 		client: { localQueryResult: (name: string, args: unknown) => results.get(key(name, args)) },
-		onUpdate(query: FunctionReference<'query'>, args: unknown, callback: (value: unknown) => void) {
+		onUpdate(
+			query: FunctionReference<'query'>,
+			args: PageArgs,
+			callback: (value: unknown) => void
+		) {
 			const name = getFunctionName(query);
-			const queryKey = key(name, args);
-			subscriptions.set(queryKey, { name, callback });
+			const subscription = { queryKey: key(name, args), name, args, callback };
+			subscriptions.add(subscription);
 			return () => {
-				subscriptions.delete(queryKey);
-				results.delete(queryKey);
+				subscriptions.delete(subscription);
+				if (![...subscriptions].some(({ queryKey }) => queryKey === subscription.queryKey)) {
+					results.delete(subscription.queryKey);
+				}
 			};
 		},
 		mutation: (reference: FunctionReference<'mutation'>, args: UpdateArgs) =>
@@ -93,12 +122,15 @@ function createServer(initialRows: NotificationRecipient[]) {
 	};
 
 	function write(email: string, field: Field, value: boolean) {
-		rows = rows.map((row) => (row.email === email ? { ...row, [field]: value } : row));
+		clock += 1;
+		rows = rows.map((row) =>
+			row.email === email ? { ...row, [field]: value, updatedAt: clock } : row
+		);
 	}
 
 	function publish() {
-		for (const [queryKey, { name, callback }] of subscriptions) {
-			const value = answer(name);
+		for (const { queryKey, name, args, callback } of subscriptions) {
+			const value = answer(name, args);
 			results.set(queryKey, value);
 			callback(value);
 		}
@@ -129,6 +161,17 @@ function createServer(initialRows: NotificationRecipient[]) {
 let server: ReturnType<typeof createServer>;
 let component: ReturnType<typeof mount> | undefined;
 
+function mountTable(rows: NotificationRecipient[]) {
+	server = createServer(rows);
+	component = mount(RecipientsTableHarness, {
+		target: document.body,
+		props: { client: server.client }
+	});
+	flushSync();
+	server.publish();
+	flushSync();
+}
+
 beforeEach(() => {
 	useDictionary(en);
 	// jsdom has no ResizeObserver; the email cells measure overflow.
@@ -140,27 +183,9 @@ beforeEach(() => {
 			disconnect() {}
 		}
 	);
-	server = createServer(
-		emails.map((email, index) => ({
-			email,
-			name: index === 0 ? 'Ada Lovelace' : undefined,
-			isAdminUser: false,
-			notifyNewSupportTickets: false,
-			notifyUserReplies: false,
-			notifyNewSignups: false,
-			notifyNewCustomers: false,
-			notifyCancellations: false,
-			createdAt: 0,
-			updatedAt: 0
-		}))
+	mountTable(
+		emails.map((email, index) => recipient(email, index === 0 ? 'Ada Lovelace' : undefined))
 	);
-	component = mount(RecipientsTableHarness, {
-		target: document.body,
-		props: { client: server.client }
-	});
-	flushSync();
-	server.publish();
-	flushSync();
 });
 
 afterEach(async () => {
@@ -184,6 +209,13 @@ const click = (field: Field, email: string) => {
 const selectAll = () => {
 	document.querySelector<HTMLElement>(`[aria-label="${en.admin.users.select_all}"]`)!.click();
 	flushSync();
+};
+
+const turnPage = async (direction: 'next' | 'prev') => {
+	document
+		.querySelector<HTMLElement>(`[data-testid="admin-settings-pagination-${direction}"]`)!
+		.click();
+	await settle();
 };
 
 const emailAndName = (email: string) =>
@@ -287,4 +319,47 @@ it('shows each recipient email with its name, or a dash without one', () => {
 		['second@example.com', '-'],
 		['third@example.com', '-']
 	]);
+});
+
+it('follows a later server change once a bulk update has settled', async () => {
+	selectAll();
+	click('notifyNewSignups', 'first@example.com');
+	server.commit(server.operation(0));
+	await settle();
+	expect(shown('notifyNewSignups')).toEqual(['true', 'true', 'true']);
+
+	server.write('first@example.com', 'notifyNewSignups', false);
+	server.publish();
+	flushSync();
+
+	expect(shown('notifyNewSignups')).toEqual(['false', 'true', 'true']);
+});
+
+it('keeps a settled toggle on a cached page until the page refreshes', async () => {
+	await unmount(component!);
+	document.body.replaceChildren();
+	mountTable(
+		Array.from({ length: 11 }, (_, index) =>
+			recipient(index ? `paged${index}@example.com` : 'first@example.com')
+		)
+	);
+	click('notifyNewSupportTickets', 'first@example.com');
+	await turnPage('next');
+	server.publish();
+	await settle();
+	expect(toggle('notifyNewSupportTickets', 'first@example.com')).toBeNull();
+
+	server.commit(server.operation(0));
+	await settle();
+	await turnPage('prev');
+	expect(toggle('notifyNewSupportTickets', 'first@example.com').getAttribute('aria-checked')).toBe(
+		'true'
+	);
+
+	server.write('first@example.com', 'notifyNewSupportTickets', false);
+	server.publish();
+	await settle();
+	expect(toggle('notifyNewSupportTickets', 'first@example.com').getAttribute('aria-checked')).toBe(
+		'false'
+	);
 });
