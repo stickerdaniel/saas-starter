@@ -96,7 +96,11 @@ describe('no-source-text-read', () => {
 			'a raw import.meta.glob',
 			`import.meta.glob('../convex/*.ts', { query: '?raw', import: 'default' });`
 		],
-		['a legacy raw import.meta.glob', `import.meta.glob('/src/lib/convex/*.ts', { as: 'raw' });`]
+		['a legacy raw import.meta.glob', `import.meta.glob('/src/lib/convex/*.ts', { as: 'raw' });`],
+		[
+			'a raw import.meta.glob with a brace extension',
+			`import.meta.glob('/src/**/*.{ts,svelte}', { query: '?raw' });`
+		]
 	])('reports a read through %s', (_kind, code) => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
 	});
@@ -185,6 +189,10 @@ describe('no-source-text-read', () => {
 		[
 			'a then callback',
 			`import('node:fs').then(({ readFileSync }) => readFileSync('src/lib/convex/users.ts', 'utf8'));`
+		],
+		[
+			'the default of an awaited module',
+			`const fs = (await import('node:fs')).default;\nfs.readFileSync('src/lib/convex/users.ts', 'utf8');`
 		]
 	])('reports a dynamic node:fs import read through %s', (_kind, code) => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
@@ -204,6 +212,7 @@ describe('no-source-text-read', () => {
 			'a const bound to Bun.file',
 			`const read = Bun.file;\nawait read('src/lib/convex/users.ts').text();`
 		],
+		['a const bound to Bun', `const B = Bun;\nawait B.file('src/lib/convex/users.ts').text();`],
 		[
 			'an alias of an alias',
 			`import { readFileSync } from 'node:fs';\nconst read = readFileSync;\nconst load = read;\nload('src/lib/convex/users.ts', 'utf8');`
@@ -312,6 +321,23 @@ describe('no-source-text-read', () => {
 			]);
 		});
 
+		it.each([
+			[
+				'a type-only import',
+				`import type { readSources } from '../../test-utils/source-scanner';\ntype Read = typeof readSources;`
+			],
+			[
+				'an inline type specifier',
+				`import { type readSources } from '../../test-utils/source-scanner';\ntype Read = typeof readSources;`
+			],
+			[
+				'a type query through a namespace import',
+				`import * as scan from '../../test-utils/source-scanner';\ntype Read = typeof scan.readSources;`
+			]
+		])('allows %s, which emits no read', (_kind, code) => {
+			expect(reports(code, helperTest)).toEqual([]);
+		});
+
 		it("allows the helper in a listed contract and the module's other exports anywhere", () => {
 			const code = `import { readSources } from '../../test-utils/source-scanner';${assertion}`;
 			expect(reports(code, 'src/lib/feature/__tests__/inventory.contract.test.ts')).toEqual([]);
@@ -376,6 +402,10 @@ describe('no-source-text-read', () => {
 		[
 			'a path under a fixture context cwd',
 			`${fsImport}import { join } from 'node:path';\nconst load = (context: { cwd: string }) => readFileSync(join(context.cwd, 'src/hooks.server.ts'), 'utf8');\nload({ cwd: '/tmp/fixture' });`
+		],
+		[
+			'a raw glob whose brace alternatives are not code',
+			`import.meta.glob('/src/**/*.{css,html}', { query: '?raw' });`
 		],
 		[
 			'a wrapper that ignores its parameter for the path',

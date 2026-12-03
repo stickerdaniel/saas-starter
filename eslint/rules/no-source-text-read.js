@@ -48,6 +48,7 @@ const PATH_MODULES = new Set(['path', 'node:path']);
 const URL_MODULES = new Set(['url', 'node:url']);
 const READERS = new Set(['readFileSync', 'readFile']);
 const FS_OBJECT_PATHS = new Set(['', 'promises', 'default', 'default.promises']);
+const FS_OBJECT_MEMBERS = new Set(['promises', 'default']);
 const PATH_HELPERS = new Set(['resolve', 'join', 'dirname']);
 const CODE_EXTENSIONS = new Set([
 	'.ts',
@@ -99,6 +100,14 @@ function findVariable(scope, name) {
 		if (variable) return variable;
 	}
 	return undefined;
+}
+
+function braceAlternatives(pattern) {
+	const group = /\{([^{}]*)\}/.exec(pattern);
+	if (!group) return [pattern];
+	const before = pattern.slice(0, group.index);
+	const after = pattern.slice(group.index + group[0].length);
+	return group[1].split(',').flatMap((option) => braceAlternatives(before + option + after));
 }
 
 const isImportMeta = (node) =>
@@ -254,11 +263,11 @@ export default {
 		/** True for a node:fs module, its `promises`, or either taken through `default`. */
 		const isFsPath = (keys) => FS_OBJECT_PATHS.has(keys.join('.'));
 
-		/** True for `fs`, `fs.promises` and `promises` bound from a node:fs module. */
+		/** True for `fs`, `fs.promises`, `fs.default` and `promises` bound from a node:fs module. */
 		function isFsObject(wrapped, seen = new Set()) {
 			const node = unwrap(wrapped);
 			if (node?.type === 'MemberExpression') {
-				return propertyName(node) === 'promises' && isFsObject(node.object, seen);
+				return FS_OBJECT_MEMBERS.has(propertyName(node)) && isFsObject(node.object, seen);
 			}
 			const loader = awaitedImport(node);
 			if (loader) return FS_MODULES.has(evaluate(loader.source, new Map()));
@@ -282,13 +291,19 @@ export default {
 			return modules.has(binding?.source) && binding.imported === 'default';
 		}
 
+		function isBun(wrapped, seen) {
+			const node = unwrap(wrapped);
+			if (node?.type === 'Identifier' && node.name === 'Bun' && isGlobal(node)) return true;
+			const alias = constAlias(node);
+			if (!alias || alias.keys.length || seen.has(alias.value)) return false;
+			return isBun(alias.value, new Set(seen).add(alias.value));
+		}
+
 		/** True when `object`, then `keys`, reaches `Bun.file` or a reader of a node:fs module. */
 		function isMemberReader(keys, object, seen) {
 			const property = keys.at(-1);
 			const prefix = keys.slice(0, -1);
-			if (property === 'file' && object.type === 'Identifier' && object.name === 'Bun') {
-				return prefix.length === 0 && isGlobal(object);
-			}
+			if (property === 'file') return prefix.length === 0 && isBun(object, seen);
 			return READERS.has(property) && isFsPath(prefix) && isFsObject(object, seen);
 		}
 
@@ -563,17 +578,21 @@ export default {
 		function checkModuleVariable(variable, helper) {
 			for (const reference of variable.references) {
 				if (reference.init || !reference.isRead() || reference.isValueReference === false) continue;
-				if (reference.identifier.parent?.type === 'TSTypeQuery') continue;
+				let parent = reference.identifier.parent;
+				while (parent?.type === 'TSQualifiedName') parent = parent.parent;
+				if (parent?.type === 'TSTypeQuery') continue;
 				checkModuleValue(reference.identifier, helper);
 			}
 		}
 
 		function checkHelperImport(node) {
 			const helper = typeof node.source.value === 'string' && helperOf(node.source.value);
-			if (!helper) return;
+			if (!helper || node.importKind === 'type') return;
 			for (const specifier of node.specifiers) {
 				if (specifier.type === 'ImportSpecifier') {
-					reportHelper(specifier, helper, nameOf(specifier.imported));
+					if (specifier.importKind !== 'type') {
+						reportHelper(specifier, helper, nameOf(specifier.imported));
+					}
 					continue;
 				}
 				for (const variable of sourceCode.getDeclaredVariables(specifier)) {
@@ -625,7 +644,11 @@ export default {
 			for (const pattern of list) {
 				const value = evaluate(pattern, new Map());
 				if (value === undefined || value.startsWith('!')) continue;
-				check(node, specifierPath(value));
+				const files = braceAlternatives(value).map(specifierPath);
+				check(
+					node,
+					files.find((file) => file !== undefined && authoredSource(file))
+				);
 			}
 		}
 
