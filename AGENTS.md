@@ -93,7 +93,7 @@ Scope is required when meaningful. Use imperative mood, capitalize the subject, 
 
 ## Where knowledge belongs
 
-A plan is a PR body. An audit finding is an issue. Apply Regression guards below before adding enforcement. A convention with a recognizable source pattern belongs in lint or a static check after it earns a guard; a judgement call without one belongs in the nearest `AGENTS.md` or skill. A code fact belongs in the cheapest faithful test only when behavior is what proves the admitted guard. Repository documents are for knowledge code cannot express: rejected alternatives and rationale, external constraints, external-system runbooks, stable domain/editorial vocabulary, and thin navigation maps.
+A plan is a PR body. An audit finding is an issue. A rule that earns a guard goes to the earliest mechanism in Regression guards below, starting with a type; a judgement call with no mechanical signature belongs in the nearest `AGENTS.md` or skill. Repository documents are for knowledge code cannot express: rejected alternatives and rationale, external constraints, external-system runbooks, stable domain/editorial vocabulary, and thin navigation maps.
 
 Never preserve current symbols, signatures, enums, file lists, or implementation steps “for reference.” Split mixed documents: keep the non-derivable rationale and move any admitted guard into the mechanism selected below rather than narrating the current implementation. Historical decisions remain immutable; supersede them with a new dated record and an explicit link.
 
@@ -117,12 +117,12 @@ Regression guard: covered by <name>
 Regression guard: not warranted, <one-line reason>
 ```
 
-Pick the earliest mechanism that fires, not the most thorough one. A guard that fires while the agent writes the line teaches the pattern; one that fires in CI reports a failure after the reasoning is already committed.
+Pick the earliest mechanism that fires, not the most thorough one. Start at 1 and move down one level only when the level above cannot express the rule. A guard that fires while the agent writes the line teaches the pattern; one that fires in CI reports a failure after the reasoning is already committed.
 
-1. Make it unexpressible: narrow the type, signature, schema, or API.
-2. Catch it while writing: an ESLint rule or PreToolUse hook, for any mistake with a recognizable source pattern. State the correct pattern and its reason in the message.
+1. Make it unexpressible: narrow the type, signature, schema, or API; when two declarations must agree, derive one from the other (a generated route, env or schema type, `satisfies` on a registry, one exported constant); or enable the compiler option that rejects it.
+2. Catch it while writing: an ESLint rule or PreToolUse hook, for a mistake with a recognizable source pattern that no type can rule out. State the correct pattern and its reason in the message.
 3. Catch it before the push: a static check or build artifact guard.
-4. Prove the behavior: a test, when only the outcome separates right from wrong. Take the cheapest layer that fails for the same causal reason, from pure Vitest, `convex-test`, component, SvelteKit HTTP, artifact, and local Playwright through deployed HTTP and deployed Playwright.
+4. Prove the behavior: a test, when only the outcome separates right from wrong. A comparison of two declarations in source belongs at 1. Take the cheapest layer that fails for the same causal reason, from pure Vitest, `convex-test`, component, SvelteKit HTTP, artifact, and local Playwright through deployed HTTP and deployed Playwright.
 5. Write it down: an `AGENTS.md` line or a skill, for judgement calls with no mechanical signature. Weakest option, because it works only when read first.
 
 Guard a rendered detail (DOM ancestry, wrapper placement, CSS class, copy, position, size, spacing, order, color, transition-timed styles) only when that exact property is a published user or platform contract. A visible layout fix stays a rendered detail even when a user notices it: inspected screenshots are its evidence, and its verdict is `Regression guard: not warranted, <what the screenshots show>`. Layout that code computes from data or input is behavior and earns a test.

@@ -1,5 +1,7 @@
 # Convex backend guidance
 
+A fix that earns a guard takes the earliest mechanism in the root [Regression guards](../../../AGENTS.md#regression-guards) order, starting with a type.
+
 Read `.agents/skills/convex-guidelines/SKILL.md` before writing, reviewing, or modifying any Convex query, mutation, action, schema, HTTP endpoint, auth code, storage code, or cron.
 
 ## Layout

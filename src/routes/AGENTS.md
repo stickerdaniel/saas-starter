@@ -1,5 +1,7 @@
 # Route and rendering guidance
 
+A fix that earns a guard takes the earliest mechanism in the root [Regression guards](../../AGENTS.md#regression-guards) order, starting with a type.
+
 ## Rendering choices
 
 - Keep routes that negotiate representations through `Accept` server-rendered; every supported adapter serves prerendered files before SvelteKit hooks.
