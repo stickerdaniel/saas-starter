@@ -1003,12 +1003,15 @@ function vitestProjects(configPath: string): string[] {
 	const tests: ts.Expression[] = [];
 	const visit = (node: ts.Node): void => {
 		if (ts.isPropertyAssignment(node) && node.name.getText() === 'projects') {
-			if (ts.isArrayLiteralExpression(node.initializer)) arrays.push(node.initializer);
+			if (!ts.isArrayLiteralExpression(node.initializer)) throw unreadable(node);
+			arrays.push(node.initializer);
 		} else if (ts.isPropertyAssignment(node) && node.name.getText() === 'test') {
 			tests.push(node.initializer);
 		}
 		ts.forEachChild(node, visit);
 	};
+	const unreadable = (node: ts.Node) =>
+		new Error(`cannot read the name of the Vitest project ${node.getText()}`);
 	visit(source);
 	const property = (node: ts.Expression, key: string) =>
 		ts.isObjectLiteralExpression(node)
@@ -1017,8 +1020,6 @@ function vitestProjects(configPath: string): string[] {
 						ts.isPropertyAssignment(entry) && entry.name.getText() === key
 				)?.initializer
 			: undefined;
-	const unreadable = (node: ts.Node) =>
-		new Error(`cannot read the name of the Vitest project ${node.getText()}`);
 	const nameOf = (node: ts.Expression): string | undefined => {
 		if (ts.isIdentifier(node) && SETTINGS_NAMES.has(node.text)) {
 			return SETTINGS_NAMES.get(node.text);
@@ -1026,7 +1027,8 @@ function vitestProjects(configPath: string): string[] {
 		if (ts.isObjectLiteralExpression(node)) {
 			return node.properties.reduce<string | undefined>((name, entry) => {
 				if (ts.isSpreadAssignment(entry)) return nameOf(entry.expression) ?? name;
-				if (entry.name?.getText() !== 'name') return name;
+				if (ts.isComputedPropertyName(entry.name)) throw unreadable(entry);
+				if (entry.name.text !== 'name') return name;
 				if (ts.isPropertyAssignment(entry) && ts.isStringLiteralLike(entry.initializer)) {
 					return entry.initializer.text;
 				}
@@ -1425,6 +1427,11 @@ describe('Vitest project names', () => {
 			['tooling', 'tooling-jsdom']
 		],
 		[
+			'a test block with a quoted name key',
+			`{ ...toolingTestSettings, 'name': 'other' }`,
+			['other']
+		],
+		[
 			'the vitest.config.ts of a lint plugin package',
 			`{ ...sharedTestSettings, ...toolingTestSettings, exclude: sharedTestSettings.exclude }`,
 			['tooling']
@@ -1447,6 +1454,11 @@ describe('Vitest project names', () => {
 			'cannot read the name of the Vitest project'
 		],
 		[`{ ...appTestSettings }`, 'cannot read the name of the Vitest project'],
+		[`{ ...toolingTestSettings, ['name']: 'other' }`, 'cannot read the name of the Vitest project'],
+		[
+			`{ ...toolingTestSettings, projects: inlineProjects() }`,
+			'cannot read the name of the Vitest project'
+		],
 		[`{ ...toolingTestSettings, name: projectName }`, 'cannot read the name of the Vitest project'],
 		[
 			`mergeConfig(sharedTestSettings, { exclude: [] })`,
