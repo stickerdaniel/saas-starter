@@ -1,0 +1,13 @@
+diff --git a/src/lib/chat/ui/chat-composer.svelte.ts b/src/lib/chat/ui/chat-composer.svelte.ts
+index 9fb4d4a9..e3b8f9e9 100644
+--- a/src/lib/chat/ui/chat-composer.svelte.ts
++++ b/src/lib/chat/ui/chat-composer.svelte.ts
+@@ -505,7 +505,7 @@ export class ChatComposer implements PersistedChatHolder {
+ 		if (this.isShown(key, view)) return;
+ 		this.files.show(key);
+ 		if (typeof key !== 'string') return;
+-		const stored = this.drafts && !this.sendCarriesDraft(key) ? this.drafts.getDraft(key) : '';
++		const stored = this.drafts && this.sendCarriesDraft(key) ? this.drafts.getDraft(key) : '';
+ 		if (stored) this.texts.set(key, stored);
+ 		else this.texts.delete(key);
+ 	}

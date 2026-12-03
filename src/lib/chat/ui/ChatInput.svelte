@@ -991,6 +991,7 @@
 							onpaste={handlePaste}
 							maxlength={MAX_MESSAGE_LENGTH}
 							data-testid="chat-input-textarea"
+							data-thread-id={ctx.core.conversation.threadId}
 						/>
 						{#if !ctx.inputValue}
 							<!-- Decorative rotating hint; the textarea carries the accessible name. -->
@@ -1046,6 +1047,7 @@
 					onpaste={handlePaste}
 					maxlength={MAX_MESSAGE_LENGTH}
 					data-testid="chat-input-textarea"
+					data-thread-id={ctx.core.conversation.threadId}
 				/>
 				<PromptInputActions class="mt-5 flex w-full items-center justify-between gap-2 px-3 pb-3">
 					{@render leftActions()}

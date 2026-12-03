@@ -30,8 +30,14 @@ const SCREENSHOT_STATES = 20;
 const RELOAD_LINE = 'optimized dependencies changed. reloading';
 const SPAN_SHARE = 0.8;
 const MIN_ON_SURFACE_SHARE = 0.95;
-const MINIMUMS_PER_180_SECONDS = { surfaceActions: 600, launcherToggles: 25, typedTexts: 30 };
-const REQUIRED_CELLS = ['reportedClientErrors'];
+const MINIMUMS_PER_180_SECONDS = {
+	surfaceActions: 600,
+	launcherToggles: 25,
+	typedTexts: 30,
+	composerEdits: 10,
+	comparisons: 10
+};
+const REQUIRED_CELLS = ['reportedClientErrors', 'place', 'composers'];
 const TIME_LIMIT_HEADING = /^Test finished after time limit(?:, finding (\d+) violations?)?!$/;
 
 type PlantMode = 'stop' | 'collect';
@@ -41,7 +47,8 @@ export type Plant = { name: string; marker?: string; mode: PlantMode };
 export const PLANTS: readonly Plant[] = [
 	{ name: 'noUncaughtExceptions', marker: 'planted uncaught exception', mode: 'stop' },
 	{ name: 'noUnhandledPromiseRejections', marker: 'planted unhandled rejection', mode: 'stop' },
-	{ name: 'noReportedClientErrors', marker: 'planted reported client error', mode: 'stop' }
+	{ name: 'noReportedClientErrors', marker: 'planted reported client error', mode: 'stop' },
+	{ name: 'threadKeepsItsDraft', mode: 'stop' }
 ];
 
 const TraceStateSchema = v.object({
@@ -57,6 +64,9 @@ const TraceStateSchema = v.object({
 
 export type TraceState = v.InferOutput<typeof TraceStateSchema>;
 
+const PlaceSchema = v.object({ path: v.string(), open: v.boolean(), document: v.number() });
+const ComposersSchema = v.array(v.object({ thread: v.nullable(v.string()), draft: v.string() }));
+
 export function parseTraceLine(line: string): TraceState {
 	return v.parse(TraceStateSchema, JSON.parse(line));
 }
@@ -70,6 +80,12 @@ export type TraceSummary = {
 	surfaceActions: number;
 	launcherToggles: number;
 	typedTexts: number;
+	composerEdits: number;
+	departures: number;
+	comparisons: number;
+	held: number;
+	dropped: number;
+	openAtEnd: number;
 	missingCells: string[];
 	violations: RecordedViolation[];
 };
@@ -85,6 +101,21 @@ function place(url: string) {
 	};
 }
 
+type Home = { path: string; document: number };
+type Memory = Home & { draft: string };
+
+const sameHome = (left: Home, right: Home) =>
+	left.path === right.path && left.document === right.document;
+
+function cell<T extends v.GenericSchema>(
+	snapshots: TraceState['metadata']['snapshots'],
+	name: string,
+	schema: T
+): v.InferOutput<T> | undefined {
+	const parsed = v.safeParse(schema, snapshots.find((snapshot) => snapshot.name === name)?.value);
+	return parsed.success ? parsed.output : undefined;
+}
+
 export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 	const first = states[0]?.metadata.timestamp ?? 0;
 	const last = states.at(-1)?.metadata.timestamp ?? first;
@@ -94,18 +125,68 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 	let surfaceActions = 0;
 	let launcherToggles = 0;
 	let typedTexts = 0;
+	let composerEdits = 0;
+	let departures = 0;
+	let comparisons = 0;
+	let held = 0;
+	let dropped = 0;
 	let previous: ReturnType<typeof place> | undefined;
+	let previousDrafts: string[] | undefined;
+	let lastShown = new Map<string, Memory>();
+	const pending = new Map<string, Memory>();
 
 	for (const { index, metadata } of states) {
 		const here = place(metadata.state.url);
 		const kind = actionKind(metadata.action);
 		const cells = new Set(metadata.snapshots.map((snapshot) => snapshot.name));
-		for (const cell of REQUIRED_CELLS) if (!cells.has(cell)) missing.add(cell);
+		for (const name of REQUIRED_CELLS) if (!cells.has(name)) missing.add(name);
+		const home = cell(metadata.snapshots, 'place', PlaceSchema);
+		const composers = cell(metadata.snapshots, 'composers', ComposersSchema);
 		if (here.onSurface) onSurfaceStates += 1;
 		if (previous) {
 			if (previous.onSurface && kind !== null && kind !== 'Wait') surfaceActions += 1;
 			if (previous.onSurface && kind === 'TypeText') typedTexts += 1;
 			if (previous.open !== here.open) launcherToggles += 1;
+		}
+		if (home && composers) {
+			const drafts = composers.map((shown) => shown.draft);
+			if (
+				(kind === 'TypeText' || kind === 'PressKey') &&
+				previousDrafts?.length &&
+				drafts.length &&
+				previousDrafts.join('\u0000') !== drafts.join('\u0000')
+			)
+				composerEdits += 1;
+			previousDrafts = drafts;
+			for (const [thread, memory] of pending) {
+				if (sameHome(memory, home)) continue;
+				pending.delete(thread);
+				dropped += 1;
+			}
+			const shownNow = new Map(
+				composers.flatMap(({ thread, draft }) =>
+					thread === null ? [] : [[thread, draft] as const]
+				)
+			);
+			for (const [thread, draft] of shownNow) {
+				const memory = pending.get(thread);
+				if (!memory) continue;
+				pending.delete(thread);
+				comparisons += 1;
+				if (draft.includes(memory.draft)) held += 1;
+			}
+			for (const [thread, memory] of lastShown) {
+				if (shownNow.has(thread) || memory.draft.trim() === '') continue;
+				if (!sameHome(memory, home)) dropped += 1;
+				else if (!pending.has(thread)) {
+					pending.set(thread, memory);
+					departures += 1;
+				}
+			}
+			lastShown =
+				shownNow.size === 1
+					? new Map([...shownNow].map(([thread, draft]) => [thread, { ...home, draft }]))
+					: new Map();
 		}
 		for (const { name, violation } of metadata.violations) {
 			violations.push({
@@ -126,6 +207,12 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 		surfaceActions,
 		launcherToggles,
 		typedTexts,
+		composerEdits,
+		departures,
+		comparisons,
+		held,
+		dropped,
+		openAtEnd: pending.size,
 		missingCells: [...missing].sort(),
 		violations
 	};
@@ -175,7 +262,9 @@ function underExplored({ summary, limitSeconds }: RunFacts): boolean {
 		summary.onSurfaceShare < MIN_ON_SURFACE_SHARE ||
 		summary.surfaceActions < MINIMUMS_PER_180_SECONDS.surfaceActions * scale ||
 		summary.launcherToggles < MINIMUMS_PER_180_SECONDS.launcherToggles * scale ||
-		summary.typedTexts < MINIMUMS_PER_180_SECONDS.typedTexts * scale
+		summary.typedTexts < MINIMUMS_PER_180_SECONDS.typedTexts * scale ||
+		summary.composerEdits < MINIMUMS_PER_180_SECONDS.composerEdits * scale ||
+		summary.comparisons < MINIMUMS_PER_180_SECONDS.comparisons * scale
 	);
 }
 
