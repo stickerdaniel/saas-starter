@@ -365,6 +365,7 @@ const WEB_SCRIPTS = [
 	'env-schema-parity.contract.test.ts',
 	'env-schema-parity.test.ts',
 	'fixture-browser.ts',
+	'fixture-browser.test.ts',
 	'generate-desk-computer.ts',
 	'generate-desk-computer.test.ts',
 	'generate-logos.ts',

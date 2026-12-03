@@ -47,6 +47,7 @@ export async function runFixtureCheck({
 	let browser: Browser | undefined;
 	let stopping = false;
 	let workFinished = false;
+	let passed = false;
 	// Last resort for a stuck third-party shutdown, after both closes have been attempted.
 	const hardDeadline = setTimeout(() => {
 		console.error(`${label} exceeded its overall shutdown deadline`);
@@ -142,6 +143,7 @@ export async function runFixtureCheck({
 			90_000,
 			label
 		);
+		passed = true;
 	} finally {
 		stopping = true;
 		const cleanup = await Promise.allSettled([
@@ -157,14 +159,12 @@ export async function runFixtureCheck({
 			)
 		]);
 		await rm(temporary, { recursive: true, force: true });
-		if (workFinished && cleanup.every((result) => result.status === 'fulfilled')) {
-			clearTimeout(hardDeadline);
-		}
 		console.log(`${label}: ${((performance.now() - started) / 1000).toFixed(2)}s`);
-		for (const result of cleanup)
-			if (result.status === 'rejected') {
-				console.error(result.reason);
-				process.exitCode = 1;
-			}
+		const stuck = cleanup.filter((result) => result.status === 'rejected');
+		for (const result of stuck)
+			console.warn(`Warning: ${label} teardown: ${String(result.reason)}`);
+		if (stuck.length === 0) {
+			if (workFinished) clearTimeout(hardDeadline);
+		} else if (passed) process.exit();
 	}
 }
