@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 type Outcome = {
 	imports: string[];
 	answeredDuringDeploy: boolean;
+	duringDeploy: { page: string; deployRunning: boolean } | null;
+	deployEnded: boolean;
 	status: { outcome: string } | null;
 	elapsedMs: number;
 	log: string;
@@ -45,6 +47,7 @@ function installFakeExecutables(deployMs: number): string {
 		"import { value } from './dep.js';\nexport const page = value;\n"
 	);
 	fs.writeFileSync(path.join(tempDir, 'dep.js'), "export const value = 'rendered';\n");
+	fs.writeFileSync(path.join(tempDir, 'during.js'), "export const page = 'rendered';\n");
 
 	process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ''}`;
 	process.env.npm_config_user_agent = 'pnpm/10.0.0';
@@ -94,6 +97,15 @@ async function startDevServer({
 						(error) => String(error.message).slice(0, 120)
 					);
 				let firstImport;
+				let duringDeploy;
+				const deployWatch = setInterval(() => {
+					if (!runner || !events().includes('deploy-start')) return;
+					clearInterval(deployWatch);
+					duringDeploy = runner.import('/during.js').then(
+						(module) => ({ page: module.page, deployRunning: !events().includes('deploy-end') }),
+						(error) => ({ page: String(error.message).slice(0, 120), deployRunning: false })
+					);
+				}, 20);
 				const server = await createServer({
 					root,
 					configFile: false,
@@ -146,6 +158,7 @@ async function startDevServer({
 				while (!readStatus() && Date.now() - startedAt < 20000) {
 					await new Promise((resolve) => setTimeout(resolve, 25));
 				}
+				clearInterval(deployWatch);
 				if (firstImport) imports.push(await firstImport);
 				if (readStatus()?.outcome === 'success') imports.push(await load());
 				console.log(
@@ -153,6 +166,8 @@ async function startDevServer({
 						JSON.stringify({
 							imports,
 							answeredDuringDeploy,
+							duringDeploy: duringDeploy ? await duringDeploy : null,
+							deployEnded: events().includes('deploy-end'),
 							status: readStatus(),
 							elapsedMs: Date.now() - startedAt
 						})
@@ -216,6 +231,8 @@ describe.skipIf(process.platform === 'win32')('convex-vite-plugin initial deploy
 		expect(outcome.status?.outcome).toBe('success');
 		expect(outcome.imports).toEqual(['rendered', 'rendered']);
 		expect(outcome.answeredDuringDeploy).toBe(true);
+		expect(outcome.duringDeploy).toEqual({ page: 'rendered', deployRunning: true });
+		expect(outcome.deployEnded).toBe(true);
 	});
 
 	it('fails the startup with a message that names the deploy when the deploy outlasts its limit', async () => {
