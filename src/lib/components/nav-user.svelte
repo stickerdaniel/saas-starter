@@ -86,13 +86,13 @@
 			console.error('Sign out error:', result.error);
 			toast.error($t('common.error'));
 		} else {
-			// The session is already gone. Stopping this would strand the user on a
-			// signed-out page, so an upload does not get a say.
-			activeUploads?.suspendOnce();
 			// Drafts and attachments belong to the person who wrote them, and this
 			// browser is about to belong to whoever signs in next.
 			clearPersistedChatState();
-			await goto(resolve(localizedHref('/')));
+			// The session is already gone. Stopping this would strand the user on a
+			// signed-out page, so an upload does not get a say.
+			const leave = () => goto(resolve(localizedHref('/')));
+			await (activeUploads?.exempt(leave) ?? leave());
 		}
 	}
 </script>

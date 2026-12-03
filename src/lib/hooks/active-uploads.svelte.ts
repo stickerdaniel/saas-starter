@@ -188,13 +188,23 @@ export class ActiveUploads {
 	/**
 	 * Lets the next navigation through without asking.
 	 *
-	 * For navigations the app starts itself, where stopping would strand the user:
-	 * signing out has already destroyed the session, and a checkout redirect
+	 * For document loads the app starts itself, where stopping would strand the
+	 * user: impersonation has already swapped the session, and a checkout redirect
 	 * follows an operation that already happened. Call it immediately before
-	 * navigating, because the next navigation of any kind consumes it.
+	 * navigating, because the next navigation of any kind consumes it. A client
+	 * navigation goes through `exempt` instead.
 	 */
 	suspendOnce(): void {
 		this.#suspended = true;
+	}
+
+	async exempt(navigation: () => Promise<void>): Promise<void> {
+		this.#suspended = true;
+		try {
+			await navigation();
+		} finally {
+			this.#suspended = false;
+		}
 	}
 
 	/** Reads and clears the suspension. The guard calls this once per navigation. */

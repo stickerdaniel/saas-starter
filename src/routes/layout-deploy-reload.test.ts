@@ -172,3 +172,69 @@ describe('navigation after a deploy', () => {
 		expect(documentLoads).toEqual([]);
 	});
 });
+
+function router(from: string) {
+	let underWay = 0;
+	return {
+		goto(to: string) {
+			const cancelled = underWay === 0 && navigate(from, to, 'goto');
+			if (cancelled) return { cancelled, settled: Promise.resolve(), finish: () => {} };
+			underWay++;
+			const { promise, resolve } = Promise.withResolvers<void>();
+			const finish = () => {
+				underWay--;
+				resolve();
+			};
+			return { cancelled, settled: promise, finish };
+		}
+	};
+}
+
+describe('upload guard around a sign-out navigation', () => {
+	const app = 'https://example.com/en/app';
+	const home = 'https://example.com/en';
+	const pricing = 'https://example.com/en/pricing';
+
+	beforeEach(() => {
+		provided.uploads!.claim({});
+	});
+
+	it('lets the sign-out navigation through while a file is uploading', async () => {
+		const kit = router(app);
+		let leaving: ReturnType<typeof kit.goto> | undefined;
+
+		const signedOut = provided.uploads!.exempt(() => {
+			leaving = kit.goto(home);
+			leaving.finish();
+			return leaving.settled;
+		});
+		await signedOut;
+
+		expect(leaving?.cancelled).toBe(false);
+		expect(navigate(home, pricing)).toBe(true);
+	});
+
+	it('blocks a later navigation after the sign-out ran while another was under way', async () => {
+		const kit = router(app);
+		const pending = kit.goto(`${app}?thread=2`);
+		let leaving: ReturnType<typeof kit.goto> | undefined;
+
+		const signedOut = provided.uploads!.exempt(() => {
+			leaving = kit.goto(home);
+			return leaving.settled;
+		});
+		pending.finish();
+		leaving?.finish();
+		await signedOut;
+
+		expect(navigate(app, pricing)).toBe(true);
+	});
+
+	it('blocks a later navigation after the sign-out navigation failed', async () => {
+		const failure = new Error('redirect loop');
+
+		await expect(provided.uploads!.exempt(() => Promise.reject(failure))).rejects.toBe(failure);
+
+		expect(navigate(app, pricing)).toBe(true);
+	});
+});
