@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SOURCE_FIXTURE_DIRECTORY } from './source-tree';
@@ -22,7 +23,8 @@ import en from '../src/i18n/en.json';
 // codebase actually uses (see USED DERIVATION below) before declaring an orphan.
 
 const SCAN_ROOT = path.resolve('src');
-const EXCLUDED_DIRS = new Set([path.join(SCAN_ROOT, 'i18n')]);
+const SCAN_ROOTS = [SCAN_ROOT];
+const EXCLUDED_PATHS = new Set([path.join(SCAN_ROOT, 'i18n')]);
 const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(SCAN_ROOT, 'lib', dir));
 const inConvexRoot = (file: string) =>
 	CONVEX_ROOTS.some((root) => file.startsWith(root + path.sep));
@@ -123,11 +125,11 @@ function walk(dir: string, out: string[] = []): string[] {
 			if (
 				entry.name === '_generated' ||
 				entry.name === SOURCE_FIXTURE_DIRECTORY ||
-				EXCLUDED_DIRS.has(full)
+				EXCLUDED_PATHS.has(full)
 			)
 				continue;
 			walk(full, out);
-		} else if (entry.isFile() && isScannable(full)) {
+		} else if (entry.isFile() && isScannable(full) && !EXCLUDED_PATHS.has(full)) {
 			out.push(full);
 		}
 	}
@@ -167,7 +169,7 @@ function deriveUsedKeys(leaves: Set<string>): { used: Set<string>; literalCount:
 		if (leaves.has(key)) used.add(key);
 	};
 
-	for (const file of walk(SCAN_ROOT)) {
+	for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
 		const content = fs.readFileSync(file, 'utf-8');
 
 		// (a) literal references
@@ -259,5 +261,20 @@ describe('i18n orphan keys', () => {
 				`or allowlist). Either remove them from all locale files, reference them, ` +
 				`or add a documented ALLOWLIST entry if reachable only at runtime:\n${report}`
 		).toBe(0);
+	});
+
+	it('skips a file named in the exclusion set', () => {
+		const directory = fs.mkdtempSync(path.join(tmpdir(), 'i18n-walk-'));
+		const kept = path.join(directory, 'kept.ts');
+		const excluded = path.join(directory, 'excluded.ts');
+		fs.writeFileSync(kept, '');
+		fs.writeFileSync(excluded, '');
+		EXCLUDED_PATHS.add(excluded);
+		try {
+			expect(walk(directory)).toEqual([kept]);
+		} finally {
+			EXCLUDED_PATHS.delete(excluded);
+			fs.rmSync(directory, { recursive: true, force: true });
+		}
 	});
 });

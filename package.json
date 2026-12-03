@@ -75,7 +75,7 @@
 		"i18n:pull": "varlock run -- bun run _tolgee:pull && prettier --write src/i18n/*.json && bun run i18n:sync",
 		"i18n:push": "varlock run -- bun run _tolgee:push",
 		"i18n:cleanup": "varlock run -- bun run _tolgee:cleanup",
-		"i18n:sync": "bun scripts/sync-locales.ts",
+		"i18n:sync": "bun scripts/sync-locale-catalogs.ts && bun scripts/sync-locales.ts",
 		"_tolgee:pull": "tolgee pull",
 		"_tolgee:push": "tolgee push",
 		"_tolgee:cleanup": "tolgee tag --filter-not-extracted --filter-tag production --tag deprecated --untag production",
