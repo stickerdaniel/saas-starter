@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
-export const sharedTestSettings = {
+export const sharedTestSettings = Object.freeze({
 	exclude: [
 		'e2e/**',
 		'**/node_modules/**',
@@ -32,13 +32,13 @@ export const sharedTestSettings = {
 			'Date'
 		]
 	}
-};
+});
 
-export const toolingTestSettings = {
+export const toolingTestSettings = Object.freeze({
 	name: 'tooling',
 	environment: 'node',
 	setupFiles: [fileURLToPath(new URL('./vitest-git-env.ts', import.meta.url))],
 	exclude: ['src/**'],
 	testTimeout: 60_000,
 	hookTimeout: 60_000
-};
+});

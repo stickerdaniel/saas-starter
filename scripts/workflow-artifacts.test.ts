@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
 import { sanitizedGitEnv } from './git-context';
-import { toolingTestSettings } from './vitest-settings';
+import { sharedTestSettings, toolingTestSettings } from './vitest-settings';
 import {
 	evaluate,
 	interpolate,
@@ -978,10 +979,76 @@ describe('required check producers', () => {
 	);
 });
 
+const SETTINGS = { sharedTestSettings, toolingTestSettings };
+type WithoutSelectors<T> = {
+	[K in keyof T]: [Extract<keyof T[K], 'test' | 'projects'>] extends [never] ? T[K] : never;
+};
+const SETTINGS_NAMES = new Map(
+	Object.entries(SETTINGS satisfies WithoutSelectors<typeof SETTINGS>).map(
+		([identifier, settings]) => [identifier, 'name' in settings ? settings.name : undefined]
+	)
+);
+const SETTINGS_FILE = createRequire(import.meta.url).resolve('./vitest-settings.ts');
+const CONFIG_FUNCTIONS = new Set(['defineConfig', 'mergeConfig']);
+
 /**
- * The names of the inline Vitest projects in `configPath`, read from its `projects` array. An
- * entry whose name is neither a string literal nor `toolingTestSettings` throws, so a project
- * written in another form fails the matrix check instead of escaping it.
+ * The names in `source` that are the config functions of `vitest/config` or the shared settings:
+ * a value import of that name, without an alias, from that module, and no other declaration of
+ * the name anywhere in the file.
+ */
+function provenImports(source: ts.SourceFile): Set<string> {
+	const { resolve } = createRequire(source.fileName);
+	const isSettings = (module: string) => {
+		try {
+			return resolve(module) === SETTINGS_FILE;
+		} catch {
+			return false;
+		}
+	};
+	const proven = new Map<string, ts.Identifier>();
+	for (const statement of source.statements) {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
+			continue;
+		}
+		if (statement.importClause?.isTypeOnly) continue;
+		const bindings = statement.importClause?.namedBindings;
+		if (!bindings || !ts.isNamedImports(bindings)) continue;
+		const module = statement.moduleSpecifier.text;
+		const names =
+			module === 'vitest/config'
+				? CONFIG_FUNCTIONS
+				: isSettings(module)
+					? SETTINGS_NAMES
+					: undefined;
+		for (const { name, propertyName, isTypeOnly } of bindings.elements) {
+			if (names?.has(name.text) && !propertyName && !isTypeOnly) proven.set(name.text, name);
+		}
+	}
+	const visit = (node: ts.Node): void => {
+		if (
+			ts.isIdentifier(node) &&
+			'name' in node.parent &&
+			node.parent.name === node &&
+			proven.get(node.text) !== node
+		) {
+			proven.delete(node.text);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return new Set(proven.keys());
+}
+
+/**
+ * The names of the Vitest projects in `configPath`, read as Vitest applies the config: the `test`
+ * option of the object that the default export hands to `defineConfig`, directly or as the one
+ * return value of an arrow function, then the entries of its `projects` array or its own name. The
+ * last write of a key counts, as in JavaScript. A write the reader cannot follow is an error unless
+ * a later property assignment replaces it: a computed key, a spread of anything but the shared
+ * settings, a shorthand, a method and an accessor. So a project written in another form fails the
+ * matrix check instead of escaping it. `defineConfig`, `mergeConfig` and the shared settings count
+ * only as proven imports. The type `WithoutSelectors` allows no `test` and no `projects` key in the
+ * shared settings, and both objects are frozen, so a spread of them writes neither.
  */
 function vitestProjects(configPath: string): string[] {
 	const source = ts.createSourceFile(
@@ -990,34 +1057,80 @@ function vitestProjects(configPath: string): string[] {
 		ts.ScriptTarget.Latest,
 		true
 	);
-	const arrays: ts.ArrayLiteralExpression[] = [];
-	const visit = (node: ts.Node): void => {
-		if (
-			ts.isPropertyAssignment(node) &&
-			node.name.getText() === 'projects' &&
-			ts.isArrayLiteralExpression(node.initializer)
-		) {
-			arrays.push(node.initializer);
+	const proven = provenImports(source);
+	const calls = (node: ts.Expression, name: string): node is ts.CallExpression =>
+		ts.isCallExpression(node) &&
+		ts.isIdentifier(node.expression) &&
+		node.expression.text === name &&
+		proven.has(name);
+	type Write = ts.Expression | { unreadable: ts.Node } | undefined;
+	const unreadable = (node: ts.Node) =>
+		new Error(`cannot read the name of the Vitest project ${node.getText()}`);
+	const keyOf = (name: ts.PropertyName) =>
+		ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
+	const lastWrite = (node: ts.Expression, key: string): Write => {
+		if (ts.isIdentifier(node) && proven.has(node.text)) {
+			const name = SETTINGS_NAMES.get(node.text);
+			return key === 'name' && name !== undefined
+				? ts.factory.createStringLiteral(name)
+				: undefined;
 		}
-		ts.forEachChild(node, visit);
+		if (ts.isObjectLiteralExpression(node)) {
+			return node.properties.reduce<Write>((last, entry) => {
+				if (ts.isSpreadAssignment(entry)) return lastWrite(entry.expression, key) ?? last;
+				const name = keyOf(entry.name);
+				if (name === undefined) return { unreadable: entry };
+				if (name !== key) return last;
+				return ts.isPropertyAssignment(entry) ? entry.initializer : { unreadable: entry };
+			}, undefined);
+		}
+		if (calls(node, 'mergeConfig') && node.arguments.length === 2) {
+			const writes = node.arguments
+				.map((argument) => lastWrite(argument, key))
+				.filter((write) => write !== undefined);
+			return writes.length > 1 && key !== 'name' ? { unreadable: node } : writes.at(-1);
+		}
+		return { unreadable: node };
 	};
-	visit(source);
-	if (arrays.length !== 1) throw new Error(`expected one projects array, found ${arrays.length}`);
-	const property = (node: ts.Expression, key: string) =>
-		ts.isObjectLiteralExpression(node)
-			? node.properties.find(
-					(entry): entry is ts.PropertyAssignment =>
-						ts.isPropertyAssignment(entry) && entry.name.getText() === key
-				)?.initializer
-			: undefined;
-	return arrays[0]!.elements.map((element) => {
-		const test = property(element, 'test');
-		if (test && ts.isIdentifier(test) && test.text === 'toolingTestSettings') {
-			return toolingTestSettings.name;
-		}
-		const name = test && property(test, 'name');
+	const read = (node: ts.Expression, key: string) => {
+		const write = lastWrite(node, key);
+		if (write && 'unreadable' in write) throw unreadable(write.unreadable);
+		return write;
+	};
+	const nameOf = (test: ts.Expression): string => {
+		const name = read(test, 'name');
 		if (name && ts.isStringLiteralLike(name)) return name.text;
-		throw new Error(`cannot read the name of the Vitest project ${element.getText()}`);
+		throw unreadable(name ?? test);
+	};
+	const configOf = (node: ts.Expression): ts.Expression => {
+		if (calls(node, 'defineConfig') && node.arguments.length === 1) {
+			return configOf(node.arguments[0]!);
+		}
+		if (!ts.isArrowFunction(node) || !ts.isBlock(node.body)) return node;
+		const returns: ts.ReturnStatement[] = [];
+		const collect = (child: ts.Node): void => {
+			if (ts.isFunctionLike(child)) return;
+			if (ts.isReturnStatement(child)) returns.push(child);
+			ts.forEachChild(child, collect);
+		};
+		ts.forEachChild(node.body, collect);
+		const [only, ...others] = returns;
+		if (!only?.expression || others.length > 0) {
+			throw new Error(`expected one return value of the config function in ${configPath}`);
+		}
+		return only.expression;
+	};
+	const exported = source.statements.find(ts.isExportAssignment);
+	if (!exported) throw new Error(`expected a default export in ${configPath}`);
+	const test = read(configOf(exported.expression), 'test');
+	if (!test) throw new Error(`expected a test block in ${configPath}`);
+	const projects = read(test, 'projects');
+	if (!projects) return [nameOf(test)];
+	if (!ts.isArrayLiteralExpression(projects)) throw unreadable(projects);
+	return projects.elements.map((element) => {
+		const entry = read(element, 'test');
+		if (!entry) throw unreadable(element);
+		return nameOf(entry);
 	});
 }
 
@@ -1312,5 +1425,310 @@ describe.skipIf(process.platform === 'win32')('superseded preview E2E cancellati
 		const result = run(script, 'feat/x', 'HTTP 502');
 		expect(result.status).toBe(1);
 		expect(result.calls).not.toContain('run cancel 77');
+	});
+});
+
+describe('Vitest project names', () => {
+	const settingsImport = (names: string, module = SETTINGS_FILE) =>
+		`import { ${names} } from ${JSON.stringify(module)};`;
+	const CONFIG_IMPORT = `import { defineConfig, mergeConfig } from 'vitest/config';`;
+	function projectsOf(
+		test: string,
+		source = `export default defineConfig({ test: ${test} });`,
+		imports = `${CONFIG_IMPORT}\n${settingsImport('sharedTestSettings, toolingTestSettings')}`
+	): string[] {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vitest-projects-'));
+		try {
+			const file = path.join(directory, 'vitest.config.ts');
+			fs.writeFileSync(file, `${imports}\n${source}\n`);
+			return vitestProjects(file);
+		} finally {
+			fs.rmSync(directory, { recursive: true, force: true });
+		}
+	}
+
+	it.each(Object.entries(SETTINGS))('refuses a write to %s', (_, settings) => {
+		expect(() => Object.assign(settings, { name: 'actual' })).toThrow(TypeError);
+		expect(() => Object.assign(settings, { projects: undefined })).toThrow(TypeError);
+	});
+
+	it('reads the one project of the tooling config', () => {
+		expect(
+			vitestProjects(path.resolve(import.meta.dirname, '../vitest.tooling.config.ts'))
+		).toEqual(['tooling']);
+	});
+
+	it.each([
+		[
+			'vitest.tooling.config.ts of a workspace root',
+			`mergeConfig(mergeConfig(sharedTestSettings, toolingTestSettings), {
+				exclude: ['apps/**', 'packages/**'],
+				sequence: { sequencer: HeavySuiteSequencer }
+			})`,
+			['tooling']
+		],
+		[
+			'the vite.config.ts of an app',
+			`{
+				...sharedTestSettings,
+				sequence: { sequencer: HeavySuiteSequencer },
+				projects: [
+					{ extends: true, test: toolingTestSettings },
+					{ extends: true, test: { name: 'app', environment: 'jsdom' } }
+				]
+			}`,
+			['tooling', 'app']
+		],
+		[
+			'the vitest.config.ts of a package with scripts and sources',
+			`{
+				...sharedTestSettings,
+				projects: [
+					{ extends: true, test: { ...toolingTestSettings, include: ['scripts/**'] } },
+					{ extends: true, test: { name: 'backend', environment: 'jsdom' } }
+				]
+			}`,
+			['tooling', 'backend']
+		],
+		[
+			'the vitest.config.ts of a component package',
+			`{ ...sharedTestSettings, name: 'ui', environment: 'jsdom' }`,
+			['ui']
+		],
+		[
+			'the vitest.config.ts of the tooling package',
+			`{
+				projects: [
+					{
+						test: {
+							...sharedTestSettings,
+							...toolingTestSettings,
+							exclude: [...sharedTestSettings.exclude, SHIM_TEST]
+						}
+					},
+					{ test: { ...sharedTestSettings, name: 'tooling-jsdom', environment: 'jsdom' } }
+				]
+			}`,
+			['tooling', 'tooling-jsdom']
+		],
+		[
+			'a test block with a quoted name key',
+			`{ ...toolingTestSettings, 'name': 'other' }`,
+			['other']
+		],
+		[
+			'the vitest.config.ts of a lint plugin package',
+			`{ ...sharedTestSettings, ...toolingTestSettings, exclude: sharedTestSettings.exclude }`,
+			['tooling']
+		],
+		[
+			'a test block with quoted projects and test keys',
+			`{ name: 'outer', 'projects': [{ 'test': { name: 'inner' } }] }`,
+			['inner']
+		],
+		[
+			'a merged test block with a later name',
+			`mergeConfig(toolingTestSettings, { name: 'later' })`,
+			['later']
+		],
+		[
+			'a config with a projects array below another option',
+			`{ projects: [{ test: toolingTestSettings }] }, server: { projects: [] }`,
+			['tooling']
+		]
+	])('names the projects of %s', (_, test, names) => {
+		expect(projectsOf(test)).toEqual(names);
+	});
+
+	it.each([
+		[
+			`(() => ({ ...toolingTestSettings, name: 'other' }))()`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ ...appTestSettings }`, 'cannot read the name of the Vitest project'],
+		[`{ ...toolingTestSettings, ['name']: 'other' }`, 'cannot read the name of the Vitest project'],
+		[
+			`{ ...toolingTestSettings, projects: inlineProjects() }`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ ...toolingTestSettings, name: projectName }`, 'cannot read the name of the Vitest project'],
+		[
+			`mergeConfig(sharedTestSettings, { exclude: [] })`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`{ ...toolingTestSettings, 'projects': inlineProjects() }`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ ...toolingTestSettings, ['projects']: [] }`, 'cannot read the name of the Vitest project'],
+		[
+			`{ projects: [{ test: { name: 'seen' } }], ['pro' + 'jects']: [] }`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`{ projects: [{ test: { name: 'seen' }, ...entry }] }`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ projects: ['packages/*'] }`, 'cannot read the name of the Vitest project'],
+		[`{ projects: [{ extends: true }] }`, 'cannot read the name of the Vitest project'],
+		[
+			`{ projects: [{ test: { name: 'seen' } }], ...rest }`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ name: 'seen', ...rest }`, 'cannot read the name of the Vitest project'],
+		[
+			`mergeConfig(toolingTestSettings, { name: 'actual' }, { name: 'fake' })`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`mergeConfig({ projects: [{ test: { name: 'one' } }] }, { projects: [] })`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ ...toolingTestSettings, projects }`, 'cannot read the name of the Vitest project'],
+		[
+			`{ name: 'outer', get projects() { return inlineProjects(); } }`,
+			'cannot read the name of the Vitest project'
+		]
+	])('refuses the test block %s', (test, message) => {
+		expect(() => projectsOf(test)).toThrow(message);
+	});
+
+	it.each([
+		[`export default defineConfig({ ...base, test: toolingTestSettings });`, ['tooling']],
+		[
+			`export default defineConfig({ test: toolingTestSettings, server: { test: { name: 'other' } } });`,
+			['tooling']
+		],
+		[
+			`export default defineConfig(async () => {
+				const local = { test: { name: 'ghost' } };
+				const pick = () => {
+					return local;
+				};
+				return { define: { pick }, test: toolingTestSettings };
+			});`,
+			['tooling']
+		]
+	])('names the projects of the config %s', (source, names) => {
+		expect(projectsOf('', source)).toEqual(names);
+	});
+
+	it.each([
+		[
+			`export default defineConfig({ define: { test: { name: 'ghost' } } });`,
+			'expected a test block'
+		],
+		[
+			`export default defineConfig(() => {
+				const local = { test: { name: 'ghost' } };
+				return { define: { local } };
+			});`,
+			'expected a test block'
+		],
+		[
+			`export default defineConfig({ test: { name: 'seen' }, ['te' + 'st']: { name: 'actual' } });`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`export default defineConfig({ test: { name: 'seen' }, ...base });`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`export default defineConfig({ test: { name: 'seen' }, get test() { return other; } });`,
+			'cannot read the name of the Vitest project'
+		],
+		[`export default defineConfig(config);`, 'cannot read the name of the Vitest project'],
+		[
+			`export default defineConfig({ test: toolingTestSettings }, overrides);`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`export default defineConfig(() => ({ test: toolingTestSettings }));`,
+			'cannot read the name of the Vitest project'
+		],
+		[
+			`export default defineConfig(() => {
+				if (process.env.CI) return { test: toolingTestSettings };
+				return { test: { name: 'other' } };
+			});`,
+			'expected one return value of the config function'
+		],
+		[
+			`export default defineConfig(() => {
+				return;
+			});`,
+			'expected one return value of the config function'
+		],
+		[`const config = defineConfig({ test: toolingTestSettings });`, 'expected a default export']
+	])('refuses the config %s', (source, message) => {
+		expect(() => projectsOf('', source)).toThrow(message);
+	});
+
+	it.each([
+		[
+			'a local object named like the shared settings as the test block',
+			CONFIG_IMPORT,
+			`const toolingTestSettings = { name: 'actual' };
+			export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'a local object named like the shared settings in a later spread',
+			`${CONFIG_IMPORT}\n${settingsImport('toolingTestSettings')}`,
+			`export default defineConfig(() => {
+				const toolingTestSettings = { test: { name: 'actual' } };
+				return { test: { name: 'seen' }, ...toolingTestSettings };
+			});`
+		],
+		[
+			'the shared settings under another name',
+			`${CONFIG_IMPORT}\n${settingsImport('sharedTestSettings as toolingTestSettings')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'settings of another module',
+			`${CONFIG_IMPORT}\n${settingsImport('toolingTestSettings', 'node:fs')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'settings of a missing module',
+			`${CONFIG_IMPORT}\n${settingsImport('toolingTestSettings', './vitest-settings.ts')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'the shared settings as a type-only import',
+			`${CONFIG_IMPORT}\nimport type { toolingTestSettings } from ${JSON.stringify(SETTINGS_FILE)};`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'the shared settings as a type-only specifier',
+			`${CONFIG_IMPORT}\n${settingsImport('type toolingTestSettings')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'a type-only defineConfig',
+			`import type { defineConfig } from 'vitest/config';`,
+			`export default defineConfig({ test: { name: 'seen' } });`
+		],
+		[
+			'a local defineConfig',
+			'',
+			`const defineConfig = (_input) => ({ test: { name: 'actual' } });
+			export default defineConfig({ test: { name: 'seen' } });`
+		],
+		[
+			'a local mergeConfig',
+			`import { defineConfig } from 'vitest/config';`,
+			`const mergeConfig = (first, _second) => first;
+			export default defineConfig({ test: mergeConfig({ name: 'actual' }, { name: 'seen' }) });`
+		],
+		[
+			'a defineConfig of another module',
+			`import { defineConfig } from './define.ts';`,
+			`export default defineConfig({ test: { name: 'seen' } });`
+		]
+	])('refuses %s', (_, imports, source) => {
+		expect(() => projectsOf('', source, imports)).toThrow(
+			'cannot read the name of the Vitest project'
+		);
 	});
 });
