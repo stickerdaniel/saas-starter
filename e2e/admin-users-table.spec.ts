@@ -290,6 +290,9 @@ test.describe('Admin Users Table', () => {
 	});
 
 	test('reopening page+cursor URL restores the same users page', async ({ page }) => {
+		// Other workers add and delete users meanwhile, so only the seed search keeps
+		// the second page's rows fixed between the two visits.
+		await applySeedSearch(page, seedPrefix);
 		await expect
 			.poll(async () => page.getByTestId('admin-users-pagination-next').isEnabled())
 			.toBe(true);

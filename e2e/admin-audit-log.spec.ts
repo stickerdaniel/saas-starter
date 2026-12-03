@@ -224,11 +224,9 @@ test.describe('Admin Audit Log', () => {
 		await page.waitForLoadState('domcontentloaded');
 		await waitForAuditLogReady(page);
 
-		// The ban + unban above produced at least two rows, newest first.
 		await expect(page.getByTestId('audit-log-row').first()).toBeVisible({ timeout: 10000 });
 
-		// Filter to ban_user: every visible badge is a ban, the URL carries the
-		// canonical `action` param, and the target cell resolves to our user.
+		// Every row of the shared log under ban_user is a ban, whoever wrote it.
 		await selectActionFilter(page, 'ban_user');
 		await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBe('ban_user');
 		const banBadges = (await page.getByTestId('audit-log-action-badge').allTextContents()).map(
@@ -236,42 +234,30 @@ test.describe('Admin Audit Log', () => {
 		);
 		expect(banBadges.length).toBeGreaterThan(0);
 		expect(banBadges.every((label) => label === 'Ban user')).toBe(true);
+
+		// Other workers write to the same log, so the exact rows are read through
+		// a search for our target, which keeps the action filter.
+		const badges = page.getByTestId('audit-log-action-badge');
+		await page.getByTestId('admin-audit-log-search').fill(targetEmail);
+		await expect.poll(() => new URL(page.url()).searchParams.get('search')).toBe(targetEmail);
+		await expect(badges).toHaveText(['Ban user'], { timeout: 10000 });
 		await expect(
 			page.getByTestId('audit-log-target-cell').filter({ hasText: targetEmail })
-		).toHaveCount(1, { timeout: 10000 });
+		).toHaveCount(1);
 
-		// Narrow to unban_user: the badge set changes and our target reappears
-		// under the unban entry, proving the filter re-queries the log.
 		await selectActionFilter(page, 'unban_user');
 		await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBe('unban_user');
-		const unbanBadges = (await page.getByTestId('audit-log-action-badge').allTextContents()).map(
-			(value) => value.trim()
-		);
-		expect(unbanBadges.length).toBeGreaterThan(0);
-		expect(unbanBadges.every((label) => label === 'Unban user')).toBe(true);
-		await expect(
-			page.getByTestId('audit-log-target-cell').filter({ hasText: targetEmail })
-		).toHaveCount(1, { timeout: 10000 });
+		await expect(badges).toHaveText(['Unban user'], { timeout: 10000 });
 
-		// Clearing the filter drops the param and widens the log again.
+		// Clearing the action filter keeps the search and shows both entries, newest first.
 		await page.getByTestId('admin-audit-log-filter-clear').click();
 		await expect.poll(async () => page.getByTestId('admin-audit-log-loading').count()).toBe(0);
 		await expect(page.getByTestId('admin-audit-log-filter-clear')).toHaveCount(0);
 		await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBeNull();
-		await expect(page.getByTestId('audit-log-row').first()).toBeVisible({ timeout: 10000 });
-
-		// The footer reports the unfiltered entry count (at least the ban + unban
-		// pair created above).
-		await expect(page.getByTestId('admin-audit-log-selection-text')).toHaveText(
-			/[1-9]\d*\s+entries/,
-			{ timeout: 10000 }
-		);
-
-		// The Time column header sorts. The default view is newest-first, so flipping
-		// to ascending (oldest-first) must change which entry leads the table.
-		const newestAction = (
-			await page.getByTestId('audit-log-action-badge').first().textContent()
-		)?.trim();
+		await expect(badges).toHaveText(['Unban user', 'Ban user'], { timeout: 10000 });
+		await expect(page.getByTestId('admin-audit-log-selection-text')).toHaveText('2 entries', {
+			timeout: 10000
+		});
 
 		await page.getByTestId('admin-audit-log-sort-time').click();
 		await expect
@@ -286,23 +272,21 @@ test.describe('Admin Audit Log', () => {
 			await expect.poll(async () => page.getByTestId('admin-audit-log-loading').count()).toBe(0);
 		}
 
-		await expect(page.getByTestId('audit-log-row').first()).toBeVisible({ timeout: 10000 });
-		const oldestAction = (
-			await page.getByTestId('audit-log-action-badge').first().textContent()
-		)?.trim();
-		expect(oldestAction).not.toBe(newestAction);
+		await expect(badges).toHaveText(['Ban user', 'Unban user'], { timeout: 10000 });
 	});
 
 	test('filters the log by clicking a target user cell', async ({ page }) => {
 		// Guarantee genuine audit entries for our target, independent of test order.
 		await banAndUnbanTarget(page, targetEmail);
 
-		await page.goto('/en/admin/audit-log');
+		// The search finds our target's row however many rows other workers write.
+		await page.goto(`/en/admin/audit-log?search=${encodeURIComponent(targetEmail)}`);
 		await page.waitForLoadState('domcontentloaded');
 		await waitForAuditLogReady(page);
 
 		// Clicking a target cell that references our seeded user filters the log to
 		// "all actions against user X" and sets the canonical `target` URL param.
+		// The click ends the search, so the rows below come from the target filter.
 		await page
 			.getByTestId('audit-log-target-cell')
 			.filter({ hasText: targetEmail })
@@ -310,6 +294,7 @@ test.describe('Admin Audit Log', () => {
 			.click();
 
 		await expect.poll(() => new URL(page.url()).searchParams.get('target')).not.toBeNull();
+		await expect.poll(() => new URL(page.url()).searchParams.get('search')).toBeNull();
 		await expect.poll(async () => page.getByTestId('admin-audit-log-loading').count()).toBe(0);
 
 		// The removable chip resolves the id to the target's name.
@@ -338,7 +323,7 @@ test.describe('Admin Audit Log', () => {
 		// Guarantee genuine ban_user / unban_user entries for our target.
 		await banAndUnbanTarget(page, targetEmail);
 
-		await page.goto('/en/admin/audit-log');
+		await page.goto(`/en/admin/audit-log?search=${encodeURIComponent(targetEmail)}`);
 		await page.waitForLoadState('domcontentloaded');
 		await waitForAuditLogReady(page);
 
@@ -347,7 +332,8 @@ test.describe('Admin Audit Log', () => {
 		await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBe('ban_user');
 
 		// Then layer a target filter on top by clicking our target's cell. The action
-		// filter must stay in place (compound by_target_action), not get cleared.
+		// filter must stay in place (compound by_target_action), not get cleared,
+		// and the click ends the search.
 		await page
 			.getByTestId('audit-log-target-cell')
 			.filter({ hasText: targetEmail })
@@ -357,6 +343,7 @@ test.describe('Admin Audit Log', () => {
 		// The URL now carries BOTH the action and target params.
 		await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBe('ban_user');
 		await expect.poll(() => new URL(page.url()).searchParams.get('target')).not.toBeNull();
+		await expect.poll(() => new URL(page.url()).searchParams.get('search')).toBeNull();
 		await expect.poll(async () => page.getByTestId('admin-audit-log-loading').count()).toBe(0);
 
 		// The chip resolves and every visible row is a ban against our target.
