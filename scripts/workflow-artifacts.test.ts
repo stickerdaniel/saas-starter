@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
 import { sanitizedGitEnv } from './git-context';
-import { toolingTestSettings } from './vitest-settings';
+import { sharedTestSettings, toolingTestSettings } from './vitest-settings';
 import {
 	evaluate,
 	interpolate,
@@ -978,10 +978,19 @@ describe('required check producers', () => {
 	);
 });
 
+const SETTINGS_NAMES = new Map(
+	Object.entries({ sharedTestSettings, toolingTestSettings }).map(([identifier, settings]) => [
+		identifier,
+		'name' in settings ? settings.name : undefined
+	])
+);
+
 /**
- * The names of the inline Vitest projects in `configPath`, read from its `projects` array. An
- * entry whose name is neither a string literal nor `toolingTestSettings` throws, so a project
- * written in another form fails the matrix check instead of escaping it.
+ * The names of the Vitest projects in `configPath`: the inline entries of its `projects` array, or
+ * the one project of its `test` block. A name comes from a string literal, from
+ * `toolingTestSettings`, from an object literal that spreads the shared settings, or from
+ * `mergeConfig` of such arguments. Any other form throws, so a project written in another form
+ * fails the matrix check instead of escaping it.
  */
 function vitestProjects(configPath: string): string[] {
 	const source = ts.createSourceFile(
@@ -991,18 +1000,16 @@ function vitestProjects(configPath: string): string[] {
 		true
 	);
 	const arrays: ts.ArrayLiteralExpression[] = [];
+	const tests: ts.Expression[] = [];
 	const visit = (node: ts.Node): void => {
-		if (
-			ts.isPropertyAssignment(node) &&
-			node.name.getText() === 'projects' &&
-			ts.isArrayLiteralExpression(node.initializer)
-		) {
-			arrays.push(node.initializer);
+		if (ts.isPropertyAssignment(node) && node.name.getText() === 'projects') {
+			if (ts.isArrayLiteralExpression(node.initializer)) arrays.push(node.initializer);
+		} else if (ts.isPropertyAssignment(node) && node.name.getText() === 'test') {
+			tests.push(node.initializer);
 		}
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
-	if (arrays.length !== 1) throw new Error(`expected one projects array, found ${arrays.length}`);
 	const property = (node: ts.Expression, key: string) =>
 		ts.isObjectLiteralExpression(node)
 			? node.properties.find(
@@ -1010,15 +1017,46 @@ function vitestProjects(configPath: string): string[] {
 						ts.isPropertyAssignment(entry) && entry.name.getText() === key
 				)?.initializer
 			: undefined;
-	return arrays[0]!.elements.map((element) => {
-		const test = property(element, 'test');
-		if (test && ts.isIdentifier(test) && test.text === 'toolingTestSettings') {
-			return toolingTestSettings.name;
+	const unreadable = (node: ts.Node) =>
+		new Error(`cannot read the name of the Vitest project ${node.getText()}`);
+	const nameOf = (node: ts.Expression): string | undefined => {
+		if (ts.isIdentifier(node) && SETTINGS_NAMES.has(node.text)) {
+			return SETTINGS_NAMES.get(node.text);
 		}
-		const name = test && property(test, 'name');
-		if (name && ts.isStringLiteralLike(name)) return name.text;
-		throw new Error(`cannot read the name of the Vitest project ${element.getText()}`);
-	});
+		if (ts.isObjectLiteralExpression(node)) {
+			return node.properties.reduce<string | undefined>((name, entry) => {
+				if (ts.isSpreadAssignment(entry)) return nameOf(entry.expression) ?? name;
+				if (entry.name?.getText() !== 'name') return name;
+				if (ts.isPropertyAssignment(entry) && ts.isStringLiteralLike(entry.initializer)) {
+					return entry.initializer.text;
+				}
+				throw unreadable(entry);
+			}, undefined);
+		}
+		if (
+			ts.isCallExpression(node) &&
+			ts.isIdentifier(node.expression) &&
+			node.expression.text === 'mergeConfig'
+		) {
+			return node.arguments.reduce<string | undefined>(
+				(name, argument) => nameOf(argument) ?? name,
+				undefined
+			);
+		}
+		throw unreadable(node);
+	};
+	const projectName = (owner: ts.Expression, test: ts.Expression | undefined): string => {
+		const name = test === undefined ? undefined : nameOf(test);
+		if (name === undefined) throw unreadable(owner);
+		return name;
+	};
+	if (arrays.length > 1) throw new Error(`expected one projects array, found ${arrays.length}`);
+	const [projects] = arrays;
+	if (projects) {
+		return projects.elements.map((element) => projectName(element, property(element, 'test')));
+	}
+	if (tests.length !== 1) throw new Error(`expected one test block, found ${tests.length}`);
+	return [projectName(tests[0]!, tests[0])];
 }
 
 describe.skipIf(process.platform === 'win32')('required Unit Tests check', () => {
@@ -1312,5 +1350,109 @@ describe.skipIf(process.platform === 'win32')('superseded preview E2E cancellati
 		const result = run(script, 'feat/x', 'HTTP 502');
 		expect(result.status).toBe(1);
 		expect(result.calls).not.toContain('run cancel 77');
+	});
+});
+
+describe('Vitest project names', () => {
+	function projectsOf(test: string): string[] {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vitest-projects-'));
+		try {
+			const file = path.join(directory, 'vitest.config.ts');
+			fs.writeFileSync(file, `export default defineConfig({ test: ${test} });\n`);
+			return vitestProjects(file);
+		} finally {
+			fs.rmSync(directory, { recursive: true, force: true });
+		}
+	}
+
+	it('reads the one project of the tooling config', () => {
+		expect(
+			vitestProjects(path.resolve(import.meta.dirname, '../vitest.tooling.config.ts'))
+		).toEqual(['tooling']);
+	});
+
+	it.each([
+		[
+			'vitest.tooling.config.ts of a workspace root',
+			`mergeConfig(mergeConfig(sharedTestSettings, toolingTestSettings), {
+				exclude: ['apps/**', 'packages/**'],
+				sequence: { sequencer: HeavySuiteSequencer }
+			})`,
+			['tooling']
+		],
+		[
+			'the vite.config.ts of an app',
+			`{
+				...sharedTestSettings,
+				sequence: { sequencer: HeavySuiteSequencer },
+				projects: [
+					{ extends: true, test: toolingTestSettings },
+					{ extends: true, test: { name: 'app', environment: 'jsdom' } }
+				]
+			}`,
+			['tooling', 'app']
+		],
+		[
+			'the vitest.config.ts of a package with scripts and sources',
+			`{
+				...sharedTestSettings,
+				projects: [
+					{ extends: true, test: { ...toolingTestSettings, include: ['scripts/**'] } },
+					{ extends: true, test: { name: 'backend', environment: 'jsdom' } }
+				]
+			}`,
+			['tooling', 'backend']
+		],
+		[
+			'the vitest.config.ts of a component package',
+			`{ ...sharedTestSettings, name: 'ui', environment: 'jsdom' }`,
+			['ui']
+		],
+		[
+			'the vitest.config.ts of the tooling package',
+			`{
+				projects: [
+					{
+						test: {
+							...sharedTestSettings,
+							...toolingTestSettings,
+							exclude: [...sharedTestSettings.exclude, SHIM_TEST]
+						}
+					},
+					{ test: { ...sharedTestSettings, name: 'tooling-jsdom', environment: 'jsdom' } }
+				]
+			}`,
+			['tooling', 'tooling-jsdom']
+		],
+		[
+			'the vitest.config.ts of a lint plugin package',
+			`{ ...sharedTestSettings, ...toolingTestSettings, exclude: sharedTestSettings.exclude }`,
+			['tooling']
+		]
+	])('names the projects of %s', (_, test, names) => {
+		expect(projectsOf(test)).toEqual(names);
+	});
+
+	it.each([
+		[
+			`{ projects: [{ test: toolingTestSettings }] }, server: { projects: [] }`,
+			'expected one projects array, found 2'
+		],
+		[
+			'toolingTestSettings, server: { test: toolingTestSettings }',
+			'expected one test block, found 2'
+		],
+		[
+			`(() => ({ ...toolingTestSettings, name: 'other' }))()`,
+			'cannot read the name of the Vitest project'
+		],
+		[`{ ...appTestSettings }`, 'cannot read the name of the Vitest project'],
+		[`{ ...toolingTestSettings, name: projectName }`, 'cannot read the name of the Vitest project'],
+		[
+			`mergeConfig(sharedTestSettings, { exclude: [] })`,
+			'cannot read the name of the Vitest project'
+		]
+	])('refuses the test block %s', (test, message) => {
+		expect(() => projectsOf(test)).toThrow(message);
 	});
 });

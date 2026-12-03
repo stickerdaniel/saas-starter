@@ -1,7 +1,8 @@
-import { readFileSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { ARCHIVE_CONTRACTS } from '../packages/create-saas-starter/src/archive.ts';
 import {
@@ -298,23 +299,51 @@ function rootTests(
 	);
 }
 
-function isFile(relative: string): boolean {
-	return (
-		statSync(path.join(REPOSITORY_ROOT, relative), { throwIfNoEntry: false })?.isFile() ?? false
-	);
+const COMPUTED_IMPORTS: Readonly<Record<string, readonly string[]>> = {
+	'scripts/template-setup.ts': ['pathToFileURL(file.path).href']
+};
+
+function isFile(relative: string, root = REPOSITORY_ROOT): boolean {
+	return statSync(path.join(root, relative), { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
-function sourcesImportedFrom(seeds: readonly string[]): string[] {
+function computedImports(file: string, text: string): string[] {
+	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+	const found: string[] = [];
+	const visit = (node: ts.Node) => {
+		if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+			const [argument] = node.arguments;
+			if (argument && !ts.isStringLiteralLike(argument)) found.push(argument.getText(source));
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+function sourcesImportedFrom(seeds: readonly string[], root = REPOSITORY_ROOT): string[] {
 	const sources = new Set<string>();
 	const pending = [...seeds];
 	for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
 		if (sources.has(file)) continue;
 		sources.add(file);
-		if (!file.endsWith('.ts') || file.startsWith(GENERATED_PROJECT_FIXTURES)) continue;
-		for (const { fileName } of ts.preProcessFile(read(file), true, true).importedFiles) {
+		if (!file.endsWith('.ts')) continue;
+		const text = readFileSync(path.join(root, file), 'utf8');
+		for (const expression of computedImports(file, text)) {
+			if (!(COMPUTED_IMPORTS[file] ?? []).includes(expression)) {
+				throw new Error(`${file} imports the computed specifier ${expression}`);
+			}
+		}
+		const fixture = file.startsWith(GENERATED_PROJECT_FIXTURES);
+		for (const { fileName } of ts.preProcessFile(text, true, true).importedFiles) {
 			if (!fileName.startsWith('.')) continue;
-			const target = path.posix.join(path.posix.dirname(file), fileName);
-			const source = [target, target.replace(/\.js$/, '.ts'), `${target}.ts`].find(isFile);
+			const target = path.posix.join(path.posix.dirname(file), fileName.replace(/\?.*$/, ''));
+			if (fixture && !target.startsWith(GENERATED_PROJECT_FIXTURES)) {
+				throw new Error(`${file} imports ${fileName}, outside the generated project`);
+			}
+			const source = [target, target.replace(/\.js$/, '.ts'), `${target}.ts`].find((candidate) =>
+				isFile(candidate, root)
+			);
 			if (source === undefined) throw new Error(`${file} imports ${fileName}, which is no file`);
 			pending.push(source);
 		}
@@ -339,9 +368,7 @@ function inputsOf(tests: readonly GuardedRootTest[]): string[] {
 }
 
 function selects(paths: readonly string[], input: string): boolean {
-	return paths.some((entry) =>
-		entry.endsWith('/**') ? input.startsWith(entry.slice(0, -2)) : entry === input
-	);
+	return paths.some((entry) => path.posix.matchesGlob(input, entry));
 }
 
 describe('creator workflows', () => {
@@ -587,6 +614,72 @@ describe('creator workflows', () => {
 		expect(windowsLifecycle).toContain(
 			'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'
 		);
+	});
+});
+
+describe('the inputs of a root test', () => {
+	const FILES = {
+		'scripts/query.ts': "export { value } from './value.ts?raw';\n",
+		'scripts/value.ts': 'export const value = 1;\n',
+		'scripts/template-setup.ts':
+			"import { pathToFileURL } from 'node:url';\n" +
+			'export const load = (file: { path: string }) => import(pathToFileURL(file.path).href);\n',
+		'scripts/computed.ts': 'export const load = (name: string) => import(name);\n',
+		'scripts/outside.ts': 'export const outside = 1;\n',
+		'scripts/__fixtures__/template-setup/site.ts': "export * from './config/legal.ts';\n",
+		'scripts/__fixtures__/template-setup/config/legal.ts': 'export const LEGAL = {};\n',
+		'scripts/__fixtures__/template-setup/escape.ts': "export * from '../../outside.ts';\n"
+	};
+	let checkout = '';
+
+	beforeAll(() => {
+		checkout = mkdtempSync(path.join(tmpdir(), 'root-test-inputs-'));
+		for (const [file, text] of Object.entries(FILES)) {
+			mkdirSync(path.dirname(path.join(checkout, file)), { recursive: true });
+			writeFileSync(path.join(checkout, file), text);
+		}
+	});
+	afterAll(() => rmSync(checkout, { recursive: true, force: true }));
+
+	it('walks a query import, a fixture import and a listed computed import', () => {
+		expect(
+			new Set(
+				sourcesImportedFrom(
+					[
+						'scripts/query.ts',
+						'scripts/template-setup.ts',
+						'scripts/__fixtures__/template-setup/site.ts'
+					],
+					checkout
+				)
+			)
+		).toEqual(
+			new Set([
+				'scripts/query.ts',
+				'scripts/value.ts',
+				'scripts/template-setup.ts',
+				'scripts/__fixtures__/template-setup/site.ts',
+				'scripts/__fixtures__/template-setup/config/legal.ts'
+			])
+		);
+	});
+
+	it.each([
+		['scripts/computed.ts', 'scripts/computed.ts imports the computed specifier name'],
+		[
+			'scripts/__fixtures__/template-setup/escape.ts',
+			'scripts/__fixtures__/template-setup/escape.ts imports ../../outside.ts, outside the generated project'
+		]
+	])('refuses the imports of %s', (seed, message) => {
+		expect(() => sourcesImportedFrom([seed], checkout)).toThrow(message);
+	});
+
+	it('selects an input by a glob of a path filter', () => {
+		expect(
+			['apps/web/package.json', 'apps/package.json', 'packages/ui/package.json'].map((input) =>
+				selects(['apps/*/package.json', 'packages/**'], input)
+			)
+		).toEqual([true, false, true]);
 	});
 });
 
