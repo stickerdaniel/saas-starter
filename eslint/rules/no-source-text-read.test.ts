@@ -153,6 +153,10 @@ describe('no-source-text-read', () => {
 		[
 			'a literal brace group of 500000 characters',
 			`import.meta.glob('/src/{${'a'.repeat(500_000)}}.ts', { query: '?raw' });`
+		],
+		[
+			'10 brace groups before 200000 characters',
+			`import.meta.glob('/src/${'{a,b}'.repeat(10)}${'c'.repeat(200_000)}.ts', { query: '?raw' });`
 		]
 	])(
 		'reports a raw glob of %s once',
@@ -161,6 +165,16 @@ describe('no-source-text-read', () => {
 		},
 		250
 	);
+
+	it.each([
+		[1024, 'src/a'],
+		[1025, 'src/{a,b}']
+	])('names what a raw glob of %i characters reads as a path starting with %s', (length, start) => {
+		const pattern = `src/{a,b}${'c'.repeat(length - 'src/{a,b}.ts'.length)}.ts`;
+		const [report] = reports(`import.meta.glob('/${pattern}', { query: '?raw' });`);
+		expect(pattern).toHaveLength(length);
+		expect(report?.message.split('`')[1]?.slice(0, start.length + 1)).toBe(`${start}c`);
+	});
 
 	it.each([
 		['{src,docs}/example.test.ts', './foo.ts', []],

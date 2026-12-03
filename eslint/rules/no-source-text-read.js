@@ -65,6 +65,7 @@ const TEST_NAME = /\.(test|spec)\./;
 const GENERATED_NAME = /\.(generated|bundle)\./;
 const TEST_DIRECTORIES = new Set(['__tests__', '__fixtures__', 'test-fixtures']);
 const UNEXPANDED_GLOB = /[\\[()|]/;
+const MAX_GLOB_LENGTH = 1024;
 const MAX_BRACE_ALTERNATIVES = 1024;
 const MAX_OPEN_BRACES = 16;
 const WHY_AND_EXEMPTION =
@@ -155,6 +156,7 @@ const isFilePath = (file) =>
 	file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 
 function braceAlternatives(pattern) {
+	if (pattern.length > MAX_GLOB_LENGTH) return [];
 	const sequence = braceSequence(pattern);
 	return sequence && alternativeCount(sequence) <= MAX_BRACE_ALTERNATIVES
 		? expand(sequence).filter(isFilePath)
