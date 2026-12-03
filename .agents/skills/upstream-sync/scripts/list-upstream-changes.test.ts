@@ -114,6 +114,20 @@ describe('a change across the move', () => {
 		expect(isOmittedOnly(sides, ['tests'])).toBe(true);
 	});
 
+	it('keeps a renamed translation and deploy script in their categories on both sides', () => {
+		const categories = (from: string, to: string) =>
+			renamed(from, to).map((side) => categoriesFor([side]));
+
+		expect(categories('src/i18n/en.json', 'packages/product-config/src/i18n/en.json')).toEqual([
+			['i18n'],
+			['i18n']
+		]);
+		expect(categories('scripts/deploy.ts', 'apps/web/scripts/deploy.ts')).toEqual([
+			['env/deploy'],
+			['env/deploy']
+		]);
+	});
+
 	it('reads an added path at the commit and a deleted path at the parent', () => {
 		expect(changeSides({ status: 'A', paths: ['packages/ui/x.spec.ts'] }, layouts)).toEqual([
 			changeSide('packages/ui/x.spec.ts', 'workspace')

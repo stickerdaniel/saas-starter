@@ -106,7 +106,10 @@ export function changeSides(
 // Divergence categories: which fork-divergence area a changed path belongs to.
 // Generic shapes, not fork specifics. Used to flag commits that need adaptation.
 const CATEGORY_RULES: Array<[string, (side: ChangeSide) => boolean]> = [
-	['i18n', ({ path }) => /^src\/i18n\/|\bmessages?\/|\.ftl$/.test(path)],
+	[
+		'i18n',
+		({ path }) => /^(?:packages\/product-config\/)?src\/i18n\/|\bmessages?\/|\.ftl$/.test(path)
+	],
 	[
 		'theme',
 		({ path }) =>
@@ -117,7 +120,7 @@ const CATEGORY_RULES: Array<[string, (side: ChangeSide) => boolean]> = [
 	[
 		'env/deploy',
 		({ path }) =>
-			/^\.env|wrangler|vercel|fly\.|dockerfile|^scripts\/deploy|convex\.config|\.github\/workflows\//i.test(
+			/^\.env|wrangler|vercel|fly\.|dockerfile|^(?:apps\/web\/)?scripts\/deploy|convex\.config|\.github\/workflows\//i.test(
 				path
 			)
 	],
