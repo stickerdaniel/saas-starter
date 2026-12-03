@@ -541,7 +541,8 @@ const MAINTAINER_CLI_REFERENCE = {
 	segment: /([^;&|()\n]*)(\|\||&&|[;&|()\n]|$)/g,
 	printer: /^\s*(?:\w+=\S*\s+)*(?:(?:builtin|command)\s+)?(?:echo|printf)(?:\s|$)/,
 	substitution: /\$\(|[<>]\(|`/,
-	path: /(?<![\w.-])packages[\\/]create-saas-starter(?=$|[\\/\s;&|()<>])/
+	path: /(?<![\w.-])packages[\\/]create-saas-starter(?=$|[\\/\s;&|()<>])/,
+	filter: /(?<![^\s;&|()<>])(?:--filter|-F)(?:=|\s+)create-saas-starter(?![^\s;&|()<>])/
 };
 
 function printsLabelOnly(segment: string, separator: string, substituted: boolean): boolean {
@@ -561,7 +562,8 @@ export function referencesMaintainerCli(command: string): boolean {
 	const script = [...unescaped.matchAll(MAINTAINER_CLI_REFERENCE.segment)].some(
 		([, segment, separator]) =>
 			!printsLabelOnly(segment!, separator!, substituted) &&
-			MAINTAINER_CLI_REFERENCE.script.test(segment!)
+			(MAINTAINER_CLI_REFERENCE.script.test(segment!) ||
+				MAINTAINER_CLI_REFERENCE.filter.test(segment!))
 	);
 	return script || MAINTAINER_CLI_REFERENCE.path.test(concatenated);
 }

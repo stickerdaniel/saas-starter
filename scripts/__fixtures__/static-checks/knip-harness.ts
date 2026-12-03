@@ -312,7 +312,16 @@ interface CreatorSeed {
 	scripts?: Record<string, string>;
 	/** Child manifest bytes for the present state. */
 	childManifest?: string;
+	rootScripts?: readonly string[];
 }
+
+const ROOT_CREATOR_SCRIPTS = [
+	'install:cli',
+	'check:cli',
+	'test:cli',
+	'build:cli',
+	'test:cli:packed'
+];
 
 function seedCreatorState(
 	repository: string,
@@ -326,22 +335,22 @@ function seedCreatorState(
 	const template = JSON.parse(
 		readFileSync(path.join(ROOT, 'scripts/__fixtures__/template-setup/package.json'), 'utf8')
 	) as { scripts: Record<string, string> & { postinstall: string; test: string } };
-	const names = ['install:cli', 'check:cli', 'test:cli', 'build:cli', 'test:cli:packed'];
+	const rootScripts = state === 'absent' ? [] : (seed.rootScripts ?? ROOT_CREATOR_SCRIPTS);
+	const chained = rootScripts.length > 0;
 	const child = path.join(repository, 'packages/create-saas-starter');
 	const workflow = path.join(repository, '.github/workflows/create-saas-starter.yml');
+	for (const name of ROOT_CREATOR_SCRIPTS) delete manifest.scripts[name];
+	for (const name of rootScripts) manifest.scripts[name] = template.scripts[name]!;
+	manifest.scripts.postinstall = chained
+		? template.scripts.postinstall
+		: template.scripts.postinstall.replace('bun run install:cli && ', '');
+	manifest.scripts.test = chained
+		? template.scripts.test
+		: template.scripts.test.replace(' && bun run test:cli', '');
 	if (state === 'absent') {
-		for (const name of names) delete manifest.scripts[name];
-		manifest.scripts.postinstall = template.scripts.postinstall.replace(
-			'bun run install:cli && ',
-			''
-		);
-		manifest.scripts.test = template.scripts.test.replace(' && bun run test:cli', '');
 		rmSync(child, { recursive: true, force: true });
 		rmSync(workflow, { force: true });
 	} else {
-		for (const name of names) manifest.scripts[name] = template.scripts[name]!;
-		manifest.scripts.postinstall = template.scripts.postinstall;
-		manifest.scripts.test = template.scripts.test;
 		mkdirSync(path.join(child, 'src'), { recursive: true });
 		writeFileSync(path.join(child, 'src/options.ts'), 'export const option = true;\n');
 		writeFileSync(path.join(child, 'tsconfig.json'), '{}\n');
@@ -359,7 +368,7 @@ function seedCreatorState(
 	const observed = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
 		scripts: Record<string, string>;
 	};
-	expect(Object.hasOwn(observed.scripts, 'install:cli')).toBe(state !== 'absent');
+	expect(Object.hasOwn(observed.scripts, 'install:cli')).toBe(chained);
 	expect(observed.scripts).toMatchObject(seed.scripts ?? {});
 	if (seed.childManifest !== undefined)
 		expect(readFileSync(path.join(child, 'package.json'), 'utf8')).toBe(seed.childManifest);

@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	APP_TYPES,
+	BUN,
 	CLI_KNIP,
 	CLI_TYPES,
 	knipRunsByDirectory,
@@ -112,6 +114,60 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		},
 		45_000
 	);
+
+	function creatorStateWith(checkout: CheckerClone, creator: Record<string, unknown>) {
+		const driver = path.join(checkout.repository, 'creator-state.ts');
+		writeFileSync(
+			driver,
+			[
+				"import { creatorPackageState, FLAT_CHECK_LAYOUT } from './scripts/static-checks';",
+				'const { owners } = FLAT_CHECK_LAYOUT;',
+				`const creator = { ...owners['create-saas-starter'], ...${JSON.stringify(creator)} };`,
+				"const layout = { ...FLAT_CHECK_LAYOUT, owners: { ...owners, 'create-saas-starter': creator } };",
+				'console.log(creatorPackageState(layout));',
+				''
+			].join('\n')
+		);
+		const result = spawnSync(BUN, [driver], {
+			cwd: checkout.repository,
+			env: checkout.env,
+			encoding: 'utf8'
+		});
+		return {
+			status: result.status,
+			stdout: result.stdout,
+			output: `${result.stdout}${result.stderr}`
+		};
+	}
+
+	it('accepts the creator scripts where the flat layout keeps them', () => {
+		const checkout = createCheckerClone('present');
+		try {
+			const result = creatorStateWith(checkout, {});
+			expect(result.status, result.output).toBe(0);
+			expect(result.stdout).toBe('present\n');
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}, 45_000);
+
+	it('rejects a creator manifest without one of the scripts its layout keeps there', () => {
+		const creator = { rootScripts: [], ownScripts: ['typecheck', 'test', 'build', 'test:packed'] };
+		const checkout = createCheckerClone('present', {
+			rootScripts: creator.rootScripts,
+			childManifest:
+				'{"name":"create-saas-starter","scripts":{"typecheck":"tsc --noEmit","test":"vitest run","test:packed":"bun scripts/test-packed.ts","knip":"knip"}}\n'
+		});
+		try {
+			const result = creatorStateWith(checkout, creator);
+			expect(result.status, result.output).toBe(1);
+			expect(result.output).toContain(
+				'Inconsistent creator package: its package.json lacks the scripts build.'
+			);
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}, 45_000);
 
 	it('propagates a create-saas-starter Knip failure', () => {
 		const checkout = createCheckerClone();

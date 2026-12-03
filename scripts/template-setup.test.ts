@@ -350,6 +350,32 @@ describe('template setup maintainer manifest', () => {
 		expect(referencesMaintainerCli(command)).toBe(false);
 	});
 
+	it('recognizes a filter that names the creator workspace', () => {
+		for (const command of [
+			'bun run --filter create-saas-starter build',
+			'bun run --filter=create-saas-starter build',
+			'bun run --filter create-saas-"starter" build',
+			"bun --filter 'create-saas-starter' test",
+			'bun run --filter create-saas\\-starter build',
+			'bun run -F create-saas-starter build',
+			'bun run build && bun run --filter create-saas-starter test',
+			'echo --filter create-saas-starter | sh',
+			'echo --filter create-saas-starter > args',
+			'bun run $(echo --filter create-saas-starter) build'
+		]) {
+			expect(referencesMaintainerCli(command), command).toBe(true);
+		}
+		for (const command of [
+			'echo --filter create-saas-starter',
+			'printf "%s" --filter=create-saas-starter',
+			'bun run --filter create-saas-starter-docs build',
+			'bun run --filter app build',
+			'FOO=--filter=create-saas-starter bun scripts/app-task.ts'
+		]) {
+			expect(referencesMaintainerCli(command), command).toBe(false);
+		}
+	});
+
 	it('recognizes the creator directory only as a complete path component', () => {
 		for (const command of [
 			'cd packages/create-saas-starter',
