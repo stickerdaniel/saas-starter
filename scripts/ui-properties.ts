@@ -1,0 +1,571 @@
+import { randomBytes } from 'node:crypto';
+import {
+	createReadStream,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { parseArgs, stripVTControlCharacters } from 'node:util';
+import { ConvexHttpClient } from 'convex/browser';
+import { makeFunctionReference } from 'convex/server';
+import * as v from 'valibot';
+import { isPortAvailable, resolveTestPort } from './dev-ports';
+import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
+import { testBackendUrlFile } from './test-backend-url';
+
+const SURFACE_PATH = '/en';
+const SPECIFICATION = 'e2e/properties/support-widget.ts';
+const DEFAULT_LIMIT_SECONDS = 180;
+const READY_DEADLINE_MS = 300_000;
+const BOMBADIL_SLACK_MS = 60_000;
+const DEPLOY_TIMEOUT_MS = '300000';
+const SCREENSHOT_STATES = 20;
+const RELOAD_LINE = 'optimized dependencies changed. reloading';
+const SPAN_SHARE = 0.8;
+const MIN_ON_SURFACE_SHARE = 0.95;
+const MINIMUMS_PER_180_SECONDS = { surfaceActions: 600, launcherToggles: 25, typedTexts: 30 };
+const REQUIRED_CELLS = ['reportedClientErrors'];
+const TIME_LIMIT_HEADING = /^Test finished after time limit(?:, finding (\d+) violations?)?!$/;
+
+type PlantMode = 'stop' | 'collect';
+
+export type Plant = { name: string; marker?: string; mode: PlantMode };
+
+export const PLANTS: readonly Plant[] = [
+	{ name: 'noUncaughtExceptions', marker: 'planted uncaught exception', mode: 'stop' },
+	{ name: 'noUnhandledPromiseRejections', marker: 'planted unhandled rejection', mode: 'stop' },
+	{ name: 'noReportedClientErrors', marker: 'planted reported client error', mode: 'stop' }
+];
+
+const TraceStateSchema = v.object({
+	index: v.number(),
+	metadata: v.object({
+		timestamp: v.number(),
+		action: v.nullable(v.union([v.string(), v.record(v.string(), v.unknown())])),
+		state: v.object({ url: v.string() }),
+		snapshots: v.array(v.object({ name: v.string(), value: v.unknown() })),
+		violations: v.array(v.object({ name: v.string(), violation: v.unknown() }))
+	})
+});
+
+export type TraceState = v.InferOutput<typeof TraceStateSchema>;
+
+export function parseTraceLine(line: string): TraceState {
+	return v.parse(TraceStateSchema, JSON.parse(line));
+}
+
+export type RecordedViolation = { state: number; second: number; property: string; text: string };
+
+export type TraceSummary = {
+	states: number;
+	spanSeconds: number;
+	onSurfaceShare: number;
+	surfaceActions: number;
+	launcherToggles: number;
+	typedTexts: number;
+	missingCells: string[];
+	violations: RecordedViolation[];
+};
+
+const actionKind = (action: TraceState['metadata']['action']) =>
+	action === null || typeof action === 'string' ? action : Object.keys(action)[0];
+
+function place(url: string) {
+	const parsed = new URL(url);
+	return {
+		onSurface: parsed.pathname === SURFACE_PATH,
+		open: parsed.searchParams.get('support') === 'open'
+	};
+}
+
+export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
+	const first = states[0]?.metadata.timestamp ?? 0;
+	const last = states.at(-1)?.metadata.timestamp ?? first;
+	const missing = new Set<string>();
+	const violations: RecordedViolation[] = [];
+	let onSurfaceStates = 0;
+	let surfaceActions = 0;
+	let launcherToggles = 0;
+	let typedTexts = 0;
+	let previous: ReturnType<typeof place> | undefined;
+
+	for (const { index, metadata } of states) {
+		const here = place(metadata.state.url);
+		const kind = actionKind(metadata.action);
+		const cells = new Set(metadata.snapshots.map((snapshot) => snapshot.name));
+		for (const cell of REQUIRED_CELLS) if (!cells.has(cell)) missing.add(cell);
+		if (here.onSurface) onSurfaceStates += 1;
+		if (previous) {
+			if (previous.onSurface && kind !== null && kind !== 'Wait') surfaceActions += 1;
+			if (previous.onSurface && kind === 'TypeText') typedTexts += 1;
+			if (previous.open !== here.open) launcherToggles += 1;
+		}
+		for (const { name, violation } of metadata.violations) {
+			violations.push({
+				state: index,
+				second: Math.round((metadata.timestamp - first) / 1e5) / 10,
+				property: name,
+				text: JSON.stringify(violation)
+			});
+		}
+		previous = here;
+	}
+
+	return {
+		states: states.length,
+		spanSeconds: Math.round((last - first) / 1e5) / 10,
+		onSurfaceShare:
+			states.length === 0 ? 0 : Math.round((onSurfaceStates / states.length) * 1000) / 1000,
+		surfaceActions,
+		launcherToggles,
+		typedTexts,
+		missingCells: [...missing].sort(),
+		violations
+	};
+}
+
+export type HarnessReason =
+	| 'port-taken'
+	| 'plant-tree'
+	| 'plant-not-applied'
+	| 'stack-start'
+	| 'bombadil-error'
+	| 'wrong-heading'
+	| 'short-span'
+	| 'under-explored'
+	| 'missing-cell'
+	| 'plant-missed'
+	| 'plant-wrong-property'
+	| 'interrupted'
+	| 'unexpected';
+
+export type Outcome =
+	| { outcome: 'completed' | 'finding' | 'void' | 'plant-found' }
+	| { outcome: 'harness-error'; reason: HarnessReason };
+
+export const EXIT_CODES = {
+	completed: 0,
+	'plant-found': 0,
+	'harness-error': 1,
+	finding: 2,
+	void: 3
+} satisfies Record<Outcome['outcome'], number>;
+
+export type RunFacts = {
+	exitCode: number | null;
+	heading: string | null;
+	reloaded: boolean;
+	limitSeconds: number;
+	summary: TraceSummary;
+	plant?: Plant;
+};
+
+const harnessError = (reason: HarnessReason): Outcome => ({ outcome: 'harness-error', reason });
+
+function underExplored({ summary, limitSeconds }: RunFacts): boolean {
+	const scale = limitSeconds / 180;
+	return (
+		summary.onSurfaceShare < MIN_ON_SURFACE_SHARE ||
+		summary.surfaceActions < MINIMUMS_PER_180_SECONDS.surfaceActions * scale ||
+		summary.launcherToggles < MINIMUMS_PER_180_SECONDS.launcherToggles * scale ||
+		summary.typedTexts < MINIMUMS_PER_180_SECONDS.typedTexts * scale
+	);
+}
+
+function classifyPlant(facts: RunFacts, plant: Plant): Outcome {
+	if (facts.exitCode !== 2) return harnessError('plant-missed');
+	const { violations, spanSeconds } = facts.summary;
+	const carriesMarker = (violation: RecordedViolation) =>
+		violation.property === plant.name &&
+		(plant.marker === undefined || violation.text.includes(plant.marker));
+	if (plant.mode === 'collect') {
+		if (!TIME_LIMIT_HEADING.test(facts.heading ?? '')) return harnessError('wrong-heading');
+		if (spanSeconds < facts.limitSeconds * SPAN_SHARE) return harnessError('short-span');
+		return violations.some(carriesMarker)
+			? { outcome: 'plant-found' }
+			: harnessError('plant-missed');
+	}
+	const firstState = violations[0]?.state;
+	const firstSet = violations.filter((violation) => violation.state === firstState);
+	return firstSet.some(carriesMarker)
+		? { outcome: 'plant-found' }
+		: harnessError('plant-wrong-property');
+}
+
+export function classifyRun(facts: RunFacts): Outcome {
+	if (facts.exitCode !== 0 && facts.exitCode !== 2) return harnessError('bombadil-error');
+	if (facts.plant) return classifyPlant(facts, facts.plant);
+	if (facts.exitCode === 2) return { outcome: 'finding' };
+	if (facts.reloaded) return { outcome: 'void' };
+	if (facts.heading !== 'Test finished after time limit!') return harnessError('wrong-heading');
+	if (facts.summary.spanSeconds < facts.limitSeconds * SPAN_SHARE)
+		return harnessError('short-span');
+	if (facts.summary.missingCells.length > 0) return harnessError('missing-cell');
+	if (underExplored(facts)) return harnessError('under-explored');
+	return { outcome: 'completed' };
+}
+
+export function bombadilHeading(log: string): string | null {
+	const lines = stripVTControlCharacters(log).split('\n');
+	return (
+		lines.map((line) => line.trim()).find((line) => /^Test (finished|stopped|was)/.test(line)) ??
+		null
+	);
+}
+
+class HarnessFailure extends Error {
+	constructor(
+		readonly reason: HarnessReason,
+		detail: string
+	) {
+		super(detail);
+	}
+}
+
+const outputOf = (result: CommandResult) => `${result.stdout}${result.stderr}`;
+
+function writeStackLogs(runDir: string, { stdout, stderr }: CommandResult) {
+	writeFileSync(path.join(runDir, 'stack.log'), stdout);
+	writeFileSync(path.join(runDir, 'stack.err.log'), stderr);
+}
+
+async function mustRun(spec: CommandSpec, reason: HarnessReason): Promise<CommandResult> {
+	const result = await runCommand(spec);
+	if (!result.ok) throw new HarnessFailure(reason, result.diagnostic);
+	return result;
+}
+
+async function statusOf(url: string, signal: AbortSignal): Promise<number | null> {
+	try {
+		return (await fetch(url, { signal })).status;
+	} catch {
+		return null;
+	}
+}
+
+const answers = async (url: string, signal: AbortSignal) => (await statusOf(url, signal)) === 200;
+
+const getUsability = makeFunctionReference<'query'>('capabilities:getUsability');
+
+async function backendAnswers(cwd: string, signal: AbortSignal): Promise<boolean> {
+	const file = testBackendUrlFile(cwd);
+	if (!existsSync(file)) return false;
+	const client = new ConvexHttpClient(readFileSync(file, 'utf8').trim(), {
+		fetch: Object.assign(
+			(input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, { ...init, signal }),
+			{ preconnect: fetch.preconnect }
+		)
+	});
+	try {
+		await client.query(getUsability, {});
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+type Readiness = {
+	backendSeconds: number | null;
+	firstPageRequestSeconds: number | null;
+	pageSeconds: number | null;
+};
+
+async function waitUntilReady(
+	origin: string,
+	cwd: string,
+	stack: Promise<CommandResult>,
+	signal: AbortSignal,
+	readiness: Readiness
+) {
+	const started = performance.now();
+	const elapsed = () => Number(((performance.now() - started) / 1000).toFixed(1));
+	const deadline = AbortSignal.any([signal, AbortSignal.timeout(READY_DEADLINE_MS)]);
+	let stackEnded = false;
+	const ended = () => {
+		stackEnded = true;
+	};
+	void stack.then(ended, ended);
+	while (!deadline.aborted && !stackEnded) {
+		if (readiness.backendSeconds === null && (await backendAnswers(cwd, deadline))) {
+			readiness.backendSeconds = elapsed();
+		}
+		if (readiness.backendSeconds !== null) {
+			readiness.firstPageRequestSeconds ??= elapsed();
+			if (await answers(`${origin}${SURFACE_PATH}`, deadline)) {
+				readiness.pageSeconds = elapsed();
+				return;
+			}
+		}
+		await sleep(1000, undefined, { signal: deadline }).catch(() => {});
+	}
+	throw new HarnessFailure(
+		signal.aborted ? 'interrupted' : 'stack-start',
+		'the stack was not ready'
+	);
+}
+
+async function preparePlantTree(root: string, plant: string, signal: AbortSignal, tree: string) {
+	const status = await mustRun(
+		{ command: 'git', args: ['status', '--porcelain'], cwd: root, signal },
+		'plant-tree'
+	);
+	if (status.stdout.trim() !== '') {
+		console.log(
+			'Uncommitted changes of this checkout are not part of the plant run; it uses HEAD.'
+		);
+	}
+	const archive = path.join(tree, 'head.tar');
+	await mustRun(
+		{ command: 'git', args: ['archive', '--output', archive, 'HEAD'], cwd: root, signal },
+		'plant-tree'
+	);
+	await mustRun({ command: 'tar', args: ['-xf', archive, '-C', tree], signal }, 'plant-tree');
+	rmSync(archive);
+	await mustRun(
+		{ command: 'bun', args: ['install', '--frozen-lockfile'], cwd: tree, signal },
+		'plant-tree'
+	);
+	const patch = path.join(root, 'e2e', 'properties', 'plants', `${plant}.patch`);
+	if (!existsSync(patch)) throw new HarnessFailure('plant-not-applied', `${patch} does not exist`);
+	await mustRun(
+		{ command: 'git', args: ['apply', '--check', patch], cwd: tree, signal },
+		'plant-not-applied'
+	);
+	await mustRun({ command: 'git', args: ['apply', patch], cwd: tree, signal }, 'plant-not-applied');
+}
+
+async function readStates(file: string): Promise<TraceState[]> {
+	if (!existsSync(file)) return [];
+	const states: TraceState[] = [];
+	for await (const line of createInterface({ input: createReadStream(file) })) {
+		if (line.trim() !== '') states.push(parseTraceLine(line));
+	}
+	return states;
+}
+
+function plantNamed(name: string): Plant {
+	const plant = PLANTS.find((candidate) => candidate.name === name);
+	if (!plant)
+		throw new Error(`--plant must be one of: ${PLANTS.map(({ name }) => name).join(', ')}`);
+	return plant;
+}
+
+function limitFrom(value: string): number {
+	const seconds = Number(value);
+	if (!Number.isSafeInteger(seconds) || seconds < 1) {
+		throw new Error(`--time-limit "${value}" is not a positive whole number of seconds`);
+	}
+	return seconds;
+}
+
+async function main(): Promise<number> {
+	const { values } = parseArgs({
+		options: {
+			'time-limit': { type: 'string', default: String(DEFAULT_LIMIT_SECONDS) },
+			plant: { type: 'string' }
+		}
+	});
+	const limitSeconds = limitFrom(values['time-limit']);
+	const plant = values.plant === undefined ? undefined : plantNamed(values.plant);
+	const root = path.resolve(import.meta.dirname, '..');
+	const stamp = new Date().toISOString().replaceAll(':', '-');
+	const runDir = path.join(
+		root,
+		'test-results',
+		'properties',
+		`${stamp}-${randomBytes(3).toString('hex')}`
+	);
+	mkdirSync(runDir, { recursive: true });
+	console.log(`Run directory: ${runDir}`);
+
+	const interrupt = new AbortController();
+	const onSignal = () => interrupt.abort();
+	process.once('SIGINT', onSignal);
+	process.once('SIGTERM', onSignal);
+
+	const stackControl = new AbortController();
+	let tree: string | undefined;
+	let stack: Promise<CommandResult> | undefined;
+	let facts: Omit<RunFacts, 'summary'> = {
+		exitCode: null,
+		heading: null,
+		reloaded: false,
+		limitSeconds,
+		plant
+	};
+	let summary = summarizeTrace([]);
+	let reload: string | null = null;
+	const readiness: Readiness = {
+		backendSeconds: null,
+		firstPageRequestSeconds: null,
+		pageSeconds: null
+	};
+	let outcome: Outcome;
+
+	try {
+		const port = resolveTestPort();
+		const origin = `http://localhost:${port}`;
+		const loopbacksFree = await Promise.all(
+			['127.0.0.1', '::1'].map((host) => isPortAvailable(port, host))
+		);
+		if (
+			loopbacksFree.includes(false) ||
+			(await statusOf(origin, AbortSignal.timeout(2000))) !== null
+		) {
+			throw new HarnessFailure('port-taken', `port ${port} is taken; the run must own its stack`);
+		}
+		let cwd = root;
+		if (plant) {
+			tree = mkdtempSync(path.join(tmpdir(), 'ui-properties-'));
+			await preparePlantTree(root, plant.name, interrupt.signal, tree);
+			cwd = tree;
+		}
+
+		stack = runCommand({
+			command: 'bun',
+			args: ['run', 'dev:test'],
+			cwd,
+			env: {
+				RESET_LOCAL_BACKEND: 'true',
+				LOCAL_CONVEX_DEPLOY_TIMEOUT_MS: DEPLOY_TIMEOUT_MS,
+				TEST_VITE_PORT: String(port),
+				CI: undefined,
+				PORTLESS_SITE_URL: undefined
+			},
+			signal: AbortSignal.any([interrupt.signal, stackControl.signal])
+		});
+		await waitUntilReady(origin, cwd, stack, interrupt.signal, readiness);
+
+		const trace = path.join(runDir, 'run.trace');
+		const bombadil = await runCommand({
+			command: 'bun',
+			args: [
+				'run',
+				'bombadil',
+				'browser',
+				'test',
+				'--headless',
+				...(plant?.mode === 'collect' ? [] : ['--exit-on-violation']),
+				'--instrument-javascript',
+				'',
+				'--time-limit',
+				`${limitSeconds}s`,
+				'--allow-url',
+				`${origin}${SURFACE_PATH}`,
+				'--allow-url',
+				`${origin}${SURFACE_PATH}?*`,
+				'--output-path',
+				trace,
+				`${origin}${SURFACE_PATH}?support=open`,
+				SPECIFICATION
+			],
+			cwd,
+			timeoutMs: limitSeconds * 1000 + BOMBADIL_SLACK_MS,
+			signal: interrupt.signal
+		});
+		writeFileSync(path.join(runDir, 'bombadil.log'), outputOf(bombadil));
+		stackControl.abort();
+		const stackResult = await stack;
+		writeStackLogs(runDir, stackResult);
+		const stackLog = outputOf(stackResult);
+		if (interrupt.signal.aborted)
+			throw new HarnessFailure('interrupted', 'the run was interrupted');
+
+		const statesFile = path.join(runDir, 'states.jsonl');
+		if (existsSync(trace)) {
+			const decoder = Bun.spawn(['bun', 'run', 'bombadil', 'trace', trace, '--json'], {
+				cwd,
+				stdout: Bun.file(statesFile),
+				stderr: 'pipe'
+			});
+			const stopDecoder = () => decoder.kill();
+			interrupt.signal.addEventListener('abort', stopDecoder, { once: true });
+			const decoded = await decoder.exited;
+			interrupt.signal.removeEventListener('abort', stopDecoder);
+			if (interrupt.signal.aborted)
+				throw new HarnessFailure('interrupted', 'the run was interrupted');
+			if (decoded !== 0) {
+				throw new HarnessFailure('bombadil-error', await new Response(decoder.stderr).text());
+			}
+		}
+		summary = summarizeTrace(await readStates(statesFile));
+		reload =
+			stripVTControlCharacters(stackLog)
+				.split('\n')
+				.find((line) => line.includes(RELOAD_LINE))
+				?.trim() ?? null;
+		facts = {
+			...facts,
+			exitCode: bombadil.ok ? 0 : (bombadil.exitCode ?? null),
+			heading: bombadilHeading(bombadil.stdout),
+			reloaded: reload !== null
+		};
+		outcome = classifyRun({ ...facts, summary });
+		if (summary.violations.length > 0) {
+			const last = summary.states;
+			const screenshots = await runCommand({
+				command: 'bun',
+				args: [
+					'run',
+					'bombadil',
+					'trace',
+					trace,
+					'--state',
+					`${Math.max(0, last - SCREENSHOT_STATES)}..${last}`,
+					'--screenshots',
+					path.join(runDir, 'screenshots')
+				],
+				cwd,
+				signal: interrupt.signal
+			});
+			if (!screenshots.ok) {
+				writeFileSync(path.join(runDir, 'screenshots.err.log'), `${screenshots.diagnostic}\n`);
+			}
+		}
+		if (interrupt.signal.aborted)
+			throw new HarnessFailure('interrupted', 'the run was interrupted');
+	} catch (error) {
+		const failure =
+			error instanceof HarnessFailure
+				? error
+				: new HarnessFailure(
+						'unexpected',
+						error instanceof Error ? (error.stack ?? error.message) : String(error)
+					);
+		outcome = harnessError(failure.reason);
+		writeFileSync(path.join(runDir, 'error.log'), `${failure.reason}: ${failure.message}\n`);
+	} finally {
+		stackControl.abort();
+		if (stack) {
+			if (!existsSync(path.join(runDir, 'stack.log'))) writeStackLogs(runDir, await stack);
+		}
+		if (tree) rmSync(tree, { recursive: true, force: true });
+		process.off('SIGINT', onSignal);
+		process.off('SIGTERM', onSignal);
+	}
+
+	const exitCode = EXIT_CODES[outcome.outcome];
+	const { violations, ...counts } = summary;
+	const tailGapSeconds = Number((limitSeconds - counts.spanSeconds).toFixed(1));
+	writeFileSync(
+		path.join(runDir, 'summary.json'),
+		`${JSON.stringify({ ...outcome, exitCode, bombadilExitCode: facts.exitCode, heading: facts.heading, reloaded: facts.reloaded, reload, limitSeconds, plant: plant?.name, readiness, ...counts, tailGapSeconds, violations: violations.map(({ state, second, property }) => ({ state, second, property })) }, null, '\t')}\n`
+	);
+	console.log(`Outcome: ${outcome.outcome}${'reason' in outcome ? ` (${outcome.reason})` : ''}`);
+	console.log(JSON.stringify(counts));
+	for (const violation of violations)
+		console.log(
+			`Violation: ${violation.property} at state ${violation.state}, ${violation.second} s`
+		);
+	console.log(`Run directory: ${runDir}`);
+	return exitCode;
+}
+
+if (import.meta.main) process.exit(await main());

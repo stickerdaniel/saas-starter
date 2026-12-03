@@ -19,7 +19,8 @@ import {
 	computeLocalConvexStateId,
 	getManagedProviderUpdates,
 	localConvexMode,
-	logSafeOrigin
+	logSafeOrigin,
+	parseDeployTimeout
 } from './scripts/local-convex-env';
 import { prepareEmbeddedEnvManifest } from './scripts/strip-varlock-secrets';
 import { clearTestBackendExit, recordTestBackendExit } from './scripts/test-backend-exit';
@@ -260,6 +261,7 @@ export default defineConfig(async ({ command, mode }) => {
 				// One backend release for every checkout, so local runs and their measurements
 				// compare like with like. The patched plugin starts a cached copy offline.
 				binaryVersion: LOCAL_CONVEX_BINARY_VERSION,
+				deployTimeout: parseDeployTimeout(process.env),
 				port: backendPort,
 				siteProxyPort,
 				stateIdSuffix,

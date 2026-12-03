@@ -65,10 +65,12 @@ describe('reduceManifest', () => {
 				'check:created-project',
 				'test:e2e',
 				'test:e2e:headed',
+				'test:properties',
 				'test:bun',
 				'test:upstream-report'
 			],
 			[
+				'@antithesishq/bombadil',
 				'@axe-core/playwright',
 				'@sentry/core',
 				'@tailwindcss/node',
@@ -115,7 +117,7 @@ describe('reduceManifest', () => {
 			'whose suite scripts were renamed',
 			FLAT_ROOT,
 			renamed,
-			'it names the scripts ["check:created-project","check:docs-fixture","check:reduced-export","test:bun","test:e2e:headed","test:upstream-report"] and the devDependencies ["@axe-core/playwright","@sentry/core","@tailwindcss/node","dom-accessibility-api","miniflare","strip-ansi","tinyglobby"]'
+			'it names the scripts ["check:created-project","check:docs-fixture","check:reduced-export","test:bun","test:e2e:headed","test:properties","test:upstream-report"] and the devDependencies ["@antithesishq/bombadil","@axe-core/playwright","@sentry/core","@tailwindcss/node","dom-accessibility-api","miniflare","strip-ansi","tinyglobby"]'
 		],
 		[
 			'package.json',

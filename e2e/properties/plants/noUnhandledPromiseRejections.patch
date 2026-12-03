@@ -1,0 +1,12 @@
+diff --git a/src/lib/components/customer-support/feedback-button.svelte b/src/lib/components/customer-support/feedback-button.svelte
+index 034eeb64..f12abb0b 100644
+--- a/src/lib/components/customer-support/feedback-button.svelte
++++ b/src/lib/components/customer-support/feedback-button.svelte
+@@ -32,6 +32,7 @@
+ 	} = $props();
+ 
+ 	function toggleOpen() {
++		void Promise.reject(new Error('planted unhandled rejection'));
+ 		if (disabled) return;
+ 		haptic.trigger('light');
+ 		onToggle?.(!isFeedbackOpen);

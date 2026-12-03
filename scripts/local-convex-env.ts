@@ -58,3 +58,15 @@ export function localConvexMode(env: NodeJS.ProcessEnv): LocalConvexMode | undef
 	const lifecycle = env.npm_lifecycle_event;
 	return (lifecycle === 'dev' || lifecycle === 'dev:test') && !env.CI ? lifecycle : undefined;
 }
+
+export function parseDeployTimeout(env: NodeJS.ProcessEnv): number | undefined {
+	const raw = env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS;
+	if (raw === undefined || raw.trim() === '') return undefined;
+	const timeout = Number(raw);
+	if (!Number.isSafeInteger(timeout) || timeout < 1) {
+		throw new Error(
+			`LOCAL_CONVEX_DEPLOY_TIMEOUT_MS="${raw}" is not a valid deploy timeout. Expected a positive integer of milliseconds.`
+		);
+	}
+	return timeout;
+}

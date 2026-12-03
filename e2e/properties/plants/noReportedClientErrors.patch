@@ -1,0 +1,15 @@
+diff --git a/src/lib/components/customer-support/feedback-button.svelte b/src/lib/components/customer-support/feedback-button.svelte
+index 034eeb64..fb6f19dc 100644
+--- a/src/lib/components/customer-support/feedback-button.svelte
++++ b/src/lib/components/customer-support/feedback-button.svelte
+@@ -37,6 +37,10 @@
+ 		onToggle?.(!isFeedbackOpen);
+ 	}
+ 
++	$effect(() => {
++		if (!isFeedbackOpen) throw new Error('planted reported client error');
++	});
++
+ 	function closeWidget() {
+ 		onToggle?.(false);
+ 	}
