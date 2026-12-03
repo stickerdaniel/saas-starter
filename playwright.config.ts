@@ -47,10 +47,11 @@ const hasOverrideUrl = !!process.env.E2E_OVERRIDE_SITE_URL;
 const bypass = getPreviewBypass();
 
 // A spec that reads data other specs write without an owner filter belongs here:
-// the global recipient list and the deployment-wide OAuth registration limit.
-// These run in chromium-serial after every writing project has finished, and
-// no other project lists them.
+// the global recipient list, the deployment-wide OAuth registration limit, and
+// the unfiltered users list with its native cursor. These run in chromium-serial
+// after every writing project has finished, and no other project lists them.
 const serialSpecs = [
+	'**/users-native-cursor-reload.spec.ts',
 	'**/admin-settings.spec.ts',
 	'**/admin-settings-table.spec.ts',
 	'**/oauth-authorization.spec.ts',
