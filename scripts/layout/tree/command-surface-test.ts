@@ -57,7 +57,7 @@ function lineBases(text: string): string[] {
 			blockBase = '';
 			return '';
 		}
-		const cd = fenced ? /^\s*(?:\$\s*)?cd ([\w./-]+)\s*$/.exec(line) : null;
+		const cd = fenced ? /^\s*(?:\$\s*)?cd ([\w./-]+)\s*(?:$|&&)/.exec(line) : null;
 		if (cd) {
 			const next = path.posix.normalize(path.posix.join(blockBase, cd[1]!)).replace(/^\.$/, '');
 			blockBase = statSync(path.join(ROOT, next), { throwIfNoEntry: false })?.isDirectory() ? next : '';
@@ -217,6 +217,11 @@ describe('the command surface controls', () => {
 		expect(commandProblems('guide.md', '` +
 	'```' +
 	String.raw`sh\ncd apps/web\nbun scripts/deploy.ts\nbun run build\n` +
+	'```' +
+	String.raw`')).toEqual([]);
+		expect(commandProblems('guide.md', '` +
+	'```' +
+	String.raw`sh\ncd apps/web && bun scripts/deploy.ts\nbun run build\n` +
 	'```' +
 	String.raw`')).toEqual([]);
 		expect(
