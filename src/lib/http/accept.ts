@@ -62,24 +62,24 @@ export function prefersMarkdownHeader(value: string | null): boolean {
 
 	const ranges = splitOutsideQuotes(value, ',').flatMap((rawRange, position) => {
 		const [rawMediaType, ...rawParameters] = splitOutsideQuotes(rawRange, ';');
-		const [rawType, rawSubtype, extra] = (rawMediaType ?? '').trim().toLowerCase().split('/');
-		if (!rawType || !rawSubtype || extra || (rawType === '*' && rawSubtype !== '*')) return [];
+		const [rawType, rawSubtype, ...extra] = (rawMediaType ?? '').trim().toLowerCase().split('/');
+		if (!rawType || !rawSubtype || extra.length > 0 || (rawType === '*' && rawSubtype !== '*')) {
+			return [];
+		}
 
 		const parameters: Record<string, string> = Object.create(null);
-		let quality = 1;
-		let reachedAcceptExtensions = false;
+		const weights: string[] = [];
 		for (const rawParameter of rawParameters) {
 			const [rawName, ...rawValueParts] = rawParameter.split('=');
 			const name = rawName?.trim().toLowerCase();
-			if (!name || rawValueParts.length === 0) continue;
+			if (!name) continue;
 			const rawValue = rawValueParts.join('=');
-			if (name === 'q') {
-				if (!reachedAcceptExtensions) quality = parseQuality(rawValue);
-				reachedAcceptExtensions = true;
-				continue;
-			}
-			if (!reachedAcceptExtensions) parameters[name] = normalizeParameterValue(rawValue);
+			if (name === 'q') weights.push(rawValue);
+			else if (rawValueParts.length > 0) parameters[name] = normalizeParameterValue(rawValue);
 		}
+		const [weight, ...repeatedWeights] = weights;
+		const quality =
+			weight === undefined ? 1 : repeatedWeights.length > 0 ? 0 : parseQuality(weight);
 
 		return [
 			{
