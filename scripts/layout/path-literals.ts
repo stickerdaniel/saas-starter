@@ -1,10 +1,55 @@
 import type { Edit } from './replacements.ts';
-import type { ReadExport } from './run.ts';
+import { WORKSPACES, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
+import type { ReadExport, Run as ReadExportRun } from './run.ts';
 import { CREATED_PROJECT_CASES, DEV_NOTICE_TEST_EDITS } from './tree/created-project-cases.ts';
 import { HARNESS_CASES } from './tree/harness-cases.ts';
 import { UNIT_SHARDS_TEST_EDITS } from './tree/unit-shards-test.ts';
 import { WORKFLOW_GUARD } from './tree/workflow-guard.ts';
 import { WORKFLOW_EDITS } from './workflows.ts';
+
+export const I18N_SCAN_IMAGE: ReadonlyArray<
+	readonly [workspace: StarterWorkspace, directory: string]
+> = [
+	['web', 'src/'],
+	['ui', 'src/'],
+	['product-config', 'src/'],
+	['emails', 'src/'],
+	['tooling', 'test-setup/'],
+	['backend', 'confect/'],
+	['backend', 'convex/'],
+	['backend', 'convex-components/'],
+	['backend', 'shared/']
+];
+
+const scanRoot = ([workspace, directory]: (typeof I18N_SCAN_IMAGE)[number]) => {
+	const name = directory.slice(0, -1);
+	if (workspace === 'web') return 'SCAN_ROOT';
+	if (workspace === 'backend') return `path.join(BACKEND_ROOT, '${name}')`;
+	return `path.join(packageRoot(import.meta.resolve('${WORKSPACES[workspace].name}/testing/package.json')), '${name}')`;
+};
+
+const I18N_SCAN_ROOTS = `const packageRoot = (manifest: string) => path.dirname(fileURLToPath(manifest));
+const BACKEND_ROOT = packageRoot(import.meta.resolve('@repo/backend/testing/package.json'));
+const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(BACKEND_ROOT, dir));
+const SCAN_ROOTS = [
+${I18N_SCAN_IMAGE.map((entry) => `\t${scanRoot(entry)},\n`).join('')}];
+`;
+
+export function i18nScanProblems(
+	run: Pick<ReadExportRun, 'flatPaths' | 'table'>,
+	image: typeof I18N_SCAN_IMAGE = I18N_SCAN_IMAGE
+): string[] {
+	const roots = image.map(([workspace, directory]) => `${WORKSPACES[workspace].root}${directory}`);
+	return run.flatPaths.flatMap((path) => {
+		if (!path.startsWith('src/') || path.startsWith('src/i18n/')) return [];
+		const to = run.table.place(path)?.to;
+		return to && !roots.some((root) => to.startsWith(root))
+			? [
+					`${path} moves to ${to}, which the i18n key scans of apps/web/scripts/i18n-used-keys.test.ts and i18n-orphan-keys.test.ts do not read; add its directory to I18N_SCAN_IMAGE in scripts/layout/path-literals.ts`
+				]
+			: [];
+	});
+}
 
 export interface PathLiteralEdits {
 	readonly sha256: string;
@@ -32,7 +77,13 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 	},
 	'AGENTS.md': {
 		sha256: '15a222568fb557217bbbe45d2961645ae9eb9d9ad3929e0f03776af0bfb21d19',
-		edits: [['`src/lib/confect/convex-env.d.ts`', '`packages/backend/confect/convex-env.d.ts`']]
+		edits: [
+			['`src/lib/confect/convex-env.d.ts`', '`packages/backend/confect/convex-env.d.ts`'],
+			[
+				'`src/lib/effect/` holds the shared Effect patterns.',
+				"`packages/backend/shared/effect/` holds the shared Effect patterns, and `apps/web/src/lib/effect/` the app's client runtime and config."
+			]
+		]
 	},
 	'docs/deployment/cloudflare.md': {
 		sha256: '58e6f22f9067a1b6f25124a0799cbe87169519fc73d234ba4a75ef3baa148279',
@@ -40,6 +91,47 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				'| ------------------------------------ | ------------------------------------------- |\n',
 				'| ------------------------------------ | ------------------------------------------- |\n| Root directory | `apps/web` |\n'
+			]
+		]
+	},
+	'docs/deployment/production.md': {
+		sha256: 'a143601e781ff11fca21360b454284b4e921bed945ca1aada1967b738b09c91e',
+		edits: [
+			[
+				'```bash\nbun scripts/cf-prod-deploy.ts\n```',
+				'```bash\ncd apps/web && bun scripts/cf-prod-deploy.ts\n```'
+			]
+		]
+	},
+	'docs/deployment/self-hosted.md': {
+		sha256: '5635f6f1b8d5360c23408ff63bd5c40735772c9a528d9ae30a1acc3791c7fc45',
+		edits: [
+			[
+				'```bash\nbunx varlock run -- bun scripts/deploy.ts\n```',
+				'```bash\ncd apps/web && bunx varlock run -- bun scripts/deploy.ts\n```'
+			],
+			['```bash\nnode build\n```', '```bash\ncd apps/web && node build\n```'],
+			[
+				'"$PWD/scripts/validate-node-runtime.ts:/probe.ts:ro"',
+				'"$PWD/apps/web/scripts/validate-node-runtime.ts:/probe.ts:ro"'
+			]
+		]
+	},
+	'docs/deployment/vercel.md': {
+		sha256: 'fbe7166ac439854bf9c106046dde82c377cb7033bc0b9e8d3ceb05a46e5bcb50',
+		edits: [
+			[
+				'Connect your repo to [Vercel](https://vercel.com).',
+				"Connect your repo to [Vercel](https://vercel.com) and set the project's Root Directory to `apps/web`, where `vercel.json` names the build command."
+			]
+		]
+	},
+	'docs/getting-started.md': {
+		sha256: 'f26ab97918668ca53d7ecd0b6503ae77010022d1d280925a3b63b1d6a32cf0bb',
+		edits: [
+			[
+				'`bun run test:unit -- email-snapshots.test.ts -u`',
+				'`bun run --filter @repo/emails test:files email-snapshots.test.ts -u`'
 			]
 		]
 	},
@@ -188,6 +280,36 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		sha256: '1fb34f6d98d979183ca05c23237060f8b81a4fb63d1e9420f68b33ddad1e9898',
 		edits: [["'src/lib/confect/_generated/components.ts'", "'confect/_generated/components.ts'"]]
 	},
+	'scripts/deploy.ts': {
+		sha256: '758edba37b7376c9d414dd013f9d73687449034d9e9415945b28a1e400764204',
+		edits: [
+			[
+				"import { colors } from './deploy/utils';\n",
+				"import { fileURLToPath } from 'node:url';\nimport { colors } from './deploy/utils';\n"
+			],
+			[
+				'export async function main(',
+				"const BACKEND_ROOT = fileURLToPath(\n\tnew URL('..', import.meta.resolve('@repo/backend/scripts/confect-codegen.ts'))\n);\n\nexport async function main("
+			],
+			[
+				'(options.confectPreflight ?? confectPreflight)(process.cwd(), {',
+				'(options.confectPreflight ?? confectPreflight)(BACKEND_ROOT, {'
+			]
+		]
+	},
+	'scripts/deploy/pipeline.test.ts': {
+		sha256: 'd6879ee08b4e1b4a23f455073cb06e1d88f6d9e0676f54deacc25916e2a9fe88',
+		edits: [
+			[
+				'// @vitest-environment node\n',
+				"// @vitest-environment node\nimport { existsSync } from 'node:fs';\nimport { join } from 'node:path';\n"
+			],
+			[
+				"describe('deployment pipeline', () => {\n",
+				"describe('deployment pipeline', () => {\n\tit('gives the Confect preflight the directory of the backend sources', async () => {\n\t\tconst h = harness();\n\t\tconst roots: string[] = [];\n\t\tawait main(h.execution, {\n\t\t\t...h.options,\n\t\t\tconfectPreflight: async (root) => {\n\t\t\t\troots.push(root);\n\t\t\t\treturn { added: [], changed: [], removed: [] };\n\t\t\t}\n\t\t});\n\t\texpect(\n\t\t\troots.map((root) => ['confect', 'convex/schema.ts'].every((path) => existsSync(join(root, path))))\n\t\t).toEqual([true]);\n\t});\n"
+			]
+		]
+	},
 	'scripts/dev-lockfile.test.ts': {
 		sha256: 'c5a894a49afe0770ca05281a8bd1beb32d070f4a649ebc4e216badb668e6d696',
 		edits: [
@@ -256,7 +378,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			],
 			[
 				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(SCAN_ROOT, 'lib', dir));\n",
-				"const packageRoot = (manifest: string) => path.dirname(fileURLToPath(manifest));\nconst BACKEND_ROOT = packageRoot(import.meta.resolve('@repo/backend/testing/package.json'));\nconst CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(BACKEND_ROOT, dir));\nconst SCAN_ROOTS = [\n\tSCAN_ROOT,\n\tpath.join(packageRoot(import.meta.resolve('@repo/ui/testing/package.json')), 'src'),\n\tpath.join(packageRoot(import.meta.resolve('@repo/product-config/testing/package.json')), 'src/config'),\n\t...['confect', 'convex', 'convex-components', 'shared'].map((dir) => path.join(BACKEND_ROOT, dir))\n];\n"
+				I18N_SCAN_ROOTS
 			],
 			[
 				'for (const file of walk(SCAN_ROOT)) {',
@@ -290,7 +412,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			],
 			[
 				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(SCAN_ROOT, 'lib', dir));\n",
-				"const packageRoot = (manifest: string) => path.dirname(fileURLToPath(manifest));\nconst BACKEND_ROOT = packageRoot(import.meta.resolve('@repo/backend/testing/package.json'));\nconst CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(BACKEND_ROOT, dir));\nconst SCAN_ROOTS = [\n\tSCAN_ROOT,\n\tpath.join(packageRoot(import.meta.resolve('@repo/ui/testing/package.json')), 'src'),\n\tpath.join(packageRoot(import.meta.resolve('@repo/product-config/testing/package.json')), 'src/config'),\n\t...['confect', 'convex', 'convex-components', 'shared'].map((dir) => path.join(BACKEND_ROOT, dir))\n];\n"
+				I18N_SCAN_ROOTS
 			],
 			[
 				'for (const file of walk(SCAN_ROOT)) {',
@@ -511,7 +633,13 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 	},
 	'scripts/upstream-report-scope.ts': {
 		sha256: '9d8ea3f24342259e68b5c552c59b6ba5a278e164127e67fe0a7d45e66373021a',
-		edits: [["\t'scripts/vitest-settings.ts',\n", "\t'packages/tooling/src/vitest-settings.ts',\n"]]
+		edits: [
+			["\t'scripts/vitest-settings.ts',\n", "\t'packages/tooling/src/vitest-settings.ts',\n"],
+			[
+				"\t// A root workspace; the frozen install needs its manifest on disk.\n\t'packages/eslint-plugin/package.json',\n",
+				"\t// A root workspace and the workspace it depends on; the frozen install needs each manifest on disk.\n\t'packages/eslint-plugin/package.json',\n\t'packages/tooling/package.json',\n"
+			]
+		]
 	},
 	'scripts/validate-convex-env.ts': {
 		sha256: '3eebc704618c3d152c2530d37c81b5a81cb864bce727d9800be7d7b49c22db4f',
@@ -752,5 +880,7 @@ export const READ_EXPORTS: readonly ReadExport[] = [
 	{ owner: 'backend', path: 'packages/backend/convex/convex.config.ts', suite: true },
 	{ owner: 'product-config', path: 'packages/product-config/package.json', suite: true },
 	{ owner: 'product-config', path: 'packages/product-config/scripts/sync-locales.ts', suite: true },
-	{ owner: 'ui', path: 'packages/ui/package.json', suite: true }
+	{ owner: 'ui', path: 'packages/ui/package.json', suite: true },
+	{ owner: 'emails', path: 'packages/emails/package.json', suite: true, readers: ['web'] },
+	{ owner: 'tooling', path: 'packages/tooling/package.json', suite: true, readers: ['web'] }
 ];

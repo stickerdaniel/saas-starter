@@ -14,6 +14,7 @@ import { WORKSPACE_CHECK_LAYOUT } from '../__fixtures__/static-checks/workspace-
 import { apply, PartialTree } from './apply.ts';
 import { layoutDifferences, layoutPaths } from './checkout-layout.ts';
 import { unservedAliases } from './exports.ts';
+import { sparseProblems } from './graph.ts';
 import {
 	INSTALL_HOOKS,
 	installHookProblems,
@@ -25,6 +26,7 @@ import {
 import { editedText } from './mapper-steps.ts';
 import { globImage, imageLiterals } from './policy.ts';
 import { OWNERS } from './owners.ts';
+import { I18N_SCAN_IMAGE, i18nScanProblems } from './path-literals.ts';
 import { pathSetProblems } from './path-set-check.ts';
 import { outputProblems } from './projects.ts';
 import {
@@ -42,6 +44,7 @@ import {
 	type Manifest
 } from './run.ts';
 import { INPUTS, STEPS } from './steps.ts';
+import { filterProblems, pathFilters } from './workflows.ts';
 
 const checkout = fileURLToPath(new URL('../..', import.meta.url));
 const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
@@ -602,6 +605,15 @@ describe('moveScript refusals', () => {
 		);
 	});
 
+	it('routes a nested run whose options it reads, and stops on an option it does not read', () => {
+		expect(move('bun run --silent generate:content && vitest --run')()).toBe(
+			'bun run --filter @repo/backend --silent generate:content && vitest --run'
+		);
+		expect(move('bun run --watch generate:content')).toThrow(
+			'It runs generate:content with the option --watch, which scripts/layout/manifests.ts does not read'
+		);
+	});
+
 	it('stops on a quoted script name, a quoted path, a deleted path and a glob of two owners', () => {
 		expect(move('bun run "generate:content"')).toThrow(
 			'It runs the quoted script name "generate:content"'
@@ -720,6 +732,119 @@ describe('apply on an invented flat tree', () => {
 		);
 	});
 
+	const withIgnores = (rules: string) => {
+		const root = flatTree({ ...tree, '.gitignore': rules });
+		const sha256 = createHash('sha256').update(rules).digest('hex');
+		return {
+			root,
+			inputs: {
+				...inputs,
+				replacements: [{ from: '.gitignore', sha256, content: { image: 'lines' } }]
+			} satisfies Inputs
+		};
+	};
+
+	it('removes an ignored install output of the flat layout that the tree ignores at its moved place', async () => {
+		const { root, inputs: imaged } = withIgnores('src/lib/emails/generated/\n');
+		mkdirSync(join(root, 'src/lib/emails/generated'), { recursive: true });
+		writeFileSync(join(root, 'src/lib/emails/generated/index.ts'), 'export {};\n');
+		await apply(root, () => {}, imaged);
+		const untracked = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+			cwd: root,
+			encoding: 'utf8'
+		}).stdout;
+		expect(untracked).not.toContain('src/lib/emails/generated');
+	});
+
+	it('stops before the move on another ignored file that the tree would leave untracked, and names it', async () => {
+		const { root, inputs: imaged } = withIgnores('static/.well-known/e2e-config.json\n');
+		mkdirSync(join(root, 'static/.well-known'), { recursive: true });
+		writeFileSync(join(root, 'static/.well-known/e2e-config.json'), '{}\n');
+		await expect(apply(root, () => {}, imaged)).rejects.toThrow(
+			'static/.well-known/e2e-config.json is ignored on the flat tree, and the ignore rules of the tree leave it untracked'
+		);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
+	});
+
+	it('stops before the move on an install hook of a workspace manifest, and names the manifest', async () => {
+		const root = flatTree({
+			...tree,
+			'packages/create-saas-starter/package.json': `${JSON.stringify({ name: 'create-saas-starter', scripts: { postinstall: 'echo probe' } })}\n`
+		});
+		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
+			'packages/create-saas-starter/package.json declares the install hook postinstall'
+		);
+		await expect(apply(root, () => {}, inputs)).rejects.not.toThrow(PartialTree);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
+	});
+
+	it('stops before the move on a nested run it cannot route, and names the manifest and the script', async () => {
+		const root = flatTree({
+			...tree,
+			'package.json': `${JSON.stringify({
+				name: 'fixture',
+				imports: { '#lib/*': './src/lib/*' },
+				scripts: { lint: 'bun run --watch generate', generate: 'bun x' }
+			})}\n`
+		});
+		const owned: Inputs = {
+			...inputs,
+			owners: { ...inputs.owners, scripts: { lint: 'root', generate: 'backend' } }
+		};
+		await expect(apply(root, () => {}, owned)).rejects.toThrow(
+			'package.json: the root script lint cannot move: It runs generate with the option --watch'
+		);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
+	});
+
+	it('moves a reference link definition and the directory of a glob span in a guide', async () => {
+		const root = flatTree({
+			...tree,
+			'docs/guide.md': [
+				'See [the types][types] and `src/lib/chat/core/*.ts`.',
+				'',
+				'[types]: ../src/lib/chat/core/types.ts',
+				''
+			].join('\n')
+		});
+		await apply(root, () => {}, inputs);
+		expect(readFileSync(join(root, 'docs/guide.md'), 'utf8')).toBe(
+			[
+				'See [the types][types] and `packages/backend/shared/chat/core/*.ts`.',
+				'',
+				'[types]: ../packages/backend/shared/chat/core/types.ts',
+				''
+			].join('\n')
+		);
+	});
+
+	it('stops on a guide span whose flat directory the move splits, and names the document and the span', async () => {
+		const root = flatTree({ ...tree, 'docs/guide.md': 'Shared code lives in `src/lib/`.\n' });
+		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
+			'docs/guide.md:1: `src/lib/` names a flat path that the move splits or deletes'
+		);
+	});
+
+	it('stops on a guide command whose named test runs in another workspace', async () => {
+		const root = flatTree({
+			...tree,
+			'package.json': `${JSON.stringify({
+				name: 'fixture',
+				imports: { '#lib/*': './src/lib/*' },
+				scripts: { 'test:unit': 'vitest --run' }
+			})}\n`,
+			'src/lib/emails/stream.test.ts': 'export {};\n',
+			'docs/guide.md': 'Run `bun run test:unit -- stream.test.ts -u`.\n'
+		});
+		const owned: Inputs = {
+			...inputs,
+			owners: { ...inputs.owners, scripts: { 'test:unit': 'web' } }
+		};
+		await expect(apply(root, () => {}, owned)).rejects.toThrow(
+			'docs/guide.md:1: bun run test:unit names stream.test.ts, a test of emails, and runs in web'
+		);
+	});
+
 	it('names the failed step, the partial tree and the commands that restore it', async () => {
 		const root = flatTree(tree);
 		const source = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
@@ -813,5 +938,93 @@ describe('imageLiterals', () => {
 			).text;
 		expect(moved(['src/'])).toBe("const roots = ['src/', 'apps/web/static/**'];\n");
 		expect(moved([])).not.toContain("'src/'");
+	});
+});
+
+describe('sparseProblems', () => {
+	const members = [
+		{
+			root: 'packages/eslint-plugin/',
+			name: 'eslint-plugin-saas-starter',
+			depends: ['@repo/tooling']
+		},
+		{ root: 'packages/tooling/', name: '@repo/tooling', depends: [] },
+		{ root: 'apps/web/', name: '@repo/web', depends: ['@repo/tooling'] }
+	];
+	const job = (entries: readonly string[]) =>
+		new Map([
+			[
+				'.github/workflows/job.yml',
+				`      - uses: actions/checkout@v7\n        with:\n          sparse-checkout: |\n${entries.map((entry) => `            ${entry}\n`).join('')}      - run: bun install --frozen-lockfile\n`
+			]
+		]);
+
+	it('names a workspace manifest that a listed member depends on and the list leaves out', () => {
+		expect(
+			sparseProblems(job(['/package.json', '/packages/eslint-plugin/package.json']), members)
+		).toEqual([
+			'.github/workflows/job.yml: the sparse checkout holds packages/eslint-plugin/package.json, which depends on @repo/tooling, and leaves out packages/tooling/package.json'
+		]);
+	});
+
+	it('accepts the manifest listed itself or under a listed directory', () => {
+		expect(
+			sparseProblems(
+				job(['/packages/eslint-plugin/package.json', '/packages/tooling/package.json']),
+				members
+			)
+		).toEqual([]);
+		expect(
+			sparseProblems(job(['/packages/eslint-plugin/package.json', '/packages/tooling/']), members)
+		).toEqual([]);
+	});
+});
+
+describe('i18nScanProblems', () => {
+	it('reads the image of every flat source file outside src/i18n', () => {
+		expect(i18nScanProblems(flat)).toEqual([]);
+	});
+
+	it('names a flat source file whose image no scan root holds', () => {
+		const withoutEmails = I18N_SCAN_IMAGE.filter(([workspace]) => workspace !== 'emails');
+		expect(
+			i18nScanProblems(
+				{ flatPaths: ['src/i18n/en.json', 'src/lib/emails/templates/types.ts'], table: BASE_TABLE },
+				withoutEmails
+			)
+		).toEqual([
+			expect.stringMatching(
+				/^src\/lib\/emails\/templates\/types\.ts moves to packages\/emails\/src\/templates\/types\.ts, which the i18n key scans/
+			)
+		]);
+	});
+});
+
+describe('filterProblems', () => {
+	const workflow = (paths: readonly string[]) =>
+		pathFilters(
+			`on:\n  pull_request:\n    paths:\n${paths.map((path) => `      - '${path}'\n`).join('')}`
+		);
+	const place = (path: string) => BASE_TABLE.place(path)?.to ?? undefined;
+	const files = ['src/test/jsdom-animation-frame.ts', 'src/routes/page.ts', 'README.md'];
+
+	it('names a flat file the flat filter selects whose image the tree filter leaves out', () => {
+		expect(
+			filterProblems('node.yml', files, place, workflow(['src/**']), workflow(['apps/web/src/**']))
+		).toEqual([
+			'node.yml pull_request: the flat filter selects src/test/jsdom-animation-frame.ts, and the filter of the tree does not select its image packages/tooling/test-setup/jsdom-animation-frame.ts'
+		]);
+	});
+
+	it('accepts a tree filter that selects every image, and honours a negated pattern', () => {
+		expect(
+			filterProblems(
+				'node.yml',
+				files,
+				place,
+				workflow(['src/**', '!src/test/**']),
+				workflow(['apps/web/src/**'])
+			)
+		).toEqual([]);
 	});
 });

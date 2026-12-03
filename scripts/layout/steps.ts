@@ -2,9 +2,10 @@ import { checkCheckoutLayout, verifyCheckoutLayout } from './checkout-layout.ts'
 import { rewriteDocumentReferences, rewriteDocumentLinks } from './documents.ts';
 import { checkExports, LITERAL_EXPORTS, writeExports, writeImports } from './exports.ts';
 import { formatTree } from './format.ts';
-import { checkGraph, checkIgnores } from './graph.ts';
+import { checkGraph, checkIgnores, checkSparseCheckouts } from './graph.ts';
 import { saveManifests, verifyOwners, writeManifests } from './manifests.ts';
 import { movePaths, rewriteSpecifiers } from './mapper-steps.ts';
+import { removeFlatOutputs, verifyIgnoredOutputs } from './outputs.ts';
 import { OWNERS } from './owners.ts';
 import { READ_EXPORTS } from './path-literals.ts';
 import { PROJECT_FILES, verifyOutputs, writeProjects } from './projects.ts';
@@ -33,7 +34,15 @@ export interface Step {
 }
 
 export const STEPS: readonly Step[] = [
-	{ name: 'move', input: '.agents/skills/upstream-sync/layout/v3.ts', run: movePaths },
+	{
+		name: 'move',
+		input: '.agents/skills/upstream-sync/layout/v3.ts and the ignored outputs of the flat checkout',
+		verify: verifyIgnoredOutputs,
+		run: (run) => {
+			removeFlatOutputs(run);
+			return movePaths(run);
+		}
+	},
 	{
 		name: 'specifiers',
 		input: '.agents/skills/upstream-sync/scripts/apply-layout.ts --specifiers',
@@ -68,6 +77,11 @@ export const STEPS: readonly Step[] = [
 		}
 	},
 	{ name: 'check renovate', input: 'renovate.json and the written manifests', run: checkRenovate },
+	{
+		name: 'check sparse checkouts',
+		input: 'the sparse-checkout lists of the workflows and the written manifests',
+		run: checkSparseCheckouts
+	},
 	{
 		name: 'documents',
 		input:

@@ -31,6 +31,7 @@ export interface ReadExport {
 	readonly owner: StarterWorkspace;
 	readonly path: string;
 	readonly suite: boolean;
+	readonly readers?: readonly StarterWorkspace[];
 }
 
 export interface LiteralExport {

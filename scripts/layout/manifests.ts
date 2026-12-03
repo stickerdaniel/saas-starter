@@ -161,6 +161,9 @@ function flagAndValue(token: string): [flag: string, value: string] {
 	const [flag = '', value = token] = token.match(FLAG_VALUE)?.slice(1) ?? [];
 	return [flag, value];
 }
+const RUN_CALL = /\bbun run((?:\s+-[\w-]+(?:=\S*)?)*)\s+(?!-)([\w:.-]+)/g;
+const VALUE_OPTIONS = new Set(['--cwd', '--filter', '-F', '--elide-lines']);
+const PLAIN_OPTIONS = new Set(['--silent', '--bun', '--if-present']);
 const RUN_NAME_BEFORE = /\bbun run(?:\s+--?[\w-]+(?:[ =][^\s'"]+)?)*\s+$/;
 
 function movePaths(
@@ -220,12 +223,22 @@ export function moveScript(
 				}
 				return text;
 			}
-			const filtered = text.replace(/\bbun run (?!-)([\w:.-]+)/g, (whole, name: string) => {
+			const filtered = text.replace(RUN_CALL, (whole, options: string, name: string) => {
+				const flags = options
+					.split(/\s+/)
+					.filter(Boolean)
+					.map((option) => option.split('=')[0]!);
+				if (flags.some((flag) => VALUE_OPTIONS.has(flag))) return whole;
+				const unread = flags.find((flag) => !PLAIN_OPTIONS.has(flag));
+				if (unread !== undefined)
+					throw new StaleInput(
+						`It runs ${name} with the option ${unread}, which scripts/layout/manifests.ts does not read`
+					);
 				const target = scriptOwner(name);
 				if (target === undefined || target === owner) return whole;
 				if (target === null) throw new StaleInput(`It runs ${name}, which the move deletes`);
 				if (target === 'root') throw new StaleInput(`It runs the root script ${name}`);
-				return `bun run --filter ${packageName(target)} ${name}`;
+				return `bun run --filter ${packageName(target)}${options} ${name}`;
 			});
 			return movePaths(run, filtered, owner, warn).replace(/bun run --cwd \. /g, 'bun run ');
 		})
@@ -249,7 +262,7 @@ function scriptsOf(
 			return [[name, moveScript(run, body, owner, scriptOwner, warn)] as const];
 		} catch (error) {
 			if (!(error instanceof StaleInput)) throw error;
-			throw new StaleInput(`The root script ${name} cannot move: ${error.message}`);
+			throw new StaleInput(`package.json: the root script ${name} cannot move: ${error.message}`);
 		}
 	});
 	return { ...Object.fromEntries(moved), ...added };
@@ -291,6 +304,11 @@ function dependenciesOf(
 	for (const target of edges.get(owner) ?? []) {
 		const section = DEVELOPMENT_ONLY.has(target) ? 'devDependencies' : 'dependencies';
 		declared[section][packageName(target)] = 'workspace:*';
+	}
+	for (const read of run.inputs.readExports ?? []) {
+		const name = packageName(read.owner);
+		if (read.readers?.includes(owner) && !Object.hasOwn(declared.dependencies, name))
+			declared.devDependencies[name] = 'workspace:*';
 	}
 	return declared;
 }
@@ -349,6 +367,17 @@ export function pinProblems(
 	});
 }
 
+function plannedManifestProblems(run: Run): string[] {
+	const planned = new Map<StarterWorkspace, Manifest>();
+	try {
+		writeManifests({ ...run, manifests: planned }, () => {});
+	} catch (error) {
+		if (!(error instanceof StaleInput)) throw error;
+		return [error.message];
+	}
+	return installHookProblems(planned);
+}
+
 export function verifyOwners(run: Run): void {
 	const problems = [
 		...ownerProblems(run.flatManifest, run.inputs.owners),
@@ -356,6 +385,8 @@ export function verifyOwners(run: Run): void {
 		...(run.inputs.repositoryChecks ? pathSetProblems(run.inputs.owners) : [])
 	];
 	if (problems.length) throw new StaleInput(problems.join('\n'));
+	const planned = plannedManifestProblems(run);
+	if (planned.length) throw new StaleInput(planned.join('\n'));
 }
 
 /**

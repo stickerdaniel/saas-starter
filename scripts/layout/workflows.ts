@@ -1,5 +1,54 @@
+import { posix } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import type { PathLiteralEdits } from './path-literals.ts';
 import type { Edit } from './replacements.ts';
+
+type Filters = ReadonlyMap<string, readonly string[]>;
+
+const EVENTS = ['push', 'pull_request'] as const;
+
+export function pathFilters(text: string): Filters {
+	const parsed: unknown = parseYaml(text);
+	const on = typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'on') : undefined;
+	return new Map(
+		EVENTS.flatMap((event) => {
+			const trigger = typeof on === 'object' && on !== null ? Reflect.get(on, event) : undefined;
+			const paths =
+				typeof trigger === 'object' && trigger !== null ? Reflect.get(trigger, 'paths') : undefined;
+			return Array.isArray(paths) ? [[event, paths.map(String)] as const] : [];
+		})
+	);
+}
+
+function selects(filter: readonly string[], path: string): boolean {
+	return filter.reduce(
+		(selected, pattern) =>
+			pattern.startsWith('!')
+				? selected && !posix.matchesGlob(path, pattern.slice(1))
+				: selected || posix.matchesGlob(path, pattern),
+		false
+	);
+}
+
+export function filterProblems(
+	workflow: string,
+	flatFiles: readonly string[],
+	place: (path: string) => string | undefined,
+	flat: Filters,
+	tree: Filters
+): string[] {
+	return [...flat].flatMap(([event, filter]) =>
+		flatFiles.flatMap((file) => {
+			const image = place(file);
+			if (image === undefined || !selects(filter, file)) return [];
+			return selects(tree.get(event) ?? [], image)
+				? []
+				: [
+						`${workflow} ${event}: the flat filter selects ${file}, and the filter of the tree does not select its image ${image}`
+					];
+		})
+	);
+}
 
 const line = (indent: number, text: string) => `${' '.repeat(indent)}${text}\n`;
 const filter = (from: string, to: readonly string[]): Edit => ({
@@ -215,6 +264,7 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				'packages/backend/**',
 				'packages/emails/src/**',
 				'packages/product-config/src/**',
+				'packages/tooling/test-setup/**',
 				'packages/ui/src/**'
 			]),
 			quotedFilter('static/**', ['apps/web/static/**']),
@@ -281,6 +331,10 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				'            /scripts/vitest-settings.ts\n',
 				'            /packages/tooling/src/vitest-settings.ts\n'
+			],
+			[
+				'            /packages/eslint-plugin/package.json\n',
+				'            /packages/eslint-plugin/package.json\n            /packages/tooling/package.json\n'
 			]
 		]
 	},

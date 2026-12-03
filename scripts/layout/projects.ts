@@ -231,7 +231,8 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		path: 'packages/emails/components.json',
 		text: json({
 			$schema: 'https://shadcn-svelte.com/schema.json',
-			tailwind: { css: '../ui/src/components/ui/primitives.css' }
+			tailwind: { css: '../ui/src/components/ui/primitives.css' },
+			aliases: { ui: '../ui/src/components/ui' }
 		})
 	},
 	{

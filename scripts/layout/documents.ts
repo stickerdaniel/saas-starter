@@ -1,10 +1,15 @@
 import { posix } from 'node:path';
-import { WORKSPACES, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
-import { readText, treeFiles, writeText, type Run } from './run.ts';
+import {
+	WORKSPACES,
+	workspaceAt,
+	type StarterWorkspace
+} from '../../.agents/skills/upstream-sync/layout/v3.ts';
+import { readText, StaleInput, treeFiles, writeText, type Run } from './run.ts';
 
 const DOCUMENT =
 	/^(?:docs\/.*\.md|README\.md|(?:.*\/)?AGENTS\.md|\.(?:agents|claude|codex)\/.*\.md|\.cursor\/.*\.mdc?)$/;
 const LINK = /\]\(([^)\s]+)\)/g;
+const LINK_DEFINITION = /^(\s{0,3}\[[^\]]+\]:\s*)(\S+)/gm;
 const EXTERNAL = /^(?:[a-z][\w+.-]*:|#|\/)/i;
 const ENCODED = /[[\]() ]/g;
 
@@ -22,10 +27,11 @@ function directoryDestination(
 	const bases = new Set(
 		run.flatPaths
 			.filter((path) => path.startsWith(prefix))
-			.map((path) => {
+			.flatMap((path) => {
 				const to = destination(path);
+				if (to === undefined) return [];
 				const rest = path.slice(prefix.length);
-				return to?.endsWith(`/${rest}`) ? to.slice(0, -rest.length - 1) : undefined;
+				return [to.endsWith(`/${rest}`) ? to.slice(0, -rest.length - 1) : undefined];
 			})
 	);
 	const [base] = bases;
@@ -61,10 +67,16 @@ export function rewriteDocumentLinks(run: Run): void {
 		const at = destination(document);
 		if (at === undefined) continue;
 		const text = readText(run, at);
-		const next = text.replace(
-			LINK,
-			(_whole, link: string) => `](${rewriteLink(run, document, link, destination) ?? link})`
-		);
+		const next = text
+			.replace(
+				LINK,
+				(_whole, link: string) => `](${rewriteLink(run, document, link, destination) ?? link})`
+			)
+			.replace(
+				LINK_DEFINITION,
+				(_whole, label: string, link: string) =>
+					`${label}${rewriteLink(run, document, link, destination) ?? link}`
+			);
 		if (next !== text) writeText(run, at, next);
 	}
 }
@@ -73,8 +85,11 @@ const RUN = /\bbun run ([\w:.-]*\w)(?![\w./-])/g;
 const DIRECT = /\bbun (?!run\b)((?:\.\/)?[\w@-][\w./@-]*\.(?:ts|js|mjs|cjs))(?![\w./-])/g;
 const ROOT_DIRECTORY_ROW = /^\|\s*Root directory\s*\|/m;
 const FENCE = /^\s*```/;
-const SPAN = /`([\w.][\w./@-]*(?:\{[\w.,-]+\}[\w./@-]*)?)`/g;
+const SPAN = /`([\w.][\w./@*?()[\]-]*(?:\{[\w.,-]+\}[\w./@*?()[\]-]*)?)`/g;
+const EXTENSIONS = ['', '.ts', '.svelte.ts', '.js', '.svelte', '/index.ts'];
 const BRACE = /^(.*)\{([^{}]+)\}(.*)$/;
+const TEST_ARGUMENT = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const ARGUMENTS_END = /`|&&|;|\|/;
 
 type LineKind = 'fence' | 'code' | 'moved code' | 'prose' | 'hosted table';
 
@@ -90,6 +105,8 @@ function lineKinds(text: string, isDirectory: (path: string) => boolean): LineKi
 		}
 		const cd = fenced ? /^\s*(?:\$\s*)?cd ([\w./-]+)\s*$/.exec(line) : null;
 		if (cd) moved = isDirectory(posix.normalize(cd[1]!));
+		const inline = fenced ? /^\s*(?:\$\s*)?cd ([\w./-]+) && /.exec(line) : null;
+		if (inline && isDirectory(posix.normalize(inline[1]!))) return 'moved code';
 		if (fenced) return moved ? 'moved code' : 'code';
 		return hosted && line.startsWith('|') ? 'hosted table' : 'prose';
 	});
@@ -116,35 +133,83 @@ export function rewriteDocumentReferences(run: Run): void {
 		const to = destination(path);
 		return to !== undefined && files.has(to) ? to : undefined;
 	};
-	const span = (whole: string, written: string) => {
-		if (!/\/|\.\w+$/.test(written)) return whole;
-		const slash = written.endsWith('/') ? '/' : '';
-		const path = written.slice(0, written.length - slash.length);
-		const brace = BRACE.exec(path);
-		if (!brace) {
-			const to = moved(path);
-			return to === undefined ? whole : `\`${to}${slash}\``;
+	const flatFiles = new Set(run.flatPaths);
+	const isFlatDirectory = (path: string) =>
+		run.flatPaths.some((file) => file.startsWith(`${path}/`));
+	const image = (
+		path: string,
+		within: string
+	): { readonly to?: string; readonly flat: boolean } => {
+		if (files.has(path) || isDirectory(path)) return { flat: false };
+		const local = `${within}${path.replace(/[*?].*$/, '')}`.replace(/\/$/, '');
+		const unmapped = { flat: !(within && (files.has(local) || isDirectory(local))) };
+		const glob = path.search(/[*?]/);
+		if (glob !== -1) {
+			const cut = path.lastIndexOf('/', glob);
+			const directory = path.slice(0, cut);
+			if (cut === -1 || isDirectory(directory) || !isFlatDirectory(directory))
+				return { flat: false };
+			const base = directoryDestination(run, directory, destination);
+			return base === undefined ? unmapped : { to: base + path.slice(cut), flat: true };
 		}
-		const [, head = '', alternatives = '', tail = ''] = brace;
-		const heads = new Set(
-			alternatives.split(',').map((alternative) => {
-				const to = moved(`${head}${alternative}${tail}`);
-				return to?.endsWith(`${alternative}${tail}`)
-					? to.slice(0, to.length - alternative.length - tail.length)
-					: undefined;
-			})
-		);
-		const [to] = heads;
-		return heads.size === 1 && to !== undefined
-			? `\`${to}{${alternatives}}${tail}${slash}\``
-			: whole;
+		for (const suffix of EXTENSIONS) {
+			const named = path + suffix;
+			if (!flatFiles.has(named) && !(suffix === '' && isFlatDirectory(path))) continue;
+			const to = moved(named);
+			return to?.endsWith(suffix)
+				? { to: to.slice(0, to.length - suffix.length), flat: true }
+				: unmapped;
+		}
+		return { flat: false };
 	};
+	const spanAt =
+		(problems: string[], where: string, within: string) => (whole: string, written: string) => {
+			if (!/\/|\.\w+$/.test(written)) return whole;
+			const slash = written.endsWith('/') ? '/' : '';
+			const path = written.slice(0, written.length - slash.length);
+			const brace = BRACE.exec(path);
+			const refuse = () => {
+				problems.push(
+					`${where}: \`${written}\` names a flat path that the move splits or deletes; bind the reference in scripts/layout/path-literals.ts`
+				);
+				return whole;
+			};
+			if (!brace) {
+				const { to, flat } = image(path, within);
+				if (to !== undefined) return `\`${to}${slash}\``;
+				return flat ? refuse() : whole;
+			}
+			const [, head = '', alternatives = '', tail = ''] = brace;
+			const images = alternatives.split(',').map((alternative) => {
+				const { to, flat } = image(`${head}${alternative}${tail}`, within);
+				return {
+					flat,
+					head: to?.endsWith(`${alternative}${tail}`)
+						? to.slice(0, to.length - alternative.length - tail.length)
+						: undefined
+				};
+			});
+			if (!images.some(({ flat }) => flat)) return whole;
+			const heads = new Set(images.map(({ head: moved }) => moved));
+			const [to] = heads;
+			return heads.size === 1 && to !== undefined
+				? `\`${to}{${alternatives}}${tail}${slash}\``
+				: refuse();
+		};
 	const rootScripts = run.manifests.get('root')?.scripts ?? {};
 	const owners = (script: string) =>
 		(['web', ...Object.keys(WORKSPACES)] as StarterWorkspace[]).filter(
 			(workspace) =>
 				workspace !== 'root' && run.manifests.get(workspace)?.scripts?.[script] !== undefined
 		);
+	const testOwner = (argument: string): StarterWorkspace | undefined => {
+		const flat = run.flatPaths.filter((path) => path === argument || path.endsWith(`/${argument}`));
+		const images = new Set(flat.flatMap((path) => destination(path) ?? []).map(workspaceAt));
+		const [owner] = images;
+		return images.size === 1 ? owner : undefined;
+	};
+	const problems: string[] = [];
+	const writes: Array<[path: string, text: string]> = [];
 	for (const document of run.flatPaths.filter((path) => DOCUMENT.test(path))) {
 		const at = run.table.place(document)?.to;
 		if (!at) continue;
@@ -156,10 +221,22 @@ export function rewriteDocumentReferences(run: Run): void {
 				const kind = kinds[index] ?? 'fence';
 				const commands = COMMAND_LINES.has(kind)
 					? line
-							.replace(RUN, (whole, script: string) => {
-								if (rootScripts[script] !== undefined) return whole;
-								const [owner] = owners(script);
-								return owner ? `bun run --filter ${WORKSPACES[owner].name} ${script}` : whole;
+							.replace(RUN, (whole, script: string, offset: number) => {
+								if (script.startsWith('-')) return whole;
+								const chosen: StarterWorkspace | undefined =
+									rootScripts[script] !== undefined ? 'root' : owners(script)[0];
+								const rest = line.slice(offset + whole.length);
+								const end = rest.search(ARGUMENTS_END);
+								for (const argument of (end === -1 ? rest : rest.slice(0, end)).split(/\s+/)) {
+									if (!TEST_ARGUMENT.test(argument)) continue;
+									const owner = testOwner(argument.replace(/^\.\//, ''));
+									if (owner !== undefined && owner !== chosen)
+										problems.push(
+											`${document}:${index + 1}: bun run ${script} names ${argument}, a test of ${owner}, and runs in ${chosen ?? 'no workspace'}; bind the command in scripts/layout/path-literals.ts`
+										);
+								}
+								if (chosen === undefined || chosen === 'root') return whole;
+								return `bun run --filter ${WORKSPACES[chosen].name} ${script}`;
 							})
 							.replace(DIRECT, (whole, target: string) => {
 								const path = posix.normalize(target);
@@ -168,9 +245,16 @@ export function rewriteDocumentReferences(run: Run): void {
 								return to && files.has(to) ? `bun ${to}` : whole;
 							})
 					: line;
-				return SPAN_LINES.has(kind) ? commands.replace(SPAN, span) : commands;
+				return SPAN_LINES.has(kind)
+					? commands.replace(
+							SPAN,
+							spanAt(problems, `${document}:${index + 1}`, WORKSPACES[workspaceAt(at)].root)
+						)
+					: commands;
 			})
 			.join('\n');
-		if (next !== text) writeText(run, at, next);
+		if (next !== text) writes.push([at, next]);
 	}
+	if (problems.length) throw new StaleInput(problems.join('\n'));
+	for (const [path, text] of writes) writeText(run, path, text);
 }

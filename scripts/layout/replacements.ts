@@ -8,9 +8,10 @@ import { CREATOR_CHECKER_EDITS, CREATOR_REPLACEMENTS } from './creator.ts';
 import { editedText } from './mapper-steps.ts';
 import { imageLines, imageLiterals } from './policy.ts';
 import { readText, StaleInput, writeText, type Run } from './run.ts';
-import { PATH_LITERAL_EDITS, type PathLiteralEdits } from './path-literals.ts';
+import { i18nScanProblems, PATH_LITERAL_EDITS, type PathLiteralEdits } from './path-literals.ts';
 import { REDUCED_EXPORT_REPLACEMENTS, SETUP_REPLACEMENTS } from './setup.ts';
 import { SURROUNDING_REPLACEMENTS } from './surroundings.ts';
+import { filterProblems, pathFilters } from './workflows.ts';
 
 export type Edit =
 	| readonly [before: string, after: string]
@@ -398,12 +399,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 		sha256: '41efc4e7b46629c952427af304d1d13a75d6ee593fc374a9f49ed6176094f413',
 		content: {
 			image: 'literals',
-			edits: [
-				[
-					"rules: { 'shadcn/no-raw-colors': 'off', 'shadcn/no-inline-styles': 'off' }",
-					"rules: {\n\t\t\t'shadcn/no-raw-colors': 'off',\n\t\t\t'shadcn/no-inline-styles': 'off',\n\t\t\t'shadcn/no-restyle': 'off'\n\t\t}"
-				]
-			]
+			edits: []
 		}
 	},
 	{
@@ -768,6 +764,14 @@ function projectedText(run: Projection, from: string, to: string): string {
 	return editedText(to, run.flatFile(from), rewrites).text;
 }
 
+export function treeText(run: Projection & Pick<Run, 'inputs'>, from: string): string {
+	const to = run.table.place(from)?.to;
+	if (!to) throw new StaleInput(`The move table deletes ${from}`);
+	const current = projectedText(run, from, to);
+	const replacement = run.inputs.replacements.find((entry) => entry.from === from);
+	return replacement ? replacedText(run, from, to, current, replacement.content).text : current;
+}
+
 /** The flat files that changed since the replacement for each was written. */
 export function staleReplacements(
 	flatFile: (path: string) => string,
@@ -794,8 +798,27 @@ export function replacementProblems(
 	});
 }
 
+function workflowFilterProblems(run: Run): string[] {
+	return run.flatPaths
+		.filter((path) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))
+		.flatMap((workflow) =>
+			filterProblems(
+				workflow,
+				run.flatPaths,
+				(path) => run.table.place(path)?.to ?? undefined,
+				pathFilters(run.flatFile(workflow)),
+				pathFilters(treeText(run, workflow))
+			)
+		);
+}
+
 export function verifyReplacements(run: Run): void {
-	const problems = replacementProblems(run, run.inputs.replacements);
+	const stale = replacementProblems(run, run.inputs.replacements);
+	if (stale.length) throw new StaleInput(stale.join('\n'));
+	const problems = [
+		...(run.inputs.repositoryChecks ? i18nScanProblems(run) : []),
+		...workflowFilterProblems(run)
+	];
 	if (problems.length) throw new StaleInput(problems.join('\n'));
 }
 
