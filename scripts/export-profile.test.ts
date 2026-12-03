@@ -11,14 +11,42 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deletePathSets, reduceManifest } from './export-profile';
-import { FLAT_TREE } from './path-sets';
+import { FLAT_TREE, pathSets, type WorkspaceRoot } from './path-sets';
 
-const manifestText = readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8');
+interface Subject {
+	readonly file: string;
+	readonly workspace?: WorkspaceRoot;
+}
+
+const FLAT_ROOT: Subject = { file: join(import.meta.dirname, '..', 'package.json') };
+const V3_FIXTURE = join(import.meta.dirname, '__fixtures__', 'template-setup', 'v3');
+const v3 = (workspace: WorkspaceRoot): Subject => ({
+	file: join(V3_FIXTURE, workspace, 'package.json'),
+	workspace
+});
+const read = ({ file }: Subject) => readFileSync(file, 'utf8');
+
+const CREATOR = 'packages/create-saas-starter/';
 
 interface Manifest {
 	scripts: Record<string, string>;
+	dependencies?: Record<string, string>;
 	devDependencies: Record<string, string>;
+	exports?: Record<string, string>;
 }
+
+const removed = (full: object, reduced: object) =>
+	Object.keys(full).filter((name) => !Object.hasOwn(reduced, name));
+
+const renamed = (full: Manifest): Manifest => {
+	const { 'test:e2e': e2e = '', ...scripts } = full.scripts;
+	return { ...full, scripts: { ...scripts, 'ci:e2e': e2e } };
+};
+
+const miniflareBack = (full: Manifest, workspace?: WorkspaceRoot): Manifest => {
+	const reduced: Manifest = JSON.parse(reduceManifest(JSON.stringify(full), ['tests'], workspace));
+	return { ...reduced, devDependencies: { ...reduced.devDependencies, miniflare: '^4.0.0' } };
+};
 
 describe('reduceManifest', () => {
 	it('returns the text unchanged when no set is removed, whatever its formatting', () => {
@@ -26,69 +54,168 @@ describe('reduceManifest', () => {
 		expect(reduceManifest(compact, [])).toBe(compact);
 	});
 
-	it('runs only the remaining suites and drops the dependencies only the tests used', () => {
-		const full = JSON.parse(manifestText);
-		const reduced = JSON.parse(reduceManifest(manifestText, ['tests']));
-
-		expect(reduced.scripts.test).toBe(
-			'bun run test:unit && bun run check:table-scroll && bun run test:cli && bun run check:streamdown-overlay'
-		);
-		expect(Object.keys(full.scripts).filter((name) => !(name in reduced.scripts))).toEqual([
-			'check:docs-fixture',
-			'check:reduced-export',
-			'check:created-project',
-			'test:e2e',
-			'test:e2e:headed',
-			'test:bun',
-			'test:upstream-report'
-		]);
-		expect(
-			Object.keys(full.devDependencies).filter((name) => !(name in reduced.devDependencies))
-		).toEqual([
-			'@axe-core/playwright',
-			'@sentry/core',
-			'@tailwindcss/node',
-			'dom-accessibility-api',
-			'miniflare',
-			'strip-ansi',
-			'tinyglobby'
-		]);
-		expect(reduced.dependencies).toEqual(full.dependencies);
-	});
-
-	it.each<[string, (full: Manifest) => Manifest, string]>([
+	it.each<[string, Subject, string, string[], string[]]>([
 		[
+			'package.json',
+			FLAT_ROOT,
+			'bun run test:unit && bun run check:table-scroll && bun run test:cli && bun run check:streamdown-overlay',
+			[
+				'check:docs-fixture',
+				'check:reduced-export',
+				'check:created-project',
+				'test:e2e',
+				'test:e2e:headed',
+				'test:bun',
+				'test:upstream-report'
+			],
+			[
+				'@axe-core/playwright',
+				'@sentry/core',
+				'@tailwindcss/node',
+				'dom-accessibility-api',
+				'miniflare',
+				'strip-ansi',
+				'tinyglobby'
+			]
+		],
+		[
+			'the workspace root package.json',
+			v3(''),
+			"bun run --filter './apps/*' --filter './packages/*' test",
+			['check:reduced-export', 'check:created-project', 'test:upstream-report'],
+			['@tailwindcss/oxide', 'strip-ansi', 'tinyglobby', 'yaml']
+		],
+		[
+			'apps/web/package.json',
+			v3('apps/web/'),
+			'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay',
+			['check:docs-fixture', 'test:e2e', 'test:e2e:headed'],
+			['@axe-core/playwright', '@sentry/core', 'convex-test', 'dom-accessibility-api', 'miniflare']
+		]
+	])(
+		'runs only the remaining suites of %s and drops the dependencies only the tests used',
+		(_, subject, test, scripts, dependencies) => {
+			const full: Manifest = JSON.parse(read(subject));
+			const reduced: Manifest = JSON.parse(
+				reduceManifest(read(subject), ['tests'], subject.workspace)
+			);
+
+			expect(reduced.scripts.test).toBe(test);
+			expect(removed(full.scripts, reduced.scripts)).toEqual(scripts);
+			expect(removed(full.devDependencies, reduced.devDependencies)).toEqual(dependencies);
+			expect(reduced.dependencies).toEqual(full.dependencies);
+		}
+	);
+
+	it.each<
+		[string, string, Subject, (full: Manifest, workspace?: WorkspaceRoot) => Manifest, string]
+	>([
+		[
+			'package.json',
 			'whose suite scripts were renamed',
-			(full) => {
-				const { 'test:e2e': e2e = '', ...scripts } = full.scripts;
-				return { ...full, scripts: { ...scripts, 'ci:e2e': e2e } };
-			},
+			FLAT_ROOT,
+			renamed,
 			'it names the scripts ["check:created-project","check:docs-fixture","check:reduced-export","test:bun","test:e2e:headed","test:upstream-report"] and the devDependencies ["@axe-core/playwright","@sentry/core","@tailwindcss/node","dom-accessibility-api","miniflare","strip-ansi","tinyglobby"]'
 		],
 		[
+			'package.json',
 			'that is reduced but has miniflare back',
-			(full) => {
-				const reduced: Manifest = JSON.parse(reduceManifest(JSON.stringify(full), ['tests']));
-				return {
-					...reduced,
-					devDependencies: { ...reduced.devDependencies, miniflare: '^4.0.0' }
-				};
-			},
+			FLAT_ROOT,
+			miniflareBack,
+			'it names the scripts [] and the devDependencies ["miniflare"]'
+		],
+		[
+			'apps/web/package.json',
+			'whose suite scripts were renamed',
+			v3('apps/web/'),
+			renamed,
+			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
+		],
+		[
+			'apps/web/package.json',
+			'that is reduced but has miniflare back',
+			v3('apps/web/'),
+			miniflareBack,
 			'it names the scripts [] and the devDependencies ["miniflare"]'
 		]
-	])('throws for a manifest %s', (_, shape, names) => {
-		const text = JSON.stringify(shape(JSON.parse(manifestText)));
+	])('throws for %s %s', (label, _, subject, shape, names) => {
+		const text = JSON.stringify(shape(JSON.parse(read(subject)), subject.workspace));
 
-		expect(() => reduceManifest(text, ['tests'])).toThrow(
-			`package.json is neither full nor reduced for the tests set: ${names}`
+		expect(() => reduceManifest(text, ['tests'], subject.workspace)).toThrow(
+			`${label} is neither full nor reduced for the tests set: ${names}`
 		);
 	});
 
-	it('returns a manifest without the suite scripts and dependencies as it is', () => {
-		const reduced = reduceManifest(manifestText, ['tests']);
+	it.each<[string, Subject]>([
+		['package.json', FLAT_ROOT],
+		['the workspace root package.json', v3('')],
+		['apps/web/package.json', v3('apps/web/')]
+	])('returns %s as it is once it is reduced', (_, subject) => {
+		const reduced = reduceManifest(read(subject), ['tests'], subject.workspace);
 		const compact = JSON.stringify(JSON.parse(reduced));
 
-		expect(reduceManifest(compact, ['tests'])).toBe(compact);
+		expect(reduceManifest(compact, ['tests'], subject.workspace)).toBe(compact);
+	});
+
+	it('drops the testing exports of a workspace manifest and keeps its other exports', () => {
+		const full: Manifest = {
+			...JSON.parse(read(v3('apps/web/'))),
+			exports: { '.': './src/index.ts', './testing/harness': './src/testing/harness.ts' }
+		};
+		const reduced: Manifest = JSON.parse(
+			reduceManifest(JSON.stringify(full), ['tests'], 'apps/web/')
+		);
+
+		expect(reduced.exports).toEqual({ '.': './src/index.ts' });
+	});
+
+	it('sets a replaced script that differs and keeps a manifest that has it as it is', () => {
+		const reduced = reduceManifest(
+			JSON.stringify({ scripts: { build: 'tsc', test: 'vitest run' } }),
+			['tests'],
+			CREATOR
+		);
+
+		expect(JSON.parse(reduced).scripts).toEqual({
+			build: 'tsc',
+			test: 'vitest run --passWithNoTests'
+		});
+		expect(reduceManifest(reduced, ['tests'], CREATOR)).toBe(reduced);
+	});
+
+	it('throws for a manifest that lacks a script the set only replaces', () => {
+		expect(() =>
+			reduceManifest(JSON.stringify({ scripts: { build: 'tsc' } }), ['tests'], CREATOR)
+		).toThrow(
+			`${CREATOR}package.json is neither full nor reduced for the tests set: it lacks the scripts ["test"]`
+		);
+	});
+
+	it('keeps the suite scripts and dependencies of a workspace the set does not list', () => {
+		const text = JSON.stringify({
+			scripts: {
+				test: 'vitest run',
+				...Object.fromEntries(pathSets.tests.removedScripts.map((script) => [script, 'vitest']))
+			},
+			devDependencies: Object.fromEntries(
+				pathSets.tests.devDependencies.map((dependency) => [dependency, '^1.0.0'])
+			),
+			exports: { '.': './src/index.ts' }
+		});
+
+		expect(reduceManifest(text, ['tests'], 'packages/emails/')).toBe(text);
+	});
+
+	it('drops only the testing exports of a workspace the set does not list', () => {
+		const full = {
+			scripts: { test: 'vitest run' },
+			devDependencies: { miniflare: '^4.0.0' },
+			exports: { '.': './src/index.ts', './testing/clock': './src/testing/clock.ts' }
+		};
+
+		expect(
+			JSON.parse(reduceManifest(JSON.stringify(full), ['tests'], 'packages/tooling/'))
+		).toEqual({ ...full, exports: { '.': './src/index.ts' } });
 	});
 });
 

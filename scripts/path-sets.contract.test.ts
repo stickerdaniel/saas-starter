@@ -9,6 +9,13 @@ const tracked = (...pathspecs: string[]) =>
 	execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], { cwd: root, encoding: 'utf8' })
 		.split('\0')
 		.filter(Boolean);
+const WORKSPACE_TREE = 'scripts/__fixtures__/template-setup/v3/';
+const lacking = (manifest: string, removedScripts: readonly string[]) => {
+	const { scripts } = JSON.parse(readFileSync(join(root, manifest), 'utf8'));
+	return removedScripts
+		.filter((script) => !Object.hasOwn(scripts, script))
+		.map((script) => `${manifest} lacks ${script}`);
+};
 const confectModules = tracked('src/lib/confect/*.ts');
 const declaration =
 	/^export default (?:GroupSpec\.make\(|class \w+ extends MiddlewareSpec\.MiddlewareSpec<)/m;
@@ -33,11 +40,21 @@ describe('templateProfiles', () => {
 	});
 
 	it('removes only scripts that package.json has', () => {
-		const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-
 		expect(
 			Object.values(pathSets).flatMap(({ removedScripts }) =>
-				removedScripts.filter((script) => !Object.hasOwn(scripts, script))
+				lacking('package.json', removedScripts)
+			)
+		).toEqual([]);
+	});
+
+	it('removes only scripts that the manifest of each workspace has', () => {
+		expect(
+			Object.values(pathSets).flatMap(({ workspaceManifests }) =>
+				Object.entries(workspaceManifests).flatMap(([workspace, { removedScripts }]) =>
+					removedScripts.length === 0
+						? []
+						: lacking(`${WORKSPACE_TREE}${workspace}package.json`, removedScripts)
+				)
 			)
 		).toEqual([]);
 	});

@@ -754,6 +754,7 @@ interface TestRemoval {
 	files: string[];
 	holder: string;
 	manifest: string;
+	workspaceManifests: Array<{ file: CanonicalFile; next: string }>;
 	marker?: CanonicalFile;
 	nextMarker: SyncMarker;
 }
@@ -875,7 +876,7 @@ function markerOmitsTests(): boolean {
 async function planTestRemoval(
 	packageFile: CanonicalFile,
 	archiveList: string | undefined,
-	{ tree }: SetupLayout
+	{ tree, creator }: SetupLayout
 ): Promise<TestRemoval> {
 	const profiles: unknown = JSON.parse(packageFile.source).templateProfiles;
 	if (!isPathSetNameList(profiles) || !profiles.includes('tests')) {
@@ -883,8 +884,19 @@ async function planTestRemoval(
 	}
 	const { files, holder } = stagedTestFiles(archiveList, tree);
 	let manifest: string;
+	let workspaceManifests: TestRemoval['workspaceManifests'];
 	try {
-		manifest = reduceManifest(packageFile.source, TESTS);
+		manifest = reduceManifest(packageFile.source, TESTS, tree.layout === 'flat' ? undefined : '');
+		workspaceManifests =
+			tree.layout === 'flat'
+				? []
+				: tree.workspaces
+						.filter((workspace) => workspace !== '' && workspace !== `${creator.package}/`)
+						.map((workspace) => {
+							const file = inspectCanonicalFile(`${workspace}package.json`);
+							return { file, next: reduceManifest(file.source, TESTS, workspace) };
+						})
+						.filter(({ file, next }) => next !== file.source);
 	} catch (error) {
 		fail(`${errorMessage(error)}, so setup deleted nothing.`);
 	}
@@ -901,6 +913,7 @@ async function planTestRemoval(
 			files,
 			holder,
 			manifest,
+			workspaceManifests,
 			marker: marker.file,
 			nextMarker: { ...marker.value, omitted }
 		};
@@ -911,6 +924,7 @@ async function planTestRemoval(
 		files,
 		holder,
 		manifest,
+		workspaceManifests,
 		nextMarker: { ...(forkPoint && { forkPoint }), omitted }
 	};
 }
@@ -2593,6 +2607,10 @@ async function main() {
 
 	replaceAtomically(packageFile, nextPackageJson);
 	console.log('  updated package.json');
+	for (const { file, next } of removal?.workspaceManifests ?? []) {
+		replaceAtomically(file, next);
+		console.log(`  updated ${file.rel}`);
+	}
 
 	if (lockFile && nextLock !== undefined) {
 		replaceAtomically(lockFile, nextLock);
