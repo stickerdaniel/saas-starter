@@ -1,10 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { assertLocaleFiles, renderStaticTranslations } from './sync-locale-catalogs';
 import {
-	assertLocaleFiles,
 	renderLanguageCodes,
-	renderStaticTranslations,
 	renderBrowserTranslations,
 	renderErrorTranslations,
 	renderWranglerConfig

@@ -541,6 +541,11 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'i18n/languages.ts',
 		'i18n/static-translations.generated.ts'
 	]),
+	file(
+		'product-config',
+		'scripts/sync-locale-catalogs.ts',
+		'packages/product-config/scripts/sync-locales.ts'
+	),
 
 	...files('tooling', 'scripts/', 'packages/tooling/src/', TOOLING_SCRIPTS),
 	file(
