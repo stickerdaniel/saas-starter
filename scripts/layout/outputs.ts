@@ -35,7 +35,11 @@ function git(cwd: string, args: readonly string[], input?: string): string {
 
 const entries = (output: string) => output.split('\0').filter(Boolean);
 
-function treeIgnored(run: Run, paths: readonly string[]): Set<string> {
+function treeIgnored(
+	run: Run,
+	paths: readonly string[],
+	ignoredRules: readonly string[]
+): Set<string> {
 	const scratch = mkdtempSync(join(tmpdir(), 'layout-ignores-'));
 	try {
 		git(scratch, ['init', '--quiet']);
@@ -55,6 +59,10 @@ function treeIgnored(run: Run, paths: readonly string[]): Set<string> {
 			mkdirSync(dirname(join(scratch, to)), { recursive: true });
 			writeFileSync(join(scratch, to), treeText(run, from));
 		}
+		for (const path of ignoredRules) {
+			mkdirSync(dirname(join(scratch, path)), { recursive: true });
+			writeFileSync(join(scratch, path), readFileSync(join(run.checkout, path)));
+		}
 		return new Set(
 			entries(git(scratch, ['check-ignore', '--no-index', '--stdin', '-z'], paths.join('\0')))
 		);
@@ -67,9 +75,6 @@ const isOutput = (path: string) =>
 	INSTALL_OUTPUTS.some((output) =>
 		output.endsWith('/') ? path.startsWith(output) : path === output
 	);
-const holdsOutput = (directory: string) =>
-	INSTALL_OUTPUTS.some((output) => output.startsWith(directory) || directory.startsWith(output));
-
 function filesBelow(run: Run, directory: string): string[] {
 	return readdirSync(join(run.checkout, directory), { recursive: true, withFileTypes: true })
 		.filter((entry) => !entry.isDirectory())
@@ -92,14 +97,25 @@ export function exposedOutputs(run: Run): {
 			'-z'
 		])
 	);
-	const kept = treeIgnored(run, ignored);
+	const ignoredRules = entries(
+		git(run.checkout, [
+			'ls-files',
+			'--others',
+			'--ignored',
+			'--exclude-standard',
+			'-z',
+			'--',
+			':(glob)**/.gitignore'
+		])
+	);
+	const kept = treeIgnored(run, ignored, ignoredRules);
 	const open = ignored.filter((path) => !kept.has(path));
-	const whole = open.filter((path) => !(path.endsWith('/') && holdsOutput(path)));
-	const below = open
-		.filter((path) => path.endsWith('/') && holdsOutput(path))
-		.flatMap((path) => filesBelow(run, path));
-	const keptBelow = treeIgnored(run, below);
-	const exposed = [...whole, ...below.filter((path) => !keptBelow.has(path))];
+	const below = open.filter((path) => path.endsWith('/')).flatMap((path) => filesBelow(run, path));
+	const keptBelow = treeIgnored(run, below, ignoredRules);
+	const exposed = [
+		...open.filter((path) => !path.endsWith('/')),
+		...below.filter((path) => !keptBelow.has(path))
+	];
 	return {
 		outputs: INSTALL_OUTPUTS.filter((output) =>
 			exposed.some((path) => (output.endsWith('/') ? path.startsWith(output) : path === output))

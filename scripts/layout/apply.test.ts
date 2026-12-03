@@ -756,6 +756,20 @@ describe('apply on an invented flat tree', () => {
 		expect(untracked).not.toContain('src/lib/emails/generated');
 	});
 
+	it('keeps an ignored directory in place that ignores itself, as a hook installer writes it', async () => {
+		const { root, inputs: imaged } = withIgnores('');
+		mkdirSync(join(root, '.husky/_'), { recursive: true });
+		writeFileSync(join(root, '.husky/_/.gitignore'), '*\n');
+		writeFileSync(join(root, '.husky/_/pre-commit'), '#!/bin/sh\n');
+		await apply(root, () => {}, imaged);
+		const untracked = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+			cwd: root,
+			encoding: 'utf8'
+		}).stdout;
+		expect(untracked).not.toContain('.husky');
+		expect(readFileSync(join(root, '.husky/_/pre-commit'), 'utf8')).toBe('#!/bin/sh\n');
+	});
+
 	it('stops before the move on another ignored file that the tree would leave untracked, and names it', async () => {
 		const { root, inputs: imaged } = withIgnores('static/.well-known/e2e-config.json\n');
 		mkdirSync(join(root, 'static/.well-known'), { recursive: true });
