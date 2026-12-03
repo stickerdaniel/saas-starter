@@ -31,7 +31,7 @@ export function readWorkspaceAliases(repository) {
 	const read = (directory) =>
 		JSON.parse(readFileSync(path.join(repository, directory, 'package.json'), 'utf8'));
 	const root = read('');
-	const members = root.workspaces
+	const members = (root.workspaces ?? [])
 		.flatMap((pattern) =>
 			pattern.endsWith('/*')
 				? readdirSync(path.join(repository, pattern.slice(0, -2))).map(

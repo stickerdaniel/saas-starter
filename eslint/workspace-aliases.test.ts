@@ -74,4 +74,20 @@ describe('readWorkspaceAliases', () => {
 			rmSync(repository, { recursive: true, force: true });
 		}
 	});
+
+	it('reads a root manifest without workspaces as the one entry', () => {
+		const repository = mkdtempSync(path.join(tmpdir(), 'workspace-aliases-'));
+		try {
+			writeFileSync(
+				path.join(repository, 'package.json'),
+				JSON.stringify({ imports: { '#lib/*': './src/lib/*' } })
+			);
+
+			expect(readWorkspaceAliases(repository)).toEqual([
+				{ directory: '', aliases: { '#lib/': 'src/lib/' } }
+			]);
+		} finally {
+			rmSync(repository, { recursive: true, force: true });
+		}
+	});
 });
