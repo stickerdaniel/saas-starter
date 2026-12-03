@@ -2467,7 +2467,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 if (import.meta.main) {
 	refuseOlderBun(
 		REPO_ROOT,
-		'Run "bun upgrade", then "bun install --frozen-lockfile", then this command again.'
+		'Upgrade Bun the way you installed it, check "bun --version", then run "bun install --frozen-lockfile" and this command again.'
 	);
 	// Default-deny: finish() is the only path that writes a zero exit code.
 	process.exitCode = 2;

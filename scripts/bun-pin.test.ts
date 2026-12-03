@@ -1,5 +1,13 @@
 import { spawnSync } from 'child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync
+} from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -61,14 +69,49 @@ function withManifest(repository: string, packageManager: string): void {
 	writeFileSync(manifest, JSON.stringify({ ...MANIFEST, packageManager }));
 }
 
-function run(repository: string, args: string[]) {
+function run(repository: string, args: string[], env: NodeJS.ProcessEnv = {}) {
 	const result = spawnSync(BUN, args, {
 		cwd: repository,
-		env: { ...sanitizedGitEnv(), NO_COLOR: '1' },
+		env: { ...sanitizedGitEnv(), NO_COLOR: '1', ...env },
 		encoding: 'utf8',
 		timeout: 90_000
 	});
 	return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+/** A `bun` first on PATH that records its directory and arguments in place of a run. */
+function recordingBun(directory: string) {
+	const bin = path.join(directory, 'bin');
+	const record = path.join(directory, 'bun-calls');
+	mkdirSync(bin);
+	writeFileSync(
+		path.join(bin, 'bun'),
+		'#!/bin/sh\nprintf \'%s\\n\' "$(pwd -P): $*" >> "$BUN_CALLS"\n',
+		{ mode: 0o755 }
+	);
+	return {
+		env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, BUN_CALLS: record },
+		calls: () => (existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n') : [])
+	};
+}
+
+function git(repository: string, ...args: string[]): void {
+	const result = spawnSync(
+		'git',
+		[
+			'-c',
+			'user.name=Probe',
+			'-c',
+			'user.email=probe@example.com',
+			'-c',
+			'commit.gpgsign=false',
+			'-c',
+			'core.hooksPath=/dev/null',
+			...args
+		],
+		{ cwd: repository, env: sanitizedGitEnv(), encoding: 'utf8' }
+	);
+	expect(result.status, `git ${args.join(' ')}: ${result.stderr}`).toBe(0);
 }
 
 describe('entries', () => {
@@ -93,16 +136,11 @@ describe('entries', () => {
 		}
 	}, 120_000);
 
-	it('worktree setup stops before the install under a newer pin and installs under an older one', () => {
+	it('worktree setup refuses under a newer pin before its install step', () => {
 		const directory = mkdtempSync(path.join(tmpdir(), 'bun-pin-worktree-'));
 		const script = path.join(ROOT, 'scripts', 'create-worktree.ts');
 		try {
-			const init = spawnSync('git', ['init', '--quiet', directory], {
-				env: sanitizedGitEnv(),
-				encoding: 'utf8'
-			});
-			expect(init.status, init.stderr).toBe(0);
-
+			git(directory, 'init', '--quiet');
 			withManifest(directory, NEWER_PIN);
 			const refused = run(directory, [script, '--setup-only']);
 			expect(refused.status, refused.output).toBe(1);
@@ -110,13 +148,82 @@ describe('entries', () => {
 			expect(refused.output).toContain(`pins Bun ${NEWER_PIN.slice('bun@'.length)}`);
 			expect(refused.output).toContain('"bun run worktree:setup"');
 			expect(refused.output).not.toContain('Installing dependencies');
-
-			withManifest(directory, OLDER_PIN);
-			const ran = run(directory, [script, '--setup-only']);
-			expect(ran.output).not.toContain('runs here');
-			expect(ran.output).toContain('Installing dependencies');
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
 	}, 120_000);
+
+	it.skipIf(process.platform === 'win32')(
+		'worktree setup starts no install after a refusal and one in its directory under an older pin',
+		() => {
+			const directory = mkdtempSync(path.join(tmpdir(), 'bun-pin-worktree-'));
+			const script = path.join(ROOT, 'scripts', 'create-worktree.ts');
+			const repository = path.join(directory, 'repo');
+			const bun = recordingBun(directory);
+			try {
+				git(directory, 'init', '--quiet', repository);
+
+				withManifest(repository, NEWER_PIN);
+				const refused = run(repository, [script, '--setup-only'], bun.env);
+				expect(refused.status, refused.output).toBe(1);
+				expect(bun.calls()).toEqual([]);
+
+				withManifest(repository, OLDER_PIN);
+				const ran = run(repository, [script, '--setup-only'], bun.env);
+				expect(ran.status, ran.output).toBe(0);
+				expect(ran.output).not.toContain('runs here');
+				expect(bun.calls()).toEqual([`${realpathSync(repository)}: install --frozen-lockfile`]);
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+		120_000
+	);
+
+	it.skipIf(process.platform === 'win32')(
+		'a new worktree is held to the pin of its own base, not to the pin of the checkout',
+		() => {
+			const directory = mkdtempSync(path.join(tmpdir(), 'bun-pin-worktree-'));
+			const script = path.join(ROOT, 'scripts', 'create-worktree.ts');
+			const repository = path.join(directory, 'repo');
+			const bun = recordingBun(directory);
+			try {
+				git(directory, 'init', '--quiet', '--initial-branch=older', repository);
+				withManifest(repository, OLDER_PIN);
+				git(repository, 'add', 'package.json');
+				git(repository, 'commit', '--quiet', '-m', 'older pin');
+				git(repository, 'checkout', '--quiet', '-b', 'newer');
+				withManifest(repository, NEWER_PIN);
+				git(repository, 'commit', '--quiet', '-am', 'newer pin');
+				git(repository, 'checkout', '--quiet', 'older');
+
+				const refused = run(
+					repository,
+					[script, 'from-newer', '--base', 'newer', '--no-fetch'],
+					bun.env
+				);
+				expect(refused.status, refused.output).toBe(1);
+				expect(refused.output).toContain(`pins Bun ${NEWER_PIN.slice('bun@'.length)}`);
+				expect(refused.output).toContain(
+					`"bun run worktree:setup" in ${realpathSync(`${repository}.worktrees/from-newer`)}`
+				);
+				expect(bun.calls()).toEqual([]);
+
+				git(repository, 'checkout', '--quiet', 'newer');
+				const ran = run(
+					repository,
+					[script, 'from-older', '--base', 'older', '--no-fetch'],
+					bun.env
+				);
+				expect(ran.status, ran.output).toBe(0);
+				expect(ran.output).not.toContain('runs here');
+				expect(bun.calls()).toEqual([
+					`${realpathSync(`${repository}.worktrees/from-older`)}: install --frozen-lockfile`
+				]);
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+		120_000
+	);
 });

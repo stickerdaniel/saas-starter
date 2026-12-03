@@ -157,7 +157,7 @@ function setupWorktree(
 ): void {
 	refuseOlderBun(
 		process.cwd(),
-		`Run "bun upgrade", then "bun run worktree:setup" in ${process.cwd()}.`
+		`Upgrade Bun the way you installed it, check "bun --version", then run "bun run worktree:setup" in ${process.cwd()}.`
 	);
 	console.log('');
 	console.log('======================================================');
