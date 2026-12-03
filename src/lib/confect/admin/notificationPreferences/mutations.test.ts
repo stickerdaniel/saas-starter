@@ -10,11 +10,18 @@ vi.mock('../../authServer', () => ({
 	}
 }));
 
-import { updatePreferences } from '../../../convex/admin/notificationPreferences/mutations';
+import {
+	updatePreference,
+	updatePreferences
+} from '../../../convex/admin/notificationPreferences/mutations';
 
 type Args = { emails: string[]; field: 'notifyNewSignups'; value: boolean };
+type OneArgs = { email: string; field: 'notifyNewSignups'; value: boolean };
 const handler = (
-	updatePreferences as unknown as { _handler: (ctx: unknown, args: Args) => Promise<null> }
+	updatePreferences as unknown as { _handler: (ctx: unknown, args: Args) => Promise<number> }
+)._handler;
+const oneHandler = (
+	updatePreference as unknown as { _handler: (ctx: unknown, args: OneArgs) => Promise<number> }
 )._handler;
 
 type Preference = {
@@ -27,14 +34,14 @@ type Preference = {
 };
 
 /** One preference row per email, with signups off; `dormant` emails belong to demoted admins. */
-function preferencesCtx(emails: string[], dormant: string[] = []) {
+function preferencesCtx(emails: string[], dormant: string[] = [], updatedAt = 0) {
 	const rows: Preference[] = emails.map((email, index) => ({
 		_id: `preference_${index}`,
 		email,
 		userId: dormant.includes(email) ? `user_${index}` : undefined,
 		isAdminUser: false,
 		notifyNewSignups: false,
-		updatedAt: 0
+		updatedAt
 	}));
 	const patch = vi.fn(async (_table: string, id: string, value: Partial<Preference>) => {
 		Object.assign(
@@ -67,7 +74,8 @@ function preferencesCtx(emails: string[], dormant: string[] = []) {
 		patch
 	};
 	const signups = () => Object.fromEntries(rows.map((row) => [row.email, row.notifyNewSignups]));
-	return { ctx: { db }, patch, signups };
+	const versions = () => rows.map((row) => row.updatedAt);
+	return { ctx: { db }, patch, signups, versions };
 }
 
 const emails = ['a@x.test', 'b@x.test', 'c@x.test'];
@@ -153,5 +161,45 @@ describe('updatePreferences', () => {
 		);
 
 		expect(patch).not.toHaveBeenCalled();
+	});
+});
+
+describe('the version a toggle returns', () => {
+	const ahead = Date.now() + 60_000;
+
+	it('is the updatedAt written to the row, above its previous one when the clock is behind', async () => {
+		const { ctx, versions } = preferencesCtx(emails, [], ahead);
+
+		const version = await oneHandler(ctx, {
+			email: 'b@x.test',
+			field: 'notifyNewSignups',
+			value: true
+		});
+
+		expect(version).toBe(ahead + 1);
+		expect(versions()).toEqual([ahead, ahead + 1, ahead]);
+	});
+
+	it('is the updatedAt written to every listed row, above each previous one', async () => {
+		const { ctx, versions } = preferencesCtx(emails, [], ahead);
+
+		const version = await handler(ctx, toggleOn(['a@x.test', 'c@x.test']));
+
+		expect(version).toBe(ahead + 1);
+		expect(versions()).toEqual([ahead + 1, ahead, ahead + 1]);
+	});
+
+	it('follows the clock when the clock is ahead of the row', async () => {
+		const before = Date.now();
+		const { ctx, versions } = preferencesCtx(emails);
+
+		const version = await oneHandler(ctx, {
+			email: 'a@x.test',
+			field: 'notifyNewSignups',
+			value: true
+		});
+
+		expect(version).toBeGreaterThanOrEqual(before);
+		expect(versions()[0]).toBe(version);
 	});
 });

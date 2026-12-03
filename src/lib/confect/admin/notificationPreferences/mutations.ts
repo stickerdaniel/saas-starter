@@ -47,6 +47,9 @@ const togglablePreference = (email: string) =>
 		);
 	});
 
+const nextUpdatedAt = (prefs: ReadonlyArray<{ updatedAt: number }>) =>
+	Math.max(Date.now(), ...prefs.map((pref) => pref.updatedAt + 1));
+
 export const updateOnePreference = ({
 	email,
 	field,
@@ -54,13 +57,11 @@ export const updateOnePreference = ({
 }: typeof PreferenceToggleArgsSchema.Type) =>
 	Effect.gen(function* () {
 		const pref = yield* togglablePreference(email);
+		const updatedAt = nextUpdatedAt([pref]);
 		yield* withCtx((ctx) =>
-			ctx.db.patch('adminNotificationPreferences', pref._id, {
-				[field]: value,
-				updatedAt: Date.now()
-			})
+			ctx.db.patch('adminNotificationPreferences', pref._id, { [field]: value, updatedAt })
 		);
-		return null;
+		return updatedAt;
 	});
 
 export const updateManyPreferences = ({
@@ -77,7 +78,7 @@ export const updateManyPreferences = ({
 			return yield* refuse(NOTIFICATION_PREFERENCE_ERROR_CODES.invalidBatch);
 		}
 		const prefs = yield* Effect.forEach(emails, togglablePreference, { concurrency: 'unbounded' });
-		const updatedAt = Date.now();
+		const updatedAt = nextUpdatedAt(prefs);
 		yield* withCtx(async (ctx) => {
 			for (const pref of prefs) {
 				await ctx.db.patch('adminNotificationPreferences', pref._id, {
@@ -86,7 +87,7 @@ export const updateManyPreferences = ({
 				});
 			}
 		});
-		return null;
+		return updatedAt;
 	});
 
 export const addCustomRecipient = (rawEmail: string) =>

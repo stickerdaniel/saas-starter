@@ -56,7 +56,7 @@ type PageArgs = { cursor?: string; numItems?: number };
 type Operation = {
 	name: string;
 	args: UpdateArgs;
-	resolve: () => void;
+	resolve: (updatedAt: number) => void;
 	reject: (error: Error) => void;
 };
 
@@ -75,7 +75,11 @@ const recipient = (email: string, name?: string): NotificationRecipient => ({
 	updatedAt: 0
 });
 
-/** A Convex deployment whose query transitions and mutation settlements the test sends. */
+/**
+ * A Convex deployment whose query transitions and mutation settlements the test sends.
+ * Like the Convex client, it keeps the result of a query whose last subscriber left
+ * until the next transition rebuilds the results.
+ */
 function createServer(initialRows: NotificationRecipient[]) {
 	let rows = initialRows;
 	let clock = 0;
@@ -85,6 +89,7 @@ function createServer(initialRows: NotificationRecipient[]) {
 		name: string;
 		args: PageArgs;
 		callback: (value: unknown) => void;
+		answered: boolean;
 	}>();
 	const operations: Operation[] = [];
 	const key = (name: string, args: unknown) => JSON.stringify([name, args]);
@@ -106,33 +111,34 @@ function createServer(initialRows: NotificationRecipient[]) {
 			callback: (value: unknown) => void
 		) {
 			const name = getFunctionName(query);
-			const subscription = { queryKey: key(name, args), name, args, callback };
+			const subscription = { queryKey: key(name, args), name, args, callback, answered: false };
 			subscriptions.add(subscription);
-			return () => {
-				subscriptions.delete(subscription);
-				if (![...subscriptions].some(({ queryKey }) => queryKey === subscription.queryKey)) {
-					results.delete(subscription.queryKey);
-				}
-			};
+			return () => subscriptions.delete(subscription);
 		},
 		mutation: (reference: FunctionReference<'mutation'>, args: UpdateArgs) =>
-			new Promise<void>((resolve, reject) =>
+			new Promise<number>((resolve, reject) =>
 				operations.push({ name: getFunctionName(reference), args, resolve, reject })
 			)
 	};
 
-	function write(email: string, field: Field, value: boolean) {
+	function write(email: string | string[], field: Field, value: boolean) {
 		clock += 1;
+		const written = [email].flat();
 		rows = rows.map((row) =>
-			row.email === email ? { ...row, [field]: value, updatedAt: clock } : row
+			written.includes(row.email) ? { ...row, [field]: value, updatedAt: clock } : row
 		);
+		return clock;
 	}
 
-	function publish() {
-		for (const { queryKey, name, args, callback } of subscriptions) {
-			const value = answer(name, args);
-			results.set(queryKey, value);
-			callback(value);
+	/** With `known`, the transition answers only the subscriptions the server had already seen. */
+	function publish(scope: 'all' | 'known' = 'all') {
+		results.clear();
+		for (const subscription of subscriptions) {
+			if (scope === 'known' && !subscription.answered) continue;
+			const value = answer(subscription.name, subscription.args);
+			results.set(subscription.queryKey, value);
+			subscription.answered = true;
+			subscription.callback(value);
 		}
 	}
 
@@ -147,13 +153,10 @@ function createServer(initialRows: NotificationRecipient[]) {
 		write,
 		publish,
 		/** Convex resolves a mutation, then hands its queries the transition that contains it. */
-		commit(operation: Operation) {
+		commit(operation: Operation, scope: 'all' | 'known' = 'all') {
 			const { args } = operation;
-			for (const email of 'emails' in args ? args.emails : [args.email]) {
-				write(email, args.field, args.value);
-			}
-			operation.resolve();
-			publish();
+			operation.resolve(write('emails' in args ? args.emails : args.email, args.field, args.value));
+			publish(scope);
 		}
 	};
 }
@@ -261,10 +264,10 @@ it('rolls back only the failed field on rows with another update in flight', asy
 
 it('follows a later server change once the toggle has settled', async () => {
 	click('notifyNewSupportTickets', 'first@example.com');
-	server.write('first@example.com', 'notifyNewSupportTickets', true);
+	const updatedAt = server.write('first@example.com', 'notifyNewSupportTickets', true);
 	server.publish();
 	flushSync();
-	server.operation(0).resolve();
+	server.operation(0).resolve(updatedAt);
 	await settle();
 	expect(shown('notifyNewSupportTickets')).toEqual(['true', 'false', 'false']);
 
@@ -336,7 +339,7 @@ it('follows a later server change once a bulk update has settled', async () => {
 });
 
 const firstSwitch = () =>
-	toggle('notifyNewSupportTickets', 'first@example.com')?.getAttribute('aria-checked') ?? 'loading';
+	toggle('notifyNewSupportTickets', 'first@example.com')?.getAttribute('aria-checked') ?? 'absent';
 
 const mountTwoPages = async () => {
 	await unmount(component!);
@@ -352,10 +355,10 @@ const leavePageOne = async () => {
 	await turnPage('next');
 	server.publish();
 	await settle();
-	expect(firstSwitch()).toBe('loading');
+	expect(firstSwitch()).toBe('absent');
 };
 
-it('loads page one again when a toggle on it settles on page two', async () => {
+it('keeps a toggle that settled on page two over the cached page one', async () => {
 	await mountTwoPages();
 	click('notifyNewSupportTickets', 'first@example.com');
 	await leavePageOne();
@@ -363,7 +366,7 @@ it('loads page one again when a toggle on it settles on page two', async () => {
 	await settle();
 
 	await turnPage('prev');
-	expect(firstSwitch()).toBe('loading');
+	expect(firstSwitch()).toBe('true');
 	server.publish();
 	await settle();
 	expect(firstSwitch()).toBe('true');
@@ -374,7 +377,7 @@ it('loads page one again when a toggle on it settles on page two', async () => {
 	expect(firstSwitch()).toBe('false');
 });
 
-it('loads page one again when the last of three toggles settles on page two', async () => {
+it('keeps the last of three toggles when it settles on page two', async () => {
 	await mountTwoPages();
 	click('notifyNewSupportTickets', 'first@example.com');
 	click('notifyNewSupportTickets', 'first@example.com');
@@ -389,7 +392,7 @@ it('loads page one again when the last of three toggles settles on page two', as
 	server.commit(server.operation(2));
 	await settle();
 	await turnPage('prev');
-	expect(firstSwitch()).toBe('loading');
+	expect(firstSwitch()).toBe('true');
 	server.publish();
 	await settle();
 	expect(firstSwitch()).toBe('true');
@@ -402,13 +405,37 @@ it('keeps a settled toggle when a later toggle on the returned page fails', asyn
 	server.commit(server.operation(0));
 	await settle();
 	await turnPage('prev');
-	expect(firstSwitch()).toBe('loading');
-	server.publish();
-	await settle();
 
 	click('notifyNewSupportTickets', 'first@example.com');
 	expect(firstSwitch()).toBe('false');
 	server.operation(1).reject(new Error('Refused'));
 	await settle();
 	expect(firstSwitch()).toBe('true');
+	server.publish();
+	await settle();
+	expect(firstSwitch()).toBe('true');
+});
+
+it('keeps a toggle that settles before the returned page has its own rows', async () => {
+	await mountTwoPages();
+	server.publish();
+	await settle();
+	click('notifyNewSupportTickets', 'first@example.com');
+	await turnPage('next');
+	await turnPage('prev');
+	expect(firstSwitch()).toBe('true');
+
+	server.commit(server.operation(0), 'known');
+	await settle();
+	expect(firstSwitch()).toBe('true');
+	await new Promise((resolve) => setTimeout(resolve, 25));
+	expect(firstSwitch()).toBe('true');
+
+	server.publish();
+	await settle();
+	expect(firstSwitch()).toBe('true');
+	server.write('first@example.com', 'notifyNewSupportTickets', false);
+	server.publish();
+	flushSync();
+	expect(firstSwitch()).toBe('false');
 });

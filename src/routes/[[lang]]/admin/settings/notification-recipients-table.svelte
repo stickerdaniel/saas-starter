@@ -114,11 +114,11 @@
 		columnToField: SORT_COLUMN_TO_FIELD
 	});
 
+	type Update = { email: string; field: ToggleField; value: boolean };
+
 	// Track pending updates for optimistic UI
-	const pendingUpdates = new SvelteMap<
-		string,
-		{ email: string; field: ToggleField; value: boolean }
-	>();
+	const pendingUpdates = new SvelteMap<string, Update>();
+	const confirmedUpdates = new SvelteMap<string, Update & { updatedAt: number }>();
 
 	// Row selection state
 	const rowSelection = createRowSelection(() =>
@@ -132,6 +132,11 @@
 	const recipientsWithUpdates: NotificationRecipient[] = $derived.by(() =>
 		recipientsTable.rows.map((recipient) => {
 			let shown = recipient;
+			for (const { email, field, value, updatedAt } of confirmedUpdates.values()) {
+				if (email === recipient.email && recipient.updatedAt < updatedAt) {
+					shown = { ...shown, [field]: value };
+				}
+			}
 			for (const { email, field, value } of pendingUpdates.values()) {
 				if (email === recipient.email) shown = { ...shown, [field]: value };
 			}
@@ -157,12 +162,14 @@
 		emails: string[],
 		field: ToggleField,
 		value: boolean,
-		write: () => Promise<null>
+		write: () => Promise<number>
 	) {
 		const settles = emails.map((email) => setPending(email, field, value));
 		try {
-			await write();
-			recipientsTable.dropCachedPages();
+			const updatedAt = await write();
+			for (const email of emails) {
+				confirmedUpdates.set(`${field}:${email}`, { email, field, value, updatedAt });
+			}
 		} finally {
 			for (const settle of settles) settle();
 		}

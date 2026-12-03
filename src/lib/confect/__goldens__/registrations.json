@@ -73,15 +73,15 @@
 				"057bb8c475eaeb7e"
 			],
 			"syncAllAdminPreferences": ["internal", "mutation", "5151b7eb8536aa97", "3b105d594b6f6b4a"],
-			"updatePreference": ["public", "mutation", "0a07f0a75f961bb3", "bcde375ebd4cbacf"],
-			"updatePreferences": ["public", "mutation", "a3e450358f45f6fb", "bcde375ebd4cbacf"]
+			"updatePreference": ["public", "mutation", "0a07f0a75f961bb3", "cddf8275afa15408"],
+			"updatePreferences": ["public", "mutation", "a3e450358f45f6fb", "cddf8275afa15408"]
 		},
 		"admin/notificationPreferences/mutations": {
 			"addCustomEmail": ["public", "mutation", "92a026eb059d4cf1", "bcde375ebd4cbacf"],
 			"removeCustomEmail": ["public", "mutation", "92a026eb059d4cf1", "bcde375ebd4cbacf"],
 			"syncAllAdminPreferences": ["internal", "mutation", "5151b7eb8536aa97", "3b105d594b6f6b4a"],
-			"updatePreference": ["public", "mutation", "0a07f0a75f961bb3", "bcde375ebd4cbacf"],
-			"updatePreferences": ["public", "mutation", "a3e450358f45f6fb", "bcde375ebd4cbacf"]
+			"updatePreference": ["public", "mutation", "0a07f0a75f961bb3", "cddf8275afa15408"],
+			"updatePreferences": ["public", "mutation", "a3e450358f45f6fb", "cddf8275afa15408"]
 		},
 		"admin/notificationPreferences/queries": {
 			"getJourneyRecipients": ["internal", "query", "bfb4cd2c4e41e8e9", "d23af736a6a78bb5"],
