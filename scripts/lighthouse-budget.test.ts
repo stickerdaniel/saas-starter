@@ -202,7 +202,7 @@ describe('audit attempt', () => {
 			);
 			copyFileSync(join(repoRoot, 'lighthouse-budget.json'), join(work, 'lighthouse-budget.json'));
 			const inherited = Object.entries(process.env).filter(
-				([key]) => key !== 'BUN_CONFIG_HTTP_IDLE_TIMEOUT' && !key.toLowerCase().startsWith('npm_')
+				([key]) => !key.toLowerCase().startsWith('npm_')
 			);
 			try {
 				await run(
@@ -221,6 +221,7 @@ describe('audit attempt', () => {
 						timeout: 50_000,
 						env: {
 							...Object.fromEntries(inherited),
+							BUN_CONFIG_HTTP_IDLE_TIMEOUT: '300',
 							BUN_CONFIG_REGISTRY: `${registry.origin}/`,
 							BUN_INSTALL_CACHE_DIR: join(work, 'cache'),
 							TMPDIR: work
