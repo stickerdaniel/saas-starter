@@ -1,6 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync, rmSync, watch, type FSWatcher } from 'node:fs';
+import {
+	existsSync,
+	lstatSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	watch,
+	type FSWatcher
+} from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +24,7 @@ import {
 } from './confect-codegen';
 import { computeLocalConvexStateId, type LocalConvexMode } from './local-convex-env';
 
+const SOURCE_DIRECTORIES: readonly string[] = ['src'];
 const STARTUP_DEADLINE_MS = 300_000;
 const STARTUP_POLL_MS = 100;
 const PUSH_LIMITS: PushLimits = { timeoutMs: 120_000, graceMs: 5_000 };
@@ -185,7 +194,7 @@ export function createRunQueue() {
 export function classifyChange(file: string): ChangeKind {
 	if (RESTART_FILES.has(file)) return 'restart';
 	if (file === ENV_SCHEMA) return 'source';
-	if (!file.startsWith('src/')) return 'ignored';
+	if (!SOURCE_DIRECTORIES.some((directory) => file.startsWith(`${directory}/`))) return 'ignored';
 	if (file === GENERATED_PROMPT) return 'ignored';
 	if (file === CONFECT_GENERATED_DIR || file.startsWith(`${CONFECT_GENERATED_DIR}/`)) {
 		return 'ignored';
@@ -234,6 +243,16 @@ function targetOf(file: string): string | undefined {
 
 const slashed = (file: string) => file.split(path.sep).join('/');
 
+function edgeDirectories(root: string): string[] {
+	const { dependencies = {} }: { dependencies?: Record<string, string> } = JSON.parse(
+		readFileSync(path.join(root, 'package.json'), 'utf8')
+	);
+	return Object.entries(dependencies).flatMap(([name, version]) => {
+		const link = path.join(root, 'node_modules', name);
+		return version.startsWith('workspace:') && existsSync(link) ? [realpathSync.native(link)] : [];
+	});
+}
+
 export function watchCheckout(
 	root: string,
 	restartFiles: readonly string[],
@@ -259,17 +278,27 @@ export function watchCheckout(
 		if (file === schema) handlers.onSource();
 		else handlers.onRestart(slashed(path.relative(checkout, file)));
 	};
-	const dispatch = (file: string) => {
-		if (classifyChange(file) !== 'source' || !changed(path.join(checkout, file))) return;
-		handlers.onSource();
-	};
-	const source = watch(path.join(checkout, 'src'), { recursive: true }, (_event, filename) => {
-		if (filename === null) handlers.onSource();
-		else dispatch(`src/${slashed(filename.toString())}`);
-	});
+	const watchTree = (directory: string, accepts: (file: string) => boolean) =>
+		watch(directory, { recursive: true }, (_event, filename) => {
+			if (filename === null) {
+				handlers.onSource();
+				return;
+			}
+			const file = slashed(filename.toString());
+			if (accepts(file) && changed(path.join(directory, file))) handlers.onSource();
+		});
 	const directories = new Set([...named.keys()].map((file) => path.dirname(file)));
 	const watchers = [
-		source,
+		...SOURCE_DIRECTORIES.filter((directory) => existsSync(path.join(checkout, directory))).map(
+			(directory) =>
+				watchTree(
+					path.join(checkout, directory),
+					(file) => classifyChange(`${directory}/${file}`) === 'source'
+				)
+		),
+		...edgeDirectories(checkout).map((directory) =>
+			watchTree(directory, (file) => !file.split('/').includes('node_modules'))
+		),
 		...[...directories].map((directory) =>
 			watch(directory, (_event, filename) => {
 				if (filename !== null) compare(path.join(directory, filename.toString()));

@@ -152,15 +152,18 @@ describe('Autumn CLI 2 catalog', () => {
 				fileURLToPath(new URL('./check-autumn-config.ts', import.meta.url)),
 				path.join(directory, 'scripts/check-autumn-config.ts')
 			);
-			writeFileSync(
-				path.join(directory, 'autumn.config.ts'),
-				`import { atmn, plan } from ${JSON.stringify(import.meta.resolve('atmn'))};
+			const files = {
+				'autumn.config.ts': `import { atmn, plan } from ${JSON.stringify(import.meta.resolve('atmn'))};
 				export default atmn({
 					features: [],
 					plans: [plan({ planId: 'free', name: 'Free', active: true,
 						items: [{ featureId: 'missing', included: 3, reset: { interval: 'month' } }] })]
 				});`
-			);
+			};
+			for (const [file, contents] of Object.entries(files)) {
+				mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
+				writeFileSync(path.join(directory, file), contents);
+			}
 			const result = spawnSync(testExecutable('bun'), ['scripts/check-autumn-config.ts'], {
 				cwd: directory,
 				encoding: 'utf8',

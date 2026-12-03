@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main, runDeploymentCli } from '../deploy';
 import {
@@ -30,6 +32,24 @@ afterEach(() => {
 });
 
 describe('deployment pipeline', () => {
+	it('gives the Confect preflight the directory of the backend sources', async () => {
+		const h = harness();
+		const roots: string[] = [];
+		await main(h.execution, {
+			...h.options,
+			confectPreflight: async (root) => {
+				roots.push(root);
+				return { added: [], changed: [], removed: [] };
+			}
+		});
+		expect(
+			roots.map((root) =>
+				['src/lib/confect', 'src/lib/convex/schema.ts'].every((path) =>
+					existsSync(join(root, path))
+				)
+			)
+		).toEqual([true]);
+	});
 	it('preserves the entire production step order', async () => {
 		const h = harness();
 		await main(h.execution, h.options);

@@ -30,6 +30,15 @@ const CLOUD_READY = /^\[confect-dev\] Watching for changes\.$/;
 const STAND_IN_LINE = '[stand-in] ';
 const INSTALLED = ['src/lib/emails/generated'];
 const INHERITED = ['CI', 'PORTLESS_SITE_URL', 'E2E_OVERRIDE_SITE_URL', 'DEV_RESTART_FILES'];
+const RUNS = {
+	dev: ['run', 'dev'],
+	'dev:test': ['run', 'dev:test'],
+	'dev:backend:cloud': ['run', 'dev:backend:cloud'],
+	'dev:cloud': ['run', 'dev:cloud']
+} as const satisfies Record<string, readonly string[]>;
+const WORKSPACE_PREFIX = /^@repo\/web [\w:]+: /;
+
+type Script = keyof typeof RUNS;
 
 const checkout = usePrivateCheckout('dev-lockfile-notice-', ROOT);
 
@@ -75,7 +84,7 @@ const convexEnvironment = [
 ];
 
 const convexStandIn = `const [command, action] = process.argv.slice(2);
-console.log('${STAND_IN_LINE}' + JSON.stringify({ command: 'convex', args: process.argv.slice(2) }));
+console.log('${STAND_IN_LINE}' + JSON.stringify({ command: 'convex', args: process.argv.slice(2), cwd: process.cwd() }));
 if (command === 'env' && action === 'set') process.exit(0);
 if (command === 'env' && action === 'list') {
 	console.log(${JSON.stringify(convexEnvironment.join('\n'))});
@@ -148,8 +157,10 @@ type Command = {
 
 const started: Command[] = [];
 
-function startCommand(script: string, env: NodeJS.ProcessEnv): Command {
-	const child = spawn(testExecutable('bun'), ['run', script], {
+const outputLine = (line: string) => line.replace(WORKSPACE_PREFIX, '').trimEnd();
+
+function startCommand(script: Script, env: NodeJS.ProcessEnv): Command {
+	const child = spawn(testExecutable('bun'), RUNS[script], {
 		cwd: checkout().repository,
 		env,
 		detached: true,
@@ -171,7 +182,7 @@ function startCommand(script: string, env: NodeJS.ProcessEnv): Command {
 		stream?.on('data', (chunk: string) => {
 			const parts = (rest + chunk).split('\n');
 			rest = parts.pop() ?? '';
-			lines.push(...parts.map((line) => line.trimEnd()));
+			lines.push(...parts.map(outputLine));
 			for (const listener of listeners) listener();
 		});
 	}
@@ -318,7 +329,7 @@ function standIns(lines: readonly string[]) {
 const noticeOf = (file: string) => (line: string) =>
 	line === `[confect-dev] ${file} changed. Restart the dev server to apply it.`;
 
-async function startReady(script: string, ready: RegExp): Promise<Command> {
+async function startReady(script: Script, ready: RegExp): Promise<Command> {
 	const command = startCommand(script, await fixtureEnv());
 	await command.waitFor(
 		(line) => ready.test(line),
@@ -347,7 +358,7 @@ async function startReady(script: string, ready: RegExp): Promise<Command> {
 	return command;
 }
 
-async function expectOneLockfileNotice(script: string, ready: RegExp): Promise<Command> {
+async function expectOneLockfileNotice(script: Script, ready: RegExp): Promise<Command> {
 	const command = await startReady(script, ready);
 	const notices = () => command.lines.filter((line) => line === LOCKFILE_NOTICE).length;
 	const lockfile = original('bun.lock');
@@ -375,12 +386,25 @@ async function expectOneLockfileNotice(script: string, ready: RegExp): Promise<C
 }
 
 describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev commands', () => {
+	it('reads an output line with and without the prefix of a workspace command alike', () => {
+		const record = `${STAND_IN_LINE}{"command":"vite"}`;
+		expect([`@repo/web dev:test: ${record}  `, `${record}  `].map(outputLine)).toEqual([
+			record,
+			record
+		]);
+	});
+
 	it(
 		'dev gives one notice',
 		async () => {
 			const command = await expectOneLockfileNotice('dev', LOCAL_READY);
 			expect(standIns(command.lines)).toContainEqual(
-				expect.objectContaining({ command: 'vite', lifecycle: 'dev', restartFiles: 'bun.lock' })
+				expect.objectContaining({
+					command: 'vite',
+					lifecycle: 'dev',
+					restartFiles: 'bun.lock',
+					cwd: checkout().repository
+				})
 			);
 		},
 		CASE_MS
@@ -394,7 +418,8 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 				expect.objectContaining({
 					command: 'vite',
 					lifecycle: 'dev:test',
-					restartFiles: 'bun.lock'
+					restartFiles: 'bun.lock',
+					cwd: checkout().repository
 				})
 			);
 		},
@@ -405,7 +430,9 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 		'dev:backend:cloud gives one notice',
 		async () => {
 			const command = await expectOneLockfileNotice('dev:backend:cloud', CLOUD_READY);
-			expect(standIns(command.lines).map(({ command }) => command)).toContain('convex');
+			expect(standIns(command.lines)).toContainEqual(
+				expect.objectContaining({ command: 'convex', cwd: checkout().repository })
+			);
 		},
 		CASE_MS
 	);
