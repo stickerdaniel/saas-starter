@@ -1,8 +1,4 @@
-import {
-	CHECKER_HARNESS_EDITS,
-	COMMAND_RECORDER_EDITS,
-	CREATOR_GUARD_TEST_EDITS
-} from './checker-harness.ts';
+import { CHECKER_HARNESS_EDITS, CREATOR_GUARD_TEST_EDITS } from './checker-harness.ts';
 import type { Edit, Replacement } from './replacements.ts';
 
 const WORKSPACE_CREATOR_STATE = `const CREATOR_SCRIPTS = ['typecheck', 'test', 'build', 'test:packed'] as const;
@@ -211,7 +207,7 @@ export const CREATOR_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'scripts/__fixtures__/static-checks/knip-harness.ts',
-		sha256: '9bd380b5c153f014f2b3049ba79af470e3d822b61c3a1144b9278a33dc63827e',
+		sha256: '3f71515c976222e7144410962157a4bfd3322f80340aa1f1ed55ce54cdd7bc5c',
 		content: [
 			{
 				from: '\tconst template = JSON.parse(\n',
@@ -220,10 +216,5 @@ export const CREATOR_REPLACEMENTS: readonly Replacement[] = [
 			},
 			...CHECKER_HARNESS_EDITS
 		]
-	},
-	{
-		from: 'scripts/__fixtures__/static-checks/command-recorder.ts',
-		sha256: '2ddcb36dc6bfc8a1104e05871c26a98d4af7af3a2dfdc0c36e29a1ca2e546a5b',
-		content: COMMAND_RECORDER_EDITS
 	}
 ];

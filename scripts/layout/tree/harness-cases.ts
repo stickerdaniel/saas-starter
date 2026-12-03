@@ -63,7 +63,6 @@ const TOOLING_KNIP =
 	"{ command: 'bun', args: ['run', 'knip', '--no-progress'], cwd: 'packages/tooling' }";
 
 const KNIP_TEST_EDITS: readonly Edit[] = [
-	['\tknipInvocations,\n\tknipSuite,', '\tknipDirectories,\n\tknipInvocations,\n\tknipSuite,'],
 	[
 		"\targs: ['prettier', '--write', '--ignore-unknown', '--', 'README.md', 'scripts/test-executable.ts']\n",
 		"\targs: [\n\t\t'prettier',\n\t\t'--write',\n\t\t'--ignore-unknown',\n\t\t'--',\n\t\t'README.md',\n\t\t'packages/tooling/src/test-executable.ts'\n\t]\n"
@@ -79,11 +78,7 @@ const KNIP_TEST_EDITS: readonly Edit[] = [
 	},
 	[
 		"const LINTED_SOURCE = 'scripts/test-executable.ts';",
-		"const LINTED_SOURCE = 'packages/tooling/src/test-executable.ts';\nconst EVERY_KNIP_PROJECT = [\n\t'',\n\t'apps/web',\n\t'packages/backend',\n\t'packages/create-saas-starter',\n\t'packages/emails',\n\t'packages/eslint-plugin',\n\t'packages/product-config',\n\t'packages/tooling',\n\t'packages/ui'\n];"
-	],
-	[
-		"appendFileSync(logPath, JSON.stringify({ command: 'compat', args: process.argv.slice(2) }) + '\\\\n');",
-		"appendFileSync(logPath, JSON.stringify({ command: 'compat', args: process.argv.slice(2), cwd: process.cwd() }) + '\\\\n');"
+		"const LINTED_SOURCE = 'packages/tooling/src/test-executable.ts';\nconst EVERY_KNIP_PROJECT = [\n\t'',\n\t'apps/web',\n\t'packages/backend',\n\t'packages/create-saas-starter',\n\t'packages/emails',\n\t'packages/eslint-plugin',\n\t'packages/product-config',\n\t'packages/tooling',\n\t'packages/ui'\n];\n\nfunction knipRunsByDirectory(checkout: CheckerClone) {\n\treturn knipRuns(checkout).toSorted((left, right) => left.cwd.localeCompare(right.cwd));\n}\n\nfunction knipRunsIn(directories: readonly string[]) {\n\treturn directories.map((cwd) => ({ ...KNIP, cwd }));\n}"
 	],
 	[
 		"\t\tconst app = path.join(checkerTemplateRepository, 'node_modules', '$app');",
@@ -123,11 +118,11 @@ const KNIP_TEST_EDITS: readonly Edit[] = [
 	],
 	[
 		'\t\t\t\texpect(knipInvocations(checkout)).toEqual([KNIP]);\n\t\t\t\texpect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);\n',
-		'\t\t\t\texpect(knipInvocations(checkout)).toEqual([KNIP]);\n\t\t\t\texpect(knipDirectories(checkout).toSorted()).toEqual(directories);\n'
+		'\t\t\t\texpect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(directories));\n'
 	],
 	[
 		'\t\t\tconst log = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);\n\n\t\t\texpect(result.status, output).toBe(0);\n\t\t\texpect(knipInvocations(checkout)).toEqual([KNIP]);\n\t\t\texpect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);\n\t\t\t// The second name',
-		"\t\t\tconst log = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);\n\t\t\tconst runs = readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository);\n\n\t\t\texpect(result.status, output).toBe(0);\n\t\t\texpect(knipInvocations(checkout)).toEqual([KNIP]);\n\t\t\texpect(knipDirectories(checkout).toSorted()).toEqual(['', 'packages/tooling']);\n\t\t\t// The second name"
+		"\t\t\tconst log = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);\n\t\t\tconst runs = readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository);\n\n\t\t\texpect(result.status, output).toBe(0);\n\t\t\texpect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(['', 'packages/tooling']));\n\t\t\t// The second name"
 	],
 	[
 		'\t\t\texpect(indexOfInvocation(log, KNIP)).toBeGreaterThan(indexOfInvocation(log, PRETTIER_WRITE));\n\t\t\texpect(indexOfInvocation(log, KNIP)).toBeGreaterThan(indexOfInvocation(log, ESLINT_FIX));\n',
@@ -140,10 +135,6 @@ const KNIP_TEST_EDITS: readonly Edit[] = [
 	[
 		"\t\t\texpect(output).toContain('Command failed: bun run check:cli');\n",
 		"\t\t\texpect(\n\t\t\t\treadCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)\n\t\t\t).toContainEqual({\n\t\t\t\tcommand: 'bun',\n\t\t\t\targs: ['run', 'typecheck'],\n\t\t\t\tcwd: 'packages/create-saas-starter'\n\t\t\t});\n\t\t\texpect(output).toContain('Command failed: bun run typecheck');\n"
-	],
-	[
-		"\t\t\texpect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toEqual([\n\t\t\t\t{ command: 'compat', args: [] }\n\t\t\t]);\n",
-		"\t\t\texpect(readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)).toEqual(\n\t\t\t\t[{ command: 'compat', args: [], cwd: '' }]\n\t\t\t);\n"
 	],
 	[
 		"\t\t['deleting an imported module', 'src/lib/billing/checkout-result.ts', undefined, APP_TYPES],\n\t\t[\n\t\t\t'renaming a module to a non-source name',\n\t\t\t'src/lib/billing/checkout-result.ts',\n\t\t\t'docs/checkout-result.txt',\n\t\t\tAPP_TYPES\n\t\t],\n\t\t['deleting a Convex module', 'src/lib/confect/constants.ts', undefined, CONVEX_TYPES]\n",
@@ -175,8 +166,8 @@ const ABSENT_LEDGER =
 const KNIP_CLI_TEST_EDITS: readonly Edit[] = [
 	['\tCLI_KNIP,\n\tCLI_TYPES,', '\tCLI_TYPES,'],
 	[
-		'\treadCommandLog,\n\trunChecker,',
-		'\tknipDirectories,\n\treadCommandLog,\n\treadCommandRuns,\n\trunChecker,'
+		'\tknipInvocations,\n\tknipSuite,\n\treadCommandLog,\n\trunChecker,',
+		'\tknipInvocations,\n\tknipRuns,\n\tknipSuite,\n\treadCommandLog,\n\treadCommandRuns,\n\trunChecker,'
 	],
 	[
 		'const PROJECT_LINTERS = [ESLINT_PROJECT, OXLINT, KNIP, CLI_KNIP];',
@@ -216,7 +207,7 @@ const KNIP_CLI_TEST_EDITS: readonly Edit[] = [
 	],
 	[
 		"\t\t\texpect(knipInvocations(checkout)).toEqual([KNIP]);\n\t\t\t// A GitHub Actions run starts creator knip early, so only its step stays unreached.\n\t\t\texpect(output).not.toContain('create-saas-starter knip');\n",
-		"\t\t\texpect(knipDirectories(checkout).filter((cwd) => cwd === 'apps/web')).toHaveLength(1);\n\t\t\texpect(output).not.toContain('create-saas-starter knip');\n\t\t\texpect(output).not.toContain('root knip');\n"
+		"\t\t\texpect(knipRuns(checkout)).toEqual([{ ...KNIP, cwd: 'apps/web' }]);\n\t\t\texpect(output).not.toContain('create-saas-starter knip');\n\t\t\texpect(output).not.toContain('root knip');\n"
 	],
 	[
 		"\t\t\texpect(output).toContain('Command failed: bun knip --no-progress');",
@@ -301,7 +292,7 @@ const COMPAT_CONTRACT_TEST_EDITS: readonly Edit[] = [
 
 export const HARNESS_CASES: Readonly<Record<string, PathLiteralEdits>> = {
 	'scripts/static-checks.knip.test.ts': {
-		sha256: '64ba7d606eded1317df5e8dc2e6551922f317f267c589702b67b64af24012f5c',
+		sha256: '9a47818e2c328fe8c0a95b5714f5e0a856b5f8169f9c3ed177c78286da49a952',
 		edits: KNIP_TEST_EDITS
 	},
 	'scripts/static-checks.knip-cli.test.ts': {
