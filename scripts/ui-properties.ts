@@ -268,23 +268,37 @@ async function backendAnswers(cwd: string, signal: AbortSignal): Promise<boolean
 	}
 }
 
+type Readiness = {
+	backendSeconds: number | null;
+	firstPageRequestSeconds: number | null;
+	pageSeconds: number | null;
+};
+
 async function waitUntilReady(
 	origin: string,
 	cwd: string,
 	stack: Promise<CommandResult>,
-	signal: AbortSignal
+	signal: AbortSignal,
+	readiness: Readiness
 ) {
+	const started = performance.now();
+	const elapsed = () => Number(((performance.now() - started) / 1000).toFixed(1));
 	const deadline = AbortSignal.any([signal, AbortSignal.timeout(READY_DEADLINE_MS)]);
 	let stackEnded = false;
 	void stack.then(() => {
 		stackEnded = true;
 	});
 	while (!deadline.aborted && !stackEnded) {
-		if (
-			(await backendAnswers(cwd, deadline)) &&
-			(await answers(`${origin}${SURFACE_PATH}`, deadline))
-		)
-			return;
+		if (readiness.backendSeconds === null && (await backendAnswers(cwd, deadline))) {
+			readiness.backendSeconds = elapsed();
+		}
+		if (readiness.backendSeconds !== null) {
+			readiness.firstPageRequestSeconds ??= elapsed();
+			if (await answers(`${origin}${SURFACE_PATH}`, deadline)) {
+				readiness.pageSeconds = elapsed();
+				return;
+			}
+		}
 		await sleep(1000, undefined, { signal: deadline }).catch(() => {});
 	}
 	throw new HarnessFailure(
@@ -383,6 +397,11 @@ async function main(): Promise<number> {
 	};
 	let summary = summarizeTrace([]);
 	let reload: string | null = null;
+	const readiness: Readiness = {
+		backendSeconds: null,
+		firstPageRequestSeconds: null,
+		pageSeconds: null
+	};
 	let outcome: Outcome;
 
 	try {
@@ -414,7 +433,7 @@ async function main(): Promise<number> {
 			},
 			signal: AbortSignal.any([interrupt.signal, stackControl.signal])
 		});
-		await waitUntilReady(origin, cwd, stack, interrupt.signal);
+		await waitUntilReady(origin, cwd, stack, interrupt.signal, readiness);
 
 		const trace = path.join(runDir, 'run.trace');
 		const bombadil = await runCommand({
@@ -513,7 +532,7 @@ async function main(): Promise<number> {
 	const tailGapSeconds = Number((limitSeconds - counts.spanSeconds).toFixed(1));
 	writeFileSync(
 		path.join(runDir, 'summary.json'),
-		`${JSON.stringify({ ...outcome, exitCode, bombadilExitCode: facts.exitCode, heading: facts.heading, reloaded: facts.reloaded, reload, limitSeconds, plant: plant?.name, ...counts, tailGapSeconds, violations: violations.map(({ state, second, property }) => ({ state, second, property })) }, null, '\t')}\n`
+		`${JSON.stringify({ ...outcome, exitCode, bombadilExitCode: facts.exitCode, heading: facts.heading, reloaded: facts.reloaded, reload, limitSeconds, plant: plant?.name, readiness, ...counts, tailGapSeconds, violations: violations.map(({ state, second, property }) => ({ state, second, property })) }, null, '\t')}\n`
 	);
 	console.log(`Outcome: ${outcome.outcome}${'reason' in outcome ? ` (${outcome.reason})` : ''}`);
 	console.log(JSON.stringify(counts));
