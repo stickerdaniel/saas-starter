@@ -814,11 +814,19 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			],
 			[
 				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer, heavySuiteSequencer } from '../apps/web/scripts/vitest-sequencer';",
-				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './heavy-suites';\nimport { heavySuiteSequencer } from '../apps/web/scripts/vitest-sequencer';"
+				"import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './heavy-suites';\nimport {\n\tHEAVY_TOOLING_SUITES as WEB_HEAVY_TOOLING_SUITES,\n\theavySuiteSequencer\n} from '../apps/web/scripts/vitest-sequencer';"
 			],
 			[
 				'exclude: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude]',
 				"exclude: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude, 'apps/**', 'packages/**']"
+			],
+			[
+				"\ndescribe('heavy suites of a checkout', () => {",
+				"\nconst WEB_CHECKOUT: Checkout = {\n\tdiscovered: new Set(\n\t\tawait glob([...configDefaults.include], {\n\t\t\tdot: true,\n\t\t\tcwd: path.join(ROOT, 'apps/web'),\n\t\t\tignore: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude],\n\t\t\texpandDirectories: false\n\t\t})\n\t),\n\tcreator: CHECKOUT.creator\n};\n\ndescribe('heavy suites of a checkout', () => {"
+			],
+			[
+				"\tit('deals the suites of the supplied list in its order', async () => {",
+				"\tit('lists only tooling test files of the web app in its list', () => {\n\t\texpect(new Set(WEB_HEAVY_TOOLING_SUITES).size, 'duplicate entries').toBe(\n\t\t\tWEB_HEAVY_TOOLING_SUITES.length\n\t\t);\n\t\texpect(\n\t\t\theavySuitesOf(WEB_HEAVY_TOOLING_SUITES, WEB_CHECKOUT).missing,\n\t\t\t'listed suites that are not web tooling test files'\n\t\t).toEqual([]);\n\t});\n\n\tit('deals the suites of the supplied list in its order', async () => {"
 			]
 		]
 	},
