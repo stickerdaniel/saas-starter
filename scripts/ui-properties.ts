@@ -471,13 +471,12 @@ async function main(): Promise<number> {
 			signal: interrupt.signal
 		});
 		writeFileSync(path.join(runDir, 'bombadil.log'), outputOf(bombadil));
-		if (interrupt.signal.aborted)
-			throw new HarnessFailure('interrupted', 'the run was interrupted');
-
 		stackControl.abort();
 		const stackResult = await stack;
 		writeStackLogs(runDir, stackResult);
 		const stackLog = outputOf(stackResult);
+		if (interrupt.signal.aborted)
+			throw new HarnessFailure('interrupted', 'the run was interrupted');
 
 		const statesFile = path.join(runDir, 'states.jsonl');
 		if (existsSync(trace)) {
