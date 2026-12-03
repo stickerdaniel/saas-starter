@@ -5,10 +5,11 @@ import { parseArgs } from 'node:util';
 import { FLAT_TREE, inPathSets } from './path-sets';
 
 const BUDGET_FILE = 'lighthouse-budget.json';
-const LIGHTHOUSE = 'lighthouse@12.8.2';
+export const LIGHTHOUSE = 'lighthouse@12.8.2';
 const PAGE = '/en';
 const ATTEMPTS = 3;
-const ATTEMPT_MS = 180_000;
+export const ATTEMPT_MS = 180_000;
+const LIGHTHOUSE_ENV = { BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30' } as const;
 const MIN_ATTEMPT_MS = 60_000;
 const CHROME_FLAGS = ['--headless=new', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])];
 
@@ -140,6 +141,7 @@ function audit(
 		const report = `${base}.report.json`;
 		for (const output of [report, `${base}.report.html`]) fs.rmSync(output, { force: true });
 		const result = spawnSync(process.execPath, lighthouseArgs(url, formFactor, base), {
+			env: { ...process.env, ...LIGHTHOUSE_ENV },
 			stdio: ['ignore', 'inherit', 'inherit'],
 			timeout: Math.min(ATTEMPT_MS, remaining)
 		});
