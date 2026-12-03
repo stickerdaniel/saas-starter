@@ -6,7 +6,7 @@ on:
       preview_url:
         required: true
         type: string
-        description: Existing Cloudflare preview URL
+        description: Preview Alias URL of the Cloudflare build of the SHA (the branch alias, not the per-version Preview URL)
       sha:
         required: true
         type: string
@@ -415,31 +415,23 @@ jobs:
           echo "files=$RUNNER_TEMP/changed-files.json" >> "$GITHUB_OUTPUT"
       # The branch alias can move to another build during the audit, and the
       # tested commit's own scripts choose it in prepare. The per-version URL
-      # comes from the Cloudflare check of the audited commit. A dispatch input
-      # must name that same URL.
+      # comes from the Cloudflare check of the audited commit. A dispatch audits
+      # the per-version URL of the check that prepare selects for its input.
       - name: Resolve the per-version preview URL
         id: target
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          DISPATCHED_URL: ${{ inputs.preview_url }}
-          HEAD_SHA: ${{ github.event.check_run.head_sha || inputs.sha }}
+          PREVIEW_URL: ${{ inputs.preview_url }}
+          E2E_EXPECTED_SHA: ${{ github.event.check_run.head_sha || inputs.sha }}
           SUMMARY: ${{ github.event.check_run.output.summary }}
         run: |
-          version_urls() {
-            sed -n -E 's#^Preview URL: (https://[A-Za-z0-9.-]+)/?$#\1#p'
-          }
           if [ "$EVENT" = workflow_dispatch ]; then
-            urls=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs?filter=all&per_page=100" \
-              --jq '.check_runs[] | select(.app.slug == "cloudflare-workers-and-pages" and .conclusion == "success") | .output.summary // ""' | version_urls)
-            if ! grep -Fxq -- "${DISPATCHED_URL%/}" <<< "$urls"; then
-              echo "::warning::The dispatch input ${DISPATCHED_URL} is no per-version Preview URL of a successful Cloudflare check on ${HEAD_SHA}."
-              exit 0
-            fi
-            url=${DISPATCHED_URL%/}
-          else
-            url=$(printf '%s\n' "$SUMMARY" | version_urls)
+            bun scripts/e2e-ci.ts audit-target ||
+              echo "::warning::The dispatch input ${PREVIEW_URL} names no single per-version Preview URL of a successful Cloudflare check on ${E2E_EXPECTED_SHA}."
+            exit 0
           fi
+          url=$(printf '%s\n' "$SUMMARY" | sed -n -E 's#^Preview URL: (https://[A-Za-z0-9.-]+)/?$#\1#p')
           [ -n "$url" ] && [ "$(printf '%s\n' "$url" | wc -l)" -eq 1 ] || exit 0
           echo "url=$url" >> "$GITHUB_OUTPUT"
       # Skips before it needs a target, so a change that cannot alter /en

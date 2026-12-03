@@ -39,8 +39,14 @@ export type PreviewCheck = {
 	app: { slug: string };
 	output: { summary: string | null };
 };
-/** One provider record: its origin and build UUID are never taken from different checks. */
-export type VerifiedBuild = { checkId: number; sha: string; origin: string; buildUuid: string };
+/** One provider record: its origin, build UUID and version origin are never taken from different checks. */
+export type VerifiedBuild = {
+	checkId: number;
+	sha: string;
+	origin: string;
+	buildUuid: string;
+	versionOrigin?: string;
+};
 
 function previewOrigin(input: string): string {
 	const url = new URL(input);
@@ -122,11 +128,15 @@ export function verifiedCloudflarePreview(
 	const [buildUuid] = ids;
 	if (ids.length !== 1 || buildUuid === undefined || !BUILD_UUID.test(buildUuid))
 		throw new Error(`Check ${check.id} does not name exactly one Cloudflare build UUID`);
+	const versions = [
+		...(check.output?.summary || '').matchAll(/^Preview URL: (https:\/\/[A-Za-z0-9.-]+)\/?$/gm)
+	].map((match) => required(match[1], 'per-version preview URL'));
 	return {
 		checkId: id,
 		sha,
 		origin: origin ?? required(published[0], 'published preview origin'),
-		buildUuid
+		buildUuid,
+		versionOrigin: versions.length === 1 ? versions[0] : undefined
 	};
 }
 
@@ -521,6 +531,14 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 			process.env.GITHUB_ENV!,
 			`PUBLIC_SITE_URL=${target.origin}\nPUBLIC_CONVEX_URL=${target.convexUrl}\nPUBLIC_CONVEX_SITE_URL=${target.convexSiteUrl}\nE2E_BUILD_UUID=${target.buildUuid}\n`
 		);
+	} else if (mode === 'audit-target') {
+		const build = await selectBuild();
+		if (!build.versionOrigin)
+			throw new Error(`Check ${build.checkId} publishes no single per-version Preview URL`);
+		console.log(
+			`Auditing build ${build.buildUuid} of check ${build.checkId} at ${build.versionOrigin}`
+		);
+		appendFileSync(process.env.GITHUB_OUTPUT!, `url=${build.versionOrigin}\n`);
 	} else if (mode === 'prepare') {
 		const count = shardCount(process.env.E2E_PUBLIC_SHARDS);
 		const matrix = {
@@ -556,6 +574,6 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 		);
 	} else
 		throw new Error(
-			'Expected resolve-target, discover, prepare, check, check-cf-build, check-policy or reconcile'
+			'Expected resolve-target, discover, audit-target, prepare, check, check-cf-build, check-policy or reconcile'
 		);
 }

@@ -24,7 +24,9 @@ import {
 	type VerifiedBuild
 } from './e2e-ci';
 import {
+	alias,
 	backends,
+	check,
 	closeServers,
 	current,
 	json,
@@ -98,7 +100,6 @@ describe('complete preview result aggregation', () => {
 	});
 });
 
-const alias = 'https://branch-starter.example.workers.dev';
 /** Spellings that `new URL` normalizes into a valid origin but that are unsafe to export raw. */
 const unsafeOrigins = (origin: string) => [
 	`${origin}\nREVIEW_EXTRA=1`,
@@ -110,32 +111,19 @@ const unsafeOrigins = (origin: string) => [
 	`${origin}\u0000`
 ];
 
-// Summary lines follow the actual Workers Builds check-run output.
-function check(overrides: Partial<PreviewCheck> & { build?: string; version?: string } = {}) {
-	const { build = current, version = '7f285582', ...record } = overrides;
-	return {
-		id: 2,
-		head_sha: sha,
-		status: 'completed',
-		conclusion: 'success',
-		completed_at: '2026-10-02T14:56:23Z',
-		app: { slug: 'cloudflare-workers-and-pages' },
-		output: {
-			summary: `\nBuild ID: [${build}](https://dash.cloudflare.com/account/workers/services/view/starter/production/builds/${build})\nScript: [starter](https://dash.cloudflare.com/account/workers/services/view/starter/production)\nVersion ID: ${version}-0000\nPreview URL: https://${version}-starter.example.workers.dev\nPreview Alias URL: ${alias}\n`
-		},
-		...record
-	} satisfies PreviewCheck;
-}
-
 describe('Cloudflare build record selection', () => {
 	it('binds origin and build UUID to one successful record of the exact commit', () => {
 		expect(verifiedCloudflarePreview(check(), sha)).toEqual({
 			checkId: 2,
 			sha,
 			origin: alias,
-			buildUuid: current
+			buildUuid: current,
+			versionOrigin: 'https://7f285582-starter.example.workers.dev'
 		});
 		expect(verifiedCloudflarePreview(check(), sha, `${alias}/`).origin).toBe(alias);
+		const twoVersions = check();
+		twoVersions.output.summary += 'Preview URL: https://8a396693-starter.example.workers.dev\n';
+		expect(verifiedCloudflarePreview(twoVersions, sha).versionOrigin).toBeUndefined();
 		for (const input of [
 			'https://attacker.example.com',
 			'http://branch-starter.example.workers.dev',
@@ -281,7 +269,8 @@ describe('automatic and manual build lookup', () => {
 				checkId: 2,
 				sha,
 				origin: alias,
-				buildUuid: current
+				buildUuid: current,
+				versionOrigin: 'https://7f285582-starter.example.workers.dev'
 			}
 		);
 		expect(api.paths).toEqual(['/repos/owner/repo/check-runs/2']);

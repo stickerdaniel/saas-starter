@@ -1,9 +1,23 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { backends, closeServers, current, json, old, runCli, serve, sha } from './e2e-ci.fixtures';
+import {
+	alias,
+	backends,
+	check,
+	closeServers,
+	current,
+	json,
+	old,
+	runCli,
+	serve,
+	sha,
+	uuid
+} from './e2e-ci.fixtures';
 import { required } from './required';
 
 const checkout = resolve(import.meta.dirname, '..');
@@ -157,4 +171,93 @@ describe('workflow compatibility', () => {
 		expect(stuck.reads).toBeLessThanOrEqual(20);
 		expect(stuck.output).toContain(`served {"version":"${stale}"}, expected ${sha}`);
 	}, 30_000);
+});
+
+describe.skipIf(process.platform === 'win32')('Lighthouse target of a dispatched run', () => {
+	type Step = { name?: string; env: Record<string, string>; run: string };
+	const workflow = parseYaml(
+		readFileSync(join(checkout, '.github/workflows/e2e-preview-cf.yml'), 'utf8')
+	) as { jobs: { lighthouse: { steps: Step[] } } };
+	const step = required(
+		workflow.jobs.lighthouse.steps.find((candidate) => candidate.name?.includes('per-version')),
+		'Lighthouse target step'
+	);
+	const rebuild = check({
+		id: 3,
+		build: uuid('d'),
+		version: '9c0ffee1',
+		completed_at: '2026-10-02T15:56:23Z'
+	});
+	const checks = [check(), rebuild, check({ id: 4, conclusion: 'failure', version: 'deadbeef' })];
+
+	/** Runs the workflow step with the values GitHub substitutes for its expressions. */
+	async function target(event: Record<string, string>) {
+		const api = await serve((_, response) =>
+			json(response, { total_count: checks.length, check_runs: checks })
+		);
+		const directory = mkdtempSync(join(tmpdir(), 'e2e-ci-audit-target-'));
+		try {
+			const output = join(directory, 'output');
+			writeFileSync(output, '');
+			const context: Record<string, string> = {
+				'github.token': 'token',
+				'github.event_name': event.name ?? '',
+				'inputs.preview_url': event.previewUrl ?? '',
+				'github.event.check_run.head_sha || inputs.sha': sha,
+				'github.event.check_run.output.summary': event.summary ?? ''
+			};
+			const env = Object.fromEntries(
+				Object.entries(step.env).map(([name, value]) => [
+					name,
+					value.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) =>
+						required(context[expression.trim()], `workflow expression ${expression}`)
+					)
+				])
+			);
+			const child = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+				cwd: checkout,
+				env: {
+					PATH: process.env.PATH,
+					HOME: process.env.HOME,
+					...env,
+					GITHUB_API_URL: api.origin,
+					GITHUB_REPOSITORY: 'owner/repo',
+					GITHUB_OUTPUT: output
+				}
+			});
+			let log = '';
+			child.stdout.on('data', (chunk) => (log += chunk));
+			child.stderr.on('data', (chunk) => (log += chunk));
+			const status = await new Promise<number | null>((done) => child.on('close', done));
+			return { status, log, output: readFileSync(output, 'utf8') };
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	}
+
+	it('audits the per-version URL of the newest build that published the dispatched alias', async () => {
+		for (const previewUrl of [alias, `${alias}/`, 'https://9c0ffee1-starter.example.workers.dev'])
+			expect(await target({ name: 'workflow_dispatch', previewUrl })).toMatchObject({
+				status: 0,
+				output: 'url=https://9c0ffee1-starter.example.workers.dev\n'
+			});
+	}, 60_000);
+
+	it('leaves the target unset for an origin no successful build of the commit published', async () => {
+		for (const previewUrl of [
+			'https://deadbeef-starter.example.workers.dev',
+			'https://attacker.example.com',
+			`http://${alias.slice('https://'.length)}`
+		]) {
+			const result = await target({ name: 'workflow_dispatch', previewUrl });
+			expect(result, previewUrl).toMatchObject({ status: 0, output: '' });
+			expect(result.log).toContain('names no single per-version Preview URL');
+		}
+	}, 60_000);
+
+	it('keeps reading the triggering check of an automatic run', async () => {
+		expect(
+			await target({ name: 'check_run', summary: rebuild.output.summary ?? '' })
+		).toMatchObject({ status: 0, output: 'url=https://9c0ffee1-starter.example.workers.dev\n' });
+	}, 60_000);
 });
