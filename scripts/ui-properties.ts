@@ -17,11 +17,11 @@ import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import * as v from 'valibot';
 import { isPortAvailable, resolveTestPort } from './dev-ports';
+import { LOCAL_SEEDED_ADMIN } from './local-convex-env';
 import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
 import { testBackendUrlFile } from './test-backend-url';
 
-const SURFACE_PATH = '/en';
-const SPECIFICATION = 'e2e/properties/support-widget.ts';
+const READY_PATH = '/en';
 const DEFAULT_LIMIT_SECONDS = 180;
 const READY_DEADLINE_MS = 300_000;
 const BOMBADIL_SLACK_MS = 60_000;
@@ -30,13 +30,7 @@ const SCREENSHOT_STATES = 20;
 const RELOAD_LINE = 'optimized dependencies changed. reloading';
 const SPAN_SHARE = 0.8;
 const MIN_ON_SURFACE_SHARE = 0.95;
-const MINIMUMS_PER_180_SECONDS = {
-	surfaceActions: 600,
-	launcherToggles: 25,
-	typedTexts: 30,
-	composerEdits: 10,
-	comparisons: 10
-};
+const BREAKPOINTS = [1024, 1280];
 const TIME_LIMIT_HEADING = /^Test finished after time limit(?:, finding (\d+) violations?)?!$/;
 
 type PlantMode = 'stop' | 'collect';
@@ -47,7 +41,8 @@ export const PLANTS: readonly Plant[] = [
 	{ name: 'noUncaughtExceptions', marker: 'planted uncaught exception', mode: 'stop' },
 	{ name: 'noUnhandledPromiseRejections', marker: 'planted unhandled rejection', mode: 'stop' },
 	{ name: 'noReportedClientErrors', marker: 'planted reported client error', mode: 'stop' },
-	{ name: 'threadKeepsItsDraft', mode: 'stop' }
+	{ name: 'threadKeepsItsDraft', mode: 'stop' },
+	{ name: 'layoutKeepsTheDraft', mode: 'collect' }
 ];
 
 const TraceStateSchema = v.object({
@@ -63,10 +58,11 @@ const TraceStateSchema = v.object({
 
 export type TraceState = v.InferOutput<typeof TraceStateSchema>;
 
-const REQUIRED_CELLS = {
+const CELLS = {
 	reportedClientErrors: v.array(v.string()),
 	place: v.object({ path: v.string(), open: v.boolean(), document: v.number() }),
-	composers: v.array(v.object({ thread: v.nullable(v.string()), draft: v.string() }))
+	composers: v.array(v.object({ thread: v.nullable(v.string()), draft: v.string() })),
+	viewport: v.number()
 };
 
 export function parseTraceLine(line: string): TraceState {
@@ -88,17 +84,84 @@ export type TraceSummary = {
 	held: number;
 	dropped: number;
 	openAtEnd: number;
+	threadSwitches: number;
+	breakpointCrossings: number;
+	layoutComparisons: number;
+	layoutHeld: number;
 	missingCells: string[];
 	violations: RecordedViolation[];
 };
 
+const MINIMUM_COUNTS = [
+	'surfaceActions',
+	'launcherToggles',
+	'typedTexts',
+	'composerEdits',
+	'comparisons',
+	'threadSwitches',
+	'breakpointCrossings',
+	'layoutComparisons'
+] as const satisfies ReadonlyArray<keyof TraceSummary>;
+
+type Count = (typeof MINIMUM_COUNTS)[number];
+
+export type Surface = {
+	path: string;
+	start: string;
+	specification: string;
+	cells: ReadonlyArray<keyof typeof CELLS>;
+	minimumsPer180Seconds: Partial<Record<Count, number>>;
+	plants: readonly string[];
+	signsIn: boolean;
+};
+
+export const SURFACES = {
+	'support-widget': {
+		path: '/en',
+		start: '/en?support=open',
+		specification: 'e2e/properties/support-widget.ts',
+		cells: ['reportedClientErrors', 'place', 'composers'],
+		minimumsPer180Seconds: {
+			surfaceActions: 600,
+			launcherToggles: 25,
+			typedTexts: 30,
+			composerEdits: 10,
+			comparisons: 10
+		},
+		plants: [
+			'noUncaughtExceptions',
+			'noUnhandledPromiseRejections',
+			'noReportedClientErrors',
+			'threadKeepsItsDraft'
+		],
+		signsIn: false
+	},
+	'admin-support': {
+		path: '/en/admin/support',
+		start: '/en/admin/support',
+		specification: 'e2e/properties/admin-support.ts',
+		cells: ['reportedClientErrors', 'place', 'composers', 'viewport'],
+		minimumsPer180Seconds: {
+			surfaceActions: 1,
+			threadSwitches: 1,
+			breakpointCrossings: 1,
+			comparisons: 1,
+			layoutComparisons: 1
+		},
+		plants: ['threadKeepsItsDraft', 'layoutKeepsTheDraft'],
+		signsIn: true
+	}
+} satisfies Record<string, Surface>;
+
+export type SurfaceName = keyof typeof SURFACES;
+
 const actionKind = (action: TraceState['metadata']['action']) =>
 	action === null || typeof action === 'string' ? action : Object.keys(action)[0];
 
-function place(url: string) {
+function place(url: string, surfacePath: string) {
 	const parsed = new URL(url);
 	return {
-		onSurface: parsed.pathname === SURFACE_PATH,
+		onSurface: parsed.pathname === surfacePath,
 		open: parsed.searchParams.get('support') === 'open'
 	};
 }
@@ -109,6 +172,8 @@ type Memory = Home & { draft: string };
 const sameHome = (left: Home, right: Home) =>
 	left.path === right.path && left.document === right.document;
 
+const sideOf = (width: number) => BREAKPOINTS.filter((breakpoint) => width >= breakpoint).length;
+
 function cell<T extends v.GenericSchema>(
 	snapshots: TraceState['metadata']['snapshots'],
 	name: string,
@@ -118,7 +183,10 @@ function cell<T extends v.GenericSchema>(
 	return parsed.success ? parsed.output : undefined;
 }
 
-export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
+export function summarizeTrace(
+	states: readonly TraceState[],
+	surface: Pick<Surface, 'path' | 'cells'>
+): TraceSummary {
 	const first = states[0]?.metadata.timestamp ?? 0;
 	const last = states.at(-1)?.metadata.timestamp ?? first;
 	const missing = new Set<string>();
@@ -132,24 +200,40 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 	let comparisons = 0;
 	let held = 0;
 	let dropped = 0;
+	let threadSwitches = 0;
+	let breakpointCrossings = 0;
+	let layoutComparisons = 0;
+	let layoutHeld = 0;
 	let previous: ReturnType<typeof place> | undefined;
 	let previousDrafts: string[] | undefined;
+	let previousWidth: number | undefined;
+	let lastThread: string | undefined;
 	let lastShown = new Map<string, Memory>();
+	let layoutMemory: { thread: string; draft: string; width: number } | undefined;
 	const pending = new Map<string, Memory>();
 
 	for (const { index, metadata } of states) {
-		const here = place(metadata.state.url);
+		const here = place(metadata.state.url, surface.path);
 		const kind = actionKind(metadata.action);
-		for (const [name, schema] of Object.entries(REQUIRED_CELLS))
-			if (cell(metadata.snapshots, name, schema) === undefined) missing.add(name);
-		const home = cell(metadata.snapshots, 'place', REQUIRED_CELLS.place);
-		const composers = cell(metadata.snapshots, 'composers', REQUIRED_CELLS.composers);
+		for (const name of surface.cells)
+			if (cell(metadata.snapshots, name, CELLS[name]) === undefined) missing.add(name);
+		const home = cell(metadata.snapshots, 'place', CELLS.place);
+		const composers = cell(metadata.snapshots, 'composers', CELLS.composers);
+		const width = surface.cells.includes('viewport')
+			? cell(metadata.snapshots, 'viewport', CELLS.viewport)
+			: undefined;
 		if (here.onSurface) onSurfaceStates += 1;
 		if (previous) {
 			if (previous.onSurface && kind !== null && kind !== 'Wait') surfaceActions += 1;
 			if (previous.onSurface && kind === 'TypeText') typedTexts += 1;
 			if (previous.open !== here.open) launcherToggles += 1;
 		}
+		if (
+			width !== undefined &&
+			previousWidth !== undefined &&
+			sideOf(width) !== sideOf(previousWidth)
+		)
+			breakpointCrossings += 1;
 		if (home && composers) {
 			const drafts = composers.map((shown) => shown.draft);
 			if (
@@ -185,12 +269,23 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 					departures += 1;
 				}
 			}
+			if (layoutMemory && width !== undefined && width !== layoutMemory.width) {
+				const draft = shownDraft(layoutMemory.thread);
+				if (draft !== undefined) {
+					layoutComparisons += 1;
+					if (draft.includes(layoutMemory.draft)) layoutHeld += 1;
+				}
+			}
 			const [only, ...others] = threaded;
-			lastShown =
-				only && others.length === 0
-					? new Map([[only.thread, { ...home, draft: only.draft }]])
-					: new Map();
-		}
+			const single = only && others.length === 0 ? only : undefined;
+			lastShown = single ? new Map([[single.thread, { ...home, draft: single.draft }]]) : new Map();
+			layoutMemory =
+				single && width !== undefined && single.draft.trim() !== ''
+					? { ...single, width }
+					: undefined;
+			if (single && lastThread !== undefined && single.thread !== lastThread) threadSwitches += 1;
+			if (single) lastThread = single.thread;
+		} else layoutMemory = undefined;
 		for (const { name, violation } of metadata.violations) {
 			violations.push({
 				state: index,
@@ -200,6 +295,7 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 			});
 		}
 		previous = here;
+		previousWidth = width;
 	}
 
 	return {
@@ -216,6 +312,10 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 		held,
 		dropped,
 		openAtEnd: pending.size,
+		threadSwitches,
+		breakpointCrossings,
+		layoutComparisons,
+		layoutHeld,
 		missingCells: [...missing].sort(),
 		violations
 	};
@@ -226,6 +326,7 @@ export type HarnessReason =
 	| 'plant-tree'
 	| 'plant-not-applied'
 	| 'stack-start'
+	| 'setup'
 	| 'bombadil-error'
 	| 'wrong-heading'
 	| 'short-span'
@@ -253,21 +354,18 @@ export type RunFacts = {
 	heading: string | null;
 	reloaded: boolean;
 	limitSeconds: number;
+	minimumsPer180Seconds: Surface['minimumsPer180Seconds'];
 	summary: TraceSummary;
 	plant?: Plant;
 };
 
 const harnessError = (reason: HarnessReason): Outcome => ({ outcome: 'harness-error', reason });
 
-function underExplored({ summary, limitSeconds }: RunFacts): boolean {
+function underExplored({ summary, limitSeconds, minimumsPer180Seconds }: RunFacts): boolean {
 	const scale = limitSeconds / 180;
 	return (
 		summary.onSurfaceShare < MIN_ON_SURFACE_SHARE ||
-		summary.surfaceActions < MINIMUMS_PER_180_SECONDS.surfaceActions * scale ||
-		summary.launcherToggles < MINIMUMS_PER_180_SECONDS.launcherToggles * scale ||
-		summary.typedTexts < MINIMUMS_PER_180_SECONDS.typedTexts * scale ||
-		summary.composerEdits < MINIMUMS_PER_180_SECONDS.composerEdits * scale ||
-		summary.comparisons < MINIMUMS_PER_180_SECONDS.comparisons * scale
+		MINIMUM_COUNTS.some((count) => summary[count] < (minimumsPer180Seconds[count] ?? 0) * scale)
 	);
 }
 
@@ -345,22 +443,82 @@ async function statusOf(url: string, signal: AbortSignal): Promise<number | null
 const answers = async (url: string, signal: AbortSignal) => (await statusOf(url, signal)) === 200;
 
 const getUsability = makeFunctionReference<'query'>('capabilities:getUsability');
+const getOrCreateWarmThread = makeFunctionReference<'mutation'>(
+	'support/threads:getOrCreateWarmThread'
+);
+const sendMessage = makeFunctionReference<'mutation'>('support/messages:sendMessage');
+const WarmThreadSchema = v.object({ threadId: v.string() });
 
-async function backendAnswers(cwd: string, signal: AbortSignal): Promise<boolean> {
+function backendClient(cwd: string, signal: AbortSignal): ConvexHttpClient | undefined {
 	const file = testBackendUrlFile(cwd);
-	if (!existsSync(file)) return false;
-	const client = new ConvexHttpClient(readFileSync(file, 'utf8').trim(), {
+	if (!existsSync(file)) return undefined;
+	return new ConvexHttpClient(readFileSync(file, 'utf8').trim(), {
 		fetch: Object.assign(
 			(input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, { ...init, signal }),
 			{ preconnect: fetch.preconnect }
 		)
 	});
+}
+
+async function backendAnswers(cwd: string, signal: AbortSignal): Promise<boolean> {
+	const client = backendClient(cwd, signal);
+	if (!client) return false;
 	try {
 		await client.query(getUsability, {});
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+export function redactCookies(log: string, cookies: readonly string[]): string {
+	return cookies.reduce((text, cookie) => {
+		const value = cookie.slice(cookie.indexOf('=') + 1);
+		return value === '' ? text : text.replaceAll(value, '<redacted>');
+	}, log);
+}
+
+async function signInAndSeed(origin: string, cwd: string, signal: AbortSignal) {
+	const response = await fetch(`${origin}/api/auth/sign-in/email`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', origin },
+		body: JSON.stringify({
+			email: LOCAL_SEEDED_ADMIN.email,
+			password: LOCAL_SEEDED_ADMIN.password
+		}),
+		redirect: 'manual',
+		signal
+	});
+	const cookies = response.headers.getSetCookie().map((line) => {
+		const [pair = ''] = line.split(';');
+		return pair.trim();
+	});
+	if (!response.ok || cookies.length === 0) {
+		throw new HarnessFailure(
+			'setup',
+			`sign-in answered ${response.status} with ${cookies.length} cookies`
+		);
+	}
+	const client = backendClient(cwd, signal);
+	if (!client) throw new HarnessFailure('setup', 'the test backend URL file is missing');
+	try {
+		for (const visitor of [1, 2]) {
+			const anonymousUserId = `anon_${crypto.randomUUID()}`;
+			const { threadId } = v.parse(
+				WarmThreadSchema,
+				await client.mutation(getOrCreateWarmThread, { anonymousUserId, pageUrl: `${origin}/en` })
+			);
+			await client.mutation(sendMessage, {
+				threadId,
+				prompt: `Visitor ${visitor} asks how billing works.`,
+				anonymousUserId,
+				pageUrl: '/en'
+			});
+		}
+	} catch (error) {
+		throw new HarnessFailure('setup', error instanceof Error ? error.message : String(error));
+	}
+	return cookies;
 }
 
 type Readiness = {
@@ -390,7 +548,7 @@ async function waitUntilReady(
 		}
 		if (readiness.backendSeconds !== null) {
 			readiness.firstPageRequestSeconds ??= elapsed();
-			if (await answers(`${origin}${SURFACE_PATH}`, deadline)) {
+			if (await answers(`${origin}${READY_PATH}`, deadline)) {
 				readiness.pageSeconds = elapsed();
 				return;
 			}
@@ -442,10 +600,17 @@ async function readStates(file: string): Promise<TraceState[]> {
 	return states;
 }
 
-function plantNamed(name: string): Plant {
-	const plant = PLANTS.find((candidate) => candidate.name === name);
-	if (!plant)
-		throw new Error(`--plant must be one of: ${PLANTS.map(({ name }) => name).join(', ')}`);
+function surfaceNamed(name: string): Surface {
+	const surface = Object.entries(SURFACES).find(([candidate]) => candidate === name)?.[1];
+	if (!surface) throw new Error(`--surface must be one of: ${Object.keys(SURFACES).join(', ')}`);
+	return surface;
+}
+
+function plantNamed(name: string, surface: Surface): Plant {
+	const plant = PLANTS.find(
+		(candidate) => candidate.name === name && surface.plants.includes(candidate.name)
+	);
+	if (!plant) throw new Error(`--plant must be one of: ${surface.plants.join(', ')}`);
 	return plant;
 }
 
@@ -461,11 +626,13 @@ async function main(): Promise<number> {
 	const { values } = parseArgs({
 		options: {
 			'time-limit': { type: 'string', default: String(DEFAULT_LIMIT_SECONDS) },
-			plant: { type: 'string' }
+			plant: { type: 'string' },
+			surface: { type: 'string', default: 'support-widget' }
 		}
 	});
 	const limitSeconds = limitFrom(values['time-limit']);
-	const plant = values.plant === undefined ? undefined : plantNamed(values.plant);
+	const surface = surfaceNamed(values.surface);
+	const plant = values.plant === undefined ? undefined : plantNamed(values.plant, surface);
 	const root = path.resolve(import.meta.dirname, '..');
 	const stamp = new Date().toISOString().replaceAll(':', '-');
 	const runDir = path.join(
@@ -490,9 +657,10 @@ async function main(): Promise<number> {
 		heading: null,
 		reloaded: false,
 		limitSeconds,
+		minimumsPer180Seconds: surface.minimumsPer180Seconds,
 		plant
 	};
-	let summary = summarizeTrace([]);
+	let summary = summarizeTrace([], surface);
 	let reload: string | null = null;
 	const readiness: Readiness = {
 		backendSeconds: null,
@@ -534,6 +702,7 @@ async function main(): Promise<number> {
 			signal: AbortSignal.any([interrupt.signal, stackControl.signal])
 		});
 		await waitUntilReady(origin, cwd, stack, interrupt.signal, readiness);
+		const cookies = surface.signsIn ? await signInAndSeed(origin, cwd, interrupt.signal) : [];
 
 		const trace = path.join(runDir, 'run.trace');
 		const bombadil = await runCommand({
@@ -550,19 +719,20 @@ async function main(): Promise<number> {
 				'--time-limit',
 				`${limitSeconds}s`,
 				'--allow-url',
-				`${origin}${SURFACE_PATH}`,
+				`${origin}${surface.path}`,
 				'--allow-url',
-				`${origin}${SURFACE_PATH}?*`,
+				`${origin}${surface.path}?*`,
+				...cookies.flatMap((cookie) => ['--cookie', cookie]),
 				'--output-path',
 				trace,
-				`${origin}${SURFACE_PATH}?support=open`,
-				SPECIFICATION
+				`${origin}${surface.start}`,
+				surface.specification
 			],
 			cwd,
 			timeoutMs: limitSeconds * 1000 + BOMBADIL_SLACK_MS,
 			signal: interrupt.signal
 		});
-		writeFileSync(path.join(runDir, 'bombadil.log'), outputOf(bombadil));
+		writeFileSync(path.join(runDir, 'bombadil.log'), redactCookies(outputOf(bombadil), cookies));
 		stackControl.abort();
 		const stackResult = await stack;
 		writeStackLogs(runDir, stackResult);
@@ -587,7 +757,7 @@ async function main(): Promise<number> {
 				throw new HarnessFailure('bombadil-error', await new Response(decoder.stderr).text());
 			}
 		}
-		summary = summarizeTrace(await readStates(statesFile));
+		summary = summarizeTrace(await readStates(statesFile), surface);
 		reload =
 			stripVTControlCharacters(stackLog)
 				.split('\n')
@@ -648,7 +818,7 @@ async function main(): Promise<number> {
 	const tailGapSeconds = Number((limitSeconds - counts.spanSeconds).toFixed(1));
 	writeFileSync(
 		path.join(runDir, 'summary.json'),
-		`${JSON.stringify({ ...outcome, exitCode, bombadilExitCode: facts.exitCode, heading: facts.heading, reloaded: facts.reloaded, reload, limitSeconds, plant: plant?.name, readiness, ...counts, tailGapSeconds, violations: violations.map(({ state, second, property }) => ({ state, second, property })) }, null, '\t')}\n`
+		`${JSON.stringify({ ...outcome, exitCode, bombadilExitCode: facts.exitCode, heading: facts.heading, reloaded: facts.reloaded, reload, limitSeconds, surface: values.surface, plant: plant?.name, readiness, ...counts, tailGapSeconds, violations: violations.map(({ state, second, property }) => ({ state, second, property })) }, null, '\t')}\n`
 	);
 	console.log(`Outcome: ${outcome.outcome}${'reason' in outcome ? ` (${outcome.reason})` : ''}`);
 	console.log(JSON.stringify(counts));
