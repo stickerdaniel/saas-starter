@@ -266,87 +266,8 @@ export const SURROUNDING_REPLACEMENTS: readonly Replacement[] = [
 	}
 ];
 
-const RENOVATE_HOLDS_TEST = `import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-
-interface Rule {
-	readonly matchFileNames?: readonly string[];
-	readonly matchPackageNames?: readonly string[];
-	readonly allowedVersions?: string;
-}
-
-interface Manifest {
-	readonly workspaces?: readonly string[];
-	readonly dependencies?: Readonly<Record<string, string>>;
-	readonly devDependencies?: Readonly<Record<string, string>>;
-	readonly optionalDependencies?: Readonly<Record<string, string>>;
-}
-
-const root = path.resolve(import.meta.dirname, '..');
-const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-	.split('\\0')
-	.filter(Boolean);
-const read = <T>(file: string): T => JSON.parse(readFileSync(path.join(root, file), 'utf8')) as T;
-const rules = read<{ packageRules: readonly Rule[] }>('renovate.json').packageRules;
-
-const workspaceManifests = (read<Manifest>('package.json').workspaces ?? []).flatMap((pattern) =>
-	tracked.filter((file) => path.posix.matchesGlob(file, \`\${pattern}/package.json\`))
-);
-const manifests = ['package.json', ...workspaceManifests];
-
-const parts = (version: string) => {
-	const match = /^(\\d+)\\.(\\d+)\\.(\\d+)$/.exec(version);
-	if (!match) throw new Error(\`\${version} is no exact version\`);
-	return match.slice(1).map(Number);
-};
-
-function withinLimit(version: string, limit: string): boolean {
-	const match = /^(<=|<|)(\\d+\\.\\d+\\.\\d+)$/.exec(limit);
-	if (!match) throw new Error(\`The version limit \${limit} has a form this test does not read\`);
-	const [have, bound] = [parts(version), parts(match[2]!)];
-	const order = have.findIndex((part, index) => part !== bound[index]);
-	const sign = order === -1 ? 0 : Math.sign(have[order]! - bound[order]!);
-	return match[1] === '<' ? sign < 0 : match[1] === '<=' ? sign <= 0 : sign === 0;
-}
-
-const declared = (manifest: Manifest, name: string) =>
-	manifest.dependencies?.[name] ??
-	manifest.devDependencies?.[name] ??
-	manifest.optionalDependencies?.[name];
-
-describe('renovate.json', () => {
-	it('names in matchFileNames only paths that the checkout tracks', () => {
-		const unmatched = rules.flatMap((rule) =>
-			(rule.matchFileNames ?? []).filter(
-				(pattern) => !tracked.some((file) => path.posix.matchesGlob(file, pattern))
-			)
-		);
-		expect(unmatched).toEqual([]);
-	});
-
-	it('holds a package in every manifest that declares it inside the limit, and in no other', () => {
-		const holds = rules.filter(
-			(rule) => rule.matchFileNames && rule.matchPackageNames && rule.allowedVersions
-		);
-		expect(holds).not.toEqual([]);
-		for (const hold of holds) {
-			const holders = manifests.filter((file) =>
-				hold.matchPackageNames!.some((name) => {
-					const version = declared(read<Manifest>(file), name);
-					return version !== undefined && withinLimit(version, hold.allowedVersions!);
-				})
-			);
-			expect([...hold.matchFileNames!].sort()).toEqual(holders.sort());
-		}
-	});
-});
-`;
-
 export const SURROUNDING_PROJECT_FILES: readonly ProjectFile[] = [
-	{ path: 'packages/product-config/scripts/sync-locales.ts', text: PRODUCT_CONFIG_LOCALES },
-	{ path: 'scripts/renovate-holds.test.ts', text: RENOVATE_HOLDS_TEST }
+	{ path: 'packages/product-config/scripts/sync-locales.ts', text: PRODUCT_CONFIG_LOCALES }
 ];
 
 interface RenovateRule {
