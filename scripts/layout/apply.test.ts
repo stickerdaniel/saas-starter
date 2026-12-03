@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BASE_TABLE, type StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3.ts';
+import {
+	BASE_TABLE,
+	createMoveTable,
+	type StarterWorkspace
+} from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import {
 	fileReferences,
 	trackedPaths
@@ -1105,6 +1109,37 @@ describe('sparseProblems', () => {
 });
 
 describe('i18nScanProblems', () => {
+	it('stops on a flat file the scans skip whose image the scans of the tree read, and names it', () => {
+		const table = createMoveTable([
+			...BASE_TABLE.rules,
+			{ from: 'content/', to: 'packages/backend/shared/content/', owner: 'backend' }
+		]);
+		const wider = (path: string, to: string) =>
+			`${path} moves to ${to}, which the i18n key scans of apps/web/scripts/i18n-used-keys.test.ts and i18n-orphan-keys.test.ts read, and the flat scans do not; the tree has no exclusion that keeps it out`;
+		expect(
+			i18nScanProblems({
+				flatPaths: [
+					'src/i18n/l6-r2-probe.ts',
+					'src/i18n/nested/probe.svelte',
+					'src/i18n/en.json',
+					'src/i18n/probe.test.ts',
+					'src/lib/convex/_generated/api.ts',
+					'src/lib/emails/__fixtures__/probe.ts',
+					'src/lib/i18n/languages.ts',
+					'content/probe.ts',
+					'content/probe.md',
+					'content/_generated/probe.ts',
+					'content/__fixtures__/probe.ts'
+				],
+				table
+			})
+		).toEqual([
+			wider('src/i18n/l6-r2-probe.ts', 'packages/product-config/src/i18n/l6-r2-probe.ts'),
+			wider('src/i18n/nested/probe.svelte', 'packages/product-config/src/i18n/nested/probe.svelte'),
+			wider('content/probe.ts', 'packages/backend/shared/content/probe.ts')
+		]);
+	});
+
 	it('reads the image of every flat source file outside src/i18n', () => {
 		expect(i18nScanProblems(flat)).toEqual([]);
 	});

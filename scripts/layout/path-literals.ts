@@ -6,6 +6,7 @@ import { HARNESS_CASES } from './tree/harness-cases.ts';
 import { UNIT_SHARDS_TEST_EDITS } from './tree/unit-shards-test.ts';
 import { WORKFLOW_GUARD } from './tree/workflow-guard.ts';
 import { WORKFLOW_EDITS } from './workflows.ts';
+import { SOURCE_FIXTURE_DIRECTORY } from '../source-tree.ts';
 
 export const I18N_SCAN_IMAGE: ReadonlyArray<
 	readonly [workspace: StarterWorkspace, directory: string]
@@ -35,19 +36,37 @@ const SCAN_ROOTS = [
 ${I18N_SCAN_IMAGE.map((entry) => `\t${scanRoot(entry)},\n`).join('')}];
 `;
 
+const I18N_FLAT_SCAN = { roots: ['src/'], excluded: ['src/i18n/'] };
+const I18N_TREE_EXCLUDED = ['apps/web/src/i18n/'];
+const I18N_SKIPPED = new Set(['_generated', SOURCE_FIXTURE_DIRECTORY]);
+const I18N_READERS =
+	'the i18n key scans of apps/web/scripts/i18n-used-keys.test.ts and i18n-orphan-keys.test.ts';
+
+const scanned = (path: string, roots: readonly string[], excluded: readonly string[]) =>
+	roots.some((root) => path.startsWith(root)) &&
+	!excluded.some((directory) => path.startsWith(directory)) &&
+	!path
+		.split('/')
+		.slice(0, -1)
+		.some((segment) => I18N_SKIPPED.has(segment)) &&
+	/\.(?:svelte|ts)$/.test(path) &&
+	!/\.(?:test|spec)\.ts$/.test(path);
+
 export function i18nScanProblems(
 	run: Pick<ReadExportRun, 'flatPaths' | 'table'>,
 	image: typeof I18N_SCAN_IMAGE = I18N_SCAN_IMAGE
 ): string[] {
 	const roots = image.map(([workspace, directory]) => `${WORKSPACES[workspace].root}${directory}`);
 	return run.flatPaths.flatMap((path) => {
-		if (!path.startsWith('src/') || path.startsWith('src/i18n/')) return [];
 		const to = run.table.place(path)?.to;
-		return to && !roots.some((root) => to.startsWith(root))
-			? [
-					`${path} moves to ${to}, which the i18n key scans of apps/web/scripts/i18n-used-keys.test.ts and i18n-orphan-keys.test.ts do not read; add its directory to I18N_SCAN_IMAGE in scripts/layout/path-literals.ts`
-				]
-			: [];
+		if (!to) return [];
+		const flat = scanned(path, I18N_FLAT_SCAN.roots, I18N_FLAT_SCAN.excluded);
+		if (flat === scanned(to, roots, I18N_TREE_EXCLUDED)) return [];
+		return [
+			flat
+				? `${path} moves to ${to}, which ${I18N_READERS} do not read; add its directory to I18N_SCAN_IMAGE in scripts/layout/path-literals.ts`
+				: `${path} moves to ${to}, which ${I18N_READERS} read, and the flat scans do not; the tree has no exclusion that keeps it out`
+		];
 	});
 }
 
