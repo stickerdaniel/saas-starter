@@ -51,7 +51,7 @@ pip install autumn-py    # Python
 
 ### Check → Work → Track
 
-This is Autumn's generic order. Metered gates here use `checkAndCountUsage`, which checks and counts in one step, and `refundUsage` when the work fails:
+This is Autumn's generic order. Metered gates here use `checkAndCountUsage`, which checks and counts in one step. When the work fails, call `refundUsage` only if that check returned `counted`:
 
 ```typescript
 const { data } = await autumn.check({ customer_id, feature_id: 'api_calls' });
@@ -133,7 +133,7 @@ import { AutumnProvider } from 'autumn-js/react';
 
 1. **URL field.** The checkout URL is `data.url`, not `data.checkout_url`
 2. **Frontend checks.** For UX only. Always enforce on the backend
-3. **Count with the check.** `checkAndCountUsage` counts before the work; `refundUsage` credits a failed operation
+3. **Count with the check.** `checkAndCountUsage` checks and counts in one step; refund failed work with `refundUsage` only when the check returned `counted`
 4. **Credit systems.** Track metered features, not the credit system itself
 5. **Cancel via free plan.** Prefer `attach({ product_id: "free" })` over `cancel()`
 6. **Idempotent creation.** `customers.create` returns the existing customer if the ID exists

@@ -61,8 +61,10 @@ organization({
 		return user.emailVerified === true;
 	},
 	organizationLimit: async (user) => {
-		// Return true when the user has reached their limit
-		return user.plan !== 'premium';
+		// Return true when the user has reached their limit. The plugin passes the user alone,
+		// so countOrganizationsOf is your own server-side count.
+		const owned = await countOrganizationsOf(user.id);
+		return owned >= (user.plan === 'premium' ? 20 : 3);
 	}
 });
 ```
@@ -97,7 +99,7 @@ const setActive = async (organizationId: string) => {
 
 Many endpoints use the active organization when `organizationId` is not provided (`listMembers`, `listInvitations`, `inviteMember`, etc.).
 
-Use `getFullOrganization()` to retrieve the active org with its invitations, its teams when enabled, and members up to `membersLimit` (default `membershipLimit`).
+Use `getFullOrganization()` to retrieve the active org with its invitations, its teams when enabled, and members up to `membersLimit`.
 
 ## Members
 
