@@ -125,6 +125,8 @@ Pick the earliest mechanism that fires, not the most thorough one. A guard that 
 4. Prove the behavior: a test, when only the outcome separates right from wrong. Take the cheapest layer that fails for the same causal reason, from pure Vitest, `convex-test`, component, SvelteKit HTTP, artifact, and local Playwright through deployed HTTP and deployed Playwright.
 5. Write it down: an `AGENTS.md` line or a skill, for judgement calls with no mechanical signature. Weakest option, because it works only when read first.
 
+A property run (`bun run test:properties`) finds defects and guards none. A violation it records is a lead. A deterministic reproduction makes it a confirmed defect, and the fix earns its guard from the list above.
+
 Guard a rendered detail (DOM ancestry, wrapper placement, CSS class, copy, position, size, spacing, order, color, transition-timed styles) only when that exact property is a published user or platform contract. A visible layout fix stays a rendered detail even when a user notices it: inspected screenshots are its evidence, and its verdict is `Regression guard: not warranted, <what the screenshots show>`. Layout that code computes from data or input is behavior and earns a test.
 
 A finished mechanical guard fails on the buggy revision for the same causal reason, and its message names the correct pattern. When it does not, move one boundary outward or rewrite the message. A written guard is finished when one sentence names both the triggering situation and the required pattern in the nearest `AGENTS.md` or applicable skill.
@@ -139,6 +141,7 @@ A finished mechanical guard fails on the buggy revision for the same causal reas
 - `bun run test:unit` — Vitest unit suite
 - `bun run test:upstream-report` — repository-backed detector suite; required after upstream-report code or test changes
 - `bun run test:e2e` — Playwright suite; required after E2E changes
+- `bun run test:properties`: Bombadil property exploration of the local test stack; on demand and advisory
 - `bun run test` — complete test suite
 - `bun run check:convex` — required after Convex or Convex-imported shared-code changes
 

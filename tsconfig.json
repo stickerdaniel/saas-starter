@@ -22,7 +22,8 @@
 		"src/**/*.ts",
 		"src/**/*.svelte",
 		"vite.config.ts",
-		"vitest.tooling.config.ts"
+		"vitest.tooling.config.ts",
+		"e2e/properties/**/*.ts"
 	],
 	"exclude": [
 		"node_modules/**",

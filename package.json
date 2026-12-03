@@ -68,6 +68,7 @@
 		"test:e2e": "VARLOCK_ENV=test playwright test",
 		"test:e2e:headed": "VARLOCK_ENV=test playwright test --headed",
 		"test": "bun run test:e2e && bun run test:unit && bun run test:bun && bun run test:cli && bun run test:upstream-report",
+		"test:properties": "bun scripts/ui-properties.ts",
 		"test:unit": "bun run generate:content && vitest --run --reporter=verbose --passWithNoTests",
 		"test:bun": "bun test ./src/lib/effect/lifetime.test.ts ./src/lib/effect/clock.test.ts ./src/lib/effect/retry.test.ts ./src/lib/effect/scheduler.test.ts",
 		"test:upstream-report": "vitest --config .agents/skills/upstream-report/scripts/vitest.config.ts --run --reporter=verbose",
@@ -150,6 +151,7 @@
 		"web-haptics": "0.0.6"
 	},
 	"devDependencies": {
+		"@antithesishq/bombadil": "0.8.0",
 		"@axe-core/playwright": "4.14.0",
 		"@confect/cli": "10.6.0",
 		"@confect/test": "10.6.0",

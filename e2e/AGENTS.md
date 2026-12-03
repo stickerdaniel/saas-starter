@@ -1,5 +1,7 @@
 # End-to-end test guidance
 
+`e2e/properties/` belongs to the property runner (`bun run test:properties`), a discovery tool on the local `dev:test` stack. The rules below that name the deployed backend, the worker accounts, the ownership ledger, deterministic tests and `bun run test:e2e` govern the Playwright suite. The isolation and selector rules govern both.
+
 ## What belongs here
 
 Every step here is charged to the whole repository. On CI the suite runs four workers against one shared preview Convex backend (local runs use one), `E2E Tests` is a required check on `main`, and against a CF preview each Playwright step pays a round trip: measured in the traces at roughly 2s to resolve a locator and 3s to dispatch a click. What the suite spends is steps, so a spec costs whatever its interactions cost, however few tests it declares.
@@ -25,3 +27,12 @@ Every step here is charged to the whole repository. On CI the suite runs four wo
 - Clean up created data through the existing test helpers. Never set `AUTH_E2E_TEST_SECRET` in production.
 
 When a user flow is a load-bearing contract, encode it here rather than describing the current sequence in documentation.
+
+## Property exploration
+
+- Target the local `dev:test` stack, on a backend the run resets. A preview has provider keys and a backend the suite shares.
+- Bound the walk with `--allow-url` and offer a `back` action. The run reports each property's evaluated opportunities, and a run below a minimum is a harness error.
+- Land each property with its own planted fault in `e2e/properties/plants/<property>.patch`. A plant run that stops at the first violation passes when the plant's property is among the violations of the first violating state. A plant whose mutation breaks several properties runs to its time limit and passes when its property is among all recorded violations. Give each exclusion its reason beside the code.
+- Triage a recorded violation from its trace. A deterministic reproduction confirms a defect and opens its issue. A refuted violation corrects the property, before or after merge, and the corrected property repeats its clean runs and its plant. Rerunning until green is no triage.
+- Exit 2 is a recorded violation. Exit 3 is a run voided by a dev server reload: rerun it, no fix needed. Exit 1 is a harness error: read its reason in `summary.json`, fix the harness, and do not count the run.
+- Check a change here with `bun scripts/static-checks.ts <files>`, the scoped types check naming each file, the tooling tests and `bun run check:reduced-export`.

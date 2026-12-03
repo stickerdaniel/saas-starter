@@ -61,6 +61,7 @@ const flatTests = suiteRule({
 		'scripts/docs-fixture.vite.config.ts',
 		'scripts/e2e-ci.ts',
 		'scripts/test-executable.ts',
+		'scripts/ui-properties.ts',
 		'src/lib/analytics/testing/sdk-harness.ts',
 		'src/lib/components/ui/loading-bar/loading-bar-motion.ts',
 		'src/lib/components/ui/loading-bar/loading-bar-test-fixture.svelte',
@@ -102,6 +103,7 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 				'scripts/docs-fixture.ts',
 				'scripts/docs-fixture.vite.config.ts',
 				'scripts/e2e-ci.ts',
+				'scripts/ui-properties.ts',
 				'src/lib/analytics/testing/sdk-harness.ts',
 				'src/lib/storage/testing/blocked-storage.ts'
 			],
@@ -150,6 +152,7 @@ export const pathSets = {
 			'test:bun',
 			'test:e2e',
 			'test:e2e:headed',
+			'test:properties',
 			'test:upstream-report'
 		],
 		replacedScripts: {
@@ -157,6 +160,7 @@ export const pathSets = {
 			'test:cli': 'bun run --cwd packages/create-saas-starter vitest run --passWithNoTests'
 		},
 		devDependencies: [
+			'@antithesishq/bombadil',
 			'@axe-core/playwright',
 			'@sentry/core',
 			'@tailwindcss/node',
