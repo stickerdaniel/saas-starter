@@ -37,7 +37,6 @@ const MINIMUMS_PER_180_SECONDS = {
 	composerEdits: 10,
 	comparisons: 10
 };
-const REQUIRED_CELLS = ['reportedClientErrors', 'place', 'composers'];
 const TIME_LIMIT_HEADING = /^Test finished after time limit(?:, finding (\d+) violations?)?!$/;
 
 type PlantMode = 'stop' | 'collect';
@@ -64,8 +63,11 @@ const TraceStateSchema = v.object({
 
 export type TraceState = v.InferOutput<typeof TraceStateSchema>;
 
-const PlaceSchema = v.object({ path: v.string(), open: v.boolean(), document: v.number() });
-const ComposersSchema = v.array(v.object({ thread: v.nullable(v.string()), draft: v.string() }));
+const REQUIRED_CELLS = {
+	reportedClientErrors: v.array(v.string()),
+	place: v.object({ path: v.string(), open: v.boolean(), document: v.number() }),
+	composers: v.array(v.object({ thread: v.nullable(v.string()), draft: v.string() }))
+};
 
 export function parseTraceLine(line: string): TraceState {
 	return v.parse(TraceStateSchema, JSON.parse(line));
@@ -138,10 +140,10 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 	for (const { index, metadata } of states) {
 		const here = place(metadata.state.url);
 		const kind = actionKind(metadata.action);
-		const cells = new Set(metadata.snapshots.map((snapshot) => snapshot.name));
-		for (const name of REQUIRED_CELLS) if (!cells.has(name)) missing.add(name);
-		const home = cell(metadata.snapshots, 'place', PlaceSchema);
-		const composers = cell(metadata.snapshots, 'composers', ComposersSchema);
+		for (const [name, schema] of Object.entries(REQUIRED_CELLS))
+			if (cell(metadata.snapshots, name, schema) === undefined) missing.add(name);
+		const home = cell(metadata.snapshots, 'place', REQUIRED_CELLS.place);
+		const composers = cell(metadata.snapshots, 'composers', REQUIRED_CELLS.composers);
 		if (here.onSurface) onSurfaceStates += 1;
 		if (previous) {
 			if (previous.onSurface && kind !== null && kind !== 'Wait') surfaceActions += 1;
@@ -163,29 +165,30 @@ export function summarizeTrace(states: readonly TraceState[]): TraceSummary {
 				pending.delete(thread);
 				dropped += 1;
 			}
-			const shownNow = new Map(
-				composers.flatMap(({ thread, draft }) =>
-					thread === null ? [] : [[thread, draft] as const]
-				)
+			const threaded = composers.flatMap(({ thread, draft }) =>
+				thread === null ? [] : [{ thread, draft }]
 			);
-			for (const [thread, draft] of shownNow) {
-				const memory = pending.get(thread);
-				if (!memory) continue;
+			const shownDraft = (thread: string) =>
+				threaded.find((shown) => shown.thread === thread)?.draft;
+			for (const [thread, memory] of pending) {
+				const draft = shownDraft(thread);
+				if (draft === undefined) continue;
 				pending.delete(thread);
 				comparisons += 1;
 				if (draft.includes(memory.draft)) held += 1;
 			}
 			for (const [thread, memory] of lastShown) {
-				if (shownNow.has(thread) || memory.draft.trim() === '') continue;
+				if (shownDraft(thread) !== undefined || memory.draft.trim() === '') continue;
 				if (!sameHome(memory, home)) dropped += 1;
 				else if (!pending.has(thread)) {
 					pending.set(thread, memory);
 					departures += 1;
 				}
 			}
+			const [only, ...others] = threaded;
 			lastShown =
-				shownNow.size === 1
-					? new Map([...shownNow].map(([thread, draft]) => [thread, { ...home, draft }]))
+				only && others.length === 0
+					? new Map([[only.thread, { ...home, draft: only.draft }]])
 					: new Map();
 		}
 		for (const { name, violation } of metadata.violations) {

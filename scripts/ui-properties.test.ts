@@ -159,6 +159,20 @@ describe('summarizeTrace', () => {
 		expect(summarizeTrace([bare]).missingCells).toEqual(['composers']);
 	});
 
+	it('names a place cell that a state does not carry', () => {
+		const bare = state(0, 0, '/en', null);
+		bare.metadata.snapshots = bare.metadata.snapshots.filter(({ name }) => name !== 'place');
+		expect(summarizeTrace([bare]).missingCells).toEqual(['place']);
+	});
+
+	it('names a cell whose value it cannot read', () => {
+		const garbled = state(0, 0, '/en', null);
+		garbled.metadata.snapshots = garbled.metadata.snapshots.map((snapshot) =>
+			snapshot.name === 'composers' ? { ...snapshot, value: [{ thread: 7 }] } : snapshot
+		);
+		expect(summarizeTrace([garbled]).missingCells).toEqual(['composers']);
+	});
+
 	it('keeps every violation with its state and second', () => {
 		const summary = summarizeTrace([
 			state(0, 0, '/en', null),
@@ -226,6 +240,30 @@ describe('summarizeTrace on thread drafts', () => {
 		expect(summary).toMatchObject({ departures: 0, openAtEnd: 0 });
 	});
 
+	it('opens no obligation for two composers of one thread', () => {
+		const summary = summarizeTrace([
+			showing(0, [
+				{ thread: THREAD, draft: 'zq/o' },
+				{ thread: THREAD, draft: 'zq/o' }
+			]),
+			showing(1, []),
+			showing(2, [{ thread: THREAD, draft: 'zq/o' }])
+		]);
+		expect(summary).toMatchObject({ departures: 0, comparisons: 0 });
+	});
+
+	it('compares a return against the first composer of the thread', () => {
+		const summary = summarizeTrace([
+			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
+			showing(1, []),
+			showing(2, [
+				{ thread: THREAD, draft: 'zq/o' },
+				{ thread: THREAD, draft: '' }
+			])
+		]);
+		expect(summary).toMatchObject({ comparisons: 1, held: 1 });
+	});
+
 	it('counts typing that changes a composer draft as an edit', () => {
 		const typed = (index: number, draft: string) =>
 			state(index, index, '/en?support=open', { TypeText: {} }, [], [{ thread: null, draft }]);
@@ -272,12 +310,15 @@ describe('classifyRun without a plant', () => {
 		});
 	});
 
-	it('refuses a run below a minimum', () => {
-		expect(classifyRun(facts({ summary: { ...clean, comparisons: 9 } }))).toEqual({
-			outcome: 'harness-error',
-			reason: 'under-explored'
-		});
-	});
+	it.each([{ comparisons: 9 }, { composerEdits: 9 }])(
+		'refuses a run below a minimum: %o',
+		(short) => {
+			expect(classifyRun(facts({ summary: { ...clean, ...short } }))).toEqual({
+				outcome: 'harness-error',
+				reason: 'under-explored'
+			});
+		}
+	);
 
 	it('scales the minimums with the time limit', () => {
 		const short = {
