@@ -107,6 +107,9 @@ interface FixtureLayout {
 	readonly manifest: (text: string) => string;
 }
 
+const V3_FIXTURE = 'scripts/__fixtures__/template-setup/v3';
+const V3_MEMBER_MANIFESTS = ['apps/web/package.json'] as const;
+
 const LAYOUTS: readonly FixtureLayout[] = [
 	{ name: 'flat', version: 2, place: (path) => path, manifest: (text) => text },
 	{
@@ -118,12 +121,7 @@ const LAYOUTS: readonly FixtureLayout[] = [
 			const directory = BASE_TABLE.place(`${path}/`)?.to;
 			return directory ? directory.slice(0, -1) : path;
 		},
-		manifest: (text) =>
-			JSON.stringify(
-				{ ...JSON.parse(text), templateSetupVersion: 3, workspaces: ['apps/*', 'packages/*'] },
-				null,
-				'\t'
-			) + '\n'
+		manifest: () => readFileSync(join(ROOT, V3_FIXTURE, 'package.json'), 'utf-8')
 	}
 ];
 
@@ -179,6 +177,10 @@ function moveToWorkspaceTree(dir: string, manifest: FixtureLayout['manifest']): 
 		join(dir, 'package.json'),
 		manifest(readFileSync(join(dir, 'package.json'), 'utf-8'))
 	);
+	for (const member of V3_MEMBER_MANIFESTS) {
+		mkdirSync(dirname(join(dir, member)), { recursive: true });
+		cpSync(join(ROOT, V3_FIXTURE, member), join(dir, member));
+	}
 	for (const { root, name } of Object.values(WORKSPACES)) {
 		if (name === null || existsSync(join(dir, root, 'package.json'))) continue;
 		mkdirSync(join(dir, root), { recursive: true });
@@ -663,13 +665,18 @@ describe.each(LAYOUTS)('template setup removes maintainer files in the $name tre
 		expect(existsSync(at(dir, SETUP_INTEGRATION_SUITE))).toBe(false);
 		expect(existsSync(at(dir, NEIGHBOR_ROOT_TEST))).toBe(true);
 		const pkg = JSON.parse(readFileSync(at(dir, 'package.json'), 'utf8'));
+		const v3Scripts = layout.version === 3 ? JSON.parse(layout.manifest('')).scripts : undefined;
 		expect(pkg.templateSetupVersion).toBe(layout.version);
 		expect(pkg.scripts.setup).toBe('bun scripts/template-setup.ts');
 		expect(pkg.scripts.postinstall).toBe(
-			'bun run generate:content && bun svelte-kit sync && varlock codegen && varlock codegen --path .env-convex.schema && bun run build:emails'
+			layout.version === 2
+				? 'bun run generate:content && bun svelte-kit sync && varlock codegen && varlock codegen --path .env-convex.schema && bun run build:emails'
+				: v3Scripts?.postinstall
 		);
 		expect(pkg.scripts.test).toBe(
-			'bun run test:e2e && bun run test:unit && bun run test:upstream-report'
+			layout.version === 2
+				? 'bun run test:e2e && bun run test:unit && bun run test:upstream-report'
+				: v3Scripts?.test
 		);
 		for (const name of ['install:cli', 'check:cli', 'test:cli', 'build:cli', 'test:cli:packed']) {
 			expect(pkg.scripts).not.toHaveProperty(name);
@@ -896,12 +903,16 @@ describe.each(LAYOUTS)('template setup manifest preflight in the $name tree', (l
 				scripts.test += ' && bun run test:cli';
 			}
 		},
-		{
-			label: 'a missing creator script',
-			mutate: (scripts: Record<string, string>) => {
-				delete scripts['build:cli'];
-			}
-		},
+		...(layout.version === 2
+			? [
+					{
+						label: 'a missing creator script',
+						mutate: (scripts: Record<string, string>) => {
+							delete scripts['build:cli'];
+						}
+					}
+				]
+			: []),
 		{
 			label: 'an unexpected creator reference',
 			mutate: (scripts: Record<string, string>) => {
@@ -2936,6 +2947,9 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		return runSetup(dir, argv, preload, GIT_ENV);
 	}
 
+	const testSetManifest = (dir: string) =>
+		layout.version === 2 ? at(dir, 'package.json') : join(dir, 'apps/web/package.json');
+
 	function installLines(stdout: string): string[] {
 		return stdout.split('\n').filter((line) => line.includes('bun install'));
 	}
@@ -2951,7 +2965,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		expect(run.stdout).toContain(
 			`Deleted 3 test files. Template commit ${TEMPLATE_SHA} still holds them.`
 		);
-		const pkg = JSON.parse(readFileSync(at(dir, 'package.json'), 'utf-8'));
+		const pkg = JSON.parse(readFileSync(testSetManifest(dir), 'utf-8'));
 		expect(pkg.scripts).not.toHaveProperty('test:e2e');
 		expect(pkg.devDependencies).not.toHaveProperty('miniflare');
 	});
@@ -2973,7 +2987,9 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		expect(existsSync(at(dir, 'packages/create-saas-starter'))).toBe(false);
 		const pkg = JSON.parse(readFileSync(at(dir, 'package.json'), 'utf-8'));
 		expect(pkg).toMatchObject({ templateSetupVersion: layout.version, workspaces });
-		expect(pkg.scripts).not.toHaveProperty('test:e2e');
+		expect(JSON.parse(readFileSync(testSetManifest(dir), 'utf-8')).scripts).not.toHaveProperty(
+			'test:e2e'
+		);
 		expect(readFileSync(at(dir, 'wrangler.toml'), 'utf-8')).toMatch(/^name = "northwind-labs"/m);
 	});
 
@@ -3113,18 +3129,18 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 
 	it('refuses a reduced package.json that has miniflare back and deletes nothing', () => {
 		const { dir, list } = staged();
-		const reduced = JSON.parse(
-			reduceManifest(readFileSync(at(dir, 'package.json'), 'utf-8'), ['tests'])
-		);
+		const file = testSetManifest(dir);
+		const workspace = layout.version === 2 ? undefined : 'apps/web/';
+		const reduced = JSON.parse(reduceManifest(readFileSync(file, 'utf-8'), ['tests'], workspace));
 		reduced.devDependencies.miniflare = '^4.0.0';
-		write(dir, { 'package.json': JSON.stringify(reduced, null, '\t') + '\n' });
+		writeFileSync(file, JSON.stringify(reduced, null, '\t') + '\n');
 		const before = tree(dir);
 
 		const run = setup(dir, args(list));
 
 		expect(run.code).toBe(1);
 		expect(run.stderr).toContain(
-			'package.json is neither full nor reduced for the tests set: it names the scripts [] and the devDependencies ["miniflare"], so setup deleted nothing.'
+			`${workspace ?? ''}package.json is neither full nor reduced for the tests set: it names the scripts [] and the devDependencies ["miniflare"], so setup deleted nothing.`
 		);
 		expect(tree(dir)).toEqual(before);
 	});

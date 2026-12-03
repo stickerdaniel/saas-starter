@@ -1,7 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, realpathSync, rmdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { inPathSets, pathSets, type PathSetName, type Tree } from './path-sets';
+import {
+	inPathSets,
+	pathSets,
+	type ManifestReduction,
+	type PathSetName,
+	type Tree,
+	type WorkspaceRoot
+} from './path-sets';
 
 /** `path` when it is a relative path with forward slashes and no empty, `.` or `..` segment. */
 export function checkedPath(path: string): string {
@@ -132,34 +139,77 @@ export function deletePathSets(
 }
 
 interface Manifest {
-	scripts: Record<string, string>;
-	devDependencies: Record<string, string>;
+	scripts?: Record<string, string>;
+	devDependencies?: Record<string, string>;
+	exports?: Record<string, unknown>;
 }
+
+const NO_REDUCTION: ManifestReduction = {
+	removedScripts: [],
+	replacedScripts: {},
+	devDependencies: []
+};
 
 /**
  * Returns the text of `package.json` for a tree without the named sets. Per set the manifest is
  * full, with every removed script, or reduced, with none of the removed scripts and none of the
  * dependencies, and a reduced manifest keeps its text. Any other manifest throws.
  */
-export function reduceManifest(text: string, names: readonly PathSetName[]): string {
+export function reduceManifest(
+	text: string,
+	names: readonly PathSetName[],
+	workspace?: WorkspaceRoot
+): string {
 	const manifest: Manifest = JSON.parse(text);
+	const manifestScripts = manifest.scripts ?? {};
+	const manifestDependencies = manifest.devDependencies ?? {};
+	const manifestExports = manifest.exports ?? {};
+	const label = workspace === undefined ? 'package.json' : `${workspace}package.json`;
 	let reduced = false;
 	for (const name of names) {
-		const set = pathSets[name];
-		const scripts = set.removedScripts.filter((script) => Object.hasOwn(manifest.scripts, script));
+		const manifests: Readonly<Partial<Record<WorkspaceRoot, ManifestReduction>>> =
+			pathSets[name].workspaceManifests;
+		const set = workspace === undefined ? pathSets[name] : (manifests[workspace] ?? NO_REDUCTION);
+		const scripts = set.removedScripts.filter((script) => Object.hasOwn(manifestScripts, script));
 		const dependencies = set.devDependencies.filter((dependency) =>
-			Object.hasOwn(manifest.devDependencies, dependency)
+			Object.hasOwn(manifestDependencies, dependency)
 		);
-		if (scripts.length === 0 && dependencies.length === 0) continue;
+		const testing =
+			workspace !== undefined && name === 'tests'
+				? Object.keys(manifestExports).filter((key) => key.startsWith('./testing/'))
+				: [];
+		const replacementOnly = set.removedScripts.length === 0;
+		const missing = replacementOnly
+			? Object.keys(set.replacedScripts).filter((script) => !Object.hasOwn(manifestScripts, script))
+			: [];
+		if (missing.length > 0) {
+			throw new Error(
+				`${label} is neither full nor reduced for the ${name} set: it lacks the scripts ${JSON.stringify(missing)}`
+			);
+		}
+		const replaced = replacementOnly
+			? Object.entries(set.replacedScripts).filter(
+					([script, command]) => manifestScripts[script] !== command
+				)
+			: [];
+		if (
+			scripts.length === 0 &&
+			dependencies.length === 0 &&
+			testing.length === 0 &&
+			replaced.length === 0
+		)
+			continue;
 		if (scripts.length < set.removedScripts.length) {
 			throw new Error(
-				`package.json is neither full nor reduced for the ${name} set: it names the scripts ` +
+				`${label} is neither full nor reduced for the ${name} set: it names the scripts ` +
 					`${JSON.stringify(scripts)} and the devDependencies ${JSON.stringify(dependencies)}`
 			);
 		}
-		for (const script of scripts) delete manifest.scripts[script];
-		Object.assign(manifest.scripts, set.replacedScripts);
-		for (const dependency of dependencies) delete manifest.devDependencies[dependency];
+		for (const script of scripts) delete manifestScripts[script];
+		if (scripts.length > 0 || replaced.length > 0)
+			Object.assign(manifestScripts, set.replacedScripts);
+		for (const dependency of dependencies) delete manifestDependencies[dependency];
+		for (const key of testing) delete manifestExports[key];
 		reduced = true;
 	}
 	return reduced ? `${JSON.stringify(manifest, null, '\t')}\n` : text;

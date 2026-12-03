@@ -10,11 +10,15 @@ export type Tree =
 
 export const FLAT_TREE: Tree = { layout: 'flat' };
 
-interface PathSet {
-	readonly includes: (layout: Layout, workspace: WorkspaceRoot, relativePath: string) => boolean;
+export interface ManifestReduction {
 	readonly removedScripts: readonly string[];
 	readonly replacedScripts: Readonly<Record<string, string>>;
 	readonly devDependencies: readonly string[];
+}
+
+interface PathSet extends ManifestReduction {
+	readonly includes: (layout: Layout, workspace: WorkspaceRoot, relativePath: string) => boolean;
+	readonly workspaceManifests: Readonly<Partial<Record<WorkspaceRoot, ManifestReduction>>>;
 }
 
 interface Suite {
@@ -160,7 +164,41 @@ export const pathSets = {
 			'miniflare',
 			'strip-ansi',
 			'tinyglobby'
-		]
+		],
+		workspaceManifests: {
+			'': {
+				removedScripts: ['check:created-project', 'check:reduced-export', 'test:upstream-report'],
+				replacedScripts: { test: "bun run --filter './apps/*' --filter './packages/*' test" },
+				devDependencies: [
+					'@confect/core',
+					'@tailwindcss/oxide',
+					'strip-ansi',
+					'svelte-streamdown',
+					'tinyglobby',
+					'yaml'
+				]
+			},
+			'apps/web/': {
+				removedScripts: ['check:docs-fixture', 'test:e2e', 'test:e2e:headed'],
+				replacedScripts: {
+					test: 'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay'
+				},
+				devDependencies: [
+					'@axe-core/playwright',
+					'@confect/core',
+					'@confect/server',
+					'@sentry/core',
+					'convex-test',
+					'dom-accessibility-api',
+					'miniflare'
+				]
+			},
+			'packages/create-saas-starter/': {
+				removedScripts: [],
+				replacedScripts: { test: 'vitest run --passWithNoTests' },
+				devDependencies: []
+			}
+		}
 	}
 } as const satisfies Record<string, PathSet>;
 
