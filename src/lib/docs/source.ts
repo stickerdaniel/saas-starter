@@ -1,10 +1,12 @@
 import type { DocsSource } from './types';
 
 function repositoryKeys(files: Record<string, string>): Record<string, string> {
-	return Object.fromEntries(Object.entries(files).map(([path, value]) => [path.slice(1), value]));
+	return Object.fromEntries(
+		Object.entries(files).map(([path, value]) => [path.replace(/^(?:\.\.\/)+|^\//, ''), value])
+	);
 }
 
-/** Keys root-relative glob results by repository path, so a page names its files as GitHub does. */
+/** Keys glob results by repository path, so a page names its files as GitHub does. */
 export function docsSource(
 	root: DocsSource['root'],
 	markdown: Record<string, string>,
