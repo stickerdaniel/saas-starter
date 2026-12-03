@@ -37,6 +37,7 @@ import confectDefinitionImportsRule from './eslint/rules/confect-definition-impo
 import noSourceTextReadRule from './eslint/rules/no-source-text-read.js';
 import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';
 import { enforcedShadcnConfig } from './eslint/shadcn-policy.js';
+import { WORKSPACE_ALIASES, workspaceOf } from './eslint/workspace-aliases.js';
 import {
 	CONFECT_LIBRARY_FUNCTIONS,
 	PLAIN_HTTP_ROUTES,
@@ -341,18 +342,26 @@ export default defineConfig(
 	// Barrel imports from large icon libraries break tree-shaking
 	{
 		files: ['src/**/*.{ts,js,svelte}'],
-		plugins: {
-			local: localPlugin
-		},
 		rules: {
-			// Mirrors the `#lib/*` entry of package.json "imports".
-			'local/require-svelte-module-extension': ['error', { aliases: { '#lib/': 'src/lib/' } }],
 			'@typescript-eslint/no-restricted-imports': [
 				'error',
 				{ paths: SOURCE_RESTRICTED_IMPORT_PATHS }
 			]
 		}
 	},
+	// The aliases of the package.json "imports" of the workspace that holds each pattern.
+	...['src/**/*.{ts,js,svelte}'].map((pattern) => ({
+		files: [pattern],
+		plugins: {
+			local: localPlugin
+		},
+		rules: {
+			'local/require-svelte-module-extension': [
+				'error',
+				{ aliases: workspaceOf(WORKSPACE_ALIASES, pattern).aliases }
+			]
+		}
+	})),
 	// Tests seed and inspect real storage, so they stay outside.
 	{
 		files: ['src/**/*.{ts,js,svelte}'],

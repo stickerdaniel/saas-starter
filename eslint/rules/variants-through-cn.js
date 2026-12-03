@@ -26,7 +26,7 @@ import path from 'node:path';
  */
 
 const TV_SOURCES = new Set(['tailwind-variants', 'tailwind-variants/lite']);
-const CN_SOURCE = '#lib/utils.js';
+const CN_SOURCES = new Set(['#lib/utils.js']);
 const VARIANTS = /Variants$/;
 const UI_MODULE = /(^|\/)components\/ui\//;
 const NAME_NODES = new Set([
@@ -114,7 +114,7 @@ export default {
 						definition.node.imported.type === 'Literal'
 					);
 					if (TV_SOURCES.has(source) && imported === 'tv') factories.add(variable);
-					else if (source === CN_SOURCE && imported === 'cn') sharedCn.add(variable);
+					else if (CN_SOURCES.has(source) && imported === 'cn') sharedCn.add(variable);
 					else if (imported && VARIANTS.test(imported)) variants.add(variable);
 				}
 

@@ -42,6 +42,7 @@
 
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { WORKSPACE_ALIASES, workspaceOf } from '../workspace-aliases.js';
 
 const FS_MODULES = new Set(['fs', 'node:fs', 'fs/promises', 'node:fs/promises']);
 const PATH_MODULES = new Set(['path', 'node:path']);
@@ -78,8 +79,6 @@ const TS_WRAPPERS = new Set([
 	'TSInstantiationExpression'
 ]);
 
-// The package.json `imports` and SvelteKit aliases a test reaches a helper through.
-const ALIASES = { '#lib/': 'src/lib/', '#blocks/': 'src/blocks/', '$lib/': 'src/lib/' };
 const withoutExtension = (file) => file.replace(/\.(c|m)?[jt]sx?$/, '');
 
 function unwrap(node) {
@@ -212,6 +211,7 @@ export default {
 		const cwd = context.cwd;
 		const relativeFilename = path.relative(cwd, filename).split(path.sep).join('/');
 		if (context.options[0].contracts?.includes(relativeFilename)) return {};
+		const workspace = workspaceOf(WORKSPACE_ALIASES, relativeFilename);
 
 		const directory = path.dirname(filename);
 		const roots = context.options[0].roots.map((root) => root.replace(/\/+$/, ''));
@@ -552,11 +552,16 @@ export default {
 			if (specifier.startsWith('./') || specifier.startsWith('../')) {
 				return { base: directory, authored: specifier };
 			}
-			const alias = Object.keys(ALIASES).find((prefix) => specifier.startsWith(prefix));
+			const alias = Object.keys(workspace.aliases).find((prefix) => specifier.startsWith(prefix));
 			if (alias) {
-				return { base: path.join(cwd, ALIASES[alias]), authored: specifier.slice(alias.length) };
+				return {
+					base: path.join(cwd, workspace.aliases[alias]),
+					authored: specifier.slice(alias.length)
+				};
 			}
-			return specifier.startsWith('/') ? { base: cwd, authored: specifier.slice(1) } : undefined;
+			return specifier.startsWith('/')
+				? { base: path.join(cwd, workspace.directory), authored: specifier.slice(1) }
+				: undefined;
 		}
 
 		function specifierPath(specifier) {
