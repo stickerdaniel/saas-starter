@@ -20,6 +20,7 @@ export const MARKDOWN_ACCEPT_FIXTURES = [
 	{ value: 'text/markdown;q, text/*;q=0.5, text/html;q=0.1', expected: false },
 	{ value: 'text/markdown;q=1;q=0, text/html', expected: false },
 	{ value: 'text/markdown;q=0.9;q=1, text/html;q=0.8', expected: false },
+	{ value: 'text/markdown;q=1;q=0, text/*;q=0.5, text/html;q=0.1', expected: false },
 	{ value: 'text/html, text/markdown;q=0.5', expected: false },
 	{ value: 'text/html;q=0.5, text/markdown', expected: true },
 	{ value: 'text/*', expected: false },
