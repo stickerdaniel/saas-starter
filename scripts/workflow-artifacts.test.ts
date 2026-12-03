@@ -993,8 +993,8 @@ const CONFIG_FUNCTIONS = new Set(['defineConfig', 'mergeConfig']);
 
 /**
  * The names in `source` that are the config functions of `vitest/config` or the shared settings:
- * an import of that name, without an alias, from that module, and no other declaration of the
- * name anywhere in the file.
+ * a value import of that name, without an alias, from that module, and no other declaration of
+ * the name anywhere in the file.
  */
 function provenImports(source: ts.SourceFile): Set<string> {
 	const { resolve } = createRequire(source.fileName);
@@ -1010,6 +1010,7 @@ function provenImports(source: ts.SourceFile): Set<string> {
 		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
 			continue;
 		}
+		if (statement.importClause?.isTypeOnly) continue;
 		const bindings = statement.importClause?.namedBindings;
 		if (!bindings || !ts.isNamedImports(bindings)) continue;
 		const module = statement.moduleSpecifier.text;
@@ -1019,8 +1020,8 @@ function provenImports(source: ts.SourceFile): Set<string> {
 				: isSettings(module)
 					? SETTINGS_NAMES
 					: undefined;
-		for (const { name, propertyName } of bindings.elements) {
-			if (names?.has(name.text) && !propertyName) proven.set(name.text, name);
+		for (const { name, propertyName, isTypeOnly } of bindings.elements) {
+			if (names?.has(name.text) && !propertyName && !isTypeOnly) proven.set(name.text, name);
 		}
 	}
 	const visit = (node: ts.Node): void => {
@@ -1047,7 +1048,7 @@ function provenImports(source: ts.SourceFile): Set<string> {
  * settings, a shorthand, a method and an accessor. So a project written in another form fails the
  * matrix check instead of escaping it. `defineConfig`, `mergeConfig` and the shared settings count
  * only as proven imports. The type `WithoutSelectors` allows no `test` and no `projects` key in the
- * shared settings, so a spread of them writes neither.
+ * shared settings, and both objects are frozen, so a spread of them writes neither.
  */
 function vitestProjects(configPath: string): string[] {
 	const source = ts.createSourceFile(
@@ -1446,6 +1447,11 @@ describe('Vitest project names', () => {
 		}
 	}
 
+	it.each(Object.entries(SETTINGS))('refuses a write to %s', (_, settings) => {
+		expect(() => Object.assign(settings, { name: 'actual' })).toThrow(TypeError);
+		expect(() => Object.assign(settings, { projects: undefined })).toThrow(TypeError);
+	});
+
 	it('reads the one project of the tooling config', () => {
 		expect(
 			vitestProjects(path.resolve(import.meta.dirname, '../vitest.tooling.config.ts'))
@@ -1687,6 +1693,21 @@ describe('Vitest project names', () => {
 			'settings of a missing module',
 			`${CONFIG_IMPORT}\n${settingsImport('toolingTestSettings', './vitest-settings.ts')}`,
 			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'the shared settings as a type-only import',
+			`${CONFIG_IMPORT}\nimport type { toolingTestSettings } from ${JSON.stringify(SETTINGS_FILE)};`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'the shared settings as a type-only specifier',
+			`${CONFIG_IMPORT}\n${settingsImport('type toolingTestSettings')}`,
+			`export default defineConfig({ test: toolingTestSettings });`
+		],
+		[
+			'a type-only defineConfig',
+			`import type { defineConfig } from 'vitest/config';`,
+			`export default defineConfig({ test: { name: 'seen' } });`
 		],
 		[
 			'a local defineConfig',
