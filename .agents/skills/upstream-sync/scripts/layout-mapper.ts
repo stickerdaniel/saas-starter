@@ -17,6 +17,7 @@ import {
 	isStarterWorkspace,
 	ruleProblem,
 	WORKSPACES,
+	type ContentInput,
 	type EdgePair,
 	type LayoutExtension,
 	type MoveRule,
@@ -60,12 +61,28 @@ function isEdgePair(value: unknown): value is EdgePair {
 	);
 }
 
+function isContentInput(value: unknown): value is ContentInput {
+	return (
+		isEdgePair(value) &&
+		value[0] !== '' &&
+		value[1].endsWith('/') &&
+		!value[1].startsWith('/') &&
+		!value[1].split('/').includes('..')
+	);
+}
+
 function isLayoutExtension(value: unknown): value is LayoutExtension {
-	const { rules, knownEdges } = (value ?? {}) as { rules?: unknown; knownEdges?: unknown };
+	const { rules, knownEdges, contentInputs } = (value ?? {}) as {
+		rules?: unknown;
+		knownEdges?: unknown;
+		contentInputs?: unknown;
+	};
 	return (
 		Array.isArray(rules) &&
 		rules.every(isMoveRule) &&
-		(knownEdges === undefined || (Array.isArray(knownEdges) && knownEdges.every(isEdgePair)))
+		(knownEdges === undefined || (Array.isArray(knownEdges) && knownEdges.every(isEdgePair))) &&
+		(contentInputs === undefined ||
+			(Array.isArray(contentInputs) && contentInputs.every(isContentInput)))
 	);
 }
 
@@ -86,7 +103,7 @@ export async function loadTable(checkout: string): Promise<LoadedTable> {
 		return {
 			table: createMoveTable(BASE_RULES),
 			refusals: [
-				`${EXTENSION_FILE} must export default { rules: { from, to, owner }[], knownEdges?: [from, to][] }`
+				`${EXTENSION_FILE} must export default { rules: { from, to, owner }[], knownEdges?: [from, to][], contentInputs?: [workspace, 'directory/'][] }`
 			],
 			extension: {}
 		};

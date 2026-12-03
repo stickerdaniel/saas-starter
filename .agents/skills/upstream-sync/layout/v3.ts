@@ -638,10 +638,13 @@ export function createMoveTable<O extends Owner>(rules: ReadonlyArray<MoveRule<O
 
 export type EdgePair = readonly [from: string, to: string];
 
+export type ContentInput = readonly [workspace: string, directory: `${string}/`];
+
 /** The default export of a product's `.upstream-sync.layout.ts`. */
 export interface LayoutExtension {
 	readonly rules: readonly MoveRule[];
 	readonly knownEdges?: readonly EdgePair[];
+	readonly contentInputs?: readonly ContentInput[];
 }
 
 export const BASE_TABLE = createMoveTable(BASE_RULES);

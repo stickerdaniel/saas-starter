@@ -693,6 +693,26 @@ describe('selectRatchet', () => {
 		expect(checkTotality(selected.table, trackedPaths(root)).unmapped).toEqual(['desktop/main.ts']);
 	});
 
+	it('loads the content inputs of an extension file and refuses a directory outside the checkout', async () => {
+		const loaded = await loadTable(
+			repository({
+				...copy,
+				'.upstream-sync.layout.ts': extension(", contentInputs: [['voice', 'prompts/']]")
+			})
+		);
+		expect(loaded).toMatchObject({
+			refusals: [],
+			extension: { contentInputs: [['voice', 'prompts/']] }
+		});
+		const refused = await loadTable(
+			repository({
+				...copy,
+				'.upstream-sync.layout.ts': extension(", contentInputs: [['voice', '../prompts/']]")
+			})
+		);
+		expect(refused.refusals).toEqual([expect.stringContaining('contentInputs?: [workspace')]);
+	});
+
 	it("compares a product's forbidden pairs with its own knownEdges", async () => {
 		const root = repository({
 			...copy,

@@ -12,12 +12,14 @@ import {
 	SHARED_EDGES,
 	WORKSPACES,
 	workspaceAt,
+	type ContentInput,
 	type StarterWorkspace
 } from '../../../.agents/skills/upstream-sync/layout/v3.ts';
 import {
 	compareCodeUnits,
 	classifyTarget,
 	fileReferences,
+	loadTable,
 	type FileReference
 } from '../../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
 import { inPathSets, type WorkspaceRoot } from '../../path-sets.ts';
@@ -48,6 +50,7 @@ export interface Checkout {
 	readonly text: (path: string) => string;
 	readonly bunfigs: ReadonlyMap<WorkspaceRoot, unknown>;
 	readonly membership: readonly string[];
+	readonly contentInputs?: readonly ContentInput[];
 }
 
 export type Reference = Omit<FileReference, 'kind'> & {
@@ -66,6 +69,15 @@ export const UNREAD = [
 	'Markdown and MDX',
 	'JSON other than manifests, TypeScript project files and registry configs'
 ] as const;
+
+export const RULE_8_UNREAD = [
+	'an upward search for a marker such as .git or a lockfile',
+	'another Git flag that names the checkout, such as --git-common-dir',
+	'a path built from the working directory'
+] as const;
+
+const SHOW_TOPLEVEL = '--show-toplevel';
+export const SHOW_TOPLEVEL_EXCEPTION = 'packages/tooling/src/git-context.ts';
 
 export const REGISTRY_CONFIGS: readonly string[] = [
 	'packages/emails/components.json',
@@ -90,6 +102,8 @@ const FRAMEWORK = /^(?:\$app\/|\$env\/|\$service-worker$)/;
 const BUILTINS = new Set(builtinModules);
 const TESTING = /^((?:@[^/]+\/)?[^/@][^/]*)\/testing\//;
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
+const EXTERNAL = /^(?!file:)[a-z][a-z\d+.-]*:/i;
+const FILESYSTEM_URL = /^(?:file:|\/)/i;
 const MISSING_BY_DESIGN = new Set([
 	'packages/backend/scripts/__fixtures__/convex-surface-broken/broken.ts\ta-package-that-does-not-exist'
 ]);
@@ -259,23 +273,20 @@ function edgeProblems(checkout: Checkout): string[] {
 	return problems;
 }
 
-type Alias = { readonly path: string } | { readonly package: string };
+type Alias = { readonly path: string } | { readonly package: string } | { readonly unread: string };
 
 function aliasOf(workspace: Workspace, specifier: string): Alias | undefined {
 	const target = (value: string): Alias =>
 		value.startsWith('.') ? { path: posix.join(workspace.root, value) } : { package: value };
 	for (const [key, value] of Object.entries(workspace.manifest.imports ?? {})) {
-		if (typeof value !== 'string') continue;
 		const star = key.indexOf('*');
-		if (star === -1) {
-			if (key === specifier) return target(value);
-			continue;
-		}
-		const [prefix, suffix] = [key.slice(0, star), key.slice(star + 1)];
-		if (specifier.startsWith(prefix) && specifier.endsWith(suffix)) {
-			const middle = specifier.slice(prefix.length, specifier.length - suffix.length);
-			return target(value.replace('*', middle));
-		}
+		const [prefix, suffix] = star === -1 ? [key, ''] : [key.slice(0, star), key.slice(star + 1)];
+		const matches =
+			star === -1 ? key === specifier : specifier.startsWith(prefix) && specifier.endsWith(suffix);
+		if (!matches) continue;
+		if (typeof value !== 'string') return { unread: key };
+		const middle = specifier.slice(prefix.length, specifier.length - suffix.length);
+		return target(star === -1 ? value : value.replace('*', middle));
 	}
 	if (declares(workspace, '@sveltejs/kit') && /^\$lib(?:\/|$)/.test(specifier)) {
 		return { path: posix.join(workspace.root, 'src/lib', specifier.slice('$lib'.length)) };
@@ -310,7 +321,7 @@ function targetOf({ file, workspace }: Source, { kind, text }: Reference): strin
 		case 'base':
 			return posix.join(directory, bare);
 		case 'url':
-			return SCHEME.test(bare) ? undefined : posix.join(directory, bare);
+			return SCHEME.test(bare) || bare.startsWith('/') ? undefined : posix.join(directory, bare);
 		case 'glob':
 			return bare.startsWith('/')
 				? posix.join(workspace.root, fixedPart(bare))
@@ -384,7 +395,7 @@ export function referencesOf(file: string, text: string): Reference[] {
 	const found: Reference[] = fileReferences(file, text).filter((reference) => {
 		if (reference.kind !== 'url') return true;
 		if (!reference.stylesheet)
-			return !(SCHEME.test(reference.text) || /^[/#]/.test(reference.text));
+			return !(EXTERNAL.test(reference.text) || reference.text.startsWith('#'));
 		const verdict = classifyTarget(reference);
 		return typeof verdict === 'string' || verdict.form === 'relative';
 	});
@@ -423,11 +434,36 @@ export function pathProblems(checkout: Checkout, read: readonly Source[]): Judge
 	const problems: string[] = [];
 	for (const source of read) {
 		const starter = STARTERS.get(nameOf(source.workspace));
-		const inputs: readonly string[] =
-			starter && Object.hasOwn(CONTENT_INPUTS, starter)
+		const inputs: readonly string[] = [
+			...(starter && Object.hasOwn(CONTENT_INPUTS, starter)
 				? CONTENT_INPUTS[starter as keyof typeof CONTENT_INPUTS]
-				: [];
+				: []),
+			...(checkout.contentInputs ?? []).flatMap(([workspace, directory]) =>
+				workspace === nameOf(source.workspace) ? [directory] : []
+			)
+		];
 		for (const reference of source.references) {
+			if (
+				(reference.kind === 'url' &&
+					!reference.stylesheet &&
+					FILESYSTEM_URL.test(reference.text)) ||
+				(reference.kind === 'path' && reference.text.startsWith('/'))
+			) {
+				problems.push(
+					`rule 5: ${source.file}:${reference.line} names ${reference.text}, a filesystem ${reference.kind === 'url' ? 'URL' : 'path'} that rule 5 does not resolve; write a path relative to the module`
+				);
+				continue;
+			}
+			const alias =
+				reference.kind === 'module' || reference.kind === 'style'
+					? aliasOf(source.workspace, reference.text.split('?')[0]!)
+					: undefined;
+			if (alias !== undefined && 'unread' in alias) {
+				problems.push(
+					`rule 5: ${source.file}:${reference.line} names ${reference.text} through the conditional imports entry ${alias.unread} of ${source.workspace.root}package.json, which rules 5 and 6 do not read`
+				);
+				continue;
+			}
 			const target = pathOf(source, reference);
 			if (target === undefined) continue;
 			const within = `${target}/`;
@@ -543,13 +579,19 @@ export function bunfigProblems(checkout: Checkout): string[] {
 	});
 }
 
-function registryStylesheet(text: string): unknown {
-	const parsed: unknown = JSON.parse(text);
-	const tailwind =
-		typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'tailwind') : undefined;
-	return typeof tailwind === 'object' && tailwind !== null
-		? Reflect.get(tailwind, 'css')
-		: undefined;
+function field(value: unknown, key: string): unknown {
+	return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+}
+
+function registryAliases(parsed: unknown): Array<[string, string]> {
+	const aliases = field(parsed, 'aliases');
+	return typeof aliases === 'object' && aliases !== null
+		? Object.entries(aliases).flatMap(([key, value]) =>
+				typeof value === 'string' && /^\.\.?\//.test(value)
+					? [[key, value] as [string, string]]
+					: []
+			)
+		: [];
 }
 
 export function registryProblems(checkout: Checkout): string[] {
@@ -565,21 +607,51 @@ export function registryProblems(checkout: Checkout): string[] {
 		)
 	];
 	for (const file of configs) {
-		const css = registryStylesheet(checkout.text(file));
-		if (typeof css !== 'string') {
-			problems.push(`registry: ${file} names no tailwind.css stylesheet`);
-			continue;
+		const parsed: unknown = JSON.parse(checkout.text(file));
+		const from = workspaceAt(file);
+		const css = field(field(parsed, 'tailwind'), 'css');
+		if (typeof css === 'string') {
+			const target = posix.join(posix.dirname(file), css);
+			const to = workspaceAt(target);
+			if (!isAllowedEdge(from, to))
+				problems.push(
+					`registry: ${file} names ${css}, a stylesheet of ${to}, over no allowed edge from ${from}`
+				);
+			if (!checkout.files.includes(target))
+				problems.push(`registry: ${file} names ${css}, which the checkout does not hold`);
+		} else problems.push(`registry: ${file} names no tailwind.css stylesheet`);
+		for (const [key, alias] of registryAliases(parsed)) {
+			const target = posix.join(posix.dirname(file), alias);
+			const to = workspaceAt(target);
+			if (!isAllowedEdge(from, to))
+				problems.push(
+					`registry: ${file} aliases ${key} to ${alias}, a directory of ${to}, over no allowed edge from ${from}`
+				);
+			if (!checkout.files.some((path) => path.startsWith(`${target}/`)))
+				problems.push(
+					`registry: ${file} aliases ${key} to ${alias}, which the checkout does not hold`
+				);
 		}
-		const target = posix.join(posix.dirname(file), css);
-		const [from, to] = [workspaceAt(file), workspaceAt(target)];
-		if (!isAllowedEdge(from, to))
-			problems.push(
-				`registry: ${file} names ${css}, a stylesheet of ${to}, over no allowed edge from ${from}`
-			);
-		if (!checkout.files.includes(target))
-			problems.push(`registry: ${file} names ${css}, which the checkout does not hold`);
 	}
 	return problems;
+}
+
+export function toplevelProblems(checkout: Checkout): string[] {
+	return checkout.files.flatMap((file) => {
+		if (
+			file === SHOW_TOPLEVEL_EXCEPTION ||
+			!holder(checkout.workspaces, file) ||
+			file.split('/').includes('node_modules')
+		)
+			return [];
+		const text = checkout.text(file);
+		const at = text.indexOf(SHOW_TOPLEVEL);
+		return at === -1
+			? []
+			: [
+					`rule 8: ${file}:${lineAt(text, at)} names ${SHOW_TOPLEVEL}; a workspace takes a directory outside it from its caller`
+				];
+	});
 }
 
 export function graphProblems(checkout: Checkout): Judged {
@@ -592,6 +664,7 @@ export function graphProblems(checkout: Checkout): Judged {
 		...targetProblems(read),
 		...testingProblems(checkout, read),
 		...bunfigProblems(checkout),
+		...toplevelProblems(checkout),
 		...registryProblems(checkout)
 	];
 	return {
@@ -604,7 +677,9 @@ export function summary(checkout: Checkout, files: readonly string[]): string {
 	return [
 		`${checkout.workspaces.length} workspaces, ${files.length} files read`,
 		'Rules 5 and 6 do not read:',
-		...UNREAD.map((kind) => `- ${kind}`)
+		...UNREAD.map((kind) => `- ${kind}`),
+		`Rule 8 refuses the literal ${SHOW_TOPLEVEL} outside ${SHOW_TOPLEVEL_EXCEPTION} and does not read:`,
+		...RULE_8_UNREAD.map((kind) => `- ${kind}`)
 	].join('\n');
 }
 
@@ -635,13 +710,7 @@ function memberRoots(directory: string, patterns: readonly string[]) {
 			const matched = children(pattern.slice(0, -2));
 			if (matched.length === 0)
 				problems.push(`rule 4: the workspace pattern ${pattern} matches no directory`);
-			for (const root of matched) {
-				if (hasManifest(root)) roots.add(root);
-				else
-					problems.push(
-						`rule 4: ${root} matches the workspace pattern ${pattern} and holds no package.json`
-					);
-			}
+			for (const root of matched) if (hasManifest(root)) roots.add(root);
 		} else if (hasManifest(pattern)) {
 			roots.add(pattern);
 		} else {
@@ -702,7 +771,13 @@ if (import.meta.main) {
 	const listed = process.argv.includes('--files-from=-')
 		? readFileSync(0, 'utf8').split('\0')
 		: undefined;
-	const checkout = readCheckout(join(import.meta.dirname, '..'), listed);
+	const root = join(import.meta.dirname, '..');
+	const { extension, refusals } = await loadTable(root);
+	if (refusals.length) {
+		for (const refusal of refusals) console.error(refusal);
+		process.exit(1);
+	}
+	const checkout = { ...readCheckout(root, listed), contentInputs: extension?.contentInputs ?? [] };
 	if (process.argv.includes('--reads')) {
 		for (const row of pathReads(sources(checkout))) console.log(row);
 		process.exit(0);

@@ -43,12 +43,16 @@ const STARTER: readonly Workspace[] = [
 	workspace('packages/tooling/', '@repo/tooling')
 ];
 
-const registryConfig = (css: string) => JSON.stringify({ tailwind: { css } });
+const registryConfig = (css: string, aliases?: Readonly<Record<string, string>>) =>
+	JSON.stringify({ tailwind: { css }, aliases });
 
 const REGISTRY: Readonly<Record<string, string>> = {
 	'packages/ui/src/components/ui/primitives.css': '',
 	'packages/ui/components.json': registryConfig('src/components/ui/primitives.css'),
-	'packages/emails/components.json': registryConfig('../ui/src/components/ui/primitives.css')
+	'packages/emails/components.json': registryConfig('../ui/src/components/ui/primitives.css', {
+		ui: '../ui/src/components/ui',
+		utils: '#lib/utils'
+	})
 };
 
 function checkout(
@@ -190,7 +194,7 @@ describe('the members of the checkout', () => {
 	};
 	const manifest = (name: string) => JSON.stringify({ name });
 
-	it('reads members from the workspace patterns, whatever the file list holds', () => {
+	it('reads members from the workspace patterns and keeps a directory without a manifest out of them', () => {
 		const root = tree({
 			'package.json': JSON.stringify({ workspaces: ['apps/*', 'packages/ui', 'packages/gone'] }),
 			'apps/web/package.json': manifest('@repo/web'),
@@ -206,7 +210,6 @@ describe('the members of the checkout', () => {
 			'packages/ui/'
 		]);
 		expect(read.membership).toEqual([
-			'rule 4: apps/admin matches the workspace pattern apps/* and holds no package.json',
 			'rule 4: the workspace pattern packages/gone names no directory',
 			'rule 4: packages/stray holds a package.json and matches no workspace pattern'
 		]);
@@ -278,6 +281,50 @@ describe('rule 5: paths stay inside their workspace', () => {
 				'apps/web/src/lib/schema.ts': "const schema = new URL('./schema.json', import.meta.url);"
 			})
 		).toEqual([]);
+	});
+
+	it('fails a file URL, a rooted URL and a rooted path, which it does not resolve, and passes external URLs', () => {
+		expect(
+			pathsOf({
+				'packages/ui/src/a.ts': [
+					"export const file = new URL('file:///checkout/packages/backend/convex/schema.ts', import.meta.url);",
+					"export const rooted = new URL('/checkout/packages/backend/convex/schema.ts', import.meta.url);",
+					"export const site = new URL('https://example.com/a.json', import.meta.url);",
+					"export const self = new URL('#top', import.meta.url);",
+					"export const resolved = resolve(import.meta.dirname, '/checkout/packages/backend/x.ts');"
+				].join('\n')
+			})
+		).toEqual([
+			'rule 5: packages/ui/src/a.ts:1 names file:///checkout/packages/backend/convex/schema.ts, a filesystem URL that rule 5 does not resolve; write a path relative to the module',
+			'rule 5: packages/ui/src/a.ts:2 names /checkout/packages/backend/convex/schema.ts, a filesystem URL that rule 5 does not resolve; write a path relative to the module',
+			'rule 5: packages/ui/src/a.ts:5 names /checkout/packages/backend/x.ts, a filesystem path that rule 5 does not resolve; write a path relative to the module'
+		]);
+	});
+
+	it('fails an import through a conditional imports entry, which it does not read', () => {
+		const tree = replaced('@repo/ui', (current) => ({
+			...current,
+			manifest: { ...current.manifest, imports: { '#fx': { default: 'effect/Effect' } } }
+		}));
+		expect(pathsOf({ 'packages/ui/src/a.ts': "import * as Effect from '#fx';" }, tree)).toEqual([
+			'rule 5: packages/ui/src/a.ts:1 names #fx through the conditional imports entry #fx of packages/ui/package.json, which rules 5 and 6 do not read'
+		]);
+	});
+
+	it("passes a product's declared content input and fails an undeclared one", () => {
+		const gateway = workspace('apps/voice-gateway/', 'voice-gateway');
+		const files = {
+			'apps/voice-gateway/src/prompts.ts':
+				"const prompts = import.meta.glob('../../../prompts/**/*.md', { query: '?raw' });"
+		};
+		const read = (contentInputs: Checkout['contentInputs']) => {
+			const tree = { ...checkout([...STARTER, gateway], files), contentInputs };
+			return pathProblems(tree, sources(tree)).problems;
+		};
+		expect(read([['voice-gateway', 'prompts/']])).toEqual([]);
+		expect(read([['@repo/web', 'prompts/']])).toEqual([
+			'rule 5: apps/voice-gateway/src/prompts.ts:1 names ../../../prompts/**/*.md, which resolves to prompts in the root, outside voice-gateway'
+		]);
 	});
 
 	it('fails a glob, a URL and a read of a path outside the workspace', () => {
@@ -369,8 +416,36 @@ describe('rules 5 and 6 on static forms beyond imports', () => {
 			'- paths computed at run time',
 			'- a literal joined to the working directory or to a base other than the module',
 			'- Markdown and MDX',
-			'- JSON other than manifests, TypeScript project files and registry configs'
+			'- JSON other than manifests, TypeScript project files and registry configs',
+			'Rule 8 refuses the literal --show-toplevel outside packages/tooling/src/git-context.ts and does not read:',
+			'- an upward search for a marker such as .git or a lockfile',
+			'- another Git flag that names the checkout, such as --git-common-dir',
+			'- a path built from the working directory'
 		]);
+	});
+});
+
+describe('rule 8: a workspace does not find the checkout', () => {
+	const toplevel = [
+		"import { spawnSync } from 'node:child_process';",
+		"export const root = spawnSync('git', ['rev-parse', '--show-toplevel']);"
+	].join('\n');
+
+	it('fails a workspace file that asks Git for the checkout', () => {
+		expect(problemsOf(checkout(STARTER, { 'packages/ui/src/root.ts': toplevel }))).toEqual([
+			'rule 8: packages/ui/src/root.ts:2 names --show-toplevel; a workspace takes a directory outside it from its caller'
+		]);
+	});
+
+	it('passes the Git context of tooling and a file of the root', () => {
+		expect(
+			problemsOf(
+				checkout(STARTER, {
+					'packages/tooling/src/git-context.ts': toplevel,
+					'scripts/template-setup.ts': toplevel
+				})
+			)
+		).toEqual([]);
 	});
 });
 
@@ -535,6 +610,24 @@ describe('the registry configs', () => {
 		).toEqual([
 			'registry: packages/ui/components.json names ../../apps/web/src/routes/layout.css, a stylesheet of web, over no allowed edge from ui',
 			'registry: packages/emails/components.json names ../../apps/web/src/routes/layout.css, a stylesheet of web, over no allowed edge from emails'
+		]);
+	});
+
+	it('fails a relative alias into the app or to a directory the checkout does not hold', () => {
+		expect(
+			registry({
+				'apps/web/src/lib/components/ui/button.svelte': '',
+				'packages/emails/components.json': registryConfig(
+					'../ui/src/components/ui/primitives.css',
+					{
+						ui: '../../apps/web/src/lib/components/ui',
+						components: './src/missing'
+					}
+				)
+			})
+		).toEqual([
+			'registry: packages/emails/components.json aliases ui to ../../apps/web/src/lib/components/ui, a directory of web, over no allowed edge from emails',
+			'registry: packages/emails/components.json aliases components to ./src/missing, which the checkout does not hold'
 		]);
 	});
 
