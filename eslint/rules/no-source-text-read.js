@@ -64,6 +64,8 @@ const CODE_EXTENSIONS = new Set([
 const TEST_NAME = /\.(test|spec)\./;
 const GENERATED_NAME = /\.(generated|bundle)\./;
 const TEST_DIRECTORIES = new Set(['__tests__', '__fixtures__', 'test-fixtures']);
+const UNEXPANDED_GLOB = /[\\[()|]/;
+const MAX_BRACE_ALTERNATIVES = 1024;
 const WHY_AND_EXEMPTION =
 	"a test that reads production source as text passes while behaviour breaks. The one exemption is a two-sided contract that reads both producer and consumer, rejects a planted corruption, and is listed in this rule's `contracts` option in `eslint.config.js`; a human approves each new entry.";
 const TS_WRAPPERS = new Set([
@@ -102,12 +104,52 @@ function findVariable(scope, name) {
 	return undefined;
 }
 
+function braceSequence(pattern) {
+	if (UNEXPANDED_GLOB.test(pattern)) return undefined;
+	const groups = [[[]]];
+	let previous;
+	for (const char of pattern) {
+		const options = groups.at(-1);
+		if (char === '{') groups.push([[]]);
+		else if (char === ',' && groups.length > 1) options.push([]);
+		else if (char === '}' && groups.length > 1) {
+			groups.pop();
+			const parent = groups.at(-1).at(-1);
+			if (options.length > 1) parent.push(options);
+			else parent.push('{', ...options[0], '}');
+		} else if (char === '.' && previous === '.' && groups.length > 1) return undefined;
+		else options.at(-1).push(char);
+		previous = char;
+	}
+	return groups.length === 1 ? groups[0][0] : undefined;
+}
+
+const alternativeCount = (sequence) =>
+	sequence.reduce(
+		(count, item) =>
+			typeof item === 'string'
+				? count
+				: count * item.reduce((sum, option) => sum + alternativeCount(option), 0),
+		1
+	);
+
+function expand(sequence) {
+	let results = [''];
+	for (const item of sequence) {
+		const tails = typeof item === 'string' ? [item] : item.flatMap(expand);
+		results = results.flatMap((head) => tails.map((tail) => head + tail));
+	}
+	return results;
+}
+
+const isFilePath = (file) =>
+	file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+
 function braceAlternatives(pattern) {
-	const group = /\{([^{}]*)\}/.exec(pattern);
-	if (!group) return [pattern];
-	const before = pattern.slice(0, group.index);
-	const after = pattern.slice(group.index + group[0].length);
-	return group[1].split(',').flatMap((option) => braceAlternatives(before + option + after));
+	const sequence = braceSequence(pattern);
+	return sequence && alternativeCount(sequence) <= MAX_BRACE_ALTERNATIVES
+		? expand(sequence).filter(isFilePath)
+		: [];
 }
 
 const isImportMeta = (node) =>
@@ -644,11 +686,10 @@ export default {
 			for (const pattern of list) {
 				const value = evaluate(pattern, new Map());
 				if (value === undefined || value.startsWith('!')) continue;
-				const files = braceAlternatives(value).map(specifierPath);
-				check(
-					node,
-					files.find((file) => file !== undefined && authoredSource(file))
-				);
+				const file = specifierPath(value);
+				if (file === undefined) continue;
+				const relative = path.relative(cwd, file).split(path.sep).join('/');
+				check(node, [...braceAlternatives(relative), relative].find(authoredSource));
 			}
 		}
 

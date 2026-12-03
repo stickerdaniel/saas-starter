@@ -100,6 +100,14 @@ describe('no-source-text-read', () => {
 		[
 			'a raw import.meta.glob with a brace extension',
 			`import.meta.glob('/src/**/*.{ts,svelte}', { query: '?raw' });`
+		],
+		[
+			'a raw glob whose second brace alternative alone is code',
+			`import.meta.glob('/src/**/*.{css,ts}', { query: '?raw' });`
+		],
+		[
+			'a raw glob under a literal brace group named like a test directory',
+			`import.meta.glob('/src/{__tests__}/*.{css,ts}', { query: '?raw' });`
 		]
 	])('reports a read through %s', (_kind, code) => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
@@ -132,6 +140,19 @@ describe('no-source-text-read', () => {
 			expect.objectContaining({ line: code.split('\n').length, messageId: 'sourceTextRead' })
 		]);
 	});
+
+	it.each([
+		[
+			'21 repeated brace groups',
+			`import.meta.glob('/src/${'{a,b}'.repeat(21)}.ts', { query: '?raw' });`
+		]
+	])(
+		'reports a raw glob of %s once',
+		(_kind, code) => {
+			expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
+		},
+		250
+	);
 
 	it('reports the call to a wrapper on the line of the call', () => {
 		const code = `${fsImport}const read = (p: string) => readFileSync(p, 'utf8');\n\nread('src/lib/convex/users.ts');`;
@@ -406,6 +427,22 @@ describe('no-source-text-read', () => {
 		[
 			'a raw glob whose brace alternatives are not code',
 			`import.meta.glob('/src/**/*.{css,html}', { query: '?raw' });`
+		],
+		[
+			'a raw glob under a literal brace group named like a root',
+			`import.meta.glob('/{src}/module.ts', { query: '?raw' });`
+		],
+		[
+			'a raw glob whose brace alternative is a literal group named like a root',
+			`import.meta.glob('/{public,{src}}/module.ts', { query: '?raw' });`
+		],
+		[
+			'a raw glob with brace alternatives inside literal braces',
+			`import.meta.glob('/{{src,scripts}}/module.ts', { query: '?raw' });`
+		],
+		[
+			'a raw glob whose code alternative ends in a slash',
+			`import.meta.glob('/src/lib/{users.ts/,users.css}', { query: '?raw' });`
 		],
 		[
 			'a wrapper that ignores its parameter for the path',
