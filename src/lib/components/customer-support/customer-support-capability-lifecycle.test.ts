@@ -272,6 +272,7 @@ describe('legacy support id', () => {
 		state.session = { user: { id: 'user-1' } };
 		state.supportUserId.current = 'anon_visitor';
 		mountMigrationBootstrap();
+		await vi.dynamicImportSettled();
 		await tick();
 
 		expect(state.signInVisitor).not.toHaveBeenCalled();
