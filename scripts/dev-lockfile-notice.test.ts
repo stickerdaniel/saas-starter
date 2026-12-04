@@ -22,7 +22,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_MS = 180_000;
 const NOTICE_MS = 30_000;
 const STOP_MS = 20_000;
-const EDIT_MS = 100;
 const CASE_MS = READY_MS + 4 * NOTICE_MS + STOP_MS;
 const LOCKFILE_NOTICE = '[confect-dev] bun.lock changed. Restart the dev server to apply it.';
 const LOCAL_READY = /^\[confect-dev\] Backend ready at \S+\. Watching for changes\.$/;
@@ -336,25 +335,12 @@ async function startReady(script: Script, ready: RegExp): Promise<Command> {
 		READY_MS,
 		`Fixture fault: ${script} never printed the runner's readiness line`
 	);
-	let edits = 0;
-	const edit = () => {
-		edits += 1;
-		rewrite(
-			'package.json',
-			Buffer.concat([original('package.json'), Buffer.from('\n'.repeat(edits))])
-		);
-	};
-	edit();
-	const repeat = setInterval(edit, EDIT_MS);
-	try {
-		await command.waitFor(
-			noticeOf('package.json'),
-			NOTICE_MS,
-			`${script} gave no package.json notice`
-		);
-	} finally {
-		clearInterval(repeat);
-	}
+	rewrite('package.json', Buffer.concat([original('package.json'), Buffer.from('\n')]));
+	await command.waitFor(
+		noticeOf('package.json'),
+		NOTICE_MS,
+		`${script} gave no package.json notice`
+	);
 	return command;
 }
 

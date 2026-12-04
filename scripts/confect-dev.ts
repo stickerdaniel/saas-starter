@@ -28,6 +28,7 @@ const BACKEND_ROOT = path.resolve(import.meta.dirname, '..');
 const SOURCE_DIRECTORIES: readonly string[] = ['src'];
 const STARTUP_DEADLINE_MS = 300_000;
 const STARTUP_POLL_MS = 100;
+const NAMED_POLL_MS = 1_000;
 const PUSH_LIMITS: PushLimits = { timeoutMs: 120_000, graceMs: 5_000 };
 const ENV_SCHEMA = '.env-convex.schema';
 const RESTART_FILES: ReadonlySet<string> = new Set(['convex.json', 'package.json']);
@@ -233,15 +234,6 @@ function digestOf(file: string): string | undefined {
 const canonicalOf = (file: string) =>
 	path.join(realpathSync.native(path.dirname(file)), path.basename(file));
 
-function targetOf(file: string): string | undefined {
-	try {
-		return realpathSync.native(file);
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-		return undefined;
-	}
-}
-
 const slashed = (file: string) => file.split(path.sep).join('/');
 
 function edgeDirectories(root: string): string[] {
@@ -262,17 +254,13 @@ export function watchCheckout(
 	const changed = createChangeFilter();
 	const checkout = realpathSync.native(root);
 	const schema = path.join(checkout, ENV_SCHEMA);
-	const own = [schema, ...[...RESTART_FILES].map((file) => path.join(checkout, file))];
-	const named = new Map(own.map((file) => [file, file] as const));
-	for (const file of restartFiles.map(canonicalOf)) {
-		const target = targetOf(file);
-		if (target !== undefined && !named.has(target)) named.set(target, file);
-		named.set(file, file);
-	}
-	const digests = new Map<string, string | undefined>();
-	const compare = (watched: string) => {
-		const file = named.get(watched);
-		if (file === undefined) return;
+	const named = new Set([
+		schema,
+		...[...RESTART_FILES].map((file) => path.join(checkout, file)),
+		...restartFiles.map(canonicalOf)
+	]);
+	const digests = new Map([...named].map((file) => [file, digestOf(file)] as const));
+	const compare = (file: string) => {
 		const digest = digestOf(file);
 		if (digest === digests.get(file)) return;
 		digests.set(file, digest);
@@ -288,7 +276,6 @@ export function watchCheckout(
 			const file = slashed(filename.toString());
 			if (accepts(file) && changed(path.join(directory, file))) handlers.onSource();
 		});
-	const directories = new Set([...named.keys()].map((file) => path.dirname(file)));
 	const watchers = [
 		...SOURCE_DIRECTORIES.filter((directory) => existsSync(path.join(checkout, directory))).map(
 			(directory) =>
@@ -299,16 +286,14 @@ export function watchCheckout(
 		),
 		...edgeDirectories(checkout).map((directory) =>
 			watchTree(directory, (file) => !file.split('/').includes('node_modules'))
-		),
-		...[...directories].map((directory) =>
-			watch(directory, (_event, filename) => {
-				if (filename !== null) compare(path.join(directory, filename.toString()));
-			})
 		)
 	];
-	for (const file of new Set(named.values())) digests.set(file, digestOf(file));
+	const poll = setInterval(() => {
+		for (const file of named) compare(file);
+	}, NAMED_POLL_MS);
 	return {
 		close: () => {
+			clearInterval(poll);
 			for (const watcher of watchers) watcher.close();
 		}
 	};
