@@ -130,19 +130,19 @@ jobs:
       - run: bun scripts/static-checks.ts --ci --scope lint
       - name: Check that the committed Confect codegen is current
         run: |
-          bun run confect:codegen
-          status="$(git status --porcelain=v1 --untracked-files=all -- src/lib/convex src/lib/confect/_generated)"
+          bun run --cwd packages/backend confect:codegen
+          status="$(git status --porcelain=v1 --untracked-files=all -- packages/backend/convex packages/backend/confect/_generated)"
           if [ -n "$status" ]; then
-            echo "src/lib/convex or src/lib/confect/_generated differs from a fresh codegen run. Run bun run confect:codegen and commit the result." >&2
+            echo "packages/backend/convex or packages/backend/confect/_generated differs from a fresh codegen run. Run bun run --cwd packages/backend confect:codegen and commit the result." >&2
             printf '%s\n' "$status" >&2
-            git diff -- src/lib/convex src/lib/confect/_generated | head -c 20000 >&2 || true
+            git diff -- packages/backend/convex packages/backend/confect/_generated | head -c 20000 >&2 || true
             exit 1
           fi
       # Unit Tests runs this too, but docs/deployment/previews.md tells forks to require only this job.
-      - name: Check that the committed icons match static/logo.svg
+      - name: Check that the committed icons match apps/web/static/logo.svg
         run: |
-          bun run generate:logos
-          test -z "$(git status --porcelain=v1 --untracked-files=all -- static)"
+          bun run --cwd apps/web generate:logos
+          test -z "$(git status --porcelain=v1 --untracked-files=all -- apps/web/static)"
       # Refuses to remove a Convex function that deployed app code still calls
       # (see https://github.com/stickerdaniel/saas-starter/issues/789). The PR run
       # checks its candidate; later target changes require integration inspection.
@@ -193,12 +193,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun scripts/static-checks.ts --ci --scope types
       - name: Run the Effect suites under Bun's test runner
-        if: hashFiles('src/lib/effect/*.test.ts') != ''
-        run: bun run test:bun
+        if: hashFiles('packages/backend/shared/effect/*.test.ts') != ''
+        run: bun run --cwd packages/backend test:bun
       # The unit shards run this too, but a matrix without tooling rows would skip it there.
       - name: Check that every Vitest project runs in the unit shards
         if: hashFiles('scripts/workflow-artifacts.test.ts') != ''
-        run: bun vitest --config vitest.tooling.config.ts --run scripts/workflow-artifacts.test.ts -t 'runs every Vitest project as one complete set of shards'
+        run: bun run test:root scripts/workflow-artifacts.test.ts -t 'runs every Vitest project as one complete set of shards'
 
   browser-fixtures:
     name: Browser Fixtures
@@ -212,8 +212,9 @@ jobs:
       # The runner image ships Chrome's system libraries. --with-deps adds an apt
       # download from the Ubuntu mirror, which has stalled this job past its timeout.
       - run: bunx playwright install chromium --only-shell
-      - run: bun run check:table-scroll
-      - run: bun run check:streamdown-overlay
+        working-directory: apps/web
+      - run: bun run --cwd apps/web check:table-scroll
+      - run: bun run --cwd apps/web check:streamdown-overlay
 
   docs-fixture:
     name: Docs Fixture
@@ -226,17 +227,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       # The fixture app needs the generated content and declarations of a full install.
-      - if: hashFiles('scripts/check-docs-fixture.ts') != ''
+      - if: hashFiles('apps/web/scripts/check-docs-fixture.ts') != ''
         run: bun install --frozen-lockfile
       # The published fixture is also driven in headless Chromium.
-      - if: hashFiles('scripts/check-docs-fixture.ts') != ''
+      - if: hashFiles('apps/web/scripts/check-docs-fixture.ts') != ''
+        working-directory: apps/web
         run: bunx playwright install chromium --only-shell
       # Builds the app once per fixture catalog for adapter-node and checks its responses.
-      - if: hashFiles('scripts/check-docs-fixture.ts') != ''
-        run: bun run check:docs-fixture
+      - if: hashFiles('apps/web/scripts/check-docs-fixture.ts') != ''
+        run: bun run --cwd apps/web check:docs-fixture
 
   unit-test-shards:
-    name: Unit Tests (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.count }})
+    name: Unit Tests (${{ matrix.workspace }} ${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.count }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -249,30 +251,109 @@ jobs:
       # tooling suites (18 to 38 s each) in snake order instead, one or two per tooling shard.
       matrix:
         include:
-          - { project: app, shard: 1, count: 12 }
-          - { project: app, shard: 2, count: 12 }
-          - { project: app, shard: 3, count: 12 }
-          - { project: app, shard: 4, count: 12 }
-          - { project: app, shard: 5, count: 12 }
-          - { project: app, shard: 6, count: 12 }
-          - { project: app, shard: 7, count: 12 }
-          - { project: app, shard: 8, count: 12 }
-          - { project: app, shard: 9, count: 12 }
-          - { project: app, shard: 10, count: 12 }
-          - { project: app, shard: 11, count: 12 }
-          - { project: app, shard: 12, count: 12 }
-          - { project: tooling, shard: 1, count: 12 }
-          - { project: tooling, shard: 2, count: 12 }
-          - { project: tooling, shard: 3, count: 12 }
-          - { project: tooling, shard: 4, count: 12 }
-          - { project: tooling, shard: 5, count: 12 }
-          - { project: tooling, shard: 6, count: 12 }
-          - { project: tooling, shard: 7, count: 12 }
-          - { project: tooling, shard: 8, count: 12 }
-          - { project: tooling, shard: 9, count: 12 }
-          - { project: tooling, shard: 10, count: 12 }
-          - { project: tooling, shard: 11, count: 12 }
-          - { project: tooling, shard: 12, count: 12 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 1, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 2, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 3, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 4, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 5, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 6, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 7, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 8, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: tooling, shard: 1, count: 2 }
+          - { workspace: apps/web, script: 'test:files', project: tooling, shard: 2, count: 2 }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 1,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 2,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 3,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 4,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 5,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 6,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - { workspace: packages/ui, script: 'test:files', project: ui, shard: 1, count: 1 }
+          - {
+              workspace: packages/emails,
+              script: 'test:files',
+              project: emails,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/emails,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/tooling,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/tooling,
+              script: 'test:files',
+              project: tooling-jsdom,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/eslint-plugin,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 1, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 2, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 3, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 4, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 5, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 6, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 7, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 8, count: 8 }
     env:
       PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
       PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
@@ -280,7 +361,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
-      - run: bun run test:unit --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.count }}
+      - run: bun run --cwd ${{ matrix.workspace }} ${{ matrix.script }} --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.count }}
 
   unit-tests:
     name: Unit Tests
@@ -326,7 +407,8 @@ jobs:
             /.npmrc
             /patches/
             /packages/eslint-plugin/package.json
-            /scripts/vitest-settings.ts
+            /packages/tooling/package.json
+            /packages/tooling/src/vitest-settings.ts
             /tsconfig.tooling.json
             /.github/workflows/static-checks.yml
             /scripts/upstream-report-scope.ts

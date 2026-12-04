@@ -16,20 +16,20 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
-import { sanitizedGitEnv } from '../../git-context';
-import { withSvelteKitSyncLockSync } from '../../svelte-kit-sync-lock';
-import { testExecutable } from '../../test-executable';
-import { linkDependencies } from './private-checkout';
+import { sanitizedGitEnv } from '../../../packages/tooling/src/git-context';
+import { withSvelteKitSyncLockSync } from '../../../apps/web/scripts/svelte-kit-sync-lock';
+import { testExecutable } from '../../../packages/tooling/src/test-executable';
+import { linkDependencies } from '../../../packages/tooling/src/private-checkout';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const BUN = testExecutable('bun');
 export const KNIP: CommandInvocation = { command: 'bun', args: ['knip', '--no-progress'] };
 export const CLI_KNIP: CommandInvocation = {
 	command: 'bun',
-	args: ['run', '--cwd', 'packages/create-saas-starter', 'knip', '--no-progress'],
-	cwd: ''
+	args: ['run', 'knip', '--no-progress'],
+	cwd: 'packages/create-saas-starter'
 };
-export const CLI_TYPES: CommandInvocation = { command: 'bun', args: ['run', 'check:cli'] };
+export const CLI_TYPES: CommandInvocation = { command: 'bun', args: ['run', 'typecheck'] };
 export const APP_TYPES: CommandInvocation = {
 	command: 'bun',
 	args: ['svelte-check', '--tsconfig', './tsconfig.json', '--tsgo-experimental-api']
@@ -53,25 +53,30 @@ const OVERLAY_PATHSPECS = [
 	'scripts',
 	'.agents/skills/upstream-sync/layout/v3.ts',
 	'packages/eslint-plugin/src/control-character-policy.js',
+	'packages/tooling/src',
+	'scripts/convex-consumer-compat.ts',
 	'knowledge-policy.config.ts',
-	'src/lib/content/legal-content-dates.ts',
-	'src/lib/content/legal-metadata.ts',
-	'src/lib/i18n/language-codes.generated.js',
-	'tsconfig.json'
+	'apps/web/scripts/svelte-kit-sync-lock.ts',
+	'apps/web/src/lib/content/legal-content-dates.ts',
+	'apps/web/src/lib/content/legal-metadata.ts',
+	'apps/web/src/lib/i18n/language-codes.generated.js',
+	'tsconfig.json',
+	'packages/tooling/tsconfig.base.json'
 ];
 // Sources required to keep a clone run from passing without seeing the change under test.
 const REQUIRED_SOURCES = [
 	'scripts/static-checks.ts',
 	'.agents/skills/upstream-sync/layout/v3.ts',
 	'scripts/template-setup.ts',
-	'src/lib/content/legal-content-dates.ts',
-	'src/lib/content/legal-metadata.ts',
+	'apps/web/src/lib/content/legal-content-dates.ts',
+	'apps/web/src/lib/content/legal-metadata.ts',
 	'scripts/terminal-output.ts',
 	'scripts/convex-consumer-compat.ts',
 	'scripts/english-policy/content.ts',
 	'packages/eslint-plugin/src/control-character-policy.js',
+	'packages/tooling/src/git-context.ts',
 	'knowledge-policy.config.ts',
-	'src/lib/i18n/language-codes.generated.js'
+	'apps/web/src/lib/i18n/language-codes.generated.js'
 ];
 // Tracked files the checker reads beyond its own sources, or that the cases stage and name: the
 // line-ending and ignore rules, the manifest, the other type project configs, the page template
@@ -82,12 +87,20 @@ const CHECKER_TEMPLATE_FILES = [
 	'.gitignore',
 	'.prettierignore',
 	'package.json',
+	'apps/web/package.json',
+	'packages/backend/package.json',
+	'packages/ui/package.json',
+	'packages/emails/package.json',
+	'packages/product-config/package.json',
+	'packages/tooling/package.json',
+	'packages/eslint-plugin/package.json',
 	'.agents/skills/tsconfig.json',
-	'src/lib/convex/tsconfig.json',
-	'src/app.html',
-	'src/lib/billing/checkout-result.ts',
-	'src/lib/confect/constants.ts',
-	'static/favicon.ico'
+	'apps/web/tsconfig.json',
+	'packages/backend/convex/tsconfig.json',
+	'apps/web/src/app.html',
+	'apps/web/src/lib/billing/checkout-result.ts',
+	'packages/backend/confect/constants.ts',
+	'apps/web/static/favicon.ico'
 ];
 // Stand-ins for the application and documentation corpus. Full-project runs scan every
 // Markdown file, and the real README links documents the template leaves out. TypeScript
@@ -131,7 +144,7 @@ export type SharedKitState = { directory: string; app: string[] | 'absent'; seed
  * Other `.cache` entries belong to tools that concurrent suites run, so they are not compared.
  */
 function sharedKitState(): SharedKitState {
-	const modules = path.join(ROOT, 'node_modules');
+	const modules = path.join(ROOT, 'apps/web', 'node_modules');
 	const app = path.join(modules, '$app');
 	const cache = path.join(modules, '.cache');
 	return {
@@ -335,7 +348,7 @@ function seedCreatorState(
 	const template = JSON.parse(
 		readFileSync(path.join(ROOT, 'scripts/__fixtures__/template-setup/package.json'), 'utf8')
 	) as { scripts: Record<string, string> & { postinstall: string; test: string } };
-	const rootScripts = state === 'absent' ? [] : (seed.rootScripts ?? ROOT_CREATOR_SCRIPTS);
+	const rootScripts = state === 'absent' ? [] : (seed.rootScripts ?? []);
 	const chained = rootScripts.length > 0;
 	const child = path.join(repository, 'packages/create-saas-starter');
 	const workflow = path.join(repository, '.github/workflows/create-saas-starter.yml');
@@ -359,7 +372,8 @@ function seedCreatorState(
 		if (state === 'present')
 			writeFileSync(
 				path.join(child, 'package.json'),
-				seed.childManifest ?? '{"name":"create-saas-starter","scripts":{"knip":"knip"}}\n'
+				seed.childManifest ??
+					'{"name":"create-saas-starter","scripts":{"typecheck":"tsc --noEmit","test":"vitest run","build":"bun scripts/build.ts","test:packed":"bun scripts/test-packed.ts","knip":"knip"}}\n'
 			);
 		else rmSync(path.join(child, 'package.json'), { force: true });
 	}
@@ -590,7 +604,7 @@ export function knipSuite() {
 			);
 			if (clone.status !== 0) throw new Error(`Local checker clone failed: ${clone.stderr}`);
 			// The template's own node_modules, which holds the seeded `$app`.
-			for (const modules of ['node_modules']) {
+			for (const modules of ['node_modules', 'apps/web/node_modules']) {
 				symlinkSync(
 					path.join(checkerTemplateRepository, modules),
 					path.join(repository, modules),
@@ -660,14 +674,13 @@ export function knipSuite() {
 		prepareCheckerTemplate(checkerTemplateRepository);
 		// After the template commit, which force-adds everything present.
 		linkDependencies(realpathSync.native(ROOT), checkerTemplateRepository);
-		const templateAppBeforeSeed = existsSync(
-			path.join(checkerTemplateRepository, 'node_modules', '$app')
-		);
+		const templateApp = path.join(checkerTemplateRepository, 'apps/web');
+		const templateAppBeforeSeed = existsSync(path.join(templateApp, 'node_modules', '$app'));
 		// Holding this checkout's sync lock keeps a concurrent static-check run from syncing it
 		// between the two snapshots, so any difference comes from the seed.
 		const [sharedKitStateBefore, sharedKitStateAfter] = withSvelteKitSyncLockSync(ROOT, () => {
 			const before = sharedKitState();
-			seedGeneratedKitProject(checkerTemplateRepository);
+			seedGeneratedKitProject(templateApp);
 			return [before, sharedKitState()] as const;
 		});
 		return {

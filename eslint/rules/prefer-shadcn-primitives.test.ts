@@ -12,7 +12,7 @@ const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 function lint(
 	template: string,
-	filename = 'src/lib/components/app.svelte'
+	filename = 'apps/web/src/lib/components/app.svelte'
 ): Array<{ messageId: string }> {
 	const reports: Array<{ messageId: string }> = [];
 	const ast = parser.parseForESLint(template, {});
@@ -141,29 +141,29 @@ const PRIMITIVE_CASES = [
 ] as const;
 
 const EMAIL_PATHS = [
-	'src/lib/emails/NewEmail.svelte',
-	'src/lib/emails/templates/NewPromoEmail.svelte',
-	'src/lib/emails/future/deep/NewPromoEmail.svelte',
-	'src/lib/emails/components/layout/EmailHeader.svelte'
+	'packages/emails/src/NewEmail.svelte',
+	'packages/emails/src/templates/NewPromoEmail.svelte',
+	'packages/emails/src/future/deep/NewPromoEmail.svelte',
+	'packages/emails/src/components/layout/EmailHeader.svelte'
 ];
 
 const EXEMPT_PATH_CASES = [
-	'src/lib/components/ui/future/primitive.svelte',
-	'src/lib/components/ai-elements/future/primitive.svelte',
-	'src/lib/components/prompt-kit/future/primitive.svelte',
-	'src/lib/chat/ui/test-fixtures/future/primitive.svelte',
-	'src/lib/components/obfuscated-email.svelte'
+	'packages/ui/src/components/ui/future/primitive.svelte',
+	'apps/web/src/lib/components/ai-elements/future/primitive.svelte',
+	'apps/web/src/lib/components/prompt-kit/future/primitive.svelte',
+	'apps/web/src/lib/chat/ui/test-fixtures/future/primitive.svelte',
+	'apps/web/src/lib/components/obfuscated-email.svelte'
 ];
 
 const APP_GATED_PATHS = [
-	'src/routes/[[lang]]/app/settings/email-settings.svelte',
-	'src/routes/[[lang]]/admin/settings/add-email-dialog.svelte',
-	'src/routes/[[lang]]/app/settings/add-email-dialog.svelte',
-	'src/lib/components/app.svelte',
-	'src/lib/chat/ui/PrimitiveExample.svelte',
-	'src/lib/emails-old/NewPromoEmail.svelte',
-	'src/lib/components/email-settings.svelte',
-	'src/lib/components/obfuscated-email-copy.svelte'
+	'apps/web/src/routes/[[lang]]/app/settings/email-settings.svelte',
+	'apps/web/src/routes/[[lang]]/admin/settings/add-email-dialog.svelte',
+	'apps/web/src/routes/[[lang]]/app/settings/add-email-dialog.svelte',
+	'apps/web/src/lib/components/app.svelte',
+	'apps/web/src/lib/chat/ui/PrimitiveExample.svelte',
+	'apps/web/src/lib/emails-old/NewPromoEmail.svelte',
+	'apps/web/src/lib/components/email-settings.svelte',
+	'apps/web/src/lib/components/obfuscated-email-copy.svelte'
 ];
 
 function filenameVariants(relativePath: string): string[] {
@@ -205,7 +205,7 @@ const TEXT_LIKE_TYPES = ['text', 'email', 'password', 'search', 'tel', 'url', 'n
 
 const ALL_EXEMPT_PATHS = [
 	...EMAIL_PATHS,
-	'src/lib/emails/templates/VerificationEmail.svelte',
+	'packages/emails/src/templates/VerificationEmail.svelte',
 	...EXEMPT_PATH_CASES
 ];
 
@@ -344,7 +344,7 @@ const SCOPED_CASES = [
 	}
 ] as const;
 
-const REAL_APP_FILE = 'src/lib/components/authenticated/authenticated-sidebar.svelte';
+const REAL_APP_FILE = 'apps/web/src/lib/components/authenticated/authenticated-sidebar.svelte';
 
 async function lintWithRealConfig(source: string, filename: string) {
 	expect(existsSync(path.isAbsolute(filename) ? filename : path.join(repoRoot, filename))).toBe(
@@ -424,7 +424,7 @@ describe('prefer-shadcn-primitives', () => {
 	it('skips shadcn ui wrappers', () => {
 		const reports = lint(
 			'<button type="button">Save</button>',
-			'src/lib/components/ui/button/button.svelte'
+			'packages/ui/src/components/ui/button/button.svelte'
 		);
 		expect(reports).toHaveLength(0);
 	});
@@ -453,11 +453,13 @@ describe('email path policy', () => {
 
 	it.each(
 		PRIMITIVE_CASES.flatMap((primitive) =>
-			filenameVariants('src/lib/emails/templates/VerificationEmail.svelte').map((filename) => ({
-				filename,
-				key: primitive.key,
-				source: primitive.source
-			}))
+			filenameVariants('packages/emails/src/templates/VerificationEmail.svelte').map(
+				(filename) => ({
+					filename,
+					key: primitive.key,
+					source: primitive.source
+				})
+			)
 		)
 	)('allows $key on existing VerificationEmail as $filename', ({ source, filename }) => {
 		expect(lint(source, filename)).toEqual([]);
@@ -679,13 +681,13 @@ describe('exception non-transfer on exempt paths', () => {
 
 describe('real ESLint configuration', () => {
 	const appFiles = [
-		'src/lib/components/authenticated/authenticated-sidebar.svelte',
-		'src/routes/[[lang]]/app/settings/email-settings.svelte',
-		'src/routes/[[lang]]/admin/settings/add-email-dialog.svelte'
+		'apps/web/src/lib/components/authenticated/authenticated-sidebar.svelte',
+		'apps/web/src/routes/[[lang]]/app/settings/email-settings.svelte',
+		'apps/web/src/routes/[[lang]]/admin/settings/add-email-dialog.svelte'
 	];
 	const emailFiles = [
-		'src/lib/emails/templates/VerificationEmail.svelte',
-		'src/lib/emails/components/layout/EmailHeader.svelte'
+		'packages/emails/src/templates/VerificationEmail.svelte',
+		'packages/emails/src/components/layout/EmailHeader.svelte'
 	];
 
 	it.each(PRIMITIVE_CASES.flatMap((primitive) => appFiles.map((file) => ({ ...primitive, file }))))(
@@ -715,8 +717,8 @@ describe('real ESLint configuration', () => {
 
 	it('future email filenames still select the rule at error', async () => {
 		for (const file of [
-			'src/lib/emails/templates/NewPromoEmail.svelte',
-			'src/lib/emails/future/deep/NewPromoEmail.svelte'
+			'packages/emails/src/templates/NewPromoEmail.svelte',
+			'packages/emails/src/future/deep/NewPromoEmail.svelte'
 		]) {
 			await assertConfiguredAtError(file);
 			await assertConfiguredAtError(path.join(repoRoot, file));
@@ -816,15 +818,15 @@ describe('real ESLint configuration', () => {
 			},
 			{
 				source: '<input type="file" hidden />',
-				file: 'src/lib/chat/ui/ChatInput.svelte'
+				file: 'apps/web/src/lib/chat/ui/ChatInput.svelte'
 			},
 			{
 				source: '<input type="hidden" />',
-				file: 'src/lib/chat/ui/ChatInput.svelte'
+				file: 'apps/web/src/lib/chat/ui/ChatInput.svelte'
 			},
 			{
 				source: '<div role="dialog"></div>',
-				file: 'src/lib/components/customer-support/screenshot-editor/ScreenshotEditor.svelte'
+				file: 'apps/web/src/lib/components/customer-support/screenshot-editor/ScreenshotEditor.svelte'
 			},
 			{
 				source:
@@ -843,17 +845,17 @@ describe('real ESLint configuration', () => {
 			{
 				source:
 					'<script>import AvatarHeading from "#lib/components/customer-support/avatar-heading.svelte"; const title = "Help";</script>\n<AvatarHeading {title} />',
-				file: 'src/lib/components/customer-support/threads-overview.svelte'
+				file: 'apps/web/src/lib/components/customer-support/threads-overview.svelte'
 			},
 			{
 				source:
 					'<script>import { PromptSuggestion } from "#lib/components/prompt-kit/prompt-suggestion/index.js"; const title = "Help";</script>\n<PromptSuggestion {title} />',
-				file: 'src/lib/chat/ui/ChatInput.svelte'
+				file: 'apps/web/src/lib/chat/ui/ChatInput.svelte'
 			},
 			{
 				source:
 					'<script>import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js"; const title = "Help";</script>\n<DropdownMenu.Item {title} />',
-				file: 'src/lib/components/nav-user.svelte'
+				file: 'apps/web/src/lib/components/nav-user.svelte'
 			}
 		];
 		for (const { source, file } of samples) {

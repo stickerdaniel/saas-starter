@@ -52,7 +52,7 @@ sync bot) can keep the PR's overall state `UNSTABLE` permanently; merge once the
 
 ```bash
 bun run lint            # whole-project (eslint . + oxlint)
-bun run check:convex    # or the repo's backend typecheck
-bun run test:unit
-bun run build
+bun run --filter @repo/backend check:convex    # or the repo's backend typecheck
+bun run --filter @repo/web test:unit
+bun run --filter @repo/web build
 ```

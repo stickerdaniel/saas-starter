@@ -38,7 +38,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'pat
 import { createInterface, type Interface } from 'readline';
 import { domainToASCII, pathToFileURL } from 'url';
 import { parseArgs } from 'util';
-import { isIsoCalendarDate } from '../src/lib/content/legal-metadata';
+import { isIsoCalendarDate } from '../apps/web/src/lib/content/legal-metadata';
 import {
 	archiveFiles,
 	checkedPath,
@@ -46,7 +46,12 @@ import {
 	PathSetDeletionError,
 	reduceManifest
 } from './export-profile';
-import { inPathSets, isPathSetNameList, type PathSetName, type Tree } from './path-sets';
+import {
+	inPathSets,
+	isPathSetNameList,
+	type PathSetName,
+	type Tree
+} from '../packages/tooling/src/path-sets';
 
 const ROOT = join(import.meta.dirname, '..');
 

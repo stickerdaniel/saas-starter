@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount, tick, unmount } from 'svelte';
+import type * as Svelte from 'svelte';
+
+vi.mock('svelte', () =>
+	vi.importActual<typeof Svelte>('../../../../../node_modules/svelte/src/index-client.js')
+);
+vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
+
+vi.hoisted(() => {
+	Object.defineProperty(window, 'matchMedia', {
+		configurable: true,
+		value: (media: string) => ({
+			matches: false,
+			media,
+			addEventListener() {},
+			removeEventListener() {}
+		})
+	});
+});
+
+const passkey = vi.hoisted(() => ({
+	listUserPasskeys: vi.fn().mockResolvedValue({ data: [], error: null }),
+	addPasskey: vi.fn(),
+	deletePasskey: vi.fn()
+}));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('#lib/auth-client-oauth.js', () => ({ oauthAuthClient: { passkey } }));
+vi.mock('@repo/ui/src/hooks/use-haptic.svelte.ts', () => ({ haptic: { trigger: vi.fn() } }));
+vi.mock('$app/state', () => ({ page: { data: { lang: 'en' } } }));
+vi.mock('svelte-sonner', () => ({ toast }));
+
+import en from '@repo/product-config/src/i18n/en.json';
+import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
+import SecuritySettingsHarness from './test-fixtures/SecuritySettingsHarness.svelte';
+
+let component: ReturnType<typeof mount> | undefined;
+
+async function render(props: { name?: string; language?: string } = {}) {
+	component = mount(SecuritySettingsHarness, { target: document.body, props });
+	await tick();
+	await vi.waitFor(() => expect(document.querySelector('input')).not.toBeNull());
+	return component;
+}
+
+function nameInput() {
+	return document.querySelector<HTMLInputElement>('input')!;
+}
+
+async function editName(name: string) {
+	nameInput().value = name;
+	nameInput().dispatchEvent(new Event('input', { bubbles: true }));
+	await tick();
+}
+
+async function addPasskey() {
+	const button = Array.from(document.querySelectorAll('button')).find((button) =>
+		button.textContent?.includes('Add Passkey')
+	)!;
+	button.click();
+	await vi.waitFor(() => expect(passkey.addPasskey).toHaveBeenCalled());
+	await tick();
+}
+
+beforeEach(() => {
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+	);
+	vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+	vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+		'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
+	);
+	passkey.addPasskey.mockResolvedValue({ data: { id: 'new-passkey' }, error: null });
+});
+
+afterEach(async () => {
+	if (component) await unmount(component);
+	component = undefined;
+	document.body.replaceChildren();
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+	vi.clearAllMocks();
+});
+
+describe('suggested passkey names', () => {
+	it('prefills and submits the first name and detected device', async () => {
+		await render({ name: '  Daniel   Example  ' });
+		expect(nameInput().value).toBe('Daniel’s Mac');
+		await addPasskey();
+		expect(passkey.addPasskey).toHaveBeenCalledWith({ name: 'Daniel’s Mac' });
+		expect(nameInput().value).toBe('Daniel’s Mac');
+	});
+
+	it.each([
+		['de', 'Mac von Daniel'],
+		['es', 'Mac de Daniel'],
+		['fr', 'Mac de Daniel']
+	])('localizes the suggestion in %s', async (language, expected) => {
+		await render({ language });
+		expect(nameInput().value).toBe(expected);
+	});
+
+	it('uses a friendly fallback when the profile name is missing', async () => {
+		await render({ name: ' ' });
+		expect(nameInput().value).toBe('My Mac');
+	});
+
+	it('uses the suggestion when the user clears the field', async () => {
+		await render();
+		await editName('   ');
+		await addPasskey();
+		expect(passkey.addPasskey).toHaveBeenCalledWith({ name: 'Daniel’s Mac' });
+	});
+
+	it('keeps an edited name through profile changes and a failed registration', async () => {
+		const view = await render();
+		await editName('  Work laptop  ');
+		view.setName('Alex Example');
+		await tick();
+		expect(nameInput().value).toBe('  Work laptop  ');
+		passkey.addPasskey.mockResolvedValueOnce({ error: { code: 'AUTH_CANCELLED' } });
+		await addPasskey();
+		expect(passkey.addPasskey).toHaveBeenLastCalledWith({ name: 'Work laptop' });
+		expect(nameInput().value).toBe('  Work laptop  ');
+		await addPasskey();
+		expect(passkey.addPasskey).toHaveBeenLastCalledWith({ name: 'Work laptop' });
+		expect(nameInput().value).toBe('Alex’s Mac');
+	});
+
+	it('updates untouched suggestions while preserving edits across language changes', async () => {
+		const view = await render();
+		view.setName('Alex Example');
+		await tick();
+		expect(nameInput().value).toBe('Alex’s Mac');
+		await editName('Travel key');
+		await view.setLanguage('de');
+		await tick();
+		expect(nameInput().value).toBe('Travel key');
+	});
+});
+
+describe('adding a passkey', () => {
+	it('confirms a stored passkey and refreshes the list', async () => {
+		passkey.listUserPasskeys
+			.mockResolvedValueOnce({ data: [], error: null })
+			.mockResolvedValueOnce({
+				data: [{ id: 'new-passkey', name: 'Daniel’s Mac', createdAt: new Date('2026-01-02') }],
+				error: null
+			});
+		await render();
+		await addPasskey();
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Daniel’s Mac'));
+		expect(passkey.listUserPasskeys).toHaveBeenCalledTimes(2);
+		expect(toast.success).toHaveBeenCalledWith(en.auth.messages.passkey_added);
+		expect(toast.error).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[
+			'a server code with its own message',
+			{ data: null, error: { code: 'SESSION_NOT_FRESH' } },
+			en.auth.messages.session_not_fresh
+		],
+		[
+			'an unknown server code',
+			{ data: null, error: { code: 'SOMETHING_NEW', status: 500 } },
+			en.auth.messages.passkey_add_failed
+		],
+		['a thrown error', new Error('offline'), en.auth.messages.passkey_add_failed],
+		['an empty server response', { data: null, error: null }, en.auth.messages.passkey_add_failed]
+	])('reports %s without claiming success', async (_, outcome, message) => {
+		if (outcome instanceof Error) passkey.addPasskey.mockRejectedValueOnce(outcome);
+		else passkey.addPasskey.mockResolvedValueOnce(outcome);
+		await render();
+		await addPasskey();
+		await vi.waitFor(() => expect(document.body.textContent).toContain(message));
+		expect(toast.error).toHaveBeenCalledExactlyOnceWith(message);
+		expect(toast.success).not.toHaveBeenCalled();
+		expect(haptic.trigger).toHaveBeenCalledWith('error');
+		expect(passkey.listUserPasskeys).toHaveBeenCalledOnce();
+		expect(document.body.textContent).toContain(en.settings.security.no_passkeys);
+	});
+});

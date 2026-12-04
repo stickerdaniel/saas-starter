@@ -101,7 +101,11 @@ const CONFECT_PUBLIC_FUNCTIONS = {
 };
 // Code the Convex runtime loads: the registration modules in the functions directory,
 // the helpers, tests and shared validators beside it, and the local components.
-const CONVEX_RUNTIME_DIRS = ['src/lib/convex', 'src/lib/confect', 'src/lib/convex-components'];
+const CONVEX_RUNTIME_DIRS = [
+	'packages/backend/convex',
+	'packages/backend/confect',
+	'packages/backend/convex-components'
+];
 const convexRuntimeFiles = CONVEX_RUNTIME_DIRS.map((dir) => `${dir}/**/*.ts`);
 const convexRuntimeTrees = CONVEX_RUNTIME_DIRS.map((dir) => `${dir}/**`);
 const FONTLESS_RUNTIME_IMPORT = {
@@ -163,27 +167,27 @@ const PERSISTED_STATE_IMPORT = {
 		'Use persisted() from #lib/storage/persisted.svelte.ts: PersistedState reads storage in its constructor and throws when the browser blocks site data.'
 };
 
-const ACCOUNT_AUTH_OWNER = 'src/lib/auth/account-auth.svelte.ts';
+const ACCOUNT_AUTH_OWNER = 'apps/web/src/lib/auth/account-auth.svelte.ts';
 
 // Web Storage throws a SecurityError from its getter when a browser blocks site
 // data, and runed's PersistedState reads it in its constructor. These files own
 // the guarded access; everything else goes through them. The theme store moves
 // to the ui package, which cannot import src/lib/storage, so it guards its own.
 const WEB_STORAGE_OWNERS = [
-	'src/lib/storage/**',
-	'src/lib/analytics/storage.ts',
-	'src/lib/theme.svelte.ts'
+	'apps/web/src/lib/storage/**',
+	'apps/web/src/lib/analytics/storage.ts',
+	'packages/ui/src/theme.svelte.ts'
 ];
 const WEB_STORAGE_MESSAGE =
 	'Use readItem, writeItem or usable from #lib/storage/web-storage.ts: the getter throws when the browser blocks site data.';
 const SCHEMA_LIBRARY_MESSAGE =
 	'Convex code validates with effect/Schema. A file that must keep valibot is listed in SCHEMA_LIBRARY_EXCEPTIONS with its reason.';
 const SCHEMA_LIBRARY_EXCEPTIONS = {
-	'src/lib/confect/admin/types.ts':
+	'packages/backend/confect/admin/types.ts':
 		'The admin users page imports it, so its valibot schemas ship to the browser.',
-	'src/lib/confect/users.impl.ts':
+	'packages/backend/confect/users.impl.ts':
 		'It parses with passwordValidation from src/lib/schemas/password.ts, which the password forms share.',
-	'src/lib/confect/authServer.ts':
+	'packages/backend/confect/authServer.ts':
 		"Better Auth returns the locale validator's issue message to API callers, and that message is valibot's."
 };
 const EFFECT_LEAF_MODULES = [
@@ -255,7 +259,7 @@ export default defineConfig(
 		ignores: [
 			'scratch/**',
 			'**/_generated/**',
-			'src/lib/confect/convex-env.d.ts',
+			'packages/backend/confect/convex-env.d.ts',
 			'scripts/english-policy/pr-metadata.bundle.mjs'
 		]
 	},
@@ -341,7 +345,25 @@ export default defineConfig(
 	},
 	// Barrel imports from large icon libraries break tree-shaking
 	{
-		files: ['src/**/*.{ts,js,svelte}'],
+		files: [
+			'apps/web/src/**/*.{ts,js,svelte}',
+			'packages/backend/confect/**/*.{ts,js,svelte}',
+			'packages/backend/convex/**/*.{ts,js,svelte}',
+			'packages/backend/convex-components/**/*.{ts,js,svelte}',
+			'packages/emails/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/i18n/**/*.{ts,js,svelte}',
+			'packages/backend/shared/effect/**/*.{ts,js,svelte}',
+			'packages/backend/shared/chat/core/**/*.{ts,js,svelte}',
+			'packages/backend/shared/uploads/**/*.{ts,js,svelte}',
+			'packages/backend/shared/dev/**/*.{ts,js,svelte}',
+			'packages/backend/shared/mcp/**/*.{ts,js,svelte}',
+			'packages/backend/shared/shared/**/*.{ts,js,svelte}',
+			'packages/backend/shared/schemas/**/*.{ts,js,svelte}',
+			'packages/backend/shared/content/**/*.{ts,js,svelte}',
+			'packages/ui/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/config/**/*.{ts,js,svelte}',
+			'packages/tooling/test-setup/**/*.{ts,js,svelte}'
+		],
 		rules: {
 			'@typescript-eslint/no-restricted-imports': [
 				'error',
@@ -350,7 +372,25 @@ export default defineConfig(
 		}
 	},
 	// The aliases of the package.json "imports" of the workspace that holds each pattern.
-	...['src/**/*.{ts,js,svelte}'].map((pattern) => ({
+	...[
+		'apps/web/src/**/*.{ts,js,svelte}',
+		'packages/backend/confect/**/*.{ts,js,svelte}',
+		'packages/backend/convex/**/*.{ts,js,svelte}',
+		'packages/backend/convex-components/**/*.{ts,js,svelte}',
+		'packages/emails/src/**/*.{ts,js,svelte}',
+		'packages/product-config/src/i18n/**/*.{ts,js,svelte}',
+		'packages/backend/shared/effect/**/*.{ts,js,svelte}',
+		'packages/backend/shared/chat/core/**/*.{ts,js,svelte}',
+		'packages/backend/shared/uploads/**/*.{ts,js,svelte}',
+		'packages/backend/shared/dev/**/*.{ts,js,svelte}',
+		'packages/backend/shared/mcp/**/*.{ts,js,svelte}',
+		'packages/backend/shared/shared/**/*.{ts,js,svelte}',
+		'packages/backend/shared/schemas/**/*.{ts,js,svelte}',
+		'packages/backend/shared/content/**/*.{ts,js,svelte}',
+		'packages/ui/src/**/*.{ts,js,svelte}',
+		'packages/product-config/src/config/**/*.{ts,js,svelte}',
+		'packages/tooling/test-setup/**/*.{ts,js,svelte}'
+	].map((pattern) => ({
 		files: [pattern],
 		plugins: {
 			local: localPlugin
@@ -364,12 +404,42 @@ export default defineConfig(
 	})),
 	// Tests seed and inspect real storage, so they stay outside.
 	{
-		files: ['src/**/*.{ts,js,svelte}'],
+		files: [
+			'apps/web/src/**/*.{ts,js,svelte}',
+			'packages/backend/confect/**/*.{ts,js,svelte}',
+			'packages/backend/convex/**/*.{ts,js,svelte}',
+			'packages/backend/convex-components/**/*.{ts,js,svelte}',
+			'packages/emails/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/i18n/**/*.{ts,js,svelte}',
+			'packages/backend/shared/effect/**/*.{ts,js,svelte}',
+			'packages/backend/shared/chat/core/**/*.{ts,js,svelte}',
+			'packages/backend/shared/uploads/**/*.{ts,js,svelte}',
+			'packages/backend/shared/dev/**/*.{ts,js,svelte}',
+			'packages/backend/shared/mcp/**/*.{ts,js,svelte}',
+			'packages/backend/shared/shared/**/*.{ts,js,svelte}',
+			'packages/backend/shared/schemas/**/*.{ts,js,svelte}',
+			'packages/backend/shared/content/**/*.{ts,js,svelte}',
+			'packages/ui/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/config/**/*.{ts,js,svelte}',
+			'packages/tooling/test-setup/**/*.{ts,js,svelte}'
+		],
 		ignores: [
 			...WEB_STORAGE_OWNERS,
 			'**/*.test.ts',
-			'src/**/testing/**',
-			'src/**/test-fixtures/**'
+			'apps/web/src/**/testing/**',
+			'packages/backend/confect/**/testing/**',
+			'packages/backend/convex/**/testing/**',
+			'packages/backend/convex-components/**/testing/**',
+			'packages/ui/src/components/ui/**/testing/**',
+			'packages/emails/src/**/testing/**',
+			'packages/product-config/src/i18n/**/testing/**',
+			'apps/web/src/**/test-fixtures/**',
+			'packages/backend/confect/**/test-fixtures/**',
+			'packages/backend/convex/**/test-fixtures/**',
+			'packages/backend/convex-components/**/test-fixtures/**',
+			'packages/ui/src/components/ui/**/test-fixtures/**',
+			'packages/emails/src/**/test-fixtures/**',
+			'packages/product-config/src/i18n/**/test-fixtures/**'
 		],
 		rules: {
 			'no-restricted-globals': [
@@ -385,13 +455,43 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/**/*.{ts,js,svelte}'],
+		files: [
+			'apps/web/src/**/*.{ts,js,svelte}',
+			'packages/backend/confect/**/*.{ts,js,svelte}',
+			'packages/backend/convex/**/*.{ts,js,svelte}',
+			'packages/backend/convex-components/**/*.{ts,js,svelte}',
+			'packages/emails/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/i18n/**/*.{ts,js,svelte}',
+			'packages/backend/shared/effect/**/*.{ts,js,svelte}',
+			'packages/backend/shared/chat/core/**/*.{ts,js,svelte}',
+			'packages/backend/shared/uploads/**/*.{ts,js,svelte}',
+			'packages/backend/shared/dev/**/*.{ts,js,svelte}',
+			'packages/backend/shared/mcp/**/*.{ts,js,svelte}',
+			'packages/backend/shared/shared/**/*.{ts,js,svelte}',
+			'packages/backend/shared/schemas/**/*.{ts,js,svelte}',
+			'packages/backend/shared/content/**/*.{ts,js,svelte}',
+			'packages/ui/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/config/**/*.{ts,js,svelte}',
+			'packages/tooling/test-setup/**/*.{ts,js,svelte}'
+		],
 		ignores: [
-			'src/lib/storage/**',
+			'apps/web/src/lib/storage/**',
 			ACCOUNT_AUTH_OWNER,
 			'**/*.test.ts',
-			'src/**/testing/**',
-			'src/**/test-fixtures/**'
+			'apps/web/src/**/testing/**',
+			'packages/backend/confect/**/testing/**',
+			'packages/backend/convex/**/testing/**',
+			'packages/backend/convex-components/**/testing/**',
+			'packages/ui/src/components/ui/**/testing/**',
+			'packages/emails/src/**/testing/**',
+			'packages/product-config/src/i18n/**/testing/**',
+			'apps/web/src/**/test-fixtures/**',
+			'packages/backend/confect/**/test-fixtures/**',
+			'packages/backend/convex/**/test-fixtures/**',
+			'packages/backend/convex-components/**/test-fixtures/**',
+			'packages/ui/src/components/ui/**/test-fixtures/**',
+			'packages/emails/src/**/test-fixtures/**',
+			'packages/product-config/src/i18n/**/test-fixtures/**'
 		],
 		rules: {
 			'@typescript-eslint/no-restricted-imports': [
@@ -430,8 +530,26 @@ export default defineConfig(
 	// layout's importer graph is small; a server hook's spans most modules, because
 	// $app/paths reaches the hooks through the generated server.
 	{
-		files: ['src/**/*.{ts,js,svelte}'],
-		ignores: ['src/routes/+layout.svelte'],
+		files: [
+			'apps/web/src/**/*.{ts,js,svelte}',
+			'packages/backend/confect/**/*.{ts,js,svelte}',
+			'packages/backend/convex/**/*.{ts,js,svelte}',
+			'packages/backend/convex-components/**/*.{ts,js,svelte}',
+			'packages/emails/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/i18n/**/*.{ts,js,svelte}',
+			'packages/backend/shared/effect/**/*.{ts,js,svelte}',
+			'packages/backend/shared/chat/core/**/*.{ts,js,svelte}',
+			'packages/backend/shared/uploads/**/*.{ts,js,svelte}',
+			'packages/backend/shared/dev/**/*.{ts,js,svelte}',
+			'packages/backend/shared/mcp/**/*.{ts,js,svelte}',
+			'packages/backend/shared/shared/**/*.{ts,js,svelte}',
+			'packages/backend/shared/schemas/**/*.{ts,js,svelte}',
+			'packages/backend/shared/content/**/*.{ts,js,svelte}',
+			'packages/ui/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/config/**/*.{ts,js,svelte}',
+			'packages/tooling/test-setup/**/*.{ts,js,svelte}'
+		],
+		ignores: ['apps/web/src/routes/+layout.svelte'],
 		rules: {
 			'no-restricted-imports': [
 				'error',
@@ -459,14 +577,32 @@ export default defineConfig(
 	},
 	// No console.log, debug or info in src/ (frontend code)
 	{
-		files: ['src/**/*.{ts,js,svelte}'],
+		files: [
+			'apps/web/src/**/*.{ts,js,svelte}',
+			'packages/backend/confect/**/*.{ts,js,svelte}',
+			'packages/backend/convex/**/*.{ts,js,svelte}',
+			'packages/backend/convex-components/**/*.{ts,js,svelte}',
+			'packages/emails/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/i18n/**/*.{ts,js,svelte}',
+			'packages/backend/shared/effect/**/*.{ts,js,svelte}',
+			'packages/backend/shared/chat/core/**/*.{ts,js,svelte}',
+			'packages/backend/shared/uploads/**/*.{ts,js,svelte}',
+			'packages/backend/shared/dev/**/*.{ts,js,svelte}',
+			'packages/backend/shared/mcp/**/*.{ts,js,svelte}',
+			'packages/backend/shared/shared/**/*.{ts,js,svelte}',
+			'packages/backend/shared/schemas/**/*.{ts,js,svelte}',
+			'packages/backend/shared/content/**/*.{ts,js,svelte}',
+			'packages/ui/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/config/**/*.{ts,js,svelte}',
+			'packages/tooling/test-setup/**/*.{ts,js,svelte}'
+		],
 		ignores: convexRuntimeTrees,
 		rules: {
 			'no-console': ['error', { allow: ['warn', 'error'] }]
 		}
 	},
 	{
-		files: ['src/routes/**/*.svelte'],
+		files: ['apps/web/src/routes/**/*.svelte'],
 		plugins: {
 			local: localPlugin
 		},
@@ -475,7 +611,39 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/**/*.ts', 'src/**/*.js', 'src/**/*.svelte'],
+		files: [
+			'apps/web/src/**/*.ts',
+			'packages/backend/confect/**/*.ts',
+			'packages/backend/convex/**/*.ts',
+			'packages/backend/convex-components/**/*.ts',
+			'packages/emails/src/**/*.ts',
+			'packages/product-config/src/i18n/**/*.ts',
+			'packages/backend/shared/effect/**/*.ts',
+			'packages/backend/shared/chat/core/**/*.ts',
+			'packages/backend/shared/uploads/**/*.ts',
+			'packages/backend/shared/dev/**/*.ts',
+			'packages/backend/shared/mcp/**/*.ts',
+			'packages/backend/shared/shared/**/*.ts',
+			'packages/backend/shared/schemas/**/*.ts',
+			'packages/backend/shared/content/**/*.ts',
+			'packages/ui/src/**/*.ts',
+			'packages/product-config/src/config/**/*.ts',
+			'packages/tooling/test-setup/**/*.ts',
+			'apps/web/src/**/*.js',
+			'packages/backend/confect/**/*.js',
+			'packages/backend/convex/**/*.js',
+			'packages/backend/convex-components/**/*.js',
+			'packages/ui/src/components/ui/**/*.js',
+			'packages/emails/src/**/*.js',
+			'packages/product-config/src/i18n/**/*.js',
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -485,8 +653,55 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/**/*.ts', 'src/**/*.js', 'src/**/*.svelte'],
-		ignores: ['src/**/*.test.ts'],
+		files: [
+			'apps/web/src/**/*.ts',
+			'packages/backend/confect/**/*.ts',
+			'packages/backend/convex/**/*.ts',
+			'packages/backend/convex-components/**/*.ts',
+			'packages/emails/src/**/*.ts',
+			'packages/product-config/src/i18n/**/*.ts',
+			'packages/backend/shared/effect/**/*.ts',
+			'packages/backend/shared/chat/core/**/*.ts',
+			'packages/backend/shared/uploads/**/*.ts',
+			'packages/backend/shared/dev/**/*.ts',
+			'packages/backend/shared/mcp/**/*.ts',
+			'packages/backend/shared/shared/**/*.ts',
+			'packages/backend/shared/schemas/**/*.ts',
+			'packages/backend/shared/content/**/*.ts',
+			'packages/ui/src/**/*.ts',
+			'packages/product-config/src/config/**/*.ts',
+			'packages/tooling/test-setup/**/*.ts',
+			'apps/web/src/**/*.js',
+			'packages/backend/confect/**/*.js',
+			'packages/backend/convex/**/*.js',
+			'packages/backend/convex-components/**/*.js',
+			'packages/ui/src/components/ui/**/*.js',
+			'packages/emails/src/**/*.js',
+			'packages/product-config/src/i18n/**/*.js',
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte'
+		],
+		ignores: [
+			'apps/web/src/**/*.test.ts',
+			'packages/backend/confect/**/*.test.ts',
+			'packages/backend/convex/**/*.test.ts',
+			'packages/backend/convex-components/**/*.test.ts',
+			'packages/emails/src/**/*.test.ts',
+			'packages/product-config/src/i18n/**/*.test.ts',
+			'packages/backend/shared/effect/**/*.test.ts',
+			'packages/backend/shared/chat/core/**/*.test.ts',
+			'packages/backend/shared/uploads/**/*.test.ts',
+			'packages/backend/shared/dev/**/*.test.ts',
+			'packages/backend/shared/shared/**/*.test.ts',
+			'packages/backend/shared/content/**/*.test.ts',
+			'packages/ui/src/**/*.test.ts',
+			'packages/tooling/test-setup/**/*.test.ts'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -495,7 +710,15 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/**/*.svelte'],
+		files: [
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -513,9 +736,10 @@ export default defineConfig(
 		// src/blocks marketing blocks) and covers both .svelte and .ts files.
 		// See eslint/rules/no-frozen-auth-page-data.js.
 		files: [
-			'src/routes/**/*.{svelte,ts}',
-			'src/lib/components/**/*.{svelte,ts}',
-			'src/blocks/**/*.{svelte,ts}'
+			'apps/web/src/routes/**/*.{svelte,ts}',
+			'apps/web/src/lib/components/**/*.{svelte,ts}',
+			'packages/ui/src/components/ui/**/*.{svelte,ts}',
+			'apps/web/src/blocks/**/*.{svelte,ts}'
 		],
 		plugins: {
 			local: localPlugin
@@ -529,7 +753,22 @@ export default defineConfig(
 		// `.svelte.ts` rune modules. oxlint JS plugins reach .svelte script blocks, but
 		// upstream has no tests for that path yet, so this guard lives in ESLint
 		// (see eslint/rules/no-debounce-in-rune.js and #1117).
-		files: ['src/**/*.svelte', 'src/**/*.svelte.ts'],
+		files: [
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte',
+			'apps/web/src/**/*.svelte.ts',
+			'packages/backend/confect/**/*.svelte.ts',
+			'packages/backend/convex/**/*.svelte.ts',
+			'packages/backend/convex-components/**/*.svelte.ts',
+			'packages/emails/src/**/*.svelte.ts',
+			'packages/product-config/src/i18n/**/*.svelte.ts',
+			'packages/ui/src/**/*.svelte.ts'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -540,7 +779,32 @@ export default defineConfig(
 	{
 		// useAuth() and useCustomer() expose their state through getters, so
 		// destructuring freezes it. See eslint/rules/no-destructured-live-getters.js.
-		files: ['src/**/*.svelte', 'src/**/*.ts'],
+		files: [
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte',
+			'apps/web/src/**/*.ts',
+			'packages/backend/confect/**/*.ts',
+			'packages/backend/convex/**/*.ts',
+			'packages/backend/convex-components/**/*.ts',
+			'packages/emails/src/**/*.ts',
+			'packages/product-config/src/i18n/**/*.ts',
+			'packages/backend/shared/effect/**/*.ts',
+			'packages/backend/shared/chat/core/**/*.ts',
+			'packages/backend/shared/uploads/**/*.ts',
+			'packages/backend/shared/dev/**/*.ts',
+			'packages/backend/shared/mcp/**/*.ts',
+			'packages/backend/shared/shared/**/*.ts',
+			'packages/backend/shared/schemas/**/*.ts',
+			'packages/backend/shared/content/**/*.ts',
+			'packages/ui/src/**/*.ts',
+			'packages/product-config/src/config/**/*.ts',
+			'packages/tooling/test-setup/**/*.ts'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -552,8 +816,33 @@ export default defineConfig(
 		// Platform modifier labels (⌘ ⌃ ⌥) must come from #lib/hooks/is-mac.svelte.ts
 		// (cmdOrCtrl/ctrlSymbol/optionOrAlt) so non-mac users see the right modifier.
 		// The hook itself is the only place allowed to define them.
-		files: ['src/**/*.svelte', 'src/**/*.ts'],
-		ignores: ['src/lib/hooks/is-mac.svelte.ts'],
+		files: [
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte',
+			'apps/web/src/**/*.ts',
+			'packages/backend/confect/**/*.ts',
+			'packages/backend/convex/**/*.ts',
+			'packages/backend/convex-components/**/*.ts',
+			'packages/emails/src/**/*.ts',
+			'packages/product-config/src/i18n/**/*.ts',
+			'packages/backend/shared/effect/**/*.ts',
+			'packages/backend/shared/chat/core/**/*.ts',
+			'packages/backend/shared/uploads/**/*.ts',
+			'packages/backend/shared/dev/**/*.ts',
+			'packages/backend/shared/mcp/**/*.ts',
+			'packages/backend/shared/shared/**/*.ts',
+			'packages/backend/shared/schemas/**/*.ts',
+			'packages/backend/shared/content/**/*.ts',
+			'packages/ui/src/**/*.ts',
+			'packages/product-config/src/config/**/*.ts',
+			'packages/tooling/test-setup/**/*.ts'
+		],
+		ignores: ['apps/web/src/lib/hooks/is-mac.svelte.ts'],
 		plugins: {
 			local: localPlugin
 		},
@@ -567,7 +856,7 @@ export default defineConfig(
 		// self-built browser context inherits the project's signed-in session
 		// unless it names one.
 		// See packages/eslint-plugin/src/rules/require-explicit-storage-state.js.
-		files: ['e2e/**/*.spec.ts'],
+		files: ['apps/web/e2e/**/*.spec.ts'],
 		plugins: {
 			local: localPlugin
 		},
@@ -580,7 +869,7 @@ export default defineConfig(
 		// Network idle ignores WebSocket traffic, so it passes before Convex-driven
 		// controls are usable; helpers under e2e/utils hide the same wait.
 		// See packages/eslint-plugin/src/rules/no-networkidle-wait.js.
-		files: ['e2e/**/*.ts'],
+		files: ['apps/web/e2e/**/*.ts'],
 		plugins: {
 			local: localPlugin
 		},
@@ -591,8 +880,8 @@ export default defineConfig(
 	{
 		// The raw runner skips the client error guard; e2e/utils/test.ts adds it.
 		// `default` is the same `test`, and 'playwright/test' the same module.
-		files: ['e2e/**/*.ts'],
-		ignores: ['e2e/utils/test.ts'],
+		files: ['apps/web/e2e/**/*.ts'],
+		ignores: ['apps/web/e2e/utils/test.ts'],
 		rules: {
 			'@typescript-eslint/no-restricted-imports': [
 				'error',
@@ -651,7 +940,7 @@ export default defineConfig(
 		// URL (cold preview before env propagates); a per-query .catch does not
 		// cover the construction line, so it must sit inside a try (#594).
 		// See eslint/rules/require-guarded-server-convex-client.js.
-		files: ['src/routes/**/+page.server.ts', 'src/routes/**/+layout.server.ts'],
+		files: ['apps/web/src/routes/**/+page.server.ts', 'apps/web/src/routes/**/+layout.server.ts'],
 		plugins: {
 			local: localPlugin
 		},
@@ -664,11 +953,29 @@ export default defineConfig(
 		// cause or request path can carry user input or tokens.
 		// See eslint/rules/no-raw-caught-error-log.js.
 		files: [
-			'src/hooks.server.ts',
-			'src/**/*.server.ts',
-			'src/**/+server.ts',
-			'src/**/*.remote.ts',
-			'src/lib/server/**/*.ts'
+			'apps/web/src/hooks.server.ts',
+			'apps/web/src/**/*.server.ts',
+			'packages/backend/confect/**/*.server.ts',
+			'packages/backend/convex/**/*.server.ts',
+			'packages/backend/convex-components/**/*.server.ts',
+			'packages/ui/src/components/ui/**/*.server.ts',
+			'packages/emails/src/**/*.server.ts',
+			'packages/product-config/src/i18n/**/*.server.ts',
+			'apps/web/src/**/+server.ts',
+			'packages/backend/confect/**/+server.ts',
+			'packages/backend/convex/**/+server.ts',
+			'packages/backend/convex-components/**/+server.ts',
+			'packages/ui/src/components/ui/**/+server.ts',
+			'packages/emails/src/**/+server.ts',
+			'packages/product-config/src/i18n/**/+server.ts',
+			'apps/web/src/**/*.remote.ts',
+			'packages/backend/confect/**/*.remote.ts',
+			'packages/backend/convex/**/*.remote.ts',
+			'packages/backend/convex-components/**/*.remote.ts',
+			'packages/ui/src/components/ui/**/*.remote.ts',
+			'packages/emails/src/**/*.remote.ts',
+			'packages/product-config/src/i18n/**/*.remote.ts',
+			'apps/web/src/lib/server/**/*.ts'
 		],
 		ignores: ['**/*.test.ts'],
 		plugins: {
@@ -679,7 +986,15 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/**/*.svelte'],
+		files: [
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -693,12 +1008,36 @@ export default defineConfig(
 		// Server-only modules and the Convex backend are bundled without that
 		// wrapper; universal route modules also run in the client.
 		// See packages/eslint-plugin/src/rules/no-dynamic-import-rejection-handler.js.
-		files: ['src/**/*.{ts,js,svelte}'],
+		files: [
+			'apps/web/src/**/*.{ts,js,svelte}',
+			'packages/backend/confect/**/*.{ts,js,svelte}',
+			'packages/backend/convex/**/*.{ts,js,svelte}',
+			'packages/backend/convex-components/**/*.{ts,js,svelte}',
+			'packages/emails/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/i18n/**/*.{ts,js,svelte}',
+			'packages/backend/shared/effect/**/*.{ts,js,svelte}',
+			'packages/backend/shared/chat/core/**/*.{ts,js,svelte}',
+			'packages/backend/shared/uploads/**/*.{ts,js,svelte}',
+			'packages/backend/shared/dev/**/*.{ts,js,svelte}',
+			'packages/backend/shared/mcp/**/*.{ts,js,svelte}',
+			'packages/backend/shared/shared/**/*.{ts,js,svelte}',
+			'packages/backend/shared/schemas/**/*.{ts,js,svelte}',
+			'packages/backend/shared/content/**/*.{ts,js,svelte}',
+			'packages/ui/src/**/*.{ts,js,svelte}',
+			'packages/product-config/src/config/**/*.{ts,js,svelte}',
+			'packages/tooling/test-setup/**/*.{ts,js,svelte}'
+		],
 		ignores: [
 			...convexRuntimeTrees,
-			'src/lib/server/**',
-			'src/**/*.server.{ts,js}',
-			'src/routes/**/+server.{ts,js}'
+			'apps/web/src/lib/server/**',
+			'apps/web/src/**/*.server.{ts,js}',
+			'packages/backend/confect/**/*.server.{ts,js}',
+			'packages/backend/convex/**/*.server.{ts,js}',
+			'packages/backend/convex-components/**/*.server.{ts,js}',
+			'packages/ui/src/components/ui/**/*.server.{ts,js}',
+			'packages/emails/src/**/*.server.{ts,js}',
+			'packages/product-config/src/i18n/**/*.server.{ts,js}',
+			'apps/web/src/routes/**/+server.{ts,js}'
 		],
 		plugins: {
 			local: localPlugin
@@ -735,7 +1074,25 @@ export default defineConfig(
 	// Tests and their fixtures are not shipped, and they assert or record text in
 	// its source form. See eslint/rules/no-middle-dot-or-em-dash.js.
 	{
-		files: ['src/**/*.{js,ts,svelte}'],
+		files: [
+			'apps/web/src/**/*.{js,ts,svelte}',
+			'packages/backend/confect/**/*.{js,ts,svelte}',
+			'packages/backend/convex/**/*.{js,ts,svelte}',
+			'packages/backend/convex-components/**/*.{js,ts,svelte}',
+			'packages/emails/src/**/*.{js,ts,svelte}',
+			'packages/product-config/src/i18n/**/*.{js,ts,svelte}',
+			'packages/backend/shared/effect/**/*.{js,ts,svelte}',
+			'packages/backend/shared/chat/core/**/*.{js,ts,svelte}',
+			'packages/backend/shared/uploads/**/*.{js,ts,svelte}',
+			'packages/backend/shared/dev/**/*.{js,ts,svelte}',
+			'packages/backend/shared/mcp/**/*.{js,ts,svelte}',
+			'packages/backend/shared/shared/**/*.{js,ts,svelte}',
+			'packages/backend/shared/schemas/**/*.{js,ts,svelte}',
+			'packages/backend/shared/content/**/*.{js,ts,svelte}',
+			'packages/ui/src/**/*.{js,ts,svelte}',
+			'packages/product-config/src/config/**/*.{js,ts,svelte}',
+			'packages/tooling/test-setup/**/*.{js,ts,svelte}'
+		],
 		ignores: ['**/*.{test,spec}.{js,ts}', '**/__tests__/**', '**/__fixtures__/**'],
 		plugins: {
 			local: localPlugin
@@ -750,7 +1107,7 @@ export default defineConfig(
 	// See eslint/rules/no-test-in-loop.js.
 	{
 		files: ['**/*.{test,spec}.?(c|m)[jt]s?(x)'],
-		ignores: ['e2e/**'],
+		ignores: ['apps/web/e2e/**'],
 		plugins: {
 			local: localPlugin
 		},
@@ -779,10 +1136,24 @@ export default defineConfig(
 			'local/no-source-text-read': [
 				'error',
 				{
-					roots: ['src', 'scripts'],
+					roots: [
+						'apps/web/scripts',
+						'apps/web/src',
+						'packages/backend/confect',
+						'packages/backend/convex',
+						'packages/backend/convex-components',
+						'packages/backend/scripts',
+						'packages/backend/shared',
+						'packages/emails/scripts',
+						'packages/emails/src',
+						'packages/product-config/src',
+						'packages/tooling/src',
+						'packages/ui/src',
+						'scripts'
+					],
 					contracts: [
-						'scripts/avatar-inline-route.contract.test.ts',
-						'scripts/security-headers-sync.contract.test.ts',
+						'apps/web/scripts/avatar-inline-route.contract.test.ts',
+						'apps/web/scripts/security-headers-sync.contract.test.ts',
 						'scripts/upstream-report-scope.contract.test.ts'
 					]
 				}
@@ -792,7 +1163,25 @@ export default defineConfig(
 	// Vite's dependency scan reads Workers only through the src/**/*.worker.ts
 	// entries in vite.config.ts; a dependency it misses reloads the dev page.
 	{
-		files: ['src/**/*.{js,ts,svelte}'],
+		files: [
+			'apps/web/src/**/*.{js,ts,svelte}',
+			'packages/backend/confect/**/*.{js,ts,svelte}',
+			'packages/backend/convex/**/*.{js,ts,svelte}',
+			'packages/backend/convex-components/**/*.{js,ts,svelte}',
+			'packages/emails/src/**/*.{js,ts,svelte}',
+			'packages/product-config/src/i18n/**/*.{js,ts,svelte}',
+			'packages/backend/shared/effect/**/*.{js,ts,svelte}',
+			'packages/backend/shared/chat/core/**/*.{js,ts,svelte}',
+			'packages/backend/shared/uploads/**/*.{js,ts,svelte}',
+			'packages/backend/shared/dev/**/*.{js,ts,svelte}',
+			'packages/backend/shared/mcp/**/*.{js,ts,svelte}',
+			'packages/backend/shared/shared/**/*.{js,ts,svelte}',
+			'packages/backend/shared/schemas/**/*.{js,ts,svelte}',
+			'packages/backend/shared/content/**/*.{js,ts,svelte}',
+			'packages/ui/src/**/*.{js,ts,svelte}',
+			'packages/product-config/src/config/**/*.{js,ts,svelte}',
+			'packages/tooling/test-setup/**/*.{js,ts,svelte}'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -806,7 +1195,29 @@ export default defineConfig(
 	// A lazy import.meta.glob map, such as convex-test's modules, imports on first
 	// use, so the first test pays the cold transform and can time out under load.
 	{
-		files: ['src/**/*.test.ts', 'src/**/test-fixtures/**'],
+		files: [
+			'apps/web/src/**/*.test.ts',
+			'packages/backend/confect/**/*.test.ts',
+			'packages/backend/convex/**/*.test.ts',
+			'packages/backend/convex-components/**/*.test.ts',
+			'packages/emails/src/**/*.test.ts',
+			'packages/product-config/src/i18n/**/*.test.ts',
+			'packages/backend/shared/effect/**/*.test.ts',
+			'packages/backend/shared/chat/core/**/*.test.ts',
+			'packages/backend/shared/uploads/**/*.test.ts',
+			'packages/backend/shared/dev/**/*.test.ts',
+			'packages/backend/shared/shared/**/*.test.ts',
+			'packages/backend/shared/content/**/*.test.ts',
+			'packages/ui/src/**/*.test.ts',
+			'packages/tooling/test-setup/**/*.test.ts',
+			'apps/web/src/**/test-fixtures/**',
+			'packages/backend/confect/**/test-fixtures/**',
+			'packages/backend/convex/**/test-fixtures/**',
+			'packages/backend/convex-components/**/test-fixtures/**',
+			'packages/ui/src/components/ui/**/test-fixtures/**',
+			'packages/emails/src/**/test-fixtures/**',
+			'packages/product-config/src/i18n/**/test-fixtures/**'
+		],
 		rules: {
 			'no-restricted-syntax': [
 				'error',
@@ -829,33 +1240,102 @@ export default defineConfig(
 			local: localPlugin
 		},
 		rules: {
-			'local/effect-subpath-import': ['error', { files: ['src/**', 'scripts/**'] }],
+			'local/effect-subpath-import': [
+				'error',
+				{
+					files: [
+						'apps/web/src/**',
+						'packages/backend/confect/**',
+						'packages/backend/convex/**',
+						'packages/backend/convex-components/**',
+						'packages/emails/src/**',
+						'packages/product-config/src/i18n/**',
+						'packages/backend/shared/effect/**',
+						'packages/backend/shared/chat/core/**',
+						'packages/backend/shared/uploads/**',
+						'packages/backend/shared/dev/**',
+						'packages/backend/shared/mcp/**',
+						'packages/backend/shared/shared/**',
+						'packages/backend/shared/schemas/**',
+						'packages/backend/shared/content/**',
+						'packages/ui/src/**',
+						'packages/product-config/src/config/**',
+						'packages/tooling/test-setup/**',
+						'scripts/**',
+						'apps/web/scripts/**',
+						'packages/backend/scripts/**',
+						'packages/emails/scripts/**',
+						'packages/product-config/scripts/**',
+						'packages/tooling/src/**'
+					]
+				}
+			],
 			'local/effect-run-boundary': [
 				'error',
 				{
-					files: ['src/**', 'scripts/**'],
+					files: [
+						'apps/web/src/**',
+						'packages/backend/confect/**',
+						'packages/backend/convex/**',
+						'packages/backend/convex-components/**',
+						'packages/emails/src/**',
+						'packages/product-config/src/i18n/**',
+						'packages/backend/shared/effect/**',
+						'packages/backend/shared/chat/core/**',
+						'packages/backend/shared/uploads/**',
+						'packages/backend/shared/dev/**',
+						'packages/backend/shared/mcp/**',
+						'packages/backend/shared/shared/**',
+						'packages/backend/shared/schemas/**',
+						'packages/backend/shared/content/**',
+						'packages/ui/src/**',
+						'packages/product-config/src/config/**',
+						'packages/tooling/test-setup/**',
+						'scripts/**',
+						'apps/web/scripts/**',
+						'packages/backend/scripts/**',
+						'packages/emails/scripts/**',
+						'packages/product-config/scripts/**',
+						'packages/tooling/src/**'
+					],
 					allow: [
-						'src/lib/effect/client-runtime.ts',
-						'src/lib/effect/lifetime.ts',
-						'src/lib/server/effect-runtime.ts',
+						'apps/web/src/lib/effect/client-runtime.ts',
+						'packages/backend/shared/effect/lifetime.ts',
+						'apps/web/src/lib/server/effect-runtime.ts',
 						'**/*.{test,spec}.ts'
 					]
 				}
 			],
 			'local/effect-no-raw-timers': [
 				'error',
-				{ files: ['src/lib/effect/**'], allow: ['**/*.{test,spec}.ts'] }
+				{
+					files: ['apps/web/src/lib/effect/**', 'packages/backend/shared/effect/**'],
+					allow: ['**/*.{test,spec}.ts']
+				}
 			],
-			'local/effect-no-promise-race': ['error', { files: ['src/lib/effect/**'] }],
-			'local/effect-tagged-errors': ['error', { files: ['src/lib/effect/**'] }],
-			'local/effect-no-try-in-gen': ['error', { files: ['src/lib/effect/**'] }],
-			'local/effect-no-manual-retry': ['error', { files: ['src/lib/effect/**'] }],
+			'local/effect-no-promise-race': [
+				'error',
+				{ files: ['apps/web/src/lib/effect/**', 'packages/backend/shared/effect/**'] }
+			],
+			'local/effect-tagged-errors': [
+				'error',
+				{ files: ['apps/web/src/lib/effect/**', 'packages/backend/shared/effect/**'] }
+			],
+			'local/effect-no-try-in-gen': [
+				'error',
+				{ files: ['apps/web/src/lib/effect/**', 'packages/backend/shared/effect/**'] }
+			],
+			'local/effect-no-manual-retry': [
+				'error',
+				{ files: ['apps/web/src/lib/effect/**', 'packages/backend/shared/effect/**'] }
+			],
 			'local/effect-leaf-imports': ['error', { files: EFFECT_LEAF_MODULES }]
 		}
 	},
 	// shadcn/lint: class names must produce CSS and stay readable to the linter.
 	// Options live in eslint/shadcn-policy.js, which the policy tests also read.
 	...enforcedShadcnConfig,
+	{ settings: { shadcn: { ui: ['@repo/ui/src/components/ui'] } } },
 	// Valid Svelte files keep the ordinary parser and rule lifecycle. The wrapper
 	// changes only a thrown parser message, which is the path that happens before a
 	// Program visitor can sanitize the invalid token itself.
@@ -870,7 +1350,7 @@ export default defineConfig(
 	// locations; the rules below exempt the generated TypeScript style and nothing
 	// else. The control-character rule therefore still runs on the real file text.
 	{
-		files: ['src/varlock-env.d.ts'],
+		files: ['apps/web/src/varlock-env.d.ts'],
 		plugins: {
 			local: localPlugin
 		},
@@ -885,6 +1365,10 @@ export default defineConfig(
 		...config,
 		files: convexRuntimeFiles
 	})),
+	{
+		files: ['packages/backend/convex/convex.config.ts'],
+		rules: { '@convex-dev/no-process-env': 'off' }
+	},
 	{
 		files: convexRuntimeFiles,
 		rules: {
@@ -917,7 +1401,39 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/**/*.ts', 'src/**/*.js', 'src/**/*.svelte'],
+		files: [
+			'apps/web/src/**/*.ts',
+			'packages/backend/confect/**/*.ts',
+			'packages/backend/convex/**/*.ts',
+			'packages/backend/convex-components/**/*.ts',
+			'packages/emails/src/**/*.ts',
+			'packages/product-config/src/i18n/**/*.ts',
+			'packages/backend/shared/effect/**/*.ts',
+			'packages/backend/shared/chat/core/**/*.ts',
+			'packages/backend/shared/uploads/**/*.ts',
+			'packages/backend/shared/dev/**/*.ts',
+			'packages/backend/shared/mcp/**/*.ts',
+			'packages/backend/shared/shared/**/*.ts',
+			'packages/backend/shared/schemas/**/*.ts',
+			'packages/backend/shared/content/**/*.ts',
+			'packages/ui/src/**/*.ts',
+			'packages/product-config/src/config/**/*.ts',
+			'packages/tooling/test-setup/**/*.ts',
+			'apps/web/src/**/*.js',
+			'packages/backend/confect/**/*.js',
+			'packages/backend/convex/**/*.js',
+			'packages/backend/convex-components/**/*.js',
+			'packages/ui/src/components/ui/**/*.js',
+			'packages/emails/src/**/*.js',
+			'packages/product-config/src/i18n/**/*.js',
+			'apps/web/src/**/*.svelte',
+			'packages/backend/confect/**/*.svelte',
+			'packages/backend/convex/**/*.svelte',
+			'packages/backend/convex-components/**/*.svelte',
+			'packages/ui/src/components/ui/**/*.svelte',
+			'packages/emails/src/**/*.svelte',
+			'packages/product-config/src/i18n/**/*.svelte'
+		],
 		plugins: {
 			local: localPlugin
 		},
@@ -933,11 +1449,11 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/lib/confect/**/*.ts'],
+		files: ['packages/backend/confect/**/*.ts'],
 		ignores: [
-			'src/lib/confect/_generated/**',
-			'src/lib/confect/crons.ts',
-			'src/lib/confect/http.ts',
+			'packages/backend/confect/_generated/**',
+			'packages/backend/confect/crons.ts',
+			'packages/backend/confect/http.ts',
 			'**/*.spec.ts',
 			'**/*.impl.ts',
 			'**/*.test.ts',
@@ -985,7 +1501,7 @@ export default defineConfig(
 	// Generated by the Better Auth CLI and owned upstream; its duplicate indexes
 	// are not ours to remove.
 	{
-		files: ['src/lib/convex-components/betterAuth/schema.ts'],
+		files: ['packages/backend/convex-components/betterAuth/schema.ts'],
 		rules: {
 			'@convex-dev/no-duplicate-indexes': 'off'
 		}

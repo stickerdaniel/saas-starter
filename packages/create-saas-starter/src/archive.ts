@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { Header, Parser, Pax, type EntryData } from 'tar';
-import { isPathSetNameList, pathSets, type PathSetName } from '../../../scripts/path-sets.ts';
+import { isPathSetNameList, pathSets, type PathSetName } from '@repo/tooling/src/path-sets.ts';
 import {
 	CLI_VERSION,
 	DOCS_FLAGS,

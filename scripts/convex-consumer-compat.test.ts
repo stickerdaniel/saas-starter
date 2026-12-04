@@ -22,9 +22,9 @@ import {
 	type CheckoutFiles,
 	type CompatInputs
 } from './__fixtures__/static-checks/compat-harness';
-import { backendPaths, consumerReferencesIn } from './convex-references';
-import { sanitizedGitEnv } from './git-context';
-import { testExecutable } from './test-executable';
+import { backendPaths, consumerReferencesIn } from '../packages/backend/scripts/convex-references';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const FLAT_LAYOUT = {
 	kind: 'flat',

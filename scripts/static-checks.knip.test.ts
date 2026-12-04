@@ -18,7 +18,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	APP_TYPES,
 	BUN,
-	CLI_KNIP,
 	CLI_TYPES,
 	CONVEX_TYPES,
 	KNIP,
@@ -45,7 +44,7 @@ import {
 	type CommandRun,
 	type SharedKitState
 } from './__fixtures__/static-checks/knip-harness';
-import { sanitizedGitEnv } from './git-context';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
 
 /** The creator state the workspace layout expects: no root scripts, its own four in its manifest. */
 const WORKSPACE_CREATOR = {
@@ -57,11 +56,18 @@ const WORKSPACE_CREATOR = {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PRETTIER_WRITE: CommandInvocation = {
 	command: 'bun',
-	args: ['prettier', '--write', '--ignore-unknown', '--', 'README.md', 'scripts/test-executable.ts']
+	args: [
+		'prettier',
+		'--write',
+		'--ignore-unknown',
+		'--',
+		'README.md',
+		'packages/tooling/src/test-executable.ts'
+	]
 };
 const ESLINT_FIX: CommandInvocation = {
 	command: 'bun',
-	args: ['eslint', '--fix', 'scripts/test-executable.ts']
+	args: ['eslint', '--fix', 'packages/tooling/src/test-executable.ts']
 };
 const WINDOWS_LIFECYCLE_WORKFLOW = path.join(
 	ROOT,
@@ -73,69 +79,81 @@ const WINDOWS_LIFECYCLE_DEPENDENCIES = [
 	'package.json',
 	'bun.lock',
 	'packages/create-saas-starter/package.json',
-	'packages/create-saas-starter/bun.lock',
 	'packages/create-saas-starter/src/process.ts',
 	'packages/create-saas-starter/test/lifecycle.test.ts',
-	'tsconfig.json',
+	'apps/web/tsconfig.json',
 	'tsconfig.tooling.json',
 	'vitest.tooling.config.ts',
-	'scripts/vitest-settings.ts',
+	'packages/tooling/src/vitest-settings.ts',
 	'scripts/template-setup.ts',
 	'scripts/template-setup.integration.test.ts',
 	'scripts/__fixtures__/template-setup/package.json',
 	'scripts/__fixtures__/template-setup/src/lib/content/legal-content-dates.ts',
-	'src/lib/content/legal-content-dates.ts',
-	'src/lib/content/legal-metadata.ts',
-	'src/lib/config/legal.ts',
-	'src/lib/config/site.ts',
+	'apps/web/src/lib/content/legal-content-dates.ts',
+	'apps/web/src/lib/content/legal-metadata.ts',
+	'packages/product-config/src/config/legal.ts',
+	'packages/product-config/src/config/site.ts',
 	'README.md',
-	'wrangler.toml',
+	'apps/web/wrangler.toml',
 	'packages/create-saas-starter/scripts/test-packed.ts',
 	'knowledge-policy.config.ts',
 	'.agents/skills/upstream-sync/layout/v3.ts',
 	'packages/eslint-plugin/src/control-character-policy.js',
 	'scripts/knowledge-policy/example.ts',
 	'scripts/english-policy/example.ts',
-	'src/lib/i18n/language-codes.generated.js',
-	'scripts/dev-cloud.ts',
-	'scripts/dev-cloud.test.ts',
-	'scripts/dev-restart-files.ts',
+	'apps/web/src/lib/i18n/language-codes.generated.js',
+	'apps/web/scripts/dev-cloud.ts',
+	'apps/web/scripts/dev-cloud.test.ts',
+	'apps/web/scripts/dev-restart-files.ts',
 	'scripts/dev-lockfile.test.ts',
-	'scripts/git-context.ts',
-	'scripts/git-context.test.ts',
-	'scripts/private-checkout.test.ts',
-	'scripts/__fixtures__/static-checks/private-checkout.ts',
+	'packages/tooling/src/git-context.ts',
+	'packages/tooling/src/git-context.test.ts',
+	'packages/tooling/src/private-checkout.test.ts',
+	'packages/tooling/src/private-checkout.ts',
 	'scripts/static-checks.ts',
 	'scripts/static-checks.test.ts',
 	'scripts/static-checks.processes.test.ts',
 	'scripts/static-checks.knip.test.ts',
 	'scripts/static-checks.knip-cli.test.ts',
 	'scripts/static-checks.knip-types.test.ts',
-	'scripts/svelte-kit-sync-lock.ts',
-	'scripts/svelte-kit-sync-lock.test.ts',
-	'scripts/checkout-lock.ts',
-	'scripts/checkout-lock.test.ts',
-	'scripts/confect-codegen.ts',
-	'scripts/confect-codegen.closure.test.ts',
-	'scripts/confect-codegen.fixtures.ts',
+	'apps/web/scripts/svelte-kit-sync-lock.ts',
+	'apps/web/scripts/svelte-kit-sync-lock.test.ts',
+	'packages/backend/scripts/checkout-lock.ts',
+	'packages/backend/scripts/checkout-lock.test.ts',
+	'packages/backend/scripts/confect-codegen.ts',
+	'packages/backend/scripts/confect-codegen.closure.test.ts',
+	'packages/backend/scripts/confect-codegen.fixtures.ts',
 	'scripts/terminal-output.ts',
-	'scripts/test-executable.ts',
+	'packages/tooling/src/test-executable.ts',
 	'scripts/__fixtures__/static-checks/command-recorder.ts',
 	'scripts/__fixtures__/static-checks/knip-harness.ts',
-	'scripts/windows-job.ts',
-	'scripts/windows-job-runner.ps1'
+	'packages/tooling/src/windows-job.ts',
+	'packages/tooling/src/windows-job-runner.ps1'
 ];
 // A tracked TypeScript file that the local pre-push run passes to the mutating linters;
 // with only Markdown input, the checker skips ESLint entirely.
-const LINTED_SOURCE = 'scripts/test-executable.ts';
-const EVERY_KNIP_PROJECT = ['', 'packages/create-saas-starter'];
-const ELSEWHERE: CommandRun[] = [];
-const AT_ROOT: CommandInvocation[] = [CLI_KNIP];
-const WINDOWS_LIFECYCLE_INSTALLS = [
-	'run: bun install --frozen-lockfile --ignore-scripts',
-	'run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts'
+const LINTED_SOURCE = 'packages/tooling/src/test-executable.ts';
+const EVERY_KNIP_PROJECT = [
+	'',
+	'apps/web',
+	'packages/backend',
+	'packages/create-saas-starter',
+	'packages/emails',
+	'packages/eslint-plugin',
+	'packages/product-config',
+	'packages/tooling',
+	'packages/ui'
 ];
-const WINDOWS_LIFECYCLE_VITEST = 'bun vitest --config vitest.tooling.config.ts --run';
+const ELSEWHERE: CommandRun[] = [
+	{ command: 'bun', args: ['svelte-kit', 'sync'], cwd: 'apps/web' },
+	{ command: 'bun', args: ['run', 'knip', '--no-progress'], cwd: 'packages/tooling' },
+	{ command: 'bun', args: ['scripts/build-emails.ts'], cwd: 'packages/emails' },
+	{ command: 'bun', args: ['run', 'check'], cwd: 'packages/tooling' },
+	{ command: 'bun', args: ['scripts/check-autumn-config.ts'], cwd: 'apps/web' }
+];
+const AT_ROOT: CommandInvocation[] = [];
+const WINDOWS_LIFECYCLE_INSTALLS = ['run: bun install --frozen-lockfile --ignore-scripts'];
+const WINDOWS_LIFECYCLE_VITEST = 'bun run test:root';
 const STANDALONE_CONFIG = '--config vitest.tooling.config.ts';
 
 /**
@@ -319,11 +337,17 @@ afterAll(() => suite.tearDown());
 
 describe('checker template dependencies', () => {
 	it('seeds SvelteKit output in the template and leaves this checkout unchanged', () => {
-		const app = path.join(checkerTemplateRepository, 'node_modules', '$app');
+		const app = path.join(checkerTemplateRepository, 'apps/web', 'node_modules', '$app');
 		expect(templateAppBeforeSeed).toBe(false);
 		expect(lstatSync(app).isDirectory()).toBe(true);
 		expect(realpathSync(path.join(app, 'tsconfig.json'))).toBe(
-			path.join(realpathSync(checkerTemplateRepository), 'node_modules', '$app', 'tsconfig.json')
+			path.join(
+				realpathSync(checkerTemplateRepository),
+				'apps/web',
+				'node_modules',
+				'$app',
+				'tsconfig.json'
+			)
 		);
 		expect(sharedKitStateBefore.directory).toBe(
 			path.relative(checkerTemplateRepository, path.dirname(app))
@@ -362,8 +386,7 @@ describe('Windows lifecycle workflow coverage', () => {
 			.split(/^ {6}- /m)
 			.slice(1);
 		const childCommands = [
-			'bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts',
-			'bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'
+			'bun run --cwd packages/create-saas-starter test:files test/process.test.ts test/lifecycle.test.ts'
 		];
 		for (const command of childCommands) {
 			const step = steps.find((entry) => entry.includes(`run: ${command}\n`));
@@ -386,7 +409,7 @@ describe('Windows lifecycle workflow coverage', () => {
 		}
 		for (const command of [
 			'bun install --frozen-lockfile --ignore-scripts',
-			'bun vitest --config vitest.tooling.config.ts --run scripts/static-checks.knip.test.ts scripts/static-checks.knip-cli.test.ts scripts/static-checks.knip-types.test.ts'
+			'bun run test:root scripts/static-checks.knip.test.ts scripts/static-checks.knip-cli.test.ts scripts/static-checks.knip-types.test.ts'
 		]) {
 			const step = steps.find((entry) => entry.includes(`run: ${command}\n`));
 			expect(step).toContain("if: steps.changes.outputs.run_tests == 'true'");
@@ -451,7 +474,7 @@ describe('Windows lifecycle workflow coverage', () => {
 		expect(workflow).toContain("if ($env:SELECTED_RUN_TESTS -notin @('true', 'false')) {");
 		expect(installLines(workflow)).toEqual(WINDOWS_LIFECYCLE_INSTALLS);
 		expect(workflow).toContain(
-			'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'
+			'run: bun run --cwd packages/create-saas-starter test:files test/process.test.ts test/lifecycle.test.ts'
 		);
 
 		const selectsWindows = new RegExp(selectorPattern!);
@@ -474,7 +497,7 @@ describe('Windows lifecycle workflow coverage', () => {
 					[
 						{
 							filename: 'docs/renamed.md',
-							previous_filename: 'scripts/dev-cloud.ts'
+							previous_filename: 'apps/web/scripts/dev-cloud.ts'
 						}
 					]
 				],
@@ -532,7 +555,7 @@ describe('Windows lifecycle workflow coverage', () => {
 		'combines complete pagination before selecting the runner and tests',
 		() => {
 			const outcome = runWindowsLifecycleSelectorFixture(
-				[[{ filename: 'docs/example.md' }], [{ filename: 'scripts/dev-cloud.test.ts' }]],
+				[[{ filename: 'docs/example.md' }], [{ filename: 'apps/web/scripts/dev-cloud.test.ts' }]],
 				'2'
 			);
 
@@ -770,17 +793,12 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	it.each([
 		['the full CI gate', ['--ci'], undefined, EVERY_KNIP_PROJECT],
 		['the full-project lint scope', ['--ci', '--scope', 'lint'], undefined, EVERY_KNIP_PROJECT],
-		[
-			'a named lint file',
-			['--ci', '--scope', 'lint', 'README.md'],
-			undefined,
-			['', 'packages/create-saas-starter']
-		],
+		['a named lint file', ['--ci', '--scope', 'lint', 'README.md'], undefined, ['']],
 		[
 			'a nonempty files-from stream',
 			['--ci', '--scope', 'lint', '--files-from', '-'],
 			'README.md\0',
-			['', 'packages/create-saas-starter']
+			['']
 		]
 	] as const)(
 		'runs each selected Knip project once in %s',
@@ -817,7 +835,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const runs = withKnipDirectories(
 				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
 			);
-			const directories = ['', 'packages/create-saas-starter'];
+			const directories = ['', 'packages/tooling'];
 
 			expect(result.status, output).toBe(0);
 			expect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(directories));
@@ -876,7 +894,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			expect(result.status, output).toBe(0);
 			expect(knipRuns(checkout)).toEqual([]);
 			expect(directoryOf('run check:skills')).toEqual(['']);
-			expect(directoryOf('run check:scripts')).toEqual(['']);
+			expect(directoryOf('run check:scripts')).toEqual(['', 'apps/web']);
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -911,7 +929,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		const checkout = createCheckerClone();
 		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
 			...CLI_TYPES,
-			cwd: '',
+			cwd: 'packages/create-saas-starter',
 			status: 25
 		});
 		try {
@@ -926,8 +944,8 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			expect(result.status, output).toBe(25);
 			expect(
 				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
-			).toContainEqual({ ...CLI_TYPES, cwd: '' });
-			expect(output).toContain('Command failed: bun run check:cli');
+			).toContainEqual({ ...CLI_TYPES, cwd: 'packages/create-saas-starter' });
+			expect(output).toContain('Command failed: bun run typecheck');
 			expect(output).not.toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -1076,15 +1094,27 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	// The type checks read the whole project, so a path that left the index must still start
 	// them: removing an imported module breaks its importers without leaving a file to route.
 	it.each([
-		['deleting an imported module', 'src/lib/billing/checkout-result.ts', undefined, APP_TYPES, ''],
+		[
+			'deleting an imported module',
+			'apps/web/src/lib/billing/checkout-result.ts',
+			undefined,
+			APP_TYPES,
+			'apps/web'
+		],
 		[
 			'renaming a module to a non-source name',
-			'src/lib/billing/checkout-result.ts',
+			'apps/web/src/lib/billing/checkout-result.ts',
 			'docs/checkout-result.txt',
 			APP_TYPES,
-			''
+			'apps/web'
 		],
-		['deleting a Convex module', 'src/lib/confect/constants.ts', undefined, CONVEX_TYPES, '']
+		[
+			'deleting a Convex module',
+			'packages/backend/confect/constants.ts',
+			undefined,
+			CONVEX_TYPES,
+			'packages/backend'
+		]
 	] as const)(
 		'fails a staged type run when %s breaks the project typecheck',
 		(_label, source, destination, typecheck, cwd) => {
@@ -1123,7 +1153,7 @@ describe('subprocess working directories', { concurrent: false }, () => {
 		writeFileSync(file, text);
 	}
 
-	it('runs every subprocess at the root of the flat tree when started from a subdirectory', () => {
+	it('runs every subprocess in its owner directory when started from a subdirectory', () => {
 		const checkout = createCheckerClone();
 		try {
 			const result = spawnSync(

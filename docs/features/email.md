@@ -8,7 +8,7 @@ Three personal emails go out as one team member, the contact person set on the w
 
 - **Welcome**: to every new account right after signup or email verification. On while a contact person is set.
 - **Feedback**: 48 hours later, only to people who never paid, as a reply in the welcome's thread when there is one.
-- **Cancellation**: about an hour after a customer on a plan in `ELIGIBLE_PLANS` ([`policy.ts`](../../src/lib/confect/admin/customerNotifications/policy.ts)) schedules a cancellation, asking what was missing. It needs the [Autumn billing webhook](../setup/admin-notifications/customer-emails.md) (`AUTUMN_WEBHOOK_SECRET`) to report the cancellation within 3 hours, and asks only about cancellations made after it was switched on.
+- **Cancellation**: about an hour after a customer on a plan in `ELIGIBLE_PLANS` ([`policy.ts`](../../packages/backend/confect/admin/customerNotifications/policy.ts)) schedules a cancellation, asking what was missing. It needs the [Autumn billing webhook](../setup/admin-notifications/customer-emails.md) (`AUTUMN_WEBHOOK_SECRET`) to report the cancellation within 3 hours, and asks only about cancellations made after it was switched on.
 
 Feedback and cancellation each have their own switch and template, which only the contact person can change. To stop all three for one user without touching their other mail, run:
 
@@ -26,8 +26,8 @@ HTML templates are Svelte components built from a shadcn-style email component l
 
 ## Where to start in the code
 
-- [`src/lib/emails/`](../../src/lib/emails/): templates and the email component library
-- [`src/lib/confect/emails/`](../../src/lib/confect/emails/): sending, the founder emails, and delivery events
-- [Founder email settings](../../src/routes/%5B%5Blang%5D%5D/admin/settings/founder-welcome-card.svelte)
+- [`packages/emails/src/`](../../packages/emails/src/): templates and the email component library
+- [`packages/backend/confect/emails/`](../../packages/backend/confect/emails/): sending, the founder emails, and delivery events
+- [Founder email settings](../../apps/web/src/routes/%5B%5Blang%5D%5D/admin/settings/founder-welcome-card.svelte)
 - [Resend webhook](../deployment/production.md#resend-webhook-optional): delivery, bounce, open, and click events
 - [Environment variables](../reference/environment.md): `RESEND_API_KEY`, `AUTH_EMAIL`, and `EMAIL_ASSET_URL`

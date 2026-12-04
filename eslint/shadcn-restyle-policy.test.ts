@@ -13,10 +13,10 @@ import {
 } from './shadcn-policy.js';
 
 // Real files, because the typed Svelte parser rejects a Svelte path that is not on disk.
-const route = 'src/routes/+layout.svelte';
-const signin = 'src/routes/[[lang]]/(auth)/signin/+page.svelte';
-const signup = 'src/routes/[[lang]]/(auth)/signup/+page.svelte';
-const composer = 'src/lib/components/prompt-kit/prompt-input/PromptInputTextarea.svelte';
+const route = 'apps/web/src/routes/+layout.svelte';
+const signin = 'apps/web/src/routes/[[lang]]/(auth)/signin/+page.svelte';
+const signup = 'apps/web/src/routes/[[lang]]/(auth)/signup/+page.svelte';
+const composer = 'apps/web/src/lib/components/prompt-kit/prompt-input/PromptInputTextarea.svelte';
 
 // The application config, which enforces no-restyle with every owner profile.
 const production = new ESLint({ overrideConfig: withoutTypeInformation });
@@ -99,7 +99,7 @@ describe('no-restyle options in the application config', () => {
 	}, 120_000);
 
 	it('keeps borders, rings and color off a Skeleton', async () => {
-		const source = `<script lang="ts">import { Skeleton } from '#lib/components/ui/skeleton/index.js';</script>
+		const source = `<script lang="ts">import { Skeleton } from '@repo/ui/src/components/ui/skeleton/index.js';</script>
 <Skeleton class="rounded-full ring-2 border-4 bg-primary" />`;
 		const found = await restyles(production, source, route);
 		expect(found.map((entry) => entry.token).sort()).toEqual(['bg-primary', 'border-4', 'ring-2']);
@@ -107,14 +107,14 @@ describe('no-restyle options in the application config', () => {
 
 	it('rejects a class outside the O02 additions inside its owner file', async () => {
 		const owner = specOwners.find((entry) => entry.id === 'O02')!;
-		const source = `<script lang="ts">import { Button } from '#lib/components/ui/button/index.js';</script>
+		const source = `<script lang="ts">import { Button } from '@repo/ui/src/components/ui/button/index.js';</script>
 <Button class="${owner.components.Button!.join(' ')} bg-primary" />`;
 		const found = await restyles(production, source, owner.files[0]!);
 		expect(found.map((entry) => entry.token)).toEqual(['bg-primary']);
 	}, 60_000);
 
 	it('admits an owner recipe only in the owner file', async () => {
-		const source = `<script lang="ts">import { Textarea } from '#lib/components/ui/textarea/index.js';</script>
+		const source = `<script lang="ts">import { Textarea } from '@repo/ui/src/components/ui/textarea/index.js';</script>
 <Textarea class="mt-2 composer-scroll-mask !py-0 bg-primary" />`;
 		const inOwner = await restyles(production, source, composer);
 		expect(inOwner.map((found) => found.token)).toEqual(['bg-primary']);
@@ -137,7 +137,7 @@ describe('no-restyle flat-config precedence', () => {
 	const withAuthCard = new ESLint({
 		overrideConfig: [withoutTypeInformation, enforcedShadcnPolicy, ...restyleEntries([authCard])]
 	});
-	const cardSource = `<script lang="ts">import * as Card from '#lib/components/ui/card/index.js';</script>
+	const cardSource = `<script lang="ts">import * as Card from '@repo/ui/src/components/ui/card/index.js';</script>
 <Card.Root class="auth-card-transition p-4 bg-primary" />`;
 
 	it('selects a [[lang]] route file literally rather than as a character class', async () => {
@@ -147,7 +147,7 @@ describe('no-restyle flat-config precedence', () => {
 			allow: ['layout', 'spacing', 'auth-card-transition']
 		});
 		// An unescaped [[lang]] glob matches this one-character directory instead.
-		for (const nearMiss of ['src/routes/l]/(auth)/signin/+page.svelte', signup]) {
+		for (const nearMiss of ['apps/web/src/routes/l]/(auth)/signin/+page.svelte', signup]) {
 			expect(await restyleOptionsFor(withAuthCard, nearMiss)).toEqual([2, specBase]);
 		}
 	});
@@ -162,14 +162,22 @@ describe('no-restyle flat-config precedence', () => {
 	}, 60_000);
 
 	it('replaces earlier contracts with the last match, so owners must repeat placement', async () => {
-		const source = `<script lang="ts">import { Button } from '#lib/components/ui/button/index.js';</script>
+		const source = `<script lang="ts">import { Button } from '@repo/ui/src/components/ui/button/index.js';</script>
 <Button class="mt-4 bg-muted" />`;
 		const replaced = new ESLint({
 			overrideConfig: [
 				withoutTypeInformation,
 				enforcedShadcnPolicy,
 				{
-					files: ['src/**/*.svelte'],
+					files: [
+						'apps/web/src/**/*.svelte',
+						'packages/backend/confect/**/*.svelte',
+						'packages/backend/convex/**/*.svelte',
+						'packages/backend/convex-components/**/*.svelte',
+						'packages/ui/src/components/ui/**/*.svelte',
+						'packages/emails/src/**/*.svelte',
+						'packages/product-config/src/i18n/**/*.svelte'
+					],
 					rules: {
 						'shadcn/no-restyle': [
 							'error',
@@ -222,7 +230,7 @@ describe('no-restyle flat-config precedence', () => {
 });
 
 describe('no-restyle private owners', () => {
-	const ownedDir = 'src/lib/components/ui/owned';
+	const ownedDir = 'packages/ui/src/components/ui/owned';
 	const owners = readdirSync(ownedDir)
 		.filter((file) => file.endsWith('.svelte'))
 		.map((file) => file.replace(/\.svelte$/, ''));
@@ -234,7 +242,10 @@ describe('no-restyle private owners', () => {
 	it('rejects appearance and admits placement at every caller', async () => {
 		expect(owners).toHaveLength(15);
 		const imports = owners
-			.map((owner) => `import ${pascal(owner)} from '#lib/components/ui/owned/${owner}.svelte';`)
+			.map(
+				(owner) =>
+					`import ${pascal(owner)} from '@repo/ui/src/components/ui/owned/${owner}.svelte';`
+			)
 			.join('\n');
 		const header = `<script lang="ts">\n${imports}\n</script>\n`;
 		const firstLine = header.split('\n').length;

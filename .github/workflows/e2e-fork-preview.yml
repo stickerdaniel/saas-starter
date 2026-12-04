@@ -73,7 +73,7 @@ jobs:
       - name: Select preview test profile
         id: profile
         env:
-          RUN_E2E: ${{ hashFiles('playwright.config.ts') != '' }}
+          RUN_E2E: ${{ hashFiles('apps/web/playwright.config.ts') != '' }}
         run: echo "e2e=$RUN_E2E" >> "$GITHUB_OUTPUT"
 
       - name: Setup Bun
@@ -87,6 +87,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CONVEX_PREVIEW_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+        working-directory: apps/web
         run: |
           set -euo pipefail
           # Build + Convex preview deploy + e2e-config + SvelteKit build
@@ -189,7 +190,7 @@ jobs:
         id: partition
         env:
           E2E_PUBLIC_SHARDS: ${{ vars.E2E_PUBLIC_SHARDS }}
-        run: bun scripts/e2e-ci.ts prepare
+        run: bun apps/web/scripts/e2e-ci.ts prepare
 
   exclusive:
     name: Exclusive preview coverage
@@ -290,7 +291,7 @@ jobs:
           path: e2e-evidence
       - name: Reconcile actual execution against complete inventory
         if: needs.prepare.outputs.e2e != 'false'
-        run: bun scripts/e2e-ci.ts reconcile e2e-evidence
+        run: bun apps/web/scripts/e2e-ci.ts reconcile e2e-evidence
       - name: Report complete verdict
         if: always()
         env:

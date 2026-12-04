@@ -38,4 +38,4 @@ jobs:
           CONVEX_MANAGEMENT_TOKEN: ${{ secrets.CONVEX_MANAGEMENT_TOKEN }}
           CONVEX_PROJECT_ID: ${{ vars.CONVEX_PROJECT_ID }}
           PREVIEW_BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: bun scripts/deploy/delete-preview.ts --branch "$PREVIEW_BRANCH"
+        run: bun apps/web/scripts/deploy/delete-preview.ts --branch "$PREVIEW_BRANCH"

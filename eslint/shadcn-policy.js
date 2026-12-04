@@ -1,6 +1,24 @@
 import { plugin } from '@shadcn/lint';
 
-const files = ['src/**/*.{svelte,ts,js}'];
+const files = [
+	'apps/web/src/**/*.{svelte,ts,js}',
+	'packages/backend/confect/**/*.{svelte,ts,js}',
+	'packages/backend/convex/**/*.{svelte,ts,js}',
+	'packages/backend/convex-components/**/*.{svelte,ts,js}',
+	'packages/emails/src/**/*.{svelte,ts,js}',
+	'packages/product-config/src/i18n/**/*.{svelte,ts,js}',
+	'packages/backend/shared/effect/**/*.{svelte,ts,js}',
+	'packages/backend/shared/chat/core/**/*.{svelte,ts,js}',
+	'packages/backend/shared/uploads/**/*.{svelte,ts,js}',
+	'packages/backend/shared/dev/**/*.{svelte,ts,js}',
+	'packages/backend/shared/mcp/**/*.{svelte,ts,js}',
+	'packages/backend/shared/shared/**/*.{svelte,ts,js}',
+	'packages/backend/shared/schemas/**/*.{svelte,ts,js}',
+	'packages/backend/shared/content/**/*.{svelte,ts,js}',
+	'packages/ui/src/**/*.{svelte,ts,js}',
+	'packages/product-config/src/config/**/*.{svelte,ts,js}',
+	'packages/tooling/test-setup/**/*.{svelte,ts,js}'
+];
 const plugins = { shadcn: plugin };
 
 // Arbitrary values with no theme token or scale step that reproduces them. The rule
@@ -238,7 +256,7 @@ export const restyleOptions = {
 export const restyleOwners = [
 	{
 		id: 'O01',
-		files: ['src/lib/components/ui/owned/hero-five-cta.svelte'],
+		files: ['packages/ui/src/components/ui/owned/hero-five-cta.svelte'],
 		components: {
 			Button: [
 				'pointer-events-auto',
@@ -255,35 +273,35 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O02',
-		files: ['src/lib/components/ui/owned/integration-learn-more-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/integration-learn-more-button.svelte'],
 		components: {
 			Button: ['pr-2']
 		}
 	},
 	{
 		id: 'O03',
-		files: ['src/lib/components/ui/owned/attachment-remove-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/attachment-remove-button.svelte'],
 		components: {
 			Button: ['p-1', 'hover:bg-secondary/50']
 		}
 	},
 	{
 		id: 'O04',
-		files: ['src/lib/chat/ui/ChatAttachments.svelte'],
+		files: ['apps/web/src/lib/chat/ui/ChatAttachments.svelte'],
 		components: {
 			Progress: ['h-full', 'w-full', 'rounded-none']
 		}
 	},
 	{
 		id: 'O05',
-		files: ['src/lib/components/ui/owned/composer-attachment-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/composer-attachment-button.svelte'],
 		components: {
 			Button: ['aria-disabled:opacity-50']
 		}
 	},
 	{
 		id: 'O06',
-		files: ['src/lib/components/prompt-kit/prompt-input/PromptInputTextarea.svelte'],
+		files: ['apps/web/src/lib/components/prompt-kit/prompt-input/PromptInputTextarea.svelte'],
 		components: {
 			Textarea: [
 				'min-h-11',
@@ -319,35 +337,35 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O08',
-		files: ['src/lib/components/ErrorDisplay.svelte'],
+		files: ['apps/web/src/lib/components/ErrorDisplay.svelte'],
 		components: {
 			Empty: ['w-full', 'max-w-xl', 'bg-background/60']
 		}
 	},
 	{
 		id: 'O16',
-		files: ['src/lib/components/ui/owned/sidebar-header-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/sidebar-header-button.svelte'],
 		components: {
 			Button: ['w-full', 'gap-2', 'px-1.5', 'data-[state=open]:bg-muted']
 		}
 	},
 	{
 		id: 'O17',
-		files: ['src/lib/components/authenticated/authenticated-sidebar.svelte'],
+		files: ['apps/web/src/lib/components/authenticated/authenticated-sidebar.svelte'],
 		components: {
 			SidebarMenuAction: ['group/threads-toggle', 'transition-colors', 'active:translate-y-px']
 		}
 	},
 	{
 		id: 'O18',
-		files: ['src/lib/components/ui/owned/chatbar-send-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/chatbar-send-button.svelte'],
 		components: {
 			Button: ['text-muted-foreground']
 		}
 	},
 	{
 		id: 'O19',
-		files: ['src/lib/components/customer-support/feedback-button.svelte'],
+		files: ['apps/web/src/lib/components/customer-support/feedback-button.svelte'],
 		components: {
 			Button: [
 				'relative',
@@ -361,7 +379,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O20',
-		files: ['src/lib/components/customer-support/lazy-customer-support.svelte'],
+		files: ['apps/web/src/lib/components/customer-support/lazy-customer-support.svelte'],
 		components: {
 			Button: [
 				'relative',
@@ -377,14 +395,14 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O21',
-		files: ['src/lib/components/ui/owned/screenshot-submit-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/screenshot-submit-button.svelte'],
 		components: {
 			Button: ['hidden', 'px-4', 'sm:inline-flex']
 		}
 	},
 	{
 		id: 'O22',
-		files: ['src/lib/components/ui/owned/support-thread-row.svelte'],
+		files: ['packages/ui/src/components/ui/owned/support-thread-row.svelte'],
 		components: {
 			Button: [
 				'flex',
@@ -404,7 +422,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O23',
-		files: ['src/lib/components/global-search/command-menu-item.svelte'],
+		files: ['apps/web/src/lib/components/global-search/command-menu-item.svelte'],
 		components: {
 			CommandItem: [
 				'h-9',
@@ -420,7 +438,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O24',
-		files: ['src/lib/components/global-search/command-menu.svelte'],
+		files: ['apps/web/src/lib/components/global-search/command-menu.svelte'],
 		components: {
 			DialogContent: [
 				'rounded-xl',
@@ -447,7 +465,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O25',
-		files: ['src/lib/components/global-search/command-trigger.svelte'],
+		files: ['apps/web/src/lib/components/global-search/command-trigger.svelte'],
 		components: {
 			Button: [
 				'relative',
@@ -467,14 +485,14 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O26',
-		files: ['src/lib/components/ui/owned/marketing-wordmark.svelte'],
+		files: ['packages/ui/src/components/ui/owned/marketing-wordmark.svelte'],
 		components: {
 			Button: ['-ml-3.5', 'flex', 'items-center', 'gap-2', 'px-3', 'font-semibold']
 		}
 	},
 	{
 		id: 'O27',
-		files: ['src/lib/components/ui/owned/nav-user-trigger.svelte'],
+		files: ['packages/ui/src/components/ui/owned/nav-user-trigger.svelte'],
 		components: {
 			Button: [
 				'h-12',
@@ -489,7 +507,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O28',
-		files: ['src/lib/components/nav-user.svelte'],
+		files: ['apps/web/src/lib/components/nav-user.svelte'],
 		components: {
 			DropdownMenuContent: ['w-(--bits-dropdown-menu-anchor-width)', 'min-w-56', 'rounded-lg'],
 			DropdownMenuItem: ['text-warning']
@@ -497,7 +515,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O29',
-		files: ['src/lib/components/prompt-kit/prompt-suggestion/prompt-suggestion.svelte'],
+		files: ['apps/web/src/lib/components/prompt-kit/prompt-suggestion/prompt-suggestion.svelte'],
 		components: {
 			Button: [
 				'min-w-0',
@@ -515,7 +533,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O30',
-		files: ['src/lib/components/prompt-kit/scroll-button/ScrollButton.svelte'],
+		files: ['apps/web/src/lib/components/prompt-kit/scroll-button/ScrollButton.svelte'],
 		components: {
 			Button: [
 				'transition-all',
@@ -534,14 +552,14 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O34',
-		files: ['src/lib/components/ui/command/command-dialog.svelte'],
+		files: ['packages/ui/src/components/ui/command/command-dialog.svelte'],
 		components: {
 			DialogContent: ['top-1/3', 'translate-y-0', 'overflow-hidden', 'rounded-xl!', 'p-0']
 		}
 	},
 	{
 		id: 'O35',
-		files: ['src/lib/components/ui/command/command-input.svelte'],
+		files: ['packages/ui/src/components/ui/command/command-input.svelte'],
 		components: {
 			InputGroup: [
 				'h-8!',
@@ -555,7 +573,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O36',
-		files: ['src/lib/components/ui/field/field-label.svelte'],
+		files: ['packages/ui/src/components/ui/field/field-label.svelte'],
 		components: {
 			Label: [
 				'group/field-label',
@@ -579,7 +597,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O37',
-		files: ['src/lib/components/ui/input-group/input-group-button.svelte'],
+		files: ['packages/ui/src/components/ui/input-group/input-group-button.svelte'],
 		components: {
 			Button: [
 				'flex',
@@ -601,7 +619,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O38',
-		files: ['src/lib/components/ui/input-group/input-group-input.svelte'],
+		files: ['packages/ui/src/components/ui/input-group/input-group-input.svelte'],
 		components: {
 			Input: [
 				'flex-1',
@@ -618,7 +636,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O39',
-		files: ['src/lib/components/ui/input-group/input-group-textarea.svelte'],
+		files: ['packages/ui/src/components/ui/input-group/input-group-textarea.svelte'],
 		components: {
 			Textarea: [
 				'flex-1',
@@ -636,7 +654,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O40',
-		files: ['src/lib/components/ui/metric-card.svelte'],
+		files: ['packages/ui/src/components/ui/metric-card.svelte'],
 		components: {
 			Card: ['@container/card', 'border-destructive/50'],
 			CardDescription: ['text-destructive'],
@@ -656,7 +674,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O41',
-		files: ['src/lib/components/ui/password/password-copy.svelte'],
+		files: ['packages/ui/src/components/ui/password/password-copy.svelte'],
 		components: {
 			CopyButton: [
 				'absolute',
@@ -672,14 +690,14 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O42',
-		files: ['src/lib/components/ui/password/password-input.svelte'],
+		files: ['packages/ui/src/components/ui/password/password-input.svelte'],
 		components: {
 			Input: ['transition-all', 'pr-9', 'pr-18']
 		}
 	},
 	{
 		id: 'O43',
-		files: ['src/lib/components/ui/password/password-toggle-visibility.svelte'],
+		files: ['packages/ui/src/components/ui/password/password-toggle-visibility.svelte'],
 		components: {
 			Toggle: [
 				'absolute',
@@ -706,21 +724,21 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O45',
-		files: ['src/lib/components/ui/sidebar/sidebar-input.svelte'],
+		files: ['packages/ui/src/components/ui/sidebar/sidebar-input.svelte'],
 		components: {
 			Input: ['h-8', 'w-full', 'bg-background', 'shadow-none']
 		}
 	},
 	{
 		id: 'O46',
-		files: ['src/lib/components/ui/sidebar/sidebar-separator.svelte'],
+		files: ['packages/ui/src/components/ui/sidebar/sidebar-separator.svelte'],
 		components: {
 			Separator: ['mx-2', 'w-auto', 'bg-sidebar-border']
 		}
 	},
 	{
 		id: 'O47',
-		files: ['src/lib/components/ui/sidebar/sidebar.svelte'],
+		files: ['packages/ui/src/components/ui/sidebar/sidebar.svelte'],
 		components: {
 			SheetContent: [
 				'w-(--sidebar-width)',
@@ -733,21 +751,21 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O48',
-		files: ['src/lib/components/auth/auth-panel.svelte'],
+		files: ['apps/web/src/lib/components/auth/auth-panel.svelte'],
 		components: {
 			Card: ['overflow-hidden', 'p-0', 'md:frame-left-half', 'md:ring-0', 'auth-card-transition']
 		}
 	},
 	{
 		id: 'O50',
-		files: ['src/lib/components/ui/owned/filter-chip-remove-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/filter-chip-remove-button.svelte'],
 		components: {
 			Button: ['size-4', 'text-muted-foreground', 'hover:bg-foreground/10', 'hover:text-foreground']
 		}
 	},
 	{
 		id: 'O51',
-		files: ['src/routes/[[lang]]/admin/audit-log/user-ref-cell.svelte'],
+		files: ['apps/web/src/routes/[[lang]]/admin/audit-log/user-ref-cell.svelte'],
 		components: {
 			Button: [
 				'group',
@@ -770,21 +788,21 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O53',
-		files: ['src/lib/components/ui/owned/founder-reset-confirm-action.svelte'],
+		files: ['packages/ui/src/components/ui/owned/founder-reset-confirm-action.svelte'],
 		components: {
 			AlertDialogAction: ['bg-destructive', 'text-white', 'hover:bg-destructive/90']
 		}
 	},
 	{
 		id: 'O54',
-		files: ['src/routes/[[lang]]/admin/settings/recipients-actions.svelte'],
+		files: ['apps/web/src/routes/[[lang]]/admin/settings/recipients-actions.svelte'],
 		components: {
 			Button: ['text-muted-foreground', 'hover:text-destructive']
 		}
 	},
 	{
 		id: 'O55',
-		files: ['src/lib/components/ui/owned/admin-thread-row.svelte'],
+		files: ['packages/ui/src/components/ui/owned/admin-thread-row.svelte'],
 		components: {
 			Button: [
 				'dark:bg-muted/20',
@@ -807,28 +825,28 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O56',
-		files: ['src/lib/components/ui/owned/user-ban-menu-item.svelte'],
+		files: ['packages/ui/src/components/ui/owned/user-ban-menu-item.svelte'],
 		components: {
 			DropdownMenuItem: ['text-destructive']
 		}
 	},
 	{
 		id: 'O57',
-		files: ['src/lib/components/ui/owned/passkey-delete-button.svelte'],
+		files: ['packages/ui/src/components/ui/owned/passkey-delete-button.svelte'],
 		components: {
 			Button: ['text-destructive', 'hover:text-destructive']
 		}
 	},
 	{
 		id: 'O58',
-		files: ['src/routes/[[lang]]/admin/support/thread-details.svelte'],
+		files: ['apps/web/src/routes/[[lang]]/admin/support/thread-details.svelte'],
 		components: {
 			Textarea: ['max-h-48']
 		}
 	},
 	{
 		id: 'O59',
-		files: ['src/lib/components/ui/trace/trace-collapsible-trigger.svelte'],
+		files: ['packages/ui/src/components/ui/trace/trace-collapsible-trigger.svelte'],
 		components: {
 			CollapsibleTrigger: [
 				'gap-1',
@@ -846,7 +864,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O60',
-		files: ['src/lib/components/ui/trace/trace-collapsible-content.svelte'],
+		files: ['packages/ui/src/components/ui/trace/trace-collapsible-content.svelte'],
 		components: {
 			CollapsibleContent: [
 				'duration-200',
@@ -857,7 +875,7 @@ export const restyleOwners = [
 	},
 	{
 		id: 'O61',
-		files: ['src/lib/chat/ui/ChatMessage.svelte'],
+		files: ['apps/web/src/lib/chat/ui/ChatMessage.svelte'],
 		components: {
 			Trace: ['not-prose', 'text-sm']
 		}
@@ -938,9 +956,9 @@ export const enforcedShadcnConfig = [
 	// Email clients cannot read theme variables or stylesheet classes reliably, so
 	// templates inline literal colors and styles.
 	{
-		files: ['src/lib/emails/**'],
+		files: ['packages/emails/src/**'],
 		rules: { 'shadcn/no-raw-colors': 'off', 'shadcn/no-inline-styles': 'off' }
 	},
 	// Brand logos reproduce each vendor's own fills.
-	{ files: ['src/blocks/logos/**'], rules: { 'shadcn/no-raw-colors': 'off' } }
+	{ files: ['apps/web/src/blocks/logos/**'], rules: { 'shadcn/no-raw-colors': 'off' } }
 ];

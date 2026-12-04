@@ -8,7 +8,7 @@ import { withoutTypeInformation } from '../without-type-information';
 const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const eslint = new ESLint({ cwd: repoRoot, overrideConfig: withoutTypeInformation });
 const ruleId = 'local/worker-scan-entry';
-const starter = 'src/lib/media/process-image.ts';
+const starter = 'apps/web/src/lib/media/process-image.ts';
 const scanned =
 	"new Worker(new URL('./process-image.worker.ts', import.meta.url), { type: 'module' });";
 
@@ -67,11 +67,11 @@ describe('local/worker-scan-entry', () => {
 	});
 
 	it.each([
-		['a JavaScript module', 'src/lib/media/worker-start.js'],
-		['a Svelte component', 'src/lib/components/customer-support/feedback-button.svelte'],
-		['a browser test fixture', 'src/lib/components/ui/test-fixtures/worker-fixture.svelte'],
-		['a test file', 'src/lib/media/process-image.test.ts'],
-		['a Convex runtime file', 'src/lib/convex/worker-start.ts']
+		['a JavaScript module', 'apps/web/src/lib/media/worker-start.js'],
+		['a Svelte component', 'apps/web/src/lib/components/customer-support/feedback-button.svelte'],
+		['a browser test fixture', 'packages/ui/src/components/ui/test-fixtures/worker-fixture.svelte'],
+		['a test file', 'apps/web/src/lib/media/process-image.test.ts'],
+		['a Convex runtime file', 'packages/backend/convex/worker-start.ts']
 	])('reports in %s', async (_name, filePath) => {
 		expect(await workerLines('new Worker(workerUrl);', filePath)).toHaveLength(1);
 	});

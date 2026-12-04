@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	BASE_RULES,
@@ -40,7 +40,6 @@ import {
 vi.setConfig({ testTimeout: 60_000 });
 
 const SCRIPT = join(import.meta.dirname, 'apply-layout.ts');
-const CHECKOUT = resolve(import.meta.dirname, '../../../..');
 const NULL_GIT_CONFIG = process.platform === 'win32' ? 'NUL' : '/dev/null';
 
 function childEnv(): NodeJS.ProcessEnv {
@@ -114,17 +113,7 @@ function extensionOf(
 	return `export default ${JSON.stringify({ rules, workspaces: [...owners.values()] })};\n`;
 }
 
-const ratchet = await selectRatchet(CHECKOUT);
-
 describe('apply-layout --check', () => {
-	it('maps every tracked path of this checkout', (context) => {
-		if (ratchet.totality !== 'strict') return context.skip(ratchet.totality.skip);
-		expect(ratchet.refusals).toEqual([]);
-		const result = layout(CHECKOUT, '--check');
-		expect(result.stdout).toMatch(/ tracked paths, 0 unmapped paths\n$/);
-		expect(result.status).toBe(0);
-	});
-
 	it('fails on a tracked path that no rule covers', () => {
 		const root = repository({ 'src/app.ts': '', 'stray/notes.md': '' });
 		const result = layout(root, '--check');

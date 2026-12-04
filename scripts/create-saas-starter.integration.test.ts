@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { lstat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flatLiveSource } from './flat-live-source';
 import type { CliRuntime } from '../packages/create-saas-starter/src/index.js';
 import {
 	runProcess,
@@ -91,25 +92,27 @@ describe('CLI lifecycle', () => {
 			];
 			// Setup runs and imports these live files.
 			const live = ['scripts/template-setup.ts', 'src/lib/content/legal-metadata.ts'];
-			const entries = validTemplateEntries().map((entry) => {
-				const relative = entry.path.slice('root/'.length);
-				if (canonical.includes(relative))
-					return { ...entry, data: readFileSync(path.join(fixture, relative)) };
-				if (live.includes(relative))
-					return { ...entry, data: readFileSync(path.join(root, relative)) };
-				return entry;
-			});
-			// Setup imports or rebrands these live files, so it needs them before reaching the faulted removal.
-			for (const relative of [
+			const imported = [
 				'scripts/export-profile.ts',
 				'scripts/path-sets.ts',
 				'static/manifest.webmanifest',
 				'src/app.html',
 				'src/lib/docs/catalog.ts'
-			]) {
+			];
+			const flatFiles = [...canonical, ...live, ...imported];
+			const entries = validTemplateEntries().map((entry) => {
+				const relative = entry.path.slice('root/'.length);
+				if (canonical.includes(relative))
+					return { ...entry, data: readFileSync(path.join(fixture, relative)) };
+				if (live.includes(relative))
+					return { ...entry, data: flatLiveSource(root, relative, flatFiles) };
+				return entry;
+			});
+			// Setup imports or rebrands these live files, so it needs them before reaching the faulted removal.
+			for (const relative of imported) {
 				entries.push({
 					path: `root/${relative}`,
-					data: readFileSync(path.join(root, relative))
+					data: flatLiveSource(root, relative, flatFiles)
 				});
 			}
 			entries.push(

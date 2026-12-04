@@ -38,7 +38,7 @@ const skillDocumentation = anyOf(
 	underPath('.agents/skills'),
 	underPath('.claude/skills')
 );
-export const authoredLegalTemplates = underPath('src/lib/content/legal');
+export const authoredLegalTemplates = underPath('apps/web/src/lib/content/legal');
 const decisionPath = pathMatches(/^docs\/decisions\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/);
 const runbookPath = pathMatches(/^docs\/runbooks\/[a-z0-9-]+\.md$/);
 

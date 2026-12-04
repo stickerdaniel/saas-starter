@@ -25,7 +25,7 @@
 
 import { spawnSync } from 'child_process';
 import { parseArgs } from 'util';
-import { required } from './required';
+import { required } from '../packages/tooling/src/required';
 
 const colors = {
 	reset: '\x1b[0m',

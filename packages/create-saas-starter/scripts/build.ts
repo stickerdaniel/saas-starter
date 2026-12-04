@@ -1,7 +1,7 @@
 import { chmod, copyFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WINDOWS_JOB_RUNNER } from '../../../scripts/windows-job.ts';
+import { WINDOWS_JOB_RUNNER } from '@repo/tooling/src/windows-job.ts';
 
 declare const Bun: {
 	build(options: {

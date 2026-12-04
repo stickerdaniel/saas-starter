@@ -6,7 +6,7 @@ import {
 	openWindowsJobLifetime,
 	windowsJobCommand,
 	type ChildCommand
-} from '../../../scripts/windows-job.ts';
+} from '@repo/tooling/src/windows-job.ts';
 import type { TemplateSetupVersion } from './archive.js';
 import { DOCS_FLAGS } from './options.js';
 import type { ResolvedOptions } from './prompts.js';

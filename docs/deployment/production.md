@@ -16,7 +16,7 @@ Each supported platform also has a manual deploy:
 **Cloudflare Workers:**
 
 ```bash
-bun scripts/cf-prod-deploy.ts
+cd apps/web && bun scripts/cf-prod-deploy.ts
 ```
 
 **Vercel:**

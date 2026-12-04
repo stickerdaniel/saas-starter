@@ -208,7 +208,7 @@ jobs:
           E2E_EXPECTED_SHA: ${{ github.event.check_run.head_sha || inputs.sha }}
           E2E_CHECK_RUN_ID: ${{ github.event.check_run.id }}
           PREVIEW_URL: ${{ inputs.preview_url }}
-        run: bun scripts/e2e-ci.ts discover
+        run: bun apps/web/scripts/e2e-ci.ts discover
 
       - name: Wait for Convex backend readiness
         run: |
@@ -277,7 +277,7 @@ jobs:
         id: partition
         env:
           E2E_PUBLIC_SHARDS: ${{ inputs.shards || vars.E2E_PUBLIC_SHARDS }}
-        run: bun scripts/e2e-ci.ts prepare
+        run: bun apps/web/scripts/e2e-ci.ts prepare
 
   exclusive:
     name: Exclusive preview coverage
@@ -428,7 +428,7 @@ jobs:
           SUMMARY: ${{ github.event.check_run.output.summary }}
         run: |
           if [ "$EVENT" = workflow_dispatch ]; then
-            bun scripts/e2e-ci.ts audit-target ||
+            bun apps/web/scripts/e2e-ci.ts audit-target ||
               echo "::warning::The dispatch input ${PREVIEW_URL} names no single per-version Preview URL of build ${E2E_BUILD_UUID} on ${E2E_EXPECTED_SHA}."
             exit 0
           fi
@@ -452,7 +452,7 @@ jobs:
           elif [ -z "$URL" ]; then
             reason="the build published no single per-version Preview URL"
           fi
-          bun scripts/lighthouse-budget.ts --expect-sha "$HEAD_SHA" --deadline-minutes 13 --out lighthouse-reports \
+          bun apps/web/scripts/lighthouse-budget.ts --expect-sha "$HEAD_SHA" --deadline-minutes 13 --out lighthouse-reports \
             ${URL:+--url "$URL"} ${reason:+--unavailable "$reason"} ${CHANGED_FILES:+--changed-files "$CHANGED_FILES"}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
@@ -520,7 +520,7 @@ jobs:
           pattern: e2e-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: e2e-evidence
       - name: Reconcile actual execution against complete inventory
-        run: bun scripts/e2e-ci.ts reconcile e2e-evidence
+        run: bun apps/web/scripts/e2e-ci.ts reconcile e2e-evidence
       - name: Report complete verdict
         # A cancellation arriving after this job started must not publish either.
         if: ${{ !cancelled() }}

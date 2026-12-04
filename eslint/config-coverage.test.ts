@@ -7,7 +7,7 @@ import { ESLint } from 'eslint';
 import stripAnsi from 'strip-ansi';
 import type * as TypeScript from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { sharedTestSettings } from '../scripts/vitest-settings';
+import { sharedTestSettings } from '../packages/tooling/src/vitest-settings';
 
 /**
  * What `no-literal-control-char` can actually see.
@@ -35,7 +35,9 @@ const offender = String.fromCharCode(0x1b);
 // The first type-aware Svelte lint loads the config and builds the TypeScript program of the
 // whole app, which no test timeout can bound under load; every later Svelte lint reuses that
 // program. A top-level await builds it while Vitest collects the file, without a timeout.
-await eslint.lintText('<script lang="ts"></script>', { filePath: 'src/routes/+layout.svelte' });
+await eslint.lintText('<script lang="ts"></script>', {
+	filePath: 'apps/web/src/routes/+layout.svelte'
+});
 
 describe('Svelte type-aware linting', () => {
 	it('recognizes stores through imported types', async () => {
@@ -45,7 +47,7 @@ describe('Svelte type-aware linting', () => {
 				let { value }: { value: Readable<string> } = $props();
 			</script>
 			<p>{value}</p>`,
-			{ filePath: 'src/routes/+layout.svelte' }
+			{ filePath: 'apps/web/src/routes/+layout.svelte' }
 		);
 		expect(result.messages.filter((message) => message.fatal)).toEqual([]);
 		expect(
@@ -60,7 +62,7 @@ describe('Svelte type-aware linting', () => {
 				let { href }: { href: ResolvedPathname } = $props();
 			</script>
 			<a {href}>Link</a>`,
-			{ filePath: 'src/routes/+layout.svelte' }
+			{ filePath: 'apps/web/src/routes/+layout.svelte' }
 		);
 		expect(result.messages.filter((message) => message.fatal)).toEqual([]);
 		expect(
@@ -78,7 +80,7 @@ describe('Svelte type-aware linting', () => {
 				void goto('/en/app');
 			</script>
 			<a href="/en/app">Link</a>`,
-			{ filePath: 'src/routes/+layout.svelte' }
+			{ filePath: 'apps/web/src/routes/+layout.svelte' }
 		);
 		expect(result.messages.filter((message) => message.fatal)).toEqual([]);
 		expect(
@@ -100,7 +102,7 @@ describe('Svelte type-aware linting', () => {
 		try {
 			writeFileSync(component, markup);
 			// The real path selects the type-aware Svelte config that installs the hook.
-			await eslint.lintText(markup, { filePath: 'src/routes/+layout.svelte' });
+			await eslint.lintText(markup, { filePath: 'apps/web/src/routes/+layout.svelte' });
 			const ts: typeof TypeScript = createRequire(import.meta.url)('typescript');
 			expect(ts.sys.readFile(component)).not.toBe(markup);
 		} finally {
@@ -115,7 +117,7 @@ async function controlCharacterMessages(file: string) {
 	// The generated env case deliberately keeps its real header, because its file-wide
 	// disable is the condition the processor exists to remove.
 	const source =
-		file === 'src/varlock-env.d.ts'
+		file === 'apps/web/src/varlock-env.d.ts'
 			? readFileSync(file, 'utf-8')
 			: file.endsWith('.svelte')
 				? '<script>const value = true;</script>'
@@ -129,12 +131,12 @@ async function controlCharacterMessages(file: string) {
 
 describe('no-literal-control-char coverage', () => {
 	it.each([
-		['a source module', 'src/lib/utils.ts'],
-		['a Svelte component', 'src/routes/+layout.svelte'],
+		['a source module', 'packages/ui/src/utils.ts'],
+		['a Svelte component', 'apps/web/src/routes/+layout.svelte'],
 		['a build script outside src/', 'scripts/static-checks.ts'],
 		['the ESLint config itself', 'eslint.config.js'],
 		['the rule implementation', 'packages/eslint-plugin/src/rules/no-literal-control-char.js'],
-		['the generated env types despite their file-wide disable', 'src/varlock-env.d.ts']
+		['the generated env types despite their file-wide disable', 'apps/web/src/varlock-env.d.ts']
 	])(
 		'reaches %s',
 		async (_label, file) => {
@@ -156,7 +158,9 @@ describe('no-literal-control-char coverage', () => {
 		async (_label, code, codepoint) => {
 			const value = String.fromCharCode(code);
 			const source = `<div>{${value}}</div>`;
-			const [result] = await eslint.lintText(source, { filePath: 'src/routes/+layout.svelte' });
+			const [result] = await eslint.lintText(source, {
+				filePath: 'apps/web/src/routes/+layout.svelte'
+			});
 			const fatal = result.messages.filter((message) => message.fatal);
 			expect(fatal).toHaveLength(1);
 			expect(fatal[0].message).toContain(codepoint);
@@ -170,7 +174,9 @@ describe('no-literal-control-char coverage', () => {
 	it('keeps ordinary Svelte rule suppression on the valid parse path', async () => {
 		const source = `<!-- eslint-disable local/no-literal-control-char -->
 <!-- ${offender} -->`;
-		const [result] = await eslint.lintText(source, { filePath: 'src/routes/+layout.svelte' });
+		const [result] = await eslint.lintText(source, {
+			filePath: 'apps/web/src/routes/+layout.svelte'
+		});
 		expect(
 			result.messages.filter((message) => message.ruleId === 'local/no-literal-control-char')
 		).toEqual([]);
@@ -179,8 +185,8 @@ describe('no-literal-control-char coverage', () => {
 	// The generators for these paths disable ESLint inside every file. Un-ignoring
 	// them would buy no coverage and add only unused-directive warnings.
 	it.each([
-		['Convex codegen output', 'src/lib/convex/_generated/api.js'],
-		['the varlock Convex env types', 'src/lib/confect/convex-env.d.ts']
+		['Convex codegen output', 'packages/backend/convex/_generated/api.js'],
+		['the varlock Convex env types', 'packages/backend/confect/convex-env.d.ts']
 	])(
 		'leaves %s ignored, because its generator disables ESLint inside the file',
 		async (_label, file) => {
@@ -212,7 +218,7 @@ describe('create-saas-starter tool coverage', () => {
 			ignorePatterns: string[];
 		};
 
-		expect(rootTsconfig).toContain('"packages/create-saas-starter/**"');
+		expect(rootTsconfig).not.toContain('create-saas-starter');
 		expect(sharedTestSettings.exclude).toContain('packages/create-saas-starter/test/**');
 		expect(await eslint.isPathIgnored('packages/create-saas-starter/src/index.ts')).toBe(false);
 		expect(
@@ -238,11 +244,11 @@ async function rawCaughtErrorMessages(file: string, log = "console.error('[run] 
 
 describe('no-raw-caught-error-log coverage', () => {
 	it.each([
-		['the server hooks', 'src/hooks.server.ts'],
-		['a page load', 'src/routes/[[lang]]/(auth)/signin/+page.server.ts'],
-		['an endpoint', 'src/routes/api/auth/[...all]/+server.ts'],
-		['a remote function module', 'src/routes/[[lang]]/admin/settings/data.remote.ts'],
-		['a server module', 'src/lib/server/auth-proxy.ts']
+		['the server hooks', 'apps/web/src/hooks.server.ts'],
+		['a page load', 'apps/web/src/routes/[[lang]]/(auth)/signin/+page.server.ts'],
+		['an endpoint', 'apps/web/src/routes/api/auth/[...all]/+server.ts'],
+		['a remote function module', 'apps/web/src/routes/[[lang]]/admin/settings/data.remote.ts'],
+		['a server module', 'apps/web/src/lib/server/auth-proxy.ts']
 	])(
 		'reaches %s',
 		async (_label, file) => {
@@ -256,16 +262,19 @@ describe('no-raw-caught-error-log coverage', () => {
 
 	it('sees through a cast around the caught error', async () => {
 		const messages = await rawCaughtErrorMessages(
-			'src/lib/server/auth-proxy.ts',
+			'apps/web/src/lib/server/auth-proxy.ts',
 			'console.error(<Error>error)'
 		);
 		expect(messages).toHaveLength(1);
 	}, 60_000);
 
 	it.each([
-		['shared code that also runs in the browser', 'src/lib/utils/convex-errors.ts'],
-		['Convex functions, which log to the Convex dashboard', 'src/lib/confect/users.impl.ts'],
-		['a test', 'src/lib/server/auth-proxy.test.ts']
+		['shared code that also runs in the browser', 'apps/web/src/lib/utils/convex-errors.ts'],
+		[
+			'Convex functions, which log to the Convex dashboard',
+			'packages/backend/confect/users.impl.ts'
+		],
+		['a test', 'apps/web/src/lib/server/auth-proxy.test.ts']
 	])(
 		'leaves out %s',
 		async (_label, file) => {
@@ -296,7 +305,7 @@ describe('no-networkidle-wait through the flat config', () => {
 			.map((message) => [message.line, message.severity]);
 	}
 
-	it.each(['e2e/example.spec.ts', 'e2e/utils/readiness.ts'])(
+	it.each(['apps/web/e2e/example.spec.ts', 'apps/web/e2e/utils/readiness.ts'])(
 		'reports both calls in %s as errors',
 		async (filePath) => {
 			expect(await ruleLines(source, filePath)).toEqual([
@@ -313,11 +322,11 @@ describe('no-networkidle-wait through the flat config', () => {
 			// eslint-disable-next-line local/no-networkidle-wait -- asserts that no request follows the opt-out
 			await page.waitForLoadState('networkidle');
 		`;
-		expect(await ruleLines(excepted, 'e2e/example.spec.ts')).toEqual([]);
+		expect(await ruleLines(excepted, 'apps/web/e2e/example.spec.ts')).toEqual([]);
 	}, 60_000);
 
 	it('leaves application code alone', async () => {
-		expect(await ruleLines(source, 'src/lib/example.ts')).toEqual([]);
+		expect(await ruleLines(source, 'apps/web/src/lib/example.ts')).toEqual([]);
 	}, 60_000);
 });
 
@@ -330,7 +339,10 @@ describe('project options of the workspace rules', () => {
 
 	it('resolves #lib/ rune module imports from src/lib', async () => {
 		expect(
-			await ruleIds(`export { haptic } from '#lib/hooks/use-haptic.svelte.js';`, 'src/lib/utils.ts')
+			await ruleIds(
+				`export { haptic } from '#lib/hooks/use-haptic.svelte.js';`,
+				'packages/ui/src/utils.ts'
+			)
 		).toContain('local/require-svelte-module-extension');
 	}, 60_000);
 });
@@ -351,7 +363,7 @@ describe('registration ratchet through the flat config', () => {
 				import { GroupSpec } from '@confect/core';
 				import type { attach } from './autumn';
 				export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction<typeof attach>()('attach'));`,
-				'src/lib/confect/probe.spec.ts'
+				'packages/backend/confect/probe.spec.ts'
 			)
 		).toEqual(['constructorSubpath']);
 	}, 60_000);
@@ -360,7 +372,7 @@ describe('registration ratchet through the flat config', () => {
 		expect(
 			await ratchetReports(
 				`export { FunctionSpec, GroupSpec } from '@confect/core';`,
-				'src/lib/confect/constructors.ts'
+				'packages/backend/confect/constructors.ts'
 			)
 		).toEqual(['reexport', 'reexport']);
 		expect(
@@ -368,7 +380,7 @@ describe('registration ratchet through the flat config', () => {
 				`import { FunctionSpec, GroupSpec } from './constructors';
 				import type { attach } from './autumn';
 				export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction<typeof attach>()('attach'));`,
-				'src/lib/confect/probe.spec.ts'
+				'packages/backend/confect/probe.spec.ts'
 			)
 		).toEqual(['constructorSubpath', 'constructorSubpath']);
 	}, 60_000);
@@ -376,10 +388,9 @@ describe('registration ratchet through the flat config', () => {
 	it('refuses a plain handler in a test path and its application import', async () => {
 		const helper = `import { httpActionGeneric } from 'convex/server';
 			export const plainHandler = httpActionGeneric(async () => new Response(null));`;
-		expect(await ratchetReports(helper, 'src/lib/confect/__tests__/plainRoute.ts')).toEqual([
-			'plainRegistration',
-			'configShape'
-		]);
+		expect(
+			await ratchetReports(helper, 'packages/backend/confect/__tests__/plainRoute.ts')
+		).toEqual(['plainRegistration', 'configShape']);
 		expect(
 			await ratchetReports(
 				`import { httpRouter } from 'convex/server';
@@ -387,7 +398,7 @@ describe('registration ratchet through the flat config', () => {
 				const http = httpRouter();
 				http.route({ path: '/other', method: 'POST', handler: plainHandler });
 				export default http;`,
-				'src/lib/confect/http.ts'
+				'packages/backend/confect/http.ts'
 			)
 		).toEqual(['testModuleImport']);
 	}, 60_000);
@@ -401,22 +412,25 @@ describe('registration ratchet through the flat config', () => {
 		expect(
 			await ratchetReports(
 				replacement('deleteFiles'),
-				'src/lib/confect/files/__tests__/vacuum.test.ts'
+				'packages/backend/confect/files/__tests__/vacuum.test.ts'
 			)
 		).toEqual([]);
 		expect(
 			await ratchetReports(
 				replacement('deleteFiles'),
-				'src/lib/confect/files/__tests__/owners.test.ts'
+				'packages/backend/confect/files/__tests__/owners.test.ts'
 			)
 		).toEqual(['plainRegistration']);
 		expect(
-			await ratchetReports(replacement('record'), 'src/lib/confect/files/__tests__/vacuum.test.ts')
+			await ratchetReports(
+				replacement('record'),
+				'packages/backend/confect/files/__tests__/vacuum.test.ts'
+			)
 		).toEqual(['plainRegistration']);
 		expect(
 			await ratchetReports(
 				replacement('deleteStorageFile'),
-				'src/lib/confect/files/__tests__/uploadRoute.test.ts'
+				'packages/backend/confect/files/__tests__/uploadRoute.test.ts'
 			)
 		).toEqual(['plainRegistration']);
 	}, 60_000);
@@ -426,7 +440,7 @@ describe('registration ratchet through the flat config', () => {
 			await ratchetReports(
 				`import { sessionFixture } from '../__tests__/session-fixture';
 				export const fixture = sessionFixture;`,
-				'src/lib/chat/ui/chat-context.test.ts'
+				'apps/web/src/lib/chat/ui/chat-context.test.ts'
 			)
 		).toEqual([]);
 	}, 60_000);
@@ -440,7 +454,7 @@ describe('registration ratchet through the flat config', () => {
 				const nested = { route(config: { path: string; method: 'POST'; handler: ReturnType<typeof httpAction> }) { http.route({ ...config, path: '/other' }); } };
 				nested.route({ path: '/resend-webhook', method: 'POST', handler: httpAction(async () => new Response(null)) });
 				export default http;`,
-				'src/lib/confect/http.ts'
+				'packages/backend/confect/http.ts'
 			)
 		).toEqual(['unlistedHttpRoute']);
 	}, 60_000);
@@ -449,7 +463,7 @@ describe('registration ratchet through the flat config', () => {
 		expect(
 			await ratchetReports(
 				`export { sub as default } from './autumn.spec';`,
-				'src/lib/confect/probe.spec.ts'
+				'packages/backend/confect/probe.spec.ts'
 			)
 		).toEqual(['specForwarding']);
 		expect(
@@ -464,7 +478,7 @@ describe('registration ratchet through the flat config', () => {
 					Layer.provide(FunctionImpl.make(databaseSchema, sub, 'attach', attach)),
 					GroupImpl.finalize
 				);`,
-				'src/lib/confect/probe.impl.ts'
+				'packages/backend/confect/probe.impl.ts'
 			)
 		).toEqual(['inlineImplementation']);
 	}, 60_000);
@@ -475,15 +489,18 @@ describe('registration ratchet through the flat config', () => {
 				`import { FunctionSpec } from '@confect/core';
 				import { FunctionImpl } from '@confect/server';
 				export { FunctionSpec as FS, FunctionImpl as FI };`,
-				'src/lib/convex-components/constructors.ts'
+				'packages/backend/convex-components/constructors.ts'
 			],
-			[`export { FS, FI } from './constructors';`, 'src/lib/convex-components/constructors2.ts'],
+			[
+				`export { FS, FI } from './constructors';`,
+				'packages/backend/convex-components/constructors2.ts'
+			],
 			[
 				`import { FS } from '../convex-components/constructors2';
 				import { GroupSpec } from '@confect/core';
 				import type { attach } from './autumn';
 				export default GroupSpec.make().addFunction(FS.convexPublicAction<typeof attach>()('attach'));`,
-				'src/lib/confect/probe.spec.ts'
+				'packages/backend/confect/probe.spec.ts'
 			],
 			[
 				`import { FI } from '../convex-components/constructors2';
@@ -496,7 +513,7 @@ describe('registration ratchet through the flat config', () => {
 					Layer.provide(FI.make(databaseSchema, probe, 'attach', attach)),
 					GroupImpl.finalize
 				);`,
-				'src/lib/confect/probe.impl.ts'
+				'packages/backend/confect/probe.impl.ts'
 			]
 		];
 		const reports: Array<string | undefined> = [];
@@ -506,7 +523,7 @@ describe('registration ratchet through the flat config', () => {
 			await ratchetReports(
 				`import { FunctionSpec } from '@confect/core';
 				export default FunctionSpec;`,
-				'src/lib/convex-components/constructors.ts'
+				'packages/backend/convex-components/constructors.ts'
 			)
 		).toEqual(['indirectReference']);
 	}, 60_000);
@@ -516,7 +533,7 @@ describe('registration ratchet through the flat config', () => {
 			await ratchetReports(
 				`import { httpActionGeneric } from 'convex/server';
 				export const plainHandler = httpActionGeneric(async () => new Response(null));`,
-				'src/lib/http/plainRoute.ts'
+				'apps/web/src/lib/http/plainRoute.ts'
 			)
 		).toContain('plainRegistration');
 	}, 60_000);
@@ -525,7 +542,7 @@ describe('registration ratchet through the flat config', () => {
 		expect(
 			await ratchetReports(
 				`export { plainHandler } from '../confect/__tests__/plainRoute';`,
-				'src/lib/http/plainRoute.ts'
+				'apps/web/src/lib/http/plainRoute.ts'
 			)
 		).toEqual(['testModuleImport']);
 	}, 60_000);
@@ -541,10 +558,10 @@ describe('schema library imports through the flat config', () => {
 	}
 
 	it.each([
-		["import * as val from 'valibot';", 'src/lib/confect/support/threads.impl.ts'],
-		["import { z } from 'zod';", 'src/lib/confect/aiChat/tools/weather.ts'],
-		["import { z } from 'zod/v4';", 'src/lib/convex-components/betterAuth/seedUser.ts'],
-		["import * as val from 'valibot';", 'src/lib/convex/probe.test.ts']
+		["import * as val from 'valibot';", 'packages/backend/confect/support/threads.impl.ts'],
+		["import { z } from 'zod';", 'packages/backend/confect/aiChat/tools/weather.ts'],
+		["import { z } from 'zod/v4';", 'packages/backend/convex-components/betterAuth/seedUser.ts'],
+		["import * as val from 'valibot';", 'packages/backend/convex/probe.test.ts']
 	])(
 		'refuses %s in %s',
 		async (text, filePath) => {
@@ -556,9 +573,9 @@ describe('schema library imports through the flat config', () => {
 	);
 
 	it.each([
-		['src/lib/confect/admin/types.ts'],
-		['src/lib/schemas/auth.ts'],
-		['src/routes/[[lang]]/(auth)/signin/schema.ts']
+		['packages/backend/confect/admin/types.ts'],
+		['apps/web/src/lib/schemas/auth.ts'],
+		['apps/web/src/routes/[[lang]]/(auth)/signin/schema.ts']
 	])(
 		'leaves valibot open in %s',
 		async (filePath) => {
@@ -571,7 +588,7 @@ describe('schema library imports through the flat config', () => {
 		expect(
 			await restrictedImports(
 				"import 'fontless/runtime';",
-				'src/lib/confect/support/threads.impl.ts'
+				'packages/backend/confect/support/threads.impl.ts'
 			)
 		).toEqual([
 			expect.stringContaining('Import fontless/runtime only in src/routes/+layout.svelte.')
@@ -599,7 +616,7 @@ globalThis.sessionStorage.getItem('d');
 `;
 
 	it('refuses every native storage read in application code', async () => {
-		expect(await storageReports(reads, 'src/lib/example.ts')).toEqual([
+		expect(await storageReports(reads, 'apps/web/src/lib/example.ts')).toEqual([
 			['no-restricted-globals', 1],
 			['no-restricted-globals', 2],
 			['no-restricted-globals', 3],
@@ -612,7 +629,7 @@ globalThis.sessionStorage.getItem('d');
 	const stored = window.localStorage.getItem('key');
 </script>
 <p>{stored}</p>`;
-		expect(await storageReports(component, 'src/routes/+layout.svelte')).toEqual([
+		expect(await storageReports(component, 'apps/web/src/routes/+layout.svelte')).toEqual([
 			['no-restricted-globals', 2]
 		]);
 	}, 60_000);
@@ -622,7 +639,7 @@ globalThis.sessionStorage.getItem('d');
 import { Menu } from '@lucide/svelte';
 export const state = [PersistedState, Menu];
 `;
-		for (const filePath of ['src/lib/example.ts', 'src/lib/theme.svelte.ts']) {
+		for (const filePath of ['apps/web/src/lib/example.ts', 'packages/ui/src/theme.svelte.ts']) {
 			expect(await storageReports(imports, filePath)).toEqual([
 				['@typescript-eslint/no-restricted-imports', 1],
 				['@typescript-eslint/no-restricted-imports', 2]
@@ -631,10 +648,10 @@ export const state = [PersistedState, Menu];
 	}, 60_000);
 
 	it.each([
-		['the storage boundary', 'src/lib/storage/web-storage.ts'],
-		['the analytics durability probe', 'src/lib/analytics/storage.ts'],
-		['the theme store, which guards its own access', 'src/lib/theme.svelte.ts'],
-		['a test that seeds storage', 'src/lib/theme.svelte.test.ts']
+		['the storage boundary', 'apps/web/src/lib/storage/web-storage.ts'],
+		['the analytics durability probe', 'apps/web/src/lib/analytics/storage.ts'],
+		['the theme store, which guards its own access', 'packages/ui/src/theme.svelte.ts'],
+		['a test that seeds storage', 'packages/ui/src/theme.svelte.test.ts']
 	])(
 		'leaves %s alone',
 		async (_label, filePath) => {

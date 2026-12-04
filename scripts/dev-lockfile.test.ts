@@ -12,16 +12,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { devRestartFiles } from './dev-restart-files';
-import { testExecutable } from './test-executable';
+import { devRestartFiles } from '../apps/web/scripts/dev-restart-files';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const READER = path.join(ROOT, 'scripts/dev-restart-files.ts');
+const READER = path.join(ROOT, 'apps/web/scripts/dev-restart-files.ts');
 const LAUNCHERS = [
-	'scripts/dev.ts',
-	'scripts/dev-test.ts',
-	'scripts/dev-convex-cloud.ts',
-	'scripts/dev-cloud.ts'
+	'apps/web/scripts/dev.ts',
+	'apps/web/scripts/dev-test.ts',
+	'apps/web/scripts/dev-convex-cloud.ts',
+	'apps/web/scripts/dev-cloud.ts'
 ];
 const ASSIGNMENT = 'DEV_RESTART_FILES=';
 

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const EXEMPT_PATH_PREFIX = 'src/lib/components/ui/';
+const EXEMPT_PATH_PREFIX = 'packages/ui/src/components/ui/';
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function repositoryFilename(context) {

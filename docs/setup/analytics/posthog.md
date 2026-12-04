@@ -2,12 +2,12 @@
 
 The template ships PostHog as opt-in product analytics. Nothing loads, is stored, or is sent until a visitor chooses **Allow** in the consent banner. The choice lives in a first-party `analytics_consent` cookie for 180 days and can be changed from **Privacy** in the footer, **Privacy Settings** on the privacy policy page, or the account settings.
 
-This guide covers what the code cannot: the PostHog dashboard, the legal constraints behind the design, and the limits you should know before relying on the numbers. The behaviour itself is specified by the tests next to [`src/lib/analytics/controller.ts`](../../../src/lib/analytics/controller.ts).
+This guide covers what the code cannot: the PostHog dashboard, the legal constraints behind the design, and the limits you should know before relying on the numbers. The behaviour itself is specified by the tests next to [`apps/web/src/lib/analytics/controller.ts`](../../../apps/web/src/lib/analytics/controller.ts).
 
 ## Setup
 
 1. Create a PostHog project (EU or US cloud) and copy its project API key.
-2. Set the three public variables described in [`.env.schema`](../../../.env.schema) on the production environment:
+2. Set the three public variables described in [`apps/web/.env.schema`](../../../apps/web/.env.schema) on the production environment:
    - `PUBLIC_POSTHOG_API_KEY`
    - `PUBLIC_POSTHOG_HOST`, for example `https://eu.i.posthog.com`
    - `PUBLIC_POSTHOG_ALLOWED_HOSTS`, the exact hostnames that may send analytics, for example `example.com,www.example.com`
@@ -15,9 +15,9 @@ This guide covers what the code cannot: the PostHog dashboard, the legal constra
 
 Test in a normal browser. The PostHog SDK treats automated browsers (Playwright, Selenium, anything with `navigator.webdriver` set) as bots and silently drops their events.
 
-Analytics stays off on every hostname not in the list, including `localhost`. Preview builds made by `scripts/deploy.ts` also get all three values blanked, so a preview stays off even on a shared hostname. This is a hostname fence, not proof that the key belongs to the right project: listing `localhost` next to a production key sends your local testing to production. Use a separate PostHog project for local work.
+Analytics stays off on every hostname not in the list, including `localhost`. Preview builds made by `apps/web/scripts/deploy.ts` also get all three values blanked, so a preview stays off even on a shared hostname. This is a hostname fence, not proof that the key belongs to the right project: listing `localhost` next to a production key sends your local testing to production. Use a separate PostHog project for local work.
 
-Before you enable it, update the privacy policy in [`src/lib/content/legal/privacy.md`](../../../src/lib/content/legal/privacy.md) with your PostHog region, your data processing agreement and your retention settings.
+Before you enable it, update the privacy policy in [`apps/web/src/lib/content/legal/privacy.md`](../../../apps/web/src/lib/content/legal/privacy.md) with your PostHog region, your data processing agreement and your retention settings.
 
 ## Ad blockers and the managed reverse proxy
 
@@ -27,12 +27,12 @@ The template no longer detects blockers or switches hosts at runtime. A proxy on
 
 ## What leaves the browser
 
-Only pageviews and the product events you add with `captureAnalyticsEvent` from [`src/lib/analytics/client.ts`](../../../src/lib/analytics/client.ts). Autocapture, session replay, heatmaps, web vitals, exception capture, surveys and feature flags are off.
+Only pageviews and the product events you add with `captureAnalyticsEvent` from [`apps/web/src/lib/analytics/client.ts`](../../../apps/web/src/lib/analytics/client.ts). Autocapture, session replay, heatmaps, web vitals, exception capture, surveys and feature flags are off.
 
 Every event is rewritten before sending:
 
 - URLs keep the origin, a known route path and bounded `utm_*` values. Other query parameters, fragments and credentials are removed.
-- A path that is not a known page is reported as `/404`, so text typed into an address never reaches PostHog. Add new pages to [`src/lib/analytics/routes.ts`](../../../src/lib/analytics/routes.ts); the type check fails until you do.
+- A path that is not a known page is reported as `/404`, so text typed into an address never reaches PostHog. Add new pages to [`apps/web/src/lib/analytics/routes.ts`](../../../apps/web/src/lib/analytics/routes.ts); the type check fails until you do.
 - Referrers are reduced to their origin. Search keywords, page titles and ad click ids are dropped.
 - Signed-in users are identified by their user id only, never by email or name. Nothing is sent while an admin impersonates a user.
 
@@ -40,7 +40,7 @@ The cleaning applies to what leaves the browser, not to what the SDK keeps local
 
 This is data minimisation by syntax, not proof of anonymity. A campaign value that matches the allowed pattern can still carry text someone put into a link, and the user id links events to an account.
 
-Turning any disabled capability back on widens what you collect. Update the banner copy and the privacy policy first, then ask existing visitors again by changing the `v1` prefix of the cookie value in [`src/lib/analytics/consent.ts`](../../../src/lib/analytics/consent.ts); any other prefix reads as undecided.
+Turning any disabled capability back on widens what you collect. Update the banner copy and the privacy policy first, then ask existing visitors again by changing the `v1` prefix of the cookie value in [`apps/web/src/lib/analytics/consent.ts`](../../../apps/web/src/lib/analytics/consent.ts); any other prefix reads as undecided.
 
 ## Limits
 

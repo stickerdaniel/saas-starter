@@ -34,7 +34,7 @@
  * resolves against the test file. Any other expression, such as a path under
  * `tmpdir()` or a loop variable, is left unchecked.
  *
- * ❌ const source = readFileSync('src/lib/convex/users.ts', 'utf8');
+ * ❌ const source = readFileSync('packages/backend/convex/users.ts', 'utf8');
  *    expect(source).toContain('requireAdmin');
  * ✅ import { listUsers } from '$lib/convex/users';
  *    await expect(asMember.query(listUsers)).rejects.toThrow();

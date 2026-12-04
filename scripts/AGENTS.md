@@ -15,11 +15,11 @@ Root `AGENTS.md` decides whether a fix earns a regression guard and which mechan
 - environment requirement → Varlock schema
 - security header → server hook/config plus a response test
 
-A test that `windows-process-lifecycle.yml` runs from `vitest.tooling.config.ts` must not load `vite.config.ts`, directly or through `svelte-kit sync`: the application config bootstraps Varlock, and a swallowed failure there ends in `env_invalid`. Sync with a minimal `--config` instead.
+A test that `windows-process-lifecycle.yml` runs from `vitest.tooling.config.ts` must not load `apps/web/vite.config.ts`, directly or through `svelte-kit sync`: the application config bootstraps Varlock, and a swallowed failure there ends in `env_invalid`. Sync with a minimal `--config` instead.
 
-A script or test that can run beside a static-check run and runs `svelte-kit sync`, or a short-lived Vite or Vitest process, in this checkout wraps it in `withSvelteKitSyncLock` (or `withSvelteKitSyncLockSync`) from `scripts/svelte-kit-sync-lock.ts`: every sync deletes and rewrites the root route's generated types, so a concurrent sync of the same checkout can fail with ENOENT. Never hold the lock for a long-lived process such as a dev server; every static-check run would wait on it, and a holder older than any real sync is reclaimed.
+A script or test that can run beside a static-check run and runs `svelte-kit sync`, or a short-lived Vite or Vitest process, in this checkout wraps it in `withSvelteKitSyncLock` (or `withSvelteKitSyncLockSync`) from `apps/web/scripts/svelte-kit-sync-lock.ts`: every sync deletes and rewrites the root route's generated types, so a concurrent sync of the same checkout can fail with ENOENT. Never hold the lock for a long-lived process such as a dev server; every static-check run would wait on it, and a holder older than any real sync is reclaimed.
 
-A test that creates source files writes them into a private checkout from `scripts/__fixtures__/static-checks/private-checkout.ts`, or into a tree under `tmpdir()` when it needs no checkout. Whole-tree checks that a concurrent run starts read every file in the shared checkout. Only its `scratch/` takes throwaway files.
+A test that creates source files writes them into a private checkout from `packages/tooling/src/private-checkout.ts`, or into a tree under `tmpdir()` when it needs no checkout. Whole-tree checks that a concurrent run starts read every file in the shared checkout. Only its `scratch/` takes throwaway files.
 
 Route content, configuration, and generated assets belong in Vitest or an artifact test. Playwright covers deployed response behavior and load-bearing user flows.
 
@@ -27,7 +27,7 @@ Tests and checks should name the invariant, not mirror a current file list unles
 
 ## Deployment
 
-Deployment is push-driven through CI. Never deploy locally with Convex, Wrangler, Vercel, or the bare deploy script. `scripts/deploy.ts` resolves the target and validated environment.
+Deployment is push-driven through CI. Never deploy locally with Convex, Wrangler, Vercel, or the bare deploy script. `apps/web/scripts/deploy.ts` resolves the target and validated environment.
 
 Cloudflare environment values are uploaded through `varlock-wrangler`. Never embed resolved sensitive values into the Worker bundle. Adapter-node and Vercel use their host runtime environment path; keep the Varlock secret-stripping guard intact.
 
@@ -41,8 +41,8 @@ Cloudflare environment values are uploaded through `varlock-wrangler`. Never emb
 
 ## Generated assets
 
-`bun run generate:logos` derives raster/email icons from `static/logo.svg`. After changing the logo, run it and commit the result; `scripts/generate-logos.test.ts` fails while they differ. Do not edit generated logo files independently.
+`bun run --filter @repo/web generate:logos` derives raster/email icons from `apps/web/static/logo.svg`. After changing the logo, run it and commit the result; `apps/web/scripts/generate-logos.test.ts` fails while they differ. Do not edit generated logo files independently.
 
-`bun run generate:desk-computer` writes `src/lib/components/desk-computer/desk-computer.svg` from `scripts/desk-computer/`. To change the figure, edit the geometry there, run the command and commit the result; `scripts/generate-desk-computer.test.ts` fails while they differ.
+`bun run --filter @repo/web generate:desk-computer` writes `apps/web/src/lib/components/desk-computer/desk-computer.svg` from `apps/web/scripts/desk-computer/`. To change the figure, edit the geometry there, run the command and commit the result; `apps/web/scripts/generate-desk-computer.test.ts` fails while they differ.
 
-Locale-derived configuration is updated with `bun run i18n:sync` and guarded by `scripts/prerender-sync.test.ts`.
+Locale-derived configuration is updated with `bun run --filter @repo/web i18n:sync` and guarded by `apps/web/scripts/prerender-sync.test.ts`.

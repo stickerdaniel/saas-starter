@@ -8,12 +8,12 @@ import { enforcedShadcnPolicy } from './shadcn-policy.js';
 import { withoutTypeInformation } from './without-type-information';
 
 const eslint = new ESLint({ overrideConfig: withoutTypeInformation });
-const route = 'src/routes/+layout.svelte';
-const helper = 'src/lib/utils.ts';
-const button = `<script lang="ts">import { Button } from '#lib/components/ui/button/index.js';</script>\n`;
+const route = 'apps/web/src/routes/+layout.svelte';
+const helper = 'packages/ui/src/utils.ts';
+const button = `<script lang="ts">import { Button } from '@repo/ui/src/components/ui/button/index.js';</script>\n`;
 const fields = `<script lang="ts">
-import * as Field from '#lib/components/ui/field/index.js';
-import * as Card from '#lib/components/ui/card/index.js';
+import * as Field from '@repo/ui/src/components/ui/field/index.js';
+import * as Card from '@repo/ui/src/components/ui/card/index.js';
 </script>\n`;
 
 async function messages(source: string, filePath = route) {
@@ -79,7 +79,7 @@ export const style = tv({ base: 'bg-red-500' });
 
 	it('requires readable classes on an imported Button', async () => {
 		const source = `<script lang="ts">
-import { Button } from '#lib/components/ui/button/index.js';
+import { Button } from '@repo/ui/src/components/ui/button/index.js';
 function getClasses(): string { return 'mt-4'; }
 </script>
 <Button class={getClasses()}>Save</Button>`;
@@ -169,7 +169,7 @@ describe('shadcn rules enforced by the application ESLint config', () => {
 
 	it('rejects a dynamic class on an imported Button', async () => {
 		const found = await productionMessages(`<script lang="ts">
-import { Button } from '#lib/components/ui/button/index.js';
+import { Button } from '@repo/ui/src/components/ui/button/index.js';
 function getClasses(): string { return 'mt-4'; }
 </script>
 <Button class={getClasses()}>Save</Button>`);
@@ -206,7 +206,7 @@ function getClasses(): string { return 'mt-4'; }
 	// TypeScript paths: the typed Svelte parser rejects a Svelte file that is not on disk.
 	const exceptionSource = "export const classes = cn('bg-red-500 hovr:flex');";
 
-	it.each(['src/lib/emails/x.ts', 'src/blocks/logos/x.ts'])(
+	it.each(['packages/emails/src/x.ts', 'apps/web/src/blocks/logos/x.ts'])(
 		'admits raw colors under %s while other rules still apply',
 		async (filePath) => {
 			const found = await productionMessages(exceptionSource, filePath);
@@ -217,7 +217,7 @@ function getClasses(): string { return 'mt-4'; }
 		60_000
 	);
 
-	it.each(['src/lib/emails-archive/x.ts', 'src/blocks/logos-extra/x.ts'])(
+	it.each(['apps/web/src/lib/emails-archive/x.ts', 'apps/web/src/blocks/logos-extra/x.ts'])(
 		'still rejects raw colors under the near-miss path %s',
 		async (filePath) => {
 			const found = await productionMessages(exceptionSource, filePath);
@@ -233,9 +233,12 @@ function getClasses(): string { return 'mt-4'; }
 	const svelteExceptionSource = '<div class="bg-red-500 hovr:flex"></div>';
 
 	it.each([
-		['src/lib/emails/components/layout/EmailFooter.svelte', ['shadcn/no-unknown-classes']],
-		['src/blocks/logos/Convex.svelte', ['shadcn/no-unknown-classes']],
-		['src/blocks/hero/hero-five.svelte', ['shadcn/no-raw-colors', 'shadcn/no-unknown-classes']]
+		['packages/emails/src/components/layout/EmailFooter.svelte', ['shadcn/no-unknown-classes']],
+		['apps/web/src/blocks/logos/Convex.svelte', ['shadcn/no-unknown-classes']],
+		[
+			'apps/web/src/blocks/hero/hero-five.svelte',
+			['shadcn/no-raw-colors', 'shadcn/no-unknown-classes']
+		]
 	])(
 		'applies the raw color exceptions to the Svelte file %s',
 		async (filePath, expected) => {
@@ -248,11 +251,11 @@ function getClasses(): string { return 'mt-4'; }
 	);
 
 	it.each([
-		['src/lib/emails/nested/deep/x.svelte', 0],
-		['src/blocks/logos/nested/x.svelte', 0],
-		['src/blocks/hero/x.svelte', 2],
-		['src/lib/emails-archive/x.svelte', 2],
-		['src/blocks/logos-extra/x.svelte', 2]
+		['packages/emails/src/nested/deep/x.svelte', 0],
+		['apps/web/src/blocks/logos/nested/x.svelte', 0],
+		['apps/web/src/blocks/hero/x.svelte', 2],
+		['apps/web/src/lib/emails-archive/x.svelte', 2],
+		['apps/web/src/blocks/logos-extra/x.svelte', 2]
 	])('sets raw color severity for %s to %i', async (filePath, severity) => {
 		expect(await eslint.isPathIgnored(filePath)).toBe(false);
 		const config = await eslint.calculateConfigForFile(filePath);
@@ -289,8 +292,8 @@ function getClasses(): string { return 'mt-4'; }
 
 	// Email clients need inline styles; brand logos get no such exception.
 	it.each([
-		['src/lib/emails/components/layout/EmailFooter.svelte', []],
-		['src/blocks/logos/Convex.svelte', ['shadcn/no-inline-styles']]
+		['packages/emails/src/components/layout/EmailFooter.svelte', []],
+		['apps/web/src/blocks/logos/Convex.svelte', ['shadcn/no-inline-styles']]
 	])(
 		'applies the inline style exception to the Svelte file %s',
 		async (filePath, expected) => {
@@ -303,9 +306,9 @@ function getClasses(): string { return 'mt-4'; }
 	);
 
 	it.each([
-		['src/lib/emails/nested/deep/x.svelte', 0],
-		['src/blocks/logos/nested/x.svelte', 2],
-		['src/lib/emails-archive/x.svelte', 2]
+		['packages/emails/src/nested/deep/x.svelte', 0],
+		['apps/web/src/blocks/logos/nested/x.svelte', 2],
+		['apps/web/src/lib/emails-archive/x.svelte', 2]
 	])('sets inline style severity for %s to %i', async (filePath, severity) => {
 		expect(await eslint.isPathIgnored(filePath)).toBe(false);
 		const config = await eslint.calculateConfigForFile(filePath);

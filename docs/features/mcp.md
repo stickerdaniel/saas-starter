@@ -30,16 +30,16 @@ The origin check comes first, then the bearer check. A request from a foreign or
 
 Past both checks, `GET` and `DELETE` get HTTP 405 with `Allow: POST`.
 
-Earlier revisions can join by configuration once a released version of `effect` serves them in `McpServer.layerHttpRequestScoped`. The upstream change is `Effect-TS/effect` pull request 10075, "Serve legacy MCP adapters stateless on layerHttpRequestScoped". A merge without a release changes nothing. With such a release, the adapters of the earlier revisions join `protocols` in [`endpoint.ts`](../../src/lib/confect/mcp/endpoint.ts). Effect's long-lived `McpServer.layerHttp` does not help on Convex: its sessions live in process memory, and on a deployed Convex HTTP action every request after `initialize` gets HTTP 404.
+Earlier revisions can join by configuration once a released version of `effect` serves them in `McpServer.layerHttpRequestScoped`. The upstream change is `Effect-TS/effect` pull request 10075, "Serve legacy MCP adapters stateless on layerHttpRequestScoped". A merge without a release changes nothing. With such a release, the adapters of the earlier revisions join `protocols` in [`endpoint.ts`](../../packages/backend/confect/mcp/endpoint.ts). Effect's long-lived `McpServer.layerHttp` does not help on Convex: its sessions live in process memory, and on a deployed Convex HTTP action every request after `initialize` gets HTTP 404.
 
 ## Adding a tool
 
-1. Declare the tool with `Tool.make` from `effect/ai` in a file under [`src/lib/confect/mcp/tools/`](../../src/lib/confect/mcp/tools/). List `McpPrincipal` and the runners its handler uses under `dependencies`, group the tool in a `Toolkit`, and give the toolkit a handler layer.
-2. Give the backend function the tool calls an internal twin named `<function>As`. The twin takes a `userId`, loads that user with `actingUser(userId)` from [`RequireUser.impl.ts`](../../src/lib/confect/middleware/RequireUser.impl.ts), and runs the same Effect as the public function. A missing or banned user fails with `Unauthenticated`.
-3. Add the toolkit to `AppToolkit` and its handler layer to `AppToolkitLive` in [`toolkit.ts`](../../src/lib/confect/mcp/toolkit.ts).
-4. Add an entry to [`src/lib/mcp/capabilities.ts`](../../src/lib/mcp/capabilities.ts), with level `view` for a read-only tool and `change` for any other, and add its sentence under `mcp.capability.<tool name>` to all four files in `src/i18n/`.
+1. Declare the tool with `Tool.make` from `effect/ai` in a file under [`packages/backend/confect/mcp/tools/`](../../packages/backend/confect/mcp/tools/). List `McpPrincipal` and the runners its handler uses under `dependencies`, group the tool in a `Toolkit`, and give the toolkit a handler layer.
+2. Give the backend function the tool calls an internal twin named `<function>As`. The twin takes a `userId`, loads that user with `actingUser(userId)` from [`RequireUser.impl.ts`](../../packages/backend/confect/middleware/RequireUser.impl.ts), and runs the same Effect as the public function. A missing or banned user fails with `Unauthenticated`.
+3. Add the toolkit to `AppToolkit` and its handler layer to `AppToolkitLive` in [`toolkit.ts`](../../packages/backend/confect/mcp/toolkit.ts).
+4. Add an entry to [`packages/backend/shared/mcp/capabilities.ts`](../../packages/backend/shared/mcp/capabilities.ts), with level `view` for a read-only tool and `change` for any other, and add its sentence under `mcp.capability.<tool name>` to all four files in `packages/product-config/src/i18n/`.
 
-`src/lib/confect/mcp/capabilities.test.ts` in the full template fails until every tool of `AppToolkit` has exactly one entry at the level its annotation implies and every locale has its sentence.
+`packages/backend/confect/mcp/capabilities.test.ts` in the full template fails until every tool of `AppToolkit` has exactly one entry at the level its annotation implies and every locale has its sentence.
 
 The demo tool `get_account` shows the shape:
 
@@ -79,7 +79,7 @@ A handler runs on Effect's synchronous scheduler, which does not yield to the ev
 
 A tool annotated `Tool.Readonly` needs `mcp:read`. Every other tool needs `mcp:read` and `mcp:write`. A tool without the annotation counts as a write. A token lists only the tools its scopes allow. A `tools/call` for any other tool, sent with the literal tool name in the `Mcp-Name` header, gets HTTP 403 with an `insufficient_scope` challenge before the tool runs. Any other call of a hidden tool gets the JSON-RPC error `-32602` in an HTTP 200, and its handler does not run either. The scopes a token carries are capped by the user's current consent, so narrowing the consent also narrows tokens issued before.
 
-The rule is the `McpAccess` service in [`access.ts`](../../src/lib/confect/mcp/access.ts), and the 403 check and the tool list both ask it. A downstream with a rule that is no OAuth scope passes its own `McpAccess` layer as `access` to `mcpRoutes`. A tool that rule refuses is hidden, and a call of it gets the JSON-RPC error `-32602`.
+The rule is the `McpAccess` service in [`access.ts`](../../packages/backend/confect/mcp/access.ts), and the 403 check and the tool list both ask it. A downstream with a rule that is no OAuth scope passes its own `McpAccess` layer as `access` to `mcpRoutes`. A tool that rule refuses is hidden, and a call of it gets the JSON-RPC error `-32602`.
 
 ## Connections
 
@@ -106,13 +106,13 @@ A `POST` that passes the origin check and the bearer check with a body over 1,04
 ## Configuration
 
 - `MCP_PUBLIC_ORIGIN` (Convex backend, optional): the origin of the endpoint when Convex HTTP actions are served under a custom domain. It changes the resource URL in the protected resource metadata, the metadata URL in the 401 challenge, the resource new clients are linked to at registration, and the URL the Apps tab shows. The endpoint accepts tokens for both the Convex site URL and this origin.
-- Browser origins: a request without an `Origin` header proceeds, a request from the app's own origin gets CORS headers on every response, an internal error (HTTP 500) included, and any other origin gets HTTP 403. Add further origins to `ALLOWED_BROWSER_ORIGINS` in [`src/lib/confect/oauth/resource.ts`](../../src/lib/confect/oauth/resource.ts).
+- Browser origins: a request without an `Origin` header proceeds, a request from the app's own origin gets CORS headers on every response, an internal error (HTTP 500) included, and any other origin gets HTTP 403. Add further origins to `ALLOWED_BROWSER_ORIGINS` in [`packages/backend/confect/oauth/resource.ts`](../../packages/backend/confect/oauth/resource.ts).
 - `post_community_message` runs the same code as the community chat, so it needs [billing](billing.md) configured. Without it the tool returns `Tool execution failed due to an internal server error.`
 
 ## Where to start in the code
 
-- [`src/lib/confect/mcp/endpoint.ts`](../../src/lib/confect/mcp/endpoint.ts): the MCP layer, the guard in front of it (origin, bearer check, last use, body limit, scope check) and the protected resource metadata
-- [`src/lib/confect/mcp/toolkit.ts`](../../src/lib/confect/mcp/toolkit.ts) and [`tools/`](../../src/lib/confect/mcp/tools/): the tools
-- [`src/lib/confect/oauth/`](../../src/lib/confect/oauth/): the authorization server options, the token check and the connections
-- [Consent page](../../src/routes/%5B%5Blang%5D%5D/%28auth%29/oauth/consent/) and [Apps tab](../../src/routes/%5B%5Blang%5D%5D/app/settings/connected-apps-settings.svelte)
+- [`packages/backend/confect/mcp/endpoint.ts`](../../packages/backend/confect/mcp/endpoint.ts): the MCP layer, the guard in front of it (origin, bearer check, last use, body limit, scope check) and the protected resource metadata
+- [`packages/backend/confect/mcp/toolkit.ts`](../../packages/backend/confect/mcp/toolkit.ts) and [`tools/`](../../packages/backend/confect/mcp/tools/): the tools
+- [`packages/backend/confect/oauth/`](../../packages/backend/confect/oauth/): the authorization server options, the token check and the connections
+- [Consent page](../../apps/web/src/routes/%5B%5Blang%5D%5D/%28auth%29/oauth/consent/) and [Apps tab](../../apps/web/src/routes/%5B%5Blang%5D%5D/app/settings/connected-apps-settings.svelte)
 - [Decision record](../decisions/2026-11-27-remote-mcp-on-the-oauth-provider.md): why the endpoint is built this way

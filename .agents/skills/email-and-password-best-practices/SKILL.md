@@ -8,7 +8,7 @@ description: Configure email verification, implement password reset flows, set p
 1. Enable email/password: `emailAndPassword: { enabled: true }`
 2. Configure `emailVerification.sendVerificationEmail`
 3. Add `sendResetPassword` for password reset flows
-4. Regenerate the component schema as `src/lib/convex-components/betterAuth/schema.ts` describes
+4. Regenerate the component schema as `packages/backend/convex-components/betterAuth/schema.ts` describes
 5. Verify: attempt sign-up and confirm verification email triggers
 
 ---

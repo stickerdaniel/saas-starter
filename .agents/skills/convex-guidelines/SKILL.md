@@ -7,13 +7,13 @@ description: Canonical Convex backend coding patterns — validators, function r
 
 These guidelines must be followed when writing, reviewing, or modifying any Convex backend code.
 
-A function in `src/lib/confect/` is registered as a native Confect spec and implementation, as `src/lib/confect/AGENTS.md` ("Layout") describes. The plain `query`, `mutation` and `action` registrations in the examples below show Convex semantics: arguments, return values, calls, pagination and storage. Lint rejects them as written in `src/lib/confect/`.
+A function in `packages/backend/confect/` is registered as a native Confect spec and implementation, as `packages/backend/confect/AGENTS.md` ("Layout") describes. The plain `query`, `mutation` and `action` registrations in the examples below show Convex semantics: arguments, return values, calls, pagination and storage. Lint rejects them as written in `packages/backend/confect/`.
 
 ## Function Guidelines
 
 ### HTTP Endpoint Syntax
 
-- HTTP endpoints are defined in `src/lib/confect/http.ts` and served through the Confect `HttpRouter`; `httpAction` stays only on the paths in `PLAIN_HTTP_ROUTES` (`eslint/convex-registrars.js`). The router there is a plain Convex `httpRouter()`: register every route on it first, then append the catch-all routes of `HttpRouter.make(Layer.empty).getRoutes()` from `@confect/server` last, because Better Auth registers `/.well-known/openid-configuration` only when no route matches it. The route golden in `src/lib/confect/__goldens__/http-routes.json` lists the routes sorted and fails when that route is missing. `convex/http.ts` in the example below is the plain Convex form:
+- HTTP endpoints are defined in `packages/backend/confect/http.ts` and served through the Confect `HttpRouter`; `httpAction` stays only on the paths in `PLAIN_HTTP_ROUTES` (`eslint/convex-registrars.js`). The router there is a plain Convex `httpRouter()`: register every route on it first, then append the catch-all routes of `HttpRouter.make(Layer.empty).getRoutes()` from `@confect/server` last, because Better Auth registers `/.well-known/openid-configuration` only when no route matches it. The route golden in `packages/backend/confect/__goldens__/http-routes.json` lists the routes sorted and fails when that route is missing. `convex/http.ts` in the example below is the plain Convex form:
 
 ```typescript
 import { httpRouter } from 'convex/server';
@@ -34,7 +34,7 @@ http.route({
 
 ### Validators
 
-A Confect spec declares arguments and return values with Effect Schema (`Schema.Array`, `Schema.Union`, `Schema.Struct`, and `Id('table')` from `src/lib/confect/_generated/id`). The `v` validators below are the Convex forms those compile to, and their limits hold for both.
+A Confect spec declares arguments and return values with Effect Schema (`Schema.Array`, `Schema.Union`, `Schema.Struct`, and `Id('table')` from `packages/backend/confect/_generated/id`). The `v` validators below are the Convex forms those compile to, and their limits hold for both.
 
 - Use `v.array(validator)` for arrays, `v.union(...)` for unions, and `v.object({ ... })` for objects.
 - Discriminated unions: use `v.literal("kind")` inside `v.union(v.object({ kind: v.literal("a"), ... }), ...)`.
@@ -83,15 +83,15 @@ export const g = query({
 
 ### Function References (File-Based Routing)
 
-- Use the `api` object from `src/lib/convex/_generated/api.js` to reference public functions (`query`, `mutation`, `action`).
-- Use the `internal` object from `src/lib/convex/_generated/api.js` to reference private functions (`internalQuery`, `internalMutation`, `internalAction`).
+- Use the `api` object from `packages/backend/convex/_generated/api.js` to reference public functions (`query`, `mutation`, `action`).
+- Use the `internal` object from `packages/backend/convex/_generated/api.js` to reference private functions (`internalQuery`, `internalMutation`, `internalAction`).
 - Public function `f` in `src/lib/convex/example.ts` → `api.example.f`.
 - Private function `g` in `src/lib/convex/example.ts` → `internal.example.g`.
 - Nested directories: `src/lib/convex/messages/access.ts` → `api.messages.access.h`.
 
 ### Pagination
 
-- In a Confect spec, declare the argument as `paginationOpts: PaginationOpts` from `src/lib/confect/schemas/pagination.ts`. Plain Convex code imports `paginationOptsValidator` from `convex/server` and uses `args: { paginationOpts: paginationOptsValidator, ... }`.
+- In a Confect spec, declare the argument as `paginationOpts: PaginationOpts` from `packages/backend/confect/schemas/pagination.ts`. Plain Convex code imports `paginationOptsValidator` from `convex/server` and uses `args: { paginationOpts: paginationOptsValidator, ... }`.
 - Paginated return object has `page`, `isDone`, and `continueCursor` (NOT `results`).
 - Example:
 
@@ -115,7 +115,7 @@ export const list = query({
 
 ## Schema Guidelines
 
-- The schema is generated from the Confect tables in `src/lib/confect/tables/`, one table per file. `src/lib/convex/schema.ts` is CLI output.
+- The schema is generated from the Confect tables in `packages/backend/confect/tables/`, one table per file. `packages/backend/convex/schema.ts` is CLI output.
 - System fields `_creationTime` (`v.number()`) and `_id` (`v.id(tableName)`) are automatic — never define them manually.
 - Include all index fields in the index name: index on `["field1", "field2"]` → name `by_field1_and_field2`.
 - Index fields must be queried in the order they are defined. To query in a different order, create a separate index.
@@ -129,7 +129,7 @@ This section applies to projects using `@convex-dev/better-auth` with a local in
 - Auth is configured via `createAuth()` and `createAuthOptions()`.
 - Use `authComponent.getAuthUser(ctx)` to get the current authenticated user from a raw query, mutation, or action context. It throws `ConvexError('Unauthenticated')` if there is no authenticated user, and otherwise returns the user (never `null`), so no `if (!user)` guard is needed after it. When unauthenticated should be a valid, non-throwing case, use `authComponent.safeGetAuthUser(ctx)`, which returns `undefined` instead of throwing.
 - NEVER accept a `userId` or any user identifier as a function argument for authorization. Always derive identity server-side: in a native query or mutation that an access middleware covers, from the service that middleware provides (`CurrentUser`, `SupportOwner`), elsewhere via `authComponent.getAuthUser(ctx)`. The exception is an internal function that trusted server code calls for a principal it already authenticated (`listAs`, `sendAs` in `messages.spec.ts`): it takes that user's ID and validates it with `actingUser(userId)`. A visitor reaches support functions behind `VisitorAccess` with a Better Auth anonymous session, so those functions take no owner ID; `claimLegacyThreads` alone takes a legacy `anon_` id and moves its threads to the calling visitor session once.
-- Register the HTTP auth routes with `authComponent.registerRoutesLazy(http, createAuth)` in `src/lib/confect/http.ts`. `registerRoutes` builds an auth instance without a Convex context when the router loads, and the OAuth provider then logs a failed resource seed at error level on every request.
+- Register the HTTP auth routes with `authComponent.registerRoutesLazy(http, createAuth)` in `packages/backend/confect/http.ts`. `registerRoutes` builds an auth instance without a Convex context when the router loads, and the OAuth provider then logs a failed resource seed at error level on every request.
 - Auth tables (`user`, `session`, `account`, `verification`, `jwks`, `passkey`) are managed by the Better Auth component.
 - Supported auth methods: email/password, OAuth (Google, GitHub), passkeys.
 
@@ -187,7 +187,7 @@ const messages = await ctx.db
 
 ### Cron Jobs
 
-Jobs are declared in `src/lib/confect/crons.ts` with `CronJobs.make().add(CronJob.make(name, schedule, reference, args))`. The schedule is an Effect `Duration` or `Cron`. The reference is a mutation or action of a Confect group, taken from `refs.internal` in `src/lib/confect/_generated/refs`. The three rules and the example below are plain Convex `cronJobs()` syntax and show the semantics behind it.
+Jobs are declared in `packages/backend/confect/crons.ts` with `CronJobs.make().add(CronJob.make(name, schedule, reference, args))`. The schedule is an Effect `Duration` or `Cron`. The reference is a mutation or action of a Confect group, taken from `refs.internal` in `packages/backend/confect/_generated/refs`. The three rules and the example below are plain Convex `cronJobs()` syntax and show the semantics behind it.
 
 - Plain Convex: only use `crons.interval` or `crons.cron` methods. Do NOT use `crons.hourly`, `crons.daily`, or `crons.weekly` helpers.
 - Both forms take a function reference. Do NOT pass the function directly.

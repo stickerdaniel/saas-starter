@@ -8,13 +8,13 @@ import { describe, expect, it } from 'vitest';
 import {
 	createPrivateCheckout,
 	removePrivateCheckout
-} from '../../scripts/__fixtures__/static-checks/private-checkout';
+} from '../../packages/tooling/src/private-checkout';
 import { withoutTypeInformation } from '../without-type-information';
 
 const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const eslint = new ESLint({ cwd: repoRoot, overrideConfig: withoutTypeInformation });
 const subdirectoryEslint = new ESLint({
-	cwd: path.join(repoRoot, 'src'),
+	cwd: path.join(repoRoot, 'apps/web/src'),
 	overrideConfig: withoutTypeInformation
 });
 const ruleId = 'local/prefer-shadcn-slider-imports';
@@ -22,7 +22,7 @@ const boundaryMessage =
 	'Use named Bits UI imports and the shadcn Slider wrapper so Slider enforcement remains statically decidable.';
 const sliderMessage = 'Import Slider from #lib/components/ui/slider/index.js instead of bits-ui.';
 
-async function sliderMessages(source: string, filePath = 'src/lib/analytics/posthog.ts') {
+async function sliderMessages(source: string, filePath = 'apps/web/src/lib/analytics/posthog.ts') {
 	const [result] = await eslint.lintText(source, { filePath });
 	expect(result.fatalErrorCount).toBe(0);
 	return result.messages.filter((message) => message.ruleId === ruleId);
@@ -89,7 +89,7 @@ const latestProScenarios = [
 		'namespace captured by a Svelte script function',
 		"<script>import * as Bits from 'bits-ui'; const load = () => Bits;</script>",
 		'namespace',
-		'src/lib/components/authenticated/authenticated-sidebar.svelte'
+		'apps/web/src/lib/components/authenticated/authenticated-sidebar.svelte'
 	]
 ] as const;
 
@@ -125,25 +125,25 @@ describe('prefer-shadcn-slider-imports production configuration', () => {
 	it.each([
 		[
 			'TypeScript',
-			'src/lib/analytics/posthog.ts',
+			'apps/web/src/lib/analytics/posthog.ts',
 			"import { Slider } from 'bits-ui';",
 			'directSliderImport'
 		],
 		[
 			'JavaScript',
-			'src/lib/security/csp.js',
+			'apps/web/src/lib/security/csp.js',
 			"import * as Bits from 'bits-ui';",
 			'staticBitsBoundary'
 		],
 		[
 			'Svelte module',
-			'src/lib/chat/core/chat-core.svelte.ts',
+			'apps/web/src/lib/chat/core/chat-core.svelte.ts',
 			"void import('bits-ui');",
 			'staticBitsBoundary'
 		],
 		[
 			'Svelte component',
-			'src/lib/components/authenticated/authenticated-sidebar.svelte',
+			'apps/web/src/lib/components/authenticated/authenticated-sidebar.svelte',
 			"<script>import * as Bits from 'bits-ui';</script>",
 			'staticBitsBoundary'
 		]
@@ -163,7 +163,7 @@ describe('prefer-shadcn-slider-imports production configuration', () => {
 		60_000
 	);
 
-	it.each(['src/features/payments/components/ui/controls.ts'])(
+	it.each(['apps/web/src/features/payments/components/ui/controls.ts'])(
 		'does not exempt application path %s',
 		async (filePath) => {
 			const source = "import { Slider } from 'bits-ui';";
@@ -179,12 +179,12 @@ describe('prefer-shadcn-slider-imports production configuration', () => {
 	// that carries the real configuration. The lint runs in a child process: typescript-eslint
 	// refuses a second tsconfig root in one process, which would break every other case here.
 	it('does not exempt application path src/routes/components/ui/+page.svelte', () => {
-		const filePath = 'src/routes/components/ui/+page.svelte';
+		const filePath = 'apps/web/src/routes/components/ui/+page.svelte';
 		const source = '<script lang="ts">import { Slider } from \'bits-ui\';</script>';
 		const checkout = createPrivateCheckout('slider-imports-', repoRoot);
 		try {
 			const { repository } = checkout;
-			expect(existsSync(path.join(repository, 'src/routes/components'))).toBe(false);
+			expect(existsSync(path.join(repository, 'apps/web/src/routes/components'))).toBe(false);
 			mkdirSync(path.dirname(path.join(repository, filePath)), { recursive: true });
 			writeFileSync(path.join(repository, filePath), source);
 			const override = pathToFileURL(path.join(repository, 'eslint/without-type-information.ts'));
@@ -248,20 +248,25 @@ describe('prefer-shadcn-slider-imports production configuration', () => {
 	it('exempts the shadcn UI wrapper implementation', async () => {
 		const source =
 			"<script>import { Slider } from 'bits-ui'; import * as Bits from 'bits-ui'; void import('bits-ui');</script>";
-		expect(await sliderMessages(source, 'src/lib/components/ui/slider/slider.svelte')).toEqual([]);
+		expect(
+			await sliderMessages(source, 'packages/ui/src/components/ui/slider/slider.svelte')
+		).toEqual([]);
 	}, 60_000);
 
 	it('exempts the absolute wrapper path when ESLint runs from src', async () => {
 		const source =
 			"<script>import { Slider } from 'bits-ui'; import * as Bits from 'bits-ui'; void import('bits-ui');</script>";
-		const filePath = path.join(repoRoot, 'src/lib/components/ui/slider/slider.svelte');
+		const filePath = path.join(repoRoot, 'packages/ui/src/components/ui/slider/slider.svelte');
 		const [result] = await subdirectoryEslint.lintText(source, { filePath });
 		expect(result.fatalErrorCount).toBe(0);
 		expect(result.messages.filter((message) => message.ruleId === ruleId)).toEqual([]);
 	}, 60_000);
 
 	it('checks an absolute application lookalike path when ESLint runs from src', async () => {
-		const filePath = path.join(repoRoot, 'src/features/payments/components/ui/controls.ts');
+		const filePath = path.join(
+			repoRoot,
+			'apps/web/src/features/payments/components/ui/controls.ts'
+		);
 		const config = await subdirectoryEslint.calculateConfigForFile(filePath);
 		expect(config?.rules?.[ruleId]?.[0]).toBe(2);
 		const [result] = await subdirectoryEslint.lintText("import { Slider } from 'bits-ui';", {

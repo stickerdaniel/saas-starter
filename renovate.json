@@ -164,7 +164,16 @@
 		},
 		{
 			"description": "Hold the root knip at 6.42.1: 6.46.1 reports $app from the valid \"extends\": \"$app/tsconfig\" in tsconfig.json as an unlisted dependency, which ignoreDependencies cannot reach. Remove once a knip release resolves the extends or the project accepts a reviewed ignore for it. The create-saas-starter package's knip is not held.",
-			"matchFileNames": ["package.json"],
+			"matchFileNames": [
+				"package.json",
+				"apps/web/package.json",
+				"packages/backend/package.json",
+				"packages/emails/package.json",
+				"packages/eslint-plugin/package.json",
+				"packages/product-config/package.json",
+				"packages/tooling/package.json",
+				"packages/ui/package.json"
+			],
 			"matchPackageNames": ["knip"],
 			"allowedVersions": "<=6.42.1"
 		},

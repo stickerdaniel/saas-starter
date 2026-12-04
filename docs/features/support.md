@@ -8,10 +8,10 @@ The agent runs on [Convex Agent](https://www.convex.dev/components/agent) with m
 
 ## Where to start in the code
 
-- [`src/lib/confect/support/instructions.txt`](../../src/lib/confect/support/instructions.txt): the seed prompt
-- [`src/lib/confect/support/`](../../src/lib/confect/support/): the thread, message and handoff functions with their Confect groups, the agent, its tools, and the thread lifecycle helpers
-- [`src/lib/components/customer-support/`](../../src/lib/components/customer-support/): the chat users see
-- [Support dashboard](../../src/routes/%5B%5Blang%5D%5D/admin/support/)
+- [`packages/backend/confect/support/instructions.txt`](../../packages/backend/confect/support/instructions.txt): the seed prompt
+- [`packages/backend/confect/support/`](../../packages/backend/confect/support/): the thread, message and handoff functions with their Confect groups, the agent, its tools, and the thread lifecycle helpers
+- [`apps/web/src/lib/components/customer-support/`](../../apps/web/src/lib/components/customer-support/): the chat users see
+- [Support dashboard](../../apps/web/src/routes/%5B%5Blang%5D%5D/admin/support/)
 - [Screenshot proxy setup](../setup/customer-support/screenshot-proxy-setup.md): needed only when screenshots must include external images
 - [Optimize the support prompt](../recipes/optimize-support-prompt.md): an optional recipe once you have resolved tickets
 - [Environment variables](../reference/environment.md): `OPENROUTER_API_KEY`

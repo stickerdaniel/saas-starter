@@ -7,7 +7,7 @@ description: Configure multi-tenant organizations, manage members and invitation
 
 1. Add `organization()` plugin to server config
 2. Add `organizationClient()` plugin to client config
-3. Regenerate the component schema as `src/lib/convex-components/betterAuth/schema.ts` describes
+3. Regenerate the component schema as `packages/backend/convex-components/betterAuth/schema.ts` describes
 4. Verify: check that organization, member, invitation tables exist in your database
 
 ```ts

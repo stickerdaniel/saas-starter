@@ -8,8 +8,8 @@ function lint(code: string): Array<{ messageId: string; data?: Record<string, st
 
 	const context = {
 		report: (opts: { messageId: string; data?: Record<string, string> }) => reports.push(opts),
-		getFilename: () => 'src/example.svelte',
-		filename: 'src/example.svelte'
+		getFilename: () => 'apps/web/src/example.svelte',
+		filename: 'apps/web/src/example.svelte'
 	};
 
 	const listeners = rule.create(context) as Record<string, (n: unknown) => void>;

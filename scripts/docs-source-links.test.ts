@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SITE_CONFIG } from '../src/lib/config/site';
-import { publishDocs } from '../src/lib/docs/engine';
-import { repositoryDocs } from '../src/lib/docs/source.server';
-import { STARTER_PAGES } from '../src/lib/docs/starter-pages';
-import { FLAT_TREE, inPathSets } from './path-sets';
+import { SITE_CONFIG } from '../packages/product-config/src/config/site';
+import { publishDocs } from '../apps/web/src/lib/docs/engine';
+import { repositoryDocs } from '../apps/web/src/lib/docs/source.server';
+import { STARTER_PAGES } from '../apps/web/src/lib/docs/starter-pages';
+import { inPathSets } from '../packages/tooling/src/path-sets';
 import { SETUP_LAYOUTS } from './template-setup';
 
 const checkout = path.resolve(import.meta.dirname, '..');
@@ -22,9 +22,9 @@ describe('the starter pages', () => {
 	});
 
 	it('link only to source files and directories that a project created without tests keeps', () => {
-		const { creator } = SETUP_LAYOUTS[2];
+		const { creator, tree } = SETUP_LAYOUTS[3];
 		const removed = (file: string) =>
-			inPathSets(FLAT_TREE, file, ['tests']) ||
+			inPathSets(tree, file, ['tests']) ||
 			file === creator.workflow ||
 			file.startsWith(`${creator.package}/`);
 		const filesBelow = (directory: string) =>

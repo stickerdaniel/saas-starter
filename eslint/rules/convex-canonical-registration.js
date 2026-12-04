@@ -217,9 +217,9 @@ export default {
 	},
 	create(context) {
 		const {
-			confectDirectory = 'src/lib/confect',
+			confectDirectory = 'packages/backend/confect',
 			libraryFunctions = [],
-			httpFile = 'src/lib/confect/http.ts',
+			httpFile = 'packages/backend/confect/http.ts',
 			httpRoutes = [],
 			componentReplacements = []
 		} = context.options[0] ?? {};

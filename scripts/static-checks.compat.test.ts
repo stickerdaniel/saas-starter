@@ -19,9 +19,9 @@ import {
 	createCheckerClone,
 	createCheckerTree
 } from './__fixtures__/static-checks/compat-harness';
-import { isolatedGitEnv, sanitizedGitEnv } from './git-context';
+import { isolatedGitEnv, sanitizedGitEnv } from '../packages/tooling/src/git-context';
 import { compatibilityInvocation } from './static-checks';
-import { testExecutable } from './test-executable';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'static-checks.ts');

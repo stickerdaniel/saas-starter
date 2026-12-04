@@ -10,5 +10,5 @@
 		"skipLibCheck": true,
 		"types": ["node", "vitest/globals"]
 	},
-	"include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "../../scripts/windows-job.ts"]
+	"include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
 }

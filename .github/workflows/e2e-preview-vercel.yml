@@ -102,7 +102,7 @@ jobs:
         id: partition
         env:
           E2E_PUBLIC_SHARDS: ${{ vars.E2E_PUBLIC_SHARDS }}
-        run: bun scripts/e2e-ci.ts prepare
+        run: bun apps/web/scripts/e2e-ci.ts prepare
 
   # Resolve the required E2E status when the Vercel preview deployment fails.
   # Without this, the required status would never arrive and would block
@@ -231,7 +231,7 @@ jobs:
           pattern: e2e-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: e2e-evidence
       - name: Reconcile actual execution against complete inventory
-        run: bun scripts/e2e-ci.ts reconcile e2e-evidence
+        run: bun apps/web/scripts/e2e-ci.ts reconcile e2e-evidence
       - name: Report complete verdict
         if: always()
         env:

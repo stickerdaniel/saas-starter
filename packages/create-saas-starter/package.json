@@ -43,9 +43,16 @@
 		"knip": "knip",
 		"build": "bun scripts/build.ts",
 		"prepack": "bun run build",
-		"test:packed": "bun scripts/test-packed.ts"
+		"test:packed": "bun scripts/test-packed.ts",
+		"check:cli": "bun run typecheck",
+		"build:cli": "bun run build",
+		"test:cli:packed": "bun run test:packed",
+		"check": "tsc --noEmit",
+		"lint": "bun run --cwd ../.. eslint:workspace packages/create-saas-starter --cache-location packages/create-saas-starter/.eslintcache && bun run --cwd ../.. oxlint:workspace packages/create-saas-starter",
+		"test:files": "vitest --run"
 	},
 	"devDependencies": {
+		"@repo/tooling": "workspace:*",
 		"@types/node": "26.6.6",
 		"knip": "6.46.1",
 		"typescript": "6.0.3",

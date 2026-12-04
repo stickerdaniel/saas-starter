@@ -17,8 +17,8 @@ import {
 	serve,
 	sha,
 	uuid
-} from './e2e-ci.fixtures';
-import { required } from './required';
+} from '../apps/web/scripts/e2e-ci.fixtures';
+import { required } from '../packages/tooling/src/required';
 
 const checkout = resolve(import.meta.dirname, '..');
 afterEach(closeServers);
@@ -88,7 +88,7 @@ describe('workflow compatibility', () => {
 				Object.entries(job.env).map(([name, value]) => [name, evaluate(value, context)])
 			);
 			return action.runs.steps
-				.filter((candidate) => candidate.run?.startsWith('bun scripts/e2e-ci.ts '))
+				.filter((candidate) => candidate.run?.startsWith('bun apps/web/scripts/e2e-ci.ts '))
 				.map((candidate) => ({
 					lane,
 					args: candidate.run!.trim().split(/\s+/).slice(2),
@@ -126,7 +126,7 @@ describe('workflow compatibility', () => {
 			readFileSync(join(checkout, '.github/actions/e2e-run/action.yml'), 'utf8')
 		) as { runs: { steps: Array<{ run?: string }> } };
 		const [before, after] = action.runs.steps.flatMap(({ run }) =>
-			run?.startsWith('bun scripts/e2e-ci.ts ') ? [run.trim().split(/\s+/).slice(2)] : []
+			run?.startsWith('bun apps/web/scripts/e2e-ci.ts ') ? [run.trim().split(/\s+/).slice(2)] : []
 		);
 		const stale = 'f'.repeat(40);
 		const earlier = { version: stale, sourceSha: stale, buildUuid: old };

@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { testExecutable } from './test-executable';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUN = testExecutable('bun');

@@ -1,0 +1,86 @@
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { useConvexClient } from 'convex-svelte';
+	import { api } from '@repo/backend/convex/_generated/api.js';
+	import { ChatRoot, ChatMessages, ChatInput, ChatCore, ChatUIContext } from '#lib/chat/index.js';
+	import type { ChatComposer } from '#lib/chat/ui/chat-composer.svelte.ts';
+	import { Avatar, AvatarImage } from '@repo/ui/src/components/ui/avatar/index.ts';
+	import memberFour from '#blocks/team/avatars/member-four.webp';
+	import memberTwo from '#blocks/team/avatars/member-two.webp';
+	import memberFive from '#blocks/team/avatars/member-five.webp';
+
+	let {
+		threadId,
+		greeting,
+		composer
+	}: {
+		threadId: string;
+		greeting: string;
+		composer: ChatComposer;
+	} = $props();
+
+	const chatApi = {
+		sendMessage: api.aiChat.messages.sendMessage,
+		listMessages: api.aiChat.messages.listMessages
+	};
+	const client = useConvexClient();
+	// svelte-ignore state_referenced_locally
+	const chatCore = new ChatCore({ threadId, api: chatApi });
+	$effect(() => {
+		if (chatCore.threadId !== threadId) chatCore.setThread(threadId);
+	});
+
+	// svelte-ignore state_referenced_locally
+	const chatUIContext = new ChatUIContext(chatCore, client, composer);
+	onDestroy(() => chatUIContext.dispose());
+
+	async function handleSend(prompt: string) {
+		await chatCore.sendMessage(client, prompt);
+	}
+
+	// Intentionally English-only: this is a copy-and-customize example, not shipped UI.
+	const suggestions = [
+		{ text: 'I have a question about...', label: 'Ask a question' },
+		{ text: 'I found an issue with...', label: 'Report an issue' },
+		{ text: 'Can you help me with...', label: 'Get help' }
+	];
+</script>
+
+<ChatRoot {threadId} api={chatApi} externalCore={chatCore} externalUIContext={chatUIContext}>
+	<div class="relative flex-1 overflow-hidden">
+		<ChatMessages authorHeadingLevel={3}>
+			{#snippet emptyState()}
+				<div class="flex !h-full flex-col justify-start">
+					<div class="m-10 flex flex-col items-start">
+						<!-- Avatar stack -->
+						<div class="mb-6 flex -space-x-3">
+							<Avatar size="xl" outline="background">
+								<AvatarImage src={memberFour} alt="Team member" />
+							</Avatar>
+							<Avatar size="xl" outline="background">
+								<AvatarImage src={memberTwo} alt="Team member" />
+							</Avatar>
+							<Avatar size="xl" outline="background">
+								<AvatarImage src={memberFive} alt="Team member" />
+							</Avatar>
+						</div>
+
+						<!-- Greeting -->
+						<h2 class="mb-4 text-5xl font-semibold text-muted-foreground">Hi</h2>
+
+						<!-- Main heading -->
+						<h3 class="text-3xl font-bold">{greeting}</h3>
+					</div>
+				</div>
+			{/snippet}
+		</ChatMessages>
+	</div>
+
+	<ChatInput
+		{suggestions}
+		placeholder="Type a message..."
+		showFileButton={false}
+		onSend={handleSend}
+		class="mx-4 mb-4"
+	/>
+</ChatRoot>

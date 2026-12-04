@@ -8,8 +8,8 @@ Users manage their profile, password, email address, passkeys, and active sessio
 
 ## Where to start in the code
 
-- [`src/lib/confect/authServer.ts`](../../src/lib/confect/authServer.ts): providers, verification, and signup side effects such as the welcome email
-- [`src/hooks.server.ts`](../../src/hooks.server.ts): route protection for `/app` and `/admin`
-- [Sign-in and sign-up pages](../../src/routes/%5B%5Blang%5D%5D/%28auth%29/)
-- [Account settings](../../src/routes/%5B%5Blang%5D%5D/app/settings/)
+- [`packages/backend/confect/authServer.ts`](../../packages/backend/confect/authServer.ts): providers, verification, and signup side effects such as the welcome email
+- [`apps/web/src/hooks.server.ts`](../../apps/web/src/hooks.server.ts): route protection for `/app` and `/admin`
+- [Sign-in and sign-up pages](../../apps/web/src/routes/%5B%5Blang%5D%5D/%28auth%29/)
+- [Account settings](../../apps/web/src/routes/%5B%5Blang%5D%5D/app/settings/)
 - [Environment variables](../reference/environment.md): `BETTER_AUTH_SECRET` and the OAuth client IDs and secrets

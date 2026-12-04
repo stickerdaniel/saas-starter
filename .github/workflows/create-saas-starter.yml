@@ -5,6 +5,13 @@ on:
     branches: [main]
     paths:
       - package.json
+      - apps/*/package.json
+      - packages/*/package.json
+      - packages/tooling/tsconfig.base.json
+      - scripts/heavy-suites.ts
+      - scripts/flat-live-source.ts
+      - scripts/flat-specifiers.ts
+      - apps/web/scripts/vitest-sequencer.ts
       - bun.lock
       - bunfig.toml
       - packages/create-saas-starter/**
@@ -13,39 +20,54 @@ on:
       - scripts/create-saas-starter-marker-format.test.ts
       - scripts/create-saas-starter-release-gate.test.ts
       - scripts/create-saas-starter-workflows.test.ts
+      - scripts/workflow-commands.ts
+      - scripts/workflow-discovery.ts
       - vitest.tooling.config.ts
+      - apps/web/scripts/legal-document.ts
+      - apps/web/src/lib/content/legal-template.ts
       - tsconfig.tooling.json
-      - scripts/vitest-settings.ts
-      - scripts/vitest-git-env.ts
-      - scripts/git-context.ts
+      - packages/tooling/src/vitest-settings.ts
+      - packages/tooling/src/vitest-git-env.ts
+      - packages/tooling/src/git-context.ts
       - .prettierrc
       - .prettierignore
-      - src/app.html
-      - src/lib/docs/catalog.ts
-      - src/lib/docs/starter-pages.ts
-      - src/lib/docs/types.ts
-      - static/manifest.webmanifest
-      - scripts/windows-job.ts
+      - apps/web/src/app.html
+      - apps/web/src/lib/docs/catalog.ts
+      - apps/web/src/lib/docs/starter-pages.ts
+      - apps/web/src/lib/docs/types.ts
+      - apps/web/static/manifest.webmanifest
+      - packages/tooling/src/windows-job.ts
       - scripts/template-setup.ts
       - .agents/skills/upstream-sync/scripts/scaffold-marker.ts
       - .agents/skills/upstream-sync/layout/v3.ts
       - scripts/export-profile.ts
-      - scripts/path-sets.ts
+      - packages/tooling/src/path-sets.ts
       - scripts/check-reduced-export.ts
+      - scripts/inventory-violations.ts
       - scripts/__fixtures__/template-setup/**
-      - scripts/test-executable.ts
-      - src/lib/content/legal-content-dates.ts
-      - src/lib/content/legal-metadata.ts
+      - packages/tooling/src/test-executable.ts
+      - apps/web/src/lib/content/legal-content-dates.ts
+      - apps/web/src/lib/content/legal-metadata.ts
       - tsconfig.json
-      - vite.config.ts
+      - apps/web/tsconfig.json
+      - apps/web/vite.config.ts
       - knip.config.ts
-      - scripts/windows-job-runner.ps1
+      - apps/web/knip.config.ts
+      - packages/tooling/src/windows-job-runner.ps1
       - .github/workflows/static-checks.yml
       - .github/workflows/windows-process-lifecycle.yml
+      - .github/workflows/template-setup-windows.yml
       - .github/workflows/create-saas-starter.yml
   pull_request:
     paths:
       - package.json
+      - apps/*/package.json
+      - packages/*/package.json
+      - packages/tooling/tsconfig.base.json
+      - scripts/heavy-suites.ts
+      - scripts/flat-live-source.ts
+      - scripts/flat-specifiers.ts
+      - apps/web/scripts/vitest-sequencer.ts
       - bun.lock
       - bunfig.toml
       - packages/create-saas-starter/**
@@ -54,35 +76,43 @@ on:
       - scripts/create-saas-starter-marker-format.test.ts
       - scripts/create-saas-starter-release-gate.test.ts
       - scripts/create-saas-starter-workflows.test.ts
+      - scripts/workflow-commands.ts
+      - scripts/workflow-discovery.ts
       - vitest.tooling.config.ts
+      - apps/web/scripts/legal-document.ts
+      - apps/web/src/lib/content/legal-template.ts
       - tsconfig.tooling.json
-      - scripts/vitest-settings.ts
-      - scripts/vitest-git-env.ts
-      - scripts/git-context.ts
+      - packages/tooling/src/vitest-settings.ts
+      - packages/tooling/src/vitest-git-env.ts
+      - packages/tooling/src/git-context.ts
       - .prettierrc
       - .prettierignore
-      - src/app.html
-      - src/lib/docs/catalog.ts
-      - src/lib/docs/starter-pages.ts
-      - src/lib/docs/types.ts
-      - static/manifest.webmanifest
-      - scripts/windows-job.ts
+      - apps/web/src/app.html
+      - apps/web/src/lib/docs/catalog.ts
+      - apps/web/src/lib/docs/starter-pages.ts
+      - apps/web/src/lib/docs/types.ts
+      - apps/web/static/manifest.webmanifest
+      - packages/tooling/src/windows-job.ts
       - scripts/template-setup.ts
       - .agents/skills/upstream-sync/scripts/scaffold-marker.ts
       - .agents/skills/upstream-sync/layout/v3.ts
       - scripts/export-profile.ts
-      - scripts/path-sets.ts
+      - packages/tooling/src/path-sets.ts
       - scripts/check-reduced-export.ts
+      - scripts/inventory-violations.ts
       - scripts/__fixtures__/template-setup/**
-      - scripts/test-executable.ts
-      - src/lib/content/legal-content-dates.ts
-      - src/lib/content/legal-metadata.ts
+      - packages/tooling/src/test-executable.ts
+      - apps/web/src/lib/content/legal-content-dates.ts
+      - apps/web/src/lib/content/legal-metadata.ts
       - tsconfig.json
-      - vite.config.ts
+      - apps/web/tsconfig.json
+      - apps/web/vite.config.ts
       - knip.config.ts
-      - scripts/windows-job-runner.ps1
+      - apps/web/knip.config.ts
+      - packages/tooling/src/windows-job-runner.ps1
       - .github/workflows/static-checks.yml
       - .github/workflows/windows-process-lifecycle.yml
+      - .github/workflows/template-setup-windows.yml
       - .github/workflows/create-saas-starter.yml
   workflow_dispatch:
 
@@ -165,7 +195,7 @@ jobs:
         env:
           BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
         run: rm -rf node_modules && exec bun install --frozen-lockfile --ignore-scripts
-      - run: bun svelte-kit sync
+      - run: bun run --cwd apps/web kit:sync
         env:
           PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
           PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
@@ -174,7 +204,7 @@ jobs:
         run: bun run --cwd packages/create-saas-starter test
       # The release gate tests fail instead of skipping here, because this
       # entry has the npm that publishes.
-      - run: bun vitest --config vitest.tooling.config.ts --run scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts
+      - run: bun run test:root scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts
         env:
           CREATE_SAAS_STARTER_RELEASE_GATE_TEST: ${{ matrix.release_gate_test }}
       - run: bun run --cwd packages/create-saas-starter knip

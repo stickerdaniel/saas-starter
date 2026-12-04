@@ -8,7 +8,7 @@ import {
 	type PathSetName,
 	type Tree,
 	type WorkspaceRoot
-} from './path-sets';
+} from '../packages/tooling/src/path-sets';
 
 /** `path` when it is a relative path with forward slashes and no empty, `.` or `..` segment. */
 export function checkedPath(path: string): string {

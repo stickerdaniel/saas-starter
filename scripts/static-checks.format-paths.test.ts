@@ -10,15 +10,15 @@ import {
 	formatChecks,
 	repositoryFileWriter
 } from './__fixtures__/static-checks/format-harness';
-import { usePrivateCheckout } from './__fixtures__/static-checks/private-checkout';
-import { sanitizedGitEnv } from './git-context';
+import { usePrivateCheckout } from '../packages/tooling/src/private-checkout';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
 import {
 	prettierArguments,
 	prettierProjectPaths,
 	prettierTraversalPaths,
 	resolveInputs
 } from './static-checks';
-import { testExecutable } from './test-executable';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -382,7 +382,7 @@ describe('format-only static checks', () => {
 	it('reports an honest no-op for a file the formatter ignores', () => {
 		// src/varlock-env.d.ts is generated and excluded by .prettierignore, so the CLI would skip
 		// it. Counting it as formatter work would report a check that never happened.
-		const { status, output } = formatCheck(path.join(ROOT, 'src/varlock-env.d.ts'));
+		const { status, output } = formatCheck(path.join(ROOT, 'apps/web/src/varlock-env.d.ts'));
 		expect(status).toBe(0);
 		expect(output).toContain('No formatter work');
 		expect(output).toContain('prettier         0 file(s)');
@@ -394,7 +394,7 @@ describe('format-only static checks', () => {
 	// because a lint run ends in whole-project oxlint and knip runs, and the invariant is
 	// scope-agnostic.
 	it('still refuses to go green on a run no check is responsible for', () => {
-		const relative = `src/i18n/format-unroutable-${process.pid}.bin`;
+		const relative = `packages/product-config/src/i18n/format-unroutable-${process.pid}.bin`;
 		withRepositoryFile(relative, '', (file) => {
 			const { repository } = checkout();
 			const script = path.join(repository, 'scripts', 'static-checks.ts');

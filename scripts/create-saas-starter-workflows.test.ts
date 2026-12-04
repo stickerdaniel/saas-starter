@@ -17,7 +17,15 @@ import {
 	CREATED_PROJECT_INSTALLS,
 	createdProjectSetupArguments
 } from './check-reduced-export.ts';
-import { toolingTestSettings } from './vitest-settings.ts';
+import {
+	rootCollects,
+	startsTests,
+	testRun,
+	wholeFiles,
+	workspaceOf
+} from './workflow-commands.ts';
+import { memberDiscovery } from './workflow-discovery.ts';
+import { toolingTestSettings } from '../packages/tooling/src/vitest-settings.ts';
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -175,30 +183,59 @@ const VERIFY_INSTALLS = [
 	}
 ] as const;
 
-const ROOT_TESTS_RUN = 'bun vitest --config vitest.tooling.config.ts --run ';
-const PACKAGE_TESTS_RUN = 'bun run --cwd packages/create-saas-starter vitest --run ';
+/**
+ * The one script a workflow step starts with chosen test files in each workspace, and the body
+ * that script must have: one Vitest start with the workspace's config and --run, so the files Bun
+ * appends reach Vitest.
+ */
+const TEST_FORMS: Readonly<Record<string, { script: string; body: RegExp; config: string }>> = {
+	'': {
+		script: 'test:root',
+		body: /^vitest --config vitest\.tooling\.config\.ts --run(?: --passWithNoTests)?$/,
+		config: 'vitest.tooling.config.ts'
+	},
+	'apps/web': { script: 'test:files', body: /^vitest --run$/, config: 'apps/web/vite.config.ts' },
+	'packages/backend': {
+		script: 'test:files',
+		body: /^vitest --run$/,
+		config: 'packages/backend/vitest.config.ts'
+	},
+	'packages/tooling': {
+		script: 'test:files',
+		body: /^vitest --run$/,
+		config: 'packages/tooling/vitest.config.ts'
+	},
+	'packages/create-saas-starter': {
+		script: 'test:files',
+		body: /^vitest --run$/,
+		config: 'packages/create-saas-starter/vitest.config.ts'
+	}
+};
 const SELECTOR_ASSIGNMENT = /^(?:runner|test)_pattern='/;
-const TEST_NAME_OPTION = / -t '[^']*'$/;
-const ROOT_TEST_FILE = /^scripts\/[\w./-]+\.test\.ts$/;
+const ROOT_TEST_FILE = /^(?:scripts|src|test)\/[\w./-]+\.test\.ts$/;
 
 const GENERATED_PROJECT_FIXTURES = 'scripts/__fixtures__/template-setup/';
 
+const TEMPLATE_FIXTURE_READS = [
+	'scripts/__fixtures__/template-setup/package.json',
+	'scripts/__fixtures__/template-setup/bun.lock',
+	'scripts/__fixtures__/template-setup/README.md',
+	'scripts/__fixtures__/template-setup/wrangler.toml',
+	'scripts/__fixtures__/template-setup/src/lib/config/legal.ts',
+	'scripts/__fixtures__/template-setup/src/lib/config/site.ts',
+	'scripts/__fixtures__/template-setup/src/lib/content/legal-content-dates.ts'
+];
+
 const READ_FROM_THE_CHECKOUT = {
 	'scripts/create-saas-starter.integration.test.ts': [
-		'scripts/__fixtures__/template-setup/package.json',
-		'scripts/__fixtures__/template-setup/bun.lock',
-		'scripts/__fixtures__/template-setup/README.md',
-		'scripts/__fixtures__/template-setup/wrangler.toml',
-		'scripts/__fixtures__/template-setup/src/lib/config/legal.ts',
-		'scripts/__fixtures__/template-setup/src/lib/config/site.ts',
-		'scripts/__fixtures__/template-setup/src/lib/content/legal-content-dates.ts',
+		...TEMPLATE_FIXTURE_READS,
 		'scripts/template-setup.ts',
 		'scripts/export-profile.ts',
-		'scripts/path-sets.ts',
-		'src/lib/content/legal-metadata.ts',
-		'static/manifest.webmanifest',
-		'src/app.html',
-		'src/lib/docs/catalog.ts'
+		'packages/tooling/src/path-sets.ts',
+		'apps/web/src/lib/content/legal-metadata.ts',
+		'apps/web/static/manifest.webmanifest',
+		'apps/web/src/app.html',
+		'apps/web/src/lib/docs/catalog.ts'
 	],
 	'scripts/create-saas-starter-layout.test.ts': [],
 	'scripts/create-saas-starter-marker-format.test.ts': ['.prettierrc', '.prettierignore'],
@@ -210,16 +247,34 @@ const READ_FROM_THE_CHECKOUT = {
 	'scripts/create-saas-starter-workflows.test.ts': [
 		'.github/workflows/create-saas-starter.yml',
 		'.github/workflows/static-checks.yml',
-		'.github/workflows/windows-process-lifecycle.yml'
+		'.github/workflows/windows-process-lifecycle.yml',
+		'.github/workflows/template-setup-windows.yml',
+		'package.json',
+		'apps/web/package.json',
+		'packages/backend/package.json',
+		'packages/tooling/package.json',
+		'packages/create-saas-starter/package.json'
 	],
-	'scripts/third-party-licenses/kit-build.test.ts': [
-		'scripts/third-party-licenses/index.ts',
-		'scripts/third-party-licenses/collect.ts',
-		'scripts/third-party-licenses/config.ts',
-		'scripts/third-party-licenses/generated.ts',
-		'scripts/third-party-licenses/inputs.ts',
-		'scripts/third-party-licenses/resolve.ts',
-		'scripts/third-party-licenses/serialize.ts'
+	'scripts/template-setup.test.ts': [...TEMPLATE_FIXTURE_READS],
+	'scripts/template-setup.integration.test.ts': [
+		...TEMPLATE_FIXTURE_READS,
+		'package.json',
+		'README.md',
+		'bun.lock',
+		'apps/web/wrangler.toml',
+		'packages/product-config/src/config/legal.ts',
+		'packages/product-config/src/config/site.ts',
+		'apps/web/src/lib/content/legal-content-dates.ts',
+		'apps/web/src/lib/content/legal-metadata.ts'
+	],
+	'apps/web/scripts/third-party-licenses/kit-build.test.ts': [
+		'apps/web/scripts/third-party-licenses/index.ts',
+		'apps/web/scripts/third-party-licenses/collect.ts',
+		'apps/web/scripts/third-party-licenses/config.ts',
+		'apps/web/scripts/third-party-licenses/generated.ts',
+		'apps/web/scripts/third-party-licenses/inputs.ts',
+		'apps/web/scripts/third-party-licenses/resolve.ts',
+		'apps/web/scripts/third-party-licenses/serialize.ts'
 	]
 } as const satisfies Record<string, readonly string[]>;
 
@@ -233,12 +288,17 @@ const CREATOR_WORKFLOW_TESTS: GuardedRootTest[] = [
 	'scripts/create-saas-starter-workflows.test.ts'
 ];
 const WINDOWS_JOB_TESTS: GuardedRootTest[] = [
-	'scripts/third-party-licenses/kit-build.test.ts',
+	'apps/web/scripts/third-party-licenses/kit-build.test.ts',
 	'scripts/create-saas-starter.integration.test.ts'
+];
+const TEMPLATE_SETUP_TESTS: GuardedRootTest[] = [
+	'scripts/template-setup.test.ts',
+	'scripts/template-setup.integration.test.ts'
 ];
 
 const RUNS_TESTS = "steps.changes.outputs.run_tests == 'true'";
 const CREATOR_STEP_CONDITIONS = [undefined];
+const TEMPLATE_SETUP_STEP_CONDITIONS = [undefined];
 const WINDOWS_STEP_CONDITIONS = [
 	RUNS_TESTS,
 	`${RUNS_TESTS} && hashFiles('packages/create-saas-starter/package.json') != ''`
@@ -267,14 +327,17 @@ function rootTests(
 		(job.steps ?? []).flatMap((step) =>
 			(step.run?.split('\n') ?? [])
 				.map((command) => command.trim())
-				.filter(
-					(command) =>
-						command.includes('vitest') &&
-						!command.startsWith(PACKAGE_TESTS_RUN) &&
-						!SELECTOR_ASSIGNMENT.test(command)
-				)
+				.filter((command) => startsTests(command) && !SELECTOR_ASSIGNMENT.test(command))
 				.flatMap((command) => {
-					expect(command.startsWith(ROOT_TESTS_RUN), command).toBe(true);
+					const run = testRun(command);
+					expect(run, command).toBeDefined();
+					const { workspace = '', script = '', files = [] } = run ?? {};
+					const form = TEST_FORMS[workspace];
+					expect(form?.script, command).toBe(script);
+					const manifest = JSON.parse(read(path.posix.join(workspace, 'package.json'))) as {
+						scripts?: Record<string, string>;
+					};
+					expect(manifest.scripts?.[script] ?? '', command).toMatch(form?.body ?? /^$/);
 					expect(step.run?.trim(), command).toBe(command);
 					expect(conditions, command).toContain(step.if);
 					expect(ROOT_TEST_STEP_KEYS, command).toEqual(expect.arrayContaining(Object.keys(step)));
@@ -285,21 +348,25 @@ function rootTests(
 						expect(workflow[setting], `${setting} of the workflow of ${command}`).toBeUndefined();
 						expect(job[setting], `${setting} of the job of ${command}`).toBeUndefined();
 					}
-					const files = command
-						.slice(ROOT_TESTS_RUN.length)
-						.replace(TEST_NAME_OPTION, '')
-						.split(' ');
 					for (const file of files) {
 						expect(file, command).toMatch(ROOT_TEST_FILE);
 						expect(path.posix.normalize(file), command).toBe(file);
+						expect(isFile(path.posix.join(workspace, file)), `a file: ${command}`).toBe(true);
+						expect(
+							workspace === ''
+								? rootCollects(toolingConfig.test, file)
+								: memberDiscovery(REPOSITORY_ROOT, workspace).has(file),
+							`discovered: ${command}`
+						).toBe(true);
 					}
-					return TEST_NAME_OPTION.test(command) ? [] : files;
+					return run === undefined ? [] : wholeFiles(run);
 				})
 		)
 	);
 }
 
 const COMPUTED_IMPORTS: Readonly<Record<string, readonly string[]>> = {
+	'.agents/skills/upstream-sync/scripts/load-boundary.ts': ['url'],
 	'scripts/template-setup.ts': ['pathToFileURL(file.path).href']
 };
 
@@ -354,10 +421,13 @@ function sourcesImportedFrom(seeds: readonly string[], root = REPOSITORY_ROOT): 
 function inputsOf(tests: readonly GuardedRootTest[]): string[] {
 	const { tsconfig } = toolingConfig;
 	if (tsconfig === undefined) throw new Error('vitest.tooling.config.ts names no tsconfig');
+	const configs = [
+		...new Set(tests.map((test) => TEST_FORMS[workspaceOf(Object.keys(TEST_FORMS), test)]!.config))
+	];
 	return [
 		path.posix.normalize(tsconfig),
 		...sourcesImportedFrom([
-			'vitest.tooling.config.ts',
+			...configs,
 			...toolingTestSettings.setupFiles.map((file) =>
 				path.relative(REPOSITORY_ROOT, file).split(path.sep).join('/')
 			),
@@ -373,9 +443,9 @@ function selects(paths: readonly string[], input: string): boolean {
 
 describe('creator workflows', () => {
 	it('starts the creator workflow and the Windows job on every input of the root tests they run', () => {
-		expect(new Set([...CREATOR_WORKFLOW_TESTS, ...WINDOWS_JOB_TESTS])).toEqual(
-			new Set(Object.keys(READ_FROM_THE_CHECKOUT))
-		);
+		expect(
+			new Set([...CREATOR_WORKFLOW_TESTS, ...WINDOWS_JOB_TESTS, ...TEMPLATE_SETUP_TESTS])
+		).toEqual(new Set(Object.keys(READ_FROM_THE_CHECKOUT)));
 		const creator = parseYaml(
 			read('.github/workflows/create-saas-starter.yml')
 		) as WorkflowSteps & {
@@ -401,6 +471,20 @@ describe('creator workflows', () => {
 		for (const input of inputsOf(WINDOWS_JOB_TESTS)) {
 			expect(new RegExp(selectsWindows!).test(input), `native runner: ${input}`).toBe(true);
 			expect(new RegExp(runsTests!).test(input), `tests: ${input}`).toBe(true);
+		}
+
+		const templateSetup = parseYaml(
+			read('.github/workflows/template-setup-windows.yml')
+		) as WorkflowSteps & {
+			on: { push: { paths: string[] }; pull_request: { paths: string[] } };
+		};
+		expect(rootTests(templateSetup, TEMPLATE_SETUP_STEP_CONDITIONS)).toEqual(TEMPLATE_SETUP_TESTS);
+		for (const input of inputsOf(TEMPLATE_SETUP_TESTS)) {
+			expect(isFile(input), `a file: ${input}`).toBe(true);
+			expect(selects(templateSetup.on.push.paths, input), `push: ${input}`).toBe(true);
+			expect(selects(templateSetup.on.pull_request.paths, input), `pull_request: ${input}`).toBe(
+				true
+			);
 		}
 	});
 
@@ -445,7 +529,7 @@ describe('creator workflows', () => {
 			verify.steps.find(
 				(step) =>
 					step.run ===
-					'bun vitest --config vitest.tooling.config.ts --run scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts'
+					'bun run test:root scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts'
 			)?.env
 		).toEqual({ CREATE_SAAS_STARTER_RELEASE_GATE_TEST: '${{ matrix.release_gate_test }}' });
 	});
@@ -608,11 +692,11 @@ describe('creator workflows', () => {
 			expect(run, id).toMatch(/^bun install --frozen-lockfile(?: --ignore-scripts)?$/);
 		}
 		expect(windowsLifecycle).toContain('packages/create-saas-starter/.*');
+		expect(windowsLifecycle.match(/run: bun install .*/g)).toEqual([
+			'run: bun install --frozen-lockfile --ignore-scripts'
+		]);
 		expect(windowsLifecycle).toContain(
-			'run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts'
-		);
-		expect(windowsLifecycle).toContain(
-			'run: bun run --cwd packages/create-saas-starter vitest --run test/process.test.ts test/lifecycle.test.ts'
+			'run: bun run --cwd packages/create-saas-starter test:files test/process.test.ts test/lifecycle.test.ts'
 		);
 	});
 });

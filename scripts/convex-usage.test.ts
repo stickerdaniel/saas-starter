@@ -2,9 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GOLDENS_DIR } from '../src/lib/confect/goldens';
-import { specInventory } from './convex-goldens';
-import { countsAsUsage, type Source, unusedFunctions } from './convex-unused-functions';
+import { GOLDENS_DIR } from '../packages/backend/confect/goldens';
+import { specInventory } from '../packages/backend/scripts/convex-goldens';
+import {
+	countsAsUsage,
+	type Source,
+	unusedFunctions
+} from '../packages/backend/scripts/convex-unused-functions';
 
 const checkout = path.resolve(import.meta.dirname, '..');
 
@@ -26,6 +30,11 @@ describe('Convex function usage across the checkout', () => {
 			readFileSync(path.join(GOLDENS_DIR, 'unused-functions.json'), 'utf8')
 		);
 
-		expect(unusedFunctions(await specInventory(checkout), projectSources(checkout))).toEqual(known);
+		expect(
+			unusedFunctions(
+				await specInventory(path.join(checkout, 'packages/backend')),
+				projectSources(checkout)
+			)
+		).toEqual(known);
 	});
 });

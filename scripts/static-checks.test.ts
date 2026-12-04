@@ -27,24 +27,17 @@ import {
 	CHECKER_SPAWN_TIMEOUT,
 	checkoutEvaluator
 } from './__fixtures__/static-checks/checker-harness';
-import { usePrivateCheckout } from './__fixtures__/static-checks/private-checkout';
-import {
-	movedDifferences,
-	movedNewFiles,
-	movedTrackedPaths
-} from './__fixtures__/static-checks/moved-differences';
-import { WORKSPACE_CHECK_LAYOUT } from './__fixtures__/static-checks/workspace-layout';
-import { PROJECT_FILES } from './layout/projects';
-import { sanitizedGitEnv } from './git-context';
-import { required } from './required';
-import { testExecutable } from './test-executable';
+import { usePrivateCheckout } from '../packages/tooling/src/private-checkout';
+import { WORKSPACE_CHECK_LAYOUT } from './workspace-check-layout';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { required } from '../packages/tooling/src/required';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 import {
 	argumentBatches,
 	authoredTextFiles,
 	creatorPackageState,
 	englishProseFiles,
 	englishProseFindings,
-	FLAT_CHECK_LAYOUT,
 	isIgnoredPath,
 	literalControlCharacterViolations,
 	prettierArguments,
@@ -65,7 +58,7 @@ import {
 	type PathRule,
 	type RoutedCheck
 } from './static-checks';
-import { withSvelteKitSyncLock } from './svelte-kit-sync-lock';
+import { withSvelteKitSyncLock } from '../apps/web/scripts/svelte-kit-sync-lock';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'static-checks.ts');
@@ -103,10 +96,10 @@ describe('Prettier invocation', () => {
 	// .prettierrc declares them once and every run reads that.
 	it('gives the project run and the file-scoped run the same contract', () => {
 		const project = prettierArguments('--check');
-		const scoped = prettierArguments('--check', ['src/app.ts']);
+		const scoped = prettierArguments('--check', ['apps/web/src/app.ts']);
 
 		expect(project.at(-1)).toBe('.');
-		expect(scoped.slice(-2)).toEqual(['--', 'src/app.ts']);
+		expect(scoped.slice(-2)).toEqual(['--', 'apps/web/src/app.ts']);
 
 		const projectOptions = project.slice(0, -1);
 		const scopedOptions = scoped.slice(0, scoped.indexOf('--'));
@@ -120,32 +113,34 @@ describe('Prettier invocation', () => {
 describe('route predicates', () => {
 	it('routes knowledge files through repository policy candidates and ignores', () => {
 		expect(ROUTES['knowledge-placement']('README.md')).toBe(true);
-		expect(ROUTES['knowledge-placement']('src/example.ts')).toBe(true);
+		expect(ROUTES['knowledge-placement']('apps/web/src/example.ts')).toBe(true);
 		expect(ROUTES['knowledge-placement']('references/example.md')).toBe(false);
-		expect(ROUTES['knowledge-placement']('static/logo.svg')).toBe(false);
+		expect(ROUTES['knowledge-placement']('apps/web/static/logo.svg')).toBe(false);
 	});
 
 	it('routes authored Markdown and text through the literal control-character guard', () => {
-		expect(ROUTES['literal-control-char']('src/lib/content/legal/privacy.md')).toBe(true);
-		expect(ROUTES['literal-control-char']('src/lib/content/llms.txt')).toBe(true);
-		expect(ROUTES['literal-control-char']('src/lib/content/privacy.ts')).toBe(false);
+		expect(ROUTES['literal-control-char']('apps/web/src/lib/content/legal/privacy.md')).toBe(true);
+		expect(ROUTES['literal-control-char']('apps/web/src/lib/content/llms.txt')).toBe(true);
+		expect(ROUTES['literal-control-char']('apps/web/src/lib/content/privacy.ts')).toBe(false);
 		expect(ROUTES['literal-control-char']('scratch/session/log.txt')).toBe(false);
 	});
 
 	it('routes shipped locale, content and static text through the banned-pattern scan', () => {
-		expect(ROUTES['banned-patterns']('src/i18n/fr.json')).toBe(true);
-		expect(ROUTES['banned-patterns']('src/lib/content/legal/privacy.md')).toBe(true);
-		expect(ROUTES['banned-patterns']('src/lib/content/llms.txt')).toBe(true);
-		expect(ROUTES['banned-patterns']('src/lib/confect/support/instructions.txt')).toBe(true);
-		expect(ROUTES['banned-patterns']('src/app.html')).toBe(true);
-		expect(ROUTES['banned-patterns']('src/lib/components/desk-computer/desk-computer.svg')).toBe(
+		expect(ROUTES['banned-patterns']('packages/product-config/src/i18n/fr.json')).toBe(true);
+		expect(ROUTES['banned-patterns']('apps/web/src/lib/content/legal/privacy.md')).toBe(true);
+		expect(ROUTES['banned-patterns']('apps/web/src/lib/content/llms.txt')).toBe(true);
+		expect(ROUTES['banned-patterns']('packages/backend/confect/support/instructions.txt')).toBe(
 			true
 		);
-		expect(ROUTES['banned-patterns']('static/manifest.webmanifest')).toBe(true);
-		expect(ROUTES['banned-patterns']('static/logo.svg')).toBe(true);
-		expect(ROUTES['banned-patterns']('src/lib/convex/tsconfig.json')).toBe(false);
-		expect(ROUTES['banned-patterns']('src/lib/confect/AGENTS.md')).toBe(false);
-		expect(ROUTES['banned-patterns']('static/og-image.png')).toBe(false);
+		expect(ROUTES['banned-patterns']('apps/web/src/app.html')).toBe(true);
+		expect(
+			ROUTES['banned-patterns']('apps/web/src/lib/components/desk-computer/desk-computer.svg')
+		).toBe(true);
+		expect(ROUTES['banned-patterns']('apps/web/static/manifest.webmanifest')).toBe(true);
+		expect(ROUTES['banned-patterns']('apps/web/static/logo.svg')).toBe(true);
+		expect(ROUTES['banned-patterns']('packages/backend/convex/tsconfig.json')).toBe(false);
+		expect(ROUTES['banned-patterns']('packages/backend/confect/AGENTS.md')).toBe(false);
+		expect(ROUTES['banned-patterns']('apps/web/static/og-image.png')).toBe(false);
 	});
 
 	// JSON.parse and the browser decode an escape or a character reference into the
@@ -161,7 +156,7 @@ describe('route predicates', () => {
 		['a decimal reference without semicolon', 'Pro &#8212 monthly'],
 		['a hex reference', 'Pro &#xB7; monthly']
 	])('flags a middle dot or em dash written as %s in shipped text', (_label, line) => {
-		expect(middleDotOrEmDashLines('src/i18n/en.json', line)).toEqual([1]);
+		expect(middleDotOrEmDashLines('packages/product-config/src/i18n/en.json', line)).toEqual([1]);
 	});
 
 	it.each([
@@ -171,7 +166,7 @@ describe('route predicates', () => {
 		['a reference the parser leaves literal', 'Pro &mdash monthly'],
 		['another code point with the same prefix', 'Pro &#1830; &#x2014a; monthly']
 	])('passes %s in shipped text', (_label, line) => {
-		expect(middleDotOrEmDashLines('src/i18n/en.json', line)).toEqual([]);
+		expect(middleDotOrEmDashLines('packages/product-config/src/i18n/en.json', line)).toEqual([]);
 	});
 
 	it('skips comments, scripts and styles in HTML and reports rendered lines', () => {
@@ -185,10 +180,15 @@ describe('route predicates', () => {
 			`<style>p::after { content: '${dash}'; }</style>`,
 			`<meta content="Pro ${dash} monthly" />`
 		].join('\n');
-		expect(middleDotOrEmDashLines('src/app.html', html)).toEqual([7]);
-		expect(middleDotOrEmDashLines('src/i18n/en.json', `"a": "<!-- ${dash} -->"`)).toEqual([1]);
+		expect(middleDotOrEmDashLines('apps/web/src/app.html', html)).toEqual([7]);
 		expect(
-			middleDotOrEmDashLines('src/lib/content/legal/privacy.md', `Use \`<script>${dash}</script>\``)
+			middleDotOrEmDashLines('packages/product-config/src/i18n/en.json', `"a": "<!-- ${dash} -->"`)
+		).toEqual([1]);
+		expect(
+			middleDotOrEmDashLines(
+				'apps/web/src/lib/content/legal/privacy.md',
+				`Use \`<script>${dash}</script>\``
+			)
 		).toEqual([1]);
 	});
 
@@ -198,7 +198,7 @@ describe('route predicates', () => {
 			'docs/example.md',
 			'references/report.md',
 			'scratch/session/report.md',
-			'src/i18n/de.json'
+			'packages/product-config/src/i18n/de.json'
 		];
 		const contents = new Map(files.map((file) => [file, foreign]));
 		expect(ROUTES['english-prose'](files[0]!)).toBe(true);
@@ -224,16 +224,16 @@ describe('route predicates', () => {
 			'workflow.yaml',
 			'query.graphql',
 			'page.mdx',
-			'static/site.webmanifest',
+			'apps/web/static/site.webmanifest',
 			'README.markdown',
 			'.babelrc',
 			'boundaries.geojson',
 			'campaign.mjml'
 		];
 		expect(await prettierFormattableFiles(formattable)).toEqual(formattable);
-		expect(await prettierFormattableFiles(['static/image.png', 'notes.txt', 'Dockerfile'])).toEqual(
-			[]
-		);
+		expect(
+			await prettierFormattableFiles(['apps/web/static/image.png', 'notes.txt', 'Dockerfile'])
+		).toEqual([]);
 	});
 
 	// .prettierrc is where this repository declares its formatter contract, and the
@@ -256,8 +256,11 @@ describe('route predicates', () => {
 		// Classification resolves the same config and plugin list as the formatter, so mixed
 		// case follows Prettier's own extension matching rather than a local fallback grammar.
 		expect(
-			await prettierFormattableFiles(['src/routes/+layout.svelte', 'src/routes/Component.SVELTE'])
-		).toEqual(['src/routes/+layout.svelte', 'src/routes/Component.SVELTE']);
+			await prettierFormattableFiles([
+				'apps/web/src/routes/+layout.svelte',
+				'apps/web/src/routes/Component.SVELTE'
+			])
+		).toEqual(['apps/web/src/routes/+layout.svelte', 'apps/web/src/routes/Component.SVELTE']);
 	});
 
 	it('honours a parser override from repository configuration', async () => {
@@ -279,43 +282,43 @@ describe('route predicates', () => {
 	it('applies the ignore rules the formatter CLI applies', async () => {
 		// The CLI's default --ignore-path is exactly [.gitignore, .prettierignore]. Files
 		// its project traversal skips must stay out of the ledger too.
-		expect(await prettierFormattableFiles(['src/varlock-env.d.ts', 'scratch/probe.ts'])).toEqual(
-			[]
-		);
+		expect(
+			await prettierFormattableFiles(['apps/web/src/varlock-env.d.ts', 'scratch/probe.ts'])
+		).toEqual([]);
 		expect(
 			await prettierFormattableFiles([
-				'src/routes/+layout.svelte',
-				'src/lib/scratch/probe.ts',
-				'src/varlock-env.d.ts'
+				'apps/web/src/routes/+layout.svelte',
+				'apps/web/src/lib/scratch/probe.ts',
+				'apps/web/src/varlock-env.d.ts'
 			])
-		).toEqual(['src/routes/+layout.svelte', 'src/lib/scratch/probe.ts']);
+		).toEqual(['apps/web/src/routes/+layout.svelte', 'apps/web/src/lib/scratch/probe.ts']);
 	});
 
 	it('keeps a run honest about which named files it formatted', async () => {
 		// The count the ledger reports has to be the count Prettier can act on. A named
 		// file it cannot parse is not formatter work, and calling it work would let a run
 		// of nothing but unparseable inputs report success.
-		expect(await prettierFormattableFiles(['README.markdown', 'static/image.png'])).toEqual([
-			'README.markdown'
-		]);
+		expect(
+			await prettierFormattableFiles(['README.markdown', 'apps/web/static/image.png'])
+		).toEqual(['README.markdown']);
 	});
 
 	it('keeps artifact ignores rooted and includes tracked dot-directory documents', () => {
 		expect(isIgnoredPath('scratch/session/log.md')).toBe(true);
-		expect(isIgnoredPath('src/lib/scratch/editor.ts')).toBe(false);
+		expect(isIgnoredPath('apps/web/src/lib/scratch/editor.ts')).toBe(false);
 		const files = [
 			'.agents/skills/example.md',
 			'references/example.md',
 			'scratch/session/log.md',
-			'src/lib/scratch/editor.md'
+			'apps/web/src/lib/scratch/editor.md'
 		];
 		expect(authoredTextFiles(files)).toEqual([
 			'.agents/skills/example.md',
-			'src/lib/scratch/editor.md'
+			'apps/web/src/lib/scratch/editor.md'
 		]);
 		expect(spellcheckFiles(files)).toEqual([
 			'.agents/skills/example.md',
-			'src/lib/scratch/editor.md'
+			'apps/web/src/lib/scratch/editor.md'
 		]);
 	});
 
@@ -352,8 +355,7 @@ describe('route predicates', () => {
 			'packages/create-saas-starter/scripts/build.ts',
 			'packages/create-saas-starter/tsconfig.json',
 			'packages/create-saas-starter/package.json',
-			'packages/create-saas-starter/bun.lock',
-			'scripts/windows-job.ts'
+			'packages/tooling/src/windows-job.ts'
 		]) {
 			expect(ROUTES['cli-types'](file), file).toBe(true);
 		}
@@ -364,16 +366,16 @@ describe('route predicates', () => {
 
 	it('keeps translated catalogs, generated Convex bindings and the policy bundle out of misspell', () => {
 		for (const file of [
-			'src/i18n/de.json',
-			'src/lib/convex/_generated/api.d.ts',
-			'src/lib/confect/helpers/convex/_generated/table.ts',
+			'packages/product-config/src/i18n/de.json',
+			'packages/backend/convex/_generated/api.d.ts',
+			'packages/backend/confect/helpers/convex/_generated/table.ts',
 			'scripts/english-policy/pr-metadata.bundle.mjs'
 		]) {
 			expect(ROUTES.misspell(file), file).toBe(false);
 		}
 		for (const file of [
-			'src/lib/i18n/languages.ts',
-			'src/lib/convex/users.ts',
+			'packages/product-config/src/i18n/languages.ts',
+			'packages/backend/convex/users.ts',
 			'README.md',
 			'docs/src/i18n/notes.md'
 		]) {
@@ -383,13 +385,13 @@ describe('route predicates', () => {
 
 	it('routes the Convex functions, their helpers and the local components to check:convex', () => {
 		for (const file of [
-			'src/lib/convex/users.ts',
-			'src/lib/confect/tests.ts',
-			'src/lib/convex-components/betterAuth/adapter.ts'
+			'packages/backend/convex/users.ts',
+			'packages/backend/confect/tests.ts',
+			'packages/backend/convex-components/betterAuth/adapter.ts'
 		]) {
 			expect(ROUTES.convex(file), file).toBe(true);
 		}
-		expect(ROUTES.convex('src/lib/server/auth-proxy.ts')).toBe(false);
+		expect(ROUTES.convex('apps/web/src/lib/server/auth-proxy.ts')).toBe(false);
 	});
 
 	it('routes every skill script through the shared skills project', () => {
@@ -406,20 +408,20 @@ describe('route predicates', () => {
 
 	it('routes every script and its tests through check:scripts', () => {
 		for (const file of [
-			'scripts/confect-dev.ts',
-			'scripts/confect-dev.test.ts',
-			'scripts/deploy/platform.ts',
-			'scripts/tsconfig.json'
+			'packages/backend/scripts/confect-dev.ts',
+			'packages/backend/scripts/confect-dev.test.ts',
+			'apps/web/scripts/deploy/platform.ts',
+			'apps/web/scripts/tsconfig.json'
 		]) {
 			expect(ROUTES['script-types'](file), file).toBe(true);
 		}
 		expect(ROUTES['script-types']('scripts/AGENTS.md')).toBe(false);
-		expect(ROUTES['script-types']('src/lib/server/auth-proxy.ts')).toBe(false);
+		expect(ROUTES['script-types']('apps/web/src/lib/server/auth-proxy.ts')).toBe(false);
 	});
 
 	it('are blind to an absolute path, which is why normalization is load-bearing', () => {
-		const absolute = path.join(ROOT, 'src/lib/utils/auth-messages.ts');
-		const absoluteConvex = path.join(ROOT, 'src/lib/convex/schema.ts');
+		const absolute = path.join(ROOT, 'apps/web/src/lib/utils/auth-messages.ts');
+		const absoluteConvex = path.join(ROOT, 'packages/backend/convex/schema.ts');
 
 		// The trap: both gates test a `src/` prefix, so an absolute path routes nowhere
 		// and the checks silently skip while the run still reports success.
@@ -442,7 +444,7 @@ describe('literal control-character scan', () => {
 		['bidi', 0x202e, 'U+202E']
 	])('flags %s characters in authored text', (_label, code, codepoint) => {
 		const violations = literalControlCharacterViolations(
-			'src/lib/content/llms.txt',
+			'apps/web/src/lib/content/llms.txt',
 			`safe${String.fromCharCode(code)}text`
 		);
 		expect(violations).toHaveLength(1);
@@ -455,12 +457,12 @@ describe('literal control-character scan', () => {
 describe('resolveInputs', () => {
 	it('normalizes every spelling of the same file to one repo-relative path', () => {
 		const forms = [
-			path.join(ROOT, 'src/lib/utils/auth-messages.ts'),
-			'./src/lib/utils/auth-messages.ts',
-			'src/lib/utils/../utils/auth-messages.ts',
-			'src/lib/utils/auth-messages.ts'
+			path.join(ROOT, 'apps/web/src/lib/utils/auth-messages.ts'),
+			'./apps/web/src/lib/utils/auth-messages.ts',
+			'apps/web/src/lib/utils/../utils/auth-messages.ts',
+			'apps/web/src/lib/utils/auth-messages.ts'
 		];
-		expect(resolveInputs(forms, 'test')).toEqual(['src/lib/utils/auth-messages.ts']);
+		expect(resolveInputs(forms, 'test')).toEqual(['apps/web/src/lib/utils/auth-messages.ts']);
 	});
 
 	// Containment is a segment question, not a prefix question: "..valid.ts" is an
@@ -480,14 +482,14 @@ describe('resolveInputs', () => {
 
 	it('includes dot-directory descendants of a directory argument', () => {
 		const { repository } = checkout();
-		const directory = path.join(repository, 'src', '.static-checks-directory-test');
+		const directory = path.join(repository, 'apps/web/src', '.static-checks-directory-test');
 		const file = path.join(directory, 'instructions.md');
 		mkdirSync(directory, { recursive: true });
 		writeFileSync(file, 'safe');
 		try {
-			const source = path.join(repository, 'src');
+			const source = path.join(repository, 'apps/web/src');
 			expect(evaluateInCheckout("checks.resolveInputs([values[0]], 'test')", [source])).toContain(
-				'src/.static-checks-directory-test/instructions.md'
+				'apps/web/src/.static-checks-directory-test/instructions.md'
 			);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
@@ -538,10 +540,14 @@ describe('SvelteKit sync', () => {
 		let exited: Promise<number | null> | undefined;
 
 		await withSvelteKitSyncLock(ROOT, async () => {
-			const child = spawn('bun', [SCRIPT, '--scope', 'types', 'src/i18n/en.json'], {
-				cwd: ROOT,
-				env: { ...sanitizedGitEnv(), NO_COLOR: '1' }
-			});
+			const child = spawn(
+				'bun',
+				[SCRIPT, '--scope', 'types', 'packages/product-config/src/i18n/en.json'],
+				{
+					cwd: ROOT,
+					env: { ...sanitizedGitEnv(), NO_COLOR: '1' }
+				}
+			);
 			child.stdout.on('data', (chunk) => (output += chunk));
 			child.stderr.on('data', (chunk) => (output += chunk));
 			exited = new Promise((resolve) => child.on('close', resolve));
@@ -661,12 +667,12 @@ describe('English prose workers', { timeout: CHECKER_SPAWN_TIMEOUT }, () => {
 			);
 		};
 
-		const english = read('flat', 'src/i18n/en.json', 'message');
+		const english = read('flat', 'packages/product-config/src/i18n/en.json', 'message');
 		expect(english.length).toBeGreaterThan(0);
 		expect(read('workspace', 'packages/product-config/src/i18n/en.json', 'message')).toEqual(
 			english
 		);
-		expect(read('flat', 'src/i18n/de.json', 'description')).toEqual([]);
+		expect(read('flat', 'packages/product-config/src/i18n/de.json', 'description')).toEqual([]);
 		expect(read('workspace', 'packages/product-config/src/i18n/de.json', 'description')).toEqual(
 			[]
 		);
@@ -691,8 +697,6 @@ describe('CheckLayout', () => {
 	})
 		.stdout.split('\0')
 		.filter(Boolean);
-	const moved = new Map(movedTrackedPaths(tracked));
-	const written = [...moved.values(), ...PROJECT_FILES.map(({ path }) => path)];
 
 	/** Whether `rule` names `relative`, read the way the rule's own fields say. */
 	function ruleNames(rule: ExceptRule, relative: string): boolean {
@@ -706,7 +710,7 @@ describe('CheckLayout', () => {
 
 	/** Each rule, project config and task script of `layout` that names no path of its owner. */
 	function namesNoPath(layout: CheckLayout, paths: string[]): string[] {
-		const creatorPresent = creatorPackageState(FLAT_CHECK_LAYOUT) === 'present';
+		const creatorPresent = creatorPackageState(WORKSPACE_CHECK_LAYOUT) === 'present';
 		const held = new Map<string, string[]>();
 		for (const file of paths) {
 			const [owner, , relative] = locateOwner(layout, file);
@@ -795,7 +799,6 @@ describe('CheckLayout', () => {
 				'apps/web/src/c.ts'
 			])
 		).toEqual(['web', 'ui']);
-		expect(owners(FLAT_CHECK_LAYOUT, ['src/routes/a.ts', 'src/lib/convex/b.ts'])).toHaveLength(1);
 	});
 
 	it('names each type project config once across the type checks', () => {
@@ -806,8 +809,7 @@ describe('CheckLayout', () => {
 	});
 
 	it('names only paths that the owner of each route holds', () => {
-		expect(namesNoPath(FLAT_CHECK_LAYOUT, tracked)).toEqual([]);
-		expect(namesNoPath(WORKSPACE_CHECK_LAYOUT, written)).toEqual([]);
+		expect(namesNoPath(WORKSPACE_CHECK_LAYOUT, tracked)).toEqual([]);
 	});
 
 	it('reports a route whose name matches no path under a populated directory', () => {
@@ -816,11 +818,11 @@ describe('CheckLayout', () => {
 			name: /\.neverexists$/
 		});
 
-		expect(namesNoPath(impossible, written)).toEqual(['web: src/,/\\.neverexists$/']);
+		expect(namesNoPath(impossible, tracked)).toEqual(['web: src/,/\\.neverexists$/']);
 	});
 
 	it('reports a creator route that matches no path in a checkout with the creator package', () => {
-		const impossible = withRoute(FLAT_CHECK_LAYOUT, 'create-saas-starter', 'eslint', {
+		const impossible = withRoute(WORKSPACE_CHECK_LAYOUT, 'create-saas-starter', 'eslint', {
 			under: 'src/',
 			name: /\.neverexists$/
 		});
@@ -829,28 +831,6 @@ describe('CheckLayout', () => {
 		expect(namesNoPath(impossible, tracked)).toEqual(
 			creatorTracked ? ['create-saas-starter: src/,/\\.neverexists$/'] : []
 		);
-	});
-
-	it('gives every tracked path on its moved path exactly the checks it has today', () => {
-		expect(movedDifferences(WORKSPACE_CHECK_LAYOUT, moved)).toEqual([]);
-		expect(moved.size).toBeGreaterThan(2000);
-	});
-
-	it('gives a new file on its moved path exactly the checks it gets on the flat tree', () => {
-		const files = movedNewFiles(tracked);
-
-		expect(movedDifferences(WORKSPACE_CHECK_LAYOUT, files)).toEqual([]);
-		expect(files.length).toBeGreaterThan(1000);
-	});
-
-	it('reports a check that a moved path gains', () => {
-		const gained = movedDifferences(
-			withRoute(WORKSPACE_CHECK_LAYOUT, 'root', 'convex', { under: 'docs/' }),
-			moved
-		);
-
-		expect(gained.length).toBeGreaterThan(0);
-		expect(gained.every((line) => /^gains convex: docs\/\S+ -> docs\//.test(line))).toBe(true);
 	});
 
 	it('routes a moved backend, app and translation file to the checks they get today', () => {

@@ -26,7 +26,7 @@ import path from 'node:path';
  */
 
 const TV_SOURCES = new Set(['tailwind-variants', 'tailwind-variants/lite']);
-const CN_SOURCES = new Set(['#lib/utils.js']);
+const CN_SOURCES = new Set(['#lib/utils.js', '@repo/ui/src/utils.ts']);
 const VARIANTS = /Variants$/;
 const UI_MODULE = /(^|\/)components\/ui\//;
 const NAME_NODES = new Set([

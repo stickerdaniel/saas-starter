@@ -4,20 +4,30 @@ on:
   pull_request:
     paths:
       - 'docker/**'
-      - 'scripts/validate-node-runtime*'
-      - 'scripts/check-bundle-budget.ts'
-      - 'scripts/module-graph-plugin.ts'
-      - 'bundle-budget.json'
-      - 'src/**'
+      - 'apps/web/scripts/validate-node-runtime*'
+      - 'apps/web/scripts/check-bundle-budget.ts'
+      - 'apps/web/scripts/module-graph-plugin.ts'
+      - 'apps/web/bundle-budget.json'
+      - 'apps/web/src/**'
+      - 'packages/backend/**'
+      - 'packages/emails/src/**'
+      - 'packages/product-config/src/**'
+      - 'packages/tooling/test-setup/**'
+      - 'packages/ui/src/**'
       - 'docs/**'
-      - 'static/**'
+      - 'apps/web/static/**'
       - 'package.json'
+      - 'apps/*/package.json'
+      - 'packages/*/package.json'
       - 'packages/eslint-plugin/package.json'
       - 'bun.lock'
       - 'bunfig.toml'
       - 'patches/**'
       - '*config*'
-      - '.env*.schema'
+      - 'apps/web/*config*'
+      - 'packages/*/*config*'
+      - 'apps/web/.env*.schema'
+      - 'packages/backend/.env*.schema'
       - '.github/workflows/node-container.yml'
 permissions:
   contents: read
@@ -51,5 +61,5 @@ jobs:
         run: |
           docker image inspect starter-node --format '{{.Architecture}} {{.Config.User}} {{.Size}}'
           docker run --rm --read-only --tmpfs /tmp \
-            -v "$PWD/scripts/validate-node-runtime.ts:/probe.ts:ro" \
+            -v "$PWD/apps/web/scripts/validate-node-runtime.ts:/probe.ts:ro" \
             --entrypoint node starter-node /probe.ts "$REVISION" https://app.example.com

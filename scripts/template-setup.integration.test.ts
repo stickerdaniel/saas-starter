@@ -36,11 +36,12 @@ import {
 import {
 	buildSiteStructuredData,
 	type OrganizationLegalIdentity
-} from '../src/lib/seo/structured-data';
+} from '../apps/web/src/lib/seo/structured-data';
 import { reduceManifest } from './export-profile';
+import { flatLiveSource } from './flat-live-source';
 import { DOCS_CATALOG_SOURCES, SETUP_LAYOUTS } from './template-setup';
-import { testExecutable } from './test-executable';
-import { required } from './required';
+import { testExecutable } from '../packages/tooling/src/test-executable';
+import { required } from '../packages/tooling/src/required';
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -195,11 +196,8 @@ function createFixture(layout: FixtureLayout): string {
 		const dest = join(dir, rel);
 		mkdirSync(dirname(dest), { recursive: true });
 		if (rel === 'src/lib/docs/catalog.ts') writeFileSync(dest, DOCS_CATALOG_SOURCES.on);
-		else
-			cpSync(
-				join(ROOT, LIVE_FILES.has(rel) ? rel : `scripts/__fixtures__/template-setup/${rel}`),
-				dest
-			);
+		else if (LIVE_FILES.has(rel)) writeFileSync(dest, flatLiveSource(ROOT, rel, FIXTURE_FILES));
+		else cpSync(join(ROOT, `scripts/__fixtures__/template-setup/${rel}`), dest);
 	}
 	const child = join(dir, 'packages/create-saas-starter');
 	mkdirSync(join(child, 'src'), { recursive: true });
@@ -625,12 +623,12 @@ describe.each(LAYOUTS)(
 
 			// The page content modules read LEGAL_CONFIG once at import; load them against the written one.
 			vi.resetModules();
-			vi.doMock('#lib/config/legal.js', async (importOriginal) => ({
+			vi.doMock('../packages/product-config/src/config/legal.js', async (importOriginal) => ({
 				...(await importOriginal<Record<string, unknown>>()),
 				LEGAL_CONFIG: imported.value!.config
 			}));
 			try {
-				const { aboutDocument } = await import('../src/lib/content/about');
+				const { aboutDocument } = await import('../apps/web/src/lib/content/about');
 				expect(aboutDocument.literals).toEqual({
 					BRAND_NAME: 'Northwind Labs',
 					OPERATOR_FIRST_NAME: 'Anne'
@@ -1114,7 +1112,10 @@ mock.module('fs', () => ({
 describe.each(LAYOUTS)('template setup first run identity in the $name tree', (layout) => {
 	it('writes none of the template legal identity without identity flags', () => {
 		const dir = createFixture(layout);
-		cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(dir, 'src/lib/config/legal.ts'));
+		writeFileSync(
+			at(dir, 'src/lib/config/legal.ts'),
+			flatLiveSource(ROOT, 'src/lib/config/legal.ts', FIXTURE_FILES)
+		);
 		const template = required(importLegalConfig(dir).value, 'template legal config');
 
 		const run = runSetup(dir, [...REQUIRED, '--brand', 'Northwind Labs']);
@@ -2263,12 +2264,18 @@ describe.each(LAYOUTS)('template setup retry after a failed write in the $name t
 
 	it('writes the placeholders on a retry after the legal pair rolled back', () => {
 		const firstRunDir = createFixture(layout);
-		cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(firstRunDir, 'src/lib/config/legal.ts'));
+		writeFileSync(
+			at(firstRunDir, 'src/lib/config/legal.ts'),
+			flatLiveSource(ROOT, 'src/lib/config/legal.ts', FIXTURE_FILES)
+		);
 		expect(runSetup(firstRunDir, CORE_FLAGS).code).toBe(0);
 		const placeholders = required(importLegalConfig(firstRunDir).value, 'first run legal config');
 
 		const dir = createFixture(layout);
-		cpSync(join(ROOT, 'src/lib/config/legal.ts'), at(dir, 'src/lib/config/legal.ts'));
+		writeFileSync(
+			at(dir, 'src/lib/config/legal.ts'),
+			flatLiveSource(ROOT, 'src/lib/config/legal.ts', FIXTURE_FILES)
+		);
 		const template = required(importLegalConfig(dir).value, 'template legal config');
 		const before = snapshot(dir);
 		const fault = createFaultPreload(dir, {
@@ -2913,7 +2920,9 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		const dir = createFixture(layout);
 		writeFileSync(
 			at(dir, 'package.json'),
-			layout.manifest(readFileSync(join(ROOT, 'package.json'), 'utf-8'))
+			layout.manifest(
+				readFileSync(join(ROOT, 'scripts/__fixtures__/template-setup/v2/package.json'), 'utf-8')
+			)
 		);
 		const helper = '.agents/skills/upstream-sync/scripts/scaffold-marker.ts';
 		mkdirSync(dirname(at(dir, helper)), { recursive: true });

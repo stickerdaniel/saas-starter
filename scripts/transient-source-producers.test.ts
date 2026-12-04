@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import typescript from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { sanitizedGitEnv } from './git-context';
-import { required } from './required';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { required } from '../packages/tooling/src/required';
 
 // Vite rewrites every use of an imported name into a read off the import
 // object, and Vitest wraps a CommonJS package such as `typescript` in a Proxy

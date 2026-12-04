@@ -34,6 +34,7 @@ runs:
     # Headless runs only launch the shell, and the runner image ships its system
     # libraries. --with-deps adds an apt download that has stalled for minutes.
     - shell: bash
+      working-directory: apps/web
       run: bunx playwright install chromium --only-shell
     - name: Verify tested preview identity
       shell: bash
@@ -42,13 +43,14 @@ runs:
         CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
         PREVIEW_BYPASS_SECRET: ${{ inputs.vercel-bypass-secret }}
         E2E_METADATA_POLICY: ${{ inputs.metadata-policy }}
-      run: bun scripts/e2e-ci.ts check-policy --wait-for-revision
+      run: bun apps/web/scripts/e2e-ci.ts check-policy --wait-for-revision
     - name: Collect complete suite inventory
       if: inputs.lane != 'public'
       shell: bash
       env:
         E2E_LANE: full
         PLAYWRIGHT_JSON_OUTPUT_NAME: inventory.json
+      working-directory: apps/web
       run: bun run test:e2e --list --reporter=json
     - name: Execute selected lane
       shell: bash
@@ -61,6 +63,7 @@ runs:
         E2E_SHARD: ${{ inputs.shard }}
         E2E_COUNT: ${{ inputs.count }}
         PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
+      working-directory: apps/web
       run: |
         if [ "$E2E_LANE" = public ]; then
           bun run test:e2e --shard="$E2E_SHARD/$E2E_COUNT" --reporter=line,json,html
@@ -75,15 +78,15 @@ runs:
         CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
         PREVIEW_BYPASS_SECRET: ${{ inputs.vercel-bypass-secret }}
         E2E_METADATA_POLICY: ${{ inputs.metadata-policy }}
-      run: bun scripts/e2e-ci.ts check-policy
+      run: bun apps/web/scripts/e2e-ci.ts check-policy
     - name: Retain required execution evidence
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: e2e-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.lane }}-${{ inputs.shard }}
         path: |
-          results.json
-          inventory.json
-          playwright-report/
+          apps/web/results.json
+          apps/web/inventory.json
+          apps/web/playwright-report/
         retention-days: 7
         if-no-files-found: error

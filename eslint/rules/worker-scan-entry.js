@@ -1,7 +1,10 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
+const SOURCE_ROOT = path.resolve(
+	path.dirname(fileURLToPath(import.meta.url)),
+	'../../apps/web/src'
+);
 const WORKER_CONSTRUCTORS = new Set(['Worker', 'SharedWorker']);
 const WORKER_QUERY = /\?(?:[^#]*&)?(?:shared)?worker(?:[&=#]|$)/;
 

@@ -1,0 +1,7 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"types": ["node", "bun-types"]
+	},
+	"include": ["src/**/*.ts", "test-setup/**/*.ts", "vitest.config.ts"]
+}

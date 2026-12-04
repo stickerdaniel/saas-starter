@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sharedTestSettings } from '../../../../scripts/vitest-settings';
+import { sharedTestSettings } from '../../../../packages/tooling/src/vitest-settings';
 import { changedRegionLines, classifyVerdict, regionOverlap } from './upstream-relevance';
 
 describe('changedRegionLines', () => {
