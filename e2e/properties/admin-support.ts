@@ -27,11 +27,15 @@ const staysOnAdminSupport = clicks.filter((action) => {
 	return tag !== 'a' || (href !== null && href.includes('/admin/support'));
 });
 
-const conversationClicks = staysOnAdminSupport.filter((action) => {
-	if (!isAction(action, 'Click')) return false;
-	const { tag, textContent } = action.Click.fingerprint;
-	return tag === 'textarea' || (textContent?.includes(SEEDED_QUESTION) ?? false);
-});
+const threadRows = staysOnAdminSupport.filter(
+	(action) =>
+		isAction(action, 'Click') &&
+		(action.Click.fingerprint.textContent?.includes(SEEDED_QUESTION) ?? false)
+);
+
+const composerClicks = staysOnAdminSupport.filter(
+	(action) => isAction(action, 'Click') && action.Click.fingerprint.tag === 'textarea'
+);
 
 const viewports = actions(() =>
 	[960, 1100, 1366].map((width) => ({ SetViewport: { width, height: 800 } }))
@@ -52,7 +56,8 @@ const attachments = actions(() =>
 );
 
 export const adminSupportActions: ActionGenerator<ActionTemplate> = weighted([
-	[100, conversationClicks],
+	[100, threadRows],
+	[100, composerClicks],
 	[50, staysOnAdminSupport],
 	[100, inputs],
 	[2, viewports],

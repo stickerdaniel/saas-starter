@@ -384,6 +384,28 @@ describe('summarizeTrace on the admin support page', () => {
 		expect(summary).toMatchObject({ fileComparisons: 1, fileHeld: 0 });
 	});
 
+	it.each([
+		{ PressKey: { code: 13 } },
+		{
+			Click: {
+				fingerprint: { test_id: 'chat-input-send', tag: 'button' },
+				point: { x: 1045, y: 745 }
+			}
+		}
+	])('compares neither draft nor files on a return that a send led to: %o', (send) => {
+		const summary = summarizeTrace(
+			[
+				stored(admin(0, 1100, [{ thread: THREAD, draft: 'zq/o', files: [CHIP] }]), {
+					[THREAD]: [FILE]
+				}),
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], send), { [THREAD]: [FILE] })
+			],
+			ADMIN
+		);
+		expect([summary.comparisons, summary.fileComparisons]).toEqual([0, 0]);
+	});
+
 	it('compares no files on a return after the stored list emptied or the document changed', () => {
 		const sent = summarizeTrace(
 			[

@@ -67,6 +67,13 @@ const storedFiles = extract((state) => {
 
 const viewport = extract((state) => state.window.innerWidth);
 
+const sent = extract((state) => {
+	const serialized = JSON.stringify(state.lastAction);
+	return (
+		serialized === '{"PressKey":{"code":13}}' || serialized.includes('"test_id":"chat-input-send"')
+	);
+});
+
 type Home = { path: string; document: number };
 
 function composerOf(thread: string) {
@@ -94,7 +101,7 @@ function awaitsReturn(thread: string, draft: string, home: Home, left: boolean):
 	if (here.path !== home.path || here.document !== home.document) return true;
 	const shown = draftOf(thread);
 	if (shown === null) return next(() => awaitsReturn(thread, draft, home, true));
-	return !left || shown.includes(draft);
+	return !left || sent.current || shown.includes(draft);
 }
 
 export const threadKeepsItsDraft: Formula = always(() => {
@@ -109,7 +116,7 @@ function awaitsFiles(thread: string, home: Home, left: boolean): Formula | boole
 	if (here.path !== home.path || here.document !== home.document) return true;
 	const shown = composerOf(thread);
 	if (shown === null) return next(() => awaitsFiles(thread, home, true));
-	return !left || showsEveryFile(shown.files, storedFiles.current[thread] ?? []);
+	return !left || sent.current || showsEveryFile(shown.files, storedFiles.current[thread] ?? []);
 }
 
 export const threadKeepsItsFiles: Formula = always(() => {

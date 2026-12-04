@@ -181,6 +181,13 @@ type Memory = Home & { draft: string };
 const sameHome = (left: Home, right: Home) =>
 	left.path === right.path && left.document === right.document;
 
+function sends(action: TraceState['metadata']['action']) {
+	const serialized = JSON.stringify(action);
+	return (
+		serialized === '{"PressKey":{"code":13}}' || serialized.includes('"test_id":"chat-input-send"')
+	);
+}
+
 const sideOf = (width: number) => BREAKPOINTS.filter((breakpoint) => width >= breakpoint).length;
 
 function cell<T extends v.GenericSchema>(
@@ -272,6 +279,7 @@ export function summarizeTrace(
 				const draft = shownDraft(thread);
 				if (draft === undefined) continue;
 				pending.delete(thread);
+				if (sends(metadata.action)) continue;
 				comparisons += 1;
 				if (draft.includes(memory.draft)) held += 1;
 			}
@@ -300,7 +308,7 @@ export function summarizeTrace(
 				else if (files !== undefined) {
 					filesPending.delete(thread);
 					const kept = stored[thread] ?? [];
-					if (kept.length > 0) {
+					if (kept.length > 0 && !sends(metadata.action)) {
 						fileComparisons += 1;
 						if (showsEveryFile(files, kept)) fileHeld += 1;
 					}
