@@ -53,6 +53,18 @@ import {
 import { INPUTS, STEPS } from './steps.ts';
 import { filterProblems, pathFilters } from './workflows.ts';
 
+const COMMIT = [
+	'-c',
+	'commit.gpgsign=false',
+	'-c',
+	'user.name=Layout Test',
+	'-c',
+	'user.email=layout-test@example.invalid',
+	'commit',
+	'--quiet',
+	'-m'
+];
+
 const checkout = fileURLToPath(new URL('../..', import.meta.url));
 const read = (path: string) => readFileSync(join(checkout, path), 'utf8');
 const rootManifest = (): Manifest => JSON.parse(read('package.json'));
@@ -777,7 +789,7 @@ describe('apply on an invented flat tree', () => {
 			writeFileSync(join(directory, path), text);
 		}
 		expect(git('add', '--all')).toBe(0);
-		expect(git('-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'flat')).toBe(0);
+		expect(git(...COMMIT, 'flat')).toBe(0);
 		return directory;
 	};
 	const tree = {
@@ -864,7 +876,7 @@ describe('apply on an invented flat tree', () => {
 		const root = flatTree({ ...tree, '.gitignore': '*.gen.d.ts\n' });
 		writeFileSync(join(root, 'src/lib/env.gen.d.ts'), 'export {};\n');
 		spawnSync('git', ['add', '--force', 'src/lib/env.gen.d.ts'], { cwd: root });
-		spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'generated'], {
+		spawnSync('git', [...COMMIT, 'generated'], {
 			cwd: root
 		});
 		const run = apply(root, () => {}, inputs);
@@ -1064,7 +1076,7 @@ describe('apply on an invented flat tree', () => {
 		mkdirSync(join(root, 'src/lib/emails/generated'), { recursive: true });
 		writeFileSync(join(root, 'src/lib/emails/generated/kept.ts'), 'export const kept = 1;\n');
 		spawnSync('git', ['add', 'src/lib/emails/generated/kept.ts'], { cwd: root });
-		spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'tracked'], {
+		spawnSync('git', [...COMMIT, 'tracked'], {
 			cwd: root
 		});
 		writeFileSync(join(root, 'src/lib/emails/generated/verification.gen.ts'), 'export {};\n');
@@ -1084,7 +1096,7 @@ describe('apply on an invented flat tree', () => {
 		mkdirSync(join(root, 'src/lib/emails/generated'), { recursive: true });
 		writeFileSync(join(root, 'src/lib/emails/generated/tracked.ts'), 'export const tracked = 1;\n');
 		spawnSync('git', ['add', '--force', 'src/lib/emails/generated/tracked.ts'], { cwd: root });
-		spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'tracked'], {
+		spawnSync('git', [...COMMIT, 'tracked'], {
 			cwd: root
 		});
 		writeFileSync(join(root, 'src/lib/emails/generated/verification.ts'), 'export {};\n');
@@ -1380,7 +1392,7 @@ describe('apply', () => {
 		expect(git('init', '--quiet')).toBe(0);
 		writeFileSync(join(directory, 'package.json'), '{}\n');
 		expect(git('add', 'package.json')).toBe(0);
-		expect(git('-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'flat')).toBe(0);
+		expect(git(...COMMIT, 'flat')).toBe(0);
 		writeFileSync(join(directory, 'stray.ts'), '');
 		await expect(apply(directory, () => {})).rejects.toThrow(
 			'The checkout has uncommitted changes:\n?? stray.ts'
