@@ -101,7 +101,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		edits: [['"functions": "src/lib/convex/"', '"functions": "convex/"']]
 	},
 	'AGENTS.md': {
-		sha256: 'dc43149ea57c73b79f2876b2232636a80c03689df4cf18a0b27154b81ee6ea24',
+		sha256: '96f539878a3c940ea0baaf8765d875ecee619539761af1642904913287277fe1',
 		edits: [
 			['`src/lib/confect/convex-env.d.ts`', '`packages/backend/confect/convex-env.d.ts`'],
 			[
@@ -303,23 +303,6 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				"\t'scripts/dev.ts',\n\t'scripts/dev-test.ts',\n\t'scripts/dev-convex-cloud.ts',\n\t'scripts/dev-cloud.ts'\n];",
 				"\t'apps/web/scripts/dev.ts',\n\t'apps/web/scripts/dev-test.ts',\n\t'apps/web/scripts/dev-convex-cloud.ts',\n\t'apps/web/scripts/dev-cloud.ts'\n];"
-			]
-		]
-	},
-	'scripts/env-schema-parity.contract.test.ts': {
-		sha256: '76861b8bd14c41b38b7d8183ca40c06ef28b79507e59732fd3f8ee761da51fd8',
-		edits: [
-			[
-				"import * as path from 'node:path';\n",
-				"import * as path from 'node:path';\nimport { fileURLToPath } from 'node:url';\n"
-			],
-			[
-				"fs.readFileSync(path.join(ROOT, '.env-convex.schema'), 'utf-8')",
-				"fs.readFileSync(fileURLToPath(import.meta.resolve('@repo/backend/.env-convex.schema')), 'utf-8')"
-			],
-			[
-				"fs.readFileSync(path.join(ROOT, 'src/lib/convex/convex.config.ts'), 'utf-8')",
-				"fs.readFileSync(\n\t\tfileURLToPath(import.meta.resolve('@repo/backend/testing/convex/convex.config.ts')),\n\t\t'utf-8'\n\t)"
 			]
 		]
 	},
@@ -802,7 +785,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'vite.config.ts': {
-		sha256: '8be7e445a5d873384505cd4191b1841350ce5b06a6d06b23bdc73bfa30108585',
+		sha256: '4637ab494adf968c67ecf342c6725690638456595a88c8a76c1c9ea931f37e14',
 		edits: [
 			[
 				"import * as path from 'node:path';\n",

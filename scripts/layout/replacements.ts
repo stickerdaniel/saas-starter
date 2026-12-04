@@ -279,7 +279,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	})),
 	{
 		from: 'eslint.config.js',
-		sha256: '96e93b03f0840a79b67d789d129facd6002536dacf57f568ed47b8973adbfede',
+		sha256: 'e2a1c03f88b00a233057688b9ab3f22a1fea70e63aef3aa9cb533b6dd1b18b0f',
 		content: {
 			image: 'literals',
 			edits: [
