@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/convex/_generated/api.js';
@@ -75,8 +75,7 @@
 		translate: (key, params) => $t(key, params)
 	};
 
-	// svelte-ignore state_referenced_locally
-	const threadId = openedThreadId;
+	const threadId = untrack(() => openedThreadId);
 	const chatCore = new ChatCore({ threadId });
 
 	// Create ChatUIContext with upload support (userAlignment 'left' for admin view)
