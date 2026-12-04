@@ -34,6 +34,7 @@ import { OWNERS } from './owners.ts';
 import { I18N_SCAN_IMAGE, i18nScanProblems } from './path-literals.ts';
 import { pathSetProblems } from './path-set-check.ts';
 import { outputProblems } from './projects.ts';
+import { pathReferences, referenceProblems } from './references.ts';
 import {
 	applyEdits,
 	REPLACEMENTS,
@@ -905,6 +906,69 @@ describe('apply on an invented flat tree', () => {
 		);
 	});
 
+	const workerRule = [
+		"import path from 'node:path';",
+		"import { fileURLToPath } from 'node:url';",
+		'',
+		"const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');",
+		'export default SOURCE_ROOT;',
+		''
+	].join('\n');
+	const withWorkerRule = () =>
+		flatTree({ ...tree, 'eslint/rules/worker-scan-entry.js': workerRule });
+	const workerSha = createHash('sha256').update(workerRule).digest('hex');
+
+	it('stops before the move on a computed-base path that no entry binds, and names file and literal', async () => {
+		const root = withWorkerRule();
+		await stopsBeforeTheMove(
+			root,
+			apply(root, () => {}, inputs),
+			"eslint/rules/worker-scan-entry.js:4 names '../../src', which resolves to src; the move splits it"
+		);
+	});
+
+	it('writes the bound edit of a computed-base path that a replacement binds', async () => {
+		const root = withWorkerRule();
+		await apply(root, () => {}, {
+			...inputs,
+			replacements: [
+				{
+					from: 'eslint/rules/worker-scan-entry.js',
+					sha256: workerSha,
+					content: [["'../../src'", "'../../apps/web/src'"]]
+				}
+			]
+		});
+		expect(readFileSync(join(root, 'eslint/rules/worker-scan-entry.js'), 'utf8')).toContain(
+			"'../../apps/web/src'"
+		);
+	});
+
+	it('keeps a computed-base path that a kept entry names, and stops once the file changed', async () => {
+		const kept = (sha256: string): Inputs => ({
+			...inputs,
+			keptReferences: [
+				{
+					from: 'eslint/rules/worker-scan-entry.js',
+					sha256,
+					literals: ["'../../src'"],
+					reason: 'r'
+				}
+			]
+		});
+		const keeping = withWorkerRule();
+		await apply(keeping, () => {}, kept(workerSha));
+		expect(readFileSync(join(keeping, 'eslint/rules/worker-scan-entry.js'), 'utf8')).toContain(
+			"'../../src'"
+		);
+		const stale = withWorkerRule();
+		await stopsBeforeTheMove(
+			stale,
+			apply(stale, () => {}, kept('0'.repeat(64))),
+			'eslint/rules/worker-scan-entry.js changed since its kept references in scripts/layout/references.ts were written'
+		);
+	});
+
 	const withIgnores = (rules: string) => {
 		const root = flatTree({ ...tree, '.gitignore': rules });
 		const sha256 = createHash('sha256').update(rules).digest('hex');
@@ -1449,5 +1513,104 @@ describe('testsSetDevDependencies', () => {
 		expect(testsSetDevDependencies(text, 'apps/web/')).toEqual(['@repo/emails', 'miniflare']);
 		expect(testsSetDevDependencies(text, 'packages/ui/')).toEqual([]);
 		expect(testsSetDevDependencies(text, 'packages/emails/')).toEqual([]);
+	});
+});
+
+describe('pathReferences', () => {
+	it('reads computed-base paths, the constants they build and loose relative strings, and no import', () => {
+		const text = [
+			"import a from './a';",
+			'const HERE = path.dirname(fileURLToPath(import.meta.url));',
+			"const ROOT = path.resolve(HERE, '..');",
+			"export const lib = join(ROOT, 'src/lib');",
+			"export const url = new URL('../static/x.svg', import.meta.url);",
+			"export const named = path.join(__dirname, 'fixtures', name, 'x');",
+			"export const loose = ['./data/x.json', await import('./b')];",
+			"export const rooted = ['src/lib/x.ts', 'not a path', 'https://example.com/a'];",
+			''
+		].join('\n');
+		expect(pathReferences('scripts/tool.ts', text)).toEqual([
+			{ line: 3, literal: "'..'", path: '..', base: 'file' },
+			{ line: 4, literal: "'src/lib'", path: '../src/lib', base: 'file' },
+			{ line: 5, literal: "'../static/x.svg'", path: '../static/x.svg', base: 'file' },
+			{ line: 6, literal: "'fixtures'", path: 'fixtures', base: 'file' },
+			{ line: 7, literal: "'./data/x.json'", path: './data/x.json', base: 'loose' },
+			{ line: 8, literal: "'src/lib/x.ts'", path: 'src/lib/x.ts', base: 'root' }
+		]);
+	});
+});
+
+describe('referenceProblems', () => {
+	const places: Record<string, string | null> = {
+		'tools/run.ts': 'apps/web/tools/run.ts',
+		'tools/keep.ts': 'apps/web/tools/keep.ts',
+		'static/logo.svg': 'apps/web/static/logo.svg',
+		'lib/a.ts': 'packages/a/a.ts',
+		'lib/b.ts': 'packages/b/b.ts',
+		'old/gone.ts': null,
+		'conf/x/y.ts': 'apps/web/y.ts',
+		'docs/a.md': 'docs/a.md',
+		'bound.ts': 'bound.ts'
+	};
+	const texts: Record<string, string> = {
+		'tools/run.ts': [
+			"join(import.meta.dirname, '../static/logo.svg');",
+			"join(import.meta.dirname, '..');",
+			"join(import.meta.dirname, '../lib');",
+			"join(import.meta.dirname, '../old/gone.ts');",
+			"join(import.meta.dirname, '../out');",
+			"const keys = ['../lib/a.ts', '../nothing.ts'];",
+			"join(import.meta.dirname, '../conf');",
+			"join(import.meta.dirname, '../static/');",
+			"const rooted = ['docs/a.md', 'tools/keep.ts', 'lib/a.ts'];",
+			''
+		].join('\n'),
+		'tools/keep.ts': "join(import.meta.dirname, '..');\njoin(import.meta.dirname, '../lib');\n",
+		'bound.ts': "join(import.meta.dirname, 'lib');\n"
+	};
+	const sha = (path: string) => createHash('sha256').update(texts[path]!).digest('hex');
+	const audit = (kept: Parameters<typeof referenceProblems>[0]['kept']) =>
+		referenceProblems({
+			place: (path) => places[path],
+			home: (path) => (path.startsWith('apps/web/') ? 'apps/web/' : ''),
+			flatPaths: Object.keys(places),
+			read: (path) => texts[path] ?? '',
+			bound: new Set(['bound.ts']),
+			kept
+		}).map((problem) => problem.replace(/\. Bind the file in .*$/, ''));
+
+	it('names each reference whose literal names another path after the move, and no kept or bound one', () => {
+		const keep = {
+			from: 'tools/keep.ts',
+			sha256: sha('tools/keep.ts'),
+			literals: ["'..'"],
+			reason: 'r'
+		};
+		expect(audit([keep])).toEqual([
+			"tools/run.ts:2 names '..', which resolves to the checkout root; the move places it at the checkout root, and the literal then names apps/web",
+			"tools/run.ts:3 names '../lib', which resolves to lib; the move splits it",
+			"tools/run.ts:4 names '../old/gone.ts', which resolves to old/gone.ts; the move deletes it",
+			"tools/run.ts:5 names '../out', which resolves to out, which nothing tracked holds; the move makes the literal name apps/web/out",
+			"tools/run.ts:6 names '../lib/a.ts', which resolves to lib/a.ts; the move places it at packages/a/a.ts, and the literal then names apps/web/lib/a.ts",
+			"tools/run.ts:7 names '../conf', which resolves to conf; the move splits it",
+			"tools/run.ts:9 names 'lib/a.ts', which resolves to lib/a.ts; the move places it at packages/a/a.ts, and the literal then names apps/web/lib/a.ts",
+			"tools/keep.ts:2 names '../lib', which resolves to lib; the move splits it"
+		]);
+	});
+
+	it('names a kept literal that the move no longer changes and a kept file that a replacement binds', () => {
+		const problems = audit([
+			{
+				from: 'tools/keep.ts',
+				sha256: sha('tools/keep.ts'),
+				literals: ["'..'", "'.'"],
+				reason: 'r'
+			},
+			{ from: 'bound.ts', sha256: sha('bound.ts'), literals: ["'lib'"], reason: 'r' }
+		]);
+		expect(problems).toContain("tools/keep.ts keeps '.', which names the same path after the move");
+		expect(problems).toContain(
+			'bound.ts has a replacement and kept references; keep it in one of them'
+		);
 	});
 });

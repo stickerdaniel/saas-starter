@@ -4,11 +4,17 @@
  * that file, the generator stops and names it, so the entry is rewritten against the new text.
  */
 import { createHash } from 'node:crypto';
+import {
+	isStarterWorkspace,
+	ownerAt,
+	WORKSPACES
+} from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import { CREATOR_REPLACEMENTS } from './creator.ts';
 import { editedText } from './mapper-steps.ts';
 import { imageLines, imageLiterals } from './policy.ts';
 import { readText, StaleInput, writeText, type Run } from './run.ts';
 import { i18nScanProblems, PATH_LITERAL_EDITS, type PathLiteralEdits } from './path-literals.ts';
+import { referenceProblems } from './references.ts';
 import { REDUCED_EXPORT_REPLACEMENTS, SETUP_REPLACEMENTS } from './setup.ts';
 import { SURROUNDING_REPLACEMENTS } from './surroundings.ts';
 import { filterProblems, pathFilters } from './workflows.ts';
@@ -789,6 +795,19 @@ export function verifyReplacements(run: Run): void {
 	const stale = replacementProblems(run, run.inputs.replacements);
 	if (stale.length) throw new StaleInput(stale.join('\n'));
 	const problems = [
+		...referenceProblems({
+			place: (path) => run.table.place(path)?.to,
+			home: (path) => {
+				const owner = ownerAt(path, run.table.workspaces);
+				return isStarterWorkspace(owner)
+					? WORKSPACES[owner].root
+					: (run.table.workspaces.find((workspace) => workspace.owner === owner)?.root ?? '');
+			},
+			flatPaths: run.flatPaths,
+			read: (path) => readText(run, path),
+			bound: new Set(run.inputs.replacements.map(({ from }) => from)),
+			kept: run.inputs.keptReferences ?? []
+		}),
 		...(run.inputs.repositoryChecks ? i18nScanProblems(run) : []),
 		...workflowFilterProblems(run)
 	];

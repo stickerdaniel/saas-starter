@@ -15,6 +15,7 @@ import { removeFlatOutputs, verifyIgnoredOutputs } from './outputs.ts';
 import { OWNERS } from './owners.ts';
 import { READ_EXPORTS } from './path-literals.ts';
 import { PROJECT_FILES, verifyOutputs, writeProjects } from './projects.ts';
+import { KEPT_REFERENCES } from './references.ts';
 import { REPLACEMENTS, verifyReplacements, writeReplacements } from './replacements.ts';
 import { plannedTree } from './plan.ts';
 import { writtenTree, type Inputs, type Run, type TreeView } from './run.ts';
@@ -28,6 +29,7 @@ export const INPUTS: Inputs = {
 	replacements: REPLACEMENTS,
 	readExports: READ_EXPORTS,
 	literalExports: LITERAL_EXPORTS,
+	keptReferences: KEPT_REFERENCES,
 	repositoryChecks: true
 };
 
@@ -64,7 +66,7 @@ export const STEPS: readonly Step[] = [
 	},
 	{
 		name: 'replacements',
-		input: 'scripts/layout/replacements.ts',
+		input: 'scripts/layout/replacements.ts and the kept references of scripts/layout/references.ts',
 		verify: verifyReplacements,
 		run: writeReplacements
 	},

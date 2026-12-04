@@ -21,6 +21,7 @@ import {
 import { inPathSets, type Tree, type WorkspaceRoot } from '../path-sets.ts';
 import type { OwnerTables } from './owners.ts';
 import type { ProjectFile } from './projects.ts';
+import type { KeptReferences } from './references.ts';
 import type { Replacement } from './replacements.ts';
 import type { ExportValue } from './tree/workspace-exports.ts';
 
@@ -45,6 +46,7 @@ export interface Inputs {
 	readonly replacements: readonly Replacement[];
 	readonly readExports?: readonly ReadExport[];
 	readonly literalExports?: readonly LiteralExport[];
+	readonly keptReferences?: readonly KeptReferences[];
 	readonly repositoryChecks: boolean;
 }
 
