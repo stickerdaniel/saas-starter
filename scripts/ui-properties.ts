@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync
 } from 'node:fs';
@@ -663,15 +664,28 @@ async function waitUntilReady(
 
 export async function preparePlantTree(
 	app: string,
+	checkout: string,
 	plant: string,
 	signal: AbortSignal,
 	tree: string
 ): Promise<string> {
-	const located = await mustRun(
-		{ command: 'git', args: ['rev-parse', '--show-toplevel', '--show-prefix'], cwd: app, signal },
-		'plant-tree'
-	);
-	const [checkout = app, member = ''] = located.stdout.split('\n');
+	if (!existsSync(path.join(checkout, '.git'))) {
+		throw new HarnessFailure(
+			'plant-tree',
+			`${checkout} is not the top of a Git checkout; pass it with --checkout <dir>`
+		);
+	}
+	const member = path.relative(realpathSync(checkout), realpathSync(app));
+	if (member === '..' || member.startsWith(`..${path.sep}`) || path.isAbsolute(member)) {
+		throw new HarnessFailure('plant-tree', `${app} is not inside the checkout ${checkout}`);
+	}
+	const parts = member.split(path.sep).filter((part) => part !== '');
+	const nested = parts
+		.map((_, index) => path.join(checkout, ...parts.slice(0, index + 1)))
+		.find((directory) => existsSync(path.join(directory, '.git')));
+	if (nested !== undefined) {
+		throw new HarnessFailure('plant-tree', `${nested} is a Git checkout inside ${checkout}`);
+	}
 	const status = await mustRun(
 		{ command: 'git', args: ['status', '--porcelain'], cwd: checkout, signal },
 		'plant-tree'
@@ -742,6 +756,7 @@ async function main(): Promise<number> {
 		options: {
 			'time-limit': { type: 'string', default: String(DEFAULT_LIMIT_SECONDS) },
 			plant: { type: 'string' },
+			checkout: { type: 'string' },
 			surface: { type: 'string', default: 'support-widget' }
 		}
 	});
@@ -800,7 +815,8 @@ async function main(): Promise<number> {
 		let cwd = root;
 		if (plant) {
 			tree = mkdtempSync(path.join(tmpdir(), 'ui-properties-'));
-			cwd = await preparePlantTree(root, plant.name, interrupt.signal, tree);
+			const checkout = values.checkout === undefined ? root : path.resolve(values.checkout);
+			cwd = await preparePlantTree(root, checkout, plant.name, interrupt.signal, tree);
 		}
 
 		stack = runCommand({
