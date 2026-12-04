@@ -639,6 +639,11 @@ export interface OwnerChecks {
 	readonly localeCatalogs?: WorkspaceRoot;
 }
 
+interface CreatorChecks extends OwnerChecks {
+	readonly rootScripts: typeof MAINTAINER_CLI_SCRIPTS | readonly [];
+	readonly ownScripts: readonly string[];
+}
+
 /** Bun arguments, run in the directory of the owner `runsIn`. */
 export interface LayoutCommand<O extends Owner> {
 	readonly runsIn: StarterWorkspace | O;
@@ -665,7 +670,9 @@ export type LayoutTask = 'svelte-kit sync' | 'build-emails' | 'Autumn config' | 
 export interface CheckLayout<O extends Owner = StarterWorkspace> {
 	/** The owner of a repository path. */
 	readonly ownerOf: (path: string) => StarterWorkspace | O;
-	readonly owners: { readonly [K in StarterWorkspace | O]: OwnerChecks };
+	readonly owners: { readonly [K in StarterWorkspace | O]: OwnerChecks } & {
+		readonly 'create-saas-starter': CreatorChecks;
+	};
 	/**
 	 * Shipped text below every source directory of every owner, by its path below that
 	 * directory: the SVGs components import.
@@ -774,6 +781,8 @@ export const FLAT_CHECK_LAYOUT: CheckLayout = {
 		},
 		'create-saas-starter': {
 			directory: FLAT_CREATOR_DIRECTORY,
+			rootScripts: MAINTAINER_CLI_SCRIPTS,
+			ownScripts: [],
 			routes: {
 				misspell: EVERY_PATH,
 				eslint: EVERY_PATH,
@@ -1015,7 +1024,8 @@ const FLAT_ROUTED: Routed = routesOf(FLAT_CHECK_LAYOUT);
 export const ROUTES: Routes = FLAT_ROUTED.routes;
 
 export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {
-	const child = path.join(REPO_ROOT, layout.owners['create-saas-starter'].directory);
+	const creator = layout.owners['create-saas-starter'];
+	const child = path.join(REPO_ROOT, creator.directory);
 	const workflow = path.join(REPO_ROOT, '.github/workflows/create-saas-starter.yml');
 	const root = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as unknown;
 	if (!root || typeof root !== 'object' || Array.isArray(root)) {
@@ -1026,8 +1036,8 @@ export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'p
 		fail('Invalid root package.json: expected scripts.');
 	}
 	const commands = scripts as Record<string, unknown>;
-	const names = MAINTAINER_CLI_SCRIPTS;
-	const dispatch = names.filter((name) => Object.hasOwn(commands, name));
+	const names = creator.rootScripts;
+	const dispatch = MAINTAINER_CLI_SCRIPTS.filter((name) => Object.hasOwn(commands, name));
 	const invoked = Object.values(commands).some(
 		(command) => typeof command === 'string' && referencesMaintainerCli(command)
 	);
@@ -1049,10 +1059,11 @@ export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'p
 		workflowStat.isSymbolicLink() ||
 		dispatch.length !== names.length ||
 		!names.every((name) => typeof commands[name] === 'string') ||
-		typeof commands.postinstall !== 'string' ||
-		!commands.postinstall.startsWith('bun run install:cli && ') ||
-		typeof commands.test !== 'string' ||
-		!commands.test.includes(' && bun run test:cli && ')
+		(names.length > 0 &&
+			(typeof commands.postinstall !== 'string' ||
+				!commands.postinstall.startsWith('bun run install:cli && ') ||
+				typeof commands.test !== 'string' ||
+				!commands.test.includes(' && bun run test:cli && ')))
 	) {
 		fail(
 			'Inconsistent creator package: maintain all CLI scripts, workflow, and child, or remove them together during setup.'
@@ -1062,21 +1073,27 @@ export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'p
 	if (!manifest?.isFile() || manifest.isSymbolicLink()) {
 		fail('Inconsistent creator package: child package.json is missing or invalid.');
 	}
+	let childScripts: object = {};
 	try {
 		const parsed = JSON.parse(readFileSync(path.join(child, 'package.json'), 'utf8')) as unknown;
-		const childScripts =
+		const declared =
 			parsed && typeof parsed === 'object' && !Array.isArray(parsed)
 				? (parsed as { scripts?: unknown }).scripts
 				: undefined;
 		if (
-			!childScripts ||
-			typeof childScripts !== 'object' ||
-			Array.isArray(childScripts) ||
-			Object.values(childScripts).some((command) => typeof command !== 'string')
+			!declared ||
+			typeof declared !== 'object' ||
+			Array.isArray(declared) ||
+			Object.values(declared).some((command) => typeof command !== 'string')
 		)
 			throw new Error('Invalid child scripts');
+		childScripts = declared;
 	} catch {
 		fail('Inconsistent creator package: child package.json is malformed.');
+	}
+	const missing = creator.ownScripts.filter((name) => !Object.hasOwn(childScripts, name));
+	if (missing.length > 0) {
+		fail(`Inconsistent creator package: its package.json lacks the scripts ${missing.join(', ')}.`);
 	}
 	return 'present';
 }
