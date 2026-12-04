@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
 	createReadStream,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -17,7 +18,7 @@ import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import * as v from 'valibot';
 import { isPortAvailable, resolveTestPort } from './dev-ports';
-import { SEEDED_QUESTION } from '../e2e/properties/seed';
+import { ATTACHMENT_FIXTURE, SEEDED_QUESTION, showsEveryFile } from '../e2e/properties/seed';
 import { LOCAL_SEEDED_ADMIN } from './local-convex-env';
 import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
 import { testBackendUrlFile } from './test-backend-url';
@@ -43,7 +44,8 @@ export const PLANTS: readonly Plant[] = [
 	{ name: 'noUnhandledPromiseRejections', marker: 'planted unhandled rejection', mode: 'stop' },
 	{ name: 'noReportedClientErrors', marker: 'planted reported client error', mode: 'stop' },
 	{ name: 'threadKeepsItsDraft', mode: 'stop' },
-	{ name: 'layoutKeepsTheDraft', mode: 'collect' }
+	{ name: 'layoutKeepsTheDraft', mode: 'collect' },
+	{ name: 'threadKeepsItsFiles', mode: 'stop' }
 ];
 
 const TraceStateSchema = v.object({
@@ -62,7 +64,11 @@ export type TraceState = v.InferOutput<typeof TraceStateSchema>;
 const CELLS = {
 	reportedClientErrors: v.array(v.string()),
 	place: v.object({ path: v.string(), open: v.boolean(), document: v.number() }),
-	composers: v.array(v.object({ thread: v.nullable(v.string()), draft: v.string() })),
+	composers: v.array(
+		v.object({ thread: v.nullable(v.string()), draft: v.string(), files: v.array(v.string()) })
+	),
+	storedFiles: v.record(v.string(), v.array(v.string())),
+	sentFrom: v.nullable(v.string()),
 	viewport: v.number()
 };
 
@@ -89,6 +95,8 @@ export type TraceSummary = {
 	breakpointCrossings: number;
 	layoutComparisons: number;
 	layoutHeld: number;
+	fileComparisons: number;
+	fileHeld: number;
 	missingCells: string[];
 	violations: RecordedViolation[];
 };
@@ -101,7 +109,8 @@ const MINIMUM_COUNTS = [
 	'comparisons',
 	'threadSwitches',
 	'breakpointCrossings',
-	'layoutComparisons'
+	'layoutComparisons',
+	'fileComparisons'
 ] as const satisfies ReadonlyArray<keyof TraceSummary>;
 
 type Count = (typeof MINIMUM_COUNTS)[number];
@@ -114,6 +123,7 @@ export type Surface = {
 	minimumsPer180Seconds: Partial<Record<Count, number>>;
 	plants: readonly string[];
 	signsIn: boolean;
+	attachesFiles: boolean;
 };
 
 export const SURFACES = {
@@ -135,22 +145,25 @@ export const SURFACES = {
 			'noReportedClientErrors',
 			'threadKeepsItsDraft'
 		],
-		signsIn: false
+		signsIn: false,
+		attachesFiles: false
 	},
 	'admin-support': {
 		path: '/en/admin/support',
 		start: '/en/admin/support',
 		specification: 'e2e/properties/admin-support.ts',
-		cells: ['reportedClientErrors', 'place', 'composers', 'viewport'],
+		cells: ['reportedClientErrors', 'place', 'composers', 'storedFiles', 'sentFrom', 'viewport'],
 		minimumsPer180Seconds: {
-			surfaceActions: 732.9,
-			threadSwitches: 2.7,
-			breakpointCrossings: 6.6,
-			comparisons: 2.4,
-			layoutComparisons: 3
+			surfaceActions: 482.1,
+			threadSwitches: 1.8,
+			breakpointCrossings: 4.5,
+			comparisons: 2.1,
+			layoutComparisons: 0.9,
+			fileComparisons: 0.3
 		},
-		plants: ['threadKeepsItsDraft', 'layoutKeepsTheDraft'],
-		signsIn: true
+		plants: ['threadKeepsItsDraft', 'layoutKeepsTheDraft', 'threadKeepsItsFiles'],
+		signsIn: true,
+		attachesFiles: true
 	}
 } satisfies Record<string, Surface>;
 
@@ -172,6 +185,17 @@ type Memory = Home & { draft: string };
 
 const sameHome = (left: Home, right: Home) =>
 	left.path === right.path && left.document === right.document;
+
+export function writeAttachmentFixture(file: string, text: string): void {
+	try {
+		writeFileSync(file, text, { flag: 'wx' });
+	} catch (error) {
+		if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+		if (!lstatSync(file).isFile() || readFileSync(file, 'utf8') !== text) {
+			throw new HarnessFailure('setup', `${file} exists and is not the attachment fixture`);
+		}
+	}
+}
 
 const sideOf = (width: number) => BREAKPOINTS.filter((breakpoint) => width >= breakpoint).length;
 
@@ -205,12 +229,16 @@ export function summarizeTrace(
 	let breakpointCrossings = 0;
 	let layoutComparisons = 0;
 	let layoutHeld = 0;
+	let fileComparisons = 0;
+	let fileHeld = 0;
 	let previous: ReturnType<typeof place> | undefined;
 	let previousDrafts: string[] | undefined;
 	let previousWidth: number | undefined;
 	let lastThread: string | undefined;
 	let lastShown = new Map<string, Memory>();
 	let layoutMemory: { thread: string; draft: string; width: number } | undefined;
+	let filesShown: (Home & { thread: string }) | undefined;
+	const filesPending = new Map<string, Home>();
 	const pending = new Map<string, Memory>();
 
 	for (const { index, metadata } of states) {
@@ -220,6 +248,8 @@ export function summarizeTrace(
 			if (cell(metadata.snapshots, name, CELLS[name]) === undefined) missing.add(name);
 		const home = cell(metadata.snapshots, 'place', CELLS.place);
 		const composers = cell(metadata.snapshots, 'composers', CELLS.composers);
+		const stored = cell(metadata.snapshots, 'storedFiles', CELLS.storedFiles) ?? {};
+		const sentFrom = cell(metadata.snapshots, 'sentFrom', CELLS.sentFrom) ?? null;
 		const width = surface.cells.includes('viewport')
 			? cell(metadata.snapshots, 'viewport', CELLS.viewport)
 			: undefined;
@@ -250,8 +280,8 @@ export function summarizeTrace(
 				pending.delete(thread);
 				dropped += 1;
 			}
-			const threaded = composers.flatMap(({ thread, draft }) =>
-				thread === null ? [] : [{ thread, draft }]
+			const threaded = composers.flatMap(({ thread, draft, files }) =>
+				thread === null ? [] : [{ thread, draft, files }]
 			);
 			const shownDraft = (thread: string) =>
 				threaded.find((shown) => shown.thread === thread)?.draft;
@@ -259,6 +289,7 @@ export function summarizeTrace(
 				const draft = shownDraft(thread);
 				if (draft === undefined) continue;
 				pending.delete(thread);
+				if (sentFrom === thread) continue;
 				comparisons += 1;
 				if (draft.includes(memory.draft)) held += 1;
 			}
@@ -279,6 +310,28 @@ export function summarizeTrace(
 			}
 			const [only, ...others] = threaded;
 			const single = only && others.length === 0 ? only : undefined;
+			const shownFiles = (thread: string) =>
+				threaded.find((shown) => shown.thread === thread)?.files;
+			const storedFiles = (thread: string) => stored[thread] ?? [];
+			for (const [thread, memory] of filesPending) {
+				if (!sameHome(memory, home)) {
+					filesPending.delete(thread);
+					continue;
+				}
+				const files = shownFiles(thread);
+				if (files === undefined) continue;
+				filesPending.delete(thread);
+				if (storedFiles(thread).length === 0) continue;
+				fileComparisons += 1;
+				if (showsEveryFile(files, storedFiles(thread))) fileHeld += 1;
+			}
+			if (filesShown && shownFiles(filesShown.thread) === undefined && sameHome(filesShown, home))
+				filesPending.set(filesShown.thread, filesShown);
+			const singleStored = single ? storedFiles(single.thread) : [];
+			filesShown =
+				single && singleStored.length > 0 && showsEveryFile(single.files, singleStored)
+					? { ...home, thread: single.thread }
+					: undefined;
 			lastShown = single ? new Map([[single.thread, { ...home, draft: single.draft }]]) : new Map();
 			layoutMemory =
 				single && width !== undefined && single.draft.trim() !== ''
@@ -286,7 +339,10 @@ export function summarizeTrace(
 					: undefined;
 			if (single && lastThread !== undefined && single.thread !== lastThread) threadSwitches += 1;
 			if (single) lastThread = single.thread;
-		} else layoutMemory = undefined;
+		} else {
+			layoutMemory = undefined;
+			filesShown = undefined;
+		}
 		for (const { name, violation } of metadata.violations) {
 			violations.push({
 				state: index,
@@ -317,6 +373,8 @@ export function summarizeTrace(
 		breakpointCrossings,
 		layoutComparisons,
 		layoutHeld,
+		fileComparisons,
+		fileHeld,
 		missingCells: [...missing].sort(),
 		violations
 	};
@@ -749,6 +807,8 @@ async function main(): Promise<number> {
 		await waitForSurface(`${origin}${surface.start}`, cookies, interrupt.signal, readiness);
 
 		const trace = path.join(runDir, 'run.trace');
+		if (surface.attachesFiles)
+			writeAttachmentFixture(ATTACHMENT_FIXTURE.path, ATTACHMENT_FIXTURE.text);
 		const bombadil = await runCommand({
 			command: 'bun',
 			args: [

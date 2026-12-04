@@ -1,6 +1,6 @@
 import { type ActionGenerator } from '@antithesishq/bombadil';
 import { isAction } from '@antithesishq/bombadil/actions';
-import { actions, weighted, type ActionTemplate } from '@antithesishq/bombadil/browser';
+import { actions, extract, weighted, type ActionTemplate } from '@antithesishq/bombadil/browser';
 import {
 	back,
 	clicks,
@@ -14,9 +14,10 @@ export {
 	noReportedClientErrors,
 	noUncaughtExceptions,
 	noUnhandledPromiseRejections,
-	threadKeepsItsDraft
+	threadKeepsItsDraft,
+	threadKeepsItsFiles
 } from './chat.ts';
-import { SEEDED_QUESTION } from './seed.ts';
+import { ATTACHMENT_FIXTURE, SEEDED_QUESTION } from './seed.ts';
 
 const staysOnAdminSupport = clicks.filter((action) => {
 	if (!isAction(action, 'Click')) return true;
@@ -26,11 +27,19 @@ const staysOnAdminSupport = clicks.filter((action) => {
 	return tag !== 'a' || (href !== null && href.includes('/admin/support'));
 });
 
-const conversationClicks = staysOnAdminSupport.filter((action) => {
-	if (!isAction(action, 'Click')) return false;
-	const { tag, textContent } = action.Click.fingerprint;
-	return tag === 'textarea' || (textContent?.includes(SEEDED_QUESTION) ?? false);
-});
+const threadRows = staysOnAdminSupport.filter(
+	(action) =>
+		isAction(action, 'Click') &&
+		(action.Click.fingerprint.textContent?.includes(SEEDED_QUESTION) ?? false)
+);
+
+const allThreads = staysOnAdminSupport.filter(
+	(action) => isAction(action, 'Click') && action.Click.fingerprint.textContent?.trim() === 'All'
+);
+
+const composerClicks = staysOnAdminSupport.filter(
+	(action) => isAction(action, 'Click') && action.Click.fingerprint.tag === 'textarea'
+);
 
 const viewports = actions(() =>
 	[960, 1100, 1366].map((width) => ({ SetViewport: { width, height: 800 } }))
@@ -38,11 +47,26 @@ const viewports = actions(() =>
 
 const escape = actions(() => [{ PressKey: { code: 27 } }]);
 
+const FILE_INPUT = 'input[type="file"]:not([disabled])';
+
+const fileInputShown = extract(
+	(state) => state.document.querySelector('input[type="file"]:not([disabled])') !== null
+);
+
+const attachments = actions(() =>
+	fileInputShown.current
+		? [{ SetFileInputFiles: { selector: FILE_INPUT, files: [ATTACHMENT_FIXTURE.path] } }]
+		: []
+);
+
 export const adminSupportActions: ActionGenerator<ActionTemplate> = weighted([
-	[100, conversationClicks],
+	[100, threadRows],
+	[100, composerClicks],
+	[10, allThreads],
 	[50, staysOnAdminSupport],
 	[100, inputs],
 	[2, viewports],
+	[4, attachments],
 	[5, escape],
 	[5, scroll],
 	[5, waitOnce],

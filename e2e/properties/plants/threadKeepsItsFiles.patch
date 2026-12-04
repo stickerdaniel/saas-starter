@@ -1,0 +1,13 @@
+diff --git a/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts b/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts
+index d6ca2d00..efae7614 100644
+--- a/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts
++++ b/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts
+@@ -353,7 +353,7 @@ export class ComposerAttachmentCoordinator {
+ 			revokeAttachmentPreview(attachment);
+ 			return false;
+ 		});
+-		const stored = this.store.readThread(key);
++		const stored = this.store.readThread(key).slice(1);
+ 		if (stored.length === 0) {
+ 			this.setList(key, carried);
+ 			return;
