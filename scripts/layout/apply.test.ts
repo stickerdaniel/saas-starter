@@ -17,7 +17,7 @@ import {
 import { WORKSPACE_CHECK_LAYOUT } from '../__fixtures__/static-checks/workspace-layout.ts';
 import { apply, PartialTree } from './apply.ts';
 import { layoutDifferences, layoutPaths } from './checkout-layout.ts';
-import { unservedAliases } from './exports.ts';
+import { unservedAliases, verifyImports } from './exports.ts';
 import { sparseProblems } from './graph.ts';
 import {
 	INSTALL_HOOKS,
@@ -28,7 +28,7 @@ import {
 	sorted,
 	testsSetDevDependencies
 } from './manifests.ts';
-import { editedText } from './mapper-steps.ts';
+import { editedText, verifySpecifiers } from './mapper-steps.ts';
 import { globImage, imageLiterals } from './policy.ts';
 import { OWNERS } from './owners.ts';
 import { I18N_SCAN_IMAGE, i18nScanProblems } from './path-literals.ts';
@@ -43,6 +43,7 @@ import {
 } from './replacements.ts';
 import {
 	importsProblems,
+	StaleInput,
 	withReadExports,
 	type Inputs,
 	type KeptAlias,
@@ -329,7 +330,6 @@ describe('pinProblems', () => {
 			flatManifest: rootManifest(),
 			flatFile: (path: string) => (path === plugin ? JSON.stringify(pinned) : read(path)),
 			rewrites: [],
-			projectEdges: new Map(),
 			inputs: INPUTS
 		};
 		expect(pinProblems(run)).toEqual([
@@ -349,7 +349,6 @@ describe('pinProblems', () => {
 			flatManifest: rootManifest(),
 			flatFile: (path: string) => (path === plugin ? JSON.stringify(pinned) : read(path)),
 			rewrites: [],
-			projectEdges: new Map(),
 			inputs: INPUTS
 		};
 		expect(pinProblems(run)).toEqual([
@@ -401,6 +400,14 @@ describe('outputProblems', () => {
 		]);
 		const equal = { ...INPUTS, projectFiles: [{ path, text: read(path) }] };
 		expect(outputProblems(runOn(checkout, equal))).toEqual([]);
+	});
+
+	it('names a flat path that moves onto a path the flat tree tracks', () => {
+		const from = 'src/routes/+layout.svelte';
+		const to = flat.table.place(from)!.to!;
+		const run = { ...runOn(checkout, INPUTS), flatPaths: [...flat.flatPaths, to] };
+		expect(outputProblems(run)).toContain(`${from} moves onto ${to}, which the flat tree tracks`);
+		expect(outputProblems(runOn(checkout, INPUTS))).toEqual([]);
 	});
 
 	it('names an untracked or ignored file at an output path', () => {
@@ -507,7 +514,7 @@ describe('layoutDifferences', () => {
 			ownerOf: (path: string) =>
 				path === invented ? 'backend' : WORKSPACE_CHECK_LAYOUT.ownerOf(path)
 		};
-		const compared = layoutPaths({ ...flat, written: new Set<string>() });
+		const compared = layoutPaths({ ...flat, inputs: INPUTS });
 		expect(compared).toContain(invented);
 		expect(layoutDifferences(WORKSPACE_CHECK_LAYOUT, written, compared)).toEqual([
 			`WORKSPACE_CHECK_LAYOUT.ownerOf differs for ${invented}`
@@ -527,6 +534,42 @@ describe('layoutDifferences', () => {
 			'WORKSPACE_CHECK_LAYOUT.owners.backend.sources.2 is undefined',
 			'WORKSPACE_CHECK_LAYOUT.owners.backend.sources.3 is undefined'
 		]);
+	});
+});
+
+describe('verifySpecifiers', () => {
+	it('names a planned rewrite whose literal the flat text of the moved file does not hold', () => {
+		const from = flat.flatPaths.find((path) => /^src\/routes\/.+\.ts$/.test(path))!;
+		const to = flat.table.place(from)!.to!;
+		const rewrite = {
+			file: to,
+			owner: 'web',
+			line: 1,
+			literalOffset: 18,
+			specifier: './c',
+			next: './d',
+			target: to,
+			targetOwner: 'web'
+		} as const;
+		const run = { ...flat, flatFile: () => "import { b } from './b';\n", rewrites: [rewrite] };
+		expect(() => verifySpecifiers(run)).toThrow(
+			new StaleInput(`${to}: no literal ./c at offset 18`)
+		);
+		expect(() =>
+			verifySpecifiers({ ...run, rewrites: [{ ...rewrite, specifier: './b' }] })
+		).not.toThrow();
+	});
+});
+
+describe('verifyImports', () => {
+	it('names a kept prefix that no imports map can serve', () => {
+		const entry = { owner: 'ui', prefix: '$ui/', key: '#ui/', root: 'packages/ui/src' };
+		expect(() => verifyImports({ aliasEntries: [entry], keptAliases: [] })).toThrow(
+			new StaleInput('The mapper keeps $ui/ in ui, which no imports map can serve')
+		);
+		expect(() =>
+			verifyImports({ aliasEntries: [{ ...entry, prefix: '#ui/' }], keptAliases: [] })
+		).not.toThrow();
 	});
 });
 
@@ -804,6 +847,57 @@ describe('apply on an invented flat tree', () => {
 		);
 		await expect(run).rejects.not.toThrow(PartialTree);
 		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
+	});
+
+	const stopsBeforeTheMove = async (root: string, run: Promise<unknown>, message: string) => {
+		await expect(run).rejects.toThrow(message);
+		await expect(run).rejects.toThrow(StaleInput);
+		await expect(run).rejects.not.toThrow(PartialTree);
+		const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+			cwd: root,
+			encoding: 'utf8'
+		});
+		expect(status.stdout).toBe('');
+	};
+
+	it.each([
+		[
+			'a code span that names a split directory',
+			'Shared code lives in `src/lib/`.\n',
+			'`src/lib/` names a flat path that the move splits or deletes'
+		],
+		[
+			'a link with a query to a split directory',
+			'See [the library](../src/lib/?x=1).\n',
+			'the link ../src/lib/?x=1 names src/lib/, which the move splits'
+		]
+	])('stops before the move on %s and leaves the flat tree as it was', async (_, text, message) => {
+		const root = flatTree({ ...tree, 'docs/guide.md': text });
+		await stopsBeforeTheMove(
+			root,
+			apply(root, () => {}, inputs),
+			`docs/guide.md:1: ${message}`
+		);
+	});
+
+	it('stops before the move on a code span that a replacement writes into a document', async () => {
+		const flat = 'Read the guide.\n';
+		const root = flatTree({ ...tree, 'docs/guide.md': flat });
+		const replaced: Inputs = {
+			...inputs,
+			replacements: [
+				{
+					from: 'docs/guide.md',
+					sha256: createHash('sha256').update(flat).digest('hex'),
+					content: 'Shared code lives in `src/lib/`.\n'
+				}
+			]
+		};
+		await stopsBeforeTheMove(
+			root,
+			apply(root, () => {}, replaced),
+			'docs/guide.md:1: `src/lib/` names a flat path that the move splits or deletes'
+		);
 	});
 
 	const withIgnores = (rules: string) => {

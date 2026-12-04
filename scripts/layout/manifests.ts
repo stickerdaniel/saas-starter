@@ -5,11 +5,12 @@ import { pathSetProblems } from './path-set-check.ts';
 import {
 	compareCodeUnits,
 	jsonText,
-	readText,
+	projectEdges,
 	StaleInput,
 	writeText,
 	type Manifest,
-	type Run
+	type Run,
+	type TreeView
 } from './run.ts';
 
 const PLACED_SECTIONS = ['dependencies', 'devDependencies'] as const;
@@ -416,7 +417,7 @@ function scriptsOf(
 }
 
 /** The workspaces whose packages a workspace imports after the move. */
-type EdgeInputs = Pick<Run, 'rewrites' | 'projectEdges'>;
+type EdgeInputs = Pick<Run, 'rewrites' | 'inputs'>;
 
 function workspaceEdges(run: EdgeInputs): Map<StarterWorkspace, Set<StarterWorkspace>> {
 	const edges = new Map<StarterWorkspace, Set<StarterWorkspace>>();
@@ -429,7 +430,8 @@ function workspaceEdges(run: EdgeInputs): Map<StarterWorkspace, Set<StarterWorks
 			add(rewrite.owner, rewrite.targetOwner);
 		}
 	}
-	for (const [from, targets] of run.projectEdges) for (const to of targets) add(from, to);
+	for (const [from, targets] of projectEdges(run.inputs.projectFiles))
+		for (const to of targets) add(from, to);
 	return edges;
 }
 
@@ -521,7 +523,7 @@ export function testsSetDevDependencies(text: string, root: string): string[] {
 	return [...(block ?? '').matchAll(/'([^']+)'/g)].map(([, name]) => name!);
 }
 
-export function suiteReadProblems(run: Run): string[] {
+export function suiteReadProblems(run: Run, tree: TreeView): string[] {
 	const versions = rootVersions(run.flatManifest);
 	const edges = workspaceEdges(run);
 	const unread = {
@@ -532,7 +534,7 @@ export function suiteReadProblems(run: Run): string[] {
 	};
 	const pathSets = run.table.place('scripts/path-sets.ts')?.to;
 	if (!pathSets || !run.flatPaths.includes('scripts/path-sets.ts')) return [];
-	const text = readText(run, pathSets);
+	const text = tree.text(pathSets);
 	return (Object.keys(WORKSPACES) as StarterWorkspace[]).flatMap((workspace) => {
 		if (workspace === 'root') return [];
 		const full = dependenciesOf(run, workspace, versions, edges);
@@ -553,20 +555,25 @@ export function suiteReadProblems(run: Run): string[] {
 	});
 }
 
-export function checkSuiteReads(run: Run): void {
-	const problems = suiteReadProblems(run);
+export function checkSuiteReads(run: Run, tree: TreeView): void {
+	const problems = suiteReadProblems(run, tree);
 	if (problems.length) throw new StaleInput(problems.join('\n'));
 }
 
-function plannedManifestProblems(run: Run): string[] {
+/** The manifests that the manifests step writes, built without writing them. */
+export function plannedManifests(run: Run): Map<StarterWorkspace, Manifest> {
 	const planned = new Map<StarterWorkspace, Manifest>();
+	writeManifests({ ...run, manifests: planned }, () => {});
+	return planned;
+}
+
+function plannedManifestProblems(run: Run): string[] {
 	try {
-		writeManifests({ ...run, manifests: planned }, () => {});
+		return installHookProblems(plannedManifests(run));
 	} catch (error) {
 		if (!(error instanceof StaleInput)) throw error;
 		return [error.message];
 	}
-	return installHookProblems(planned);
 }
 
 export function verifyOwners(run: Run): void {
@@ -688,19 +695,22 @@ export function installHookProblems(manifests: ReadonlyMap<StarterWorkspace, Man
 	);
 }
 
+/** The text of a workspace manifest: a tracked manifest keeps its field order. */
+export function manifestText(
+	run: Pick<Run, 'flatPaths'>,
+	workspace: StarterWorkspace,
+	manifest: Manifest
+): string {
+	const flat = run.flatPaths.includes(manifestPath(workspace));
+	const known = FIELD_ORDER.filter((field) => Object.hasOwn(manifest, field));
+	const rest = Object.keys(manifest).filter((field) => !FIELD_ORDER.includes(field));
+	const order = flat ? Object.keys(manifest) : [...known, ...rest];
+	return jsonText(Object.fromEntries(order.map((field) => [field, manifest[field]])));
+}
+
 export function saveManifests(run: Run): void {
 	const hooks = installHookProblems(run.manifests);
 	if (hooks.length) throw new StaleInput(hooks.join('\n'));
-	for (const [workspace, manifest] of run.manifests) {
-		const path = manifestPath(workspace);
-		const flat = run.flatPaths.includes(path);
-		const known = FIELD_ORDER.filter((field) => Object.hasOwn(manifest, field));
-		const rest = Object.keys(manifest).filter((field) => !FIELD_ORDER.includes(field));
-		const order = flat ? Object.keys(manifest) : [...known, ...rest];
-		writeText(
-			run,
-			path,
-			jsonText(Object.fromEntries(order.map((field) => [field, manifest[field]])))
-		);
-	}
+	for (const [workspace, manifest] of run.manifests)
+		writeText(run, manifestPath(workspace), manifestText(run, workspace, manifest));
 }

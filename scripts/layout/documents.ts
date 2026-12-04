@@ -5,7 +5,15 @@ import {
 	workspaceAt,
 	type StarterWorkspace
 } from '../../.agents/skills/upstream-sync/layout/v3.ts';
-import { readText, StaleInput, treeFiles, writeText, type Run } from './run.ts';
+import { plannedTree } from './plan.ts';
+import {
+	compareCodeUnits,
+	StaleInput,
+	writeText,
+	writtenTree,
+	type Run,
+	type TreeView
+} from './run.ts';
 
 const DOCUMENT =
 	/^(?:docs\/.*\.md|README\.md|(?:.*\/)?AGENTS\.md|\.(?:agents|claude|codex)\/.*\.md|\.cursor\/.*\.mdc?)$/;
@@ -300,38 +308,6 @@ function documentLinkImage(
 
 const documents = (run: Run) => run.flatPaths.filter((path) => DOCUMENT.test(path));
 
-/**
- * Stops on a link the move cannot rewrite before any path moves. It reads each document that no
- * earlier step writes from the flat tree; the run checks the others after the move.
- */
-export function verifyDocumentLinks(run: Run): void {
-	const written = new Set([
-		...run.inputs.replacements.map(({ from }) => from),
-		...run.inputs.projectFiles.flatMap(({ path }) =>
-			run.flatPaths.filter((flat) => run.table.place(flat)?.to === path)
-		)
-	]);
-	const problems = documents(run)
-		.filter((document) => !written.has(document) && placedBy(run)(document))
-		.flatMap((document) => documentLinkImage(run, document, run.flatFile(document)).problems);
-	if (problems.length) throw new StaleInput(problems.sort().join('\n'));
-}
-
-export function rewriteDocumentLinks(run: Run): void {
-	const problems: string[] = [];
-	const writes: Array<[path: string, text: string]> = [];
-	for (const document of documents(run)) {
-		const at = placedBy(run)(document);
-		if (!at) continue;
-		const text = readText(run, at);
-		const image = documentLinkImage(run, document, text);
-		problems.push(...image.problems);
-		if (image.text !== text) writes.push([at, image.text]);
-	}
-	if (problems.length) throw new StaleInput(problems.sort().join('\n'));
-	for (const [path, text] of writes) writeText(run, path, text);
-}
-
 const RUN = /\bbun run ([\w:.-]*\w)(?![\w./-])/g;
 const DIRECT = /\bbun (?!run\b)((?:\.\/)?[\w@-][\w./@-]*\.(?:ts|js|mjs|cjs))(?![\w./-])/g;
 const ROOT_DIRECTORY_ROW = /^\|\s*Root directory\s*\|/m;
@@ -366,8 +342,13 @@ function lineKinds(text: string, isDirectory: (path: string) => boolean): LineKi
 const COMMAND_LINES = new Set<LineKind>(['code', 'prose']);
 const SPAN_LINES = new Set<LineKind>(['prose', 'hosted table']);
 
-export function rewriteDocumentReferences(run: Run): void {
-	const files = new Set(treeFiles(run));
+type Image = { readonly text: string; readonly problems: readonly string[] };
+
+function referenceImager(
+	run: Run,
+	tree: TreeView
+): (document: string, at: string, text: string) => Image {
+	const files = new Set(tree.files);
 	const directories = new Set(
 		[...files].flatMap((file) =>
 			file
@@ -447,11 +428,14 @@ export function rewriteDocumentReferences(run: Run): void {
 				? `\`${to}{${alternatives}}${tail}${slash}\``
 				: refuse();
 		};
-	const rootScripts = run.manifests.get('root')?.scripts ?? {};
+	const scripts = (workspace: StarterWorkspace): Record<string, string> => {
+		const path = `${WORKSPACES[workspace].root}package.json`;
+		return files.has(path) ? (JSON.parse(tree.text(path)).scripts ?? {}) : {};
+	};
+	const rootScripts = scripts('root');
 	const owners = (script: string) =>
 		(['web', ...Object.keys(WORKSPACES)] as StarterWorkspace[]).filter(
-			(workspace) =>
-				workspace !== 'root' && run.manifests.get(workspace)?.scripts?.[script] !== undefined
+			(workspace) => workspace !== 'root' && scripts(workspace)[script] !== undefined
 		);
 	const testOwner = (argument: string): StarterWorkspace | undefined => {
 		const flat = run.flatPaths.filter((path) => path === argument || path.endsWith(`/${argument}`));
@@ -459,12 +443,8 @@ export function rewriteDocumentReferences(run: Run): void {
 		const [owner] = images;
 		return images.size === 1 ? owner : undefined;
 	};
-	const problems: string[] = [];
-	const writes: Array<[path: string, text: string]> = [];
-	for (const document of documents(run)) {
-		const at = run.table.place(document)?.to;
-		if (!at) continue;
-		const text = readText(run, at);
+	return (document, at, text) => {
+		const problems: string[] = [];
 		const kinds = lineKinds(text, isDirectory);
 		const next = text
 			.split('\n')
@@ -504,8 +484,41 @@ export function rewriteDocumentReferences(run: Run): void {
 					: commands;
 			})
 			.join('\n');
-		if (next !== text) writes.push([at, next]);
+		return { text: next, problems };
+	};
+}
+
+/** Each document of the tree with its links and references moved, and what the move cannot rewrite. */
+export function documentImages(
+	run: Run,
+	tree: TreeView
+): { readonly problems: readonly string[]; readonly writes: ReadonlyMap<string, string> } {
+	const references = referenceImager(run, tree);
+	const problems: string[] = [];
+	const writes = new Map<string, string>();
+	for (const document of documents(run)) {
+		const at = run.table.place(document)?.to;
+		if (!at) continue;
+		const text = tree.text(at);
+		const linked = documentLinkImage(run, document, text);
+		const referenced = references(document, at, linked.text);
+		problems.push(...linked.problems, ...referenced.problems);
+		if (referenced.text !== text) writes.set(at, referenced.text);
 	}
+	return { problems: problems.sort(compareCodeUnits), writes };
+}
+
+const stopOn = (problems: readonly string[]) => {
 	if (problems.length) throw new StaleInput(problems.join('\n'));
+};
+
+/** Stops on a link or reference the move cannot rewrite, read from the planned tree. */
+export function verifyDocuments(run: Run): void {
+	stopOn(documentImages(run, plannedTree(run)).problems);
+}
+
+export function rewriteDocuments(run: Run): void {
+	const { problems, writes } = documentImages(run, writtenTree(run));
+	stopOn(problems);
 	for (const [path, text] of writes) writeText(run, path, text);
 }

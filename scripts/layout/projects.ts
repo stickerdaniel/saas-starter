@@ -9,7 +9,15 @@ import {
 	WORKSPACES,
 	type StarterWorkspace
 } from '../../.agents/skills/upstream-sync/layout/v3.ts';
-import { compareCodeUnits, jsonText, StaleInput, writeText, type Run } from './run.ts';
+import {
+	compareCodeUnits,
+	jsonText,
+	StaleInput,
+	treeFiles,
+	V2_ROOT_FIXTURE,
+	writeText,
+	type Run
+} from './run.ts';
 import { SURROUNDING_PROJECT_FILES } from './surroundings.ts';
 import { BACKEND_INVENTORY } from './tree/backend-inventory.ts';
 import { COMMAND_SURFACE_TEST } from './tree/command-surface-test.ts';
@@ -128,8 +136,6 @@ export default defineConfig({
 `;
 
 const BASE = '@repo/tooling/tsconfig.base.json';
-
-export const V2_ROOT_FIXTURE = 'scripts/__fixtures__/template-setup/v2/package.json';
 
 export const PROJECT_FILES: readonly ProjectFile[] = [
 	{
@@ -263,19 +269,9 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		.map(({ root }) => ({ path: `${root}bunfig.toml`, text: 'env = false\n' }))
 ];
 
-/** Writes every project file and records the workspace packages each one imports. */
+/** Writes every project file and the template fixture of version 2. */
 export function writeProjects(run: Run): void {
-	for (const file of run.inputs.projectFiles) {
-		writeText(run, file.path, file.text);
-		const owner = (Object.keys(WORKSPACES) as StarterWorkspace[]).find(
-			(workspace) =>
-				WORKSPACES[workspace].root !== '' && file.path.startsWith(WORKSPACES[workspace].root)
-		);
-		for (const target of file.imports ?? []) {
-			if (!owner) throw new Error(`${file.path} imports ${target} from no workspace`);
-			run.projectEdges.set(owner, (run.projectEdges.get(owner) ?? new Set()).add(target));
-		}
-	}
+	for (const file of run.inputs.projectFiles) writeText(run, file.path, file.text);
 	writeText(run, V2_ROOT_FIXTURE, run.flatFile('package.json'));
 }
 
@@ -298,12 +294,7 @@ export function outputProblems(
 		const to = run.table.place(path)?.to;
 		if (to) occupants.set(to, path);
 	}
-	const outputs = [
-		...occupants.keys(),
-		...run.inputs.projectFiles.map(({ path }) => path),
-		V2_ROOT_FIXTURE,
-		...Object.values(WORKSPACES).map(({ root }) => `${root}package.json`)
-	];
+	const outputs = treeFiles(run);
 	const replaced = new Set(run.inputs.replacements.map(({ from }) => from));
 	const problems = new Set<string>();
 	const ancestors = new Set(
@@ -318,6 +309,11 @@ export function outputProblems(
 		if (isFileAt(join(run.checkout, ancestor))) {
 			problems.add(`${ancestor} holds a file, and outputs of the move need a directory there`);
 		}
+	}
+	for (const path of run.flatPaths) {
+		const to = run.table.place(path)?.to;
+		if (to && to !== path && tracked.has(to))
+			problems.add(`${path} moves onto ${to}, which the flat tree tracks`);
 	}
 	for (const path of outputs) {
 		if (!tracked.has(path) && existsSync(join(run.checkout, path))) {

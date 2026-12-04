@@ -1,20 +1,23 @@
 import { checkCheckoutLayout, verifyCheckoutLayout } from './checkout-layout.ts';
+import { rewriteDocuments, verifyDocuments } from './documents.ts';
 import {
-	rewriteDocumentReferences,
-	rewriteDocumentLinks,
-	verifyDocumentLinks
-} from './documents.ts';
-import { checkExports, LITERAL_EXPORTS, writeExports, writeImports } from './exports.ts';
+	checkExports,
+	LITERAL_EXPORTS,
+	verifyImports,
+	writeExports,
+	writeImports
+} from './exports.ts';
 import { formatTree } from './format.ts';
 import { checkGraph, checkIgnores, checkSparseCheckouts } from './graph.ts';
 import { checkSuiteReads, saveManifests, verifyOwners, writeManifests } from './manifests.ts';
-import { movePaths, rewriteSpecifiers } from './mapper-steps.ts';
+import { movePaths, rewriteSpecifiers, verifySpecifiers } from './mapper-steps.ts';
 import { removeFlatOutputs, verifyIgnoredOutputs } from './outputs.ts';
 import { OWNERS } from './owners.ts';
 import { READ_EXPORTS } from './path-literals.ts';
 import { PROJECT_FILES, verifyOutputs, writeProjects } from './projects.ts';
 import { REPLACEMENTS, verifyReplacements, writeReplacements } from './replacements.ts';
-import type { Inputs, Run } from './run.ts';
+import { plannedTree } from './plan.ts';
+import { writtenTree, type Inputs, type Run, type TreeView } from './run.ts';
 import { checkRenovate } from './surroundings.ts';
 
 export type { Run } from './run.ts';
@@ -37,6 +40,12 @@ export interface Step {
 	readonly verify?: (run: Run) => void | Promise<void>;
 }
 
+/** A check over the tree: before the move on the planned tree, after it on the written one. */
+const treeCheck = (check: (run: Run, tree: TreeView) => void) => ({
+	verify: (run: Run) => check(run, plannedTree(run)),
+	run: (run: Run) => check(run, writtenTree(run))
+});
+
 export const STEPS: readonly Step[] = [
 	{
 		name: 'move',
@@ -50,6 +59,7 @@ export const STEPS: readonly Step[] = [
 	{
 		name: 'specifiers',
 		input: '.agents/skills/upstream-sync/scripts/apply-layout.ts --specifiers',
+		verify: verifySpecifiers,
 		run: rewriteSpecifiers
 	},
 	{
@@ -80,30 +90,32 @@ export const STEPS: readonly Step[] = [
 			saveManifests(run);
 		}
 	},
-	{ name: 'check renovate', input: 'renovate.json and the written manifests', run: checkRenovate },
+	{
+		name: 'check renovate',
+		input: 'renovate.json and the written manifests',
+		...treeCheck(checkRenovate)
+	},
 	{
 		name: 'check sparse checkouts',
 		input: 'the sparse-checkout lists of the workflows and the written manifests',
-		run: checkSparseCheckouts
+		...treeCheck((_run, tree) => checkSparseCheckouts(tree))
 	},
 	{
 		name: 'check suite reads',
 		input: 'the read exports of scripts/layout/path-literals.ts and the tests set of the path sets',
-		run: checkSuiteReads
+		...treeCheck(checkSuiteReads)
 	},
 	{
 		name: 'documents',
 		input:
 			'the relative links, the commands and the code-span paths of guides, skills and agent files',
-		verify: verifyDocumentLinks,
-		run: (run) => {
-			rewriteDocumentLinks(run);
-			rewriteDocumentReferences(run);
-		}
+		verify: verifyDocuments,
+		run: rewriteDocuments
 	},
 	{
 		name: 'imports',
 		input: 'the alias imports that apply-layout.ts keeps',
+		verify: verifyImports,
 		run: writeImports
 	},
 	{

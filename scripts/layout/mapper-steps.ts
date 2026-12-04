@@ -54,6 +54,44 @@ export function editedText(
 	return { text: result, problems };
 }
 
+type Rewrites = Pick<Run, 'rewrites'>;
+
+const specifierEdits = (run: Rewrites): SpecifierEdit[] =>
+	run.rewrites.map(({ file, literalOffset, specifier, next }) => ({
+		file,
+		literalOffset,
+		from: specifier,
+		to: next
+	}));
+
+/** The literals the mapper plans to rewrite that the flat text of each moved file does not hold. */
+export function specifierProblems(
+	run: Rewrites & Pick<Run, 'flatPaths' | 'flatFile' | 'table'>
+): string[] {
+	const sources = new Map(
+		run.flatPaths.flatMap((from) => {
+			const to = run.table.place(from)?.to;
+			return to ? [[to, from] as const] : [];
+		})
+	);
+	const byFile = Map.groupBy(specifierEdits(run), (edit) => edit.file);
+	return [...byFile]
+		.sort(([a], [b]) => compareCodeUnits(a, b))
+		.flatMap(([file, edits]) => {
+			const from = sources.get(file);
+			return from === undefined
+				? [`${file}: no flat file moves here`]
+				: editedText(file, run.flatFile(from), edits).problems;
+		});
+}
+
+export function verifySpecifiers(
+	run: Rewrites & Pick<Run, 'flatPaths' | 'flatFile' | 'table'>
+): void {
+	const problems = specifierProblems(run);
+	if (problems.length) throw new StaleInput(problems.join('\n'));
+}
+
 /** Replaces each specifier at the literal the mapper read it from, and stops on one that is not there. */
 export function editSpecifiers(checkout: string, edits: readonly SpecifierEdit[]): void {
 	const byFile = Map.groupBy(edits, (edit) => edit.file);
@@ -67,13 +105,5 @@ export function editSpecifiers(checkout: string, edits: readonly SpecifierEdit[]
 
 /** Rewrites every specifier the mapper plans, in the file's new place. */
 export function rewriteSpecifiers(run: Run): void {
-	editSpecifiers(
-		run.checkout,
-		run.rewrites.map(({ file, literalOffset, specifier, next }) => ({
-			file,
-			literalOffset,
-			from: specifier,
-			to: next
-		}))
-	);
+	editSpecifiers(run.checkout, specifierEdits(run));
 }

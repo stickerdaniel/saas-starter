@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { WORKSPACES, type MoveTable } from '../../.agents/skills/upstream-sync/layout/v3.ts';
 import type { ProjectFile } from './projects.ts';
 import type { Edit, Replacement } from './replacements.ts';
-import { readText, StaleInput, type Manifest, type Run } from './run.ts';
+import { StaleInput, type Manifest, type Run, type TreeView } from './run.ts';
 
 const DOCKERFILE = `# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
@@ -267,17 +267,16 @@ export function renovateProblems(
 	];
 }
 
-export function checkRenovate(run: Run): void {
+export function checkRenovate(run: Run, tree: TreeView): void {
 	if (!run.inputs.repositoryChecks) return;
 	const manifests = new Map(
 		Object.values(WORKSPACES)
 			.map(({ root }) => `${root}package.json`)
-			.filter((path) => run.written.has(path) || path === 'package.json')
-			.map((path) => [path, JSON.parse(readText(run, path)) as Manifest] as const)
+			.map((path) => [path, JSON.parse(tree.text(path)) as Manifest] as const)
 	);
 	const problems = renovateProblems(
 		run.flatFile('renovate.json'),
-		readText(run, 'renovate.json'),
+		tree.text('renovate.json'),
 		run.table,
 		manifests
 	);

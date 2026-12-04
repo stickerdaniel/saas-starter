@@ -119,8 +119,6 @@ export interface Run {
 	readonly flatFile: (path: string) => string;
 	/** The workspace manifests the steps build, keyed by workspace. */
 	readonly manifests: Map<StarterWorkspace, Manifest>;
-	/** Development dependencies on workspaces that the generated project files import. */
-	readonly projectEdges: Map<StarterWorkspace, Set<StarterWorkspace>>;
 	readonly written: Set<string>;
 }
 
@@ -354,7 +352,6 @@ export async function prepareRun(checkout: string, source: string, inputs: Input
 		flatManifest,
 		flatFile,
 		manifests: new Map(),
-		projectEdges: new Map(),
 		written: new Set()
 	};
 }
@@ -363,18 +360,78 @@ export function readText(run: Run, path: string): string {
 	return readFileSync(join(run.checkout, path), 'utf8');
 }
 
+export const V2_ROOT_FIXTURE = 'scripts/__fixtures__/template-setup/v2/package.json';
+
+type Plan = Pick<Run, 'flatPaths' | 'table' | 'inputs'>;
+
+const plans = new WeakMap<
+	readonly string[],
+	{ readonly files: readonly string[]; readonly set: ReadonlySet<string> }
+>();
+
+/**
+ * The files of the tree, known before the move: the place of every flat file the table keeps, each
+ * project file, the template fixture of version 2 and the manifest of every workspace. The
+ * preflight and the checks after the move read this one set, and no step writes outside it.
+ */
+export function treeFiles(run: Plan): readonly string[] {
+	return plan(run).files;
+}
+
+function plan(run: Plan) {
+	const known = plans.get(run.flatPaths);
+	if (known) return known;
+	const moved = run.flatPaths.flatMap((path) => {
+		const to = run.table.place(path)?.to;
+		return to ? [to] : [];
+	});
+	const files = [
+		...new Set([
+			...moved,
+			...run.inputs.projectFiles.map(({ path }) => path),
+			V2_ROOT_FIXTURE,
+			...Object.values(WORKSPACES).map(({ root }) => `${root}package.json`)
+		])
+	].sort(compareCodeUnits);
+	const planned = { files, set: new Set(files) };
+	plans.set(run.flatPaths, planned);
+	return planned;
+}
+
 export function writeText(run: Run, path: string, text: string): void {
+	if (!plan(run).set.has(path)) throw new Error(`${path} is no file of the planned tree`);
 	mkdirSync(dirname(join(run.checkout, path)), { recursive: true });
 	writeFileSync(join(run.checkout, path), text);
 	run.written.add(path);
 }
 
-export function treeFiles(run: Pick<Run, 'flatPaths' | 'table' | 'written'>): string[] {
-	const moved = run.flatPaths.flatMap((path) => {
-		const to = run.table.place(path)?.to;
-		return to ? [to] : [];
-	});
-	return [...new Set([...moved, ...run.written])].sort(compareCodeUnits);
+/** A tree the checks read: its files, and the text of a file of it. */
+export interface TreeView {
+	readonly files: readonly string[];
+	readonly text: (path: string) => string;
+}
+
+/** The tree as the steps wrote it to the checkout. */
+export function writtenTree(run: Run): TreeView {
+	return { files: treeFiles(run), text: (path) => readText(run, path) };
+}
+
+/** The workspaces whose packages each project file's workspace imports. */
+export function projectEdges(
+	projectFiles: readonly ProjectFile[]
+): Map<StarterWorkspace, Set<StarterWorkspace>> {
+	const edges = new Map<StarterWorkspace, Set<StarterWorkspace>>();
+	for (const file of projectFiles) {
+		const owner = (Object.keys(WORKSPACES) as StarterWorkspace[]).find(
+			(workspace) =>
+				WORKSPACES[workspace].root !== '' && file.path.startsWith(WORKSPACES[workspace].root)
+		);
+		for (const target of file.imports ?? []) {
+			if (!owner) throw new StaleInput(`${file.path} imports ${target} from no workspace`);
+			edges.set(owner, (edges.get(owner) ?? new Set()).add(target));
+		}
+	}
+	return edges;
 }
 
 /** JSON as Prettier prints `package.json`: tabs, one key per line, a final newline. */

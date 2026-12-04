@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readText, StaleInput, treeFiles, type Run } from './run.ts';
+import { StaleInput, treeFiles, type Run, type TreeView } from './run.ts';
 
 export interface Member {
 	readonly root: string;
@@ -50,9 +50,9 @@ export function sparseProblems(
 	);
 }
 
-function treeMembers(run: Run): Member[] {
-	const files = treeFiles(run);
-	const patterns = JSON.parse(readText(run, 'package.json')).workspaces ?? [];
+function treeMembers(tree: TreeView): Member[] {
+	const { files } = tree;
+	const patterns = JSON.parse(tree.text('package.json')).workspaces ?? [];
 	const roots = (patterns as string[]).flatMap((pattern) =>
 		pattern.endsWith('/*')
 			? files.flatMap((file) => {
@@ -65,7 +65,7 @@ function treeMembers(run: Run): Member[] {
 				: []
 	);
 	return roots.map((root) => {
-		const manifest = JSON.parse(readText(run, `${root}package.json`));
+		const manifest = JSON.parse(tree.text(`${root}package.json`));
 		return {
 			root,
 			name: manifest.name ?? root,
@@ -78,13 +78,13 @@ function treeMembers(run: Run): Member[] {
 	});
 }
 
-export function checkSparseCheckouts(run: Run): void {
+export function checkSparseCheckouts(tree: TreeView): void {
 	const workflows = new Map(
-		treeFiles(run)
+		tree.files
 			.filter((file) => /^\.github\/(?:workflows|actions)\/.+\.ya?ml$/.test(file))
-			.map((file) => [file, readText(run, file)])
+			.map((file) => [file, tree.text(file)])
 	);
-	const problems = sparseProblems(workflows, treeMembers(run));
+	const problems = sparseProblems(workflows, treeMembers(tree));
 	if (problems.length) {
 		throw new StaleInput(
 			`A sparse checkout leaves out a manifest that its frozen install needs:\n${problems.join('\n')}`

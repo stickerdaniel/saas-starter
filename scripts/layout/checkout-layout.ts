@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedNewFiles } from '../__fixtures__/static-checks/moved-differences.ts';
-import { readText, StaleInput, treeFiles, type Run } from './run.ts';
+import { plannedTree } from './plan.ts';
+import { StaleInput, treeFiles, type Run } from './run.ts';
 
 const FIXTURE = 'scripts/__fixtures__/static-checks/workspace-layout.ts';
 const PRODUCTION = 'scripts/workspace-check-layout.ts';
@@ -87,7 +88,7 @@ export function layoutDifferences(
 	return Object.is(expected, actual) ? [] : [`${at} is ${JSON.stringify(actual)}`];
 }
 
-export function layoutPaths(run: Pick<Run, 'flatPaths' | 'table' | 'written'>): string[] {
+export function layoutPaths(run: Pick<Run, 'flatPaths' | 'table' | 'inputs'>): string[] {
 	return [...new Set([...treeFiles(run), ...movedNewFiles(run.flatPaths).map(([, to]) => to)])];
 }
 
@@ -102,23 +103,26 @@ export async function verifyCheckoutLayout(run: Run): Promise<void> {
 	if (problems.length) {
 		throw new StaleInput(`The parity suite of the source commit fails:\n${problems.join('\n')}`);
 	}
+	const checker = plannedTree(run).text('scripts/static-checks.ts');
+	const missing = [IMPORT, BINDING].filter((line) => !checker.includes(line));
+	if (missing.length) {
+		throw new StaleInput(
+			`The checker does not read the compared layout:\n${missing.map((line) => `scripts/static-checks.ts lacks ${line}`).join('\n')}`
+		);
+	}
 	sourceLayouts.set(run, await layoutOf(join(run.checkout, FIXTURE)));
 }
 
 export async function checkCheckoutLayout(run: Run): Promise<void> {
 	if (!run.inputs.repositoryChecks) return;
-	const checker = readText(run, 'scripts/static-checks.ts');
-	const missing = [IMPORT, BINDING].filter((line) => !checker.includes(line));
 	const differences = layoutDifferences(
 		sourceLayouts.get(run),
 		await layoutOf(join(run.checkout, PRODUCTION)),
 		layoutPaths(run)
 	);
-	const problems = [
-		...missing.map((line) => `scripts/static-checks.ts lacks ${line}`),
-		...differences
-	];
-	if (problems.length) {
-		throw new StaleInput(`The checker does not read the compared layout:\n${problems.join('\n')}`);
+	if (differences.length) {
+		throw new StaleInput(
+			`The checker does not read the compared layout:\n${differences.join('\n')}`
+		);
 	}
 }

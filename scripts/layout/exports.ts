@@ -60,29 +60,42 @@ export function unservedAliases(
 }
 
 /**
- * Writes each manifest's `imports` from the prefix entries the mapper keeps per workspace and
- * alias, and stops when a kept alias import resolves under none of them.
+ * The `imports` of each manifest from the prefix entries the mapper keeps per workspace and alias,
+ * and the prefixes and kept alias imports that no entry serves.
  */
-export function writeImports(run: Run): void {
-	const written = new Map<StarterWorkspace, Record<string, string>>();
+function plannedImports(run: Pick<Run, 'aliasEntries' | 'keptAliases'>): {
+	readonly imports: ReadonlyMap<StarterWorkspace, Readonly<Record<string, string>>>;
+	readonly problems: readonly string[];
+} {
+	const imports = new Map<StarterWorkspace, Record<string, string>>();
+	const problems: string[] = [];
 	for (const { owner, prefix, key, root } of run.aliasEntries) {
 		if (!isStarterWorkspace(owner) || owner === 'root') continue;
 		if (prefix === '$lib/' && owner === 'web') continue;
 		if (!prefix.startsWith('#')) {
-			throw new StaleInput(
-				`The mapper keeps ${prefix} in ${owner}, which no imports map can serve`
-			);
+			problems.push(`The mapper keeps ${prefix} in ${owner}, which no imports map can serve`);
+			continue;
 		}
 		const directory = posix.relative(WORKSPACES[owner].root, root);
-		written.set(owner, {
-			...written.get(owner),
+		imports.set(owner, {
+			...imports.get(owner),
 			[`${key}*`]: `./${directory ? `${directory}/` : ''}*`
 		});
 	}
-	const unserved = unservedAliases(written, run.keptAliases);
-	if (unserved.length)
-		throw new StaleInput(`The imports maps miss kept aliases:\n${unserved.join('\n')}`);
-	for (const [owner, imports] of written) {
+	const unserved = unservedAliases(imports, run.keptAliases);
+	if (unserved.length) problems.push(`The imports maps miss kept aliases:\n${unserved.join('\n')}`);
+	return { imports, problems };
+}
+
+export function verifyImports(run: Pick<Run, 'aliasEntries' | 'keptAliases'>): void {
+	const { problems } = plannedImports(run);
+	if (problems.length) throw new StaleInput(problems.join('\n'));
+}
+
+/** Writes each manifest's `imports`, and stops when a prefix or a kept alias import has no entry. */
+export function writeImports(run: Run): void {
+	verifyImports(run);
+	for (const [owner, imports] of plannedImports(run).imports) {
 		const manifest = run.manifests.get(owner);
 		if (!manifest) throw new Error(`No manifest for ${owner}`);
 		manifest.imports = imports;
