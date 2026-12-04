@@ -661,9 +661,19 @@ async function waitUntilReady(
 	);
 }
 
-async function preparePlantTree(root: string, plant: string, signal: AbortSignal, tree: string) {
+export async function preparePlantTree(
+	app: string,
+	plant: string,
+	signal: AbortSignal,
+	tree: string
+): Promise<string> {
+	const located = await mustRun(
+		{ command: 'git', args: ['rev-parse', '--show-toplevel', '--show-prefix'], cwd: app, signal },
+		'plant-tree'
+	);
+	const [checkout = app, member = ''] = located.stdout.split('\n');
 	const status = await mustRun(
-		{ command: 'git', args: ['status', '--porcelain'], cwd: root, signal },
+		{ command: 'git', args: ['status', '--porcelain'], cwd: checkout, signal },
 		'plant-tree'
 	);
 	if (status.stdout.trim() !== '') {
@@ -673,7 +683,7 @@ async function preparePlantTree(root: string, plant: string, signal: AbortSignal
 	}
 	const archive = path.join(tree, 'head.tar');
 	await mustRun(
-		{ command: 'git', args: ['archive', '--output', archive, 'HEAD'], cwd: root, signal },
+		{ command: 'git', args: ['archive', '--output', archive, 'HEAD'], cwd: checkout, signal },
 		'plant-tree'
 	);
 	await mustRun({ command: 'tar', args: ['-xf', archive, '-C', tree], signal }, 'plant-tree');
@@ -682,13 +692,18 @@ async function preparePlantTree(root: string, plant: string, signal: AbortSignal
 		{ command: 'bun', args: ['install', '--frozen-lockfile'], cwd: tree, signal },
 		'plant-tree'
 	);
-	const patch = path.join(root, 'e2e', 'properties', 'plants', `${plant}.patch`);
+	const appTree = path.resolve(tree, member);
+	const patch = path.join(app, 'e2e', 'properties', 'plants', `${plant}.patch`);
 	if (!existsSync(patch)) throw new HarnessFailure('plant-not-applied', `${patch} does not exist`);
 	await mustRun(
-		{ command: 'git', args: ['apply', '--check', patch], cwd: tree, signal },
+		{ command: 'git', args: ['apply', '--check', patch], cwd: appTree, signal },
 		'plant-not-applied'
 	);
-	await mustRun({ command: 'git', args: ['apply', patch], cwd: tree, signal }, 'plant-not-applied');
+	await mustRun(
+		{ command: 'git', args: ['apply', patch], cwd: appTree, signal },
+		'plant-not-applied'
+	);
+	return appTree;
 }
 
 async function readStates(file: string): Promise<TraceState[]> {
@@ -785,8 +800,7 @@ async function main(): Promise<number> {
 		let cwd = root;
 		if (plant) {
 			tree = mkdtempSync(path.join(tmpdir(), 'ui-properties-'));
-			await preparePlantTree(root, plant.name, interrupt.signal, tree);
-			cwd = tree;
+			cwd = await preparePlantTree(root, plant.name, interrupt.signal, tree);
 		}
 
 		stack = runCommand({
