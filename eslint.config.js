@@ -798,6 +798,29 @@ export default defineConfig(
 			]
 		}
 	},
+	// Vite's dependency scan reads Worker sources only through the `*.worker.ts`
+	// entries in vite.config.ts; another Worker's packages get optimized late, and
+	// the dev server reloads the page.
+	{
+		files: ['src/**/*.{ts,svelte}'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						"NewExpression[callee.name=/^(Shared)?Worker$/]:not([arguments.0.type='NewExpression'][arguments.0.callee.name='URL'][arguments.0.arguments.0.value=/[.]worker[.]ts$/])",
+					message:
+						"Start a Worker as `new Worker(new URL('./name.worker.ts', import.meta.url))`: Vite's dependency scan reads only `src/**/*.worker.ts` Workers, and a late dependency reloads the dev page."
+				},
+				{
+					selector:
+						':matches(ImportDeclaration, ImportExpression)[source.value=/[?](shared)?worker/]',
+					message:
+						"Start a Worker as `new Worker(new URL('./name.worker.ts', import.meta.url))`: Vite's dependency scan does not follow a `?worker` import, and a late dependency reloads the dev page."
+				}
+			]
+		}
+	},
 	// Tolgee() is TolgeeCore() plus the browser-extension plugin, whose handshake
 	// retries outlive unmount and stop() and then read `window` after Vitest has
 	// removed the jsdom globals.

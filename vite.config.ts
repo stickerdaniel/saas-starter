@@ -541,7 +541,7 @@ export default defineConfig(async ({ command, mode }) => {
 			]
 		},
 		optimizeDeps: {
-			entries: ['src/**/*.svelte', 'src/**/*.worker.ts'],
+			entries: ['src/**/*.svelte', 'src/**/*.worker.ts', 'src/hooks.client.ts'],
 			include: ['svelte-konva', 'konva', 'svelte-streamdown/code', 'svelte-streamdown/math']
 		},
 		ssr: {
