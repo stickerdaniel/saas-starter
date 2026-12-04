@@ -63,6 +63,10 @@ const TREE_KNIP_PROJECTS =
 
 const KNIP_TEST_EDITS: readonly Edit[] = [
 	[
+		"\t\t\texpect(directoryOf('run check:scripts')).toEqual(['']);\n",
+		"\t\t\texpect(directoryOf('run check:scripts')).toEqual(['', 'apps/web']);\n"
+	],
+	[
 		"\targs: ['prettier', '--write', '--ignore-unknown', '--', 'README.md', 'scripts/test-executable.ts']\n",
 		"\targs: [\n\t\t'prettier',\n\t\t'--write',\n\t\t'--ignore-unknown',\n\t\t'--',\n\t\t'README.md',\n\t\t'packages/tooling/src/test-executable.ts'\n\t]\n"
 	],
