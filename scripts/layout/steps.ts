@@ -1,5 +1,9 @@
 import { checkCheckoutLayout, verifyCheckoutLayout } from './checkout-layout.ts';
-import { rewriteDocumentReferences, rewriteDocumentLinks } from './documents.ts';
+import {
+	rewriteDocumentReferences,
+	rewriteDocumentLinks,
+	verifyDocumentLinks
+} from './documents.ts';
 import { checkExports, LITERAL_EXPORTS, writeExports, writeImports } from './exports.ts';
 import { formatTree } from './format.ts';
 import { checkGraph, checkIgnores, checkSparseCheckouts } from './graph.ts';
@@ -91,6 +95,7 @@ export const STEPS: readonly Step[] = [
 		name: 'documents',
 		input:
 			'the relative links, the commands and the code-span paths of guides, skills and agent files',
+		verify: verifyDocumentLinks,
 		run: (run) => {
 			rewriteDocumentLinks(run);
 			rewriteDocumentReferences(run);

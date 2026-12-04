@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
 	BASE_TABLE,
@@ -973,9 +973,72 @@ describe('apply on an invented flat tree', () => {
 			'docs/guide.md':
 				'Read [the guide](../README.md).\n\nShared code lives in [lib](<../src/lib/> "Lib").\n'
 		});
-		await expect(apply(root, () => {}, inputs)).rejects.toThrow(
+		const run = apply(root, () => {}, inputs);
+		await expect(run).rejects.toThrow(
 			'docs/guide.md:3: the link <../src/lib/> names src/lib/, which the move splits; bind the link in scripts/layout/path-literals.ts'
 		);
+		await expect(run).rejects.not.toThrow(PartialTree);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
+	});
+
+	it('stops before the move on a guide link the reader cannot place, and names the document, the line and the link', async () => {
+		const root = flatTree({
+			...tree,
+			'docs/guide.md': 'Intro.\n\n> Shared code lives in\n> [lib](../src/lib/).\n'
+		});
+		const run = apply(root, () => {}, inputs);
+		await expect(run).rejects.toThrow(
+			'docs/guide.md:4: the link ../src/lib/ sits where the reader cannot place it in the text; bind the link in scripts/layout/path-literals.ts'
+		);
+		await expect(run).rejects.not.toThrow(PartialTree);
+		expect(readFileSync(join(root, 'src/routes/page.ts'), 'utf8')).toBe(tree['src/routes/page.ts']);
+	});
+
+	it('leaves link syntax in fenced, indented and inline code and in HTML of a guide alone', async () => {
+		const guide = [
+			'# Link syntax',
+			'',
+			'```md',
+			'[sample](../src/lib/)',
+			'```',
+			'',
+			'    [sample](../src/lib/)',
+			'',
+			'Write `[sample](../src/lib/)` for a link.',
+			'',
+			'<div>',
+			'[sample](../src/lib/)',
+			'</div>',
+			''
+		].join('\n');
+		const root = flatTree({ ...tree, 'docs/l6-r3-fenced-markdown.md': guide });
+		await apply(root, () => {}, inputs);
+		expect(readFileSync(join(root, 'docs/l6-r3-fenced-markdown.md'), 'utf8')).toBe(guide);
+	});
+
+	it('moves a link to a file whose name holds a hash and keeps the hash in the path', async () => {
+		const root = flatTree({
+			...tree,
+			'src/routes/l6-r3#fragment.ts': 'export {};\n',
+			'docs/l6-r3-hash-links.md': [
+				'[encoded](../src/routes/l6-r3%23fragment.ts)',
+				'[escaped](../src/routes/l6-r3\\#fragment.ts#top)',
+				''
+			].join('\n')
+		});
+		await apply(root, () => {}, inputs);
+		const guide = readFileSync(join(root, 'docs/l6-r3-hash-links.md'), 'utf8');
+		expect(guide).toBe(
+			[
+				'[encoded](../apps/web/src/routes/l6-r3%23fragment.ts)',
+				'[escaped](../apps/web/src/routes/l6-r3%23fragment.ts#top)',
+				''
+			].join('\n')
+		);
+		for (const [, destination] of guide.matchAll(/\]\(([^)]+)\)/g)) {
+			const url = new URL(destination!, pathToFileURL(join(root, 'docs/l6-r3-hash-links.md')));
+			expect(readFileSync(fileURLToPath(url), 'utf8')).toBe('export {};\n');
+		}
 	});
 
 	it('stops on a guide span whose flat directory the move splits, and names the document and the span', async () => {
