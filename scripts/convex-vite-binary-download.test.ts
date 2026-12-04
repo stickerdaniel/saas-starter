@@ -319,19 +319,36 @@ describe.skipIf(process.platform === 'win32')('convex-vite-plugin binary downloa
 		expect(requests).toEqual([assetApiUrl, pinnedBrowserUrl]);
 	});
 
-	it('names the spent API rate limit and the way out when the release lookup fails', async () => {
-		const root = temporaryRoot();
-		const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
-			new Response('rate limited', {
-				status: 403,
-				headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764820800' }
-			})
-		);
-		await expect(acquire(root, fetchImpl, version)).rejects.toThrow(
-			'GitHub API rate limit for this address is spent until 2025-12-04T04:00:00.000Z; set GITHUB_TOKEN'
-		);
-		expect(fetchImpl).toHaveBeenCalledTimes(1);
-	});
+	it.each([
+		{
+			lookup: 'without a token',
+			token: undefined,
+			limit:
+				'for this address is spent until 2025-12-04T04:00:00.000Z; set GITHUB_TOKEN to raise it, or pin'
+		},
+		{
+			lookup: 'with GITHUB_TOKEN',
+			token: 'test-token',
+			limit: 'for the token in GITHUB_TOKEN is spent until 2025-12-04T04:00:00.000Z; pin'
+		}
+	])(
+		'names the spent API rate limit and the way out when a release lookup $lookup fails',
+		async ({ token, limit }) => {
+			const root = temporaryRoot();
+			if (token === undefined) delete process.env.GITHUB_TOKEN;
+			else process.env.GITHUB_TOKEN = token;
+			const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+				new Response('rate limited', {
+					status: 403,
+					headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764820800' }
+				})
+			);
+			await expect(acquire(root, fetchImpl, version)).rejects.toThrow(
+				`Failed to fetch releases: 403. The GitHub API rate limit ${limit} the backend asset with binaryAssets`
+			);
+			expect(fetchImpl).toHaveBeenCalledTimes(1);
+		}
+	);
 
 	describe.skipIf(process.getuid?.() === 0)('when another process publishes first', () => {
 		const originalPath = process.env.PATH;

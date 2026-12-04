@@ -1,5 +1,5 @@
 diff --git a/dist/backend-CgypcZjo.mjs b/dist/backend-CgypcZjo.mjs
-index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..0d61246b7eef6bbd3f5b2fca77d63d64b9b8d08b 100644
+index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..a5c7aa57be03ed549f558d39c412a42cbaf74b1b 100644
 --- a/dist/backend-CgypcZjo.mjs
 +++ b/dist/backend-CgypcZjo.mjs
 @@ -321,14 +321,63 @@ async function waitForHttpOk(url, timeoutMs = 3e4) {
@@ -37,7 +37,7 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..0d61246b7eef6bbd3f5b2fca77d63d64
 -	return response.json();
 +	for (let attempt = 1; attempt <= DOWNLOAD_MAX_ATTEMPTS; attempt++) try {
 +		const response = await fetch(url, { headers });
-+		if (!response.ok) throw new DownloadHttpError(releaseLookupFailure(response), response.status);
++		if (!response.ok) throw new DownloadHttpError(releaseLookupFailure(response, Boolean(githubToken)), response.status);
 +		const body = await response.json();
 +		return Array.isArray(body) ? body : [body];
 +	} catch (error) {
@@ -46,12 +46,12 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..0d61246b7eef6bbd3f5b2fca77d63d64
 +	}
 +	throw new Error("Convex release download retry exhausted");
 +}
-+function releaseLookupFailure(response) {
++function releaseLookupFailure(response, authenticated) {
 +	const failure = `Failed to fetch releases: ${response.status}`;
 +	if (!isRateLimitExhausted(response)) return failure;
 +	const reset = Number(response.headers.get("x-ratelimit-reset"));
 +	const until = reset > 0 ? ` until ${new Date(reset * 1e3).toISOString()}` : "";
-+	return `${failure}. The GitHub API rate limit for this address is spent${until}; set GITHUB_TOKEN to raise it, or pin the backend asset with binaryAssets so a start needs no release lookup.`;
++	return `${failure}. The GitHub API rate limit ${authenticated ? `for the token in GITHUB_TOKEN is spent${until}; pin` : `for this address is spent${until}; set GITHUB_TOKEN to raise it, or pin`} the backend asset with binaryAssets so a start needs no release lookup.`;
 +}
 +function pinnedRelease(options, target) {
 +	const { version, assets } = options;
@@ -1201,7 +1201,7 @@ index e382c41efd2fed18bcbc18771069b65804fa2b90..b1e45fb1382ca8c7b181539a53028ace
  // Logger exports
  export { type ConvexLogger, type LogLevel, createConvexLogger, normalizeLogger } from "./logger.ts";
 diff --git a/src/utils.ts b/src/utils.ts
-index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5d1852b08 100644
+index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..0802ce1f9996f4bbd46e8e2dfe7b34142406d13f 100644
 --- a/src/utils.ts
 +++ b/src/utils.ts
 @@ -181,13 +181,62 @@ export function onProcessExit(handler: () => Promise<void>): void {
@@ -1270,7 +1270,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
    const headers: HeadersInit = {};
  
    const githubToken = process.env.GITHUB_TOKEN;
-@@ -195,12 +244,50 @@ async function fetchConvexReleases(): Promise<GitHubRelease[]> {
+@@ -195,12 +244,56 @@ async function fetchConvexReleases(): Promise<GitHubRelease[]> {
      headers["Authorization"] = `Bearer ${githubToken}`;
    }
  
@@ -1281,7 +1281,10 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
 +    try {
 +      const response = await fetch(url, { headers });
 +      if (!response.ok) {
-+        throw new DownloadHttpError(releaseLookupFailure(response), response.status);
++        throw new DownloadHttpError(
++          releaseLookupFailure(response, Boolean(githubToken)),
++          response.status,
++        );
 +      }
 +      // Awaited here so a body that fails mid-read is retried too.
 +      const body: GitHubRelease | GitHubRelease[] = await response.json();
@@ -1296,12 +1299,15 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
 +  throw new Error("Convex release download retry exhausted");
 +}
 +
-+function releaseLookupFailure(response: Response): string {
++function releaseLookupFailure(response: Response, authenticated: boolean): string {
 +  const failure = `Failed to fetch releases: ${response.status}`;
 +  if (!isRateLimitExhausted(response)) return failure;
 +  const reset = Number(response.headers.get("x-ratelimit-reset"));
 +  const until = reset > 0 ? ` until ${new Date(reset * 1000).toISOString()}` : "";
-+  return `${failure}. The GitHub API rate limit for this address is spent${until}; set GITHUB_TOKEN to raise it, or pin the backend asset with binaryAssets so a start needs no release lookup.`;
++  const limit = authenticated
++    ? `for the token in GITHUB_TOKEN is spent${until}; pin`
++    : `for this address is spent${until}; set GITHUB_TOKEN to raise it, or pin`;
++  return `${failure}. The GitHub API rate limit ${limit} the backend asset with binaryAssets so a start needs no release lookup.`;
 +}
 +
 +function pinnedRelease(
@@ -1325,7 +1331,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
  }
  
  function getPlatformTarget(): string {
-@@ -219,7 +306,7 @@ function findAsset(
+@@ -219,7 +312,7 @@ function findAsset(
    target: string,
    version?: string,
  ): {
@@ -1334,7 +1340,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
    version: string;
  } {
    // If a specific version is requested, find that release
-@@ -243,18 +330,56 @@ function findAsset(
+@@ -243,18 +336,56 @@ function findAsset(
    throw new Error(`No Convex binary asset matches '${target}'`);
  }
  
@@ -1399,7 +1405,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
  }
  
  function extractZip(zipPath: string, destDir: string): Promise<void> {
-@@ -266,7 +391,7 @@ function extractZip(zipPath: string, destDir: string): Promise<void> {
+@@ -266,7 +397,7 @@ function extractZip(zipPath: string, destDir: string): Promise<void> {
          if (code === 0) {
            resolve();
          } else {
@@ -1408,7 +1414,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
          }
        });
    });
-@@ -286,6 +411,8 @@ export interface DownloadConvexBinaryOptions {
+@@ -286,6 +417,8 @@ export interface DownloadConvexBinaryOptions {
     * If not specified, uses the latest available version.
     */
    version?: string | undefined;
@@ -1417,7 +1423,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
    /**
     * Directory to cache the Convex binary.
     * Defaults to ~/.convex-local-backend/releases
-@@ -370,9 +497,21 @@ export async function downloadConvexBinary(
+@@ -370,9 +503,21 @@ export async function downloadConvexBinary(
      }
    }
  
@@ -1442,7 +1448,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5
  
    const binaryName = `convex-local-backend-${version}${isWindows ? ".exe" : ""}`;
    const binaryPath = path.join(binaryDir, binaryName);
-@@ -385,16 +524,59 @@ export async function downloadConvexBinary(
+@@ -385,16 +530,59 @@ export async function downloadConvexBinary(
      return binaryPath;
    }
  
