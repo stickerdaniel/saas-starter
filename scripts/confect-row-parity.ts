@@ -10,7 +10,7 @@ import type { ObjectFieldType, ValidatorJSON } from 'convex/values';
 import * as Exit from 'effect/Exit';
 import * as Schema from 'effect/Schema';
 import { CONFECT_GENERATED_DIR, CONVEX_DIR } from './confect-codegen';
-import { LOCAL_CONVEX_BINARY_VERSION } from './local-convex-binary';
+import { LOCAL_CONVEX_BINARY_ASSETS, LOCAL_CONVEX_BINARY_VERSION } from './local-convex-binary';
 
 type Value =
 	null | boolean | number | string | readonly Value[] | { readonly [key: string]: Value };
@@ -274,6 +274,7 @@ export async function checkStoredRows(root: string): Promise<RowReport> {
 			port: await freePort(),
 			siteProxyPort: await freePort(),
 			binaryVersion: LOCAL_CONVEX_BINARY_VERSION,
+			binaryAssets: LOCAL_CONVEX_BINARY_ASSETS,
 			stdio: 'ignore'
 		},
 		'silent'
