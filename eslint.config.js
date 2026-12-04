@@ -23,6 +23,7 @@ import noAnimatedPixelPressRule from './eslint/rules/no-animated-pixel-press.js'
 import preferShadcnPrimitivesRule from './eslint/rules/prefer-shadcn-primitives.js';
 import preferShadcnSliderImportsRule from './eslint/rules/prefer-shadcn-slider-imports.js';
 import noOwnBarrelImportRule from './eslint/rules/no-own-barrel-import.js';
+import workerScanEntryRule from './eslint/rules/worker-scan-entry.js';
 import variantsThroughCnRule from './eslint/rules/variants-through-cn.js';
 import safeSvelteParser from './eslint/parsers/safe-svelte-parser.js';
 import noMiddleDotOrEmDashRule from './eslint/rules/no-middle-dot-or-em-dash.js';
@@ -223,6 +224,7 @@ const localPlugin = {
 		'prefer-shadcn-primitives': preferShadcnPrimitivesRule,
 		'prefer-shadcn-slider-imports': preferShadcnSliderImportsRule,
 		'no-own-barrel-import': noOwnBarrelImportRule,
+		'worker-scan-entry': workerScanEntryRule,
 		'variants-through-cn': variantsThroughCnRule,
 		'no-middle-dot-or-em-dash': noMiddleDotOrEmDashRule,
 		'no-test-in-loop': noTestInLoopRule,
@@ -784,6 +786,17 @@ export default defineConfig(
 					]
 				}
 			]
+		}
+	},
+	// Vite's dependency scan reads Workers only through the src/**/*.worker.ts
+	// entries in vite.config.ts; a dependency it misses reloads the dev page.
+	{
+		files: ['src/**/*.{js,ts,svelte}'],
+		plugins: {
+			local: localPlugin
+		},
+		rules: {
+			'local/worker-scan-entry': 'error'
 		}
 	},
 	// Tolgee() is TolgeeCore() plus the browser-extension plugin, whose handshake
