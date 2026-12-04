@@ -927,7 +927,7 @@ export default defineConfig(
 				{
 					libraryFunctions: Object.values(CONFECT_LIBRARY_FUNCTIONS).flat(),
 					httpRoutes: Object.keys(PLAIN_HTTP_ROUTES),
-					componentReplacements: Object.keys(PLAIN_COMPONENT_REPLACEMENTS)
+					componentReplacements: PLAIN_COMPONENT_REPLACEMENTS
 				}
 			]
 		}

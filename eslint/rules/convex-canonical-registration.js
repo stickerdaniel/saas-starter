@@ -157,7 +157,17 @@ export default {
 					},
 					componentReplacements: {
 						type: 'array',
-						items: { type: 'string', pattern: '^[^:]+:[^:]+$' },
+						items: {
+							type: 'object',
+							properties: {
+								file: { type: 'string' },
+								name: { type: 'string' },
+								builder: { enum: [...RAW_REGISTRARS, ...GENERIC_REGISTRARS] },
+								reason: { type: 'string' }
+							},
+							required: ['file', 'name', 'builder'],
+							additionalProperties: false
+						},
 						uniqueItems: true
 					}
 				},
@@ -168,7 +178,7 @@ export default {
 			constructorSubpath:
 				'Import from `{{root}}` instead of `{{source}}`. The registration rules read the Confect constructors only through the package root.',
 			testModuleImport:
-				'Move what `{{source}}` provides out of the test files. The registration rules skip test files, so application code loads nothing from them.',
+				'Move what `{{source}}` provides out of the test files. The access rules skip test files, so only another test file loads code from one.',
 			specForwarding:
 				'Build this group in this spec file. A spec file that forwards a group from another module registers its functions under its own group name, outside the library list.',
 			plainRegistration:
@@ -217,13 +227,11 @@ export default {
 		const listed = new Set(libraryFunctions);
 		const isHttpFile = path.resolve(context.cwd, httpFile) === path.resolve(context.filename);
 		const listedRoutes = new Set(httpRoutes);
-		const relativeFile = path.relative(context.cwd, context.filename).split(path.sep).join('/');
-		const listedReplacements = new Set(
-			componentReplacements
-				.filter((entry) => entry.slice(0, entry.indexOf(':')) === relativeFile)
-				.map((entry) => entry.slice(entry.indexOf(':') + 1))
+		const relativeFile = path.relative(context.cwd, context.filename).replaceAll('\\', '/');
+		const unclaimedReplacements = componentReplacements.filter(
+			(replacement) => replacement.file === relativeFile
 		);
-		const isTestFile = TEST_MODULE.test(context.filename);
+		const isTestFile = TEST_MODULE.test(relativeFile);
 		const isSpecFile = context.filename.endsWith('.spec.ts');
 
 		function isImportOf(identifier, source, name) {
@@ -352,18 +360,25 @@ export default {
 			return isStringLiteral(routePath?.value) && listedRoutes.has(routePath.value.value);
 		}
 
-		function isListedReplacement(identifier) {
+		function claimReplacement(identifier, builder) {
 			const call = identifier.parent;
 			const property = call.parent;
-			return (
-				call.type === 'CallExpression' &&
-				call.callee === identifier &&
-				property?.type === 'Property' &&
-				property.value === call &&
-				!property.computed &&
-				property.key.type === 'Identifier' &&
-				listedReplacements.has(property.key.name)
+			if (
+				call.type !== 'CallExpression' ||
+				call.callee !== identifier ||
+				property?.type !== 'Property' ||
+				property.value !== call ||
+				property.computed ||
+				property.key.type !== 'Identifier'
+			) {
+				return false;
+			}
+			const index = unclaimedReplacements.findIndex(
+				(replacement) => replacement.name === property.key.name && replacement.builder === builder
 			);
+			if (index === -1) return false;
+			unclaimedReplacements.splice(index, 1);
+			return true;
 		}
 
 		const isListedLibraryFunction = (group, name) =>
@@ -679,10 +694,10 @@ export default {
 						}
 						continue;
 					}
-					if (
-						references.length === 0 ||
-						!references.every(({ identifier }) => isListedReplacement(identifier))
-					) {
+					const unclaimed = references.filter(
+						({ identifier }) => !claimReplacement(identifier, name)
+					);
+					if (references.length === 0 || unclaimed.length > 0) {
 						context.report({
 							node: specifier,
 							messageId: 'plainRegistration',

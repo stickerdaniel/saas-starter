@@ -413,6 +413,12 @@ describe('registration ratchet through the flat config', () => {
 		expect(
 			await ratchetReports(replacement('record'), 'src/lib/confect/files/__tests__/vacuum.test.ts')
 		).toEqual(['plainRegistration']);
+		expect(
+			await ratchetReports(
+				replacement('deleteStorageFile'),
+				'src/lib/confect/files/__tests__/uploadRoute.test.ts'
+			)
+		).toEqual(['plainRegistration']);
 	}, 60_000);
 
 	it('lets a test file import a test fixture', async () => {
