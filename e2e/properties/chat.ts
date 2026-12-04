@@ -127,9 +127,7 @@ function awaitsFiles(thread: string, home: Home, left: boolean): Formula | boole
 	if (moved(home)) return true;
 	const shown = composerOf(thread);
 	if (shown === null) return next(() => awaitsFiles(thread, home, true));
-	return (
-		!left || sentFrom.current === thread || showsEveryFile(shown.files, filesStoredFor(thread))
-	);
+	return !left || showsEveryFile(shown.files, filesStoredFor(thread));
 }
 
 export const threadKeepsItsFiles: Formula = always(() => {

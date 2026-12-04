@@ -416,12 +416,20 @@ describe('summarizeTrace on the admin support page', () => {
 		}
 	);
 
-	it('compares neither the draft nor the file that the returning thread sent itself', () => {
+	it('compares no draft that the returning thread sent itself', () => {
+		const summary = summarizeTrace(
+			[...away(), stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), {}, THREAD)],
+			ADMIN
+		);
+		expect([summary.comparisons, summary.fileComparisons]).toEqual([0, 0]);
+	});
+
+	it('fails a stored file without its chip also when the returning thread sent', () => {
 		const summary = summarizeTrace(
 			[...away(), stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), KEPT, THREAD)],
 			ADMIN
 		);
-		expect([summary.comparisons, summary.fileComparisons]).toEqual([0, 0]);
+		expect(summary).toMatchObject({ comparisons: 0, fileComparisons: 1, fileHeld: 0 });
 	});
 
 	it('compares no files on a return after the stored list emptied or the document changed', () => {

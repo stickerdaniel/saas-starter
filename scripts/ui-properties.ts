@@ -321,7 +321,7 @@ export function summarizeTrace(
 				const files = shownFiles(thread);
 				if (files === undefined) continue;
 				filesPending.delete(thread);
-				if (storedFiles(thread).length === 0 || sentFrom === thread) continue;
+				if (storedFiles(thread).length === 0) continue;
 				fileComparisons += 1;
 				if (showsEveryFile(files, storedFiles(thread))) fileHeld += 1;
 			}
