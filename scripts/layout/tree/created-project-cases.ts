@@ -28,9 +28,14 @@ const PLAYWRIGHT_LIFECYCLE_TEST_EDITS: readonly Edit[] = [
 ];
 
 export const DEV_NOTICE_TEST_EDITS: readonly Edit[] = [
+	["\t'dev:test': ['run', 'dev:test'],", "\t'dev:test': ['run', '--cwd', 'apps/web', 'dev:test'],"],
 	[
-		"JSON.stringify({ command: 'convex', args: process.argv.slice(2) })",
-		"JSON.stringify({ command: 'convex', args: process.argv.slice(2), cwd: process.cwd() })"
+		"\t'dev:backend:cloud': ['run', 'dev:backend:cloud'],",
+		"\t'dev:backend:cloud': ['run', '--cwd', 'apps/web', 'dev:backend:cloud'],"
+	],
+	[
+		"\t'dev:cloud': ['run', 'dev:cloud']",
+		"\t'dev:cloud': ['run', '--cwd', 'apps/web', 'dev:cloud']"
 	],
 	[
 		"\tconst bin = path.join(repository, 'node_modules', '.bin');",
@@ -44,19 +49,14 @@ export const DEV_NOTICE_TEST_EDITS: readonly Edit[] = [
 		all: "path.join(checkout().repository, '.stand-in')",
 		to: "path.join(checkout().repository, 'apps', 'web', '.stand-in')"
 	},
+	{
+		all: "\t\t\t\t\trestartFiles: 'bun.lock',\n\t\t\t\t\tcwd: checkout().repository\n",
+		to: "\t\t\t\t\trestartFiles: '../../bun.lock',\n\t\t\t\t\tcwd: path.join(checkout().repository, 'apps/web')\n"
+	},
 	[
-		"\t\t\t\texpect.objectContaining({ command: 'vite', lifecycle: 'dev', restartFiles: 'bun.lock' })\n",
-		"\t\t\t\texpect.objectContaining({\n\t\t\t\t\tcommand: 'vite',\n\t\t\t\t\tlifecycle: 'dev',\n\t\t\t\t\trestartFiles: '../../bun.lock',\n\t\t\t\t\tcwd: path.join(checkout().repository, 'apps/web')\n\t\t\t\t})\n"
-	],
-	[
-		"\t\t\t\t\tlifecycle: 'dev:test',\n\t\t\t\t\trestartFiles: 'bun.lock'\n",
-		"\t\t\t\t\tlifecycle: 'dev:test',\n\t\t\t\t\trestartFiles: '../../bun.lock',\n\t\t\t\t\tcwd: path.join(checkout().repository, 'apps/web')\n"
-	],
-	[
-		"\t\t\texpect(standIns(command.lines).map(({ command }) => command)).toContain('convex');",
-		"\t\t\texpect(standIns(command.lines)).toContainEqual(\n\t\t\t\texpect.objectContaining({\n\t\t\t\t\tcommand: 'convex',\n\t\t\t\t\tcwd: path.join(checkout().repository, 'apps/web')\n\t\t\t\t})\n\t\t\t);"
-	],
-	["\t\t\t\t\trestartFiles: 'bun.lock',\n", "\t\t\t\t\trestartFiles: '../../bun.lock',\n"]
+		"{ command: 'convex', cwd: checkout().repository }",
+		"{ command: 'convex', cwd: path.join(checkout().repository, 'apps/web') }"
+	]
 ];
 
 export const CREATED_PROJECT_CASES: Readonly<Record<string, PathLiteralEdits>> = {

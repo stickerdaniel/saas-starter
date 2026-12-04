@@ -6,6 +6,7 @@ import { HARNESS_CASES } from './tree/harness-cases.ts';
 import { UNIT_SHARDS_TEST_EDITS } from './tree/unit-shards-test.ts';
 import { WORKFLOW_GUARD } from './tree/workflow-guard.ts';
 import { WORKFLOW_EDITS } from './workflows.ts';
+import { MEMBER_REDUCTIONS, WEB_TESTS } from './path-set-check.ts';
 import { SOURCE_FIXTURE_DIRECTORY } from '../source-tree.ts';
 
 export const I18N_SCAN_IMAGE: ReadonlyArray<
@@ -31,7 +32,6 @@ const scanRoot = ([workspace, directory]: (typeof I18N_SCAN_IMAGE)[number]) => {
 
 const I18N_SCAN_ROOTS = `const packageRoot = (manifest: string) => path.dirname(fileURLToPath(manifest));
 const BACKEND_ROOT = packageRoot(import.meta.resolve('@repo/backend/testing/package.json'));
-const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(BACKEND_ROOT, dir));
 const SCAN_ROOTS = [
 ${I18N_SCAN_IMAGE.map((entry) => `\t${scanRoot(entry)},\n`).join('')}];
 `;
@@ -70,6 +70,22 @@ export function i18nScanProblems(
 	});
 }
 
+const quoted = (values: readonly string[]) => `[${values.map((value) => `'${value}'`).join(', ')}]`;
+
+const listLines = (values: readonly string[]) =>
+	`devDependencies: [\n${values.map((value) => `\t\t\t\t\t'${value}'`).join(',\n')}\n\t\t\t\t]`;
+
+const MEMBER_REDUCTION_TEXT = Object.entries(MEMBER_REDUCTIONS)
+	.map(
+		([root, { removedScripts, replacedScripts, devDependencies }]) =>
+			`,\n\t\t\t'${root}': {\n\t\t\t\tremovedScripts: ${quoted(removedScripts)},\n\t\t\t\treplacedScripts: {${Object.entries(
+				replacedScripts
+			)
+				.map(([script, command]) => ` ${script}: '${command}' `)
+				.join(',')}},\n\t\t\t\tdevDependencies: ${quoted(devDependencies)}\n\t\t\t}`
+	)
+	.join('');
+
 export interface PathLiteralEdits {
 	readonly sha256: string;
 	readonly edits: readonly Edit[];
@@ -80,22 +96,12 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 	...WORKFLOW_GUARD,
 	...HARNESS_CASES,
 	...CREATED_PROJECT_CASES,
-	'.agents/skills/upstream-sync/scripts/list-upstream-changes.ts': {
-		sha256: 'b4e52afc4dc0131d067fd35b132f2870aecca70ee8e21fbc2b5c623db525a4c4',
-		edits: [
-			[
-				'/^src\\/i18n\\/|\\bmessages?\\/|\\.ftl$/',
-				'/^(?:packages\\/product-config\\/)?src\\/i18n\\/|\\bmessages?\\/|\\.ftl$/'
-			],
-			['|^scripts\\/deploy|', '|^(?:apps\\/web\\/)?scripts\\/deploy|']
-		]
-	},
 	'convex.json': {
 		sha256: 'a15b05aaf190bde453730f5dbce8950b4d13cac6e88d2388b147b7b51b362bda',
 		edits: [['"functions": "src/lib/convex/"', '"functions": "convex/"']]
 	},
 	'AGENTS.md': {
-		sha256: '15a222568fb557217bbbe45d2961645ae9eb9d9ad3929e0f03776af0bfb21d19',
+		sha256: 'dc43149ea57c73b79f2876b2232636a80c03689df4cf18a0b27154b81ee6ea24',
 		edits: [
 			['`src/lib/confect/convex-env.d.ts`', '`packages/backend/confect/convex-env.d.ts`'],
 			[
@@ -241,7 +247,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/confect-dev.test.ts': {
-		sha256: 'b856f80af567ebb48cfdb47cf32a9ee75c4030ed1af8f8f9eb1b590589907b28',
+		sha256: 'ebf3ea4d9f8a2d9ce109db0848df43f831d93aa961d4d8a460e15c08def7f319',
 		edits: [
 			["['src/lib/dev/features.ts', 'source'],", "['shared/dev/features.ts', 'source'],"],
 			["['src/routes/+page.svelte', 'source'],", "['shared/dev/notice.ts', 'source'],"],
@@ -250,48 +256,15 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/confect-dev.ts': {
-		sha256: 'e2c7663c526501464912f83e60044551963a6ede73ccf6a6a6e6e489538a5bf3',
+		sha256: '7c2ee3401214237235ef50cee39bb0e305630e01d8b7bb1ad88122c571f4a492',
 		edits: [
 			[
-				"import { lstatSync, readFileSync, realpathSync, rmSync, watch, type FSWatcher } from 'node:fs';",
-				"import {\n\texistsSync,\n\tlstatSync,\n\treadFileSync,\n\trealpathSync,\n\trmSync,\n\twatch,\n\ttype FSWatcher\n} from 'node:fs';"
-			],
-			[
-				'const STARTUP_DEADLINE_MS = 300_000;',
-				"const BACKEND_ROOT = path.resolve(import.meta.dirname, '..');\nconst SOURCE_DIRECTORIES = ['confect', 'convex', 'convex-components', 'shared'];\nconst STARTUP_DEADLINE_MS = 300_000;"
+				"const SOURCE_DIRECTORIES: readonly string[] = ['src'];",
+				"const SOURCE_DIRECTORIES: readonly string[] = ['confect', 'convex', 'convex-components', 'shared'];"
 			],
 			[
 				"const GENERATED_PROMPT = 'src/lib/confect/support/instructions.generated.ts';",
 				"const GENERATED_PROMPT = 'confect/support/instructions.generated.ts';"
-			],
-			[
-				"\tif (!file.startsWith('src/')) return 'ignored';",
-				"\tif (!SOURCE_DIRECTORIES.some((directory) => file.startsWith(`${directory}/`))) return 'ignored';"
-			],
-			[
-				"\tconst source = watch(path.join(checkout, 'src'), { recursive: true }, (_event, filename) => {\n\t\tif (filename === null) handlers.onSource();\n\t\telse dispatch(`src/${slashed(filename.toString())}`);\n\t});\n",
-				'\tconst sources = SOURCE_DIRECTORIES.filter((directory) =>\n\t\texistsSync(path.join(checkout, directory))\n\t).map((directory) =>\n\t\twatch(path.join(checkout, directory), { recursive: true }, (_event, filename) => {\n\t\t\tif (filename === null) handlers.onSource();\n\t\t\telse dispatch(`${directory}/${slashed(filename.toString())}`);\n\t\t})\n\t);\n'
-			],
-			[
-				'\t\tsource,\n\t\t...[...directories]',
-				'\t\t...sources,\n\t\t...edges,\n\t\t...[...directories]'
-			],
-			[
-				'\tconst directories = new Set([...named.keys()].map((file) => path.dirname(file)));\n',
-				"\tconst edges = edgeDirectories(checkout).map((directory) =>\n\t\twatch(directory, { recursive: true }, (_event, filename) => {\n\t\t\tif (filename === null) handlers.onSource();\n\t\t\telse if (\n\t\t\t\t!slashed(filename.toString()).split('/').includes('node_modules') &&\n\t\t\t\tchanged(path.join(directory, filename.toString()))\n\t\t\t)\n\t\t\t\thandlers.onSource();\n\t\t})\n\t);\n\tconst directories = new Set([...named.keys()].map((file) => path.dirname(file)));\n"
-			],
-			[
-				'export function watchCheckout(',
-				"function edgeDirectories(root: string): string[] {\n\tconst manifest = path.join(root, 'package.json');\n\tif (!existsSync(manifest)) return [];\n\tconst { dependencies = {} } = JSON.parse(readFileSync(manifest, 'utf8')) as {\n\t\tdependencies?: Record<string, string>;\n\t};\n\treturn Object.entries(dependencies).flatMap(([name, version]) => {\n\t\tconst link = path.join(root, 'node_modules', name);\n\t\treturn version.startsWith('workspace:') && existsSync(link) ? [realpathSync.native(link)] : [];\n\t});\n}\n\nexport function watchCheckout("
-			],
-			{ all: '\troot = process.cwd()\n', to: '\troot = BACKEND_ROOT\n' },
-			[
-				"\tconst statusFile = path.join(root, '.convex', files.status);\n\tconst urlFile = path.join(root, '.convex', files.backendUrl);\n",
-				"\tconst statusFile = path.join(process.cwd(), '.convex', files.status);\n\tconst urlFile = path.join(process.cwd(), '.convex', files.backendUrl);\n"
-			],
-			[
-				'\t\tconst adminKey = readAdminKey(root, mode);',
-				'\t\tconst adminKey = readAdminKey(process.cwd(), mode);'
 			]
 		]
 	},
@@ -317,17 +290,8 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/deploy/pipeline.test.ts': {
-		sha256: 'd6879ee08b4e1b4a23f455073cb06e1d88f6d9e0676f54deacc25916e2a9fe88',
-		edits: [
-			[
-				'// @vitest-environment node\n',
-				"// @vitest-environment node\nimport { existsSync } from 'node:fs';\nimport { join } from 'node:path';\n"
-			],
-			[
-				"describe('deployment pipeline', () => {\n",
-				"describe('deployment pipeline', () => {\n\tit('gives the Confect preflight the directory of the backend sources', async () => {\n\t\tconst h = harness();\n\t\tconst roots: string[] = [];\n\t\tawait main(h.execution, {\n\t\t\t...h.options,\n\t\t\tconfectPreflight: async (root) => {\n\t\t\t\troots.push(root);\n\t\t\t\treturn { added: [], changed: [], removed: [] };\n\t\t\t}\n\t\t});\n\t\texpect(\n\t\t\troots.map((root) => ['confect', 'convex/schema.ts'].every((path) => existsSync(join(root, path))))\n\t\t).toEqual([true]);\n\t});\n"
-			]
-		]
+		sha256: 'f9bb67e3bf166f8ebb270c11b5e83976bea42a8fc27a9e10fc4814926ed650cf',
+		edits: [["['src/lib/confect', 'src/lib/convex/schema.ts']", "['confect', 'convex/schema.ts']"]]
 	},
 	'scripts/dev-lockfile.test.ts': {
 		sha256: 'c5a894a49afe0770ca05281a8bd1beb32d070f4a649ebc4e216badb668e6d696',
@@ -385,7 +349,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/i18n-orphan-keys.test.ts': {
-		sha256: '0791df3871dc4dab3c117d121e53f18a30154641e2f5450593868fb1392a2f58',
+		sha256: 'd5f59133f95a4a26e0f68bbafe2cbc8a16f482cac2ef31d90bae05c12fc4a722',
 		edits: [
 			[
 				"import * as path from 'node:path';\n",
@@ -395,13 +359,10 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"const SCAN_ROOT = path.resolve('src');\n",
 				"const SCAN_ROOT = path.resolve(import.meta.dirname, '../src');\n"
 			],
+			['const SCAN_ROOTS = [SCAN_ROOT];\n', I18N_SCAN_ROOTS],
 			[
-				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(SCAN_ROOT, 'lib', dir));\n",
-				I18N_SCAN_ROOTS
-			],
-			[
-				'for (const file of walk(SCAN_ROOT)) {',
-				'for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {'
+				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(SCAN_ROOT, 'lib', dir));",
+				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(BACKEND_ROOT, dir));"
 			]
 		]
 	},
@@ -419,7 +380,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/i18n-used-keys.test.ts': {
-		sha256: '1bdb7818f4c171c4a66d3f1f2fc8147328d90499de98da21533db42f84b6d2ce',
+		sha256: 'e780369942927bbea6ea5a03f6dfc8ed3843e1e746c77b6ccda72af2b4ede8f0',
 		edits: [
 			[
 				"import * as path from 'node:path';\n",
@@ -429,18 +390,15 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"const SCAN_ROOT = path.resolve('src');\n",
 				"const SCAN_ROOT = path.resolve(import.meta.dirname, '../src');\n"
 			],
+			['const SCAN_ROOTS = [SCAN_ROOT];\n', I18N_SCAN_ROOTS],
 			[
-				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(SCAN_ROOT, 'lib', dir));\n",
-				I18N_SCAN_ROOTS
-			],
-			[
-				'for (const file of walk(SCAN_ROOT)) {',
-				'for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {'
+				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(SCAN_ROOT, 'lib', dir));",
+				"const CONVEX_ROOTS = ['convex', 'confect'].map((dir) => path.join(BACKEND_ROOT, dir));"
 			]
 		]
 	},
 	'scripts/dev-lockfile-notice.test.ts': {
-		sha256: 'fb9c337aba2977077ab8a353bc7cae218dd04cb7f5b275c43a8f7a544ea3df08',
+		sha256: '1e8a6ced17bdee86acb7676988124ba975d5ed1c894b678c843bc524f306b8a4',
 		edits: [
 			[
 				"const LOCKFILE_NOTICE = '[confect-dev] bun.lock changed. Restart the dev server to apply it.';",
@@ -454,14 +412,6 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"path.join('..', '..', 'scripts', 'local-convex-env.ts')",
 				"path.join('..', '..', '..', '..', 'packages', 'backend', 'scripts', 'local-convex-env.ts')"
 			],
-			[
-				"['run', script]",
-				"script === 'dev' ? ['run', script] : ['run', '--cwd', 'apps/web', script]"
-			],
-			[
-				'lines.push(...parts.map((line) => line.trimEnd()));',
-				"lines.push(...parts.map((line) => line.replace(/^@repo\\/web [\\w:]+: /, '').trimEnd()));"
-			],
 			["'package.json',\n", "'packages/backend/package.json',\n"],
 			["original('package.json')", "original('packages/backend/package.json')"],
 			[
@@ -473,10 +423,6 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				to: "rewrite(\n\t'apps/web/vite.config.ts',\n\tBuffer.concat([original('apps/web/vite.config.ts'), Buffer.from('\\n')])\n);"
 			},
 			{ all: "noticeOf('vite.config.ts')", to: "noticeOf('../../apps/web/vite.config.ts')" },
-			[
-				'cwd: checkout().repository\n\t\t\t\t})',
-				"cwd: path.join(checkout().repository, 'apps/web')\n\t\t\t\t})"
-			],
 			...DEV_NOTICE_TEST_EDITS
 		]
 	},
@@ -564,12 +510,8 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/lighthouse-budget.test.ts': {
-		sha256: '977a24acb89c1573629050e5dc91f82e940c3d50e1a55a236c6d0a94750200bd',
+		sha256: '09a4616300bdd097d0ca5bedc454b448adaaa995e9767fe9bab126e0a216d0a7',
 		edits: [
-			[
-				"import { join, relative } from 'node:path';",
-				"import { join, posix, relative } from 'node:path';"
-			],
 			[
 				"\t\t\t\t'e2e/landing.spec.ts',\n\t\t\t\t'scripts/lighthouse-budget.test.ts',\n",
 				"\t\t\t\t'apps/web/e2e/landing.spec.ts',\n\t\t\t\t'apps/web/scripts/lighthouse-budget.test.ts',\n"
@@ -578,17 +520,19 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"\t\t\t\t'src/lib/foo.test.ts',\n\t\t\t\t'src/lib/convex/users.spec.ts',\n\t\t\t\t'src/lib/test-fixtures/card.json'\n",
 				"\t\t\t\t'apps/web/src/lib/foo.test.ts',\n\t\t\t\t'packages/backend/convex/users.spec.ts',\n\t\t\t\t'apps/web/src/lib/test-fixtures/card.json'\n"
 			],
+			["const SCAN_PREFIX = '';", "const SCAN_PREFIX = 'apps/web';"],
+			['const SCANNED = /^src\\//;', 'const SCANNED = /^(?!.*node_modules\\/)/;'],
 			[
-				"\t\t\t.map((file) => relative(repoRoot, file))\n\t\t\t.filter((file) => file.startsWith('src/'));\n\n\t\texpect(scanned).toContain('src/routes/+layout.svelte');",
-				"\t\t\t.map((file) => posix.join('apps/web', relative(repoRoot, file)))\n\t\t\t.filter((file) => !file.includes('node_modules/'));\n\n\t\texpect(scanned).toContain('apps/web/src/routes/+layout.svelte');"
+				"\t\texpect(scanned).toContain('src/routes/+layout.svelte');",
+				"\t\texpect(scanned).toContain('apps/web/src/routes/+layout.svelte');"
 			],
 			[
 				"\t\t\t'src/routes/layout.css',\n\t\t\t'src/lib/content/about.md',\n\t\t\t'src/lib/confect/users.spec.ts',\n\t\t\t'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte',\n",
 				"\t\t\t'apps/web/src/routes/layout.css',\n\t\t\t'apps/web/src/lib/content/about.md',\n\t\t\t'packages/backend/confect/users.spec.ts',\n\t\t\t'apps/web/src/lib/components/tables/test-fixtures/TableScrollHarness.svelte',\n"
 			],
 			[
-				"\t\t\t'scripts/lighthouse-budget.ts',\n\t\t\t'lighthouse-budget.json',\n",
-				"\t\t\t'apps/web/scripts/lighthouse-budget.ts',\n\t\t\t'apps/web/lighthouse-budget.json',\n"
+				"\t\t\t'scripts/lighthouse-budget.ts',\n\t\t\t'scripts/dev-test.ts',\n\t\t\t'lighthouse-budget.json',\n",
+				"\t\t\t'apps/web/scripts/lighthouse-budget.ts',\n\t\t\t'apps/web/scripts/dev-test.ts',\n\t\t\t'apps/web/lighthouse-budget.json',\n"
 			]
 		]
 	},
@@ -604,28 +548,25 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/check-autumn-config.test.ts': {
-		sha256: '8b9ea14b47ad2fd67f815b1f097ff88abd5d36cab545fa4524f49166a29ab55b',
+		sha256: 'b205eca4fbe3c8ff158a36148b4faae450487830890bcfd45cd406781b410351',
 		edits: [
 			[
-				"\t\t\twriteFileSync(\n\t\t\t\tpath.join(directory, 'autumn.config.ts'),",
-				"\t\t\tconst backend = path.join(directory, 'node_modules/@repo/backend');\n\t\t\tmkdirSync(backend, { recursive: true });\n\t\t\twriteFileSync(path.join(backend, 'package.json'), '{ \"name\": \"@repo/backend\" }\\n');\n\t\t\twriteFileSync(\n\t\t\t\tpath.join(backend, 'autumn.config.ts'),"
+				"\t\t\t\t'autumn.config.ts': `",
+				"\t\t\t\t'node_modules/@repo/backend/package.json': '{ \"name\": \"@repo/backend\" }\\n',\n\t\t\t\t'node_modules/@repo/backend/autumn.config.ts': `"
 			]
 		]
 	},
 	'scripts/lighthouse-budget.ts': {
-		sha256: '7e2715f1d1bcc42f18bff68bafac710577c47654efa825eab44aa41024300bea',
+		sha256: '6dd448edee9442cda4c87c57f5edc704764c61bb918ea4a2dd72e175c497f213',
 		edits: [
 			[
-				"import { FLAT_TREE, inPathSets } from '@repo/tooling/src/path-sets.ts';",
-				"import { inPathSets, type Tree } from '@repo/tooling/src/path-sets.ts';"
+				"const SOURCES = 'src/';",
+				"const SOURCES =\n\t'(?:apps/web/src|packages/backend/(?:confect|convex|convex-components|shared)|packages/(?:emails|product-config|ui)/src)/';"
 			],
+			['\t/^e2e\\//,\n', '\t/^apps\\/web\\/e2e\\//,\n'],
 			[
-				'const LANDING_INDEPENDENT = [\n\t/^docs\\//,\n\t/^(?!src\\/).*\\.md$/,\n\t/^e2e\\//,\n\t/^(?!src\\/).*\\.(?:test|spec)\\.ts$/,\n\t/^(?!src\\/)(?:.*\\/)?test-fixtures\\//,\n',
-				"const SOURCES =\n\t'(?:apps/web/src|packages/backend/(?:confect|convex|convex-components|shared)|packages/(?:emails|product-config|ui)/src)/';\nconst LANDING_INDEPENDENT = [\n\t/^docs\\//,\n\tnew RegExp(`^(?!${SOURCES}).*\\\\.md$`),\n\t/^apps\\/web\\/e2e\\//,\n\tnew RegExp(`^(?!${SOURCES}).*\\\\.(?:test|spec)\\\\.ts$`),\n\tnew RegExp(`^(?!${SOURCES})(?:.*\\\\/)?test-fixtures\\\\/`),\n"
-			],
-			[
-				"const isTestSource = (file: string) =>\n\tfile.startsWith('src/') && inPathSets(FLAT_TREE, file, ['tests']);",
-				"const SOURCE_WORKSPACES: Tree = {\n\tlayout: 'workspace',\n\tworkspaces: [\n\t\t'apps/web/',\n\t\t'packages/backend/',\n\t\t'packages/ui/',\n\t\t'packages/emails/',\n\t\t'packages/product-config/'\n\t]\n};\n\nconst isTestSource = (file: string) =>\n\tnew RegExp(`^${SOURCES}`).test(file) && inPathSets(SOURCE_WORKSPACES, file, ['tests']);"
+				"const SOURCE_TREE: Tree = { layout: 'flat' };",
+				"const SOURCE_TREE: Tree = {\n\tlayout: 'workspace',\n\tworkspaces: [\n\t\t'apps/web/',\n\t\t'packages/backend/',\n\t\t'packages/ui/',\n\t\t'packages/emails/',\n\t\t'packages/product-config/'\n\t]\n};"
 			],
 			[
 				"fs.readFileSync(path.join(process.cwd(), BUDGET_FILE), 'utf8')",
@@ -634,15 +575,11 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/prerender-sync.test.ts': {
-		sha256: '0f84e436a0110f2e2d3ded6a4b968684d1d96af418338e54c08b9c464399a105',
+		sha256: 'fb509da89003646861381764023ce18e62d15666245f3dd6aefab6577c069a01',
 		edits: [
 			[
 				"import * as path from 'node:path';\n",
 				"import * as path from 'node:path';\nimport { fileURLToPath } from 'node:url';\n"
-			],
-			[
-				"import {\n\tassertLocaleFiles,\n\trenderLanguageCodes,\n\trenderStaticTranslations,\n\trenderBrowserTranslations,\n\trenderErrorTranslations,\n\trenderWranglerConfig\n} from './sync-locales';\n",
-				"import {\n\tassertLocaleFiles,\n\trenderStaticTranslations\n} from '@repo/product-config/testing/scripts/sync-locales.ts';\nimport {\n\trenderLanguageCodes,\n\trenderBrowserTranslations,\n\trenderErrorTranslations,\n\trenderWranglerConfig\n} from './sync-locales';\n"
 			],
 			[
 				"path.resolve('src/lib/i18n/static-translations.generated.ts')",
@@ -651,11 +588,20 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/path-sets.ts': {
-		sha256: '1dd25249632ee7bccf149959a44ac082d5bc648ad5bbc6d20ce8ea89a2cf190e',
+		sha256: 'ab634d7c0b13491dccf45df65f663926ed11ac436b41bb4024e567ad5243002d',
 		edits: [
+			[
+				`removedScripts: ${quoted(WEB_TESTS.flat.removedScripts)},`,
+				`removedScripts: ${quoted(WEB_TESTS.tree.removedScripts)},`
+			],
+			[listLines(WEB_TESTS.flat.devDependencies), listLines(WEB_TESTS.tree.devDependencies)],
 			[
 				"\t\t\t\t\t'@confect/server',\n\t\t\t\t\t'@sentry/core',\n",
 				"\t\t\t\t\t'@confect/server',\n\t\t\t\t\t'@repo/emails',\n\t\t\t\t\t'@sentry/core',\n"
+			],
+			[
+				"\t\t\t\treplacedScripts: { test: 'vitest run --passWithNoTests' },\n\t\t\t\tdevDependencies: []\n\t\t\t}",
+				`\t\t\t\treplacedScripts: { test: 'vitest run --passWithNoTests' },\n\t\t\t\tdevDependencies: []\n\t\t\t}${MEMBER_REDUCTION_TEXT}`
 			]
 		]
 	},
@@ -680,23 +626,17 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/vitest-settings.ts': {
-		sha256: '18c6a1a86b5e4f2f49806246692e5962f0b206aa65e38098421e650f951e42fc',
+		sha256: '911e51b4bc974eb71763c50bec472a4cbc84725bcc35aa3ae45178716766bc92',
 		edits: [
 			[
-				'export const toolingTestSettings = {',
-				"export const jsdomAnimationFrameSetup = fileURLToPath(\n\tnew URL('../test-setup/jsdom-animation-frame.ts', import.meta.url)\n);\n\nexport const toolingTestSettings = {"
+				'export const toolingTestSettings = Object.freeze({',
+				"export const jsdomAnimationFrameSetup = fileURLToPath(\n\tnew URL('../test-setup/jsdom-animation-frame.ts', import.meta.url)\n);\n\nexport const toolingTestSettings = Object.freeze({"
 			]
 		]
 	},
 	'scripts/workflow-artifacts.test.ts': {
-		sha256: '78d824a1487414c0ebd691267ec4dccd09a71649cdee08bb0922b440e1313517',
-		edits: [
-			[
-				"path.resolve(import.meta.dirname, '../vite.config.ts')",
-				"path.resolve(import.meta.dirname, '../apps/web/vite.config.ts')"
-			],
-			...UNIT_SHARDS_TEST_EDITS
-		]
+		sha256: '5c8fe91052225b08999ebbf4a198075472933dc1e13b8f25b74913c7e0fb4ac0',
+		edits: UNIT_SHARDS_TEST_EDITS
 	},
 	'src/lib/components/LanguageSwitcher.svelte.test.ts': {
 		sha256: '3ce5a56f5c9112b154de0ee974470a10e4188b08a0a7c63f70c9e4a59e341393',
@@ -783,10 +723,6 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			["'/docs/assets/*'", "'../../../../../docs/assets/*'"]
 		]
 	},
-	'src/lib/docs/source.ts': {
-		sha256: '1cc2b8e334056dd37453d99d6bc1689fe3f9886414a84d32f6279c780a3bf9cb',
-		edits: [['[path.slice(1), value]', "[path.replace(/^(?:\\.\\.\\/)+|^\\//, ''), value]"]]
-	},
 	'src/routes/layout-css.test.ts': {
 		sha256: '213f55319c80f4c70f3a775a3747f0a636c9412410101eca8eb347cc0a4a755d',
 		edits: [
@@ -860,7 +796,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'vite.config.ts': {
-		sha256: '8e84f23ef630c4da6722bf6f89385ad488c55014f14991be6fd6f4085a01b217',
+		sha256: '8be7e445a5d873384505cd4191b1841350ce5b06a6d06b23bdc73bfa30108585',
 		edits: [
 			[
 				"import * as path from 'node:path';\n",

@@ -4,7 +4,7 @@
  * that file, the generator stops and names it, so the entry is rewritten against the new text.
  */
 import { createHash } from 'node:crypto';
-import { CREATOR_CHECKER_EDITS, CREATOR_REPLACEMENTS } from './creator.ts';
+import { CREATOR_REPLACEMENTS } from './creator.ts';
 import { editedText } from './mapper-steps.ts';
 import { imageLines, imageLiterals } from './policy.ts';
 import { readText, StaleInput, writeText, type Run } from './run.ts';
@@ -140,8 +140,7 @@ const CHECKER_EDITS: readonly Edit[] = [
 	[
 		"\t\tledger.ran('oxlint');\n\t\tconsole.log('\\n');\n",
 		"\t\tledger.ran('oxlint');\n\t\tconsole.log('\\n');\n\n\t\tprintHeader(step++, 'Workspace graph');\n\t\tawait runCommand('bun', ['scripts/check-workspace-graph.ts'], atRoot);\n\t\tledger.ran('workspace graph');\n\t\tconsole.log('\\n');\n"
-	],
-	...CREATOR_CHECKER_EDITS
+	]
 ];
 
 const CHECKER_TEST_EDITS: readonly Edit[] = [
@@ -245,8 +244,6 @@ const IMAGED_POLICY_FILES: ReadonlyArray<readonly [from: string, sha256: string]
 
 const DS_IMPORTS: Edit = { all: "'#lib/components/ui/", to: "'@repo/ui/src/components/ui/" };
 
-const ALIASES_IMPORT = "import { aliasesFor } from '../workspace-aliases.js';\n";
-
 const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'eslint/config-coverage.test.ts',
@@ -282,7 +279,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	})),
 	{
 		from: 'eslint.config.js',
-		sha256: '4cbc47bb12d9c2ac06b7ca32fb0c3a065c60f9dfe8bbbcfb9a60c53cd90e938e',
+		sha256: '96e93b03f0840a79b67d789d129facd6002536dacf57f568ed47b8973adbfede',
 		content: {
 			image: 'literals',
 			edits: [
@@ -295,75 +292,35 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 					to: 'packages/backend/confect/convex-env.d.ts'
 				},
 				[
-					"import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';\n",
-					"import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';\nimport { WORKSPACE_ALIASES } from './eslint/workspace-aliases.js';\n"
-				],
-				[
-					"\t\t\t// Mirrors the `#lib/*` entry of package.json \"imports\".\n\t\t\t'local/require-svelte-module-extension': ['error', { aliases: { '#lib/': 'src/lib/' } }],\n",
-					''
-				],
-				[
 					'\t...enforcedShadcnConfig,\n',
 					"\t...enforcedShadcnConfig,\n\t{ settings: { shadcn: { ui: ['@repo/ui/src/components/ui'] } } },\n"
 				],
 				[
 					'\t\tfiles: convexRuntimeFiles\n\t})),\n',
 					"\t\tfiles: convexRuntimeFiles\n\t})),\n\t{\n\t\tfiles: ['src/lib/convex/convex.config.ts'],\n\t\trules: { '@convex-dev/no-process-env': 'off' }\n\t},\n"
-				],
-				[
-					'\t// Fontless invalidates fontless/runtime and its importers mid-request in dev.',
-					"\t...WORKSPACE_ALIASES.map(({ directory, aliases }) => ({\n\t\tfiles: ['src/**/*.{ts,js,svelte}'].filter((pattern) => pattern.startsWith(directory)),\n\t\tplugins: { local: localPlugin },\n\t\trules: {\n\t\t\t'local/require-svelte-module-extension': [\n\t\t\t\t'error',\n\t\t\t\t{ aliases: Object.fromEntries(Object.entries(aliases).filter(([prefix]) => prefix.startsWith('#lib/'))) }\n\t\t\t]\n\t\t}\n\t})).filter(({ files }) => files.length > 0),\n\t// Fontless invalidates fontless/runtime and its importers mid-request in dev."
 				]
 			]
 		}
 	},
 	{
 		from: 'eslint/rules/no-own-barrel-import.js',
-		sha256: '72c4894a204ec8989419ceb61b015fca3354ca6cef233297e11acf45c7471866',
+		sha256: '8e8d439e31a45f7846767d85dcd03b727f8d3602f463c98b0372f33a616bac38',
 		content: {
 			image: 'literals',
-			edits: [
-				[
-					"import { fileURLToPath } from 'node:url';\n",
-					"import { fileURLToPath } from 'node:url';\n" + ALIASES_IMPORT
-				],
-				["const LIB_ALIAS = '#lib/';\n", ''],
-				[
-					"\tif (specifier.startsWith(LIB_ALIAS)) {\n\t\treturn path.join(REPOSITORY_ROOT, 'src/lib', specifier.slice(LIB_ALIAS.length));\n\t}\n",
-					"\tconst aliases = aliasesFor(path.relative(REPOSITORY_ROOT, directory).split(path.sep).join('/'));\n\tconst alias = Object.keys(aliases).find(\n\t\t(prefix) => prefix.startsWith('#lib/') && specifier.startsWith(prefix)\n\t);\n\tif (alias) return path.join(REPOSITORY_ROOT, aliases[alias], specifier.slice(alias.length));\n"
-				]
-			]
+			edits: []
 		}
 	},
 	{
 		from: 'eslint/rules/no-source-text-read.js',
-		sha256: '3bbb89035b08b09e8c6f28281e4f5dbab621a1493920622b01c3388e5d751613',
+		sha256: '0e5cd1e625f9e0c093c9a69108c17bdf2d229f2ac9d473e0b1384f712dcd49df',
 		content: {
 			image: 'literals',
-			edits: [
-				[
-					"import { fileURLToPath, pathToFileURL } from 'node:url';\n",
-					"import { fileURLToPath, pathToFileURL } from 'node:url';\nimport { aliasesFor, workspaceFor } from '../workspace-aliases.js';\n"
-				],
-				['an alias, or rooted at the repository.', 'an alias, or rooted at its workspace.'],
-				[
-					"return specifier.startsWith('/') ? path.join(cwd, specifier) : undefined;",
-					"return specifier.startsWith('/')\n\t\t\t\t? path.join(cwd, workspaceFor(relativeFilename), specifier)\n\t\t\t\t: undefined;"
-				],
-				[
-					"const ALIASES = { '#lib/': 'src/lib/', '#blocks/': 'src/blocks/', '$lib/': 'src/lib/' };",
-					"const ALIAS_PREFIXES = ['#lib/', '#blocks/', '$lib/'];"
-				],
-				[
-					'\t\t\tconst alias = Object.keys(ALIASES).find((prefix) => specifier.startsWith(prefix));\n\t\t\tif (alias) return path.join(cwd, ALIASES[alias], specifier.slice(alias.length));',
-					'\t\t\tconst aliases = aliasesFor(relativeFilename);\n\t\t\tconst alias = Object.keys(aliases).find(\n\t\t\t\t(prefix) =>\n\t\t\t\t\tALIAS_PREFIXES.some((known) => prefix.startsWith(known)) && specifier.startsWith(prefix)\n\t\t\t);\n\t\t\tif (alias) return path.join(cwd, aliases[alias], specifier.slice(alias.length));'
-				]
-			]
+			edits: []
 		}
 	},
 	{
 		from: 'eslint/rules/no-source-text-read.test.ts',
-		sha256: '5e4cf914883b84b03697c767a479599ef2ab0dd34f8c897cfb9e2b89fcc6cbef',
+		sha256: 'c9f20b614e096f42b7edd263b9f95d96480fa80c1e6cd75e29524f876a14a1af',
 		content: {
 			image: 'literals',
 			edits: [
@@ -404,14 +361,8 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'eslint/rules/variants-through-cn.js',
-		sha256: '5f6a1f74f35af5ea9796c70e4cf5e2a42615bfe9c4b6f225fc7cf791a2a372d6',
-		content: [
-			[
-				"const CN_SOURCE = '#lib/utils.js';",
-				"const CN_SOURCES = new Set(['#lib/utils.js', '@repo/ui/src/utils.ts']);"
-			],
-			['source === CN_SOURCE', 'CN_SOURCES.has(source)']
-		]
+		sha256: 'ce5a44b8dfc58b42987d49cccbfb0b44fd050e273e511036771ea916633217cb',
+		content: [["new Set(['#lib/utils.js'])", "new Set(['#lib/utils.js', '@repo/ui/src/utils.ts'])"]]
 	},
 	{
 		from: 'components.json',
@@ -496,10 +447,9 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'knowledge-policy.config.ts',
-		sha256: '1dfa7dfb733be89508457d1e9fa86dd502bcbe256c17d1c02a6614d9ab74ca37',
+		sha256: 'b38089998995143464c4ff29c8a75807f977117203e8e3df906c651589f14eb7',
 		content: {
-			image: 'literals',
-			edits: [['const authoredLegalTemplates = ', 'export const authoredLegalTemplates = ']]
+			image: 'literals'
 		}
 	}
 ];
@@ -542,7 +492,7 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	...SURROUNDING_REPLACEMENTS,
 	{
 		from: 'scripts/static-checks.ts',
-		sha256: '82dac36716b070cf643b215b8c89ded0312261dbf3fe26ed9335b404470d4b51',
+		sha256: 'b25a63e3a6d4924518c630ca74369d0038d552d8e2f3e5d5ad476c531fdeb314',
 		content: CHECKER_EDITS
 	},
 	{
@@ -606,7 +556,7 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'tsconfig.json',
-		sha256: 'b9e84d2dfc23495c0dc9a5cd64e15803e209696cd27ccb621c233e53d5a6413a',
+		sha256: '472ff347976e530398e6679f7a5ebebd44c7204fb66d96ee73575c000f979725',
 		content: APP_TSCONFIG
 	},
 	{
@@ -633,14 +583,6 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 				'@generateTsTypes(path=confect/convex-env.d.ts)'
 			]
 		]
-	},
-	{
-		from: 'src/lib/i18n/static-translations.generated.ts',
-		sha256: 'a453aa74ce967650b5ed5b85d8bb6115cba4ab8a514cb0e8aa941f20682495ab',
-		content: (['en', 'de', 'es', 'fr'] as const).map((code) => [
-			`import ${code} from './${code}.json';`,
-			`import ${code} from './${code}.json' with { type: 'json' };`
-		])
 	},
 	{
 		from: 'scripts/generate-authored-content.ts',

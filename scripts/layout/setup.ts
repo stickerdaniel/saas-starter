@@ -1,233 +1,38 @@
 import type { Replacement } from './replacements.ts';
 
-const LOADER_DIRECTORIES = `const manifest: { workspaces?: string[] } = JSON.parse(
-	readFileSync(path.join(ROOT, 'package.json'), 'utf8')
-);
-const members = (manifest.workspaces ?? []).flatMap((pattern) =>
-	pattern.endsWith('/*')
-		? readdirSync(path.join(ROOT, pattern.slice(0, -2)), { withFileTypes: true })
-				.filter((entry) => entry.isDirectory())
-				.map((entry) => \`\${pattern.slice(0, -1)}\${entry.name}\`)
-		: [pattern]
-);
-const directories = [
-	'.',
-	...members.filter((member) => existsSync(path.join(ROOT, member, 'package.json')))
-];
-
-`;
-
-const LOADER_CASES = `describe("Bun's default dotenv loader", () => {
-	it.each(directories)('has a bunfig.toml in %s', (directory) => {
-		expect(existsSync(path.join(ROOT, directory, 'bunfig.toml')), directory).toBe(true);
-	});
-
-	it.each(directories.slice(0, 2))('stays off under the bunfig.toml of %s', (directory) => {
-		const config = path.join(ROOT, directory, 'bunfig.toml');
-`;
-
-const REDUCE_MANIFEST_CASES = `const manifestText = (root: WorkspaceRoot) =>
-	readFileSync(join(import.meta.dirname, '..', root, 'package.json'), 'utf8');
-
-const CREATOR = 'packages/create-saas-starter/';
-const hasCreator = existsSync(join(import.meta.dirname, '..', CREATOR, 'package.json'));
-
-type Row = [WorkspaceRoot, string, string[], string[]];
-const creatorRows: Row[] = hasCreator ? [[CREATOR, 'vitest run --passWithNoTests', [], []]] : [];
-
-interface Manifest {
-	scripts: Record<string, string>;
-	devDependencies?: Record<string, string>;
-	exports?: Record<string, string>;
-}
-
-const removed = (full: object = {}, reduced: object = {}) =>
-	Object.keys(full).filter((name) => !Object.hasOwn(reduced, name));
-
-describe('reduceManifest', () => {
-	it('returns the text unchanged when no set is removed, whatever its formatting', () => {
-		const compact = '{"scripts":{"test":"vitest"},"devDependencies":{}}';
-		expect(reduceManifest(compact, [])).toBe(compact);
-	});
-
-	it.each<Row>([
-		[
-			'',
-			"bun run --filter './apps/*' --filter './packages/*' test",
-			['check:reduced-export', 'check:created-project', 'test:upstream-report'],
-			[
-				'@confect/core',
-				'@tailwindcss/oxide',
-				'strip-ansi',
-				'svelte-streamdown',
-				'tinyglobby',
-				'yaml'
-			]
-		],
-		[
-			'apps/web/',
-			'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay',
-			['check:docs-fixture', 'test:e2e', 'test:e2e:headed'],
-			[
-				'@axe-core/playwright',
-				'@confect/core',
-				'@confect/server',
-				'@repo/emails',
-				'@sentry/core',
-				'convex-test',
-				'dom-accessibility-api',
-				'miniflare'
-			]
-		],
-		['packages/backend/', 'vitest --run --passWithNoTests', ['test:bun'], ['parse5']],
-		...creatorRows,
-		[
-			'packages/eslint-plugin/',
-			'vitest --run --passWithNoTests',
-			[],
-			['svelte-eslint-parser', 'typescript-eslint']
-		],
-		[
-			'packages/ui/',
-			'vitest --run --passWithNoTests',
-			[],
-			['@tailwindcss/node', '@tailwindcss/oxide', '@tolgee/format-icu']
-		]
-	])(
-		'runs only the remaining suites of %spackage.json and drops what only the tests used',
-		(root, test, scripts, dependencies) => {
-			const full: Manifest = JSON.parse(manifestText(root));
-			const reduced: Manifest = JSON.parse(reduceManifest(manifestText(root), ['tests'], root));
-
-			expect(reduced.scripts.test).toBe(test);
-			expect(removed(full.scripts, reduced.scripts)).toEqual(scripts);
-			expect(removed(full.devDependencies, reduced.devDependencies)).toEqual(dependencies);
-		}
-	);
-
-	it.runIf(hasCreator)(
-		'keeps the creator test strict in the full tree and its reduced manifest as it is',
-		() => {
-			const reduced = reduceManifest(manifestText(CREATOR), ['tests'], CREATOR);
-
-			expect(JSON.parse(manifestText(CREATOR)).scripts.test).toBe('vitest run');
-			expect(reduceManifest(reduced, ['tests'], CREATOR)).toBe(reduced);
-		}
-	);
-
-	it.each<WorkspaceRoot>(['packages/backend/', 'packages/ui/', 'packages/emails/', 'packages/tooling/'])(
-		'drops the testing entries of %spackage.json and keeps its other entries',
-		(root) => {
-			const full: Manifest = JSON.parse(manifestText(root));
-			const reduced: Manifest = JSON.parse(reduceManifest(manifestText(root), ['tests'], root));
-			const keys = Object.keys(full.exports ?? {});
-			const testing = keys.filter((key) => key.startsWith('./testing/'));
-
-			expect(testing).not.toEqual([]);
-			expect(removed(full.exports, reduced.exports)).toEqual(testing);
-			expect(Object.keys(reduced.exports ?? {})).toEqual(
-				keys.filter((key) => !key.startsWith('./testing/'))
-			);
-		}
-	);
-
-	it.each<[string, (full: Manifest) => Manifest, string]>([
-		[
-			'whose suite scripts were renamed',
-			(full) => {
-				const { 'test:e2e': e2e = '', ...scripts } = full.scripts;
-				return { ...full, scripts: { ...scripts, 'ci:e2e': e2e } };
-			},
-			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@confect/core","@confect/server","@repo/emails","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
-		],
-		[
-			'that is reduced but has miniflare back',
-			(full) => {
-				const reduced: Manifest = JSON.parse(
-					reduceManifest(JSON.stringify(full), ['tests'], 'apps/web/')
-				);
-				return {
-					...reduced,
-					devDependencies: { ...reduced.devDependencies, miniflare: '^4.0.0' }
-				};
-			},
-			'it names the scripts [] and the devDependencies ["miniflare"]'
-		]
-	])('throws for an app manifest %s', (_, shape, names) => {
-		const text = JSON.stringify(shape(JSON.parse(manifestText('apps/web/'))));
-
-		expect(() => reduceManifest(text, ['tests'], 'apps/web/')).toThrow(
-			\`apps/web/package.json is neither full nor reduced for the tests set: \${names}\`
-		);
-	});
-
-	it.each<WorkspaceRoot>(['', 'apps/web/', 'packages/backend/', 'packages/ui/'])(
-		'returns a reduced %spackage.json as it is',
-		(root) => {
-			const compact = JSON.stringify(
-				JSON.parse(reduceManifest(manifestText(root), ['tests'], root))
-			);
-
-			expect(reduceManifest(compact, ['tests'], root)).toBe(compact);
-		}
-	);
-});
-
-`;
-
-const PATH_SET_ROOT_CASE = `\tit('removes only scripts that package.json has', () => {
-		const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-
-		expect(
-			Object.values(pathSets).flatMap(({ removedScripts }) =>
-				removedScripts.filter((script) => !Object.hasOwn(scripts, script))
-			)
-		).toEqual([]);
-	});
-});
-`;
-
-const PATH_SET_MANIFEST_CASE = `	it('removes only scripts that the manifest of each workspace has', () => {
-		expect(
-			Object.values(pathSets).flatMap(({ workspaceManifests }) =>
-				Object.entries(workspaceManifests).flatMap(([workspace, { removedScripts }]) => {
-					if (removedScripts.length === 0) return [];
-					const { scripts } = JSON.parse(
-						readFileSync(join(root, workspace, 'package.json'), 'utf8')
-					);
-					return removedScripts
-						.filter((script) => !Object.hasOwn(scripts, script))
-						.map((script) => \`\${workspace}package.json lacks \${script}\`);
-				})
-			)
-		).toEqual([]);
-	});
-});
-`;
-
 export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'scripts/export-profile.test.ts',
-		sha256: '885d570f4e1f50a407b4ea979161d9c3d4cb44678bea845620de3eb1b146d827',
+		sha256: '9e589d59dc4d18a89f178019335679cd2870c1362a47889c99443cea84eb4ac4',
 		content: [
 			[
-				"import { FLAT_TREE } from '../packages/tooling/src/path-sets';",
-				"import { FLAT_TREE, type WorkspaceRoot } from '../packages/tooling/src/path-sets';"
+				"const FLAT_ROOT: Subject = { file: join(import.meta.dirname, '..', 'package.json') };\n",
+				''
 			],
 			{
-				from: 'const manifestText = readFileSync(',
-				until: "describe('deletePathSets', () => {",
-				to: REDUCE_MANIFEST_CASES
-			}
+				from: "\t\t[\n\t\t\t'package.json',\n\t\t\tFLAT_ROOT,",
+				until: "\t\t[\n\t\t\t'the workspace root package.json',\n\t\t\tv3(''),",
+				to: ''
+			},
+			{
+				from: "\t\t[\n\t\t\t'package.json',\n\t\t\t'whose suite scripts were renamed',",
+				until: "\t\t[\n\t\t\t'apps/web/package.json',\n\t\t\t'whose suite scripts were renamed',",
+				to: ''
+			},
+			["\t\t['package.json', FLAT_ROOT],\n", '']
 		]
 	},
 	{
 		from: 'scripts/path-sets.contract.test.ts',
-		sha256: 'da9e6c1fbba4e9dbd2a88e9ab54b834a1e58f16d51f666004dc7fd7f256abd78',
+		sha256: 'dc163674634af6ffa59b65a59677f5a40e84ca27b4403c385fdb734514fbc3e6',
 		content: [
 			[
 				"import { FLAT_TREE, inPathSets, isPathSetNameList, pathSets } from '../packages/tooling/src/path-sets';",
 				"import { inPathSets, isPathSetNameList, pathSets } from '../packages/tooling/src/path-sets';\nimport { SETUP_LAYOUTS } from './template-setup';"
+			],
+			[
+				"const WORKSPACE_TREE = 'scripts/__fixtures__/template-setup/v3/';",
+				"const WORKSPACE_TREE = '';"
 			],
 			[
 				"const confectModules = tracked('src/lib/confect/*.ts');",
@@ -237,24 +42,10 @@ export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 				"inPathSets(FLAT_TREE, path, ['tests'])",
 				"inPathSets(SETUP_LAYOUTS[3].tree, path, ['tests'])"
 			],
-			[PATH_SET_ROOT_CASE, PATH_SET_MANIFEST_CASE]
-		]
-	},
-	{
-		from: 'scripts/bun-dotenv-loader.test.ts',
-		sha256: '6dd04d79079f1b714e056c72701ba2c5970f6b9adc7cfba92f151903bdc4788a',
-		content: [
-			['\tmkdtempSync,\n\treadFileSync,\n', '\tmkdtempSync,\n\treaddirSync,\n\treadFileSync,\n'],
-			["const CREATOR = 'packages/create-saas-starter';\n", ''],
 			{
-				from: 'const manifest: { workspaces?: string[] } = JSON.parse(',
-				until: 'const scratches: string[] = [];',
-				to: LOADER_DIRECTORIES
-			},
-			{
-				from: `describe("Bun's default dotenv loader", () => {`,
-				until: '\t\texpect(existsSync(config), `${directory} has no bunfig.toml`).toBe(true);\n',
-				to: LOADER_CASES
+				from: "\tit('removes only scripts that package.json has', () => {",
+				until: "\tit('removes only scripts that the manifest of each workspace has', () => {",
+				to: ''
 			}
 		]
 	}

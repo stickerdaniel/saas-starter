@@ -577,6 +577,21 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		owner: 'root'
 	},
 	{
+		from: 'scripts/layout/tree/workflow-commands.ts',
+		to: 'scripts/workflow-commands.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/workflow-commands.test.ts',
+		to: 'scripts/workflow-commands.test.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/catalog-manifest.ts',
+		to: 'packages/product-config/scripts/catalog-manifest.ts',
+		owner: 'product-config'
+	},
+	{
 		from: 'scripts/__fixtures__/static-checks/workspace-layout.ts',
 		to: 'scripts/workspace-check-layout.ts',
 		owner: 'root'

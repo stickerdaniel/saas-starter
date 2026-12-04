@@ -113,6 +113,8 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 		},
 		'create-saas-starter': {
 			directory: WORKSPACES['create-saas-starter'].root,
+			rootScripts: [],
+			ownScripts: ['typecheck', 'test', 'build', 'test:packed'],
 			routes: {
 				misspell: EVERY_PATH,
 				eslint: EVERY_PATH,

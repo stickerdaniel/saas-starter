@@ -18,20 +18,9 @@ import { FLAT_LIVE_SOURCE } from './tree/flat-live-source.ts';
 import { KNIP_CONFIG, KNIP_CONFIG_TEST } from './tree/knip-config.ts';
 import { TYPE_ROUTING_TEST } from './tree/type-routing-test.ts';
 import { WORKSPACE_EXPORTS_TEST } from './tree/workspace-exports-test.ts';
+import { WORKSPACE_MANIFESTS_TEST } from './tree/workspace-manifests-test.ts';
 import { WORKSPACE_VERSIONS_TEST } from './tree/workspace-versions-test.ts';
-
-const KNOWLEDGE_SELECTOR_TEST = `import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
-import { authoredLegalTemplates } from '../../knowledge-policy.config';
-
-const checkout = fileURLToPath(new URL('../..', import.meta.url));
-
-it('excludes legal templates that the checkout tracks', () => {
-\tconst tracked = spawnSync('git', ['ls-files', '-z'], { cwd: checkout, encoding: 'utf8' }).stdout.split('\\0');
-\texpect(tracked.filter((path) => authoredLegalTemplates(path))).not.toEqual([]);
-});
-`;
+import { WORKFLOW_DISCOVERY } from './tree/workflow-discovery.ts';
 
 export interface ProjectFile {
 	readonly path: string;
@@ -263,16 +252,13 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		text: readFileSync(new URL('./tree/workspace-exports.ts', import.meta.url), 'utf8')
 	},
 	{ path: 'scripts/workspace-exports.test.ts', text: WORKSPACE_EXPORTS_TEST },
+	{ path: 'scripts/export-profile.workspaces.test.ts', text: WORKSPACE_MANIFESTS_TEST },
 	{ path: 'knip.config.ts', text: KNIP_CONFIG },
 	{ path: 'scripts/knip-config.test.ts', text: KNIP_CONFIG_TEST },
 	{ path: 'scripts/command-surface.test.ts', text: COMMAND_SURFACE_TEST },
 	{ path: 'scripts/heavy-suites.ts', text: HEAVY_SUITES },
 	{ path: 'scripts/flat-live-source.ts', text: FLAT_LIVE_SOURCE },
-	{
-		path: 'eslint/workspace-aliases.js',
-		text: readFileSync(new URL('./tree/workspace-aliases.js', import.meta.url), 'utf8')
-	},
-	{ path: 'scripts/knowledge-policy/config.test.ts', text: KNOWLEDGE_SELECTOR_TEST },
+	{ path: 'scripts/workflow-discovery.ts', text: WORKFLOW_DISCOVERY },
 	{ path: 'scripts/workspace-versions.test.ts', text: WORKSPACE_VERSIONS_TEST },
 	{ path: 'scripts/workspace-check-layout.test.ts', text: TYPE_ROUTING_TEST },
 	...SURROUNDING_PROJECT_FILES,

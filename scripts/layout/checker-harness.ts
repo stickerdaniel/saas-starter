@@ -30,19 +30,24 @@ export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 		'\t\t\tseedGeneratedKitProject(templateApp);'
 	],
 	[
-		"\t\t\tsymlinkSync(\n\t\t\t\tpath.join(checkerTemplateRepository, 'node_modules'),\n\t\t\t\tpath.join(repository, 'node_modules'),\n\t\t\t\tprocess.platform === 'win32' ? 'junction' : 'dir'\n\t\t\t);",
-		"\t\t\tfor (const modules of ['node_modules', 'apps/web/node_modules']) {\n\t\t\t\tsymlinkSync(\n\t\t\t\t\tpath.join(checkerTemplateRepository, modules),\n\t\t\t\t\tpath.join(repository, modules),\n\t\t\t\t\tprocess.platform === 'win32' ? 'junction' : 'dir'\n\t\t\t\t);\n\t\t\t}"
+		"for (const modules of ['node_modules'])",
+		"for (const modules of ['node_modules', 'apps/web/node_modules'])"
 	]
 ];
 
 export const CREATOR_GUARD_TEST_EDITS: readonly Edit[] = [
 	[
-		'\tCLI_TYPES,\n\tKNIP,\n\tcliKnipInvocations,\n\tknipInvocations,\n',
-		'\tCLI_TYPES,\n\tKNIP,\n\tcliKnipInvocations,\n\tknipRuns,\n'
+		"\t\t\t\tknipRunsIn(['', 'packages/create-saas-starter'])\n",
+		"\t\t\t\tknipRunsIn([\n\t\t\t\t\t'apps/web',\n\t\t\t\t\t'packages/backend',\n\t\t\t\t\t'packages/create-saas-starter',\n\t\t\t\t\t'packages/emails',\n\t\t\t\t\t'packages/eslint-plugin',\n\t\t\t\t\t'packages/product-config',\n\t\t\t\t\t'packages/tooling',\n\t\t\t\t\t'packages/ui'\n\t\t\t\t])\n"
+	],
+	{ all: 'FLAT_CHECK_LAYOUT', to: 'WORKSPACE_CHECK_LAYOUT' },
+	[
+		'\t\t\t\t"import { creatorPackageState, WORKSPACE_CHECK_LAYOUT } from \'./scripts/static-checks\';",\n',
+		'\t\t\t\t"import { creatorPackageState } from \'./scripts/static-checks\';",\n\t\t\t\t"import { WORKSPACE_CHECK_LAYOUT } from \'./scripts/workspace-check-layout\';",\n'
 	],
 	[
-		'\t\t\texpect(knipInvocations(checkout)).toEqual([KNIP]);\n\t\t\texpect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);',
-		"\t\t\texpect(knipRuns(checkout)).toEqual(\n\t\t\t\t[\n\t\t\t\t\t'apps/web',\n\t\t\t\t\t'packages/backend',\n\t\t\t\t\t'packages/ui',\n\t\t\t\t\t'packages/emails',\n\t\t\t\t\t'packages/product-config',\n\t\t\t\t\t'packages/tooling',\n\t\t\t\t\t'packages/eslint-plugin',\n\t\t\t\t\t'packages/create-saas-starter'\n\t\t\t\t].map((cwd) => ({ ...KNIP, cwd }))\n\t\t\t);\n\t\t\texpect(cliKnipInvocations(checkout)).toEqual([CLI_KNIP]);"
+		"it('accepts the creator scripts where the flat layout keeps them'",
+		"it('accepts the creator scripts where the workspace layout keeps them'"
 	],
 	[
 		"const STANDALONE = 'type-coverage-probe.ts';\n\tconst COVERED = 'src/lib/billing/checkout-result.ts';",

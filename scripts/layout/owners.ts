@@ -14,6 +14,7 @@ export type Section = 'dependencies' | 'devDependencies';
 
 export const DEPENDENCY_OWNERS = {
 	'@ai-sdk/provider': ['web', 'backend'],
+	'@antithesishq/bombadil': ['web'],
 	'@axe-core/playwright': ['web'],
 	'@better-auth/oauth-provider': ['web', 'backend'],
 	'@better-auth/passkey': ['web', 'backend'],
@@ -230,6 +231,7 @@ export const SCRIPT_OWNERS = {
 	'check:precommit': 'root',
 	'test:e2e': 'web',
 	'test:e2e:headed': 'web',
+	'test:properties': 'web',
 	test: 'root',
 	'test:unit': 'web',
 	'test:bun': 'backend',
@@ -358,7 +360,7 @@ export const REPLACED_ROOT_SCRIPTS = {
 	'lint:convex': 'oxlint',
 	'i18n:pull':
 		'varlock run -- bun run _tolgee:pull && prettier --write src/i18n/*.json && bun run i18n:sync',
-	'i18n:sync': 'bun scripts/sync-locales.ts',
+	'i18n:sync': 'bun scripts/sync-locale-catalogs.ts && bun scripts/sync-locales.ts',
 	'_tolgee:pull': 'tolgee pull',
 	'_tolgee:push': 'tolgee push',
 	'_tolgee:cleanup':
