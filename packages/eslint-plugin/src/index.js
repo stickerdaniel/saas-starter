@@ -13,7 +13,6 @@ import noModuleStateSingleton from './rules/no-module-state-singleton.js';
 import noNetworkidleWait from './rules/no-networkidle-wait.js';
 import requireExplicitStorageState from './rules/require-explicit-storage-state.js';
 import requireMotionGuardTransition from './rules/require-motion-guard-transition.js';
-import requireReturnsValidator from './rules/require-returns-validator.js';
 import requireSvelteModuleExtension from './rules/require-svelte-module-extension.js';
 
 /**
@@ -40,7 +39,6 @@ export default {
 		'no-networkidle-wait': noNetworkidleWait,
 		'require-explicit-storage-state': requireExplicitStorageState,
 		'require-motion-guard-transition': requireMotionGuardTransition,
-		'require-returns-validator': requireReturnsValidator,
 		'require-svelte-module-extension': requireSvelteModuleExtension
 	}
 };

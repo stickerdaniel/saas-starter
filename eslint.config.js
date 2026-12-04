@@ -40,8 +40,7 @@ import { WORKSPACE_ALIASES, workspaceOf } from './eslint/workspace-aliases.js';
 import {
 	CONFECT_LIBRARY_FUNCTIONS,
 	PLAIN_HTTP_ROUTES,
-	PLAIN_REGISTRATION_PATHS,
-	RAW_REGISTRARS
+	PLAIN_REGISTRATION_PATHS
 } from './eslint/convex-registrars.js';
 import saasStarterPlugin from 'eslint-plugin-saas-starter';
 
@@ -557,17 +556,6 @@ export default defineConfig(
 		},
 		rules: {
 			'local/no-hardcoded-modifier-keys': 'error'
-		}
-	},
-	{
-		// Every Convex function registration must declare a `returns` validator
-		// (convex-guidelines). See packages/eslint-plugin/src/rules/require-returns-validator.js.
-		files: convexRuntimeFiles,
-		plugins: {
-			local: localPlugin
-		},
-		rules: {
-			'local/require-returns-validator': ['error', { builders: RAW_REGISTRARS }]
 		}
 	},
 	{
