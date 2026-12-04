@@ -23,6 +23,7 @@ import noAnimatedPixelPressRule from './eslint/rules/no-animated-pixel-press.js'
 import preferShadcnPrimitivesRule from './eslint/rules/prefer-shadcn-primitives.js';
 import preferShadcnSliderImportsRule from './eslint/rules/prefer-shadcn-slider-imports.js';
 import noOwnBarrelImportRule from './eslint/rules/no-own-barrel-import.js';
+import workerScanEntryRule from './eslint/rules/worker-scan-entry.js';
 import variantsThroughCnRule from './eslint/rules/variants-through-cn.js';
 import safeSvelteParser from './eslint/parsers/safe-svelte-parser.js';
 import noMiddleDotOrEmDashRule from './eslint/rules/no-middle-dot-or-em-dash.js';
@@ -224,6 +225,7 @@ const localPlugin = {
 		'prefer-shadcn-primitives': preferShadcnPrimitivesRule,
 		'prefer-shadcn-slider-imports': preferShadcnSliderImportsRule,
 		'no-own-barrel-import': noOwnBarrelImportRule,
+		'worker-scan-entry': workerScanEntryRule,
 		'variants-through-cn': variantsThroughCnRule,
 		'no-middle-dot-or-em-dash': noMiddleDotOrEmDashRule,
 		'no-test-in-loop': noTestInLoopRule,
@@ -798,27 +800,15 @@ export default defineConfig(
 			]
 		}
 	},
-	// Vite's dependency scan reads Worker sources only through the `*.worker.ts`
-	// entries in vite.config.ts; another Worker's packages get optimized late, and
-	// the dev server reloads the page.
+	// Vite's dependency scan reads Workers only through the src/**/*.worker.ts
+	// entries in vite.config.ts; a dependency it misses reloads the dev page.
 	{
-		files: ['src/**/*.{ts,svelte}'],
+		files: ['src/**/*.{js,ts,svelte}'],
+		plugins: {
+			local: localPlugin
+		},
 		rules: {
-			'no-restricted-syntax': [
-				'error',
-				{
-					selector:
-						"NewExpression[callee.name=/^(Shared)?Worker$/]:not([arguments.0.type='NewExpression'][arguments.0.callee.name='URL'][arguments.0.arguments.0.value=/[.]worker[.]ts$/])",
-					message:
-						"Start a Worker as `new Worker(new URL('./name.worker.ts', import.meta.url))`: Vite's dependency scan reads only `src/**/*.worker.ts` Workers, and a late dependency reloads the dev page."
-				},
-				{
-					selector:
-						':matches(ImportDeclaration, ImportExpression)[source.value=/[?](shared)?worker/]',
-					message:
-						"Start a Worker as `new Worker(new URL('./name.worker.ts', import.meta.url))`: Vite's dependency scan does not follow a `?worker` import, and a late dependency reloads the dev page."
-				}
-			]
+			'local/worker-scan-entry': 'error'
 		}
 	},
 	// Tolgee() is TolgeeCore() plus the browser-extension plugin, whose handshake
