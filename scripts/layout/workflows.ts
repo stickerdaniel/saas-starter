@@ -72,7 +72,7 @@ const inWeb = (indent: number, run: string): Edit => [
 
 const WINDOWS_FLAT = String.raw`package\.json|bun\.lock|tsconfig(\.tooling)?\.json|vitest\.tooling\.config\.ts|scripts/vitest-(settings|git-env)\.ts|README\.md|wrangler\.toml|src/app\.html|src/lib/docs/(catalog|starter-pages|types)\.ts|static/manifest\.webmanifest|packages/create-saas-starter/.*|src/lib/config/(legal|site)\.ts|src/lib/content/legal-(content-dates|metadata)\.ts|src/lib/licenses/catalogue\.ts|knowledge-policy\.config\.ts|\.agents/skills/upstream-sync/layout/v3\.ts|\.agents/skills/upstream-sync/scripts/scaffold-marker\.ts|packages/eslint-plugin/src/control-character-policy\.js|src/lib/i18n/language-codes\.generated\.js|scripts/(confect-codegen(\.closure\.test|\.fixtures)?\.ts|dev-cloud(\.test)?\.ts|dev-restart-files\.ts|dev-lockfile\.test\.ts|create-saas-starter\.integration\.test\.ts|template-setup(\.integration\.test|\.test)?\.ts|export-profile\.ts|path-sets\.ts|__fixtures__/template-setup/.*|git-context(\.test)?\.ts|private-checkout\.test\.ts|knowledge-policy/.*|english-policy/.*|third-party-licenses/.*|static-checks(\.test|\.processes\.test|\.knip(-cli|-types)?\.test)?\.ts|svelte-kit-sync-lock(\.test)?\.ts|checkout-lock(\.test)?\.ts|terminal-output\.ts|test-executable\.ts|__fixtures__/static-checks/.*|windows-job(\.ts|-runner\.ps1))`;
 
-const WINDOWS_TREE = String.raw`package\.json|bun\.lock|tsconfig(\.tooling)?\.json|vitest\.tooling\.config\.ts|README\.md|knowledge-policy\.config\.ts|(apps|packages)/[^/]+/package\.json|packages/tooling/tsconfig\.base\.json|packages/create-saas-starter/.*|apps/web/(tsconfig\.json|vite\.config\.ts|wrangler\.toml|src/app\.html|src/env\.ts|src/lib/security/csp\.js|src/lib/content/legal-template\.ts|src/lib/docs/(catalog|starter-pages|types)\.ts|static/manifest\.webmanifest|src/lib/content/legal-(content-dates|metadata)\.ts|src/lib/licenses/catalogue\.ts|src/lib/i18n/language-codes\.generated\.js|scripts/(dev-cloud(\.test)?\.ts|dev-restart-files\.ts|third-party-licenses/.*|svelte-kit-sync-lock(\.test)?\.ts|(module-graph-plugin|css-sources|vitest-sequencer|inline-styles|legal-document|kit-generated-hmr|marketing-fonts|strip-varlock-secrets|dev-ports|build-target|app-version)\.ts))|packages/product-config/src/config/(legal|site)\.ts|packages/eslint-plugin/src/control-character-policy\.js|packages/tooling/src/(vitest-(settings|git-env)\.ts|path-sets\.ts|git-context(\.test)?\.ts|private-checkout(\.test)?\.ts|test-executable\.ts|windows-job(\.ts|-runner\.ps1))|packages/backend/scripts/(confect-codegen(\.closure\.test|\.fixtures)?\.ts|checkout-lock(\.test)?\.ts)|\.agents/skills/upstream-sync/layout/v3\.ts|\.agents/skills/upstream-sync/scripts/scaffold-marker\.ts|scripts/(heavy-suites\.ts|flat-live-source\.ts|dev-lockfile\.test\.ts|create-saas-starter\.integration\.test\.ts|template-setup(\.integration\.test|\.test)?\.ts|export-profile\.ts|workspace-check-layout\.ts|__fixtures__/template-setup/.*|knowledge-policy/.*|english-policy/.*|static-checks(\.test|\.processes\.test|\.knip(-cli|-types)?\.test)?\.ts|terminal-output\.ts|__fixtures__/static-checks/.*)`;
+const WINDOWS_TREE = String.raw`package\.json|bun\.lock|tsconfig(\.tooling)?\.json|vitest\.tooling\.config\.ts|README\.md|knowledge-policy\.config\.ts|(apps|packages)/[^/]+/package\.json|packages/tooling/tsconfig\.base\.json|packages/create-saas-starter/.*|apps/web/(tsconfig\.json|vite\.config\.ts|wrangler\.toml|src/app\.html|src/env\.ts|src/lib/security/csp\.js|src/lib/content/legal-template\.ts|src/lib/docs/(catalog|starter-pages|types)\.ts|static/manifest\.webmanifest|src/lib/content/legal-(content-dates|metadata)\.ts|src/lib/licenses/catalogue\.ts|src/lib/i18n/language-codes\.generated\.js|scripts/(dev-cloud(\.test)?\.ts|dev-restart-files\.ts|third-party-licenses/.*|svelte-kit-sync-lock(\.test)?\.ts|(module-graph-plugin|css-sources|vitest-sequencer|inline-styles|legal-document|kit-generated-hmr|marketing-fonts|strip-varlock-secrets|dev-ports|build-target|app-version)\.ts))|packages/product-config/src/config/(legal|site)\.ts|packages/eslint-plugin/src/control-character-policy\.js|packages/tooling/src/(vitest-(settings|git-env)\.ts|path-sets\.ts|git-context(\.test)?\.ts|private-checkout(\.test)?\.ts|test-executable\.ts|windows-job(\.ts|-runner\.ps1))|packages/backend/scripts/(confect-codegen(\.closure\.test|\.fixtures)?\.ts|checkout-lock(\.test)?\.ts)|\.agents/skills/upstream-sync/layout/v3\.ts|\.agents/skills/upstream-sync/scripts/scaffold-marker\.ts|scripts/(heavy-suites\.ts|flat-live-source\.ts|flat-specifiers\.ts|dev-lockfile\.test\.ts|create-saas-starter\.integration\.test\.ts|template-setup(\.integration\.test|\.test)?\.ts|export-profile\.ts|workspace-check-layout\.ts|__fixtures__/template-setup/.*|knowledge-policy/.*|english-policy/.*|static-checks(\.test|\.processes\.test|\.knip(-cli|-types)?\.test)?\.ts|terminal-output\.ts|__fixtures__/static-checks/.*)`;
 
 const FLAT_UNIT_SHARDS = ['app', 'tooling']
 	.flatMap((project) =>
@@ -110,6 +110,10 @@ const CREATOR_ROOT_TESTS =
 	'scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts';
 
 const CREATOR_FILTERS: readonly Edit[] = [
+	plainFilter('scripts/check-reduced-export.ts', [
+		'scripts/check-reduced-export.ts',
+		'scripts/inventory-violations.ts'
+	]),
 	plainFilter('scripts/create-saas-starter-workflows.test.ts', [
 		'scripts/create-saas-starter-workflows.test.ts',
 		'scripts/workflow-commands.ts',
@@ -146,6 +150,7 @@ const CREATOR_FILTERS: readonly Edit[] = [
 		'packages/tooling/tsconfig.base.json',
 		'scripts/heavy-suites.ts',
 		'scripts/flat-live-source.ts',
+		'scripts/flat-specifiers.ts',
 		'apps/web/scripts/vitest-sequencer.ts'
 	]),
 	plainFilter('.github/workflows/windows-process-lifecycle.yml', [
@@ -188,6 +193,7 @@ const TEMPLATE_SETUP_FILTERS: readonly Edit[] = [
 		'packages/tooling/src/vitest-git-env.ts',
 		'scripts/heavy-suites.ts',
 		'scripts/flat-live-source.ts',
+		'scripts/flat-specifiers.ts',
 		'apps/web/scripts/vitest-sequencer.ts'
 	])
 ];

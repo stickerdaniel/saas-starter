@@ -84,14 +84,13 @@ export default {
 `;
 
 export const KNIP_CONFIG_TEST = `import { readFileSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import config from '../knip.config.ts';
+import { entryExports, type KnipSection } from './knip-surface.ts';
 
 const ROOT = join(import.meta.dirname, '..');
-const workspaces: Readonly<
-	Record<string, { entry?: string | readonly string[]; includeEntryExports?: boolean }>
-> = config.workspaces;
+const workspaces: Readonly<Record<string, KnipSection>> = config.workspaces;
 const PACKAGES = [
 	'packages/ui',
 	'packages/product-config',
@@ -101,15 +100,9 @@ const PACKAGES = [
 
 it.each(PACKAGES)('reads the exports map of %s as its public surface', (workspace) => {
 	const section = workspaces[workspace];
-	const manifest: { exports?: Record<string, string | Record<string, string>> } = JSON.parse(
-		readFileSync(join(ROOT, workspace, 'package.json'), 'utf8')
-	);
-	const surface = Object.values(manifest.exports ?? {})
-		.flatMap((target) => (typeof target === 'string' ? [target] : Object.values(target)))
-		.map((file) => posix.normalize(file));
-	const globs = [section?.entry ?? []].flat().filter((glob) => !glob.startsWith('!'));
+	const manifest = JSON.parse(readFileSync(join(ROOT, workspace, 'package.json'), 'utf8'));
 
 	expect(section?.includeEntryExports).toBe(true);
-	expect(surface.filter((file) => globs.some((glob) => posix.matchesGlob(file, glob)))).toEqual([]);
+	expect(entryExports(manifest, section)).toEqual([]);
 });
 `;

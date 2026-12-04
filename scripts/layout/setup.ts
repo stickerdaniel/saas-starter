@@ -101,9 +101,7 @@ const codegenRoots = [\`\${BACKEND}/convex\`, \`\${BACKEND}/confect/_generated\`
 const INVENTORY_READER = \`\${BACKEND}/scripts/backend-inventory.ts\`;
 `;
 
-const REDUCED_EXPORT_INVENTORY = `type Inventory = Readonly<Record<string, readonly string[]>>;
-
-function backendInventory(reader: string, checkout: string): Inventory {
+const REDUCED_EXPORT_INVENTORY = `function backendInventory(reader: string, checkout: string): Inventory {
 	const result = spawnSync('bun', [reader, join(checkout, BACKEND)], {
 		cwd: join(checkout, BACKEND),
 		encoding: 'utf8',
@@ -113,17 +111,6 @@ function backendInventory(reader: string, checkout: string): Inventory {
 	if (result.status !== 0)
 		fail(\`The backend inventory of \${checkout} exited with \${result.status}:\\n\${result.stderr}\`);
 	return JSON.parse(result.stdout);
-}
-
-function inventoryViolations(expected: Inventory, actual: Inventory): string[] {
-	return [...new Set([...Object.keys(expected), ...Object.keys(actual)])].flatMap((kind) => {
-		const present = new Set(actual[kind]);
-		const wanted = new Set(expected[kind]);
-		return [
-			...[...wanted].filter((entry) => !present.has(entry)).map((entry) => \`missing \${kind}\\t\${entry}\`),
-			...[...present].filter((entry) => !wanted.has(entry)).map((entry) => \`extra \${kind}\\t\${entry}\`)
-		];
-	});
 }
 
 `;
@@ -161,7 +148,7 @@ export const REDUCED_EXPORT_REPLACEMENTS: readonly Replacement[] = [
 			},
 			[
 				"import { FLAT_TREE, inPathSets, type PathSetName } from '../packages/tooling/src/path-sets';\nimport { setupLayoutOf, type TemplateSetupVersion } from './template-setup';\n",
-				"import {\n\tinPathSets,\n\ttype PathSetName,\n\ttype WorkspaceRoot\n} from '../packages/tooling/src/path-sets';\nimport { SETUP_LAYOUTS, setupLayoutOf, type TemplateSetupVersion } from './template-setup';\n"
+				"import {\n\tinPathSets,\n\ttype PathSetName,\n\ttype WorkspaceRoot\n} from '../packages/tooling/src/path-sets';\nimport { SETUP_LAYOUTS, setupLayoutOf, type TemplateSetupVersion } from './template-setup';\nimport { inventoryViolations, type Inventory } from './inventory-violations';\n"
 			],
 			{
 				from: "const sets: readonly PathSetName[] = ['tests'];",

@@ -2,7 +2,7 @@
  * The project files that the flat tree lacks: the shared compiler options, and per workspace
  * its TypeScript, Vitest and Knip projects and its Bun runtime config.
  */
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import {
 	FLAT_PATHS_WRITTEN_ANEW,
@@ -247,19 +247,15 @@ export const PROJECT_FILES: readonly ProjectFile[] = [
 		text: NODE_PROJECT('@repo/tooling/src/vitest-settings.ts'),
 		imports: ['tooling']
 	},
-	{
-		path: 'scripts/workspace-exports.ts',
-		text: readFileSync(new URL('./tree/workspace-exports.ts', import.meta.url), 'utf8')
-	},
-	{ path: 'scripts/workspace-exports.test.ts', text: WORKSPACE_EXPORTS_TEST },
+	{ path: 'scripts/workspace-exports.checkout.test.ts', text: WORKSPACE_EXPORTS_TEST },
 	{ path: 'scripts/export-profile.workspaces.test.ts', text: WORKSPACE_MANIFESTS_TEST },
 	{ path: 'knip.config.ts', text: KNIP_CONFIG },
 	{ path: 'scripts/knip-config.test.ts', text: KNIP_CONFIG_TEST },
-	{ path: 'scripts/command-surface.test.ts', text: COMMAND_SURFACE_TEST },
+	{ path: 'scripts/command-surface.checkout.test.ts', text: COMMAND_SURFACE_TEST },
 	{ path: 'scripts/heavy-suites.ts', text: HEAVY_SUITES },
 	{ path: 'scripts/flat-live-source.ts', text: FLAT_LIVE_SOURCE },
 	{ path: 'scripts/workflow-discovery.ts', text: WORKFLOW_DISCOVERY },
-	{ path: 'scripts/workspace-versions.test.ts', text: WORKSPACE_VERSIONS_TEST },
+	{ path: 'scripts/workspace-versions.checkout.test.ts', text: WORKSPACE_VERSIONS_TEST },
 	{ path: 'scripts/workspace-check-layout.test.ts', text: TYPE_ROUTING_TEST },
 	...SURROUNDING_PROJECT_FILES,
 	...Object.values(WORKSPACES)

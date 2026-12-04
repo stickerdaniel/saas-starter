@@ -7,7 +7,6 @@ import * as Graph from 'effect/Graph';
 import ts from 'typescript';
 import {
 	ALLOWED_EDGES,
-	CONTENT_INPUTS,
 	isAllowedEdge,
 	SHARED_EDGES,
 	WORKSPACES,
@@ -23,6 +22,11 @@ import {
 	type FileReference
 } from '../../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
 import { inPathSets, type WorkspaceRoot } from '../../path-sets.ts';
+
+/** Directories outside a workspace whose files it reads as content. */
+const CONTENT_INPUTS = {
+	web: ['docs/']
+} as const satisfies Partial<Record<StarterWorkspace, readonly string[]>>;
 
 const SECTIONS = [
 	'dependencies',

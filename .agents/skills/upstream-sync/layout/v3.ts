@@ -58,10 +58,6 @@ export const ALLOWED_EDGES = {
 	]
 } as const satisfies Record<StarterWorkspace, readonly StarterWorkspace[]>;
 
-export const CONTENT_INPUTS = {
-	web: ['docs/']
-} as const satisfies Partial<Record<StarterWorkspace, readonly string[]>>;
-
 export const SHARED_EDGES = [
 	'eslint-plugin',
 	'tooling'
@@ -574,6 +570,76 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 	{
 		from: 'scripts/layout/tree/check-workspace-graph.test.ts',
 		to: 'scripts/check-workspace-graph.test.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/command-surface.ts',
+		to: 'scripts/command-surface.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/command-surface.test.ts',
+		to: 'scripts/command-surface.test.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/workspace-exports.ts',
+		to: 'scripts/workspace-exports.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/workspace-exports.test.ts',
+		to: 'scripts/workspace-exports.test.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/knip-surface.ts',
+		to: 'scripts/knip-surface.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/knip-surface.test.ts',
+		to: 'scripts/knip-surface.test.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/inventory-parsers.ts',
+		to: 'packages/backend/scripts/inventory-parsers.ts',
+		owner: 'backend'
+	},
+	{
+		from: 'scripts/layout/tree/inventory-parsers.test.ts',
+		to: 'packages/backend/scripts/inventory-parsers.test.ts',
+		owner: 'backend'
+	},
+	{
+		from: 'scripts/layout/tree/inventory-violations.ts',
+		to: 'scripts/inventory-violations.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/inventory-violations.test.ts',
+		to: 'scripts/inventory-violations.test.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/flat-specifiers.ts',
+		to: 'scripts/flat-specifiers.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/flat-specifiers.test.ts',
+		to: 'scripts/flat-specifiers.test.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/workspace-versions.ts',
+		to: 'scripts/workspace-versions.ts',
+		owner: 'root'
+	},
+	{
+		from: 'scripts/layout/tree/workspace-versions.test.ts',
+		to: 'scripts/workspace-versions.test.ts',
 		owner: 'root'
 	},
 	{
