@@ -2,7 +2,7 @@ import { authClient } from '#lib/auth-client.js';
 
 let pending: Promise<void> | null = null;
 
-export function signInVisitor(): Promise<void> {
+function signInVisitor(): Promise<void> {
 	pending ??= authClient.signIn
 		.anonymous()
 		.then(({ error }) => {

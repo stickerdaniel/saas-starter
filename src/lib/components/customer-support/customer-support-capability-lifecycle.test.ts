@@ -54,8 +54,7 @@ vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => state.auth
 }));
 vi.mock('#lib/auth/visitor-session.js', () => ({
-	signInVisitor: state.signInVisitor,
-	ensureSession: state.signInVisitor
+	ensureSession: () => (state.session ? Promise.resolve() : state.signInVisitor())
 }));
 vi.mock('#lib/components/customer-support/use-support-url-state.svelte.ts', () => ({
 	useSupportUrlState: () => state.urlState

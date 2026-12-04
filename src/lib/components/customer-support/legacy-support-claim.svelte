@@ -3,52 +3,33 @@
 	import { ConvexError } from 'convex/values';
 	import { useConvexClient } from 'convex-svelte';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
-	import { authClient } from '#lib/auth-client.js';
-	import { signInVisitor } from '#lib/auth/visitor-session.js';
+	import { ensureSession } from '#lib/auth/visitor-session.js';
 	import { api } from '#lib/convex/_generated/api.js';
-	import { SUPPORT_ERROR_CODES } from '#lib/confect/support/errors.js';
+	import type { SUPPORT_ERROR_CODES } from '#lib/confect/support/errors.js';
 	import { clearSupportUserId, supportUserId } from './support-user-id.svelte.ts';
 
 	const auth = useAuth();
 	const convexClient = useConvexClient();
+	let claiming = false;
 
-	let session = $state<{ pending: boolean; userId: string | null }>({
-		pending: true,
-		userId: null
-	});
-	let signingIn = false;
-	let claimed: string | null = null;
-
-	onMount(() =>
-		authClient.useSession().subscribe((s) => {
-			session = { pending: s.isPending, userId: s.data?.user?.id ?? null };
-		})
-	);
+	const legacyIdRefused: (typeof SUPPORT_ERROR_CODES)['anonymousUserInvalid'] =
+		'SUPPORT_ANONYMOUS_USER_INVALID';
 
 	const refused = (error: unknown) =>
 		error instanceof ConvexError &&
 		typeof error.data === 'object' &&
 		error.data !== null &&
 		'code' in error.data &&
-		error.data.code === SUPPORT_ERROR_CODES.anonymousUserInvalid;
+		error.data.code === legacyIdRefused;
 
-	$effect(function signInLegacyVisitorEffect() {
-		if (signingIn || session.pending || session.userId || auth.isLoading) return;
-		signingIn = true;
-		signInVisitor()
-			.catch(() => console.warn('[SupportMigration.signInVisitor] Failed'))
-			.finally(() => {
-				signingIn = false;
-			});
+	onMount(() => {
+		ensureSession().catch(() => console.warn('[SupportMigration.signInVisitor] Failed'));
 	});
 
 	$effect(function claimLegacyThreadsEffect() {
-		if (!auth.isVisitor || !session.userId) return;
 		const legacyUserId = supportUserId.current;
-		if (!legacyUserId) return;
-		const attempt = `${session.userId}:${legacyUserId}`;
-		if (claimed === attempt) return;
-		claimed = attempt;
+		if (claiming || !auth.isVisitor || !legacyUserId) return;
+		claiming = true;
 		convexClient
 			.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })
 			.then(clearSupportUserId)
