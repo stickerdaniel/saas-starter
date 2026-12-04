@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import SEOHead from '#lib/components/SEOHead.svelte';
 	import * as v from 'valibot';
 	import { useSearchParams } from 'runed/kit';
@@ -35,8 +36,11 @@
 	// and a reply refused after its thread was left survive thread switches, and
 	// outside this page, so a reply still open when the page is left settles into
 	// the next visit. A session that ends while the page stays open empties it in
-	// place, and the thread view remounts on it below.
+	// place, and the thread view remounts on it below. The page keeps the files
+	// of every thread it left until it unmounts, so an upload runs on while the
+	// admin opens another thread or the list.
 	const composer = chatComposerFor('admin-support', { storeFiles: true });
+	onDestroy(composer.keepFiles());
 
 	// Filter state schema (thread managed separately to avoid reload on selection)
 	const filterSchema = v.object({
