@@ -312,7 +312,7 @@ interface CreatorSeed {
 	scripts?: Record<string, string>;
 	/** Child manifest bytes for the present state. */
 	childManifest?: string;
-	rootScripts?: readonly string[];
+	rootScripts?: typeof ROOT_CREATOR_SCRIPTS | readonly [];
 }
 
 const ROOT_CREATOR_SCRIPTS = [
@@ -321,7 +321,7 @@ const ROOT_CREATOR_SCRIPTS = [
 	'test:cli',
 	'build:cli',
 	'test:cli:packed'
-];
+] as const;
 
 function seedCreatorState(
 	repository: string,

@@ -640,7 +640,7 @@ export interface OwnerChecks {
 }
 
 interface CreatorChecks extends OwnerChecks {
-	readonly rootScripts: ReadonlyArray<(typeof MAINTAINER_CLI_SCRIPTS)[number]>;
+	readonly rootScripts: typeof MAINTAINER_CLI_SCRIPTS | readonly [];
 	readonly ownScripts: readonly string[];
 }
 

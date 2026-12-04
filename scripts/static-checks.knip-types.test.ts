@@ -14,6 +14,7 @@ import {
 	runChecker,
 	type CheckerClone
 } from './__fixtures__/static-checks/knip-harness';
+import type { CheckLayout } from './static-checks';
 
 const suite = knipSuite();
 const { createCheckerClone } = suite;
@@ -115,7 +116,12 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		45_000
 	);
 
-	function creatorStateWith(checkout: CheckerClone, creator: Record<string, unknown>) {
+	type CreatorScripts = Pick<
+		CheckLayout['owners']['create-saas-starter'],
+		'rootScripts' | 'ownScripts'
+	>;
+
+	function creatorStateWith(checkout: CheckerClone, creator: Partial<CreatorScripts>) {
 		const driver = path.join(checkout.repository, 'creator-state.ts');
 		writeFileSync(
 			driver,
@@ -152,7 +158,10 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	}, 45_000);
 
 	it('rejects a creator manifest without one of the scripts its layout keeps there', () => {
-		const creator = { rootScripts: [], ownScripts: ['typecheck', 'test', 'build', 'test:packed'] };
+		const creator = {
+			rootScripts: [],
+			ownScripts: ['typecheck', 'test', 'build', 'test:packed']
+		} satisfies CreatorScripts;
 		const checkout = createCheckerClone('present', {
 			rootScripts: creator.rootScripts,
 			childManifest:
