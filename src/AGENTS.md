@@ -1,5 +1,7 @@
 # Application code guidance
 
+A fix that earns a guard takes the earliest mechanism in the root [Regression guards](../AGENTS.md#regression-guards) order, starting with a type.
+
 This scope covers SvelteKit application code under `src/`. Backend-specific rules in `src/lib/confect/AGENTS.md` and route-specific rules in `src/routes/AGENTS.md` take precedence in their directories.
 
 ## Stack and structure
