@@ -370,6 +370,29 @@ it.each(layouts)(
 );
 
 it.each(layouts)(
+	'sends the text to its own thread when the send and the switch to another thread fall into one call ($layout)',
+	async (layout) => {
+		clearPersistedChatState();
+		vi.spyOn(client, 'mutation').mockResolvedValue(null);
+		await mountPage(layout, 'thread-b');
+		await type('for Bea');
+		await openThread('thread-a');
+		await type('for Ada');
+		await nextTask();
+
+		page.url = new URL('https://example.com/en/admin/support?thread=thread-b');
+		sendButton().click();
+		await nextTask();
+
+		expect(sentReplies()).toEqual([{ threadId: 'thread-a', prompt: 'for Ada' }]);
+		expect(storedDrafts()).toEqual({ 'thread-b': 'for Bea' });
+		expect(textarea().value).toBe('for Bea');
+		await openThread('thread-a');
+		expect(textarea().value).toBe('');
+	}
+);
+
+it.each(layouts)(
 	'shows another thread ready to impersonate while one impersonation is pending ($layout)',
 	async (layout) => {
 		await mountPage(layout, 'thread-a');
