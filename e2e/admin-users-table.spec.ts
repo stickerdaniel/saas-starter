@@ -108,19 +108,6 @@ async function getCurrentPageNumber(page: Page) {
 	return match ? Number.parseInt(match[1], 10) : NaN;
 }
 
-async function getPageIndicator(page: Page) {
-	const indicatorText =
-		(await page.getByTestId('admin-users-page-indicator').textContent())?.trim() ?? '';
-	const match = indicatorText.match(/Page\s+(\d+)\s+of\s+(\d+)/i);
-	if (!match) {
-		return { current: NaN, total: NaN };
-	}
-	return {
-		current: Number.parseInt(match[1], 10),
-		total: Number.parseInt(match[2], 10)
-	};
-}
-
 function expectSortedEmails(emails: string[], direction: 'asc' | 'desc') {
 	const normalized = emails.map((email) => email.toLowerCase());
 	const sorted = [...normalized].sort((a, b) => a.localeCompare(b));
@@ -289,37 +276,6 @@ test.describe('Admin Users Table', () => {
 		);
 	});
 
-	test('reopening page+cursor URL restores the same users page', async ({ page }) => {
-		await expect
-			.poll(async () => page.getByTestId('admin-users-pagination-next').isEnabled())
-			.toBe(true);
-
-		await page.getByTestId('admin-users-pagination-next').click();
-		await expect.poll(async () => page.getByTestId('admin-users-loading').count()).toBe(0);
-		// URL synchronization settles after the click. Reopening the previous URL
-		// would test page one even though the table has already advanced.
-		await expectTableQueryParams(page, { page: '2', cursor: /.+/ });
-
-		const pageUrl = page.url();
-		const firstBefore = (
-			await page.getByTestId('admin-users-email-cell').first().textContent()
-		)?.trim();
-		const indicatorBefore = await getPageIndicator(page);
-		expect(firstBefore).toBeTruthy();
-		expect(indicatorBefore.current).toBe(2);
-
-		await page.goto(pageUrl);
-		await page.waitForLoadState('domcontentloaded');
-		await waitForUsersTableReady(page);
-
-		const firstAfter = (
-			await page.getByTestId('admin-users-email-cell').first().textContent()
-		)?.trim();
-		const indicatorAfter = await getPageIndicator(page);
-		expect(indicatorAfter.current).toBe(2);
-		expect(firstAfter).toBe(firstBefore);
-	});
-
 	test('after refresh on deep page, previous page navigation still works', async ({ page }) => {
 		await page.goto(`/en/admin/users?search=${encodeURIComponent(seedPrefix)}&page_size=1`);
 		await page.waitForLoadState('domcontentloaded');
@@ -339,6 +295,7 @@ test.describe('Admin Users Table', () => {
 		await page.waitForLoadState('domcontentloaded');
 		await waitForUsersTableReady(page);
 		await expect.poll(() => getCurrentPageNumber(page)).toBe(3);
+		await expect(page.getByTestId('admin-users-email-cell')).toHaveText([seedUsers[9].email]);
 
 		await expect(page.getByTestId('admin-users-pagination-prev')).toBeEnabled();
 		await page.getByTestId('admin-users-pagination-prev').click();
