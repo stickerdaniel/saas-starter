@@ -187,8 +187,8 @@ export function linkDestinations(text: string): LinkDestination[] {
 
 type Placed = (flat: string) => string | null | undefined;
 
-/** Scheme, authority and path of a URL reference, by the regular expression of RFC 3986, appendix B. */
-const URL_REFERENCE = /^(?:([^:/?#]+):)?(?:\/\/[^/?#]*)?([^?#]*)/;
+/** Scheme, authority and path of a URL reference: RFC 3986, appendix B, with the scheme of section 3.1. */
+const URL_REFERENCE = /^(?:([A-Za-z][A-Za-z\d+.-]*):)?(?:\/\/[^/?#]*)?([^?#]*)/;
 
 /** The offset in a raw destination of the character at `index` of its unescaped text. */
 function rawOffset(raw: string, index: number): number {

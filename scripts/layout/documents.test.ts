@@ -16,7 +16,8 @@ const MOVES: Record<string, string | null> = {
 	'docs/guide.md': 'docs/guide.md',
 	'src/routes/l6-r3#fragment.ts': 'apps/web/src/routes/l6-r3#fragment.ts',
 	'src/a%b?.ts': 'apps/web/src/a%b?.ts',
-	'src/routes/l6-r4-query.ts': 'apps/web/src/routes/l6-r4-query.ts'
+	'src/routes/l6-r4-query.ts': 'apps/web/src/routes/l6-r4-query.ts',
+	'docs/l6-r5_scheme:x.ts': 'apps/web/docs/l6-r5_scheme:x.ts'
 };
 const run = { flatPaths: Object.keys(MOVES) };
 const link = (document: string, target: string) =>
@@ -198,6 +199,11 @@ describe('rewriteLink', () => {
 			'a directory with a query',
 			'../src/i18n/?lang=en',
 			'../packages/product-config/src/i18n/?lang=en'
+		],
+		[
+			'a first segment whose colon follows no scheme',
+			'l6-r5_scheme:x.ts',
+			'../apps/web/docs/l6-r5_scheme:x.ts'
 		]
 	])('rewrites the path of %s and keeps the rest', (_, target, to) => {
 		expect(link('docs/guide.md', target)).toEqual({ to });
