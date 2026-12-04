@@ -235,7 +235,7 @@ describe('runCommand', () => {
 			exit.resolve({ exitCode: 0, signal: null });
 			const result = await pending;
 
-			expect(result).toMatchObject({ ok: false, kind: 'spawn_failed' });
+			expect(result).toMatchObject({ ok: false, kind: 'spawn_failed', [stream]: '' });
 			if (result.ok) throw new Error('Expected stream failure');
 			expect(result.cause?.message).toBe('read failed with [REDACTED]');
 		}

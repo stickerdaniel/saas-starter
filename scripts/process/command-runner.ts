@@ -505,8 +505,8 @@ export async function runCommand(
 	}
 
 	const [stdoutRead, stderrRead] = await capturedOutput;
-	const stdout = stdoutCapture.text;
-	const stderr = stderrCapture.text;
+	const stdout = stdoutRead.status === 'fulfilled' ? stdoutCapture.text : '';
+	const stderr = stderrRead.status === 'fulfilled' ? stderrCapture.text : '';
 	const streamError =
 		stdoutRead.status === 'rejected'
 			? stdoutRead.reason
