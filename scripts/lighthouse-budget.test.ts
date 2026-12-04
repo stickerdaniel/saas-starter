@@ -12,7 +12,7 @@ import {
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, posix, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { scanStylesheet } from '../src/lib/components/ui/test-fixtures/tailwind-scan';
@@ -31,6 +31,8 @@ import { testExecutable } from './test-executable';
 
 const repoRoot = realpathSync(join(import.meta.dirname, '..'));
 const run = promisify(execFile);
+const SCAN_PREFIX = '';
+const SCANNED = /^src\//;
 
 const sample = (score: number, fcp: number, cls = 0): Sample => ({
 	score,
@@ -99,8 +101,8 @@ describe('canChangeLanding', () => {
 	it('audits everything Tailwind scans under src, and the audit workflow', async () => {
 		const scan = await scanStylesheet(join(repoRoot, 'src/routes/layout.css'));
 		const scanned = [...scan.files]
-			.map((file) => relative(repoRoot, file))
-			.filter((file) => file.startsWith('src/'));
+			.map((file) => posix.join(SCAN_PREFIX, relative(repoRoot, file)))
+			.filter((file) => SCANNED.test(file));
 
 		expect(scanned).toContain('src/routes/+layout.svelte');
 		expect(scanned.filter((file) => !canChangeLanding(['docs/x.md', file]))).toEqual([]);
@@ -111,6 +113,7 @@ describe('canChangeLanding', () => {
 			'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte',
 			'package.json',
 			'scripts/lighthouse-budget.ts',
+			'scripts/dev-test.ts',
 			'lighthouse-budget.json',
 			'.github/workflows/e2e-preview-cf.yml'
 		])

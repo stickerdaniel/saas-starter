@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { FLAT_TREE, inPathSets } from './path-sets';
+import { inPathSets, type Tree } from './path-sets';
 
 const BUDGET_FILE = 'lighthouse-budget.json';
 export const LIGHTHOUSE = 'lighthouse@12.8.2';
@@ -41,17 +41,21 @@ export interface FormFactorBudget {
 
 type LighthouseBudget = Record<FormFactor, FormFactorBudget>;
 
+const SOURCES = 'src/';
 const LANDING_INDEPENDENT = [
 	/^docs\//,
-	/^(?!src\/).*\.md$/,
+	new RegExp(String.raw`^(?!${SOURCES}).*\.md$`),
 	/^e2e\//,
-	/^(?!src\/).*\.(?:test|spec)\.ts$/,
-	/^(?!src\/)(?:.*\/)?test-fixtures\//,
+	new RegExp(String.raw`^(?!${SOURCES}).*\.(?:test|spec)\.ts$`),
+	new RegExp(String.raw`^(?!${SOURCES})(?:.*/)?test-fixtures/`),
 	/^\.github\/(?!workflows\/e2e-preview-cf\.yml$)/
 ];
 
+const SOURCE = new RegExp(`^${SOURCES}`);
+const SOURCE_TREE: Tree = { layout: 'flat' };
+
 const isTestSource = (file: string) =>
-	file.startsWith('src/') && inPathSets(FLAT_TREE, file, ['tests']);
+	SOURCE.test(file) && inPathSets(SOURCE_TREE, file, ['tests']);
 
 export const canChangeLanding = (files: readonly string[]) =>
 	files.some(
