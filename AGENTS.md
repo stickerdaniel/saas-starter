@@ -57,7 +57,7 @@ A human starts the `upstream-sync` skill (`.agents/skills/upstream-sync/SKILL.md
 
 `src/lib/effect/` holds the shared Effect patterns. Load `.agents/skills/effect-patterns/SKILL.md` before writing or reviewing Effect code, and read Effect source through the `effect` resource in `btca.config.jsonc` at tag `effect@4.1.4`.
 
-- Import from `effect/<Module>` subpaths. The `effect` barrel is for type-only imports.
+- Import from `effect/<Module>` subpaths. The `effect` barrel is for type-only imports outside the seven leaf modules below.
 - `Effect.run*` and `ManagedRuntime.make` run only in the modules the `allow` list of `local/effect-run-boundary` names. Other code returns an Effect.
 - Convex queries and mutations run on `MixedScheduler("sync")` and use no timers: no `Effect.sleep`, `Schedule`, `withRetry`, `within`, non-immediate forks or `Stream`. Durable retries and delays stay on `ctx.scheduler`, crons and Workpool.
 - Convex actions and the SvelteKit server use the default scheduler, `withRetry`, `within` and the shared tagged errors.
