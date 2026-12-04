@@ -9,7 +9,12 @@ import {
 	NOTIFICATION_PREFERENCE_ERROR_CODES,
 	type NotificationPreferenceErrorCode
 } from './errors';
-import { adminRecipientsAt, customRecipientsAt, syncAdminPreferences } from './helpers';
+import {
+	adminRecipientsAt,
+	customRecipientsAt,
+	nextUpdatedAt,
+	syncAdminPreferences
+} from './helpers';
 import type { PreferenceBatchArgsSchema, PreferenceToggleArgsSchema } from './schemas';
 
 const MAX_PREFERENCE_BATCH_SIZE = 50;
@@ -46,9 +51,6 @@ const togglablePreference = (email: string) =>
 				: NOTIFICATION_PREFERENCE_ERROR_CODES.notFound
 		);
 	});
-
-const nextUpdatedAt = (prefs: ReadonlyArray<{ updatedAt: number }>) =>
-	Math.max(Date.now(), ...prefs.map((pref) => pref.updatedAt + 1));
 
 export const updateOnePreference = ({
 	email,

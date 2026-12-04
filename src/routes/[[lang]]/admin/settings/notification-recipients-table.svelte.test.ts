@@ -4,6 +4,12 @@ import type * as Svelte from 'svelte';
 import type * as SvelteReactivity from 'svelte/reactivity';
 import type { ConvexClient } from 'convex/browser';
 import { getFunctionName, type FunctionReference } from 'convex/server';
+import type { MutationCtx } from '#lib/convex/_generated/server.js';
+import {
+	nextUpdatedAt,
+	PREVIEW_ADMIN_EMAIL,
+	syncAdminPreferences
+} from '#lib/confect/admin/notificationPreferences/helpers.js';
 import type { NotificationRecipient } from '#lib/confect/admin/notificationPreferences/queries.js';
 import en from '../../../../i18n/en.json';
 
@@ -82,7 +88,6 @@ const recipient = (email: string, name?: string): NotificationRecipient => ({
  */
 function createServer(initialRows: NotificationRecipient[]) {
 	let rows = initialRows;
-	let clock = 0;
 	const results = new Map<string, unknown>();
 	const subscriptions = new Set<{
 		queryKey: string;
@@ -122,12 +127,41 @@ function createServer(initialRows: NotificationRecipient[]) {
 	};
 
 	function write(email: string | string[], field: Field, value: boolean) {
-		clock += 1;
 		const written = [email].flat();
+		const updatedAt = nextUpdatedAt(rows.filter((row) => written.includes(row.email)));
 		rows = rows.map((row) =>
-			written.includes(row.email) ? { ...row, [field]: value, updatedAt: clock } : row
+			written.includes(row.email) ? { ...row, [field]: value, updatedAt } : row
 		);
-		return clock;
+		return updatedAt;
+	}
+
+	/** Runs the admin sync of a sign-in or role change against the rows, keyed by email. */
+	function syncAdmin(userId: string, email: string) {
+		const db = {
+			query: () => ({
+				withIndex: (
+					_index: string,
+					configure: (q: { eq: (field: string, value: unknown) => unknown }) => unknown
+				) => {
+					const bounds: Array<[string, unknown]> = [];
+					const range = {
+						eq: (field: string, value: unknown) => {
+							bounds.push([field, value]);
+							return range;
+						}
+					};
+					configure(range);
+					const match = rows.find((row) =>
+						bounds.every(([field, value]) => row[field as keyof NotificationRecipient] === value)
+					);
+					return { first: async () => (match ? { ...match, _id: match.email } : null) };
+				}
+			}),
+			patch: async (_table: string, id: string, value: Partial<NotificationRecipient>) => {
+				rows = rows.map((row) => (row.email === id ? { ...row, ...value } : row));
+			}
+		};
+		return syncAdminPreferences({ db } as unknown as MutationCtx, { userId, email });
 	}
 
 	/** With `known`, the transition answers only the subscriptions the server had already seen. */
@@ -151,6 +185,7 @@ function createServer(initialRows: NotificationRecipient[]) {
 			return operation;
 		},
 		write,
+		syncAdmin,
 		publish,
 		/** Convex resolves a mutation, then hands its queries the transition that contains it. */
 		commit(operation: Operation, scope: 'all' | 'known' = 'all') {
@@ -338,8 +373,10 @@ it('follows a later server change once a bulk update has settled', async () => {
 	expect(shown('notifyNewSignups')).toEqual(['false', 'true', 'true']);
 });
 
-const firstSwitch = () =>
-	toggle('notifyNewSupportTickets', 'first@example.com')?.getAttribute('aria-checked') ?? 'absent';
+const switchOf = (email: string) =>
+	toggle('notifyNewSupportTickets', email)?.getAttribute('aria-checked') ?? 'absent';
+
+const firstSwitch = () => switchOf('first@example.com');
 
 const mountTwoPages = async () => {
 	await unmount(component!);
@@ -438,4 +475,42 @@ it('keeps a toggle that settles before the returned page has its own rows', asyn
 	server.publish();
 	flushSync();
 	expect(firstSwitch()).toBe('false');
+});
+
+it('keeps every recipient of a bulk update that settled on page two', async () => {
+	await mountTwoPages();
+	selectAll();
+	click('notifyNewSupportTickets', 'first@example.com');
+	await leavePageOne();
+	server.commit(server.operation(0));
+	await settle();
+
+	await turnPage('prev');
+	expect(['first@example.com', 'paged1@example.com', 'paged9@example.com'].map(switchOf)).toEqual([
+		'true',
+		'true',
+		'true'
+	]);
+});
+
+it('shows an admin sync that changes a toggle after the toggle settled', async () => {
+	await unmount(component!);
+	document.body.replaceChildren();
+	mountTable([
+		{
+			...recipient(PREVIEW_ADMIN_EMAIL),
+			userId: 'preview-user',
+			isAdminUser: true,
+			updatedAt: Date.now() + 60_000
+		}
+	]);
+	click('notifyNewSupportTickets', PREVIEW_ADMIN_EMAIL);
+	server.commit(server.operation(0));
+	await settle();
+	expect(switchOf(PREVIEW_ADMIN_EMAIL)).toBe('true');
+
+	await server.syncAdmin('preview-user', PREVIEW_ADMIN_EMAIL);
+	server.publish();
+	flushSync();
+	expect(switchOf(PREVIEW_ADMIN_EMAIL)).toBe('false');
 });
