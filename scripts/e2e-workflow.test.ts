@@ -204,6 +204,7 @@ describe.skipIf(process.platform === 'win32')('Lighthouse target of a dispatched
 				'github.event_name': event.name ?? '',
 				'inputs.preview_url': event.previewUrl ?? '',
 				'github.event.check_run.head_sha || inputs.sha': sha,
+				'needs.prepare.outputs.build-uuid': event.build ?? uuid('d'),
 				'github.event.check_run.output.summary': event.summary ?? ''
 			};
 			const env = Object.fromEntries(
@@ -241,6 +242,17 @@ describe.skipIf(process.platform === 'win32')('Lighthouse target of a dispatched
 				status: 0,
 				output: 'url=https://9c0ffee1-starter.example.workers.dev\n'
 			});
+	}, 60_000);
+
+	it('audits the build prepare selected after another build of the commit succeeds', async () => {
+		expect(
+			await target({ name: 'workflow_dispatch', previewUrl: alias, build: current })
+		).toMatchObject({ status: 0, output: 'url=https://7f285582-starter.example.workers.dev\n' });
+		for (const build of [uuid('e'), '']) {
+			const result = await target({ name: 'workflow_dispatch', previewUrl: alias, build });
+			expect(result, build).toMatchObject({ status: 0, output: '' });
+			expect(result.log).toContain('names no single per-version Preview URL');
+		}
 	}, 60_000);
 
 	it('leaves the target unset for an origin no successful build of the commit published', async () => {

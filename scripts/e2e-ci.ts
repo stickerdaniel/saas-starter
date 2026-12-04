@@ -140,26 +140,29 @@ export function verifiedCloudflarePreview(
 	};
 }
 
-/** Manual runs test the newest completed build that published the requested origin. */
+/** Manual runs test the newest completed build that published the requested origin, or the named build. */
 export function latestCloudflarePreview(
 	checks: PreviewCheck[],
 	sha: string,
-	requested: string
+	requested: string,
+	buildUuid?: string
 ): VerifiedBuild {
 	const origin = previewOrigin(requested);
 	// Validate every candidate first, so a malformed newest record cannot be skipped.
-	const [latest] = checks
+	const candidates = checks
 		.filter(
 			(check) => isSuccessfulBuild(check, sha) && publishedOrigins(check, false).includes(origin)
 		)
 		.map((check) => ({ check, id: checkId(check), time: completedAt(check) }))
 		.sort((a, b) => b.time - a.time || b.id - a.id)
 		.map(({ check }) => check);
-	if (!latest)
-		throw new Error(
-			'Preview URL must come from a successful Cloudflare build of the exact tested SHA'
-		);
-	return verifiedCloudflarePreview(latest, sha, origin);
+	for (const check of candidates) {
+		const build = verifiedCloudflarePreview(check, sha, origin);
+		if (buildUuid === undefined || build.buildUuid === buildUuid) return build;
+	}
+	throw new Error(
+		`Preview URL must come from a successful Cloudflare build of the exact tested SHA${buildUuid === undefined ? '' : ` that published build ${buildUuid}`}`
+	);
 }
 
 /** Read one JSON document; the deadline covers the headers and the complete body. */
@@ -234,7 +237,7 @@ export function triggeringCheckId(env: Record<string, string | undefined>): numb
 
 /** Select the provider record under test, failing instead of guessing from partial evidence. */
 export async function resolveBuild(
-	options: Lookup & { sha: string; checkRunId?: number; previewUrl?: string }
+	options: Lookup & { sha: string; checkRunId?: number; previewUrl?: string; buildUuid?: string }
 ): Promise<VerifiedBuild> {
 	const { sha } = options;
 	if (!SHA.test(sha)) throw new Error('Expected an exact source SHA');
@@ -272,7 +275,12 @@ export async function resolveBuild(
 				`Cloudflare build lookup inconsistent: read ${checks.size} check runs, reported total ${total}`
 			);
 		if (checks.size === total)
-			return latestCloudflarePreview([...checks.values()], sha, options.previewUrl);
+			return latestCloudflarePreview(
+				[...checks.values()],
+				sha,
+				options.previewUrl,
+				options.buildUuid
+			);
 		if (body.check_runs.length < PAGE_SIZE) break;
 	}
 	throw new Error(
@@ -484,11 +492,12 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 		command === 'check-policy' ? metadataCheckMode(process.env.E2E_METADATA_POLICY) : command;
 	const revisionWaitMs =
 		command === 'check-policy' && option === '--wait-for-revision' ? 10_000 : 0;
-	const selectBuild = () =>
+	const selectBuild = (buildUuid?: string) =>
 		resolveBuild({
 			sha: process.env.E2E_EXPECTED_SHA!,
 			checkRunId: triggeringCheckId(process.env),
 			previewUrl: process.env.PREVIEW_URL || undefined,
+			buildUuid,
 			github: {
 				api: process.env.GITHUB_API_URL!,
 				repository: process.env.GITHUB_REPOSITORY!,
@@ -532,7 +541,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 			`PUBLIC_SITE_URL=${target.origin}\nPUBLIC_CONVEX_URL=${target.convexUrl}\nPUBLIC_CONVEX_SITE_URL=${target.convexSiteUrl}\nE2E_BUILD_UUID=${target.buildUuid}\n`
 		);
 	} else if (mode === 'audit-target') {
-		const build = await selectBuild();
+		const build = await selectBuild(process.env.E2E_BUILD_UUID ?? '');
 		if (!build.versionOrigin)
 			throw new Error(`Check ${build.checkId} publishes no single per-version Preview URL`);
 		console.log(

@@ -416,7 +416,7 @@ jobs:
       # The branch alias can move to another build during the audit, and the
       # tested commit's own scripts choose it in prepare. The per-version URL
       # comes from the Cloudflare check of the audited commit. A dispatch audits
-      # the per-version URL of the check that prepare selects for its input.
+      # the per-version URL of the check that published the build prepare selected.
       - name: Resolve the per-version preview URL
         id: target
         env:
@@ -424,11 +424,12 @@ jobs:
           EVENT: ${{ github.event_name }}
           PREVIEW_URL: ${{ inputs.preview_url }}
           E2E_EXPECTED_SHA: ${{ github.event.check_run.head_sha || inputs.sha }}
+          E2E_BUILD_UUID: ${{ needs.prepare.outputs.build-uuid }}
           SUMMARY: ${{ github.event.check_run.output.summary }}
         run: |
           if [ "$EVENT" = workflow_dispatch ]; then
             bun scripts/e2e-ci.ts audit-target ||
-              echo "::warning::The dispatch input ${PREVIEW_URL} names no single per-version Preview URL of a successful Cloudflare check on ${E2E_EXPECTED_SHA}."
+              echo "::warning::The dispatch input ${PREVIEW_URL} names no single per-version Preview URL of build ${E2E_BUILD_UUID} on ${E2E_EXPECTED_SHA}."
             exit 0
           fi
           url=$(printf '%s\n' "$SUMMARY" | sed -n -E 's#^Preview URL: (https://[A-Za-z0-9.-]+)/?$#\1#p')
