@@ -196,7 +196,7 @@ const IMAGED_POLICY_FILES: ReadonlyArray<readonly [from: string, sha256: string]
 	],
 	[
 		'eslint/__fixtures__/shadcn-restyle-spec.json',
-		'cb6fd5647e1ab05a0f44a73c8bf3aa41dc6ba7149f446f98a13dc9d98f9e92b0'
+		'5ee28ba5b7fcf541e3581c6fc78c747c11b90db43d10eb812f88fa43238b2009'
 	],
 	[
 		'eslint/rules/convex-access-first.js',
@@ -390,7 +390,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'eslint/shadcn-policy.js',
-		sha256: '41efc4e7b46629c952427af304d1d13a75d6ee593fc374a9f49ed6176094f413',
+		sha256: '1125e513fd325576d1041c17a2d784bb18c79c28a274a77d12bbfcac78039c26',
 		content: {
 			image: 'literals',
 			edits: []
