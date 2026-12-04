@@ -4,6 +4,8 @@ import type { ConvexClient } from 'convex/browser';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
 
+const VISITOR = vi.hoisted(() => ({ id: 'visitor_1', isAnonymous: true }));
+
 vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
 );
@@ -33,15 +35,17 @@ vi.mock('$app/state', () => ({ page: mocks.page }));
 vi.mock('#lib/auth-client.js', () => ({
 	authClient: {
 		useSession: () => ({
-			subscribe: (callback: (value: { data: null; isPending: false }) => void) => {
-				callback({ data: null, isPending: false });
+			subscribe: (
+				callback: (value: { data: { user: typeof VISITOR }; isPending: false }) => void
+			) => {
+				callback({ data: { user: VISITOR }, isPending: false });
 				return () => {};
 			}
 		})
 	}
 }));
 vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
-	useAuth: () => ({ isAuthenticated: false, isLoading: false })
+	useAuth: () => ({ isAuthenticated: false, isVisitor: true, isLoading: false })
 }));
 vi.mock('#lib/components/customer-support/use-support-url-state.svelte.ts', () => ({
 	useSupportUrlState: () => mocks.urlState

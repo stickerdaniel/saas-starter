@@ -546,7 +546,6 @@ describe('chat session lifecycle', () => {
 		const [reference, args] = mutation.mock.calls[0]!;
 		expect(getFunctionName(reference)).toBe('support/threads:getOrCreateWarmThread');
 		expect(args).toEqual({
-			anonymousUserId: undefined,
 			pageUrl: window.location.href
 		});
 	});
@@ -632,7 +631,6 @@ describe('chat session lifecycle', () => {
 		const [warmReference, warmArgs] = mutation.mock.calls[0]!;
 		expect(getFunctionName(warmReference)).toBe('support/threads:getOrCreateWarmThread');
 		expect(warmArgs).toEqual({
-			anonymousUserId: undefined,
 			pageUrl: window.location.href
 		});
 		const [messageReference, messageArgs, options] = mutation.mock.calls[1]!;
@@ -640,7 +638,6 @@ describe('chat session lifecycle', () => {
 		expect(messageArgs).toEqual({
 			threadId: 'same-navigation-thread',
 			prompt: 'ordered prompt',
-			anonymousUserId: undefined,
 			fileIds: ['old-file-id', 'old-file-id', 'generation-two-file-id'],
 			pageUrl: window.location.pathname,
 			appVersion: version

@@ -242,15 +242,12 @@ const grants = (t: Harness) =>
 		paginationOpts: { numItems: 10, cursor: null }
 	});
 
+const signInVisitor = (t: Harness) => signIn(t, `${crypto.randomUUID()}@anonymous.invalid`, true);
+
 async function asCaller(t: Harness, purpose: UploadPurpose) {
-	if (purpose === 'support') {
-		const headers: Record<string, string> = {
-			'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}`
-		};
-		return { caller: t, headers };
-	}
 	const headers: Record<string, string> = {};
-	return { caller: (await signIn(t)).caller, headers };
+	const { caller } = purpose === 'support' ? await signInVisitor(t) : await signIn(t);
+	return { caller, headers };
 }
 
 function streamed(totalBytes: number) {
@@ -545,73 +542,57 @@ describe('chat attachment owners', () => {
 		expect(await fileOwners(t)).toEqual([{ fileId, ownerId: userId }]);
 	});
 
-	it('records the visitor, or the account that overrides it, as the owner of a support upload', async () => {
+	it('records the session user as the owner of a support upload, whatever id it presents', async () => {
 		const t = harness();
-		const visitor = `anon_${crypto.randomUUID()}`;
-		const { caller, userId } = await signIn(t);
-		const headers = { 'X-Anonymous-User-Id': visitor };
+		const visitor = await signInVisitor(t);
+		const account = await signIn(t);
+		const headers = {
+			Authorization: 'Bearer token-of-the-session',
+			'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}`
+		};
 
 		const anonymous = await (
-			await post(t, 'support', PURPOSES.support.accepted(), { headers })
+			await post(visitor.caller, 'support', PURPOSES.support.accepted(), { headers })
 		).json();
 		const signedIn = await (
-			await post(caller, 'support', new Blob(['other'], { type: 'text/plain' }), { headers })
+			await post(account.caller, 'support', new Blob(['other'], { type: 'text/plain' }), {
+				headers
+			})
 		).json();
 
 		expect(await fileOwners(t)).toEqual([
-			{ fileId: anonymous.fileId, ownerId: visitor },
-			{ fileId: signedIn.fileId, ownerId: userId }
+			{ fileId: anonymous.fileId, ownerId: visitor.userId },
+			{ fileId: signedIn.fileId, ownerId: account.userId }
 		]);
 	});
 
-	it('records the legacy id as the owner when a visitor session presents it', async () => {
+	it('refuses a visitor token whose session ended', async () => {
 		const t = harness();
-		const legacy = `anon_${crypto.randomUUID()}`;
-		const { caller } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
-
-		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
-			headers: { Authorization: 'Bearer token-of-the-visitor', 'X-Anonymous-User-Id': legacy }
-		});
-
-		expect(response.status).toBe(200);
-		expect(await fileOwners(t)).toEqual([
-			{ fileId: (await response.json()).fileId, ownerId: legacy }
-		]);
-	});
-
-	it('refuses a visitor token whose session ended instead of falling back to the legacy id', async () => {
-		const t = harness();
-		const { caller, sessionId } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+		const { caller, sessionId } = await signInVisitor(t);
 		await t.mutation(components.betterAuth.adapter.deleteOne, {
 			input: { model: 'session', where: [{ field: '_id', value: sessionId }] }
 		});
 
 		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
-			headers: {
-				Authorization: 'Bearer token-of-the-ended-visitor-session',
-				'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}`
-			}
+			headers: { Authorization: 'Bearer token-of-the-ended-visitor-session' }
 		});
 
 		expect(response.status).toBe(401);
 		expect(await stored(t)).toEqual(nothingStored);
 	});
 
-	it('refuses a visitor session without a legacy id and every account-only purpose', async () => {
+	it('accepts a visitor session for support and refuses every account-only purpose', async () => {
 		const t = harness();
-		const { caller } = await signIn(t, 'visitor@anonymous.placeholder.invalid', true);
+		const { caller } = await signInVisitor(t);
 		const headers = { Authorization: 'Bearer token-of-the-visitor' };
 
 		const statuses = await Promise.all([
 			post(caller, 'support', PURPOSES.support.accepted(), { headers }),
-			post(caller, 'aiChat', PURPOSES.aiChat.accepted(), {
-				headers: { ...headers, 'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}` }
-			}),
+			post(caller, 'aiChat', PURPOSES.aiChat.accepted(), { headers }),
 			post(caller, 'profileImage', PURPOSES.profileImage.accepted(), { headers })
 		]).then((responses) => responses.map((response) => response.status));
 
-		expect(statuses).toEqual([401, 401, 401]);
-		expect(await stored(t)).toEqual(nothingStored);
+		expect(statuses).toEqual([200, 401, 401]);
 	});
 
 	it('records no owner for a profile image', async () => {
@@ -655,28 +636,27 @@ describe('chat attachment owners', () => {
 
 	it('lets two visitors who upload the same file each attach it', async () => {
 		const t = harness();
-		const visitors = [`anon_${crypto.randomUUID()}`, `anon_${crypto.randomUUID()}`];
+		const visitors = [await signInVisitor(t), await signInVisitor(t)];
 
 		const uploads = [];
-		for (const visitor of visitors) {
-			const response = await post(t, 'support', new Blob(['# Notes'], { type: 'text/plain' }), {
-				headers: { 'X-Anonymous-User-Id': visitor },
-				query: '?filename=notes.txt'
-			});
+		for (const { caller } of visitors) {
+			const response = await post(
+				caller,
+				'support',
+				new Blob(['# Notes'], { type: 'text/plain' }),
+				{ query: '?filename=notes.txt' }
+			);
 			uploads.push(await response.json());
 		}
 		const [first, second] = uploads;
 		expect(second.fileId).toBe(first.fileId);
 
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-		for (const anonymousUserId of visitors) {
-			const { threadId } = await t.mutation(api.support.threads.getOrCreateWarmThread, {
-				anonymousUserId
-			});
+		for (const { caller } of visitors) {
+			const { threadId } = await caller.mutation(api.support.threads.getOrCreateWarmThread, {});
 			await expect(
-				t.mutation(api.support.messages.sendMessage, {
+				caller.mutation(api.support.messages.sendMessage, {
 					threadId,
-					anonymousUserId,
 					prompt: 'See notes',
 					fileIds: [first.fileId]
 				})
@@ -686,26 +666,20 @@ describe('chat attachment owners', () => {
 });
 
 describe('support upload identity', () => {
-	it('accepts a well-formed anonymous visitor without a session', async () => {
-		const t = harness();
+	it.each([`anon_${crypto.randomUUID()}`, 'visitor_1'])(
+		'refuses a request without a session that presents %s and stores nothing',
+		async (presented) => {
+			const t = harness();
 
-		const response = await post(t, 'support', PURPOSES.support.accepted(), {
-			headers: { 'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}` }
-		});
+			const response = await post(t, 'support', PURPOSES.support.accepted(), {
+				headers: { 'X-Anonymous-User-Id': presented }
+			});
 
-		expect(response.status).toBe(200);
-	});
-
-	it('refuses a visitor id without the anonymous prefix and stores nothing', async () => {
-		const t = harness();
-
-		const response = await post(t, 'support', PURPOSES.support.accepted(), {
-			headers: { 'X-Anonymous-User-Id': 'visitor_1' }
-		});
-
-		expect(response.status).toBe(401);
-		expect(await stored(t)).toEqual(nothingStored);
-	});
+			expect(response.status).toBe(401);
+			expect(await response.json()).toEqual({ code: 'SUPPORT_AUTHENTICATION_REQUIRED' });
+			expect(await stored(t)).toEqual(nothingStored);
+		}
+	);
 
 	it('refuses a token without a live session instead of falling back to the visitor id', async () => {
 		const t = harness();
@@ -715,10 +689,7 @@ describe('support upload identity', () => {
 		});
 
 		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
-			headers: {
-				Authorization: 'Bearer token-of-the-ended-session',
-				'X-Anonymous-User-Id': `anon_${crypto.randomUUID()}`
-			}
+			headers: { Authorization: 'Bearer token-of-the-ended-session' }
 		});
 
 		expect(response.status).toBe(401);
@@ -726,25 +697,17 @@ describe('support upload identity', () => {
 		expect(await stored(t)).toEqual(nothingStored);
 	});
 
-	it('limits a signed-in caller by account, not by the anonymous id they send', async () => {
+	it('limits visitors by one shared bucket and an account by its own', async () => {
 		const t = harness();
 		for (let i = 0; i < UPLOAD_BURST; i++) {
-			await post(t, 'support', PURPOSES.support.accepted(), {
-				headers: { 'X-Anonymous-User-Id': `anon_${i}` }
-			});
+			const { caller } = await signInVisitor(t);
+			await post(caller, 'support', PURPOSES.support.accepted());
 		}
-		expect(
-			(
-				await post(t, 'support', PURPOSES.support.accepted(), {
-					headers: { 'X-Anonymous-User-Id': 'anon_fresh' }
-				})
-			).status
-		).toBe(429);
+		const fresh = await signInVisitor(t);
+		expect((await post(fresh.caller, 'support', PURPOSES.support.accepted())).status).toBe(429);
 
 		const { caller } = await signIn(t);
-		const response = await post(caller, 'support', PURPOSES.support.accepted(), {
-			headers: { 'X-Anonymous-User-Id': 'anon_fresh' }
-		});
+		const response = await post(caller, 'support', PURPOSES.support.accepted());
 
 		expect(response.status).toBe(200);
 	});
@@ -857,7 +820,7 @@ describe('upload route CORS', () => {
 			'access-control-allow-origin': SITE_ORIGIN,
 			vary: 'Origin',
 			'access-control-allow-methods': 'POST',
-			'access-control-allow-headers': 'Authorization, Content-Type, X-Anonymous-User-Id'
+			'access-control-allow-headers': 'Authorization, Content-Type'
 		});
 		expect(upload.status).toBe(200);
 		expect(upload.headers.get('Access-Control-Allow-Origin')).toBe(SITE_ORIGIN);
@@ -877,8 +840,7 @@ describe('the presigned upload functions', () => {
 		],
 		[
 			'support.files.generateUploadUrl',
-			(caller) =>
-				caller.mutation(api.support.files.generateUploadUrl, { anonymousUserId: 'anon_a' })
+			(caller) => caller.mutation(api.support.files.generateUploadUrl, {})
 		],
 		['storage.generateUploadUrl', (caller) => caller.mutation(api.storage.generateUploadUrl, {})],
 		[

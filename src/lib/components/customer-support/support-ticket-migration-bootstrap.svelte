@@ -1,76 +1,63 @@
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { onMount } from 'svelte';
+	import { ConvexError } from 'convex/values';
+	import { useConvexClient } from 'convex-svelte';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { authClient } from '#lib/auth-client.js';
-	import { useConvexClient, useQuery } from 'convex-svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { signInVisitor } from '#lib/auth/visitor-session.js';
 	import { api } from '#lib/convex/_generated/api.js';
 	import { isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
+	import { SUPPORT_ERROR_CODES } from '#lib/confect/support/errors.js';
 	import { clearSupportUserId, supportUserId } from './support-user-id.svelte.ts';
 
 	const auth = useAuth();
 	const convexClient = useConvexClient();
-	const attemptedSessionKeys = new SvelteSet<string>();
 
-	let currentAuthenticatedUserId = $state<string | null>(null);
-
-	// Session user ID recovers independently via cookies (works on prerendered pages)
-	let sessionUserId = $state<string | null>(null);
-
-	onMount(function onMountSessionSubscription() {
-		return authClient.useSession().subscribe((s) => {
-			sessionUserId = s.data?.user?.id ?? null;
-		});
+	let session = $state<{ pending: boolean; userId: string | null }>({
+		pending: true,
+		userId: null
 	});
+	let signingIn = false;
+	let claimed: string | null = null;
 
-	// auth.isAuthenticated already holds the server-rendered state while the
-	// socket still waits for its token. A mutation sent in that gap can run
-	// signed out, and this page sends the migration only once. The server
-	// answers this query with the session's user only after it accepted the
-	// token, so the migration waits for that answer.
-	const confirmedViewer = useQuery(api.users.viewer, () =>
-		!auth.isLoading && auth.isAuthenticated && isAnonymousUser(supportUserId.current) ? {} : 'skip'
+	onMount(() =>
+		authClient.useSession().subscribe((s) => {
+			session = { pending: s.isPending, userId: s.data?.user?.id ?? null };
+		})
 	);
 
-	$effect(function resetAttemptsForAuthSessionEffect() {
-		if (auth.isLoading) return;
+	const refused = (error: unknown) =>
+		error instanceof ConvexError &&
+		typeof error.data === 'object' &&
+		error.data !== null &&
+		'code' in error.data &&
+		error.data.code === SUPPORT_ERROR_CODES.anonymousUserInvalid;
 
-		if (!auth.isAuthenticated || !sessionUserId) {
-			attemptedSessionKeys.clear();
-			currentAuthenticatedUserId = null;
-			return;
-		}
-
-		if (currentAuthenticatedUserId !== sessionUserId) {
-			attemptedSessionKeys.clear();
-			currentAuthenticatedUserId = sessionUserId;
-		}
+	$effect(function signInLegacyVisitorEffect() {
+		if (!browser || signingIn || session.pending || session.userId || auth.isLoading) return;
+		if (!isAnonymousUser(supportUserId.current)) return;
+		signingIn = true;
+		signInVisitor()
+			.catch(() => console.warn('[SupportMigration.signInVisitor] Failed'))
+			.finally(() => {
+				signingIn = false;
+			});
 	});
 
-	$effect(function migrateAnonymousTicketsEffect() {
-		if (!browser) return;
-
-		if (auth.isLoading || !auth.isAuthenticated || !sessionUserId) return;
-		if (confirmedViewer.data?._id !== sessionUserId) return;
-
-		const anonymousId = supportUserId.current;
-		if (!anonymousId || !isAnonymousUser(anonymousId)) return;
-
-		const sessionKey = `${sessionUserId}:${anonymousId}`;
-		if (attemptedSessionKeys.has(sessionKey)) return;
-
-		attemptedSessionKeys.add(sessionKey);
-
+	$effect(function claimLegacyThreadsEffect() {
+		if (!browser || !auth.isVisitor || !session.userId) return;
+		const legacyUserId = supportUserId.current;
+		if (!legacyUserId || !isAnonymousUser(legacyUserId)) return;
+		const attempt = `${session.userId}:${legacyUserId}`;
+		if (claimed === attempt) return;
+		claimed = attempt;
 		convexClient
-			.mutation(api.support.migration.migrateAnonymousTickets, {
-				anonymousUserId: anonymousId
-			})
-			.then(function onMigrationSuccess() {
-				clearSupportUserId();
-			})
-			.catch(function onMigrationError() {
-				console.error('[SupportMigration.migrateAnonymousTickets] Failed');
+			.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })
+			.then(clearSupportUserId)
+			.catch((error: unknown) => {
+				if (refused(error)) clearSupportUserId();
+				else console.error('[SupportMigration.claimLegacyThreads] Failed');
 			});
 	});
 </script>

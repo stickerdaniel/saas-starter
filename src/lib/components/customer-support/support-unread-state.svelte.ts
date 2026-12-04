@@ -1,15 +1,8 @@
 import { useQuery } from 'convex-svelte';
 import { api } from '#lib/convex/_generated/api.js';
-import { isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
-import { supportUserId } from './support-user-id.svelte.ts';
 
 export function useSupportUnreadState() {
-	const anonymousUserId = $derived(
-		isAnonymousUser(supportUserId.current) ? (supportUserId.current ?? undefined) : undefined
-	);
-	const query = useQuery(api.support.readState.unreadAdminReplyCount, () => ({
-		anonymousUserId
-	}));
+	const query = useQuery(api.support.readState.unreadAdminReplyCount, {});
 
 	return {
 		get count(): number {

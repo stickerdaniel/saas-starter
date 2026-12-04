@@ -21,7 +21,6 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { avatarGroupHover } from '#lib/components/motion/avatar-group-hover.svelte.ts';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
 	import { isSupportAiEnabled } from '#lib/config/support.js';
 	import { page } from '$app/state';
 	import { DEFAULT_LANGUAGE } from '#lib/i18n/languages.js';
@@ -32,10 +31,6 @@
 
 	const support = supportContext.get();
 	const { navigation, conversation } = support;
-	const anonymousUserId = $derived.by(() => {
-		const userId = conversation.userId;
-		return isAnonymousUser(userId) ? (userId ?? undefined) : undefined;
-	});
 
 	// Reactive paginated query keeps every conversation reachable as the inbox grows.
 	// Skipped until the owner is known: an authenticated visitor carries the same
@@ -44,7 +39,7 @@
 	// yet, and the greeting claims an empty inbox to someone who has threads.
 	const threadsQuery = usePaginatedQuery(
 		api.support.threads.listThreads,
-		() => (conversation.userId ? { anonymousUserId } : 'skip'),
+		() => (conversation.userId ? {} : 'skip'),
 		{ initialNumItems: 20 }
 	);
 

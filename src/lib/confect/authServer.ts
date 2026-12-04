@@ -12,6 +12,7 @@ import {
 	APIError,
 	createAuthEndpoint,
 	createAuthMiddleware,
+	getSessionFromCtx,
 	requestPasswordReset
 } from 'better-auth/api';
 import * as val from 'valibot';
@@ -486,6 +487,22 @@ const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	}
 };
 
+const linkVisitorSupport = async (
+	ctx: GenericCtx<DataModel>,
+	visitor: { user: { id: string } },
+	account: { user: object & { id: string } }
+) => {
+	if (isVisitor(account.user) || account.user.id === visitor.user.id) return;
+	try {
+		await requireRunMutationCtx(ctx).runMutation(internal.support.migration.linkVisitor, {
+			visitorId: visitor.user.id,
+			accountId: account.user.id
+		});
+	} catch {
+		console.error({ code: 'support_visitor_link_failed', visitorId: visitor.user.id });
+	}
+};
+
 const rejectRegistrationOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	const status = await appRateLimiter.limit(requireRunMutationCtx(ctx), 'oauthClientRegistration');
 	if (!status.ok) {
@@ -620,7 +637,13 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					rejectOversizedRegistration(hookCtx.body);
 					return rejectRegistrationOverLimit(ctx);
 				}
-				if (hookCtx.path === '/sign-in/anonymous') return rejectVisitorSessionOverLimit(ctx);
+				if (hookCtx.path === '/sign-in/anonymous') {
+					const current = await getSessionFromCtx(hookCtx, { disableRefresh: true });
+					if (current && !isVisitor(current.user)) {
+						throw new APIError('BAD_REQUEST', { message: 'already signed in' });
+					}
+					return rejectVisitorSessionOverLimit(ctx);
+				}
 				if (!EMAIL_CAPABILITY_PREFLIGHT_PATHS.has(hookCtx.path) || isTestEmailRequest(hookCtx.body))
 					return;
 				requireEmailConfiguration();
@@ -646,7 +669,11 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				jwksRotateOnTokenGenerationError: true
 			}),
 			passkey(),
-			anonymous({ disableDeleteAnonymousUser: true }),
+			anonymous({
+				disableDeleteAnonymousUser: true,
+				onLinkAccount: ({ anonymousUser, newUser }) =>
+					linkVisitorSupport(ctx, anonymousUser, newUser)
+			}),
 			admin({
 				defaultRole: 'user',
 				adminRoles: ['admin']

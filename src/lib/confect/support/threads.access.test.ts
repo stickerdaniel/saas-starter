@@ -8,6 +8,7 @@ import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
+import { signInAs } from '../sessions.fixtures';
 import { SUPPORT_ERROR_CODES } from './errors';
 
 const betterAuthModules = await preloadModules(
@@ -15,9 +16,6 @@ const betterAuthModules = await preloadModules(
 );
 const agentComponent = await preloadComponent.agent();
 const rateLimiterComponent = await preloadComponent.rateLimiter();
-
-const OWNER = 'anon_owner';
-const STRANGER = 'anon_stranger';
 
 const harness = () => {
 	const t = convexTest(schema, convexModules);
@@ -27,6 +25,7 @@ const harness = () => {
 	return t;
 };
 type Harness = ReturnType<typeof harness>;
+type Caller = Pick<Harness, 'query' | 'mutation'>;
 
 async function refusal(call: Promise<unknown>) {
 	const error = await call.then(
@@ -54,10 +53,9 @@ const agentMessages = async (t: Harness, threadId: string) =>
 	).page;
 
 async function ownedThread(t: Harness) {
-	const { threadId } = await t.mutation(api.support.threads.getOrCreateWarmThread, {
-		anonymousUserId: OWNER
-	});
-	return threadId;
+	const owner = await signInAs(t, 'visitor');
+	const { threadId } = await owner.caller.mutation(api.support.threads.getOrCreateWarmThread, {});
+	return { threadId, owner };
 }
 
 beforeEach(() => {
@@ -69,39 +67,36 @@ afterEach(() => {
 });
 
 describe('support thread access', () => {
-	it.each([{}, { anonymousUserId: 'visitor_1' }])(
-		'refuses to create a thread without an owner: %j',
-		async (owner) => {
-			const t = harness();
+	it('refuses to create a thread without a session', async () => {
+		const t = harness();
 
-			for (const create of [
-				t.mutation(api.support.threads.createThread, owner),
-				t.mutation(api.support.threads.getOrCreateWarmThread, owner)
-			]) {
-				expect(await refusal(create)).toEqual({
-					code: SUPPORT_ERROR_CODES.authenticationRequired
-				});
-			}
-			expect(await supportThreads(t)).toEqual([]);
+		for (const create of [
+			t.mutation(api.support.threads.createThread, {}),
+			t.mutation(api.support.threads.getOrCreateWarmThread, {})
+		]) {
+			expect(await refusal(create)).toEqual({ code: SUPPORT_ERROR_CODES.authenticationRequired });
 		}
-	);
+		expect(await supportThreads(t)).toEqual([]);
+	});
 
 	it('refuses an owned thread in the order unknown, unauthenticated, foreign', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId } = await ownedThread(t);
+		const stranger = await signInAs(t, 'visitor');
 		const before = await supportThreads(t);
-		const calls = (args: { threadId: string; anonymousUserId?: string }) => [
-			t.query(api.support.threads.getThread, args),
-			t.mutation(api.support.threads.updateThreadHandoff, args),
-			t.mutation(api.support.threads.updateNotificationEmail, { ...args, email: 'a@b.co' })
+		const calls = (caller: Caller, args: { threadId: string }) => [
+			caller.query(api.support.threads.getThread, args),
+			caller.mutation(api.support.threads.updateThreadHandoff, args),
+			caller.mutation(api.support.threads.updateNotificationEmail, { ...args, email: 'a@b.co' })
 		];
 
-		for (const [args, code] of [
-			[{ threadId: 'thread_missing' }, SUPPORT_ERROR_CODES.threadNotFound],
-			[{ threadId }, SUPPORT_ERROR_CODES.authenticationRequired],
-			[{ threadId, anonymousUserId: STRANGER }, SUPPORT_ERROR_CODES.threadForbidden]
-		] as const) {
-			for (const call of calls(args)) expect(await refusal(call)).toEqual({ code });
+		const cases: Array<[Caller, { threadId: string }, string]> = [
+			[t, { threadId: 'thread_missing' }, SUPPORT_ERROR_CODES.threadNotFound],
+			[t, { threadId }, SUPPORT_ERROR_CODES.authenticationRequired],
+			[stranger.caller, { threadId }, SUPPORT_ERROR_CODES.threadForbidden]
+		];
+		for (const [caller, args, code] of cases) {
+			for (const call of calls(caller, args)) expect(await refusal(call)).toEqual({ code });
 		}
 		expect(await supportThreads(t)).toEqual(before);
 		expect(await agentMessages(t, threadId)).toEqual([]);
@@ -109,20 +104,19 @@ describe('support thread access', () => {
 
 	it('lists nothing without an owner and only the own started threads with one', async () => {
 		const t = harness();
-		await ownedThread(t);
-		const { threadId } = await t.mutation(api.support.threads.createThread, {
-			anonymousUserId: OWNER
-		});
-		await t.mutation(api.support.threads.createThread, { anonymousUserId: STRANGER });
+		const { owner } = await ownedThread(t);
+		const { threadId } = await owner.caller.mutation(api.support.threads.createThread, {});
+		const stranger = await signInAs(t, 'visitor');
+		await stranger.caller.mutation(api.support.threads.createThread, {});
 
 		await expect(t.query(api.support.threads.listThreads, {})).resolves.toEqual({
 			page: [],
 			isDone: true,
 			continueCursor: ''
 		});
-		const listed = await t.query(api.support.threads.listThreads, { anonymousUserId: OWNER });
+		const listed = await owner.caller.query(api.support.threads.listThreads, {});
 		expect(listed.page.map(({ _id, userId }) => ({ _id, userId }))).toEqual([
-			{ _id: threadId, userId: OWNER }
+			{ _id: threadId, userId: owner.userId }
 		]);
 	});
 
@@ -157,23 +151,29 @@ describe('support thread access', () => {
 describe('support notification email', () => {
 	it('refuses an invalid address and keeps the stored one', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
-		const args = { threadId, anonymousUserId: OWNER };
-		await t.mutation(api.support.threads.updateNotificationEmail, {
+		const { threadId, owner } = await ownedThread(t);
+		const args = { threadId };
+		await owner.caller.mutation(api.support.threads.updateNotificationEmail, {
 			...args,
 			email: ' Ada@Example.COM '
 		});
 
 		expect(
 			await refusal(
-				t.mutation(api.support.threads.updateNotificationEmail, { ...args, email: 'not-an-email' })
+				owner.caller.mutation(api.support.threads.updateNotificationEmail, {
+					...args,
+					email: 'not-an-email'
+				})
 			)
 		).toEqual({ code: SUPPORT_ERROR_CODES.notificationEmailInvalid });
-		await expect(t.query(api.support.threads.getThread, args)).resolves.toMatchObject({
+		await expect(owner.caller.query(api.support.threads.getThread, args)).resolves.toMatchObject({
 			notificationEmail: 'ada@example.com'
 		});
 
-		await t.mutation(api.support.threads.updateNotificationEmail, { ...args, email: '  ' });
+		await owner.caller.mutation(api.support.threads.updateNotificationEmail, {
+			...args,
+			email: '  '
+		});
 		expect((await supportThreads(t))[0]?.notificationEmail).toBeUndefined();
 	});
 });
@@ -181,11 +181,10 @@ describe('support notification email', () => {
 describe('support handoff route metadata', () => {
 	it('records the current route against the saved request message id', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId, owner } = await ownedThread(t);
 
-		await t.mutation(api.support.threads.updateThreadHandoff, {
+		await owner.caller.mutation(api.support.threads.updateThreadHandoff, {
 			threadId,
-			anonymousUserId: OWNER,
 			pageUrl: 'https://example.com/fr/app/settings?tab=billing#plan'
 		});
 
@@ -204,12 +203,11 @@ describe('support handoff route metadata', () => {
 
 	it('records the build of the requesting tab, also when its route is rejected', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId, owner } = await ownedThread(t);
 		const build = '1399ac4b8bcef49fc000539465743aa1a24720ce';
 
-		await t.mutation(api.support.threads.updateThreadHandoff, {
+		await owner.caller.mutation(api.support.threads.updateThreadHandoff, {
 			threadId,
-			anonymousUserId: OWNER,
 			pageUrl: 'javascript:alert(1)',
 			appVersion: build
 		});
@@ -224,12 +222,11 @@ describe('support handoff route metadata', () => {
 
 	it('keeps the handoff when the route is invalid or absent', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId, owner } = await ownedThread(t);
 
 		await expect(
-			t.mutation(api.support.threads.updateThreadHandoff, {
+			owner.caller.mutation(api.support.threads.updateThreadHandoff, {
 				threadId,
-				anonymousUserId: OWNER,
 				pageUrl: 'javascript:alert(1)'
 			})
 		).resolves.toBe(true);

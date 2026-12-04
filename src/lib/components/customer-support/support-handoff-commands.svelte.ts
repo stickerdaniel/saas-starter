@@ -9,7 +9,6 @@ import type { SupportHandoffOutcome } from './support-types.js';
 
 export interface SupportHandoffConversationPort {
 	readonly threadId: string | null;
-	getAnonymousUserId(): string | undefined;
 	captureOperationIdentity(): SupportOperationIdentity;
 	isOperationIdentityCurrent(identity: SupportOperationIdentity): boolean;
 	setHandedOff(isHandedOff: boolean): void;
@@ -31,10 +30,8 @@ export class SupportHandoffCommands {
 		const operation = this.conversation.captureOperationIdentity();
 		this.conversation.setHandedOff(true);
 		try {
-			const anonymousUserId = this.conversation.getAnonymousUserId();
 			const queryArgs: ListMessagesArgs = {
 				threadId,
-				...(anonymousUserId ? { anonymousUserId } : {}),
 				paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
 				streamArgs: { kind: 'list' as const, startOrder: 0 }
 			};
@@ -43,7 +40,6 @@ export class SupportHandoffCommands {
 				api.support.threads.updateThreadHandoff,
 				{
 					threadId,
-					anonymousUserId,
 					// The page the request is made from, not the one the thread began on.
 					pageUrl: normalizeSupportPageRoute(
 						typeof window !== 'undefined' ? window.location.pathname : undefined

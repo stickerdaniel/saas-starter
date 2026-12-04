@@ -6,8 +6,7 @@ import {
 	uploadFileWithProgress,
 	type AttachmentTextAction,
 	type AttachmentUploadResult,
-	type ChatUploadApi,
-	type ChatVisitorArgs
+	type ChatUploadApi
 } from '../core/file-uploader.js';
 import { DEFAULT_ATTACHMENT_PROFILE, type Attachment } from '../core/types.js';
 import { checkUploadPayload, type UploadProfile } from '../../uploads/profiles.js';
@@ -45,8 +44,6 @@ type UploadConfigBase = {
 	getAttachmentText?: AttachmentTextAction;
 	/** Locale sent with server calls whose errors are translated. */
 	locale?: string;
-	/** Caller identity sent with the direct upload and the text preview action. */
-	getVisitorArgs?: () => ChatVisitorArgs;
 	/**
 	 * What this surface accepts: types, size caps and the attachment count.
 	 * Every entry point and the composer read this one policy.

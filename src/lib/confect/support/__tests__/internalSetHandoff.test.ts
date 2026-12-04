@@ -7,6 +7,7 @@ import schema from '../../../convex/schema';
 import authSchema from '../../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
+import { signInAs } from '../../sessions.fixtures';
 
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../../convex-components/betterAuth/**/*.ts')
@@ -23,8 +24,10 @@ const harness = () => {
 };
 type Harness = ReturnType<typeof harness>;
 
-const warmThread = async (t: Harness, anonymousUserId: string) =>
-	(await t.mutation(api.support.threads.getOrCreateWarmThread, { anonymousUserId })).threadId;
+const warmThread = async (t: Harness) => {
+	const { caller } = await signInAs(t, 'visitor');
+	return (await caller.mutation(api.support.threads.getOrCreateWarmThread, {})).threadId;
+};
 
 const handedOff = async (t: Harness) =>
 	Object.fromEntries(
@@ -61,8 +64,8 @@ afterEach(() => {
 describe('internalSetHandoff', () => {
 	it('hands the named thread to the team and announces it once', async () => {
 		const t = harness();
-		const threadId = await warmThread(t, 'anon_owner');
-		const otherThreadId = await warmThread(t, 'anon_other');
+		const threadId = await warmThread(t);
+		const otherThreadId = await warmThread(t);
 
 		await t.mutation(internal.support.handoff.internalSetHandoff, { threadId });
 		await t.mutation(internal.support.handoff.internalSetHandoff, { threadId });
@@ -76,22 +79,23 @@ describe('internalSetHandoff', () => {
 
 	it('announces the handoff for immediate delivery', async () => {
 		const t = harness();
-		const threadId = await warmThread(t, 'anon_owner');
-		const now = Date.now();
+		const threadId = await warmThread(t);
+		const before = Date.now();
 
 		await t.mutation(internal.support.handoff.internalSetHandoff, { threadId });
 
 		const jobs = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').take(100));
-		expect(
-			jobs
-				.filter((job) => job.name === 'admin/support/notifications:scheduleAdminNotification')
-				.map((job) => job.scheduledTime)
-		).toEqual([now]);
+		const [scheduledTime, ...rest] = jobs
+			.filter((job) => job.name === 'admin/support/notifications:scheduleAdminNotification')
+			.map((job) => job.scheduledTime);
+		expect(rest).toEqual([]);
+		expect(scheduledTime).toBeGreaterThanOrEqual(before);
+		expect(scheduledTime).toBeLessThan(before + 1_000);
 	});
 
 	it('acknowledges the visitor when asked', async () => {
 		const t = harness();
-		const threadId = await warmThread(t, 'anon_owner');
+		const threadId = await warmThread(t);
 
 		await t.mutation(internal.support.handoff.internalSetHandoff, {
 			threadId,
@@ -103,7 +107,7 @@ describe('internalSetHandoff', () => {
 
 	it('changes nothing for an unknown thread', async () => {
 		const t = harness();
-		const threadId = await warmThread(t, 'anon_owner');
+		const threadId = await warmThread(t);
 
 		await expect(
 			t.mutation(internal.support.handoff.internalSetHandoff, { threadId: 'thread_missing' })

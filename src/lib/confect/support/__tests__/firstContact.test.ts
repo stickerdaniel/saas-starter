@@ -4,7 +4,13 @@ import type * as ThreadLifecycleModule from '../threadLifecycle';
 type SavedMessage = { threadId: string; role: string };
 
 const state = vi.hoisted(() => ({
-	user: null as null | { _id: string; role?: string; name?: string; email?: string },
+	user: null as null | {
+		_id: string;
+		role?: string;
+		name?: string;
+		email?: string;
+		isAnonymous?: boolean;
+	},
 	saved: [] as SavedMessage[],
 	threads: 0
 }));
@@ -88,7 +94,7 @@ import {
 } from '../../../convex/support/threads';
 import { createAssistantMessage, sendMessage } from '../../../convex/support/messages';
 import { internalSetHandoff } from '../../../convex/support/handoff';
-import { migrateAnonymousTickets } from '../../../convex/support/migration';
+import { linkVisitor } from '../../../convex/support/migration';
 import { sendAdminReply } from '../../../convex/admin/support/mutations';
 import { createJourneyStore } from '../../admin/journey/journeyStore.fixtures';
 
@@ -96,7 +102,6 @@ type Registered = { _handler: (ctx: never, args: never) => Promise<unknown> };
 const asRegistered = (fn: unknown) => fn as Registered;
 
 const START = Date.UTC(2026, 9, 8, 12);
-const ANON = 'anon_5d0c6a8e-3c4b-4d5e-8f90-123456789abc';
 
 function setup() {
 	const store = createJourneyStore({
@@ -177,27 +182,25 @@ describe('first recorded support contact', () => {
 
 	it('survives an anonymous handoff from a warm thread and the move to an account', async () => {
 		const { store, call, thread } = setup();
-		const warm = (await call(getOrCreateWarmThread, { anonymousUserId: ANON })) as {
-			threadId: string;
-		};
+		state.user = { _id: 'visitor', isAnonymous: true };
+		const warm = (await call(getOrCreateWarmThread, {})) as { threadId: string };
 
 		at(1_000);
-		await call(updateThreadHandoff, { threadId: warm.threadId, anonymousUserId: ANON });
+		await call(updateThreadHandoff, { threadId: warm.threadId });
 		const afterFirst = {
 			messages: state.saved.map((message) => ({ ...message })),
 			jobs: store.jobs(),
 			thread: { ...thread(warm.threadId) }
 		};
 		at(2_000);
-		await call(updateThreadHandoff, { threadId: warm.threadId, anonymousUserId: ANON });
+		await call(updateThreadHandoff, { threadId: warm.threadId });
 		expect(state.saved).toEqual(afterFirst.messages);
 		expect(store.jobs().map(({ name, args }) => ({ name, args }))).toEqual(
 			afterFirst.jobs.map(({ name, args }) => ({ name, args }))
 		);
 		expect(thread(warm.threadId)).toEqual(afterFirst.thread);
 
-		state.user = { _id: 'member', name: 'Member', email: 'member@example.com' };
-		await call(migrateAnonymousTickets, { anonymousUserId: ANON });
+		await call(linkVisitor, { visitorId: 'visitor', accountId: 'member' });
 
 		expect(thread(warm.threadId)).toMatchObject({
 			userId: 'member',

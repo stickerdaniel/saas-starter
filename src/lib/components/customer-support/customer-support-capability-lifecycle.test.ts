@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inspect } from 'node:util';
+import { ConvexError } from 'convex/values';
 import { getFunctionName } from 'convex/server';
 import type { ConvexClient } from 'convex/browser';
 import { mount, tick, unmount } from 'svelte';
@@ -25,8 +26,9 @@ const state = vi.hoisted(() => ({
 		url: new URL('https://example.com/en')
 	},
 	urlState: { support: '' as '' | 'open', thread: '' },
-	auth: { isAuthenticated: false, isLoading: false },
-	session: null as { user: { id: string } } | null,
+	auth: { isAuthenticated: false, isVisitor: false, isLoading: false },
+	session: null as { user: { id: string; isAnonymous?: boolean } } | null,
+	signInVisitor: vi.fn(async () => {}),
 	supportUserId: { current: null as string | null }
 }));
 
@@ -37,7 +39,10 @@ vi.mock('#lib/auth-client.js', () => ({
 	authClient: {
 		useSession: () => ({
 			subscribe: (
-				callback: (value: { data: { user: { id: string } } | null; isPending: false }) => void
+				callback: (value: {
+					data: { user: { id: string; isAnonymous?: boolean } } | null;
+					isPending: false;
+				}) => void
 			) => {
 				callback({ data: state.session, isPending: false });
 				return () => {};
@@ -47,6 +52,10 @@ vi.mock('#lib/auth-client.js', () => ({
 }));
 vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => state.auth
+}));
+vi.mock('#lib/auth/visitor-session.js', () => ({
+	signInVisitor: state.signInVisitor,
+	ensureSession: state.signInVisitor
 }));
 vi.mock('#lib/components/customer-support/use-support-url-state.svelte.ts', () => ({
 	useSupportUrlState: () => state.urlState
@@ -94,7 +103,6 @@ let component: ReturnType<typeof mount> | undefined;
 let queryResults: Map<string, unknown>;
 let publishCapability: ((value: unknown) => void) | undefined;
 let publishError: ((error: Error) => void) | undefined;
-let publishViewer: ((value: unknown) => void) | undefined;
 let client: ConvexClient;
 
 function feedbackLauncher(): HTMLButtonElement {
@@ -122,13 +130,6 @@ function publishQuery(name: string, publish: (value: unknown) => void, value: un
 	publish(value);
 }
 
-/** Answers the viewer subscription the way the server does once it accepted the session's token. */
-async function confirmViewer(userId: string): Promise<void> {
-	await vi.waitFor(() => expect(publishViewer).toBeTypeOf('function'));
-	publishQuery('users:viewer', publishViewer!, { _id: userId });
-	await tick();
-}
-
 function mountMigrationBootstrap(): void {
 	component = mount(ChatTestProvider<Record<string, never>>, {
 		target: document.body,
@@ -140,11 +141,12 @@ beforeEach(() => {
 	queryResults = new Map();
 	publishCapability = undefined;
 	publishError = undefined;
-	publishViewer = undefined;
 	state.page.data.capabilitiesResolved = false;
 	state.urlState.support = '';
 	state.urlState.thread = '';
 	state.auth.isAuthenticated = false;
+	state.auth.isVisitor = false;
+	state.signInVisitor.mockClear();
 	state.session = null;
 	state.supportUserId.current = null;
 	const onUpdate = vi.fn((reference, _args, onValue, onError) => {
@@ -152,7 +154,6 @@ beforeEach(() => {
 			publishCapability = onValue;
 			publishError = onError;
 		}
-		if (getFunctionName(reference) === 'users:viewer') publishViewer = onValue;
 		return () => {};
 	});
 	client = {
@@ -225,27 +226,57 @@ describe('customer support capability lifecycle', () => {
 	});
 });
 
-describe('anonymous ticket migration', () => {
-	it('waits for the server to confirm the signed-in user before migrating', async () => {
-		state.auth.isAuthenticated = true;
-		state.session = { user: { id: 'user-1' } };
+describe('legacy support id', () => {
+	const VISITOR = { user: { id: 'visitor-1', isAnonymous: true } };
+	const mutations = () =>
+		vi
+			.mocked(client.mutation)
+			.mock.calls.map(([reference, args]) => [getFunctionName(reference), args]);
+
+	it('signs in as a visitor when the browser holds a legacy id and no session', async () => {
+		state.supportUserId.current = 'anon_visitor';
+		mountMigrationBootstrap();
+
+		await vi.waitFor(() => expect(state.signInVisitor).toHaveBeenCalledOnce());
+		expect(mutations()).toEqual([]);
+	});
+
+	it('claims the legacy threads for the visitor session once, then forgets the id', async () => {
+		state.auth.isVisitor = true;
+		state.session = VISITOR;
 		state.supportUserId.current = 'anon_visitor';
 		vi.mocked(client.mutation).mockResolvedValue({ migratedCount: 1 });
 		mountMigrationBootstrap();
-		const mutations = () =>
-			vi
-				.mocked(client.mutation)
-				.mock.calls.map(([reference, args]) => [getFunctionName(reference), args]);
-		await vi.waitFor(() => expect(publishViewer).toBeTypeOf('function'));
-		await tick();
-		expect(mutations()).toEqual([]);
-
-		await confirmViewer('user-1');
 
 		await vi.waitFor(() => expect(state.supportUserId.current).toBeNull());
 		expect(mutations()).toEqual([
-			['support/migration:migrateAnonymousTickets', { anonymousUserId: 'anon_visitor' }]
+			['support/migration:claimLegacyThreads', { legacyUserId: 'anon_visitor' }]
 		]);
+		expect(state.signInVisitor).not.toHaveBeenCalled();
+	});
+
+	it('forgets a legacy id the server refuses', async () => {
+		state.auth.isVisitor = true;
+		state.session = VISITOR;
+		state.supportUserId.current = 'anon_visitor';
+		vi.mocked(client.mutation).mockRejectedValue(
+			new ConvexError({ code: 'SUPPORT_ANONYMOUS_USER_INVALID' })
+		);
+		mountMigrationBootstrap();
+
+		await vi.waitFor(() => expect(state.supportUserId.current).toBeNull());
+	});
+
+	it('leaves a legacy id alone under an account session', async () => {
+		state.auth.isAuthenticated = true;
+		state.session = { user: { id: 'user-1' } };
+		state.supportUserId.current = 'anon_visitor';
+		mountMigrationBootstrap();
+		await tick();
+
+		expect(state.signInVisitor).not.toHaveBeenCalled();
+		expect(mutations()).toEqual([]);
+		expect(state.supportUserId.current).toBe('anon_visitor');
 	});
 });
 
@@ -266,6 +297,8 @@ describe('customer support diagnostics', () => {
 	});
 
 	it('drops an unresolvable thread link with a fixed warning', async () => {
+		state.auth.isVisitor = true;
+		state.session = { user: { id: 'visitor-1', isAnonymous: true } };
 		state.urlState.thread = 'thread-from-link';
 		vi.mocked(client.query).mockRejectedValue(new Error(secret));
 		await mountSupport();
@@ -280,22 +313,18 @@ describe('customer support diagnostics', () => {
 		expect(consoleOutput()).not.toContain(secret);
 	});
 
-	it('keeps the anonymous identity after a failed ticket migration', async () => {
-		state.auth.isAuthenticated = true;
-		state.session = { user: { id: 'user-1' } };
+	it('keeps the legacy id after a failed claim', async () => {
+		state.auth.isVisitor = true;
+		state.session = { user: { id: 'visitor-1', isAnonymous: true } };
 		state.supportUserId.current = 'anon_visitor';
 		vi.mocked(client.mutation).mockRejectedValue(new Error(secret));
 		mountMigrationBootstrap();
-		await confirmViewer('user-1');
 
 		await vi.waitFor(() =>
 			expect(console.error).toHaveBeenCalledExactlyOnceWith(
-				'[SupportMigration.migrateAnonymousTickets] Failed'
+				'[SupportMigration.claimLegacyThreads] Failed'
 			)
 		);
-		const [reference, args] = vi.mocked(client.mutation).mock.calls[0]!;
-		expect(getFunctionName(reference)).toBe('support/migration:migrateAnonymousTickets');
-		expect(args).toEqual({ anonymousUserId: 'anon_visitor' });
 		expect(state.supportUserId.current).toBe('anon_visitor');
 		expect(consoleOutput()).not.toContain(secret);
 	});

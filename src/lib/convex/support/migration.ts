@@ -1,3 +1,4 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/support/migration";
 
-export const migrateAnonymousTickets = registeredFunctions.migrateAnonymousTickets;
+export const claimLegacyThreads = registeredFunctions.claimLegacyThreads;
+export const linkVisitor = registeredFunctions.linkVisitor;

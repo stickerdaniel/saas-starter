@@ -9,6 +9,7 @@ import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
+import { signInAs } from '../sessions.fixtures';
 import { SUPPORT_ERROR_CODES, createSupportError } from './errors';
 
 const betterAuthModules = await preloadModules(
@@ -26,38 +27,9 @@ const harness = () => {
 };
 type Harness = ReturnType<typeof harness>;
 
-async function signIn(t: Harness, email = 'ada@example.com') {
-	const now = Date.now();
-	const user = (await t.mutation(components.betterAuth.adapter.create, {
-		input: {
-			model: 'user',
-			data: {
-				name: 'Ada',
-				email,
-				emailVerified: true,
-				role: 'user',
-				createdAt: now,
-				updatedAt: now
-			}
-		}
-	})) as { _id: string };
-	const session = (await t.mutation(components.betterAuth.adapter.create, {
-		input: {
-			model: 'session',
-			data: {
-				userId: user._id,
-				token: crypto.randomUUID(),
-				expiresAt: now + 60_000,
-				createdAt: now,
-				updatedAt: now
-			}
-		}
-	})) as { _id: string };
-	return {
-		userId: user._id,
-		caller: t.withIdentity({ subject: user._id, sessionId: session._id })
-	};
-}
+const signIn = (t: Harness, email = 'ada@example.com') => signInAs(t, 'account', email);
+
+const visitor = (t: Harness) => signInAs(t, 'visitor');
 
 async function refusal(call: Promise<unknown>) {
 	const error = await call.then(
@@ -93,7 +65,8 @@ const agentOwner = (t: Harness, threadId: string) =>
 		return thread?.userId;
 	});
 
-const { migrateAnonymousTickets } = api.support.migration;
+const { claimLegacyThreads } = api.support.migration;
+const { linkVisitor } = internal.support.migration;
 
 const MAX_MOVED_FILE_OWNERS = 1_000;
 
@@ -130,15 +103,15 @@ async function storeDraftFile(t: Harness) {
 	return fileId;
 }
 
-describe('anonymous ticket migration access', () => {
-	it('refuses a caller without session before checking the anonymous id', async () => {
+describe('legacy thread claim access', () => {
+	it('refuses a caller without session before checking the legacy id', async () => {
 		const t = harness();
 		await seedThread(t);
 		const before = await threads(t);
 
-		for (const anonymousUserId of ['anon_owner', 'visitor_1']) {
-			expect(await refusal(t.mutation(migrateAnonymousTickets, { anonymousUserId }))).toBe(
-				'Unauthenticated'
+		for (const legacyUserId of ['anon_owner', 'visitor_1']) {
+			expect(await refusal(t.mutation(claimLegacyThreads, { legacyUserId }))).toEqual(
+				createSupportError(SUPPORT_ERROR_CODES.authenticationRequired).data
 			);
 		}
 		expect(await threads(t)).toEqual(before);
@@ -146,49 +119,78 @@ describe('anonymous ticket migration access', () => {
 
 	it('refuses an id without the anonymous prefix', async () => {
 		const t = harness();
-		const { caller } = await signIn(t);
+		const { caller } = await visitor(t);
 		await seedThread(t, { userId: 'visitor_1' });
 		const before = await threads(t);
 
 		expect(
-			await refusal(caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'visitor_1' }))
+			await refusal(caller.mutation(claimLegacyThreads, { legacyUserId: 'visitor_1' }))
 		).toEqual(createSupportError(SUPPORT_ERROR_CODES.anonymousUserInvalid).data);
 		expect(await threads(t)).toEqual(before);
 	});
 
-	it('migrates nothing for an anonymous id without threads', async () => {
+	it('refuses a legacy id without threads or files', async () => {
 		const t = harness();
-		const { caller } = await signIn(t);
+		const { caller } = await visitor(t);
 
-		await expect(
-			caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' })
-		).resolves.toEqual({ migratedCount: 0 });
+		expect(
+			await refusal(caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' }))
+		).toEqual(createSupportError(SUPPORT_ERROR_CODES.anonymousUserInvalid).data);
 	});
 
-	it('moves the anonymous threads to the account and drops the warm one', async () => {
+	it('moves the legacy threads to the visitor and drops the warm one', async () => {
 		const t = harness();
-		const { userId, caller } = await signIn(t);
-		const ticket = await seedThread(t, {
-			title: 'Billing',
-			summary: 'Upgrade issue',
-			lastMessage: 'Anon message'
-		});
-		const kept = await seedThread(t, { notificationEmail: 'custom@example.com' });
+		const { userId, caller } = await visitor(t);
+		const ticket = await seedThread(t, { title: 'Billing', notificationEmail: 'ada@example.com' });
 		await seedThread(t, { isWarm: true });
 		const foreign = await seedThread(t, { userId: 'anon_other' });
+
+		await expect(
+			caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' })
+		).resolves.toEqual({ migratedCount: 1 });
+
+		const rows = await threads(t);
+		expect(rows).toHaveLength(2);
+		const claimed = rows.find((row) => row.threadId === ticket);
+		expect(claimed).toMatchObject({ userId, notificationEmail: 'ada@example.com' });
+		expect(claimed).not.toHaveProperty('userEmail');
+		expect(rows.find((row) => row.threadId === foreign)).toMatchObject({
+			userId: 'anon_other',
+			updatedAt: 2
+		});
+		expect(await agentOwner(t, ticket)).toBe(userId);
+		expect(await agentOwner(t, foreign)).toBe('anon_other');
+	});
+});
+
+describe('visitor link', () => {
+	it('moves the visitor threads and files to the account with its profile', async () => {
+		const t = harness();
+		const owner = await visitor(t);
+		const { userId } = await signIn(t);
+		const ticket = await seedThread(t, {
+			userId: owner.userId,
+			title: 'Billing',
+			summary: 'Upgrade issue',
+			lastMessage: 'Visitor message'
+		});
+		const kept = await seedThread(t, {
+			userId: owner.userId,
+			notificationEmail: 'custom@example.com'
+		});
+		await addOwners(t, owner.userId, ['file_1']);
 		const start = Date.now();
 
 		await expect(
-			caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' })
+			t.mutation(linkVisitor, { visitorId: owner.userId, accountId: userId })
 		).resolves.toEqual({ migratedCount: 2 });
 
 		const rows = await threads(t);
-		expect(rows).toHaveLength(3);
 		expect(rows.find((row) => row.threadId === ticket)).toMatchObject({
 			userId,
 			userName: 'Ada',
 			userEmail: 'ada@example.com',
-			searchText: 'billing | upgrade issue | anon message | ada | ada@example.com',
+			searchText: 'billing | upgrade issue | visitor message | ada | ada@example.com',
 			notificationEmail: 'ada@example.com'
 		});
 		expect(rows.find((row) => row.threadId === ticket)?.updatedAt).toBeGreaterThanOrEqual(start);
@@ -196,17 +198,13 @@ describe('anonymous ticket migration access', () => {
 			userId,
 			notificationEmail: 'custom@example.com'
 		});
-		expect(rows.find((row) => row.threadId === foreign)).toMatchObject({
-			userId: 'anon_other',
-			updatedAt: 2
-		});
 		expect(await agentOwner(t, ticket)).toBe(userId);
-		expect(await agentOwner(t, kept)).toBe(userId);
-		expect(await agentOwner(t, foreign)).toBe('anon_other');
+		expect(await ownedBy(t, userId)).toEqual(['file_1']);
+		expect(await ownedBy(t, owner.userId)).toEqual([]);
 	});
 });
 
-describe('anonymous file owner migration', () => {
+describe('legacy file owner claim', () => {
 	beforeEach(() => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	});
@@ -215,9 +213,9 @@ describe('anonymous file owner migration', () => {
 		vi.useRealTimers();
 	});
 
-	it('moves every owner row with the threads, so the account sends an old draft file', async () => {
+	it('moves every owner row with the threads, so the visitor sends an old draft file', async () => {
 		const t = harness();
-		const { userId, caller } = await signIn(t);
+		const { userId, caller } = await visitor(t);
 		const ticket = await seedThread(t);
 		const draft = await storeDraftFile(t);
 		await addOwners(t, 'anon_owner', [draft]);
@@ -226,7 +224,7 @@ describe('anonymous file owner migration', () => {
 		await addOwners(t, 'anon_other', ['file_other']);
 
 		await expect(
-			caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' })
+			caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' })
 		).resolves.toEqual({ migratedCount: 1 });
 
 		expect(await ownedBy(t, 'anon_owner')).toEqual([]);
@@ -242,60 +240,39 @@ describe('anonymous file owner migration', () => {
 		).resolves.toEqual({ messageId: expect.any(String) });
 	});
 
-	it('keeps one row for a file the account already owns', async () => {
+	it('keeps one row for a file the visitor already owns', async () => {
 		const t = harness();
-		const { userId, caller } = await signIn(t);
+		const { userId, caller } = await visitor(t);
 		await addOwners(t, 'anon_owner', ['file_shared', 'file_new']);
 		await addOwners(t, userId, ['file_shared']);
 
-		await caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' });
+		await caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' });
 
 		expect(await ownedBy(t, userId)).toEqual(['file_new', 'file_shared']);
 		expect(await ownedBy(t, 'anon_owner')).toEqual([]);
 	});
 
-	it('leaves a second account nothing from before the first migration', async () => {
-		const t = harness();
-		const first = await signIn(t, 'first@example.com');
-		const second = await signIn(t, 'second@example.com');
-		await addOwners(t, 'anon_owner', ['file_before']);
-		await seedThread(t);
-
-		await first.caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' });
-		await t.mutation(internal.files.owners.record, {
-			fileId: 'file_after',
-			ownerId: 'anon_owner'
-		});
-
-		expect(await ownedBy(t, 'anon_owner')).toEqual(['file_after']);
-		await expect(
-			second.caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' })
-		).resolves.toEqual({ migratedCount: 0 });
-		expect(await ownedBy(t, first.userId)).toEqual(['file_before']);
-		expect(await ownedBy(t, second.userId)).toEqual(['file_after']);
-	});
-
 	it('moves exactly the threshold of owner rows', async () => {
 		const t = harness();
-		const { userId, caller } = await signIn(t);
+		const { userId, caller } = await visitor(t);
 		const fileIds = fileIdsNumbered(MAX_MOVED_FILE_OWNERS);
 		await addOwners(t, 'anon_owner', fileIds);
 
-		await caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' });
+		await caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' });
 
 		expect(await ownedBy(t, userId)).toEqual(fileIds);
 	}, 30_000);
 
-	it('refuses the whole migration above the threshold and moves nothing', async () => {
+	it('refuses the whole claim above the threshold and moves nothing', async () => {
 		const t = harness();
-		const { userId, caller } = await signIn(t);
+		const { userId, caller } = await visitor(t);
 		const ticket = await seedThread(t);
 		const fileIds = fileIdsNumbered(MAX_MOVED_FILE_OWNERS + 1);
 		await addOwners(t, 'anon_owner', fileIds);
 		const before = await threads(t);
 
 		expect(
-			await refusal(caller.mutation(migrateAnonymousTickets, { anonymousUserId: 'anon_owner' }))
+			await refusal(caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' }))
 		).toEqual({ code: SUPPORT_ERROR_CODES.migrationTooManyFiles });
 
 		expect(await threads(t)).toEqual(before);

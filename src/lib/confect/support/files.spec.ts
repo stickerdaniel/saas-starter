@@ -2,7 +2,7 @@ import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
 import { FileRefusalCodec, RateLimitedCodec, SupportRefusalCodec } from '../errorCodecs';
 import VisitorAccess from '../middleware/VisitorAccess.spec';
-import { AttachmentTextArgsSchema, SupportOwnerArgsSchema } from './schemas';
+import { AttachmentTextArgsSchema } from './schemas';
 import {
 	AttachmentTextSchema,
 	RegisteredUploadSchema,
@@ -14,7 +14,7 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'authorizeUpload',
-			args: () => SupportOwnerArgsSchema.fields,
+			args: () => ({}),
 			returns: () => Schema.String,
 			error: () => Schema.Union([RateLimitedCodec, SupportRefusalCodec])
 		}).middleware(VisitorAccess)
@@ -22,7 +22,7 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'checkPreviewAccess',
-			args: () => SupportOwnerArgsSchema.fields,
+			args: () => ({}),
 			returns: () => Schema.Null,
 			error: () => RateLimitedCodec
 		}).middleware(VisitorAccess)
@@ -30,7 +30,7 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.publicMutation({
 			name: 'generateUploadUrl',
-			args: () => SupportOwnerArgsSchema.fields,
+			args: () => ({}),
 			returns: () => UploadUrlSchema,
 			error: () => FileRefusalCodec
 		}).middleware(VisitorAccess)

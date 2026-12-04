@@ -559,6 +559,25 @@ export function redactCookies(log: string, cookies: readonly string[]): string {
 	}, log);
 }
 
+const TokenSchema = v.object({ token: v.string() });
+
+async function visitorToken(origin: string, signal: AbortSignal) {
+	const signIn = await fetch(`${origin}/api/auth/sign-in/anonymous`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', origin },
+		body: '{}',
+		signal
+	});
+	if (!signIn.ok) throw new Error(`visitor sign-in answered ${signIn.status}`);
+	const cookie = signIn.headers
+		.getSetCookie()
+		.map((line) => cookieParts(line).pair)
+		.join('; ');
+	const response = await fetch(`${origin}/api/auth/convex/token`, { headers: { cookie }, signal });
+	if (!response.ok) throw new Error(`visitor token answered ${response.status}`);
+	return v.parse(TokenSchema, await response.json()).token;
+}
+
 async function signInAndSeed(origin: string, cwd: string, signal: AbortSignal) {
 	const response = await fetch(`${origin}/api/auth/sign-in/email`, {
 		method: 'POST',
@@ -581,15 +600,14 @@ async function signInAndSeed(origin: string, cwd: string, signal: AbortSignal) {
 	if (!client) throw new HarnessFailure('setup', 'the test backend URL file is missing');
 	try {
 		for (const visitor of [1, 2]) {
-			const anonymousUserId = `anon_${crypto.randomUUID()}`;
+			client.setAuth(await visitorToken(origin, signal));
 			const { threadId } = v.parse(
 				WarmThreadSchema,
-				await client.mutation(getOrCreateWarmThread, { anonymousUserId, pageUrl: `${origin}/en` })
+				await client.mutation(getOrCreateWarmThread, { pageUrl: `${origin}/en` })
 			);
 			await client.mutation(sendMessage, {
 				threadId,
 				prompt: `Visitor ${visitor} ${SEEDED_QUESTION}.`,
-				anonymousUserId,
 				pageUrl: '/en'
 			});
 		}

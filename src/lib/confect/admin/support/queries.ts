@@ -7,6 +7,7 @@ import { QueryCtx } from '../../_generated/services';
 import { toAgentThreadStatus } from '../../support/denormalization';
 import { listMessagesForThread } from '../../support/messageListing';
 import { isAnonymousUser } from '../../utils/anonymousUser';
+import { isVisitor } from '../../utils/visitor';
 import { parseBetterAuthUsers } from '../types';
 import {
 	ADMIN_USERS_BATCH_SIZE,
@@ -22,7 +23,13 @@ import type {
 } from './schemas';
 
 type SupportPerson = typeof SupportPersonSchema.Type;
-type AdapterPerson = { _id: string; name?: string; email?: string; image?: string | null };
+type AdapterPerson = {
+	_id: string;
+	name?: string;
+	email?: string;
+	image?: string | null;
+	isAnonymous?: boolean | null;
+};
 
 const withQuery = <A>(run: (ctx: ConvexQueryCtx) => Promise<A>) =>
 	QueryCtx.use((ctx) => Effect.promise(() => run(ctx)));
@@ -52,7 +59,7 @@ const findPerson = (ctx: ConvexQueryCtx, id: string) =>
 	ctx.runQuery(components.betterAuth.adapter.findOne, {
 		model: 'user',
 		where: [{ field: '_id', operator: 'eq', value: id }],
-		select: ['id', 'name', 'email', 'image']
+		select: ['id', 'name', 'email', 'image', 'isAnonymous']
 	}) as Promise<AdapterPerson | null>;
 
 function pageThreads(ctx: ConvexQueryCtx, args: typeof ThreadListArgsSchema.Type) {
@@ -171,7 +178,7 @@ export const readThreadDetails = ({ threadId }: typeof ThreadArgsSchema.Type) =>
 			if (supportThread.userId && !isAnonymousUser(supportThread.userId)) {
 				try {
 					const owner = await findPerson(ctx, supportThread.userId);
-					if (owner) user = toSupportPerson(owner);
+					if (owner && !isVisitor(owner)) user = toSupportPerson(owner);
 				} catch {
 					console.error({ code: 'support_thread_user_unavailable', threadId });
 				}

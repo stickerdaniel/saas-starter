@@ -10,6 +10,7 @@ import type { Id } from '../../convex/_generated/dataModel';
 import { MAX_MESSAGE_FILES, MAX_MESSAGE_LENGTH } from '../constants';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
+import { signInAs } from '../sessions.fixtures';
 import { FILE_ERROR_CODES } from '../files/errors';
 import { SUPPORT_ERROR_CODES } from './errors';
 
@@ -19,8 +20,6 @@ const betterAuthModules = await preloadModules(
 const agentComponent = await preloadComponent.agent();
 const rateLimiterComponent = await preloadComponent.rateLimiter();
 
-const OWNER = 'anon_owner';
-const STRANGER = 'anon_stranger';
 const ANONYMOUS_MESSAGES_PER_MINUTE = 3;
 
 const harness = () => {
@@ -31,6 +30,7 @@ const harness = () => {
 	return t;
 };
 type Harness = ReturnType<typeof harness>;
+type Caller = Pick<Harness, 'query' | 'mutation'>;
 
 async function refusal(call: Promise<unknown>) {
 	const error = await call.then(
@@ -90,10 +90,9 @@ const sideEffects = (t: Harness) =>
 	}));
 
 async function ownedThread(t: Harness) {
-	const { threadId } = await t.mutation(api.support.threads.getOrCreateWarmThread, {
-		anonymousUserId: OWNER
-	});
-	return threadId;
+	const owner = await signInAs(t, 'visitor');
+	const { threadId } = await owner.caller.mutation(api.support.threads.getOrCreateWarmThread, {});
+	return { threadId, owner };
 }
 
 const firstPage = { numItems: 10, cursor: null };
@@ -109,34 +108,34 @@ afterEach(() => {
 describe('support message access', () => {
 	it('refuses a thread in the order unknown, unauthenticated, foreign', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
-		const calls = (args: { threadId: string; anonymousUserId?: string }) => [
-			t.query(api.support.messages.listMessages, { ...args, paginationOpts: firstPage }),
-			t.mutation(api.support.messages.sendMessage, { ...args, prompt: 'Hello' })
+		const { threadId } = await ownedThread(t);
+		const stranger = await signInAs(t, 'visitor');
+		const calls = (caller: Caller, args: { threadId: string }) => [
+			caller.query(api.support.messages.listMessages, { ...args, paginationOpts: firstPage }),
+			caller.mutation(api.support.messages.sendMessage, { ...args, prompt: 'Hello' })
 		];
 
-		for (const [args, code] of [
-			[{ threadId: 'thread_missing' }, SUPPORT_ERROR_CODES.threadNotFound],
-			[{ threadId }, SUPPORT_ERROR_CODES.authenticationRequired],
-			[{ threadId, anonymousUserId: STRANGER }, SUPPORT_ERROR_CODES.threadForbidden]
-		] as const) {
-			for (const call of calls(args)) expect(await refusal(call)).toEqual({ code });
+		const cases: Array<[Caller, { threadId: string }, string]> = [
+			[t, { threadId: 'thread_missing' }, SUPPORT_ERROR_CODES.threadNotFound],
+			[t, { threadId }, SUPPORT_ERROR_CODES.authenticationRequired],
+			[stranger.caller, { threadId }, SUPPORT_ERROR_CODES.threadForbidden]
+		];
+		for (const [caller, args, code] of cases) {
+			for (const call of calls(caller, args)) expect(await refusal(call)).toEqual({ code });
 		}
 		expect(await agentMessages(t, threadId)).toEqual([]);
 	});
 
 	it('lists and accepts messages for the owner', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId, owner } = await ownedThread(t);
 
-		const { messageId } = await t.mutation(api.support.messages.sendMessage, {
+		const { messageId } = await owner.caller.mutation(api.support.messages.sendMessage, {
 			threadId,
-			anonymousUserId: OWNER,
 			prompt: 'Hello'
 		});
-		const listed = await t.query(api.support.messages.listMessages, {
+		const listed = await owner.caller.query(api.support.messages.listMessages, {
 			threadId,
-			anonymousUserId: OWNER,
 			paginationOpts: firstPage
 		});
 
@@ -147,14 +146,15 @@ describe('support message access', () => {
 
 	it('refuses an overlong message with its limit before checking access', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId, owner } = await ownedThread(t);
 
-		for (const args of [
-			{ threadId: 'thread_missing' },
-			{ threadId },
-			{ threadId, anonymousUserId: OWNER }
-		]) {
-			const call = t.mutation(api.support.messages.sendMessage, {
+		const cases: Array<[Caller, { threadId: string }]> = [
+			[t, { threadId: 'thread_missing' }],
+			[t, { threadId }],
+			[owner.caller, { threadId }]
+		];
+		for (const [caller, args] of cases) {
+			const call = caller.mutation(api.support.messages.sendMessage, {
 				...args,
 				prompt: 'x'.repeat(MAX_MESSAGE_LENGTH + 1)
 			});
@@ -168,23 +168,24 @@ describe('support message access', () => {
 
 	it('refuses more file ids than the cap before checking access or the rate limit', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId, owner } = await ownedThread(t);
+		const stranger = await signInAs(t, 'visitor');
 		const fileId = await storeFile(t);
 		for (let sent = 0; sent < ANONYMOUS_MESSAGES_PER_MINUTE; sent++) {
-			await t.mutation(api.support.messages.sendMessage, {
+			await owner.caller.mutation(api.support.messages.sendMessage, {
 				threadId,
-				anonymousUserId: OWNER,
 				prompt: 'Hello'
 			});
 		}
 
-		for (const args of [
-			{ threadId: 'thread_missing' },
-			{ threadId },
-			{ threadId, anonymousUserId: STRANGER },
-			{ threadId, anonymousUserId: OWNER }
-		]) {
-			const call = t.mutation(api.support.messages.sendMessage, {
+		const cases: Array<[Caller, { threadId: string }]> = [
+			[t, { threadId: 'thread_missing' }],
+			[t, { threadId }],
+			[stranger.caller, { threadId }],
+			[owner.caller, { threadId }]
+		];
+		for (const [caller, args] of cases) {
+			const call = caller.mutation(api.support.messages.sendMessage, {
 				...args,
 				prompt: 'Files',
 				fileIds: Array(MAX_MESSAGE_FILES + 1).fill(fileId)
@@ -200,13 +201,12 @@ describe('support message access', () => {
 
 	it('accepts a send with exactly the cap of file ids', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
-		const fileId = await storeFile(t, OWNER);
+		const { threadId, owner } = await ownedThread(t);
+		const fileId = await storeFile(t, owner.userId);
 
 		await expect(
-			t.mutation(api.support.messages.sendMessage, {
+			owner.caller.mutation(api.support.messages.sendMessage, {
 				threadId,
-				anonymousUserId: OWNER,
 				prompt: 'Files',
 				fileIds: Array(MAX_MESSAGE_FILES).fill(fileId)
 			})
@@ -217,16 +217,16 @@ describe('support message access', () => {
 
 	it('refuses a file another visitor uploaded or nobody uploaded, without writes', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
-		const own = await storeFile(t, OWNER, 'own');
-		const foreign = await storeFile(t, STRANGER, 'foreign');
+		const { threadId, owner } = await ownedThread(t);
+		const stranger = await signInAs(t, 'visitor');
+		const own = await storeFile(t, owner.userId, 'own');
+		const foreign = await storeFile(t, stranger.userId, 'foreign');
 		const ownerless = await storeFile(t, undefined, 'ownerless');
 		const before = await sideEffects(t);
 
 		for (const fileIds of [[foreign], [ownerless], [own, foreign]]) {
-			const call = t.mutation(api.support.messages.sendMessage, {
+			const call = owner.caller.mutation(api.support.messages.sendMessage, {
 				threadId,
-				anonymousUserId: OWNER,
 				prompt: 'Files',
 				fileIds
 			});
@@ -245,14 +245,13 @@ describe('support message access', () => {
 		['storage blob', removeStorageBlob]
 	])('refuses an own file whose %s is gone, without writes', async (_gone, remove) => {
 		const t = harness();
-		const threadId = await ownedThread(t);
-		const fileId = await storeFile(t, OWNER);
+		const { threadId, owner } = await ownedThread(t);
+		const fileId = await storeFile(t, owner.userId);
 		await remove(t, fileId);
 		const before = await sideEffects(t);
 
-		const call = t.mutation(api.support.messages.sendMessage, {
+		const call = owner.caller.mutation(api.support.messages.sendMessage, {
 			threadId,
-			anonymousUserId: OWNER,
 			prompt: 'Files',
 			fileIds: [fileId]
 		});
@@ -264,13 +263,14 @@ describe('support message access', () => {
 
 	it('lets a resolver fault other than a missing file fail the send', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
-		await t.run((ctx) => ctx.db.insert('fileOwners', { fileId: 'not_a_file_id', ownerId: OWNER }));
+		const { threadId, owner } = await ownedThread(t);
+		await t.run((ctx) =>
+			ctx.db.insert('fileOwners', { fileId: 'not_a_file_id', ownerId: owner.userId })
+		);
 
-		const error = await t
+		const error = await owner.caller
 			.mutation(api.support.messages.sendMessage, {
 				threadId,
-				anonymousUserId: OWNER,
 				prompt: 'Files',
 				fileIds: ['not_a_file_id']
 			})
@@ -286,11 +286,10 @@ describe('support message access', () => {
 
 	it('refuses an anonymous owner past the per-minute limit with a retry time', async () => {
 		const t = harness();
-		const threadId = await ownedThread(t);
+		const { threadId, owner } = await ownedThread(t);
 		const send = () =>
-			t.mutation(api.support.messages.sendMessage, {
+			owner.caller.mutation(api.support.messages.sendMessage, {
 				threadId,
-				anonymousUserId: OWNER,
 				prompt: 'Hello'
 			});
 

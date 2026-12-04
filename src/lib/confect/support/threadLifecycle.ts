@@ -8,6 +8,7 @@ import { ANONYMOUS_GLOBAL_RATE_LIMIT_KEY, supportRateLimiter } from './rateLimit
 import { createRateLimitError } from './types';
 import { normalizeSupportPageRoute } from '../../shared/support-page-route';
 import { ensureCaptureStart } from '../admin/journey/capture';
+import { isVisitor } from '../utils/visitor';
 
 export async function limitSupportThreadCreate(
 	ctx: MutationCtx,
@@ -51,9 +52,9 @@ export async function getSupportOwnerProfile(
 		const user = await ctx.runQuery(components.betterAuth.adapter.findOne, {
 			model: 'user',
 			where: [{ field: '_id', operator: 'eq', value: resolvedUserId }],
-			select: ['name', 'email']
+			select: ['name', 'email', 'isAnonymous']
 		});
-		if (user) {
+		if (user && !isVisitor(user)) {
 			return { userName: user.name, userEmail: user.email };
 		}
 	} catch {

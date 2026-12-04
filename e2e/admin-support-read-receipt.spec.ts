@@ -38,7 +38,7 @@ test('shows an unread support reply and reports when the customer opens it', asy
 	let userContext: BrowserContext | undefined;
 	try {
 		// The project signs every context in as the admin unless it names a session,
-		// and a signed-in customer would migrate the seeded anonymous ticket.
+		// and only a visitor session claims the seeded legacy ticket.
 		userContext = await guardClientErrors(
 			await browser.newContext({
 				baseURL: siteUrl,

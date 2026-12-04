@@ -7,6 +7,7 @@ import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../convexComponents.fixtures';
+import { signInAs } from '../sessions.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
 
 const betterAuthModules = await preloadModules(
@@ -73,15 +74,16 @@ describe('support file access', () => {
 	it('refuses a preview past the shared anonymous bucket before fetching', async () => {
 		const t = harness();
 		for (let i = 0; i < PREVIEW_BURST; i++) {
-			await t.mutation(internal.support.files.checkPreviewAccess, { anonymousUserId: `anon_${i}` });
+			const { caller } = await signInAs(t, 'visitor');
+			await caller.mutation(internal.support.files.checkPreviewAccess, {});
 		}
 		const fetchSpy = vi.spyOn(globalThis, 'fetch');
+		const fresh = await signInAs(t, 'visitor');
 
 		expect(
 			await refusal(
-				t.action(api.support.files.getAttachmentText, {
-					url: 'https://files.test/note.txt',
-					anonymousUserId: 'anon_fresh'
+				fresh.caller.action(api.support.files.getAttachmentText, {
+					url: 'https://files.test/note.txt'
 				})
 			)
 		).toEqual(rateLimited);

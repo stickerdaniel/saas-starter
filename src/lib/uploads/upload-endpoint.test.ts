@@ -54,14 +54,15 @@ afterEach(() => {
 });
 
 describe('the chat upload transport', () => {
-	it('posts the prepared blob to the surface route with the JWT and the visitor id', async () => {
+	it('posts the prepared blob to the surface route with the JWT once the surface is ready', async () => {
 		const server = fakeServer();
+		const prepare = vi.fn(async () => {});
 
 		const pending = uploadFileWithProgress(
 			prepared,
 			'shot.webp',
 			() => {},
-			{ purpose: 'support', getVisitorArgs: () => ({ anonymousUserId: 'anon_1' }) },
+			{ purpose: 'support', prepare },
 			{ width: 4, height: 3 }
 		);
 		await server.respond(200, { fileId: 'file-1', url: 'https://cdn.test/1', isImage: true });
@@ -72,11 +73,8 @@ describe('the chat upload transport', () => {
 			'https://site.test/uploads/support?filename=shot.webp&width=4&height=3'
 		);
 		expect(server.xhr.send).toHaveBeenCalledWith(prepared);
-		expect(server.headers).toEqual({
-			'Content-Type': 'image/webp',
-			Authorization: 'Bearer jwt-1',
-			'X-Anonymous-User-Id': 'anon_1'
-		});
+		expect(prepare).toHaveBeenCalledOnce();
+		expect(server.headers).toEqual({ 'Content-Type': 'image/webp', Authorization: 'Bearer jwt-1' });
 	});
 
 	it('sends no Authorization header without a session', async () => {

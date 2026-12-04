@@ -75,7 +75,7 @@
 		"request": { "headers": { "access-control-request-method": "POST" } },
 		"status": [204],
 		"headers": {
-			"access-control-allow-headers": "Authorization, Content-Type, X-Anonymous-User-Id",
+			"access-control-allow-headers": "Authorization, Content-Type",
 			"access-control-allow-methods": "POST"
 		}
 	},
@@ -111,7 +111,7 @@
 		"request": { "headers": { "access-control-request-method": "POST" } },
 		"status": [204],
 		"headers": {
-			"access-control-allow-headers": "Authorization, Content-Type, X-Anonymous-User-Id",
+			"access-control-allow-headers": "Authorization, Content-Type",
 			"access-control-allow-methods": "POST"
 		}
 	},

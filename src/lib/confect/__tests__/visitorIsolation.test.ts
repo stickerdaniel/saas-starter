@@ -11,13 +11,13 @@ import { getCounters } from '../admin/counters';
 import { autumn } from '../autumn';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
-import { SUPPORT_ERROR_CODES } from '../support/errors';
 import { supportRateLimiter } from '../support/rateLimit';
 
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
 );
 const rateLimiterComponent = await preloadComponent.rateLimiter();
+const agentComponent = await preloadComponent.agent();
 
 const SITE_URL = 'https://visitor-isolation.test';
 const DAY = 24 * 60 * 60 * 1000;
@@ -26,6 +26,7 @@ const harness = () => {
 	const t = convexTest(schema, convexModules);
 	t.registerComponent('betterAuth', authSchema, betterAuthModules);
 	rateLimiterComponent.register(t);
+	agentComponent.register(t);
 	return t;
 };
 type Harness = ReturnType<typeof harness>;
@@ -102,13 +103,6 @@ const ACCOUNT_ONLY: Array<{ group: string; call: (caller: Caller) => Promise<unk
 	{ group: 'messages', call: (c) => c.query(api.messages.list, {}) },
 	{ group: 'oauth/connections', call: (c) => c.query(api.oauth.connections.endpoint, {}) },
 	{ group: 'storage', call: (c) => c.mutation(api.storage.generateUploadUrl, {}) },
-	{
-		group: 'support/migration',
-		call: (c) =>
-			c.mutation(api.support.migration.migrateAnonymousTickets, {
-				anonymousUserId: `anon_${crypto.randomUUID()}`
-			})
-	},
 	{ group: 'users', call: (c) => c.query(api.users.viewer, {}) },
 	{ group: 'admin/queries', call: (c) => c.query(api.admin.queries.getDashboardMetrics, {}) }
 ];
@@ -151,10 +145,12 @@ describe('a visitor session', () => {
 		).resolves.toBe('Unauthenticated');
 	});
 
-	it('is no support account, so without a legacy id the widget refuses it', async () => {
-		const { caller } = await signIn(harness(), 'visitor');
-		await expect(failure(caller.mutation(api.support.threads.createThread, {}))).resolves.toEqual({
-			code: SUPPORT_ERROR_CODES.authenticationRequired
+	it('owns the support threads it creates', async () => {
+		const t = harness();
+		const { userId, caller } = await signIn(t, 'visitor');
+		const { threadId } = await caller.mutation(api.support.threads.createThread, {});
+		await expect(caller.query(api.support.threads.getThread, { threadId })).resolves.toMatchObject({
+			userId
 		});
 	});
 

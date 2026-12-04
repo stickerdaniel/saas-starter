@@ -340,10 +340,10 @@
 			"updateProfileImage": ["public", "mutation", "7d592e379ed43500", "00404e686415370f"]
 		},
 		"support/files": {
-			"authorizeUpload": ["internal", "mutation", "a13bcd12cc862d69", "00404e686415370f"],
-			"checkPreviewAccess": ["internal", "mutation", "a13bcd12cc862d69", "bcde375ebd4cbacf"],
-			"generateUploadUrl": ["public", "mutation", "a13bcd12cc862d69", "71537c1f87837b16"],
-			"getAttachmentText": ["public", "action", "56a4ccd2490214f8", "413e85261d58b45c"],
+			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f"],
+			"checkPreviewAccess": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
+			"generateUploadUrl": ["public", "mutation", "5151b7eb8536aa97", "71537c1f87837b16"],
+			"getAttachmentText": ["public", "action", "14ef1120ab5b3177", "413e85261d58b45c"],
 			"saveUploadedFile": ["public", "action", "78a23a8f6c874a82", "6195014416e89a68"]
 		},
 		"support/handoff": {
@@ -356,11 +356,12 @@
 			"ensureSupportTurnSettled": ["internal", "mutation", "8755baaf04f6633f", "bcde375ebd4cbacf"],
 			"getFileMetadataBatch": ["public", "query", "e0f227178d8bb417", "ea1a86249a1cb0ee"],
 			"getTurnOutcome": ["internal", "query", "9fcf647695703c12", "98708561a703500c"],
-			"listMessages": ["public", "query", "c07374b98c92badd", "0c4eff9f3ccf00b3"],
-			"sendMessage": ["public", "mutation", "9facd8fe0006e216", "ec710e67d9c3aacd"]
+			"listMessages": ["public", "query", "41992ba5b0bbfc81", "0c4eff9f3ccf00b3"],
+			"sendMessage": ["public", "mutation", "12c1db16b2be3498", "ec710e67d9c3aacd"]
 		},
 		"support/migration": {
-			"migrateAnonymousTickets": ["public", "mutation", "d237b17f4b7103ea", "8f844cbe2204c5b8"]
+			"claimLegacyThreads": ["public", "mutation", "58bd21c762b308fa", "8f844cbe2204c5b8"],
+			"linkVisitor": ["internal", "mutation", "bebd56bd7e6d69e3", "8f844cbe2204c5b8"]
 		},
 		"support/promptStore": {
 			"getActive": ["internal", "query", "ce54fcef5458a793", "9eb9d9bb9dd67fb0"],
@@ -371,24 +372,24 @@
 			"sampleAnonymousRateLimits": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"]
 		},
 		"support/readState": {
-			"hasUnreadAdminReply": ["public", "query", "a13bcd12cc862d69", "7cb541e84f226754"],
-			"markThreadRead": ["public", "mutation", "543908474c0f529a", "bcde375ebd4cbacf"],
-			"unreadAdminReplyCount": ["public", "query", "a13bcd12cc862d69", "cddf8275afa15408"]
+			"hasUnreadAdminReply": ["public", "query", "5151b7eb8536aa97", "7cb541e84f226754"],
+			"markThreadRead": ["public", "mutation", "3ed5bff077c34133", "bcde375ebd4cbacf"],
+			"unreadAdminReplyCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408"]
 		},
 		"support/threads": {
 			"backfillThreadMetadata": ["internal", "mutation", "5151b7eb8536aa97", "91f2a227ec254f1e"],
-			"createThread": ["public", "mutation", "714edef192aad2c2", "e9d95330c06cfbaf"],
+			"createThread": ["public", "mutation", "b733fed2394aacb7", "e9d95330c06cfbaf"],
 			"deleteEmptyThreads": ["internal", "mutation", "5151b7eb8536aa97", "a6d891bf136dfa07"],
 			"getAdminAvatars": ["public", "query", "5151b7eb8536aa97", "00cd166cb63e45ab"],
-			"getOrCreateWarmThread": ["public", "mutation", "05990f86f81124d5", "e9d95330c06cfbaf"],
-			"getThread": ["public", "query", "d22e44fc688a1429", "33a1c890135d5647"],
+			"getOrCreateWarmThread": ["public", "mutation", "3afd47c883a99f21", "e9d95330c06cfbaf"],
+			"getThread": ["public", "query", "7f3f856a82776c16", "33a1c890135d5647"],
 			"getThreadLocale": ["internal", "query", "7f3f856a82776c16", "00404e686415370f"],
-			"listThreads": ["public", "query", "a714838a64d54e68", "e180379d06b4a256"],
+			"listThreads": ["public", "query", "79831af32e1e82c3", "e180379d06b4a256"],
 			"sweepEmptyThread": ["internal", "mutation", "60481676961eec09", "bcde375ebd4cbacf"],
 			"syncUserProfile": ["internal", "mutation", "5b0226b5fd507590", "bcde375ebd4cbacf"],
 			"updateLastMessage": ["internal", "mutation", "7f3f856a82776c16", "bcde375ebd4cbacf"],
-			"updateNotificationEmail": ["public", "mutation", "64e11be13b37b8ab", "7cb541e84f226754"],
-			"updateThreadHandoff": ["public", "mutation", "d628f0edc4b4967a", "7cb541e84f226754"],
+			"updateNotificationEmail": ["public", "mutation", "d49e80bf628aa76b", "7cb541e84f226754"],
+			"updateThreadHandoff": ["public", "mutation", "2ea221d122211cb6", "7cb541e84f226754"],
 			"updateThreadMetadata": ["internal", "mutation", "06dab6a516d5daa0", "bcde375ebd4cbacf"]
 		},
 		"tests": {

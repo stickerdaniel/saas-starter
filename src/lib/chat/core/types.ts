@@ -106,7 +106,6 @@ export type MessagesQueryResponse = PaginationResult<ChatMessage> & {
 
 export type ChatMessagesArgs = {
 	threadId: string | null;
-	anonymousUserId?: string;
 	paginationOpts: { numItems: number; cursor: string | null };
 	streamArgs?: StreamArgs;
 };

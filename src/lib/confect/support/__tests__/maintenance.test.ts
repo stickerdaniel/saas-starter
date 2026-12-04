@@ -39,16 +39,9 @@ vi.mock('../../../convex/_generated/api', () => ({
 }));
 
 import { authComponent } from '../../authServer';
-import { supportAgent } from '../agent';
-import { migrateAnonymousTickets } from '../../../convex/support/migration';
 import { backfillThreadMetadata, syncUserProfile } from '../../../convex/support/threads';
 
-const safeGetAuthUserMock = authComponent.safeGetAuthUser as unknown as ReturnType<typeof vi.fn>;
 const getAnyUserByIdMock = authComponent.getAnyUserById as unknown as ReturnType<typeof vi.fn>;
-const updateThreadMetadataMock = supportAgent.updateThreadMetadata as unknown as ReturnType<
-	typeof vi.fn
->;
-const deleteThreadAsyncMock = supportAgent.deleteThreadAsync as unknown as ReturnType<typeof vi.fn>;
 
 type MutationHandler<TArgs, TResult> = {
 	_handler: (ctx: unknown, args: TArgs) => Promise<TResult>;
@@ -57,10 +50,6 @@ type MutationHandler<TArgs, TResult> = {
 const backfillThreadMetadataHandler = backfillThreadMetadata as unknown as MutationHandler<
 	Record<string, never>,
 	{ updated: number; total: number }
->;
-const migrateAnonymousTicketsHandler = migrateAnonymousTickets as unknown as MutationHandler<
-	{ anonymousUserId: string },
-	{ migratedCount: number }
 >;
 const syncUserProfileHandler = syncUserProfile as unknown as MutationHandler<
 	{ userId: string; userName?: string; userEmail?: string; cursor?: string; endCursor?: string },
@@ -209,7 +198,7 @@ describe('support maintenance helpers', () => {
 		expect(profileLookups[0][1]).toEqual({
 			model: 'user',
 			where: [{ field: '_id', operator: 'eq', value: 'user_1' }],
-			select: ['name', 'email']
+			select: ['name', 'email', 'isAnonymous']
 		});
 	});
 
@@ -353,85 +342,5 @@ describe('support maintenance helpers', () => {
 
 		expect(patch).not.toHaveBeenCalled();
 		expect(runAfter).not.toHaveBeenCalled();
-	});
-
-	it('migrates only supportThreads for an anonymous user', async () => {
-		safeGetAuthUserMock.mockResolvedValue({
-			_id: 'user_1',
-			name: 'Ada',
-			email: 'ada@example.com'
-		});
-
-		const collect = vi.fn().mockResolvedValue([
-			{
-				_id: 'support_doc_1',
-				threadId: 'thread_support_1',
-				title: 'Billing',
-				summary: 'Upgrade issue',
-				lastMessage: 'Anon message',
-				notificationEmail: undefined
-			},
-			{
-				_id: 'support_doc_warm',
-				threadId: 'thread_support_warm',
-				isWarm: true,
-				notificationEmail: undefined
-			},
-			{
-				_id: 'support_doc_2',
-				threadId: 'thread_support_2',
-				notificationEmail: 'custom@example.com'
-			}
-		]);
-		const patch = vi.fn().mockResolvedValue(undefined);
-		const deleteDoc = vi.fn().mockResolvedValue(undefined);
-		const ctx = {
-			db: {
-				query: vi.fn(() => ({
-					withIndex: vi.fn(() => ({
-						collect,
-						take: vi.fn().mockResolvedValue([])
-					}))
-				})),
-				patch,
-				delete: deleteDoc
-			}
-		};
-
-		const result = await migrateAnonymousTicketsHandler._handler(ctx, {
-			anonymousUserId: 'anon_123'
-		});
-
-		expect(result).toEqual({ migratedCount: 2 });
-		expect(deleteThreadAsyncMock).toHaveBeenCalledWith(ctx, {
-			threadId: 'thread_support_warm'
-		});
-		expect(patch).not.toHaveBeenCalledWith('supportThreads', 'support_doc_warm', expect.anything());
-		expect(updateThreadMetadataMock).toHaveBeenCalledTimes(2);
-		expect(updateThreadMetadataMock).toHaveBeenNthCalledWith(1, ctx, {
-			threadId: 'thread_support_1',
-			patch: { userId: 'user_1' }
-		});
-		expect(updateThreadMetadataMock).toHaveBeenNthCalledWith(2, ctx, {
-			threadId: 'thread_support_2',
-			patch: { userId: 'user_1' }
-		});
-		expect(patch).toHaveBeenNthCalledWith(1, 'supportThreads', 'support_doc_1', {
-			userId: 'user_1',
-			userName: 'Ada',
-			userEmail: 'ada@example.com',
-			searchText: 'billing | upgrade issue | anon message | ada | ada@example.com',
-			notificationEmail: 'ada@example.com',
-			updatedAt: expect.any(Number)
-		});
-		expect(patch).toHaveBeenNthCalledWith(2, 'supportThreads', 'support_doc_2', {
-			userId: 'user_1',
-			userName: 'Ada',
-			userEmail: 'ada@example.com',
-			searchText: 'ada | ada@example.com',
-			notificationEmail: 'custom@example.com',
-			updatedAt: expect.any(Number)
-		});
-		expect(deleteDoc).toHaveBeenCalledWith('supportThreads', 'support_doc_warm');
 	});
 });
