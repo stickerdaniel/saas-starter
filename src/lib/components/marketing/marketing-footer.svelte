@@ -6,7 +6,8 @@
 	import { LEGAL_CONFIG } from '#lib/config/legal.js';
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
 
-	const analyticsPreferences = analyticsPreferencesContext.get();
+	const preferences = analyticsPreferencesContext.get();
+	const privacyPath = preferences.config.enabled ? '/privacy?preferences' : '/privacy';
 </script>
 
 <footer class="mt-auto pt-24">
@@ -39,14 +40,9 @@
 					<Button variant="ghost-muted" size="footer" href={resolve(localizedHref('/terms'))}>
 						<T keyName="footer.terms" />
 					</Button>
-					<Button variant="ghost-muted" size="footer" href={resolve(localizedHref('/privacy'))}>
+					<Button variant="ghost-muted" size="footer" href={resolve(localizedHref(privacyPath))}>
 						<T keyName="footer.privacy" />
 					</Button>
-					{#if analyticsPreferences.state.enabled}
-						<Button variant="ghost-muted" size="footer" onclick={() => analyticsPreferences.open()}>
-							<T keyName="footer.privacy_settings" />
-						</Button>
-					{/if}
 				</nav>
 			</div>
 		</div>

@@ -343,6 +343,7 @@
 			"decline_storage_failed": "Dein Browser hat das Speichern dieser Wahl blockiert. Die Analyse ist auf dieser Seite aus, kann aber nach dem Neuladen wieder aktiv sein.",
 			"description": "Dürfen wir messen, wie diese Seite genutzt wird? Name und E-Mail erfassen wir nie. Jederzeit änderbar in den Datenschutzeinstellungen.",
 			"privacy_link": "Datenschutzerklärung",
+			"privacy_settings": "Datenschutzeinstellungen",
 			"storage_failed": "Dein Browser hat das Speichern dieser Wahl blockiert, daher bleibt die Analyse aus.",
 			"title": "Analyse"
 		}
@@ -914,8 +915,7 @@
 		"copyright": "© {year} {brand}",
 		"impressum": "Impressum",
 		"privacy": "Datenschutz",
-		"privacy_settings": "Datenschutzeinstellungen",
-		"terms": "Nutzungsbedingungen"
+		"terms": "AGB"
 	},
 	"hero": {
 		"companies_note": "(Logos aus dem Internet)",
