@@ -11,14 +11,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deletePathSets, reduceManifest } from './export-profile';
-import { FLAT_TREE, pathSets, type WorkspaceRoot } from './path-sets';
+import { FLAT_TREE, pathSets, type WorkspaceRoot } from '../packages/tooling/src/path-sets';
 
 interface Subject {
 	readonly file: string;
 	readonly workspace?: WorkspaceRoot;
 }
 
-const FLAT_ROOT: Subject = { file: join(import.meta.dirname, '..', 'package.json') };
 const V3_FIXTURE = join(import.meta.dirname, '__fixtures__', 'template-setup', 'v3');
 const v3 = (workspace: WorkspaceRoot): Subject => ({
 	file: join(V3_FIXTURE, workspace, 'package.json'),
@@ -56,31 +55,6 @@ describe('reduceManifest', () => {
 
 	it.each<[string, Subject, string, string[], string[]]>([
 		[
-			'package.json',
-			FLAT_ROOT,
-			'bun run test:unit && bun run check:table-scroll && bun run test:cli && bun run check:streamdown-overlay',
-			[
-				'check:docs-fixture',
-				'check:reduced-export',
-				'check:created-project',
-				'test:e2e',
-				'test:e2e:headed',
-				'test:properties',
-				'test:bun',
-				'test:upstream-report'
-			],
-			[
-				'@antithesishq/bombadil',
-				'@axe-core/playwright',
-				'@sentry/core',
-				'@tailwindcss/node',
-				'dom-accessibility-api',
-				'miniflare',
-				'strip-ansi',
-				'tinyglobby'
-			]
-		],
-		[
 			'the workspace root package.json',
 			v3(''),
 			"bun run --filter './apps/*' --filter './packages/*' test",
@@ -91,8 +65,15 @@ describe('reduceManifest', () => {
 			'apps/web/package.json',
 			v3('apps/web/'),
 			'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay',
-			['check:docs-fixture', 'test:e2e', 'test:e2e:headed'],
-			['@axe-core/playwright', '@sentry/core', 'convex-test', 'dom-accessibility-api', 'miniflare']
+			['check:docs-fixture', 'test:e2e', 'test:e2e:headed', 'test:properties'],
+			[
+				'@antithesishq/bombadil',
+				'@axe-core/playwright',
+				'@sentry/core',
+				'convex-test',
+				'dom-accessibility-api',
+				'miniflare'
+			]
 		]
 	])(
 		'runs only the remaining suites of %s and drops the dependencies only the tests used',
@@ -113,25 +94,11 @@ describe('reduceManifest', () => {
 		[string, string, Subject, (full: Manifest, workspace?: WorkspaceRoot) => Manifest, string]
 	>([
 		[
-			'package.json',
-			'whose suite scripts were renamed',
-			FLAT_ROOT,
-			renamed,
-			'it names the scripts ["check:created-project","check:docs-fixture","check:reduced-export","test:bun","test:e2e:headed","test:properties","test:upstream-report"] and the devDependencies ["@antithesishq/bombadil","@axe-core/playwright","@sentry/core","@tailwindcss/node","dom-accessibility-api","miniflare","strip-ansi","tinyglobby"]'
-		],
-		[
-			'package.json',
-			'that is reduced but has miniflare back',
-			FLAT_ROOT,
-			miniflareBack,
-			'it names the scripts [] and the devDependencies ["miniflare"]'
-		],
-		[
 			'apps/web/package.json',
 			'whose suite scripts were renamed',
 			v3('apps/web/'),
 			renamed,
-			'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
+			'it names the scripts ["check:docs-fixture","test:e2e:headed","test:properties"] and the devDependencies ["@antithesishq/bombadil","@axe-core/playwright","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
 		],
 		[
 			'apps/web/package.json',
@@ -149,7 +116,6 @@ describe('reduceManifest', () => {
 	});
 
 	it.each<[string, Subject]>([
-		['package.json', FLAT_ROOT],
 		['the workspace root package.json', v3('')],
 		['apps/web/package.json', v3('apps/web/')]
 	])('returns %s as it is once it is reduced', (_, subject) => {

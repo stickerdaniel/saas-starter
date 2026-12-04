@@ -13,8 +13,8 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { createCheckerTree } from './__fixtures__/static-checks/compat-harness';
 import { bunPinRefusal } from './bun-pin';
-import { sanitizedGitEnv } from './git-context';
-import { testExecutable } from './test-executable';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUN = testExecutable('bun');

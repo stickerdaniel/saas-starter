@@ -31,7 +31,7 @@ import {
 	isPathSetNameList,
 	type PathSetName,
 	type Tree
-} from '../../../../scripts/path-sets';
+} from '../../../../packages/tooling/src/path-sets';
 import {
 	layoutOf,
 	workspaceAt,

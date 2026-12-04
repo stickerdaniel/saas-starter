@@ -4,7 +4,7 @@ When the project includes the test suite, the main public pages (home, sign-in, 
 
 ## Where to start in the code
 
-- `e2e/public-a11y.spec.ts` and `e2e/utils/axe-test.ts` in the full template: the WCAG checks and their documented exceptions
+- `apps/web/e2e/public-a11y.spec.ts` and `apps/web/e2e/utils/axe-test.ts` in the full template: the WCAG checks and their documented exceptions
 - [`eslint/rules/`](../../eslint/rules/): accessibility lint rules such as `no-hardcoded-aria-label`
 - [`require-motion-guard-transition.js`](../../packages/eslint-plugin/src/rules/require-motion-guard-transition.js): the reduced-motion lint rule for transitions and height keyframes
-- [`src/AGENTS.md`](../../src/AGENTS.md): UI rules for localized accessibility copy and decorative controls
+- [`apps/web/src/AGENTS.md`](../../apps/web/src/AGENTS.md): UI rules for localized accessibility copy and decorative controls

@@ -8,14 +8,14 @@ The markdown variant sets `Vary: Accept` and stays private because CF Edge and m
 
 ## Search and social
 
-Every page outputs OpenGraph tags and Twitter Cards. Indexable pages also get a canonical URL and `hreflang` alternates for all languages plus `x-default`; private and `noindex` pages leave both out. Sitemap dates come only from authored content metadata, and the localized homepages publish `WebSite` and `Organization` JSON-LD. The organization takes its name, postal address, and support email from `src/lib/config/legal.ts`.
+Every page outputs OpenGraph tags and Twitter Cards. Indexable pages also get a canonical URL and `hreflang` alternates for all languages plus `x-default`; private and `noindex` pages leave both out. Sitemap dates come only from authored content metadata, and the localized homepages publish `WebSite` and `Organization` JSON-LD. The organization takes its name, postal address, and support email from `packages/product-config/src/config/legal.ts`.
 
-The social card is `static/og-image.png` (1200x630). Replace it with your own and run `bun run generate:og-image-url`: the meta tags carry the image's content hash, which is what makes social platforms fetch the new card instead of the cached one for links that were already shared.
+The social card is `apps/web/static/og-image.png` (1200x630). Replace it with your own and run `bun run --filter @repo/web generate:og-image-url`: the meta tags carry the image's content hash, which is what makes social platforms fetch the new card instead of the cached one for links that were already shared.
 
 ## Where to start in the code
 
-- [`src/lib/markdown/marketing.ts`](../../src/lib/markdown/marketing.ts): markdown responses and `/llms.txt`
-- [`src/lib/content/llms.txt`](../../src/lib/content/llms.txt): the authored `/llms.txt` template, including its access limits
-- The `page.md.ts` file next to each marketing page, for example the [pricing page's](../../src/routes/%5B%5Blang%5D%5D/%28marketing%29/pricing/page.md.ts)
-- [`src/lib/components/SEOHead.svelte`](../../src/lib/components/SEOHead.svelte) and [`src/lib/seo/structured-data.ts`](../../src/lib/seo/structured-data.ts)
-- [`src/lib/config/site.ts`](../../src/lib/config/site.ts): publisher metadata and repository links
+- [`apps/web/src/lib/markdown/marketing.ts`](../../apps/web/src/lib/markdown/marketing.ts): markdown responses and `/llms.txt`
+- [`apps/web/src/lib/content/llms.txt`](../../apps/web/src/lib/content/llms.txt): the authored `/llms.txt` template, including its access limits
+- The `page.md.ts` file next to each marketing page, for example the [pricing page's](../../apps/web/src/routes/%5B%5Blang%5D%5D/%28marketing%29/pricing/page.md.ts)
+- [`apps/web/src/lib/components/SEOHead.svelte`](../../apps/web/src/lib/components/SEOHead.svelte) and [`apps/web/src/lib/seo/structured-data.ts`](../../apps/web/src/lib/seo/structured-data.ts)
+- [`packages/product-config/src/config/site.ts`](../../packages/product-config/src/config/site.ts): publisher metadata and repository links

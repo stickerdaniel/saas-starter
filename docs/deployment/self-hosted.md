@@ -18,13 +18,13 @@ Use the existing Cloudflare Workers or Vercel setup for preview deployments, and
 2. Set the build command to:
 
 ```bash
-bunx varlock run -- bun scripts/deploy.ts
+cd apps/web && bunx varlock run -- bun scripts/deploy.ts
 ```
 
 3. Set the start command to:
 
 ```bash
-node build
+cd apps/web && node build
 ```
 
 4. Set app-level environment variables in Coolify:
@@ -36,7 +36,7 @@ node build
 5. Set the required Convex production environment variables in the Convex dashboard
 6. Set `SITE_URL` on the Convex production deployment to your public production domain
 
-The build command intentionally reuses `scripts/deploy.ts` so production stays aligned with the existing deploy flow: Tolgee sync remains optional, Convex is deployed during the build, and `PUBLIC_CONVEX_URL` / `PUBLIC_CONVEX_SITE_URL` are computed automatically from the deploy output instead of being copied into Coolify by hand.
+The build command intentionally reuses `apps/web/scripts/deploy.ts` so production stays aligned with the existing deploy flow: Tolgee sync remains optional, Convex is deployed during the build, and `PUBLIC_CONVEX_URL` / `PUBLIC_CONVEX_SITE_URL` are computed automatically from the deploy output instead of being copied into Coolify by hand.
 
 ## Optional Node container
 
@@ -57,7 +57,7 @@ Validate the production dependency tree, server modules, asset hashes and HTTP r
 
 ```bash
 docker run --rm --read-only --tmpfs /tmp \
-  -v "$PWD/scripts/validate-node-runtime.ts:/probe.ts:ro" \
+  -v "$PWD/apps/web/scripts/validate-node-runtime.ts:/probe.ts:ro" \
   --entrypoint node starter-node /probe.ts "$(git rev-parse HEAD)" https://app.example.com
 ```
 

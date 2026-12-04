@@ -7,7 +7,7 @@ type Inventory = { groups: Record<string, Record<string, [string, string, string
 
 const inventory: Inventory = JSON.parse(
 	readFileSync(
-		path.join(import.meta.dirname, '../src/lib/confect/__goldens__/inventory.json'),
+		path.join(import.meta.dirname, '../packages/backend/confect/__goldens__/inventory.json'),
 		'utf8'
 	)
 );

@@ -229,7 +229,7 @@ export default {
 			synchronous = [],
 			middleware = [],
 			public: publicFunctions = {},
-			directory = 'src/lib/confect'
+			directory = 'packages/backend/confect'
 		} = context.options[0];
 		const pattern = new RegExp(source);
 		const synchronousGuards = new Set(synchronous);

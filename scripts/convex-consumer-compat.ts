@@ -66,9 +66,14 @@ import {
 	type ConsumerReferences,
 	type ConsumerSource,
 	type Reference
-} from './convex-references';
-import { freshSurfaceOf, SURFACE_READER, type Registration, type Surface } from './convex-surface';
-import { isolatedGitEnv, sanitizedGitEnv } from './git-context';
+} from '../packages/backend/scripts/convex-references';
+import {
+	freshSurfaceOf,
+	SURFACE_READER,
+	type Registration,
+	type Surface
+} from '../packages/backend/scripts/convex-surface';
+import { isolatedGitEnv, sanitizedGitEnv } from '../packages/tooling/src/git-context';
 
 function git(
 	args: string[],

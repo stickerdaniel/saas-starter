@@ -8,7 +8,7 @@ import { withoutTypeInformation } from '../without-type-information';
 const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const eslint = new ESLint({ cwd: repoRoot, overrideConfig: withoutTypeInformation });
 const ruleId = 'local/no-own-barrel-import';
-const component = 'src/lib/components/ui/dialog/dialog-content.svelte';
+const component = 'packages/ui/src/components/ui/dialog/dialog-content.svelte';
 
 async function ownBarrelLines(script: string, filePath = component) {
 	const source = filePath.endsWith('.svelte')
@@ -48,7 +48,7 @@ describe('local/no-own-barrel-import', () => {
 		expect(
 			await ownBarrelLines(
 				"import { Overlay } from './index.js';",
-				'src/lib/components/ui/dialog/dialog.test.ts'
+				'packages/ui/src/components/ui/dialog/dialog.test.ts'
 			)
 		).toEqual([]);
 	});

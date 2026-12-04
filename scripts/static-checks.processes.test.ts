@@ -21,9 +21,9 @@ import {
 	checkoutEvaluator
 } from './__fixtures__/static-checks/checker-harness';
 import { readPid } from './__fixtures__/static-checks/pid-file';
-import { usePrivateCheckout } from './__fixtures__/static-checks/private-checkout';
-import { sanitizedGitEnv } from './git-context';
-import { testExecutable } from './test-executable';
+import { usePrivateCheckout } from '../packages/tooling/src/private-checkout';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 import {
 	existingRepositoryPaths,
 	formatPathForDiagnostic,
@@ -82,7 +82,7 @@ describe('repository path safety', { timeout: CHECKER_SPAWN_TIMEOUT }, () => {
 	});
 
 	it('includes untracked nonignored files in the full-mode preflight', () => {
-		const relative = `src/lib/content/.static-checks-untracked-${process.pid}.md`;
+		const relative = `apps/web/src/lib/content/.static-checks-untracked-${process.pid}.md`;
 		const file = path.join(checkout().repository, relative);
 		writeFileSync(file, 'safe');
 		try {

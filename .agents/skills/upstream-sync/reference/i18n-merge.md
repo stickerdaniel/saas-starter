@@ -29,12 +29,12 @@ After merging, every locale must have the same leaf keys as the base locale (usu
 repo's locale guards:
 
 ```bash
-bun run test:unit -- scripts/locale-parity.test.ts scripts/i18n-used-keys.test.ts
+bun run --filter @repo/web test:unit -- scripts/locale-parity.test.ts scripts/i18n-used-keys.test.ts
 ```
 
 If the repo has an orphan-key guard, run it too and prune/allowlist as that skill directs.
 
 ## Tolgee ordering (if the fork uses Tolgee)
 
-`bun run i18n:pull` before editing the JSON, `bun run i18n:push` after, so local edits
+`bun run --filter @repo/web i18n:pull` before editing the JSON, `bun run --filter @repo/web i18n:push` after, so local edits
 are not overwritten and changes reach the translation backend.

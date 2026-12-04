@@ -55,7 +55,7 @@ Self-hosting gives you unlimited keys and full control. The easiest way is using
 
 5. **Update Vercel environment variables** with the new `TOLGEE_API_KEY`
 
-That's it! The deploy script (`scripts/deploy.ts`) automatically reads from `.tolgeerc`, so no code changes needed.
+That's it! The deploy script (`apps/web/scripts/deploy.ts`) automatically reads from `.tolgeerc`, so no code changes needed.
 
 ## Quick Start
 
@@ -83,7 +83,7 @@ VITE_TOLGEE_API_KEY=your_api_key_here
 bun run dev
 ```
 
-Open the local URL printed in the dev server output (the port is deterministic per project/worktree, see `scripts/dev-ports.ts`) and you'll be redirected to `/en` (or your browser's preferred language).
+Open the local URL printed in the dev server output (the port is deterministic per project/worktree, see `apps/web/scripts/dev-ports.ts`) and you'll be redirected to `/en` (or your browser's preferred language).
 
 ## How It Works
 
@@ -271,7 +271,7 @@ The API key is never stored in the config file. The Tolgee CLI reads it from the
 
 ### Example Translation Files
 
-Example files have been created in `src/i18n/`:
+Example files have been created in `packages/product-config/src/i18n/`:
 
 - `en.json` - English translations
 - `de.json` - German translations
@@ -282,7 +282,7 @@ Example files have been created in `src/i18n/`:
 
 ### To Add a Language
 
-1. Add the language metadata to the canonical registry in `src/lib/i18n/languages.ts` and add its `src/i18n/<code>.json` translation file:
+1. Add the language metadata to the canonical registry in `packages/product-config/src/i18n/languages.ts` and add its `src/i18n/<code>.json` translation file:
 
 ```typescript
 export const SUPPORTED_LANGUAGES: Language[] = [
@@ -299,15 +299,15 @@ export const SUPPORTED_LANGUAGES: Language[] = [
 2. Generate every derived registration and Cloudflare route:
 
 ```bash
-bun run i18n:sync
+bun run --filter @repo/web i18n:sync
 ```
 
-The application, SvelteKit prerendering, Tolgee, and Convex read the canonical registry/shared generated translations. `scripts/prerender-sync.test.ts` fails if the translation files or generated outputs drift.
+The application, SvelteKit prerendering, Tolgee, and Convex read the canonical registry/shared generated translations. `apps/web/scripts/prerender-sync.test.ts` fails if the translation files or generated outputs drift.
 
 ### To Remove a Language
 
 1. Remove the language from `SUPPORTED_LANGUAGES` and delete its locale JSON file.
-2. Run `bun run i18n:sync`.
+2. Run `bun run --filter @repo/web i18n:sync`.
 
 ## SEO Features
 
@@ -360,7 +360,7 @@ const tolgee = Tolgee()
 The `apiUrl`/`apiKey` options are only read in development for in-context editing, so to keep these files current, pull the latest translations before building:
 
 ```bash
-bun run i18n:pull
+bun run --filter @repo/web i18n:pull
 ```
 
 ### Option 2: Tolgee Content Delivery (CDN)
@@ -400,7 +400,7 @@ Example:
 ### 404 on Language Routes
 
 - Ensure the language code exists in `SUPPORTED_LANGUAGES`
-- Check that routes are in `src/routes/[[lang]]/` directory
+- Check that routes are in `apps/web/src/routes/[[lang]]/` directory
 - Verify `[[lang]]` uses double brackets (not single)
 
 ## File Structure

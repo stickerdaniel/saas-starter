@@ -24,7 +24,12 @@ const historySentence = 'We tried a retry here, which did not work.';
 
 describe('no-history-comment', () => {
 	it.each([
-		['a TypeScript line comment', `const a = 1;\n// ${historySentence}\n`, 'src/lib/x.ts', 2],
+		[
+			'a TypeScript line comment',
+			`const a = 1;\n// ${historySentence}\n`,
+			'apps/web/src/lib/x.ts',
+			2
+		],
 		[
 			'an authored rule file',
 			`/**\n * ${historySentence}\n */\nexport default {};\n`,
@@ -34,13 +39,13 @@ describe('no-history-comment', () => {
 		[
 			'a Svelte markup comment',
 			`<div></div>\n<!-- ${historySentence} -->\n`,
-			'src/lib/x.svelte',
+			'apps/web/src/lib/x.svelte',
 			2
 		],
 		[
 			'a Svelte script comment',
 			`<script lang="ts">\n\t// ${historySentence}\n\tlet a = 1;\n</script>\n`,
-			'src/lib/x.svelte',
+			'apps/web/src/lib/x.svelte',
 			2
 		]
 	])('reports the sentence in %s', (_label, code, filename, line) => {
@@ -59,7 +64,7 @@ describe('no-history-comment', () => {
 		['fixed in #N', '// Fixed in #123.'],
 		['regressed in #N', '// Regressed in #45.']
 	])('reports "%s"', (_phrase, comment) => {
-		expect(lint(`${comment}\nexport {};\n`, 'src/lib/x.ts')).toEqual([
+		expect(lint(`${comment}\nexport {};\n`, 'apps/web/src/lib/x.ts')).toEqual([
 			expect.objectContaining({ ruleId: 'local/no-history-comment', line: 1 })
 		]);
 	});
@@ -67,14 +72,16 @@ describe('no-history-comment', () => {
 	it('reads adjacent line comments as one block', () => {
 		const messages = lint(
 			'// The first attempt did\n// not work under load.\nexport {};\n',
-			'src/lib/x.ts'
+			'apps/web/src/lib/x.ts'
 		);
 		expect(messages).toHaveLength(1);
 		expect(messages[0].line).toBe(1);
 	});
 
 	it('leaves the sentence alone in a string literal', () => {
-		expect(lint(`export const note = '${historySentence}';\n`, 'src/lib/x.ts')).toEqual([]);
+		expect(lint(`export const note = '${historySentence}';\n`, 'apps/web/src/lib/x.ts')).toEqual(
+			[]
+		);
 	});
 
 	// Comments that describe runtime state, taken from a calibration over 200 merged PRs.
@@ -92,6 +99,6 @@ describe('no-history-comment', () => {
 		'// The line keeps the text nobody heard, under the session it was dropped in.',
 		'// The first attempt reaches the backend and its answer is lost.'
 	])('passes the runtime-state comment %#', (comment) => {
-		expect(lint(`${comment}\nexport {};\n`, 'src/lib/x.ts')).toEqual([]);
+		expect(lint(`${comment}\nexport {};\n`, 'apps/web/src/lib/x.ts')).toEqual([]);
 	});
 });

@@ -6,8 +6,8 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
-import { sanitizedGitEnv } from './git-context';
-import { sharedTestSettings, toolingTestSettings } from './vitest-settings';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { sharedTestSettings, toolingTestSettings } from '../packages/tooling/src/vitest-settings';
 import {
 	evaluate,
 	interpolate,
@@ -988,7 +988,9 @@ const SETTINGS_NAMES = new Map(
 		([identifier, settings]) => [identifier, 'name' in settings ? settings.name : undefined]
 	)
 );
-const SETTINGS_FILE = createRequire(import.meta.url).resolve('./vitest-settings.ts');
+const SETTINGS_FILE = createRequire(import.meta.url).resolve(
+	'../packages/tooling/src/vitest-settings.ts'
+);
 const CONFIG_FUNCTIONS = new Set(['defineConfig', 'mergeConfig']);
 
 /**
@@ -1134,6 +1136,17 @@ function vitestProjects(configPath: string): string[] {
 	});
 }
 
+/** Every workspace whose tests run in the unit shards, with its Vitest config and test script. */
+const UNIT_WORKSPACES = [
+	['.', 'vitest.tooling.config.ts', 'test:root'],
+	['apps/web', 'apps/web/vite.config.ts', 'test:files'],
+	['packages/backend', 'packages/backend/vitest.config.ts', 'test:files'],
+	['packages/ui', 'packages/ui/vitest.config.ts', 'test:files'],
+	['packages/emails', 'packages/emails/vitest.config.ts', 'test:files'],
+	['packages/tooling', 'packages/tooling/vitest.config.ts', 'test:files'],
+	['packages/eslint-plugin', 'packages/eslint-plugin/vitest.config.ts', 'test:files']
+] as const;
+
 describe.skipIf(process.platform === 'win32')('required Unit Tests check', () => {
 	const workflow = parseYaml(
 		fs.readFileSync(path.join(WORKFLOWS_DIR, 'static-checks.yml'), 'utf-8')
@@ -1144,7 +1157,15 @@ describe.skipIf(process.platform === 'win32')('required Unit Tests check', () =>
 				name: string;
 				steps: Array<{ run?: string }>;
 				strategy?: {
-					matrix?: { include?: Array<{ project: string; shard: number; count: number }> };
+					matrix?: {
+						include?: Array<{
+							workspace: string;
+							script: string;
+							project: string;
+							shard: number;
+							count: number;
+						}>;
+					};
 				};
 			}
 		>;
@@ -1174,13 +1195,18 @@ describe.skipIf(process.platform === 'win32')('required Unit Tests check', () =>
 	// shard missing from the matrix would drop its tests from the required check unnoticed.
 	// Type Check runs this test as well, so removing every tooling row cannot skip it.
 	it('runs every Vitest project as one complete set of shards', () => {
-		const projects = vitestProjects(path.resolve(import.meta.dirname, '../vite.config.ts'));
-		expect(projects.length, 'no Vitest project found in vite.config.ts').toBeGreaterThan(0);
+		const root = path.resolve(import.meta.dirname, '..');
+		const projects = UNIT_WORKSPACES.flatMap(([workspace, config, script]) => {
+			const names = vitestProjects(path.join(root, config));
+			expect(names.length, `no Vitest project found in ${config}`).toBeGreaterThan(0);
+			return names.map((project) => `${workspace} ${script} ${project}`);
+		});
 
 		const shards = workflow.jobs['unit-test-shards'];
 		const byProject = new Map<string, Array<{ shard: number; count: number }>>();
 		for (const row of shards?.strategy?.matrix?.include ?? []) {
-			byProject.set(row.project, [...(byProject.get(row.project) ?? []), row]);
+			const key = `${row.workspace} ${row.script} ${row.project}`;
+			byProject.set(key, [...(byProject.get(key) ?? []), row]);
 		}
 		expect([...byProject.keys()].sort()).toEqual([...projects].sort());
 		for (const [project, rows] of byProject) {
@@ -1191,7 +1217,7 @@ describe.skipIf(process.platform === 'win32')('required Unit Tests check', () =>
 			).toEqual(Array.from({ length: count }, (_, index) => [index + 1, count]));
 		}
 		expect(shards?.steps.map((step) => step.run)).toContain(
-			'bun run test:unit --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.count }}'
+			'bun run --cwd ${{ matrix.workspace }} ${{ matrix.script }} --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.count }}'
 		);
 	});
 });

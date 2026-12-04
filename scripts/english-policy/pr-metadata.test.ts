@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { required } from '../required';
+import { required } from '../../packages/tooling/src/required';
 import {
 	currentPullRequestUrl,
 	evaluatePullRequestMetadata,

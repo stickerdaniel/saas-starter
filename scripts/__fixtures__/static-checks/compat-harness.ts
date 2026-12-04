@@ -20,9 +20,9 @@ import {
 	WORKSPACES,
 	workspaceAt
 } from '../../../.agents/skills/upstream-sync/layout/v3';
-import { sanitizedGitEnv } from '../../git-context';
-import { testExecutable } from '../../test-executable';
-import { linkDependencies } from './private-checkout';
+import { sanitizedGitEnv } from '../../../packages/tooling/src/git-context';
+import { testExecutable } from '../../../packages/tooling/src/test-executable';
+import { linkDependencies } from '../../../packages/tooling/src/private-checkout';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 

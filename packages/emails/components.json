@@ -1,0 +1,9 @@
+{
+	"$schema": "https://shadcn-svelte.com/schema.json",
+	"tailwind": {
+		"css": "../ui/src/components/ui/primitives.css"
+	},
+	"aliases": {
+		"ui": "../ui/src/components/ui"
+	}
+}

@@ -34,7 +34,17 @@ const OXLINT: CommandInvocation = { command: 'bun', args: ['oxlint'] };
 const PROJECT_LINTERS: CommandInvocation[] = [
 	ESLINT_PROJECT,
 	OXLINT,
-	...knipRunsIn(['', 'packages/create-saas-starter'])
+	...knipRunsIn([
+		'apps/web',
+		'packages/backend',
+		'packages/ui',
+		'packages/emails',
+		'packages/product-config',
+		'packages/tooling',
+		'packages/eslint-plugin',
+		'packages/create-saas-starter',
+		''
+	])
 ];
 /** Every checker clone links this repository's packages, so this is the clone's varlock. */
 const INSTALLED_VARLOCK = (
@@ -66,7 +76,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	it('reports an honest no-op for a staged deletion that no type check covers', () => {
 		const checkout = createCheckerClone();
 		try {
-			stageRemoval(checkout, 'static/favicon.ico');
+			stageRemoval(checkout, 'apps/web/static/favicon.ico');
 			const result = runChecker(checkout, ['--staged', '--scope', 'types']);
 			const output = `${result.stdout}${result.stderr}`;
 			const log = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);
@@ -86,7 +96,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		'rejects a staged rename whose source path is still on disk as %s',
 		(recreation) => {
 			const checkout = createCheckerClone();
-			const source = 'src/lib/billing/checkout-result.ts';
+			const source = 'apps/web/src/lib/billing/checkout-result.ts';
 			const destination = 'docs/checkout-result.txt';
 			try {
 				const original = readFileSync(path.join(checkout.repository, source));
@@ -116,9 +126,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		'accepts a case-only rename whose old spelling resolves to the new file',
 		() => {
 			const checkout = createCheckerClone();
-			const source = 'src/lib/billing/checkout-result.ts';
+			const source = 'apps/web/src/lib/billing/checkout-result.ts';
 			try {
-				stageRemoval(checkout, source, 'src/lib/billing/Checkout-result.ts');
+				stageRemoval(checkout, source, 'apps/web/src/lib/billing/Checkout-result.ts');
 				expect(existsSync(path.join(checkout.repository, source))).toBe(true);
 				const result = runChecker(checkout, ['--staged', '--scope', 'types']);
 				const output = `${result.stdout}${result.stderr}`;
@@ -127,7 +137,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				expect(output).not.toContain('Staged file contents differ from the worktree');
 				expect(
 					readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
-				).toContainEqual({ ...APP_TYPES, cwd: '' });
+				).toContainEqual({ ...APP_TYPES, cwd: 'apps/web' });
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
 			}
@@ -191,7 +201,20 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	it('starts the project linters right after sync in a GitHub Actions lint run', () => {
 		const { status, output, order } = runSlowFormatterLint(true);
 		const [prettier, ...linters] = order;
-		const headers = ['Code formatting', 'ESLint', 'oxlint', 'knip', 'create-saas-starter knip'];
+		const headers = [
+			'Code formatting',
+			'ESLint',
+			'oxlint',
+			'web knip',
+			'backend knip',
+			'ui knip',
+			'emails knip',
+			'product-config knip',
+			'tooling knip',
+			'eslint-plugin knip',
+			'create-saas-starter knip',
+			'root knip'
+		];
 
 		expect(status, output).toBe(0);
 		if (process.platform === 'win32') {
@@ -257,7 +280,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		const checkout = createCheckerClone();
 		const escape = String.fromCharCode(0x1b);
 		const bell = String.fromCharCode(0x07);
-		const failing = { command: 'bun', args: ['knip', '--no-progress'], cwd: '' };
+		const failing = { command: 'bun', args: ['run', 'knip', '--no-progress'], cwd: 'apps/web' };
 		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
 			...failing,
 			status: 23,
@@ -272,7 +295,8 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				knipRunsIn([failing.cwd])
 			);
 			// A GitHub Actions run starts creator knip early, so only its step stays unreached.
-			for (const header of ['create-saas-starter knip']) expect(output).not.toContain(header);
+			for (const header of ['create-saas-starter knip', 'root knip'])
+				expect(output).not.toContain(header);
 			expect(output).toContain('knipU+001B]0;fixtureU+0007');
 			expect(output).toContain(`Command failed: bun ${failing.args.join(' ')}`);
 			expect(output).not.toContain(escape);
@@ -289,9 +313,22 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			const result = runChecker(checkout, ['--ci']);
 			const output = `${result.stdout}${result.stderr}`;
 			expect(result.status, output).toBe(0);
-			expect(knipRunsByDirectory(checkout)).toEqual(knipRunsIn(['']));
+			expect(knipRunsByDirectory(checkout)).toEqual(
+				knipRunsIn([
+					'',
+					'apps/web',
+					'packages/backend',
+					'packages/emails',
+					'packages/eslint-plugin',
+					'packages/product-config',
+					'packages/tooling',
+					'packages/ui'
+				])
+			);
 			expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).not.toContainEqual(CLI_TYPES);
-			expect(output).toContain('cli knip         skipped — creator package removed by setup');
+			expect(output).toContain(
+				'create-saas-starter knip skipped — creator package removed by setup'
+			);
 			expect(output).toContain('cli-types        skipped — creator package removed by setup');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });

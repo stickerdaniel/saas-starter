@@ -46,11 +46,11 @@ const PAGE_OBJECT_NAMES = new Set(['page', '$page']);
 // hero/pricing/cta/faq marketing blocks render on the public home page
 // (pricing-three is the canonical frozen-billing case this rule exists for).
 const MARKETING_SURFACE_FRAGMENTS = [
-	'src/routes/[[lang]]/(marketing)/',
-	'src/routes/[[lang]]/(docs)/',
-	'src/lib/components/marketing/',
-	'src/lib/components/customer-support/',
-	'src/blocks/'
+	'apps/web/src/routes/[[lang]]/(marketing)/',
+	'apps/web/src/routes/[[lang]]/(docs)/',
+	'apps/web/src/lib/components/marketing/',
+	'apps/web/src/lib/components/customer-support/',
+	'apps/web/src/blocks/'
 ];
 
 /** Resolves the accessed property name for both `a.b` and `a['b']`, else null. */

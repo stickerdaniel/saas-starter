@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import {
 	createPrivateCheckout,
 	removePrivateCheckout
-} from './__fixtures__/static-checks/private-checkout';
+} from '../packages/tooling/src/private-checkout';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -15,8 +15,9 @@ const root = resolve(import.meta.dirname, '..');
 it('executes public coverage without account setup or teardown credentials', () => {
 	const checkout = createPrivateCheckout('public-lifecycle-', root);
 	const directory = checkout.directory;
-	const fixture = join(checkout.repository, 'e2e', 'public-lifecycle-probe.spec.ts');
-	const ownership = join(checkout.repository, 'e2e', '.auth', 'owned', 'lifecycle-probe');
+	const web = join(checkout.repository, 'apps', 'web');
+	const fixture = join(web, 'e2e', 'public-lifecycle-probe.spec.ts');
+	const ownership = join(web, 'e2e', '.auth', 'owned', 'lifecycle-probe');
 	try {
 		writeFileSync(
 			fixture,
@@ -26,7 +27,7 @@ it('executes public coverage without account setup or teardown credentials', () 
 			'bun',
 			['run', 'test:e2e', 'public-lifecycle-probe.spec.ts', '--reporter=json'],
 			{
-				cwd: checkout.repository,
+				cwd: web,
 				encoding: 'utf8',
 				timeout: 30_000,
 				env: {

@@ -15,25 +15,25 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { usePrivateCheckout } from './__fixtures__/static-checks/private-checkout';
-import { testExecutable } from './test-executable';
+import { usePrivateCheckout } from '../packages/tooling/src/private-checkout';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_MS = 180_000;
 const NOTICE_MS = 30_000;
 const STOP_MS = 20_000;
 const CASE_MS = READY_MS + 4 * NOTICE_MS + STOP_MS;
-const LOCKFILE_NOTICE = '[confect-dev] bun.lock changed. Restart the dev server to apply it.';
+const LOCKFILE_NOTICE = '[confect-dev] ../../bun.lock changed. Restart the dev server to apply it.';
 const LOCAL_READY = /^\[confect-dev\] Backend ready at \S+\. Watching for changes\.$/;
 const CLOUD_READY = /^\[confect-dev\] Watching for changes\.$/;
 const STAND_IN_LINE = '[stand-in] ';
-const INSTALLED = ['src/lib/emails/generated'];
+const INSTALLED = ['packages/emails/src/generated'];
 const INHERITED = ['CI', 'PORTLESS_SITE_URL', 'E2E_OVERRIDE_SITE_URL', 'DEV_RESTART_FILES'];
 const RUNS = {
 	dev: ['run', 'dev'],
-	'dev:test': ['run', 'dev:test'],
-	'dev:backend:cloud': ['run', 'dev:backend:cloud'],
-	'dev:cloud': ['run', 'dev:cloud']
+	'dev:test': ['run', '--cwd', 'apps/web', 'dev:test'],
+	'dev:backend:cloud': ['run', '--cwd', 'apps/web', 'dev:backend:cloud'],
+	'dev:cloud': ['run', '--cwd', 'apps/web', 'dev:cloud']
 } as const satisfies Record<string, readonly string[]>;
 const WORKSPACE_PREFIX = /^@repo\/web [\w:]+: /;
 
@@ -43,7 +43,7 @@ const checkout = usePrivateCheckout('dev-lockfile-notice-', ROOT);
 
 const viteStandIn = `import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { computeLocalConvexStateId } from ${JSON.stringify(path.join('..', '..', 'scripts', 'local-convex-env.ts'))};
+import { computeLocalConvexStateId } from ${JSON.stringify(path.join('..', '..', '..', '..', 'packages', 'backend', 'scripts', 'local-convex-env.ts'))};
 writeFileSync(path.join('.stand-in', String(process.pid)), '');
 console.log('${STAND_IN_LINE}' + JSON.stringify({
 	command: 'vite',
@@ -97,7 +97,7 @@ function prepareFixture(repository: string): void {
 	for (const directory of INSTALLED) {
 		cpSync(path.join(ROOT, directory), path.join(repository, directory), { recursive: true });
 	}
-	const bin = path.join(repository, 'node_modules', '.bin');
+	const bin = path.join(repository, 'apps', 'web', 'node_modules', '.bin');
 	rmSync(bin, { recursive: true, force: true });
 	mkdirSync(bin);
 	const bun = testExecutable('bun');
@@ -113,7 +113,7 @@ function prepareFixture(repository: string): void {
 		);
 		chmodSync(path.join(bin, name), 0o755);
 	}
-	mkdirSync(path.join(repository, '.stand-in'));
+	mkdirSync(path.join(repository, 'apps', 'web', '.stand-in'));
 }
 
 function freePort(): Promise<number> {
@@ -242,7 +242,7 @@ async function stop(command: Command): Promise<void> {
 }
 
 function standInPids(): number[] {
-	const directory = path.join(checkout().repository, '.stand-in');
+	const directory = path.join(checkout().repository, 'apps', 'web', '.stand-in');
 	return readdirSync(directory).map(Number);
 }
 
@@ -296,7 +296,7 @@ beforeAll(() => {
 afterEach(async () => {
 	const commands = started.splice(0);
 	for (const command of commands) await stop(command);
-	const directory = path.join(checkout().repository, '.stand-in');
+	const directory = path.join(checkout().repository, 'apps', 'web', '.stand-in');
 	const left = await waitUntilGone(standInPids());
 	for (const pid of left) process.kill(pid, 'SIGKILL');
 	for (const entry of readdirSync(directory)) rmSync(path.join(directory, entry));
@@ -335,7 +335,10 @@ async function startReady(script: Script, ready: RegExp): Promise<Command> {
 		READY_MS,
 		`Fixture fault: ${script} never printed the runner's readiness line`
 	);
-	rewrite('package.json', Buffer.concat([original('package.json'), Buffer.from('\n')]));
+	rewrite(
+		'packages/backend/package.json',
+		Buffer.concat([original('packages/backend/package.json'), Buffer.from('\n')])
+	);
 	await command.waitFor(
 		noticeOf('package.json'),
 		NOTICE_MS,
@@ -350,7 +353,10 @@ async function expectOneLockfileNotice(script: Script, ready: RegExp): Promise<C
 	const lockfile = original('bun.lock');
 
 	rewrite('bun.lock', lockfile);
-	rewrite('convex.json', Buffer.concat([original('convex.json'), Buffer.from('\n')]));
+	rewrite(
+		'packages/backend/convex.json',
+		Buffer.concat([original('packages/backend/convex.json'), Buffer.from('\n')])
+	);
 	await command.waitFor(noticeOf('convex.json'), NOTICE_MS, `${script} gave no convex.json notice`);
 	expect(notices(), 'a rewrite with the same bytes').toBe(0);
 
@@ -361,9 +367,12 @@ async function expectOneLockfileNotice(script: Script, ready: RegExp): Promise<C
 		`${script} gave no bun.lock notice`
 	);
 	rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n\n')]));
-	rewrite('vite.config.ts', Buffer.concat([original('vite.config.ts'), Buffer.from('\n')]));
+	rewrite(
+		'apps/web/vite.config.ts',
+		Buffer.concat([original('apps/web/vite.config.ts'), Buffer.from('\n')])
+	);
 	await command.waitFor(
-		noticeOf('vite.config.ts'),
+		noticeOf('../../apps/web/vite.config.ts'),
 		NOTICE_MS,
 		`${script} gave no vite.config.ts notice`
 	);
@@ -388,8 +397,8 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 				expect.objectContaining({
 					command: 'vite',
 					lifecycle: 'dev',
-					restartFiles: 'bun.lock',
-					cwd: checkout().repository
+					restartFiles: '../../bun.lock',
+					cwd: path.join(checkout().repository, 'apps/web')
 				})
 			);
 		},
@@ -404,8 +413,8 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 				expect.objectContaining({
 					command: 'vite',
 					lifecycle: 'dev:test',
-					restartFiles: 'bun.lock',
-					cwd: checkout().repository
+					restartFiles: '../../bun.lock',
+					cwd: path.join(checkout().repository, 'apps/web')
 				})
 			);
 		},
@@ -417,7 +426,10 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 		async () => {
 			const command = await expectOneLockfileNotice('dev:backend:cloud', CLOUD_READY);
 			expect(standIns(command.lines)).toContainEqual(
-				expect.objectContaining({ command: 'convex', cwd: checkout().repository })
+				expect.objectContaining({
+					command: 'convex',
+					cwd: path.join(checkout().repository, 'apps/web')
+				})
 			);
 		},
 		CASE_MS
@@ -436,9 +448,12 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 				'dev gave no notice for the new bun.lock'
 			);
 			rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
-			rewrite('vite.config.ts', Buffer.concat([original('vite.config.ts'), Buffer.from('\n')]));
+			rewrite(
+				'apps/web/vite.config.ts',
+				Buffer.concat([original('apps/web/vite.config.ts'), Buffer.from('\n')])
+			);
 			await command.waitFor(
-				noticeOf('vite.config.ts'),
+				noticeOf('../../apps/web/vite.config.ts'),
 				NOTICE_MS,
 				'dev gave no vite.config.ts notice'
 			);
@@ -476,8 +491,8 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 				expect.objectContaining({
 					command: 'vite',
 					lifecycle: 'dev:frontend',
-					restartFiles: 'bun.lock',
-					cwd: checkout().repository
+					restartFiles: '../../bun.lock',
+					cwd: path.join(checkout().repository, 'apps/web')
 				})
 			);
 		},

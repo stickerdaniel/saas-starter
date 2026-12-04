@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import parser from 'svelte-eslint-parser';
 import rule from './no-frozen-auth-page-data.js';
 
-const MARKETING_FILE = '/repo/src/lib/components/marketing/marketing-header.svelte';
-const MARKETING_ROUTE_FILE = '/repo/src/routes/[[lang]]/(marketing)/+page.svelte';
-const DOCS_ROUTE_FILE = '/repo/src/routes/[[lang]]/(docs)/docs/[...slug]/+page.svelte';
-const SUPPORT_FILE = '/repo/src/lib/components/customer-support/customer-support.svelte';
-const BLOCKS_FILE = '/repo/src/blocks/pricing/pricing-three.svelte';
-const APP_FILE = '/repo/src/routes/[[lang]]/app/+page.svelte';
+const MARKETING_FILE = '/repo/apps/web/src/lib/components/marketing/marketing-header.svelte';
+const MARKETING_ROUTE_FILE = '/repo/apps/web/src/routes/[[lang]]/(marketing)/+page.svelte';
+const DOCS_ROUTE_FILE = '/repo/apps/web/src/routes/[[lang]]/(docs)/docs/[...slug]/+page.svelte';
+const SUPPORT_FILE = '/repo/apps/web/src/lib/components/customer-support/customer-support.svelte';
+const BLOCKS_FILE = '/repo/apps/web/src/blocks/pricing/pricing-three.svelte';
+const APP_FILE = '/repo/apps/web/src/routes/[[lang]]/app/+page.svelte';
 
 function lint(template: string, filename: string): Array<{ messageId: string; data?: unknown }> {
 	const reports: Array<{ messageId: string; data?: unknown }> = [];

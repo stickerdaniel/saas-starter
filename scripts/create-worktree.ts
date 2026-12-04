@@ -24,7 +24,7 @@ import { join } from 'path';
 import { parseArgs } from 'util';
 import { refuseOlderBun } from './bun-pin';
 import { parseRemoteSlug } from './prune-worktrees';
-import { required } from './required';
+import { required } from '../packages/tooling/src/required';
 
 const colors = {
 	reset: '\x1b[0m',

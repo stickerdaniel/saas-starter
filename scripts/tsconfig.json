@@ -1,11 +1,7 @@
 {
-	"extends": "../tsconfig.json",
+	"extends": "../packages/tooling/tsconfig.base.json",
 	"compilerOptions": {
-		"declaration": false,
-		"declarationMap": false,
-		"noEmit": true,
 		"types": ["node", "bun-types"]
 	},
-	"include": ["**/*.ts", "../src/marketing-fonts.d.ts", "../src/legal-document.d.ts"],
-	"exclude": ["__fixtures__/convex-surface-broken/**", "__fixtures__/convex-surface-any/**"]
+	"include": ["**/*.ts", "../apps/web/src/legal-document.d.ts"]
 }

@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { PassThrough, Writable } from 'stream';
 import { describe, expect, it } from 'vitest';
-import { usePrivateCheckout } from './__fixtures__/static-checks/private-checkout';
+import { usePrivateCheckout } from '../packages/tooling/src/private-checkout';
 import {
 	colorlessEnvironment,
 	runSanitizedCommand,
@@ -379,7 +379,7 @@ describe('static-check boundary', () => {
 	/** Runs the private checkout's lint scope over one fixture written below its `src/`. */
 	function lintFixture(name: string, contents: string) {
 		const { repository } = checkout();
-		const relative = `src/lib/${name}`;
+		const relative = `apps/web/src/lib/${name}`;
 		const file = path.join(repository, relative);
 		writeFileSync(file, contents, 'utf8');
 		try {

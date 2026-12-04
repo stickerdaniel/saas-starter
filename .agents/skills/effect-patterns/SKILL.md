@@ -9,16 +9,16 @@ Effect is pinned to `4.1.4`, together with `@effect/vitest`. Read its source at 
 
 ## Modules
 
-| Module                     | Holds                                                                                                                                                                            |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/effect/errors`    | `Unauthenticated`, `Forbidden`, `NotFound`, `Invalid`, `RateLimited`, `Upstream`, `TransportLost` on `Data.TaggedError`; `isRetryable` (true for `TransportLost`, `RateLimited`) |
-| `src/lib/effect/retry`     | `retryPolicy` (exponential from 200 ms, jitter, 5 s cap) and `withRetry(effect, { schedule?, times?, while? })`                                                                  |
-| `src/lib/effect/timeout`   | `within(effect, duration, onTimeout)`, the bounded wait                                                                                                                          |
-| `src/lib/effect/lifetime`  | `Lifetime`, the owner of long-running work                                                                                                                                       |
-| `src/lib/effect/scheduler` | `syncScheduler()`, a `MixedScheduler("sync")` factory                                                                                                                            |
-| `src/lib/effect/clock`     | `clockFromSleep(sleep)`, a `Clock` whose delays call an injected `sleep`                                                                                                         |
-| `src/lib/effect/testing`   | `withTestClock(effect)` and `adjust(duration)`, without `@effect/vitest`, so they load under `bun test`                                                                          |
-| `src/lib/effect/vitest`    | `it`, `describe`, `expect` from `@effect/vitest` (`it.effect` provides `TestClock`)                                                                                              |
+| Module                                     | Holds                                                                                                                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/backend/shared/effect/errors`    | `Unauthenticated`, `Forbidden`, `NotFound`, `Invalid`, `RateLimited`, `Upstream`, `TransportLost` on `Data.TaggedError`; `isRetryable` (true for `TransportLost`, `RateLimited`) |
+| `packages/backend/shared/effect/retry`     | `retryPolicy` (exponential from 200 ms, jitter, 5 s cap) and `withRetry(effect, { schedule?, times?, while? })`                                                                  |
+| `packages/backend/shared/effect/timeout`   | `within(effect, duration, onTimeout)`, the bounded wait                                                                                                                          |
+| `packages/backend/shared/effect/lifetime`  | `Lifetime`, the owner of long-running work                                                                                                                                       |
+| `packages/backend/shared/effect/scheduler` | `syncScheduler()`, a `MixedScheduler("sync")` factory                                                                                                                            |
+| `packages/backend/shared/effect/clock`     | `clockFromSleep(sleep)`, a `Clock` whose delays call an injected `sleep`                                                                                                         |
+| `packages/backend/shared/effect/testing`   | `withTestClock(effect)` and `adjust(duration)`, without `@effect/vitest`, so they load under `bun test`                                                                          |
+| `packages/backend/shared/effect/vitest`    | `it`, `describe`, `expect` from `@effect/vitest` (`it.effect` provides `TestClock`)                                                                                              |
 
 The first seven are leaf modules: they import only `effect/*` subpaths, `convex/values` and each other. `local/effect-leaf-imports` enforces it, because forks copy the seven files as one set.
 
@@ -86,7 +86,7 @@ const sendBounded = (body: string) =>
 
 `withRetry` defaults to `retryPolicy`, 3 retries after the first attempt and `isRetryable`. `while` receives a failure, tagged or not, only when the schedule and `times` still allow a retry, so it can carry an `onRetry` side effect. Delays run on the fiber's `Clock`. A fixed policy: `withRetry(effect, { schedule: Schedule.spaced('300 millis'), times: 1 })`.
 
-**Browser.** Svelte state stays in runes. Effect runs in the async flows behind a component, never in a `(marketing)` route's initial JS: `bun run build` fails when a marketing page or a layout above it imports an Effect module. A lazy chunk, such as the support widget's, may hold Effect.
+**Browser.** Svelte state stays in runes. Effect runs in the async flows behind a component, never in a `(marketing)` route's initial JS: `bun run --filter @repo/web build` fails when a marketing page or a layout above it imports an Effect module. A lazy chunk, such as the support widget's, may hold Effect.
 
 ## Long-running processes
 
@@ -119,14 +119,14 @@ Facades:
 ## Tests
 
 - Vitest: `import { it } from '#lib/effect/vitest.js'` and `it.effect(...)`. `it.effect` provides `TestClock`; fork the timed program, `TestClock.adjust`, then `Fiber.join`.
-- `bun test`: import from `vitest` (Bun maps it to `bun:test`) and `#lib/effect/testing.js`. `withTestClock(program)` provides `TestClock`; `adjust` moves it. `bun run test:bun` runs the suites that must pass on both runners.
+- `bun test`: import from `vitest` (Bun maps it to `bun:test`) and `#lib/effect/testing.js`. `withTestClock(program)` provides `TestClock`; `adjust` moves it. `bun run --filter @repo/backend test:bun` runs the suites that must pass on both runners.
 - Code whose tests inject a `sleep` keeps that seam and passes `clockFromSleep(sleep)` as the `Clock` service.
 
 ## Bundle budget
 
-`bun run build` runs `scripts/check-bundle-budget.ts`. It reads the client module graph that `scripts/module-graph-plugin.ts` writes, builds each route's initial closure (Kit entries, layouts, page, static imports) and lazy closure, and sums gzip -9 sizes.
+`bun run --filter @repo/web build` runs `apps/web/scripts/check-bundle-budget.ts`. It reads the client module graph that `apps/web/scripts/module-graph-plugin.ts` writes, builds each route's initial closure (Kit entries, layouts, page, static imports) and lazy closure, and sums gzip -9 sizes.
 
-- It fails when a `(marketing)` route's initial closure holds a module from `effect` or `@effect/*`, and when a route has no entry in `bundle-budget.json`.
+- It fails when a `(marketing)` route's initial closure holds a module from `effect` or `@effect/*`, and when a route has no entry in `apps/web/bundle-budget.json`.
 - Public variables gate client code (`PUBLIC_SENTRY_DSN` adds the lazily loaded Sentry SDK). Sizes are compared only on a build whose unset public variables equal the file's `unsetPublicEnv`: the CI Node container build and a local build with the same configuration.
 - The allowance over each baseline is 40 KB gzip for app routes and 1 KB for `(marketing)` routes, which covers inlined URL lengths.
-- A new route gets its entry by running `bun scripts/check-bundle-budget.ts --write` after a build with the file's configuration, then reverting every other changed entry. A baseline moves only with a reviewed reason.
+- A new route gets its entry by running `bun apps/web/scripts/check-bundle-budget.ts --write` after a build with the file's configuration, then reverting every other changed entry. A baseline moves only with a reviewed reason.

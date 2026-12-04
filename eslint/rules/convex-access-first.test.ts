@@ -24,7 +24,7 @@ const config = [
 function lintHandler(handler: string, builder = 'mutation') {
 	const code = `export const f = ${builder}({ args: {}, returns: v.null(), handler: ${handler} });`;
 	return linter
-		.verify(code, config, { filename: 'src/lib/convex/notes.ts' })
+		.verify(code, config, { filename: 'packages/backend/convex/notes.ts' })
 		.map(({ messageId, line }) => ({ messageId, line }));
 }
 
@@ -182,7 +182,7 @@ import Lookalike from './RequireUser.spec';
 
 const publicQuery = "FunctionSpec.publicQuery({ name: 'list', returns: () => Schema.Null })";
 
-function lintGroup(body: string, filename = 'src/lib/confect/notes.spec.ts') {
+function lintGroup(body: string, filename = 'packages/backend/confect/notes.spec.ts') {
 	return linter
 		.verify(`${imports}${body}`, groupConfig, { filename })
 		.map(({ messageId }) => messageId);
@@ -222,7 +222,7 @@ describe('convex-access-first in Confect groups', () => {
 		expect(
 			lintGroup(
 				"export default GroupSpec.make().addFunction(FunctionSpec.publicMutation({ name: 'reset', returns: () => Schema.Null }));",
-				'src/lib/confect/tests.spec.ts'
+				'packages/backend/confect/tests.spec.ts'
 			)
 		).toEqual([]);
 	});
@@ -253,7 +253,7 @@ describe('convex-access-first in Confect groups', () => {
 		expect(
 			lintGroup(
 				`export default GroupSpec.make().addFunction(${publicQuery});`,
-				'src/lib/confect/notes/archive.spec.ts'
+				'packages/backend/confect/notes/archive.spec.ts'
 			)
 		).toEqual(['missingMiddleware']);
 	});
@@ -262,7 +262,7 @@ describe('convex-access-first in Confect groups', () => {
 		const [message] = linter.verify(
 			`${imports}export default GroupSpec.make().addFunction(${publicQuery});`,
 			groupConfig,
-			{ filename: 'src/lib/confect/notes/archive.spec.ts' }
+			{ filename: 'packages/backend/confect/notes/archive.spec.ts' }
 		);
 		expect(message?.message).toContain('`notes/archive:list`');
 	});

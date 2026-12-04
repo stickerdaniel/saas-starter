@@ -3,8 +3,8 @@ import { rmSync } from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { createCheckerTree } from './__fixtures__/static-checks/compat-harness';
-import { sanitizedGitEnv } from './git-context';
-import { testExecutable } from './test-executable';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 // A full-project format run checks every regular file of its tree and skips symlinks. The
 // checker tree copies only `scripts/` and links the rest, so the run formats about 200 files

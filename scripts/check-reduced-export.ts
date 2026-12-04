@@ -3,12 +3,13 @@
  *
  * Usage: bun scripts/check-reduced-export.ts [--created-project]
  *
- * Without a flag, the copy gets the exporter, a non-frozen install that reconciles bun.lock, a
- * frozen install, Confect codegen with its clean-output check, the lint scope (both Knip runs
- * included), the types scope and the build. The check fails when a step fails, or when the copy
- * differs from the full tree outside the export contract: every tracked path of the removed sets
- * is gone, and of the other tracked files only `contractFiles` may change their content, none its
- * mode.
+ * Without a flag, the copy gets the exporter, a non-frozen install that reconciles bun.lock, a frozen install,
+ * Confect codegen, the backend inventory, the clean-output check of the codegen, the lint scope
+ * (both Knip runs included), the types scope and the build. The check fails when a step fails,
+ * when the backend inventory of the copy differs from the full tree's minus the entries the sets
+ * remove, or when the copy differs from the full tree outside the export contract: every tracked
+ * path of the removed sets is gone, and of the other tracked files only `contractFiles` may
+ * change their content, none its mode.
  *
  * With `--created-project`, the copy gets `bun run setup` with the three core options, as the
  * creator passes them for a project with tests, the creator's install steps for the tree's setup
@@ -19,12 +20,21 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deletePathSets, reduceManifest, trackedFiles } from './export-profile';
-import { FLAT_TREE, inPathSets, type PathSetName } from './path-sets';
-import { setupLayoutOf, type TemplateSetupVersion } from './template-setup';
+import {
+	inPathSets,
+	type PathSetName,
+	type WorkspaceRoot
+} from '../packages/tooling/src/path-sets';
+import { SETUP_LAYOUTS, setupLayoutOf, type TemplateSetupVersion } from './template-setup';
+import { inventoryViolations, type Inventory } from './inventory-violations';
 
 const sets: readonly PathSetName[] = ['tests'];
-const contractFiles = new Set(['package.json', 'bun.lock']);
-const codegenRoots = ['src/lib/convex', 'src/lib/confect/_generated'];
+const { tree } = SETUP_LAYOUTS[3];
+const workspaces: readonly WorkspaceRoot[] = ['', ...tree.workspaces];
+const contractFiles = new Set([...workspaces.map((root) => `${root}package.json`), 'bun.lock']);
+const BACKEND = 'packages/backend';
+const codegenRoots = [`${BACKEND}/convex`, `${BACKEND}/confect/_generated`];
+const INVENTORY_READER = `${BACKEND}/scripts/backend-inventory.ts`;
 const env = { ...process.env, HUSKY: '0' };
 
 const FROZEN_INSTALL = ['install', '--frozen-lockfile'];
@@ -113,6 +123,18 @@ function copyTree(root: string, copy: string, tracked: readonly string[]): strin
 	return commit(copy, 'full');
 }
 
+function backendInventory(reader: string, checkout: string): Inventory {
+	const result = spawnSync('bun', [reader, join(checkout, BACKEND)], {
+		cwd: join(checkout, BACKEND),
+		encoding: 'utf8',
+		env,
+		maxBuffer: 64 * 1024 * 1024
+	});
+	if (result.status !== 0)
+		fail(`The backend inventory of ${checkout} exited with ${result.status}:\n${result.stderr}`);
+	return JSON.parse(result.stdout);
+}
+
 function contractViolations(copy: string, full: string, omitted: readonly string[]): string[] {
 	git(copy, 'add', '--all');
 	const pending = new Set(omitted);
@@ -129,17 +151,28 @@ function contractViolations(copy: string, full: string, omitted: readonly string
 }
 
 function checkReducedExport(root: string, copy: string, tracked: readonly string[]): void {
-	const omitted = tracked.filter((path) => inPathSets(FLAT_TREE, path, sets));
+	const omitted = tracked.filter((path) => inPathSets(tree, path, sets));
+	const reader = join(root, INVENTORY_READER);
+	const expected = backendInventory(reader, root);
 	const full = copyTree(root, copy, tracked);
-	const deleted = deletePathSets(copy, tracked, sets, FLAT_TREE);
-	const manifest = join(copy, 'package.json');
-	writeFileSync(manifest, reduceManifest(readFileSync(manifest, 'utf8'), sets));
+	const deleted = deletePathSets(copy, tracked, sets, tree);
+	for (const workspace of workspaces) {
+		const manifest = join(copy, `${workspace}package.json`);
+		writeFileSync(manifest, reduceManifest(readFileSync(manifest, 'utf8'), sets, workspace));
+	}
 	console.log(`Exported ${copy} without ${sets.join(', ')}: ${deleted.length} paths deleted.`);
 
 	step(copy, 'Reconcile bun.lock', 'bun', 'install');
 	step(copy, 'Frozen install', 'bun', 'install', '--frozen-lockfile');
 	commit(copy, 'export');
-	step(copy, 'Confect codegen', 'bun', 'run', 'confect:codegen');
+	step(copy, 'Confect codegen', 'bun', 'run', '--filter', '@repo/backend', 'confect:codegen');
+	const inventory = inventoryViolations(expected, backendInventory(reader, copy));
+	if (inventory.length > 0) {
+		fail(
+			`The backend inventory of the export differs from the full inventory minus ${sets.join(', ')}:\n${inventory.join('\n')}`
+		);
+	}
+	console.log('== Backend inventory matches the full inventory minus the removed sets');
 	const codegen = git(
 		copy,
 		'status',
@@ -151,7 +184,7 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 	if (codegen) fail(`Confect codegen changed its committed output:\n${codegen}`);
 	step(copy, 'Lint scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'lint');
 	step(copy, 'Types scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'types');
-	step(copy, 'Build', 'bun', 'run', 'build');
+	step(copy, 'Build', 'bun', 'run', '--filter', '@repo/web', 'build');
 
 	const violations = contractViolations(copy, full, omitted);
 	if (violations.length > 0) {

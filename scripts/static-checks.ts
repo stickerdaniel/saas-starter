@@ -52,12 +52,7 @@ import { getFileInfo } from 'prettier';
 import type { Diagnostic } from 'typescript';
 import { fileURLToPath } from 'url';
 import { parseArgs } from 'util';
-import {
-	BASE_TABLE,
-	WORKSPACES,
-	type Owner,
-	type StarterWorkspace
-} from '../.agents/skills/upstream-sync/layout/v3';
+import type { Owner, StarterWorkspace } from '../.agents/skills/upstream-sync/layout/v3';
 import knowledgePolicy from '../knowledge-policy.config';
 import { findLiteralControlCharacters } from '../packages/eslint-plugin/src/control-character-policy.js';
 import { refuseOlderBun } from './bun-pin';
@@ -80,10 +75,10 @@ import {
 	stagedFilesMatchWorktree,
 	stagedFilesWithContentAttributes,
 	stagedGitEnv
-} from './git-context';
+} from '../packages/tooling/src/git-context';
 import { formatPolicyFinding, matchesKnowledgeCandidate } from './knowledge-policy/policy';
 import { runKnowledgePolicy } from './knowledge-policy/repository';
-import type { WorkspaceRoot } from './path-sets';
+import type { WorkspaceRoot } from '../packages/tooling/src/path-sets';
 import { MAINTAINER_CLI_SCRIPTS, referencesMaintainerCli } from './template-setup';
 import {
 	runSanitizedCommand,
@@ -92,7 +87,8 @@ import {
 	type SanitizedCommandOptions,
 	type SanitizedCommandResult
 } from './terminal-output';
-import { withSvelteKitSyncLock } from './svelte-kit-sync-lock';
+import { withSvelteKitSyncLock } from '../apps/web/scripts/svelte-kit-sync-lock';
+import { WORKSPACE_CHECK_LAYOUT } from './workspace-check-layout';
 
 /** Printed while another process syncs this checkout; the guard test waits for it. */
 export const SVELTE_KIT_SYNC_WAIT_MESSAGE =
@@ -691,183 +687,10 @@ export interface CheckLayout<O extends Owner = StarterWorkspace> {
 	readonly tasks: { readonly [T in LayoutTask]: LayoutCommand<O> };
 }
 
-const EVERY_PATH: Route = { paths: [{ under: '' }] };
-const FLAT_SOURCES: readonly WorkspaceRoot[] = ['src/'];
 const BANNED_PATTERN_SOURCE = /\.(?:svelte|ts)$/;
-const SCRIPT_SOURCE: PathRule = { under: 'scripts/', name: /\.ts$/ };
-const ENGLISH_POLICY_BUNDLE: PathRule = { file: 'scripts/english-policy/pr-metadata.bundle.mjs' };
-const FLAT_CREATOR_DIRECTORY = 'packages/create-saas-starter/';
-const FLAT_LOCALE_CATALOGS = 'src/i18n/';
-const GENERATED_CONVEX: ExceptRule = { containing: 'convex/_generated/' };
-const EVERY_STARTER_OWNER = Object.keys(WORKSPACES) as StarterWorkspace[];
-
-function everyStarterOwner(project: TypeProject<StarterWorkspace>) {
-	return Object.fromEntries(EVERY_STARTER_OWNER.map((owner) => [owner, project]));
-}
-
-/** The tree as it is today: every path keeps the location the move table maps from. */
-export const FLAT_CHECK_LAYOUT: CheckLayout = {
-	ownerOf: (path) => BASE_TABLE.place(path)?.owner ?? 'root',
-	sourceShippedText: /^.+\.svg$/,
-	owners: {
-		web: {
-			directory: '',
-			sources: FLAT_SOURCES,
-			routes: {
-				misspell: EVERY_PATH,
-				eslint: EVERY_PATH,
-				'svelte-check': EVERY_PATH,
-				'script-types': { paths: [{ file: 'scripts/tsconfig.json' }, SCRIPT_SOURCE] }
-			},
-			shippedText: [
-				{ under: 'src/lib/content/', name: /^.+\.(?:md|txt)$/ },
-				{ file: 'src/app.html' },
-				{ under: 'static/', name: /^.+\.(?:txt|md|json|svg|webmanifest)$/ }
-			]
-		},
-		backend: {
-			directory: '',
-			sources: FLAT_SOURCES,
-			routes: {
-				misspell: { ...EVERY_PATH, except: [GENERATED_CONVEX] },
-				eslint: EVERY_PATH,
-				'svelte-check': EVERY_PATH,
-				'script-types': { paths: [SCRIPT_SOURCE] },
-				convex: {
-					paths: [
-						{ under: 'src/lib/convex/' },
-						{ under: 'src/lib/confect/' },
-						{ under: 'src/lib/convex-components/' }
-					]
-				}
-			},
-			shippedText: [{ file: 'src/lib/confect/support/instructions.txt' }]
-		},
-		ui: {
-			directory: '',
-			sources: FLAT_SOURCES,
-			routes: {
-				misspell: EVERY_PATH,
-				eslint: EVERY_PATH,
-				'svelte-check': EVERY_PATH
-			}
-		},
-		emails: {
-			directory: '',
-			sources: FLAT_SOURCES,
-			routes: {
-				misspell: EVERY_PATH,
-				eslint: EVERY_PATH,
-				'svelte-check': EVERY_PATH,
-				'script-types': { paths: [SCRIPT_SOURCE] }
-			}
-		},
-		'product-config': {
-			directory: '',
-			sources: FLAT_SOURCES,
-			routes: {
-				misspell: { ...EVERY_PATH, except: [{ under: FLAT_LOCALE_CATALOGS }] },
-				eslint: EVERY_PATH,
-				'svelte-check': EVERY_PATH
-			},
-			shippedText: [{ under: FLAT_LOCALE_CATALOGS, name: /^[^/]+\.json$/ }],
-			localeCatalogs: FLAT_LOCALE_CATALOGS
-		},
-		tooling: {
-			directory: '',
-			sources: ['src/test/'],
-			routes: {
-				misspell: EVERY_PATH,
-				eslint: EVERY_PATH,
-				'svelte-check': EVERY_PATH,
-				'cli-types': { paths: [{ file: 'scripts/windows-job.ts' }] },
-				'script-types': { paths: [SCRIPT_SOURCE] }
-			}
-		},
-		'eslint-plugin': {
-			directory: 'packages/eslint-plugin/',
-			routes: { misspell: EVERY_PATH, eslint: EVERY_PATH, 'svelte-check': EVERY_PATH }
-		},
-		'create-saas-starter': {
-			directory: FLAT_CREATOR_DIRECTORY,
-			rootScripts: MAINTAINER_CLI_SCRIPTS,
-			ownScripts: [],
-			routes: {
-				misspell: EVERY_PATH,
-				eslint: EVERY_PATH,
-				'cli-types': {
-					paths: [{ under: '', name: /(?:^|\/)(?:package\.json|bun\.lock|tsconfig\.json)$|\.ts$/ }]
-				}
-			}
-		},
-		root: {
-			directory: '',
-			routes: {
-				misspell: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
-				eslint: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
-				'svelte-check': EVERY_PATH,
-				'skill-types': {
-					paths: [
-						{ file: '.agents/skills/tsconfig.json' },
-						{ under: '.agents/skills/', name: /^[^/]+\/scripts\/.+\.ts$/ }
-					]
-				},
-				'script-types': { paths: [SCRIPT_SOURCE] }
-			}
-		}
-	},
-	typeProjects: {
-		'svelte-check': everyStarterOwner({
-			runsIn: 'web',
-			config: 'tsconfig.json',
-			args: ['svelte-check', '--tsconfig', './tsconfig.json', '--tsgo-experimental-api']
-		}),
-		'cli-types': everyStarterOwner({
-			runsIn: 'root',
-			config: `${FLAT_CREATOR_DIRECTORY}tsconfig.json`,
-			args: ['run', 'check:cli']
-		}),
-		'skill-types': everyStarterOwner({
-			runsIn: 'root',
-			config: '.agents/skills/tsconfig.json',
-			args: ['run', 'check:skills']
-		}),
-		'script-types': everyStarterOwner({
-			runsIn: 'root',
-			config: 'scripts/tsconfig.json',
-			args: ['run', 'check:scripts']
-		}),
-		convex: everyStarterOwner({
-			runsIn: 'backend',
-			config: 'src/lib/convex/tsconfig.json',
-			args: ['run', 'check:convex']
-		})
-	},
-	lintProjects: {
-		knip: {
-			title: 'knip',
-			runsIn: 'web',
-			startedBy: EVERY_STARTER_OWNER,
-			args: ['knip', '--no-progress']
-		},
-		'cli knip': {
-			title: 'create-saas-starter knip',
-			runsIn: 'root',
-			startedBy: EVERY_STARTER_OWNER,
-			needsCreatorPackage: true,
-			args: ['run', '--cwd', FLAT_CREATOR_DIRECTORY.slice(0, -1), 'knip', '--no-progress']
-		}
-	},
-	tasks: {
-		'svelte-kit sync': { runsIn: 'web', args: ['svelte-kit', 'sync'] },
-		'build-emails': { runsIn: 'emails', args: ['scripts/build-emails.ts'] },
-		'Autumn config': { runsIn: 'web', args: ['scripts/check-autumn-config.ts'] },
-		'convex compat': { runsIn: 'root', args: ['scripts/convex-consumer-compat.ts'] }
-	}
-};
 
 /** The layout of this checkout: the value the checker runs on. */
-const CHECKOUT_LAYOUT: CheckLayout = FLAT_CHECK_LAYOUT;
+const CHECKOUT_LAYOUT: CheckLayout = WORKSPACE_CHECK_LAYOUT;
 
 /** The locale catalog `file` is in the layout of this checkout, for `check-english.ts`. */
 export function checkoutLocaleCatalog(file: string): LocaleCatalog | undefined {
@@ -1052,8 +875,8 @@ export function routesOf<O extends Owner>(layout: CheckLayout<O>) {
 type Routed = ReturnType<typeof routesOf>;
 type Routes = Routed['routes'];
 
-const FLAT_ROUTED: Routed = routesOf(FLAT_CHECK_LAYOUT);
-export const ROUTES: Routes = FLAT_ROUTED.routes;
+const CHECKOUT_ROUTED: Routed = routesOf(CHECKOUT_LAYOUT);
+export const ROUTES: Routes = CHECKOUT_ROUTED.routes;
 
 export function creatorPackageState<O extends Owner>(layout: CheckLayout<O>): 'present' | 'absent' {
 	const creator = layout.owners['create-saas-starter'];
@@ -1216,7 +1039,7 @@ export function spellcheckFiles(files: string[], routes: Routes = ROUTES): strin
 /** The files of `files` the English prose check reads, each with its kind of prose. */
 export function englishProseFiles(
 	files: string[],
-	proseKind: Routed['proseKind'] = FLAT_ROUTED.proseKind
+	proseKind: Routed['proseKind'] = CHECKOUT_ROUTED.proseKind
 ): ProseFile[] {
 	return files.flatMap((file) => {
 		const kind = proseKind(file);
@@ -1287,7 +1110,7 @@ const TYPE_SOURCE = /\.(?:[cm]?[jt]sx?|svelte)$/;
  */
 export async function filesOutsideTypeProjects(
 	files: string[],
-	configs = typeProjectConfigs(FLAT_CHECK_LAYOUT),
+	configs = typeProjectConfigs(CHECKOUT_LAYOUT),
 	cwd = REPO_ROOT
 ): Promise<string[]> {
 	if (files.length === 0) return [];
@@ -1859,10 +1682,7 @@ async function runFormatter(
  */
 export function compatibilityInvocation(
 	ciMode = false,
-	task: ResolvedCommand = resolveCommand(
-		FLAT_CHECK_LAYOUT,
-		FLAT_CHECK_LAYOUT.tasks['convex compat']
-	)
+	task: ResolvedCommand = resolveCommand(CHECKOUT_LAYOUT, CHECKOUT_LAYOUT.tasks['convex compat'])
 ) {
 	const env = sanitizedGitEnv();
 	if (ciMode) env.CI = 'true';
@@ -2328,6 +2148,11 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		printHeader(step++, 'oxlint');
 		await (early?.oxlint.finish() ?? runCommand(...oxlint));
 		ledger.ran('oxlint');
+		console.log('\n');
+
+		printHeader(step++, 'Workspace graph');
+		await runCommand('bun', ['scripts/check-workspace-graph.ts'], atRoot);
+		ledger.ran('workspace graph');
 		console.log('\n');
 
 		// knip: unused files, exports and dependencies. Whole-project like oxlint and, like

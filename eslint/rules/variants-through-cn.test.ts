@@ -15,8 +15,8 @@ async function reportedLines(source: string, filePath: string) {
 	return result.messages.filter((message) => message.ruleId === ruleId).map(({ line }) => line);
 }
 
-const svelteFile = 'src/lib/components/licenses/third-party-licenses.svelte';
-const tsFile = 'src/lib/components/ui/badge/variants-probe.ts';
+const svelteFile = 'apps/web/src/lib/components/licenses/third-party-licenses.svelte';
+const tsFile = 'packages/ui/src/components/ui/badge/variants-probe.ts';
 
 const button = "import { buttonVariants } from '#lib/components/ui/button/index.js';";
 const ui = "import * as ui from '#lib/components/ui/button/index.js';";

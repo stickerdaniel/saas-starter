@@ -1,0 +1,16 @@
+{
+	// SvelteKit writes this base config (paths, generated types, required compiler options)
+	// during sync. It allows explicit .ts specifiers rather than rewriting them, which this
+	// noEmit, Vite-built app relies on. The shared options of every workspace come first.
+	"extends": ["@repo/tooling/tsconfig.base.json", "$app/tsconfig"],
+	"files": ["scripts/check-table-scroll.ts", "scripts/check-streamdown-overlay.ts"],
+	"compilerOptions": {
+		"sourceMap": true,
+		"declaration": true,
+		"declarationMap": true
+	},
+	// The base config sets no include/exclude, so these replace the lists SvelteKit 2
+	// generated: the app sources and the Vite config.
+	"include": ["src/**/*.js", "src/**/*.ts", "src/**/*.svelte", "vite.config.ts"],
+	"exclude": ["node_modules/**", "references/**", "src/service-worker"]
+}

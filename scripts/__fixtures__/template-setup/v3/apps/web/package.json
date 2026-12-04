@@ -32,6 +32,7 @@
 		"check:docs-fixture": "bun scripts/check-docs-fixture.ts",
 		"test:e2e": "VARLOCK_ENV=test playwright test",
 		"test:e2e:headed": "VARLOCK_ENV=test playwright test --headed",
+		"test:properties": "bun scripts/ui-properties.ts --checkout ../..",
 		"test:unit": "bun run --filter @repo/backend generate:content && vitest --run --reporter=verbose --passWithNoTests",
 		"model:eval": "bun scripts/model-eval.ts",
 		"i18n:pull": "varlock run -- bun run _tolgee:pull && prettier --ignore-path ../../.prettierignore --write ../../packages/product-config/src/i18n/*.json && bun run i18n:sync",
@@ -92,6 +93,7 @@
 		"varlock": "1.25.0"
 	},
 	"devDependencies": {
+		"@antithesishq/bombadil": "0.8.0",
 		"@axe-core/playwright": "4.14.0",
 		"@lucide/svelte": "1.76.0",
 		"@playwright/test": "1.65.1",

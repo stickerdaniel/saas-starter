@@ -8,10 +8,10 @@ import {
 	createPrivateCheckout,
 	removePrivateCheckout,
 	usePrivateCheckout
-} from './__fixtures__/static-checks/private-checkout';
-import { sanitizedGitEnv } from './git-context';
+} from '../packages/tooling/src/private-checkout';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
 import { runKnowledgePolicy } from './knowledge-policy/repository';
-import { testExecutable } from './test-executable';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'static-checks.ts');
@@ -64,7 +64,7 @@ describe('scope routing', () => {
 			const oxlint = run(['oxlint']);
 			expect(`${oxlint.stdout}${oxlint.stderr}`).not.toContain('abandoned.test.ts');
 
-			const vitest = run(['vitest', 'list', '--filesOnly']);
+			const vitest = run(['vitest', 'list', '--config', 'vitest.tooling.config.ts', '--filesOnly']);
 			expect(`${vitest.stdout}${vitest.stderr}`).not.toContain('abandoned.test.ts');
 
 			// ESLint is asked about the file directly rather than over the project, which takes
@@ -160,9 +160,9 @@ describe('scope routing', () => {
 				writeFileSync(executable, '#!/bin/sh\nexit 0\n');
 				chmodSync(executable, 0o755);
 			}
-			const file = path.join(checkout.repository, 'src', 'i18n', 'repro.bin');
+			const file = path.join(checkout.repository, 'packages/product-config/src/i18n/repro.bin');
 			writeFileSync(file, String.fromCharCode(1, 2, 3));
-			const staged = spawnSync('git', ['add', '--', 'src/i18n/repro.bin'], {
+			const staged = spawnSync('git', ['add', '--', 'packages/product-config/src/i18n/repro.bin'], {
 				cwd: checkout.repository,
 				env: sanitizedGitEnv(),
 				encoding: 'utf8'
@@ -272,10 +272,13 @@ describe('scope routing', () => {
 					encoding: 'utf8'
 				});
 			expect(git(['rm', '--cached', '--quiet', '.prettierignore']).status).toBe(0);
-			writeFileSync(path.join(checkout.repository, '.prettierignore'), 'static/repro.json\n');
-			const repro = path.join(checkout.repository, 'static', 'repro.json');
+			writeFileSync(
+				path.join(checkout.repository, '.prettierignore'),
+				'apps/web/static/repro.json\n'
+			);
+			const repro = path.join(checkout.repository, 'apps/web/static/repro.json');
 			writeFileSync(repro, '{"value":1}\n');
-			expect(git(['add', '--', 'static/repro.json']).status).toBe(0);
+			expect(git(['add', '--', 'apps/web/static/repro.json']).status).toBe(0);
 			try {
 				const env = sanitizedGitEnv();
 				env.NO_COLOR = '1';
@@ -327,7 +330,7 @@ describe('scope routing', () => {
 	it('recognizes suppressed formatter work in a type-scoped run over a locale file', () => {
 		const result = spawnSync(
 			testExecutable('bun'),
-			[SCRIPT, '--ci', '--scope', 'types', 'src/i18n/en.json'],
+			[SCRIPT, '--ci', '--scope', 'types', 'packages/product-config/src/i18n/en.json'],
 			{ cwd: ROOT, env: { ...sanitizedGitEnv(), NO_COLOR: '1' }, encoding: 'utf8' }
 		);
 		const output = `${result.stdout}${result.stderr}`;

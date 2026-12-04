@@ -10,7 +10,7 @@ This skill is temporary. Delete it as tracked in https://github.com/stickerdanie
 
 Every finding is **drift** or **deliberate**. Drift gets fixed; a **one-off** value **snaps** to the nearest existing token or scale step. A deliberate choice survives as a component variant, a theme token, an `@utility`, or a named exception in `eslint/shadcn-policy.js`. New tokens, variants, and utilities come only from the **closed list** that step 5 produces.
 
-The template's decisions are the **precedent**: the exceptions and their reasons in `eslint/shadcn-policy.js`, the tokens in `src/lib/components/ui/tokens.css`, the component variants, and the template's migration PRs. A fork reuses the precedent and decides anew only where its own design differs, such as its brand colors.
+The template's decisions are the **precedent**: the exceptions and their reasons in `eslint/shadcn-policy.js`, the tokens in `packages/ui/src/components/ui/tokens.css`, the component variants, and the template's migration PRs. A fork reuses the precedent and decides anew only where its own design differs, such as its brand colors.
 
 In a fork, the upstream sync that delivered the rules held back every rule that still had fork findings (see `.agents/skills/upstream-sync/reference/ci-gotchas.md`). The fork is done when its `eslint/shadcn-policy.js` enforces all six rules and every difference from the template's file is a fork exception with its reason.
 
@@ -18,7 +18,7 @@ Keep every artifact in `scratch/shadcn-lint-migration/`.
 
 ## 1. Pin the inputs
 
-Fetch trunk and record its SHA. Export that commit with `git archive` into scratch and point every judge at the export, because the shared checkout moves. Pin each external reference by SHA in `SOURCES.txt`: the shadcn-svelte registry for the style in `components.json`, and the `@shadcn/lint` docs at the installed version. An outdated registry clone once produced wrong verdicts for a whole class of findings.
+Fetch trunk and record its SHA. Export that commit with `git archive` into scratch and point every judge at the export, because the shared checkout moves. Pin each external reference by SHA in `SOURCES.txt`: the shadcn-svelte registry for the style in `packages/ui/components.json`, and the `@shadcn/lint` docs at the installed version. An outdated registry clone once produced wrong verdicts for a whole class of findings.
 
 Done when every input a judge reads is a path plus a SHA.
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { Scanner } from '@tailwindcss/oxide';
 import { describe, expect, it } from 'vitest';
-import { sanitizedGitEnv } from './git-context';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
 
 /**
  * Tailwind's oxide scanner decides which files feed the CSS source scan from the

@@ -188,7 +188,7 @@ describe('no-test-in-loop repository coverage', () => {
 
 	it.each([
 		'scripts/example.test.ts',
-		'src/lib/example.spec.ts',
+		'apps/web/src/lib/example.spec.ts',
 		'packages/create-saas-starter/test/example.test.ts',
 		'.agents/skills/upstream-sync/scripts/example.test.ts'
 	])(
@@ -201,7 +201,7 @@ describe('no-test-in-loop repository coverage', () => {
 		60_000
 	);
 
-	it.each(['e2e/example.spec.ts', 'scripts/example.ts'])(
+	it.each(['apps/web/e2e/example.spec.ts', 'scripts/example.ts'])(
 		'leaves %s alone',
 		async (filePath) => {
 			expect(await ruleMessages(filePath)).toEqual([]);

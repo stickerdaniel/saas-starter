@@ -2,9 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sanitizedGitEnv } from '../../git-context';
-import { testExecutable } from '../../test-executable';
-import type { PrivateCheckout } from './private-checkout';
+import { sanitizedGitEnv } from '../../../packages/tooling/src/git-context';
+import { testExecutable } from '../../../packages/tooling/src/test-executable';
+import type { PrivateCheckout } from '../../../packages/tooling/src/private-checkout';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 

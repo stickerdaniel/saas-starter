@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { sanitizedGitEnv, stagedGitEnv } from '../git-context';
+import { sanitizedGitEnv, stagedGitEnv } from '../../packages/tooling/src/git-context';
 import {
 	evaluateKnowledgePolicy,
 	matchesKnowledgeCandidate,

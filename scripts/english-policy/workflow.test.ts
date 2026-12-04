@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { testExecutable } from '../test-executable';
+import { testExecutable } from '../../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const WORKFLOW_PATH = path.join(ROOT, '.github/workflows/require-english-pr.yml');

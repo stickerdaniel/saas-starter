@@ -12,10 +12,15 @@ import {
 	type Vitest
 } from 'vitest/node';
 import { parse as parseYaml } from 'yaml';
-import { creatorPackageState, FLAT_CHECK_LAYOUT } from './static-checks';
+import { creatorPackageState } from './static-checks';
+import { WORKSPACE_CHECK_LAYOUT } from './workspace-check-layout';
 import { SETUP_LAYOUTS } from './template-setup';
-import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer, heavySuiteSequencer } from './vitest-sequencer';
-import { sharedTestSettings, toolingTestSettings } from './vitest-settings';
+import { HEAVY_TOOLING_SUITES, HeavySuiteSequencer } from './heavy-suites';
+import {
+	HEAVY_TOOLING_SUITES as WEB_HEAVY_TOOLING_SUITES,
+	heavySuiteSequencer
+} from '../apps/web/scripts/vitest-sequencer';
+import { sharedTestSettings, toolingTestSettings } from '../packages/tooling/src/vitest-settings';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const STATIC_CHECKS = /^scripts\/static-checks[^/]*\.test\.ts$/;
@@ -29,7 +34,12 @@ const PROJECTS = [
 	{
 		name: toolingTestSettings.name,
 		include: configDefaults.include,
-		exclude: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude]
+		exclude: [
+			...sharedTestSettings.exclude,
+			...toolingTestSettings.exclude,
+			'apps/**',
+			'packages/**'
+		]
 	},
 	{
 		name: 'app',
@@ -123,7 +133,19 @@ function heavySuitesOf(listed: readonly string[], { discovered, creator }: Check
 
 const CHECKOUT: Checkout = {
 	discovered: new Set(specs.filter(isTooling).map(relative)),
-	creator: creatorPackageState(FLAT_CHECK_LAYOUT)
+	creator: creatorPackageState(WORKSPACE_CHECK_LAYOUT)
+};
+
+const WEB_CHECKOUT: Checkout = {
+	discovered: new Set(
+		await glob([...configDefaults.include], {
+			dot: true,
+			cwd: path.join(ROOT, 'apps/web'),
+			ignore: [...sharedTestSettings.exclude, ...toolingTestSettings.exclude],
+			expandDirectories: false
+		})
+	),
+	creator: CHECKOUT.creator
 };
 
 describe('heavy suites of a checkout', () => {
@@ -162,7 +184,7 @@ describe('heavy suites of a checkout', () => {
 	});
 
 	it('reports a missing suite that the creator does not own', () => {
-		const suite = 'scripts/playwright-selection.test.ts';
+		const suite = 'scripts/static-checks.test.ts';
 		expect(
 			heavySuitesOf(HEAVY_TOOLING_SUITES, { discovered: without(suite), creator: 'absent' }).missing
 		).toEqual([suite]);
@@ -181,6 +203,16 @@ describe('heavy suite sequencer', () => {
 		expect(
 			heavySuitesOf(HEAVY_TOOLING_SUITES, CHECKOUT).missing,
 			'listed suites that are not tooling test files'
+		).toEqual([]);
+	});
+
+	it('lists only tooling test files of the web app in its list', () => {
+		expect(new Set(WEB_HEAVY_TOOLING_SUITES).size, 'duplicate entries').toBe(
+			WEB_HEAVY_TOOLING_SUITES.length
+		);
+		expect(
+			heavySuitesOf(WEB_HEAVY_TOOLING_SUITES, WEB_CHECKOUT).missing,
+			'listed suites that are not web tooling test files'
 		).toEqual([]);
 	});
 

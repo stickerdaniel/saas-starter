@@ -42,10 +42,11 @@ export const UPSTREAM_REPORT_TEST_INPUTS = [
 	'bunfig.toml',
 	'.npmrc',
 	'patches/',
-	// A root workspace; the frozen install needs its manifest on disk.
+	// A root workspace and the workspace it depends on; the frozen install needs each manifest on disk.
 	'packages/eslint-plugin/package.json',
+	'packages/tooling/package.json',
 	// Loaded by the suite's Vitest config and its tests.
-	'scripts/vitest-settings.ts',
+	'packages/tooling/src/vitest-settings.ts',
 	'tsconfig.tooling.json',
 	// The job itself, which one test also reads, and the selection it runs.
 	'.github/workflows/static-checks.yml',

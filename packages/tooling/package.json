@@ -1,0 +1,34 @@
+{
+	"name": "@repo/tooling",
+	"version": "0.0.0",
+	"license": "MIT",
+	"type": "module",
+	"private": true,
+	"exports": {
+		"./src/catalog-manifest.ts": "./src/catalog-manifest.ts",
+		"./src/git-context.ts": "./src/git-context.ts",
+		"./src/path-sets.ts": "./src/path-sets.ts",
+		"./src/required.ts": "./src/required.ts",
+		"./src/vitest-settings.ts": "./src/vitest-settings.ts",
+		"./src/windows-job.ts": "./src/windows-job.ts",
+		"./testing/package.json": "./package.json",
+		"./testing/src/private-checkout.ts": "./src/private-checkout.ts",
+		"./testing/src/test-executable.ts": "./src/test-executable.ts",
+		"./tsconfig.base.json": "./tsconfig.base.json"
+	},
+	"scripts": {
+		"check": "tsc -p tsconfig.json --noEmit",
+		"lint": "bun run --cwd ../.. eslint:workspace packages/tooling --cache-location packages/tooling/.eslintcache && bun run --cwd ../.. oxlint:workspace packages/tooling",
+		"knip": "knip --directory ../.. --workspace packages/tooling",
+		"test": "vitest --run --passWithNoTests",
+		"test:files": "vitest --run"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.6",
+		"bun-types": "1.4.5",
+		"jsdom": "30.1.3",
+		"knip": "6.42.1",
+		"typescript": "6.0.3",
+		"vitest": "5.1.1"
+	}
+}

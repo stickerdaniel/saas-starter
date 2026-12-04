@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { create, entries } from 'tar';
-import { WINDOWS_JOB_RUNNER } from '../../../scripts/windows-job.ts';
+import { WINDOWS_JOB_RUNNER } from '@repo/tooling/src/windows-job.ts';
 import { installedClosure } from './installed-closure.ts';
 
 interface RegistryPackage {

@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	createPrivateCheckout,
 	removePrivateCheckout
-} from './__fixtures__/static-checks/private-checkout';
-import { sanitizedGitEnv } from './git-context';
-import { testExecutable } from './test-executable';
+} from '../packages/tooling/src/private-checkout';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUN = testExecutable('bun');
@@ -32,12 +32,16 @@ describe('Convex compatibility static-check entrypoint', () => {
 					"throw new Error('collected session sentinel');\n"
 				);
 			}
-			const result = spawnSync(BUN, ['vitest', 'list', '--filesOnly'], {
-				cwd: checkout.repository,
-				env: sanitizedGitEnv(),
-				encoding: 'utf8',
-				timeout: 50_000
-			});
+			const result = spawnSync(
+				BUN,
+				['vitest', 'list', '--config', 'vitest.tooling.config.ts', '--filesOnly'],
+				{
+					cwd: checkout.repository,
+					env: sanitizedGitEnv(),
+					encoding: 'utf8',
+					timeout: 50_000
+				}
+			);
 			expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
 			expect(`${result.stdout}${result.stderr}`).not.toContain('sentinel.test.ts');
 			expect(result.stdout).toContain('scripts/static-checks.compat.test.ts');

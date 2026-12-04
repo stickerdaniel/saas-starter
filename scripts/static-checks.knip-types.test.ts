@@ -126,10 +126,11 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		writeFileSync(
 			driver,
 			[
-				"import { creatorPackageState, FLAT_CHECK_LAYOUT } from './scripts/static-checks';",
-				'const { owners } = FLAT_CHECK_LAYOUT;',
+				"import { creatorPackageState } from './scripts/static-checks';",
+				"import { WORKSPACE_CHECK_LAYOUT } from './scripts/workspace-check-layout';",
+				'const { owners } = WORKSPACE_CHECK_LAYOUT;',
 				`const creator = { ...owners['create-saas-starter'], ...${JSON.stringify(creator)} };`,
-				"const layout = { ...FLAT_CHECK_LAYOUT, owners: { ...owners, 'create-saas-starter': creator } };",
+				"const layout = { ...WORKSPACE_CHECK_LAYOUT, owners: { ...owners, 'create-saas-starter': creator } };",
 				'console.log(creatorPackageState(layout));',
 				''
 			].join('\n')
@@ -146,7 +147,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		};
 	}
 
-	it('accepts the creator scripts where the flat layout keeps them', () => {
+	it('accepts the creator scripts where the workspace layout keeps them', () => {
 		const checkout = createCheckerClone('present');
 		try {
 			const result = creatorStateWith(checkout, {});
@@ -180,6 +181,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 	it('propagates a create-saas-starter Knip failure', () => {
 		const checkout = createCheckerClone();
+		checkout.env.GITHUB_ACTIONS = 'false';
 		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...CLI_KNIP, status: 24 });
 		try {
 			const result = runChecker(checkout, ['--ci', '--scope', 'lint']);
@@ -187,11 +189,18 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 			expect(result.status, output).toBe(24);
 			expect(knipRunsByDirectory(checkout)).toEqual(
-				knipRunsIn(['', 'packages/create-saas-starter'])
+				knipRunsIn([
+					'apps/web',
+					'packages/backend',
+					'packages/create-saas-starter',
+					'packages/emails',
+					'packages/eslint-plugin',
+					'packages/product-config',
+					'packages/tooling',
+					'packages/ui'
+				])
 			);
-			expect(output).toContain(
-				'Command failed: bun run --cwd packages/create-saas-starter knip --no-progress'
-			);
+			expect(output).toContain('Command failed: bun run knip --no-progress');
 			expect(output).not.toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -203,8 +212,8 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 // standalone module: its tsconfig never reads the file, so it cannot report the error in it.
 // Only the checker's own question to TypeScript can tell the named file was not checked (#929).
 describe('type project coverage of named files', { concurrent: false }, () => {
-	const STANDALONE = 'type-coverage-probe.ts';
-	const COVERED = 'src/lib/billing/checkout-result.ts';
+	const STANDALONE = 'apps/web/type-coverage-probe.ts';
+	const COVERED = 'apps/web/src/lib/billing/checkout-result.ts';
 
 	function writeStandaloneModule(checkout: CheckerClone): void {
 		writeFileSync(
@@ -244,7 +253,7 @@ describe('type project coverage of named files', { concurrent: false }, () => {
 	// routed file, svelte-check starts and the run would otherwise pass.
 	it('fails a types run naming a module no route claims beside a covered file', () => {
 		const checkout = createCheckerClone();
-		const module = 'src/lib/type-coverage-probe.mts';
+		const module = 'apps/web/src/lib/type-coverage-probe.mts';
 		try {
 			writeFileSync(
 				path.join(checkout.repository, module),
@@ -286,11 +295,11 @@ describe('type project coverage of named files', { concurrent: false }, () => {
 		try {
 			writeStandaloneModule(checkout);
 			writeFileSync(
-				path.join(checkout.repository, 'type-coverage-relay.ts'),
+				path.join(checkout.repository, 'apps/web/type-coverage-relay.ts'),
 				"export { count } from './type-coverage-probe';\n"
 			);
 			writeFileSync(
-				path.join(checkout.repository, 'src/lib/type-coverage-importer.ts'),
+				path.join(checkout.repository, 'apps/web/src/lib/type-coverage-importer.ts'),
 				"export { count } from '../../type-coverage-relay';\n"
 			);
 			const result = runChecker(checkout, ['--ci', '--scope', 'types', STANDALONE]);
@@ -310,7 +319,7 @@ describe('type project coverage of named files', { concurrent: false }, () => {
 		'passes a types run naming a link the app project includes',
 		() => {
 			const checkout = createCheckerClone();
-			const link = 'src/lib/type-coverage-link.ts';
+			const link = 'apps/web/src/lib/type-coverage-link.ts';
 			try {
 				writeStandaloneModule(checkout);
 				symlinkSync('../../type-coverage-probe.ts', path.join(checkout.repository, link));

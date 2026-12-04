@@ -11,8 +11,8 @@ import {
 	formatChecks,
 	repositoryFileWriter
 } from './__fixtures__/static-checks/format-harness';
-import { usePrivateCheckout } from './__fixtures__/static-checks/private-checkout';
-import { sanitizedGitEnv } from './git-context';
+import { usePrivateCheckout } from '../packages/tooling/src/private-checkout';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
 import {
 	FILES_FROM_GIT_PRODUCER,
 	isNeverWalked,
@@ -21,7 +21,7 @@ import {
 	prettierTraversalPaths,
 	resolveInputs
 } from './static-checks';
-import { testExecutable } from './test-executable';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'static-checks.ts');
@@ -199,14 +199,14 @@ describe('format-only static checks', () => {
 	});
 
 	it('escapes a route without a backslash and still checks the named file', () => {
-		const route = 'src/routes/[[lang]]/(marketing)/+page.svelte';
+		const route = 'apps/web/src/routes/[[lang]]/(marketing)/+page.svelte';
 		const pattern = prettierLiteralPattern(route);
 
 		// Prettier hands an argument it cannot resolve to normalizeToPosix, which on Windows
 		// replaces every backslash with a slash. A backslash-escaped route would arrive there
 		// with its escapes stripped and match nothing, so the escape has to be a character
 		// class, and the pattern has to survive that same rewrite unchanged.
-		expect(pattern).toBe('src/routes/[[][[]lang@(])@(])/[(]marketing[)]/[+]page.svelte');
+		expect(pattern).toBe('apps/web/src/routes/[[][[]lang@(])@(])/[(]marketing[)]/[+]page.svelte');
 		expect(pattern.replaceAll('\\', '/')).toBe(pattern);
 
 		const result = formatCheck(route);

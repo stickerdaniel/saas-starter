@@ -1,13 +1,13 @@
 # Environment variables
 
-Two runtimes, two schemas, both managed by [varlock](https://github.com/nickreese/varlock) for type-safe access. `.env.schema` covers SvelteKit (Vite), `.env-convex.schema` covers the Convex backend. The matrix below shows every variable and where it needs to be set.
+Two runtimes, two schemas, both managed by [varlock](https://github.com/nickreese/varlock) for type-safe access. `apps/web/.env.schema` covers SvelteKit (Vite), `packages/backend/.env-convex.schema` covers the Convex backend. The matrix below shows every variable and where it needs to be set.
 
 Bun loads no default dotenv file: `env = false` heads the `bunfig.toml` of the root and of each package. A Bun process still gets the inherited environment and a file passed with `--env-file`. A dotenv file reaches a process through one of four readers:
 
 - the Varlock graph of the two schemas
-- Vite's map of the build mode (`loadEnv` in `vite.config.ts` and `scripts/build.ts`)
+- Vite's map of the build mode (`loadEnv` in `apps/web/vite.config.ts` and `apps/web/scripts/build.ts`)
 - the Convex CLI
-- a parser that a script names, such as `.env.local` in `scripts/generate-convex.ts` or `.env.convex.local` in `scripts/model-eval/openrouter.ts`
+- a parser that a script names, such as `.env.local` in `packages/backend/scripts/generate-convex.ts` or `.env.convex.local` in `apps/web/scripts/model-eval/openrouter.ts`
 
 A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http://myapp.localhost bun run dev`. The launcher flags are `DEV_VITE_PORT`, `TEST_VITE_PORT`, `PORTLESS_SITE_URL`, `E2E_OVERRIDE_SITE_URL`, `CI`, `HUSKY`, `RESET_LOCAL_BACKEND`, `ANALYZE`, and the build identifiers that a host sets, such as `WORKERS_CI`, `WORKERS_CI_BRANCH`, `WORKERS_CI_COMMIT_SHA` and `VERCEL_GIT_COMMIT_SHA`.
 
@@ -36,7 +36,7 @@ A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http:
 | `MCP_PUBLIC_ORIGIN`      | Custom domain origin of the MCP endpoint  |   ○   |    ○    |  ○   |
 | `PREVIEW_ADMIN_PASSWORD` | Password for auto-seeded preview admin    |       |    ✓    |      |
 
-Set `PREVIEW_ADMIN_PASSWORD` once as a preview default (`bunx convex env default set --type preview PREVIEW_ADMIN_PASSWORD '<password>'`), new preview deployments inherit it automatically. The other preview values are set per deployment by `scripts/deploy.ts`.
+Set `PREVIEW_ADMIN_PASSWORD` once as a preview default (`bunx convex env default set --type preview PREVIEW_ADMIN_PASSWORD '<password>'`), new preview deployments inherit it automatically. The other preview values are set per deployment by `apps/web/scripts/deploy.ts`.
 
 **Hosting platform** (CF Workers build settings or Vercel project settings):
 
@@ -48,7 +48,7 @@ Set `PREVIEW_ADMIN_PASSWORD` once as a preview default (`bunx convex env default
 | `CONVEX_PROJECT_ID`            | Numeric project id for quota self-heal (`curl -H "Authorization: Bearer $TOKEN" https://api.convex.dev/v1/teams/{teamId}/list_projects`) |    ○    |      |
 | `PUBLIC_SITE_URL`              | Canonical frontend origin. Takes precedence over the platform URL in production; previews always use their own deployment URL            |    ·    |  ○   |
 | `SITE_URL`                     | Cloudflare-compatible production frontend origin, mapped to `PUBLIC_SITE_URL`; separate from Convex `SITE_URL`                           |    ·    |  ○   |
-| `WORKERS_NAME`                 | CF Workers only: worker name (matches `wrangler.toml`)                                                                                   |    ✓    |  ○   |
+| `WORKERS_NAME`                 | CF Workers only: worker name (matches `apps/web/wrangler.toml`)                                                                          |    ✓    |  ○   |
 | `WORKERS_SUBDOMAIN`            | CF Workers only: account's `workers.dev` subdomain                                                                                       |    ✓    |  ○   |
 | `CF_ZONE_ID`                   | CF Workers only: zone id of the custom domain, for post-deploy edge cache purge (skipped when unset)                                     |         |  ○   |
 | `CF_PURGE_TOKEN`               | CF Workers only: API token with `Cache Purge`, for post-deploy edge cache purge (skipped when unset)                                     |         |  ○   |
@@ -60,9 +60,9 @@ Set `PREVIEW_ADMIN_PASSWORD` once as a preview default (`bunx convex env default
 | `PUBLIC_POSTHOG_ALLOWED_HOSTS` | Comma-separated hostnames that may send analytics; every other host stays off                                                            |         |  ○   |
 | `PRODUCTION_BRANCH`            | Cloudflare only: production branch name (default: `main`)                                                                                |    ○    |  ○   |
 
-Builds that `scripts/deploy.ts` classifies as previews get empty PostHog key, host, and allowed-hosts values, even when the hosting platform shares build variables with production. Custom build commands are not covered, and existing previews keep their values until rebuilt.
+Builds that `apps/web/scripts/deploy.ts` classifies as previews get empty PostHog key, host, and allowed-hosts values, even when the hosting platform shares build variables with production. Custom build commands are not covered, and existing previews keep their values until rebuilt.
 
-`PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are intentionally not in this table. The build (`scripts/deploy.ts`) derives both from `CONVEX_DEPLOY_KEY` and overwrites any value you set on the hosting platform, so setting them there has no effect. To point production at a different Convex deployment, change the deploy key, not the URL.
+`PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are intentionally not in this table. The build (`apps/web/scripts/deploy.ts`) derives both from `CONVEX_DEPLOY_KEY` and overwrites any value you set on the hosting platform, so setting them there has no effect. To point production at a different Convex deployment, change the deploy key, not the URL.
 
 **GitHub Actions, preview cleanup** (repository Settings > Secrets and variables > Actions):
 

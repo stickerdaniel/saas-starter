@@ -8,7 +8,7 @@ import rule from './no-source-text-read.js';
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
 /** Lints `code` as the test file at `testFile`, relative to the repository root. */
-function reports(code: string, testFile = 'src/lib/example.test.ts') {
+function reports(code: string, testFile = 'apps/web/src/lib/example.test.ts') {
 	const linter = new Linter({ cwd: repoRoot });
 	return linter
 		.verify(
@@ -23,13 +23,30 @@ function reports(code: string, testFile = 'src/lib/example.test.ts') {
 						'local/no-source-text-read': [
 							'error',
 							{
-								roots: ['src', 'scripts'],
+								roots: [
+									'apps/web/scripts',
+									'apps/web/src',
+									'packages/backend/confect',
+									'packages/backend/convex',
+									'packages/backend/convex-components',
+									'packages/backend/scripts',
+									'packages/backend/shared',
+									'packages/emails/scripts',
+									'packages/emails/src',
+									'packages/product-config/src',
+									'packages/tooling/src',
+									'packages/ui/src',
+									'scripts'
+								],
 								contracts: [
 									'scripts/x.contract.test.ts',
-									'src/lib/feature/__tests__/inventory.contract.test.ts'
+									'apps/web/src/lib/feature/__tests__/inventory.contract.test.ts'
 								],
 								helpers: [
-									{ module: 'src/lib/test-utils/source-scanner.ts', names: ['readSources'] }
+									{
+										module: 'apps/web/src/lib/test-utils/source-scanner.ts',
+										names: ['readSources']
+									}
 								]
 							}
 						]
@@ -46,13 +63,13 @@ const fsImport = "import { readFileSync } from 'node:fs';\n";
 describe('no-source-text-read', () => {
 	it('reports a literal path read and names the file in the message', () => {
 		expect(
-			reports(`${fsImport}const source = readFileSync('src/lib/convex/users.ts', 'utf8');`)
+			reports(`${fsImport}const source = readFileSync('packages/backend/convex/users.ts', 'utf8');`)
 		).toEqual([
 			{
 				line: 2,
 				messageId: 'sourceTextRead',
 				message:
-					"Import the module behind `src/lib/convex/users.ts` and test its behaviour; a test that reads production source as text passes while behaviour breaks. The one exemption is a two-sided contract that reads both producer and consumer, rejects a planted corruption, and is listed in this rule's `contracts` option in `eslint.config.js`; a human approves each new entry."
+					"Import the module behind `packages/backend/convex/users.ts` and test its behaviour; a test that reads production source as text passes while behaviour breaks. The one exemption is a two-sided contract that reads both producer and consumer, rejects a planted corruption, and is listed in this rule's `contracts` option in `eslint.config.js`; a human approves each new entry."
 			}
 		]);
 	});
@@ -60,29 +77,32 @@ describe('no-source-text-read', () => {
 	it.each([
 		[
 			'a same-file arrow wrapper',
-			`${fsImport}const read = (p: string) => readFileSync(p, 'utf8');\nread('src/lib/convex/users.ts');`
+			`${fsImport}const read = (p: string) => readFileSync(p, 'utf8');\nread('packages/backend/convex/users.ts');`
 		],
 		[
 			'a function wrapper that joins its parameter to a root',
-			`${fsImport}import path from 'node:path';\nconst ROOT = path.resolve(import.meta.dirname, '../..');\nfunction read(relative: string) {\n\treturn readFileSync(path.join(ROOT, relative), 'utf8');\n}\nread('src/hooks.server.ts');`
+			`${fsImport}import path from 'node:path';\nconst ROOT = path.resolve(import.meta.dirname, '../../../..');\nfunction read(relative: string) {\n\treturn readFileSync(path.join(ROOT, relative), 'utf8');\n}\nread('apps/web/src/hooks.server.ts');`
 		],
 		[
 			'a template literal of constants',
-			`${fsImport}const ROOT = 'src/lib';\nconst FILE = 'convex/users.ts';\nreadFileSync(\`\${ROOT}/\${FILE}\`);`
+			`${fsImport}const ROOT = 'apps/web/src/lib';\nconst FILE = 'convex/users.ts';\nreadFileSync(\`\${ROOT}/\${FILE}\`);`
 		],
-		['Bun.file', `Bun.file('src/hooks.server.ts');`],
-		['the fs namespace', `import * as fs from 'node:fs';\nfs.readFileSync('src/hooks.server.ts');`],
+		['Bun.file', `Bun.file('apps/web/src/hooks.server.ts');`],
+		[
+			'the fs namespace',
+			`import * as fs from 'node:fs';\nfs.readFileSync('apps/web/src/hooks.server.ts');`
+		],
 		[
 			'fs.promises.readFile',
-			`import fs from 'node:fs';\nawait fs.promises.readFile('src/hooks.server.ts', 'utf8');`
+			`import fs from 'node:fs';\nawait fs.promises.readFile('apps/web/src/hooks.server.ts', 'utf8');`
 		],
 		[
 			'readFile from fs/promises',
-			`import { readFile } from 'node:fs/promises';\nawait readFile('src/routes/+layout.svelte', 'utf8');`
+			`import { readFile } from 'node:fs/promises';\nawait readFile('apps/web/src/routes/+layout.svelte', 'utf8');`
 		],
 		[
 			'path.resolve from the working directory',
-			`import * as fs from 'node:fs';\nimport * as path from 'node:path';\nfs.readFileSync(path.resolve('src/lib/server/cache-control.ts'), 'utf-8');`
+			`import * as fs from 'node:fs';\nimport * as path from 'node:path';\nfs.readFileSync(path.resolve('apps/web/src/lib/server/cache-control.ts'), 'utf-8');`
 		],
 		[
 			'__dirname as a base',
@@ -96,7 +116,7 @@ describe('no-source-text-read', () => {
 			'a raw import.meta.glob',
 			`import.meta.glob('../convex/*.ts', { query: '?raw', import: 'default' });`
 		],
-		['a legacy raw import.meta.glob', `import.meta.glob('/src/lib/convex/*.ts', { as: 'raw' });`],
+		['a legacy raw import.meta.glob', `import.meta.glob('/src/lib/server/*.ts', { as: 'raw' });`],
 		[
 			'a raw import.meta.glob with a brace extension',
 			`import.meta.glob('/src/**/*.{ts,svelte}', { query: '?raw' });`
@@ -116,24 +136,24 @@ describe('no-source-text-read', () => {
 	it.each([
 		[
 			'a type assertion on the path',
-			`${fsImport}readFileSync(<string>'src/hooks.server.ts', 'utf8');`
+			`${fsImport}readFileSync(<string>'apps/web/src/hooks.server.ts', 'utf8');`
 		],
-		['a non-null reader', `${fsImport}readFileSync!('src/hooks.server.ts', 'utf8');`],
+		['a non-null reader', `${fsImport}readFileSync!('apps/web/src/hooks.server.ts', 'utf8');`],
 		[
 			'a non-null module owner',
-			`import * as fs from 'node:fs';\nfs!.readFileSync('src/hooks.server.ts', 'utf8');`
+			`import * as fs from 'node:fs';\nfs!.readFileSync('apps/web/src/hooks.server.ts', 'utf8');`
 		],
 		[
 			'an asserted module owner',
-			`import * as fs from 'node:fs';\n(fs as typeof fs).readFileSync('src/hooks.server.ts', 'utf8');`
+			`import * as fs from 'node:fs';\n(fs as typeof fs).readFileSync('apps/web/src/hooks.server.ts', 'utf8');`
 		],
 		[
 			'a wrapper whose initializer is wrapped in satisfies',
-			`${fsImport}const read = ((p: string) => readFileSync(p, 'utf8')) satisfies (p: string) => string;\nread('src/hooks.server.ts');`
+			`${fsImport}const read = ((p: string) => readFileSync(p, 'utf8')) satisfies (p: string) => string;\nread('apps/web/src/hooks.server.ts');`
 		],
 		[
 			'an instantiated wrapper',
-			`${fsImport}const read = <T extends string>(p: T) => readFileSync(p, 'utf8');\n(read<string>)('src/hooks.server.ts');`
+			`${fsImport}const read = <T extends string>(p: T) => readFileSync(p, 'utf8');\n(read<string>)('apps/web/src/hooks.server.ts');`
 		]
 	])('reports %s', (_kind, code) => {
 		expect(reports(code)).toEqual([
@@ -167,8 +187,8 @@ describe('no-source-text-read', () => {
 	);
 
 	it.each([
-		[1024, 'src/a'],
-		[1025, 'src/{a,b}']
+		[1024, 'apps/web/src/a'],
+		[1025, 'apps/web/src/{a,b}']
 	])('names what a raw glob of %i characters reads as a path starting with %s', (length, start) => {
 		const pattern = `src/{a,b}${'c'.repeat(length - 'src/{a,b}.ts'.length)}.ts`;
 		const [report] = reports(`import.meta.glob('/${pattern}', { query: '?raw' });`);
@@ -178,16 +198,24 @@ describe('no-source-text-read', () => {
 
 	it.each([
 		['{src,docs}/example.test.ts', './foo.ts', []],
-		['src/{__tests__,lib}/example.test.ts', './foo.ts', ['src/{__tests__,lib}/foo.ts']],
-		['src/{__tests__,lib}/example.test.ts', './*.{css,ts}', ['src/{__tests__,lib}/*.ts']],
-		['src/{a,b}/c/example.test.ts', '../{d,e}.ts', ['src/{a,b}/d.ts']]
+		[
+			'apps/web/src/{__tests__,lib}/example.test.ts',
+			'./foo.ts',
+			['apps/web/src/{__tests__,lib}/foo.ts']
+		],
+		[
+			'apps/web/src/{__tests__,lib}/example.test.ts',
+			'./*.{css,ts}',
+			['apps/web/src/{__tests__,lib}/*.ts']
+		],
+		['apps/web/src/{a,b}/c/example.test.ts', '../{d,e}.ts', ['apps/web/src/{a,b}/d.ts']]
 	])('keeps the brace directory of %s literal for the raw glob %s', (testFile, glob, targets) => {
 		const code = `import.meta.glob('${glob}', { query: '?raw' });`;
 		expect(reports(code, testFile).map(({ message }) => message.split('`')[1])).toEqual(targets);
 	});
 
 	it('reports the call to a wrapper on the line of the call', () => {
-		const code = `${fsImport}const read = (p: string) => readFileSync(p, 'utf8');\n\nread('src/lib/convex/users.ts');`;
+		const code = `${fsImport}const read = (p: string) => readFileSync(p, 'utf8');\n\nread('packages/backend/convex/users.ts');`;
 		expect(reports(code).map(({ line }) => line)).toEqual([4]);
 	});
 
@@ -199,16 +227,16 @@ describe('no-source-text-read', () => {
 		]
 	])('resolves %s against the test file', (_kind, code) => {
 		expect(
-			reports(`${fsImport}${code}`, 'scripts/x.test.ts').map(({ messageId }) => messageId)
+			reports(`${fsImport}${code}`, 'apps/web/scripts/x.test.ts').map(({ messageId }) => messageId)
 		).toEqual(['sourceTextRead']);
 		// The same URL from one directory deeper points outside the roots.
 		expect(reports(`${fsImport}${code}`, 'eslint/rules/x.test.ts')).toEqual([]);
 	});
 
 	it('resolves a ?raw import against the test file', () => {
-		expect(reports(`import source from '../hooks.server.ts?raw';`, 'src/lib/x.test.ts')).toEqual([
-			expect.objectContaining({ line: 1, messageId: 'sourceTextRead' })
-		]);
+		expect(
+			reports(`import source from '../hooks.server.ts?raw';`, 'apps/web/src/lib/x.test.ts')
+		).toEqual([expect.objectContaining({ line: 1, messageId: 'sourceTextRead' })]);
 	});
 
 	it.each([
@@ -238,74 +266,77 @@ describe('no-source-text-read', () => {
 	it.each([
 		[
 			'destructuring',
-			`const { readFileSync } = await import('node:fs');\nreadFileSync('src/lib/convex/users.ts', 'utf8');`
+			`const { readFileSync } = await import('node:fs');\nreadFileSync('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'a module binding',
-			`const fs = await import('node:fs');\nfs.readFileSync('src/lib/convex/users.ts', 'utf8');`
+			`const fs = await import('node:fs');\nfs.readFileSync('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'an awaited module',
-			`(await import('node:fs/promises')).readFile('src/lib/convex/users.ts', 'utf8');`
+			`(await import('node:fs/promises')).readFile('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'a then callback',
-			`import('node:fs').then(({ readFileSync }) => readFileSync('src/lib/convex/users.ts', 'utf8'));`
+			`import('node:fs').then(({ readFileSync }) => readFileSync('packages/backend/convex/users.ts', 'utf8'));`
 		],
 		[
 			'the default of an awaited module',
-			`const fs = (await import('node:fs')).default;\nfs.readFileSync('src/lib/convex/users.ts', 'utf8');`
+			`const fs = (await import('node:fs')).default;\nfs.readFileSync('packages/backend/convex/users.ts', 'utf8');`
 		]
 	])('reports a dynamic node:fs import read through %s', (_kind, code) => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
-		expect(reports(code.replace('src/lib/convex/users.ts', 'package.json'))).toEqual([]);
+		expect(reports(code.replace('packages/backend/convex/users.ts', 'package.json'))).toEqual([]);
 	});
 
 	it.each([
 		[
 			'destructuring from a namespace import',
-			`import * as fs from 'node:fs';\nconst { readFileSync } = fs;\nreadFileSync('src/lib/convex/users.ts', 'utf8');`
+			`import * as fs from 'node:fs';\nconst { readFileSync } = fs;\nreadFileSync('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'a const bound to a namespace member',
-			`import * as fs from 'node:fs';\nconst read = fs.readFileSync;\nread('src/lib/convex/users.ts', 'utf8');`
+			`import * as fs from 'node:fs';\nconst read = fs.readFileSync;\nread('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'a const bound to Bun.file',
-			`const read = Bun.file;\nawait read('src/lib/convex/users.ts').text();`
+			`const read = Bun.file;\nawait read('packages/backend/convex/users.ts').text();`
 		],
-		['a const bound to Bun', `const B = Bun;\nawait B.file('src/lib/convex/users.ts').text();`],
+		[
+			'a const bound to Bun',
+			`const B = Bun;\nawait B.file('packages/backend/convex/users.ts').text();`
+		],
 		[
 			'an alias of an alias',
-			`import { readFileSync } from 'node:fs';\nconst read = readFileSync;\nconst load = read;\nload('src/lib/convex/users.ts', 'utf8');`
+			`import { readFileSync } from 'node:fs';\nconst read = readFileSync;\nconst load = read;\nload('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'promises destructured from a namespace import',
-			`import * as fs from 'node:fs';\nconst { promises } = fs;\nawait promises.readFile('src/lib/convex/users.ts', 'utf8');`
+			`import * as fs from 'node:fs';\nconst { promises } = fs;\nawait promises.readFile('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'nested destructuring from a namespace import',
-			`import * as fs from 'node:fs';\nconst { promises: { readFile } } = fs;\nawait readFile('src/lib/convex/users.ts', 'utf8');`
+			`import * as fs from 'node:fs';\nconst { promises: { readFile } } = fs;\nawait readFile('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'nested destructuring from a default import',
-			`import fs from 'node:fs';\nconst { promises: { readFile: read } } = fs;\nawait read('src/lib/convex/users.ts', 'utf8');`
+			`import fs from 'node:fs';\nconst { promises: { readFile: read } } = fs;\nawait read('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'nested destructuring of an awaited import',
-			`const { promises: { readFile } } = await import('node:fs');\nawait readFile('src/lib/convex/users.ts', 'utf8');`
+			`const { promises: { readFile } } = await import('node:fs');\nawait readFile('packages/backend/convex/users.ts', 'utf8');`
 		],
 		[
 			'nested destructuring in a then callback',
-			`import('node:fs').then(({ promises: { readFile } }) => readFile('src/lib/convex/users.ts', 'utf8'));`
+			`import('node:fs').then(({ promises: { readFile } }) => readFile('packages/backend/convex/users.ts', 'utf8'));`
 		]
 	])('reports a reader reached through %s', (_kind, code) => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
-		expect(reports(code.replace('src/lib/convex/users.ts', 'package.json'))).toEqual([]);
+		expect(reports(code.replace('packages/backend/convex/users.ts', 'package.json'))).toEqual([]);
 	});
 
 	it('skips exactly the files the contracts option lists', () => {
-		const code = `${fsImport}readFileSync('src/lib/convex/users.ts', 'utf8');`;
+		const code = `${fsImport}readFileSync('packages/backend/convex/users.ts', 'utf8');`;
 		expect(reports(code, 'scripts/x.contract.test.ts')).toEqual([]);
 		expect(reports(code, 'scripts/y.contract.test.ts')).toEqual([
 			expect.objectContaining({ line: 2, messageId: 'sourceTextRead' })
@@ -313,7 +344,7 @@ describe('no-source-text-read', () => {
 	});
 
 	describe('a helper that returns source text', () => {
-		const helperTest = 'src/lib/feature/__tests__/inventory.test.ts';
+		const helperTest = 'apps/web/src/lib/feature/__tests__/inventory.test.ts';
 		const assertion = `\nconst rows = readSources();\nexpect(rows[0].text).toContain('requireAdmin');`;
 
 		it.each([
@@ -402,8 +433,10 @@ describe('no-source-text-read', () => {
 
 		it("allows the helper in a listed contract and the module's other exports anywhere", () => {
 			const code = `import { readSources } from '../../test-utils/source-scanner';${assertion}`;
-			expect(reports(code, 'src/lib/feature/__tests__/inventory.contract.test.ts')).toEqual([]);
-			expect(reports(code, 'src/lib/feature/__tests__/other.contract.test.ts')).toEqual([
+			expect(
+				reports(code, 'apps/web/src/lib/feature/__tests__/inventory.contract.test.ts')
+			).toEqual([]);
+			expect(reports(code, 'apps/web/src/lib/feature/__tests__/other.contract.test.ts')).toEqual([
 				expect.objectContaining({ line: 1, messageId: 'sourceTextHelper' })
 			]);
 			expect(
@@ -422,14 +455,14 @@ describe('no-source-text-read', () => {
 	});
 
 	it.each([
-		['a fixture directory', 'scripts/__fixtures__/static-checks/private-checkout.ts'],
-		['a test file', 'src/lib/convex/users.test.ts'],
-		['a __tests__ directory', 'src/lib/convex/aiChat/__tests__/helpers.ts'],
-		['a test-fixtures directory', 'src/lib/test-fixtures/users.ts'],
-		['generated output', 'src/lib/i18n/static-translations.generated.ts'],
+		['a fixture directory', 'scripts/__fixtures__/static-checks/checker-harness.ts'],
+		['a test file', 'packages/backend/convex/users.test.ts'],
+		['a __tests__ directory', 'packages/backend/convex/aiChat/__tests__/helpers.ts'],
+		['a test-fixtures directory', 'apps/web/src/lib/test-fixtures/users.ts'],
+		['generated output', 'packages/product-config/src/i18n/static-translations.generated.ts'],
 		['a committed bundle', 'scripts/english-policy/pr-metadata.bundle.mjs'],
 		['a file outside the roots', 'eslint/rules/no-test-in-loop.js'],
-		['a non-code file under a root', 'src/app.html']
+		['a non-code file under a root', 'apps/web/src/app.html']
 	])('allows reading %s', (_kind, target) => {
 		expect(reports(`${fsImport}readFileSync('${target}', 'utf8');`)).toEqual([]);
 	});
@@ -437,33 +470,33 @@ describe('no-source-text-read', () => {
 	it.each([
 		[
 			'a tmpdir path',
-			`${fsImport}import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nreadFileSync(join(tmpdir(), 'src/lib/convex/users.ts'), 'utf8');`
+			`${fsImport}import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nreadFileSync(join(tmpdir(), 'packages/backend/convex/users.ts'), 'utf8');`
 		],
 		['a CLI entry handed to a spawn', `Bun.spawn(['bun', 'scripts/static-checks.ts']);`],
-		['a path given to a non-reader call', `ROUTES['authored-prose']('src/lib/x.svelte');`],
+		['a path given to a non-reader call', `ROUTES['authored-prose']('apps/web/src/lib/x.svelte');`],
 		[
 			'a dynamic path',
 			`${fsImport}for (const file of files) readFileSync(\`src/\${file}\`, 'utf8');`
 		],
 		[
 			'a let binding',
-			`${fsImport}let file = 'src/lib/convex/users.ts';\nreadFileSync(file, 'utf8');`
+			`${fsImport}let file = 'packages/backend/convex/users.ts';\nreadFileSync(file, 'utf8');`
 		],
 		[
 			'a local readFileSync',
-			`const readFileSync = (p: string) => p;\nreadFileSync('src/lib/convex/users.ts');`
+			`const readFileSync = (p: string) => p;\nreadFileSync('packages/backend/convex/users.ts');`
 		],
 		[
 			'a readFile destructured from an object that is not node:fs',
-			`const { promises: { readFile } } = { promises: { readFile: (p: string) => p } };\nreadFile('src/lib/convex/users.ts');`
+			`const { promises: { readFile } } = { promises: { readFile: (p: string) => p } };\nreadFile('packages/backend/convex/users.ts');`
 		],
 		[
 			'a nested reader whose parameter shadows the wrapper parameter',
-			`${fsImport}const read = (p: string) => {\n\tconst inner = (p: string) => readFileSync(p, 'utf8');\n\treturn inner('package.json');\n};\nread('src/hooks.server.ts');`
+			`${fsImport}const read = (p: string) => {\n\tconst inner = (p: string) => readFileSync(p, 'utf8');\n\treturn inner('package.json');\n};\nread('apps/web/src/hooks.server.ts');`
 		],
 		[
 			'a path under a fixture context cwd',
-			`${fsImport}import { join } from 'node:path';\nconst load = (context: { cwd: string }) => readFileSync(join(context.cwd, 'src/hooks.server.ts'), 'utf8');\nload({ cwd: '/tmp/fixture' });`
+			`${fsImport}import { join } from 'node:path';\nconst load = (context: { cwd: string }) => readFileSync(join(context.cwd, 'apps/web/src/hooks.server.ts'), 'utf8');\nload({ cwd: '/tmp/fixture' });`
 		],
 		[
 			'a raw glob whose brace alternatives are not code',
@@ -487,7 +520,7 @@ describe('no-source-text-read', () => {
 		],
 		[
 			'a wrapper that ignores its parameter for the path',
-			`${fsImport}const read = (label: string) => readFileSync('package.json', 'utf8') + label;\nread('src/lib/convex/users.ts');`
+			`${fsImport}const read = (label: string) => readFileSync('package.json', 'utf8') + label;\nread('packages/backend/convex/users.ts');`
 		]
 	])('allows %s', (_kind, code) => {
 		expect(reports(code)).toEqual([]);
@@ -497,7 +530,7 @@ describe('no-source-text-read', () => {
 // The repository config decides which test files the rule reaches.
 describe('no-source-text-read repository coverage', () => {
 	const eslint = new ESLint();
-	const source = `import { readFileSync } from 'node:fs';\nexport const text = readFileSync('src/lib/convex/users.ts', 'utf8');\n`;
+	const source = `import { readFileSync } from 'node:fs';\nexport const text = readFileSync('packages/backend/convex/users.ts', 'utf8');\n`;
 
 	async function ruleMessages(filePath: string) {
 		const [result] = await eslint.lintText(source, { filePath });
@@ -506,13 +539,13 @@ describe('no-source-text-read repository coverage', () => {
 	}
 
 	it.each([
-		'src/lib/convex/example.test.ts',
-		'src/routes/example.svelte.test.ts',
-		'e2e/example.spec.ts',
+		'packages/backend/convex/example.test.ts',
+		'apps/web/src/routes/example.svelte.test.ts',
+		'apps/web/e2e/example.spec.ts',
 		'scripts/example.test.mts',
 		'scripts/example.spec.cts',
-		'src/lib/convex/example.contract.test.ts',
-		'src/lib/components/example.contract.dom.svelte.test.ts'
+		'packages/backend/convex/example.contract.test.ts',
+		'apps/web/src/lib/components/example.contract.dom.svelte.test.ts'
 	])(
 		'reaches %s',
 		async (filePath) => {
@@ -523,7 +556,10 @@ describe('no-source-text-read repository coverage', () => {
 		60_000
 	);
 
-	it.each(['scripts/avatar-inline-route.contract.test.ts', 'src/lib/convex/example.ts'])(
+	it.each([
+		'apps/web/scripts/avatar-inline-route.contract.test.ts',
+		'packages/backend/convex/example.ts'
+	])(
 		'leaves %s alone',
 		async (filePath) => {
 			expect(await ruleMessages(filePath)).toEqual([]);

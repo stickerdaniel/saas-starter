@@ -58,15 +58,19 @@ describe('explicit English artifact checker', () => {
 	});
 
 	it('keeps absolute repository paths tied to their policy identity', () => {
-		const englishLocale = path.join(ROOT, 'src/i18n/en.json');
+		const englishLocale = path.join(ROOT, 'packages/product-config/src/i18n/en.json');
 		const identity = policyIdentityForFile(englishLocale, ROOT);
-		expect(identity).toBe('src/i18n/en.json');
+		expect(identity).toBe('packages/product-config/src/i18n/en.json');
 		expect(kindOf(identity)).toBe('english-locale');
 	});
 
 	it('normalizes Windows separators without platform-dependent path resolution', () => {
-		expect(normalizePolicyIdentity('src\\i18n\\en.json')).toBe('src/i18n/en.json');
-		expect(kindOf(normalizePolicyIdentity('src\\i18n\\en.json'))).toBe('english-locale');
+		expect(normalizePolicyIdentity('packages\\product-config\\src\\i18n\\en.json')).toBe(
+			'packages/product-config/src/i18n/en.json'
+		);
+		expect(kindOf(normalizePolicyIdentity('packages\\product-config\\src\\i18n\\en.json'))).toBe(
+			'english-locale'
+		);
 	});
 
 	it('stops reading standard input immediately after the byte limit', () => {

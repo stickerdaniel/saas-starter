@@ -2,12 +2,12 @@
   "apiUrl": "https://tolgee.inframs.de",
   "format": "JSON_TOLGEE",
   "patterns": [
-    "src/**/*.{ts,svelte}"
+    "apps/web/src/**/*.{ts,svelte}", "packages/backend/confect/**/*.{ts,svelte}", "packages/backend/convex/**/*.{ts,svelte}", "packages/backend/convex-components/**/*.{ts,svelte}", "packages/emails/src/**/*.{ts,svelte}", "packages/product-config/src/i18n/**/*.{ts,svelte}", "packages/backend/shared/effect/**/*.{ts,svelte}", "packages/backend/shared/chat/core/**/*.{ts,svelte}", "packages/backend/shared/uploads/**/*.{ts,svelte}", "packages/backend/shared/dev/**/*.{ts,svelte}", "packages/backend/shared/mcp/**/*.{ts,svelte}", "packages/backend/shared/shared/**/*.{ts,svelte}", "packages/backend/shared/schemas/**/*.{ts,svelte}", "packages/backend/shared/content/**/*.{ts,svelte}", "packages/ui/src/**/*.{ts,svelte}", "packages/product-config/src/config/**/*.{ts,svelte}", "packages/tooling/test-setup/**/*.{ts,svelte}"
   ],
   "push": {
-    "filesTemplate": "./src/i18n/{languageTag}.json"
+    "filesTemplate": "./packages/product-config/src/i18n/{languageTag}.json"
   },
   "pull": {
-    "path": "./src/i18n"
+    "path": "./packages/product-config/src/i18n"
   }
 }

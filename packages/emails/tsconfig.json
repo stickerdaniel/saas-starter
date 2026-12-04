@@ -1,0 +1,7 @@
+{
+	"extends": "@repo/tooling/tsconfig.base.json",
+	"compilerOptions": {
+		"types": ["node", "bun-types", "vite/client"]
+	},
+	"include": ["src/**/*.ts", "src/**/*.svelte", "scripts/**/*.ts", "vitest.config.ts"]
+}

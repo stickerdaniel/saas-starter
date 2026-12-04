@@ -1,0 +1,32 @@
+{
+	"name": "@repo/product-config",
+	"version": "0.0.0",
+	"license": "MIT",
+	"type": "module",
+	"private": true,
+	"exports": {
+		"./src/config/legal.ts": "./src/config/legal.ts",
+		"./src/config/site.ts": "./src/config/site.ts",
+		"./src/config/support.ts": "./src/config/support.ts",
+		"./src/i18n/de.json": "./src/i18n/de.json",
+		"./src/i18n/en.json": "./src/i18n/en.json",
+		"./src/i18n/es.json": "./src/i18n/es.json",
+		"./src/i18n/fr.json": "./src/i18n/fr.json",
+		"./src/i18n/languages.ts": "./src/i18n/languages.ts",
+		"./src/i18n/static-translations.generated.ts": "./src/i18n/static-translations.generated.ts",
+		"./testing/package.json": "./package.json",
+		"./testing/scripts/sync-locales.ts": "./scripts/sync-locales.ts"
+	},
+	"scripts": {
+		"check": "tsc -p tsconfig.json --noEmit",
+		"i18n:sync": "bun scripts/sync-locales.ts",
+		"lint": "bun run --cwd ../.. eslint:workspace packages/product-config --cache-location packages/product-config/.eslintcache && bun run --cwd ../.. oxlint:workspace packages/product-config",
+		"knip": "knip --directory ../.. --workspace packages/product-config"
+	},
+	"devDependencies": {
+		"@repo/tooling": "workspace:*",
+		"@types/node": "26.6.6",
+		"knip": "6.42.1",
+		"typescript": "6.0.3"
+	}
+}
