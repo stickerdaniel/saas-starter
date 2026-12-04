@@ -2,12 +2,14 @@ import { spawn } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
+import type { PreviewCheck } from './e2e-ci';
 
 export const sha = 'a'.repeat(40);
 export const uuid = (digit: string) =>
 	`${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${digit.repeat(12)}`;
 export const current = uuid('c');
 export const old = uuid('b');
+export const alias = 'https://branch-starter.example.workers.dev';
 export const backends = {
 	convexUrl: 'https://current-lark.convex.cloud',
 	convexSiteUrl: 'https://current-lark.convex.site'
@@ -57,4 +59,23 @@ export function runCli(args: string[], env: Record<string, string>, bunArgs: str
 		child.stderr.on('data', (chunk) => (output += chunk));
 		child.on('close', (code) => done({ code, output }));
 	});
+}
+
+// Summary lines follow the actual Workers Builds check-run output.
+export function check(
+	overrides: Partial<PreviewCheck> & { build?: string; version?: string } = {}
+) {
+	const { build = current, version = '7f285582', ...record } = overrides;
+	return {
+		id: 2,
+		head_sha: sha,
+		status: 'completed',
+		conclusion: 'success',
+		completed_at: '2026-10-02T14:56:23Z',
+		app: { slug: 'cloudflare-workers-and-pages' },
+		output: {
+			summary: `\nBuild ID: [${build}](https://dash.cloudflare.com/account/workers/services/view/starter/production/builds/${build})\nScript: [starter](https://dash.cloudflare.com/account/workers/services/view/starter/production)\nVersion ID: ${version}-0000\nPreview URL: https://${version}-starter.example.workers.dev\nPreview Alias URL: ${alias}\n`
+		},
+		...record
+	} satisfies PreviewCheck;
 }
