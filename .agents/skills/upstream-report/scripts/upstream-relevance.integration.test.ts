@@ -5138,13 +5138,14 @@ describe('upstream-relevance (integration)', { timeout: 30_000 }, () => {
 	});
 
 	it('redacts scheme userinfo that contains whitespace', () => {
-		const remote = 'https://user\nDUMMY_MULTILINE_USERINFO@example.invalid/repo.git';
+		const remote =
+			'https://DUMMY_WHITESPACE_USER\nDUMMY_MULTILINE_USERINFO@example.invalid/repo.git';
 		git(fork, ['remote', 'set-url', 'upstream', remote]);
 
 		const r = run(fork, []);
 		expect(r.status).not.toBe(0);
 		expect(r.stderr).not.toContain('DUMMY_MULTILINE_USERINFO');
-		expect(r.stderr).not.toContain('user');
+		expect(r.stderr).not.toContain('DUMMY_WHITESPACE_USER');
 		expect(r.stderr).toContain('https://***@example.invalid');
 	});
 
