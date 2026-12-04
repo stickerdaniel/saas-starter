@@ -8,8 +8,6 @@ export const ATTACHMENT_FIXTURE = {
 	text: 'A file that the property runs attach.\n'
 } as const;
 
-export const SEND_SETTLE_STATES = 30;
-
 export function showsEveryFile(chips: readonly string[], stored: readonly string[]): boolean {
 	const unmatched = [...chips];
 	return stored.every((name) => {

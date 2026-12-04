@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
 	createReadStream,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -17,12 +18,7 @@ import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import * as v from 'valibot';
 import { isPortAvailable, resolveTestPort } from './dev-ports';
-import {
-	ATTACHMENT_FIXTURE,
-	SEEDED_QUESTION,
-	SEND_SETTLE_STATES,
-	showsEveryFile
-} from '../e2e/properties/seed';
+import { ATTACHMENT_FIXTURE, SEEDED_QUESTION, showsEveryFile } from '../e2e/properties/seed';
 import { LOCAL_SEEDED_ADMIN } from './local-convex-env';
 import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
 import { testBackendUrlFile } from './test-backend-url';
@@ -71,10 +67,8 @@ const CELLS = {
 	composers: v.array(
 		v.object({ thread: v.nullable(v.string()), draft: v.string(), files: v.array(v.string()) })
 	),
-	stored: v.object({
-		drafts: v.record(v.string(), v.string()),
-		files: v.record(v.string(), v.array(v.string()))
-	}),
+	storedFiles: v.record(v.string(), v.array(v.string())),
+	sentFrom: v.nullable(v.string()),
 	viewport: v.number()
 };
 
@@ -158,7 +152,7 @@ export const SURFACES = {
 		path: '/en/admin/support',
 		start: '/en/admin/support',
 		specification: 'e2e/properties/admin-support.ts',
-		cells: ['reportedClientErrors', 'place', 'composers', 'stored', 'viewport'],
+		cells: ['reportedClientErrors', 'place', 'composers', 'storedFiles', 'sentFrom', 'viewport'],
 		minimumsPer180Seconds: {
 			surfaceActions: 482.1,
 			threadSwitches: 1.8,
@@ -193,15 +187,14 @@ const sameHome = (left: Home, right: Home) =>
 	left.path === right.path && left.document === right.document;
 
 export function writeAttachmentFixture(file: string, text: string): void {
-	rmSync(file, { force: true });
-	writeFileSync(file, text, { flag: 'wx' });
-}
-
-function sends(action: TraceState['metadata']['action']) {
-	const serialized = JSON.stringify(action);
-	return (
-		serialized === '{"PressKey":{"code":13}}' || serialized.includes('"test_id":"chat-input-send"')
-	);
+	try {
+		writeFileSync(file, text, { flag: 'wx' });
+	} catch (error) {
+		if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+		if (!lstatSync(file).isFile() || readFileSync(file, 'utf8') !== text) {
+			throw new HarnessFailure('setup', `${file} exists and is not the attachment fixture`);
+		}
+	}
 }
 
 const sideOf = (width: number) => BREAKPOINTS.filter((breakpoint) => width >= breakpoint).length;
@@ -246,8 +239,6 @@ export function summarizeTrace(
 	let layoutMemory: { thread: string; draft: string; width: number } | undefined;
 	let filesShown: (Home & { thread: string }) | undefined;
 	const filesPending = new Map<string, Home>();
-	const draftsSettling = new Map<string, Memory & { remaining: number }>();
-	const filesSettling = new Map<string, Home & { remaining: number }>();
 	const pending = new Map<string, Memory>();
 
 	for (const { index, metadata } of states) {
@@ -257,7 +248,8 @@ export function summarizeTrace(
 			if (cell(metadata.snapshots, name, CELLS[name]) === undefined) missing.add(name);
 		const home = cell(metadata.snapshots, 'place', CELLS.place);
 		const composers = cell(metadata.snapshots, 'composers', CELLS.composers);
-		const stored = cell(metadata.snapshots, 'stored', CELLS.stored) ?? { drafts: {}, files: {} };
+		const stored = cell(metadata.snapshots, 'storedFiles', CELLS.storedFiles) ?? {};
+		const sentFrom = cell(metadata.snapshots, 'sentFrom', CELLS.sentFrom) ?? null;
 		const width = surface.cells.includes('viewport')
 			? cell(metadata.snapshots, 'viewport', CELLS.viewport)
 			: undefined;
@@ -293,29 +285,13 @@ export function summarizeTrace(
 			);
 			const shownDraft = (thread: string) =>
 				threaded.find((shown) => shown.thread === thread)?.draft;
-			const storedDraftKeeps = (thread: string, draft: string) =>
-				(stored.drafts[thread] ?? '').includes(draft);
-			for (const [thread, memory] of [...draftsSettling]) {
-				draftsSettling.delete(thread);
-				if (!sameHome(memory, home) || !storedDraftKeeps(thread, memory.draft)) continue;
-				const kept = shownDraft(thread)?.includes(memory.draft) ?? false;
-				if (kept || memory.remaining === 1) {
-					comparisons += 1;
-					if (kept) held += 1;
-				} else draftsSettling.set(thread, { ...memory, remaining: memory.remaining - 1 });
-			}
 			for (const [thread, memory] of pending) {
 				const draft = shownDraft(thread);
 				if (draft === undefined) continue;
 				pending.delete(thread);
-				const kept = draft.includes(memory.draft);
-				if (!kept && sends(metadata.action)) {
-					if (storedDraftKeeps(thread, memory.draft))
-						draftsSettling.set(thread, { ...memory, remaining: SEND_SETTLE_STATES });
-					continue;
-				}
+				if (sentFrom === thread) continue;
 				comparisons += 1;
-				if (kept) held += 1;
+				if (draft.includes(memory.draft)) held += 1;
 			}
 			for (const [thread, memory] of lastShown) {
 				if (shownDraft(thread) !== undefined || memory.draft.trim() === '') continue;
@@ -336,16 +312,7 @@ export function summarizeTrace(
 			const single = only && others.length === 0 ? only : undefined;
 			const shownFiles = (thread: string) =>
 				threaded.find((shown) => shown.thread === thread)?.files;
-			const storedFiles = (thread: string) => stored.files[thread] ?? [];
-			for (const [thread, memory] of [...filesSettling]) {
-				filesSettling.delete(thread);
-				if (!sameHome(memory, home) || storedFiles(thread).length === 0) continue;
-				const kept = showsEveryFile(shownFiles(thread) ?? [], storedFiles(thread));
-				if (kept || memory.remaining === 1) {
-					fileComparisons += 1;
-					if (kept) fileHeld += 1;
-				} else filesSettling.set(thread, { ...memory, remaining: memory.remaining - 1 });
-			}
+			const storedFiles = (thread: string) => stored[thread] ?? [];
 			for (const [thread, memory] of filesPending) {
 				if (!sameHome(memory, home)) {
 					filesPending.delete(thread);
@@ -354,14 +321,9 @@ export function summarizeTrace(
 				const files = shownFiles(thread);
 				if (files === undefined) continue;
 				filesPending.delete(thread);
-				if (storedFiles(thread).length === 0) continue;
-				const kept = showsEveryFile(files, storedFiles(thread));
-				if (!kept && sends(metadata.action)) {
-					filesSettling.set(thread, { ...memory, remaining: SEND_SETTLE_STATES });
-					continue;
-				}
+				if (storedFiles(thread).length === 0 || sentFrom === thread) continue;
 				fileComparisons += 1;
-				if (kept) fileHeld += 1;
+				if (showsEveryFile(files, storedFiles(thread))) fileHeld += 1;
 			}
 			if (filesShown && shownFiles(filesShown.thread) === undefined && sameHome(filesShown, home))
 				filesPending.set(filesShown.thread, filesShown);

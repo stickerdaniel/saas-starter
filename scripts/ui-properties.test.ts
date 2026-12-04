@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { ATTACHMENT_FIXTURE, SEND_SETTLE_STATES, showsEveryFile } from '../e2e/properties/seed';
+import { ATTACHMENT_FIXTURE, showsEveryFile } from '../e2e/properties/seed';
 import {
 	bombadilHeading,
 	classifyRun,
@@ -303,9 +303,12 @@ describe('summarizeTrace on the admin support page', () => {
 	const stored = (
 		shown: TraceState,
 		files: Record<string, string[]>,
-		drafts: Record<string, string> = {}
+		sentFrom: string | null = null
 	) => {
-		shown.metadata.snapshots.push({ name: 'stored', value: { drafts, files } });
+		shown.metadata.snapshots.push(
+			{ name: 'storedFiles', value: files },
+			{ name: 'sentFrom', value: sentFrom }
+		);
 		return shown;
 	};
 
@@ -391,35 +394,17 @@ describe('summarizeTrace on the admin support page', () => {
 		expect(summary).toMatchObject({ fileComparisons: 1, fileHeld: 0 });
 	});
 
-	const SEND = {
-		Click: {
-			fingerprint: { test_id: 'chat-input-send', tag: 'button' },
-			point: { x: 1045, y: 745 }
-		}
-	};
 	const KEPT = { [THREAD]: [FILE_NAME] };
-	const KEPT_DRAFT = { [THREAD]: 'zq/o' };
 	const away = () => [
-		stored(
-			admin(0, 1100, [{ thread: THREAD, draft: 'zq/o', files: [FILE_NAME] }]),
-			KEPT,
-			KEPT_DRAFT
-		),
-		stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), KEPT, KEPT_DRAFT)
+		stored(admin(0, 1100, [{ thread: THREAD, draft: 'zq/o', files: [FILE_NAME] }]), KEPT),
+		stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), KEPT)
 	];
 
-	it.each([{ PressKey: { code: 13 } }, SEND])(
-		'fails a return without the draft and the file that another thread sent past: %o',
-		(send) => {
-			const afterwards = Array.from({ length: SEND_SETTLE_STATES }, (_, offset) =>
-				stored(admin(3 + offset, 1100, [{ thread: THREAD, draft: '' }]), KEPT, KEPT_DRAFT)
-			);
+	it.each([null, OTHER_THREAD])(
+		'fails a return without the draft and the file when the send came from %s',
+		(sentFrom) => {
 			const summary = summarizeTrace(
-				[
-					...away(),
-					stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], send), KEPT, KEPT_DRAFT),
-					...afterwards
-				],
+				[...away(), stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), KEPT, sentFrom)],
 				ADMIN
 			);
 			expect(summary).toMatchObject({
@@ -433,32 +418,10 @@ describe('summarizeTrace on the admin support page', () => {
 
 	it('compares neither the draft nor the file that the returning thread sent itself', () => {
 		const summary = summarizeTrace(
-			[
-				...away(),
-				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], SEND), KEPT, KEPT_DRAFT),
-				...Array.from({ length: SEND_SETTLE_STATES }, (_, offset) =>
-					stored(admin(3 + offset, 1100, [{ thread: THREAD, draft: '' }]), {}, {})
-				)
-			],
+			[...away(), stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), KEPT, THREAD)],
 			ADMIN
 		);
 		expect([summary.comparisons, summary.fileComparisons]).toEqual([0, 0]);
-	});
-
-	it('counts a draft that comes back within the settle window after a send as held', () => {
-		const summary = summarizeTrace(
-			[
-				...away(),
-				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], SEND), KEPT, KEPT_DRAFT),
-				stored(
-					admin(3, 1100, [{ thread: THREAD, draft: 'zq/o', files: [FILE_NAME] }]),
-					KEPT,
-					KEPT_DRAFT
-				)
-			],
-			ADMIN
-		);
-		expect(summary).toMatchObject({ comparisons: 1, held: 1, fileComparisons: 1, fileHeld: 1 });
 	});
 
 	it('compares no files on a return after the stored list emptied or the document changed', () => {
@@ -500,7 +463,11 @@ describe('summarizeTrace on the admin support page', () => {
 
 	it('names the cells of the admin page only on that surface', () => {
 		const bare = state(0, 0, '/en/admin/support', null);
-		expect(summarizeTrace([bare], ADMIN).missingCells).toEqual(['stored', 'viewport']);
+		expect(summarizeTrace([bare], ADMIN).missingCells).toEqual([
+			'sentFrom',
+			'storedFiles',
+			'viewport'
+		]);
 		expect(summarize([bare]).missingCells).toEqual([]);
 	});
 });
@@ -517,21 +484,48 @@ describe('showsEveryFile', () => {
 });
 
 describe('writeAttachmentFixture', () => {
-	it('replaces a symbolic link at the fixture path instead of writing through it', () => {
+	const inDirectory = (check: (fixture: string, directory: string) => void) => {
 		const directory = mkdtempSync(path.join(tmpdir(), 'bombadil-fixture-test-'));
 		try {
-			const target = path.join(directory, 'target.txt');
-			const fixture = path.join(directory, 'fixture.txt');
-			writeFileSync(target, 'kept');
-			symlinkSync(target, fixture);
-			writeAttachmentFixture(fixture, ATTACHMENT_FIXTURE.text);
-			expect(readFileSync(target, 'utf8')).toBe('kept');
-			expect(lstatSync(fixture).isSymbolicLink()).toBe(false);
-			expect(readFileSync(fixture, 'utf8')).toBe(ATTACHMENT_FIXTURE.text);
+			check(path.join(directory, 'fixture.txt'), directory);
 		} finally {
 			rmSync(directory, { recursive: true });
 		}
-	});
+	};
+
+	it('writes the fixture where no file exists', () =>
+		inDirectory((fixture) => {
+			writeAttachmentFixture(fixture, ATTACHMENT_FIXTURE.text);
+			expect(readFileSync(fixture, 'utf8')).toBe(ATTACHMENT_FIXTURE.text);
+		}));
+
+	it('reuses a fixture that an earlier run wrote', () =>
+		inDirectory((fixture) => {
+			writeFileSync(fixture, ATTACHMENT_FIXTURE.text);
+			writeAttachmentFixture(fixture, ATTACHMENT_FIXTURE.text);
+			expect(readFileSync(fixture, 'utf8')).toBe(ATTACHMENT_FIXTURE.text);
+		}));
+
+	it('stops and keeps an unrelated file at the fixture path', () =>
+		inDirectory((fixture) => {
+			writeFileSync(fixture, 'kept');
+			expect(() => writeAttachmentFixture(fixture, ATTACHMENT_FIXTURE.text)).toThrow(
+				'is not the attachment fixture'
+			);
+			expect(readFileSync(fixture, 'utf8')).toBe('kept');
+		}));
+
+	it('stops and keeps a symbolic link and its target at the fixture path', () =>
+		inDirectory((fixture, directory) => {
+			const target = path.join(directory, 'target.txt');
+			writeFileSync(target, ATTACHMENT_FIXTURE.text);
+			symlinkSync(target, fixture);
+			expect(() => writeAttachmentFixture(fixture, ATTACHMENT_FIXTURE.text)).toThrow(
+				'is not the attachment fixture'
+			);
+			expect(lstatSync(fixture).isSymbolicLink()).toBe(true);
+			expect(readFileSync(target, 'utf8')).toBe(ATTACHMENT_FIXTURE.text);
+		}));
 });
 
 describe('bombadilCookie', () => {

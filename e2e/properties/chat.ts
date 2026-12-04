@@ -1,6 +1,6 @@
 import { always, next, type Formula } from '@antithesishq/bombadil';
 import { extract } from '@antithesishq/bombadil/browser';
-import { SEND_SETTLE_STATES, showsEveryFile } from './seed.ts';
+import { showsEveryFile } from './seed.ts';
 
 export {
 	noUncaughtExceptions,
@@ -44,26 +44,19 @@ const composers = extract((state) =>
 	)
 );
 
-const stored = extract((state) => {
+const storedFiles = extract((state) => {
 	const surface = state.window.location.pathname.endsWith('/admin/support')
 		? 'admin-support'
 		: 'support';
-	const read = (kind: string): object => {
-		try {
-			const record: unknown = JSON.parse(
-				state.window.localStorage.getItem(`${kind}:${surface}`) ?? '{}'
-			);
-			return typeof record === 'object' && record !== null ? record : {};
-		} catch {
-			return {};
-		}
-	};
-	const drafts: Record<string, string> = {};
-	for (const [thread, text] of Object.entries(read('drafts'))) {
-		if (typeof text === 'string') drafts[thread] = text;
-	}
 	const files: Record<string, string[]> = {};
-	for (const [thread, items] of Object.entries(read('attachments'))) {
+	let record: unknown;
+	try {
+		record = JSON.parse(state.window.localStorage.getItem(`attachments:${surface}`) ?? '{}');
+	} catch {
+		return files;
+	}
+	if (typeof record !== 'object' || record === null) return files;
+	for (const [thread, items] of Object.entries(record)) {
 		const list: unknown = items;
 		if (!Array.isArray(list)) continue;
 		files[thread] = list.flatMap((item: unknown) =>
@@ -72,16 +65,17 @@ const stored = extract((state) => {
 				: []
 		);
 	}
-	return { drafts, files };
+	return files;
 });
 
 const viewport = extract((state) => state.window.innerWidth);
 
-const sent = extract((state) => {
+const sentFrom = extract((state) => {
 	const serialized = JSON.stringify(state.lastAction);
-	return (
-		serialized === '{"PressKey":{"code":13}}' || serialized.includes('"test_id":"chat-input-send"')
-	);
+	const sends =
+		serialized === '{"PressKey":{"code":13}}' || serialized.includes('"test_id":"chat-input-send"');
+	const focused = state.document.activeElement;
+	return sends && focused?.tagName === 'TEXTAREA' ? focused.getAttribute('data-thread-id') : null;
 });
 
 type Home = { path: string; document: number };
@@ -100,7 +94,7 @@ function draftOf(thread: string): string | null {
 }
 
 function filesStoredFor(thread: string): string[] {
-	return stored.current.files[thread] ?? [];
+	return storedFiles.current[thread] ?? [];
 }
 
 function onlyThreadComposer() {
@@ -115,20 +109,11 @@ function onlyThreadDraft(): { thread: string; draft: string } | null {
 	return only;
 }
 
-function settlesAfterSend(holds: () => boolean, home: Home, states: number): Formula | boolean {
-	if (moved(home) || holds()) return true;
-	return states > 0 && next(() => settlesAfterSend(holds, home, states - 1));
-}
-
 function awaitsReturn(thread: string, draft: string, home: Home, left: boolean): Formula | boolean {
 	if (moved(home)) return true;
 	const shown = draftOf(thread);
 	if (shown === null) return next(() => awaitsReturn(thread, draft, home, true));
-	if (!left || shown.includes(draft)) return true;
-	const holds = () =>
-		(draftOf(thread)?.includes(draft) ?? false) ||
-		!(stored.current.drafts[thread] ?? '').includes(draft);
-	return sent.current && settlesAfterSend(holds, home, SEND_SETTLE_STATES);
+	return !left || sentFrom.current === thread || shown.includes(draft);
 }
 
 export const threadKeepsItsDraft: Formula = always(() => {
@@ -142,9 +127,9 @@ function awaitsFiles(thread: string, home: Home, left: boolean): Formula | boole
 	if (moved(home)) return true;
 	const shown = composerOf(thread);
 	if (shown === null) return next(() => awaitsFiles(thread, home, true));
-	const holds = () => showsEveryFile(composerOf(thread)?.files ?? [], filesStoredFor(thread));
-	if (!left || holds()) return true;
-	return sent.current && settlesAfterSend(holds, home, SEND_SETTLE_STATES);
+	return (
+		!left || sentFrom.current === thread || showsEveryFile(shown.files, filesStoredFor(thread))
+	);
 }
 
 export const threadKeepsItsFiles: Formula = always(() => {
