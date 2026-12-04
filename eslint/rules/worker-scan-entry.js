@@ -43,24 +43,46 @@ function isImportMetaGlob(callee) {
 	);
 }
 
-function globQueryNamesWorker(options) {
-	if (options?.type !== 'ObjectExpression') return false;
-	const query = options.properties.find(
-		(property) =>
-			property.type === 'Property' &&
-			!property.computed &&
-			(property.key.name ?? property.key.value) === 'query'
-	);
+const UNKNOWN = Symbol('unknown');
+
+function propertyKey(property) {
+	if (!property.computed && property.key.type === 'Identifier') return property.key.name;
+	if (property.key.type === 'Literal') return String(property.key.value);
+	const text = staticString(property.key);
+	return text ?? UNKNOWN;
+}
+
+function staticValue(node) {
+	const text = staticString(node);
+	if (text !== null) return text;
+	if (node?.type === 'Literal') return node.value;
+	if (node?.type !== 'ObjectExpression') return UNKNOWN;
+	const entries = new Map();
+	for (const property of node.properties) {
+		if (property.type === 'SpreadElement') {
+			const spread = staticValue(property.argument);
+			if (!(spread instanceof Map)) return UNKNOWN;
+			for (const [key, value] of spread) entries.set(key, value);
+			continue;
+		}
+		const key = propertyKey(property);
+		if (key === UNKNOWN) return UNKNOWN;
+		entries.set(key, staticValue(property.value));
+	}
+	return entries;
+}
+
+function globQueryNamesWorker(optionsNode) {
+	if (optionsNode === undefined) return false;
+	const options = staticValue(optionsNode);
+	if (!(options instanceof Map)) return true;
+	const query = options.has('query') ? options.get('query') : options.get('as');
 	if (query === undefined) return false;
-	const text = staticString(query.value);
-	if (text !== null) return WORKER_QUERY.test(text.startsWith('?') ? text : `?${text}`);
-	if (query.value.type !== 'ObjectExpression') return true;
-	return query.value.properties.some(
-		(property) =>
-			property.type !== 'Property' ||
-			property.computed ||
-			/^(?:shared)?worker$/.test(String(property.key.name ?? property.key.value))
-	);
+	if (typeof query === 'string') {
+		return WORKER_QUERY.test(query.startsWith('?') ? query : `?${query}`);
+	}
+	if (!(query instanceof Map)) return true;
+	return [...query.keys()].some((key) => /^(?:shared)?worker$/.test(key));
 }
 
 function staticString(node) {

@@ -54,7 +54,14 @@ describe('local/worker-scan-entry', () => {
 			'a glob with a worker query object',
 			"import.meta.glob('./a/*.ts', { query: { sharedworker: '' } });"
 		],
-		['a glob with a computed query', "import.meta.glob('./a/*.ts', { query: workerQuery });"]
+		['a glob with a computed query', "import.meta.glob('./a/*.ts', { query: workerQuery });"],
+		['a glob with the as option', "import.meta.glob('./a/*.ts', { as: 'worker' });"],
+		['a glob with a computed query key', "import.meta.glob('./a/*.ts', { ['query']: '?worker' });"],
+		['a glob with a spread query', "import.meta.glob('./a/*.ts', { ...{ query: '?worker' } });"],
+		[
+			'a glob whose last query is a worker',
+			"import.meta.glob('./a/*.ts', { query: '?raw', query: '?worker' });"
+		]
 	])('reports %s', async (_name, script) => {
 		expect(await workerLines(script)).toEqual([1]);
 	});
@@ -80,6 +87,19 @@ describe('local/worker-scan-entry', () => {
 		[
 			'a glob with another query',
 			"import.meta.glob('./notes/*.md', { query: '?raw', import: 'default' });"
+		],
+		[
+			'a glob with a spread raw query object',
+			"import.meta.glob('./notes/*.md', { query: { ...{ raw: '' } }, import: 'default' });"
+		],
+		[
+			'a glob with a computed raw query key',
+			"import.meta.glob('./notes/*.md', { query: { ['raw']: '' } });"
+		],
+		['a glob with the as option for raw text', "import.meta.glob('./notes/*.md', { as: 'raw' });"],
+		[
+			'a glob with a worker query overridden',
+			"import.meta.glob('./a/*.ts', { query: '?worker', query: '?url' });"
 		],
 		['a namespace Worker', "new threads.Worker(new URL('./task.js', import.meta.url));"],
 		[
