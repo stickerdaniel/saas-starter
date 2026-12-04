@@ -200,6 +200,20 @@ describe('customer support capability lifecycle', () => {
 		expect(document.body.textContent).not.toContain(en.support.chatbar.disclosure);
 	});
 
+	it('opens the widget for a signed-out visitor without starting a session', async () => {
+		state.urlState.support = 'open';
+		await mountSupport();
+		publishQuery('capabilities:getUsability', publishCapability!, {
+			billing: { usable: false, reason: 'unavailable' },
+			ai: { usable: false, reason: 'unavailable' }
+		});
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-testid="support-message-send"]')).not.toBeNull()
+		);
+
+		expect(state.signInVisitor).not.toHaveBeenCalled();
+	});
+
 	it('enables the AI disclosure and reply lock together after capability recovery', async () => {
 		const setContext = vi.spyOn(supportContext, 'set');
 		await mountSupport();

@@ -95,6 +95,7 @@ const conversationChanged = () => Effect.fail(new Error('Support conversation ch
  */
 export class SupportConversation implements ChatSessionPort {
 	userId = $state<string | null>(null);
+	ownerResolved = $state(false);
 	threadId = $state<string | null>(null);
 	#conversation = $state.raw(new ChatConversation());
 	threadAgentName = $state<string | undefined>(undefined);
@@ -193,6 +194,7 @@ export class SupportConversation implements ChatSessionPort {
 
 	setUserId(userId: string | null): void {
 		this.userId = userId;
+		this.ownerResolved = true;
 		if (!userId) return;
 		const waiters = this.#ownerWaiters.splice(0);
 		for (const waiter of waiters) waiter.resolve();
@@ -547,6 +549,7 @@ export class SupportConversation implements ChatSessionPort {
 		this.#ownership.supersede();
 		this.operationRevision++;
 		this.userId = null;
+		this.ownerResolved = false;
 		this.threadId = null;
 		this.#conversation = new ChatConversation();
 		this.threadAgentName = undefined;

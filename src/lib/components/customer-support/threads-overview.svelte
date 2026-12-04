@@ -63,7 +63,8 @@
 
 	// Filter out threads with no messages (e.g., eagerly created but never used threads)
 	const threads = $derived(threadsQuery.results.filter(hasConversationActivity));
-	const isLoading = $derived(!conversation.userId ? true : threadsQuery.isLoading);
+	const ownerless = $derived(conversation.ownerResolved && !conversation.userId);
+	const isLoading = $derived(!conversation.userId ? !ownerless : threadsQuery.isLoading);
 	const loadError = $derived(threadsQuery.error);
 
 	// One name per visible state, rather than conditions combined at each place
@@ -77,6 +78,7 @@
 	// - greeting: nothing to show and nothing left to fetch
 	// - list: anything is on screen, or another page could still bring some
 	const overviewState = $derived.by(() => {
+		if (ownerless) return 'greeting';
 		if (loadError && threads.length === 0) return 'initial-error';
 		if (isLoading && threads.length === 0) return 'waiting';
 		if (threads.length === 0 && threadsQuery.status === 'Exhausted') return 'greeting';

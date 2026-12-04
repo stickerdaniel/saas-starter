@@ -159,13 +159,6 @@
 	conversation.setOwnerRequest(ensureSession);
 
 	$effect(() => {
-		if (!browser || !isFeedbackOpen || conversation.userId) return;
-		conversation.whenOwned().catch(() => {
-			console.warn('[CustomerSupport.ensureSession] Failed');
-		});
-	});
-
-	$effect(() => {
 		if (!browser || auth.isLoading) return;
 		const connected = auth.isAuthenticated || auth.isVisitor;
 		if (connected && sessionPending) return;
