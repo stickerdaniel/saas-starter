@@ -826,7 +826,6 @@ export const READ_EXPORTS: readonly ReadExport[] = [
 	},
 	{ owner: 'backend', path: 'packages/backend/confect/http.ts', suite: true },
 	{ owner: 'backend', path: 'packages/backend/confect/storage.impl.ts', suite: true },
-	{ owner: 'backend', path: 'packages/backend/convex/convex.config.ts', suite: true },
 	{ owner: 'product-config', path: 'packages/product-config/package.json', suite: true },
 	{ owner: 'product-config', path: 'packages/product-config/scripts/sync-locales.ts', suite: true },
 	{ owner: 'ui', path: 'packages/ui/package.json', suite: true },
