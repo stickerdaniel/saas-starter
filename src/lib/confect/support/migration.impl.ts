@@ -109,6 +109,11 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 				return { migratedCount: moved.migratedCount };
 			})
 		),
+		FunctionImpl.make(databaseSchema, migration, 'migrateAnonymousTickets', () =>
+			Effect.gen(function* () {
+				return yield* refuse(SUPPORT_ERROR_CODES.anonymousUserInvalid);
+			})
+		),
 		FunctionImpl.make(databaseSchema, migration, 'linkVisitor', ({ visitorId, accountId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;

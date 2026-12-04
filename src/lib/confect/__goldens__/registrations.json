@@ -361,7 +361,8 @@
 		},
 		"support/migration": {
 			"claimLegacyThreads": ["public", "mutation", "58bd21c762b308fa", "8f844cbe2204c5b8"],
-			"linkVisitor": ["internal", "mutation", "bebd56bd7e6d69e3", "8f844cbe2204c5b8"]
+			"linkVisitor": ["internal", "mutation", "bebd56bd7e6d69e3", "8f844cbe2204c5b8"],
+			"migrateAnonymousTickets": ["public", "mutation", "d237b17f4b7103ea", "8f844cbe2204c5b8"]
 		},
 		"support/promptStore": {
 			"getActive": ["internal", "query", "ce54fcef5458a793", "9eb9d9bb9dd67fb0"],

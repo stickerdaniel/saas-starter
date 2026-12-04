@@ -31,6 +31,7 @@
 	"storage:updateProfileImage",
 	"support/files:generateUploadUrl",
 	"support/files:saveUploadedFile",
+	"support/migration:migrateAnonymousTickets",
 	"support/promptStore:savePrompt",
 	"support/promptStore:setActive",
 	"support/readState:hasUnreadAdminReply",

@@ -12,6 +12,8 @@ export const ThreadReadArgsSchema = Schema.Struct({
 	readThroughMessageId: Schema.String
 });
 
+export const TicketMigrationArgsSchema = Schema.Struct({ anonymousUserId: Schema.String });
+
 export const LegacyClaimArgsSchema = Schema.Struct({ legacyUserId: Schema.String });
 
 export const VisitorLinkArgsSchema = Schema.Struct({

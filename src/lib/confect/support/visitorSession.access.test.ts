@@ -163,6 +163,22 @@ describe('support identity', () => {
 		).resolves.toMatchObject({ _id: threadId });
 		expect((await threadRows(t))[0]?.userId).toBe(first.userId);
 	});
+
+	it('refuses the retired migration of a presented legacy id', async () => {
+		const t = harness();
+		const legacyUserId = `anon_${crypto.randomUUID()}`;
+		await seedLegacyThread(t, legacyUserId);
+		const account = await session(t, false);
+
+		expect(
+			await failure(
+				account.caller.mutation(api.support.migration.migrateAnonymousTickets, {
+					anonymousUserId: legacyUserId
+				})
+			)
+		).toEqual({ code: SUPPORT_ERROR_CODES.anonymousUserInvalid });
+		expect((await threadRows(t))[0]?.userId).toBe(legacyUserId);
+	});
 });
 
 describe('signing in from a visitor session', () => {

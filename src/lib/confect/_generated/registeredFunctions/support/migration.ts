@@ -8,5 +8,6 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
 
 export default {
 ["claimLegacyThreads"]: RegisteredConvexFunction.register({ ...definitions["claimLegacyThreads"], handler: forward(definitions["claimLegacyThreads"].handler) }),
+["migrateAnonymousTickets"]: RegisteredConvexFunction.register({ ...definitions["migrateAnonymousTickets"], handler: forward(definitions["migrateAnonymousTickets"].handler) }),
 ["linkVisitor"]: RegisteredConvexFunction.register({ ...definitions["linkVisitor"], handler: forward(definitions["linkVisitor"].handler) }),
 } as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../support/migration.spec")["default"]>;

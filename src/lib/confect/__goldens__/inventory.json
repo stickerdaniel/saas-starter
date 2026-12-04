@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "56731e1b63991068",
+	"digest": "4b18a9499bb68d94",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -253,7 +253,8 @@
 		},
 		"support/migration": {
 			"claimLegacyThreads": ["public", "mutation", "Convex", "Confect"],
-			"linkVisitor": ["internal", "mutation", "Convex", "Confect"]
+			"linkVisitor": ["internal", "mutation", "Convex", "Confect"],
+			"migrateAnonymousTickets": ["public", "mutation", "Convex", "Confect"]
 		},
 		"support/promptStore": {
 			"getActive": ["internal", "query", "Convex", "Confect"],
