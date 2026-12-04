@@ -3,18 +3,31 @@ import {
 	workspaceAt,
 	type StarterWorkspace
 } from '../../../.agents/skills/upstream-sync/layout/v3';
-import {
-	FLAT_CHECK_LAYOUT,
-	type CheckLayout,
-	type LintProject,
-	type Route
-} from '../../static-checks';
+import type { CheckLayout, LintProject, Route, TypeProject } from '../../static-checks';
 
 const EVERY_PATH: Route = { paths: [{ under: '' }] };
 const CATALOGS = 'src/i18n/';
 const SCRIPTS: Route = { paths: [{ under: 'scripts/', name: /\.ts$/ }] };
+const ENGLISH_POLICY_BUNDLE = { file: 'scripts/english-policy/pr-metadata.bundle.mjs' };
+const SKILL_TYPES = '.agents/skills/tsconfig.json';
 
-/** A CheckLayout for the moved tree of the move table, as a product could write it. */
+const ownCheck = (
+	runsIn: StarterWorkspace,
+	args: readonly string[] = ['run', 'check']
+): TypeProject<StarterWorkspace> => ({ runsIn, config: 'tsconfig.json', args });
+const WEB_TYPES: TypeProject<StarterWorkspace> = {
+	runsIn: 'web',
+	config: 'tsconfig.json',
+	args: ['svelte-check', '--tsconfig', './tsconfig.json', '--tsgo-experimental-api']
+};
+const CREATOR_TYPES = ownCheck('create-saas-starter', ['run', 'typecheck']);
+const ROOT_SCRIPT_TYPES: TypeProject<StarterWorkspace> = {
+	runsIn: 'root',
+	config: 'scripts/tsconfig.json',
+	args: ['run', 'check:scripts']
+};
+
+/** Where each check finds its files and runs in the workspace tree. */
 export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 	ownerOf: workspaceAt,
 	sourceShippedText: /^.+\.svg$/,
@@ -85,6 +98,7 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 		},
 		tooling: {
 			directory: WORKSPACES.tooling.root,
+			sources: ['test-setup/'],
 			routes: {
 				misspell: EVERY_PATH,
 				eslint: EVERY_PATH,
@@ -93,28 +107,60 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 				'script-types': { paths: [{ under: 'src/', name: /\.ts$/ }] }
 			}
 		},
-		'eslint-plugin': FLAT_CHECK_LAYOUT.owners['eslint-plugin'],
-		'create-saas-starter': FLAT_CHECK_LAYOUT.owners['create-saas-starter'],
-		root: FLAT_CHECK_LAYOUT.owners.root
+		'eslint-plugin': {
+			directory: WORKSPACES['eslint-plugin'].root,
+			routes: { misspell: EVERY_PATH, eslint: EVERY_PATH, 'svelte-check': EVERY_PATH }
+		},
+		'create-saas-starter': {
+			directory: WORKSPACES['create-saas-starter'].root,
+			rootScripts: [],
+			ownScripts: ['typecheck', 'test', 'build', 'test:packed'],
+			routes: {
+				misspell: EVERY_PATH,
+				eslint: EVERY_PATH,
+				'cli-types': {
+					paths: [{ under: '', name: /(?:^|\/)(?:package\.json|bun\.lock|tsconfig\.json)$|\.ts$/ }]
+				}
+			}
+		},
+		root: {
+			directory: WORKSPACES.root.root,
+			routes: {
+				misspell: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
+				eslint: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
+				'svelte-check': EVERY_PATH,
+				'skill-types': {
+					paths: [
+						{ file: SKILL_TYPES },
+						{ under: '.agents/skills/', name: /^[^/]+\/scripts\/.+\.ts$/ }
+					]
+				},
+				'script-types': SCRIPTS
+			}
+		}
 	},
 	typeProjects: {
 		'svelte-check': {
-			runsIn: 'web',
-			config: 'tsconfig.json',
-			args: ['svelte-check', '--tsconfig', './tsconfig.json', '--tsgo-experimental-api']
+			web: WEB_TYPES,
+			backend: ownCheck('backend', ['run', 'check:types']),
+			ui: ownCheck('ui'),
+			emails: ownCheck('emails'),
+			'product-config': ownCheck('product-config'),
+			tooling: ownCheck('tooling'),
+			root: { ...ROOT_SCRIPT_TYPES, config: 'tsconfig.json' }
 		},
-		'cli-types': {
-			runsIn: 'create-saas-starter',
-			config: 'tsconfig.json',
-			args: ['run', 'typecheck']
-		},
-		'skill-types': FLAT_CHECK_LAYOUT.typeProjects['skill-types'],
+		'cli-types': { 'create-saas-starter': CREATOR_TYPES, tooling: ownCheck('tooling') },
+		'skill-types': { root: { runsIn: 'root', config: SKILL_TYPES, args: ['run', 'check:skills'] } },
 		'script-types': {
-			runsIn: 'web',
-			config: 'scripts/tsconfig.json',
-			args: ['run', 'check:scripts']
+			web: { runsIn: 'web', config: 'scripts/tsconfig.json', args: ['run', 'check:scripts'] },
+			backend: ownCheck('backend', ['run', 'check:types']),
+			emails: ownCheck('emails'),
+			tooling: ownCheck('tooling'),
+			root: ROOT_SCRIPT_TYPES
 		},
-		convex: { runsIn: 'backend', config: 'convex/tsconfig.json', args: ['run', 'check:convex'] }
+		convex: {
+			backend: { runsIn: 'backend', config: 'convex/tsconfig.json', args: ['run', 'check:convex'] }
+		}
 	},
 	lintProjects: Object.fromEntries(
 		(Object.keys(WORKSPACES) as StarterWorkspace[]).map((workspace) => {

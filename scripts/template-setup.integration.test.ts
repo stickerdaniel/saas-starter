@@ -32,7 +32,7 @@ import {
 	plannedSpecifiers,
 	readImportEdges,
 	type SpecifierChange
-} from '../.agents/skills/upstream-sync/scripts/apply-layout';
+} from '../.agents/skills/upstream-sync/scripts/layout-mapper';
 import {
 	buildSiteStructuredData,
 	type OrganizationLegalIdentity

@@ -10,7 +10,7 @@ import {
 	readImportEdges,
 	selectRatchet,
 	trackedPaths
-} from './apply-layout';
+} from './layout-mapper';
 
 const CHECKOUT = resolve(import.meta.dirname, '../../../..');
 

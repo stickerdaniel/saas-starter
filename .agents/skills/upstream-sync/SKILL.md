@@ -76,6 +76,26 @@ fork was forked from another fork, pass `--upstream <url>` (or set `upstreamUrl`
 marker) to point at the right template. Both scripts stop when `origin` has a newer
 marker than this checkout; start over from a fresh worktree.
 
+## Map the workspace move
+
+`scripts/apply-layout.ts` maps this fork's paths and imports through the move table
+`layout/v3.ts` and the fork's `.upstream-sync.layout.ts`. Before its first mapper command, a fork syncs to the parent of the move commit while flat and runs `bun install` there.
+A module that does not resolve ends the command with exit 2, the specifier, the importing
+file and that sentence. Exit 1 is a check that ran and failed.
+
+```bash
+bun .agents/skills/upstream-sync/scripts/apply-layout.ts --check   # every tracked path lands on one destination
+```
+
+Write the extension after a manifest classification: read the root `package.json` `workspaces`
+and every tracked `package.json`. Declare each package the fork keeps in `workspaces` as
+`{ owner, root, name, reaches, reachedBy }`, with the `name` of its manifest; its rules land
+under its `root`. Owner `root` is for checkout-level tooling that runs before any install; record
+why. A directory that holds a declared package beside other files gets disjoint rules: one for
+the package, one per other file or subdirectory. A test follows a tracked subject that a file
+rule moves. `--check` names a qualified test that follows into another owner, and fails on a test
+that outlives its deleted subject; resolve that in the flat source before the move.
+
 ## Detect this fork's divergences
 
 Do not assume; detect from the diff against the fork point. Categories: branding/legal

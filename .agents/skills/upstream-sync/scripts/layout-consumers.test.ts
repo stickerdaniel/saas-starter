@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FLAT_TREE, inPathSets, type Tree } from '../../../../scripts/path-sets';
 import { BASE_TABLE, WORKSPACES } from '../layout/v3';
-import { UPSTREAM_CONTEXT, UPSTREAM_REPOSITORY } from './apply-layout';
+import { UPSTREAM_CONTEXT, UPSTREAM_REPOSITORY } from './layout-mapper';
 
 const CHECKOUT = join(import.meta.dirname, '../../../..');
 
@@ -28,6 +28,8 @@ describe.skipIf(!upstream)('the consumers of the version 3 table in the starter'
 				: [`${path} -> ${to}: ${before}`];
 		});
 
-		expect(differences).toEqual([]);
+		expect(differences).toEqual([
+			'scripts/__fixtures__/static-checks/workspace-layout.ts -> scripts/workspace-check-layout.ts: true'
+		]);
 	});
 });

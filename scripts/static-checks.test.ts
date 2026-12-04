@@ -34,6 +34,7 @@ import {
 	movedTrackedPaths
 } from './__fixtures__/static-checks/moved-differences';
 import { WORKSPACE_CHECK_LAYOUT } from './__fixtures__/static-checks/workspace-layout';
+import { PROJECT_FILES } from './layout/projects';
 import { sanitizedGitEnv } from './git-context';
 import { required } from './required';
 import { testExecutable } from './test-executable';
@@ -54,9 +55,12 @@ import {
 	resolveInputs,
 	routesOf,
 	spellcheckFiles,
+	typeProjectConfigs,
+	typeRuns,
 	SVELTE_KIT_SYNC_WAIT_MESSAGE,
 	usesAssertOnlyChecks,
 	type CheckLayout,
+	type TypeProject,
 	type ExceptRule,
 	type PathRule,
 	type RoutedCheck
@@ -688,6 +692,7 @@ describe('CheckLayout', () => {
 		.stdout.split('\0')
 		.filter(Boolean);
 	const moved = new Map(movedTrackedPaths(tracked));
+	const written = [...moved.values(), ...PROJECT_FILES.map(({ path }) => path)];
 
 	/** Whether `rule` names `relative`, read the way the rule's own fields say. */
 	function ruleNames(rule: ExceptRule, relative: string): boolean {
@@ -738,8 +743,12 @@ describe('CheckLayout', () => {
 		if (!sourceShippedText) unnamed.push(`every source: ${String(layout.sourceShippedText)}`);
 		const tree = new Set(paths);
 		const commands = [
-			...Object.entries(layout.typeProjects).flatMap(([check, project]) =>
-				check === 'cli-types' && !creatorPresent ? [] : [{ ...project, file: project.config }]
+			...Object.entries(layout.typeProjects).flatMap(([check, projects]) =>
+				check === 'cli-types' && !creatorPresent
+					? []
+					: Object.values<TypeProject<StarterWorkspace> | undefined>(projects).flatMap((project) =>
+							project ? [{ ...project, file: project.config }] : []
+						)
 			),
 			...Object.values(layout.tasks).flatMap((task) =>
 				task.args[0]?.endsWith('.ts') ? [{ ...task, file: task.args[0] }] : []
@@ -776,9 +785,29 @@ describe('CheckLayout', () => {
 		};
 	}
 
+	it('runs the type project of each owner a named file belongs to, once per command', () => {
+		const owners = (layout: CheckLayout, files: string[]) =>
+			typeRuns(layout, 'svelte-check', files).map(({ runsIn }) => runsIn);
+		expect(
+			owners(WORKSPACE_CHECK_LAYOUT, [
+				'apps/web/src/a.ts',
+				'packages/ui/src/b.ts',
+				'apps/web/src/c.ts'
+			])
+		).toEqual(['web', 'ui']);
+		expect(owners(FLAT_CHECK_LAYOUT, ['src/routes/a.ts', 'src/lib/convex/b.ts'])).toHaveLength(1);
+	});
+
+	it('names each type project config once across the type checks', () => {
+		const configs = typeProjectConfigs(WORKSPACE_CHECK_LAYOUT);
+		expect(configs.filter((config) => config === 'packages/tooling/tsconfig.json')).toEqual([
+			'packages/tooling/tsconfig.json'
+		]);
+	});
+
 	it('names only paths that the owner of each route holds', () => {
 		expect(namesNoPath(FLAT_CHECK_LAYOUT, tracked)).toEqual([]);
-		expect(namesNoPath(WORKSPACE_CHECK_LAYOUT, [...moved.values()])).toEqual([]);
+		expect(namesNoPath(WORKSPACE_CHECK_LAYOUT, written)).toEqual([]);
 	});
 
 	it('reports a route whose name matches no path under a populated directory', () => {
@@ -787,7 +816,7 @@ describe('CheckLayout', () => {
 			name: /\.neverexists$/
 		});
 
-		expect(namesNoPath(impossible, [...moved.values()])).toEqual(['web: src/,/\\.neverexists$/']);
+		expect(namesNoPath(impossible, written)).toEqual(['web: src/,/\\.neverexists$/']);
 	});
 
 	it('reports a creator route that matches no path in a checkout with the creator package', () => {
