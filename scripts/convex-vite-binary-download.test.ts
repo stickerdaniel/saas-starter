@@ -9,7 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ConvexBackend } from 'convex-vite-plugin/lib';
+import { ConvexBackend, type ConvexBackendOptions } from 'convex-vite-plugin/lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testExecutable } from './test-executable';
 
@@ -66,7 +66,7 @@ function releasesResponse(digest: string | null = null): Response {
 	return jsonResponse([release(digest)]);
 }
 
-function sha256(bytes: Uint8Array): string {
+function sha256(bytes: Uint8Array): `sha256:${string}` {
 	return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 }
 
@@ -93,13 +93,15 @@ function executableZip(root: string): Uint8Array<ArrayBuffer> {
 async function acquire(
 	root: string,
 	fetchImpl: typeof fetch,
-	binaryVersion?: string
+	binaryVersion?: string,
+	binaryAssets?: ConvexBackendOptions['binaryAssets']
 ): Promise<string> {
 	globalThis.fetch = fetchImpl;
 	const backend = new ConvexBackend(
 		{
 			binaryCacheDir: path.join(root, 'cache'),
 			binaryVersion,
+			binaryAssets,
 			projectDir: root,
 			stdio: 'ignore',
 			instanceName: 'test-instance',
@@ -297,6 +299,58 @@ describe.skipIf(process.platform === 'win32')('convex-vite-plugin binary downloa
 		expect(fetchImpl).toHaveBeenCalledTimes(1);
 		expect(cacheEntries(root)).toEqual([]);
 	});
+
+	it('starts a pinned asset from the browser link without a release lookup once the API limit is spent', async () => {
+		const root = temporaryRoot();
+		const archive = executableZip(root);
+		const pinnedBrowserUrl = `https://github.com/get-convex/convex-backend/releases/download/${version}/${platformAsset()}`;
+		const requests: string[] = [];
+		const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+			const url = String(input);
+			requests.push(url);
+			if (url === pinnedBrowserUrl) return new Response(archive);
+			return new Response('rate limited', {
+				status: 403,
+				headers: { 'x-ratelimit-remaining': '0' }
+			});
+		});
+		const assets = { [`${version}/${platformAsset()}`]: { id: 1, digest: sha256(archive) } };
+		expect(fs.existsSync(await acquire(root, fetchImpl, version, assets))).toBe(true);
+		expect(requests).toEqual([assetApiUrl, pinnedBrowserUrl]);
+	});
+
+	it.each([
+		{
+			lookup: 'without a token',
+			token: undefined,
+			limit:
+				'for this address is spent until 2025-12-04T04:00:00.000Z; set GITHUB_TOKEN to raise it, or pin'
+		},
+		{
+			lookup: 'with GITHUB_TOKEN',
+			token: 'test-token',
+			limit: 'for the token in GITHUB_TOKEN is spent until 2025-12-04T04:00:00.000Z; pin'
+		}
+	])(
+		'names the spent API rate limit and the way out when a release lookup $lookup fails',
+		async ({ token, limit }) => {
+			const root = temporaryRoot();
+			if (token === undefined) delete process.env.GITHUB_TOKEN;
+			else process.env.GITHUB_TOKEN = token;
+			const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+				new Response('rate limited', {
+					status: 403,
+					headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764820800' }
+				})
+			);
+			await expect(acquire(root, fetchImpl, version)).rejects.toThrow(
+				`Failed to fetch releases: 403. The GitHub API rate limit ${limit} the backend asset with binaryAssets`
+			);
+			expect(fetchImpl).toHaveBeenCalledTimes(1);
+			const sent = new Headers(fetchImpl.mock.lastCall?.[1]?.headers).get('Authorization');
+			expect(sent).toBe(token === undefined ? null : `Bearer ${token}`);
+		}
+	);
 
 	describe.skipIf(process.getuid?.() === 0)('when another process publishes first', () => {
 		const originalPath = process.env.PATH;

@@ -14,7 +14,10 @@ import { buildContentSecurityPolicy } from './src/lib/security/csp.js';
 import { appVersion } from './scripts/app-version';
 import { buildAdapter, isCloudflareBuild } from './scripts/build-target';
 import { findAvailablePort, portlessOwnsPort } from './scripts/dev-ports';
-import { LOCAL_CONVEX_BINARY_VERSION } from './scripts/local-convex-binary';
+import {
+	LOCAL_CONVEX_BINARY_ASSETS,
+	LOCAL_CONVEX_BINARY_VERSION
+} from './scripts/local-convex-binary';
 import {
 	computeLocalConvexStateId,
 	getManagedProviderUpdates,
@@ -263,6 +266,7 @@ export default defineConfig(async ({ command, mode }) => {
 				// One backend release for every checkout, so local runs and their measurements
 				// compare like with like. The patched plugin starts a cached copy offline.
 				binaryVersion: LOCAL_CONVEX_BINARY_VERSION,
+				binaryAssets: LOCAL_CONVEX_BINARY_ASSETS,
 				deployTimeout: parseDeployTimeout(process.env),
 				healthCheckTimeout: LOCAL_CONVEX_READY_TIMEOUT_MS,
 				port: backendPort,
