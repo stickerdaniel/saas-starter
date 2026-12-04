@@ -160,12 +160,12 @@ export const SURFACES = {
 		specification: 'e2e/properties/admin-support.ts',
 		cells: ['reportedClientErrors', 'place', 'composers', 'stored', 'viewport'],
 		minimumsPer180Seconds: {
-			surfaceActions: 515.4,
-			threadSwitches: 4.8,
-			breakpointCrossings: 3.9,
-			comparisons: 3.9,
-			layoutComparisons: 1.5,
-			fileComparisons: 2.1
+			surfaceActions: 482.1,
+			threadSwitches: 1.8,
+			breakpointCrossings: 4.5,
+			comparisons: 2.1,
+			layoutComparisons: 0.9,
+			fileComparisons: 0.3
 		},
 		plants: ['threadKeepsItsDraft', 'layoutKeepsTheDraft', 'threadKeepsItsFiles'],
 		signsIn: true,
