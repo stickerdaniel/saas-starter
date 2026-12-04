@@ -47,6 +47,13 @@ import {
 } from './__fixtures__/static-checks/knip-harness';
 import { sanitizedGitEnv } from './git-context';
 
+/** The creator state the workspace layout expects: no root scripts, its own four in its manifest. */
+const WORKSPACE_CREATOR = {
+	rootScripts: [],
+	childManifest:
+		'{"name":"create-saas-starter","scripts":{"typecheck":"tsc --noEmit","test":"vitest run","build":"bun scripts/build.ts","test:packed":"bun scripts/test-packed.ts","knip":"knip"}}\n'
+} as const;
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PRETTIER_WRITE: CommandInvocation = {
 	command: 'bun',
@@ -862,9 +869,14 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		try {
 			const result = runChecker(checkout, ['--ci', '--scope', 'types']);
 			const output = `${result.stdout}${result.stderr}`;
+			const runs = readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository);
+			const directoryOf = (args: string) =>
+				runs.filter((run) => run.args.join(' ') === args).map((run) => run.cwd);
 
 			expect(result.status, output).toBe(0);
 			expect(knipRuns(checkout)).toEqual([]);
+			expect(directoryOf('run check:skills')).toEqual(['']);
+			expect(directoryOf('run check:scripts')).toEqual(['']);
 			expect(output).toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -1151,11 +1163,13 @@ describe('subprocess working directories', { concurrent: false }, () => {
 	});
 
 	it('routes moved files and runs each subprocess in the directory its layout names', () => {
-		const checkout = createCheckerClone();
+		const checkout = createCheckerClone('present', WORKSPACE_CREATOR);
 		const backend = 'packages/backend/convex/probe.ts';
+		const backendScript = 'packages/backend/scripts/probe.ts';
 		const app = 'apps/web/src/probe.ts';
 		const catalog = 'packages/product-config/src/i18n/de.json';
 		writeProbe(checkout, backend, 'export const backendProbe = 1;\n');
+		writeProbe(checkout, backendScript, 'export const backendScriptProbe = 1;\n');
 		writeProbe(checkout, app, 'export const appProbe = 1;\n');
 		writeProbe(checkout, catalog, '{}\n');
 		mkdirSync(path.join(checkout.repository, 'packages', 'emails'), { recursive: true });
@@ -1165,6 +1179,7 @@ describe('subprocess working directories', { concurrent: false }, () => {
 				[
 					path.join(checkout.repository, 'scripts/__fixtures__/static-checks/layout-driver.ts'),
 					backend,
+					backendScript,
 					app,
 					catalog
 				],
@@ -1178,8 +1193,9 @@ describe('subprocess working directories', { concurrent: false }, () => {
 			expect(result.status, output).toBe(0);
 			expect(output).toMatch(/^ {2}convex {11}whole project$/m);
 			expect(output).toMatch(/^ {2}banned-patterns {2}3 file\(s\)$/m);
-			expect(output).toMatch(/^ {2}misspell {9}2 file\(s\)$/m);
+			expect(output).toMatch(/^ {2}misspell {9}3 file\(s\)$/m);
 			expect(directoryOf('run check:convex')).toEqual(['packages/backend']);
+			expect(directoryOf('run check:types')).toEqual(['packages/backend']);
 			expect(directoryOf('svelte-kit sync')).toEqual(['apps/web']);
 			expect(directoryOf('scripts/build-emails.ts')).toEqual(['packages/emails']);
 			expect(directoryOf('run knip --no-progress')).toEqual([
@@ -1187,14 +1203,14 @@ describe('subprocess working directories', { concurrent: false }, () => {
 				'packages/backend',
 				'packages/product-config'
 			]);
-			expect(directoryOf(`eslint --fix ${app} ${backend}`)).toEqual(['']);
+			expect(directoryOf(`eslint --fix ${app} ${backend} ${backendScript}`)).toEqual(['']);
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
 		}
 	}, 60_000);
 
 	it('starts the Knip project of the one workspace a named file belongs to', () => {
-		const checkout = createCheckerClone();
+		const checkout = createCheckerClone('present', WORKSPACE_CREATOR);
 		const probe = 'packages/tooling/src/probe.ts';
 		writeProbe(checkout, probe, 'export const toolingProbe = 1;\n');
 		mkdirSync(path.join(checkout.repository, 'apps', 'web'), { recursive: true });

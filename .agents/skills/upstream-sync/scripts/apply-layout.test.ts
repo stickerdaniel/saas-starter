@@ -19,6 +19,7 @@ import {
 	aliasMap,
 	checkTotality,
 	classifyTarget,
+	compareCodeUnits,
 	compareEdges,
 	forbiddenPairs,
 	loadTable,
@@ -28,7 +29,8 @@ import {
 	stylesheetSelections,
 	trackedPaths,
 	UPSTREAM_CONTEXT,
-	UPSTREAM_REPOSITORY
+	UPSTREAM_REPOSITORY,
+	type ImportEdge
 } from './layout-mapper';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -292,6 +294,103 @@ describe('stylesheet targets of the move', () => {
 			]
 		});
 		expect(layout(root, '--check').status).toBe(0);
+	});
+});
+
+describe('the orderings of the mapper', () => {
+	it('orders by code units, so upper case comes before lower case', () => {
+		expect(['b', 'B', 'a', 'Z'].sort(compareCodeUnits)).toEqual(['B', 'Z', 'a', 'b']);
+	});
+
+	it('lists forbidden pairs in code unit order, whatever order the edges come in', () => {
+		const edge = (from: string): ImportEdge => ({
+			from,
+			line: 1,
+			literalOffset: 0,
+			specifier: '../../../routes/x',
+			target: 'src/routes/x.ts',
+			kind: 'import'
+		});
+		expect(
+			forbiddenPairs(createMoveTable(BASE_RULES), [
+				edge('src/lib/components/ui/hint.tsx'),
+				edge('src/lib/components/ui/Hint.tsx')
+			])
+		).toEqual([
+			['src/lib/components/ui/Hint.tsx', 'src/routes/x.ts'],
+			['src/lib/components/ui/hint.tsx', 'src/routes/x.ts']
+		]);
+	});
+
+	it('breaks alias ties by root, then key, and sorts the entries by owner and prefix', async () => {
+		const moves = [
+			['voice/B/f.ts', 'apps/voice/Q/f.ts', 'Voice'],
+			['voice/A/g.ts', 'apps/voice/p/g.ts', 'Voice'],
+			['voice/w/h.ts', 'apps/voice/w2/h.ts', 'Voice'],
+			['voice/use.ts', 'apps/voice/use.ts', 'Voice'],
+			['desk/m/k.ts', 'apps/desk/n/k.ts', 'desk'],
+			['desk/use.ts', 'apps/desk/use.ts', 'desk']
+		].map(([from, to, owner]) => ({ from, to, owner }));
+		const root = repository({
+			'package.json': JSON.stringify({
+				imports: { '#v/*': './voice/*', '#W/*': './voice/w/*', '#d/*': './desk/*' }
+			}),
+			'.upstream-sync.layout.ts': `export default { rules: ${JSON.stringify(moves)} };\n`,
+			'voice/B/f.ts': '',
+			'voice/A/g.ts': '',
+			'voice/w/h.ts': '',
+			'voice/use.ts': "import '#v/B/f.js';\nimport '#v/A/g.js';\nimport '#W/h.js';\n",
+			'desk/m/k.ts': '',
+			'desk/use.ts': "import '#d/m/k.js';\n"
+		});
+		const { table } = await loadTable(root);
+		const edges = readImportEdges(root, [...trackedPaths(root)].reverse());
+		expect(aliasImportEntries(table, edges, aliasMap(root))).toEqual([
+			{ owner: 'Voice', prefix: '#W/', key: '#W/', root: 'apps/voice/w2/' },
+			{ owner: 'Voice', prefix: '#v/', key: '#v/B/', root: 'apps/voice/Q/' },
+			{ owner: 'desk', prefix: '#d/', key: '#d/m/', root: 'apps/desk/n/' }
+		]);
+	});
+
+	it('breaks a tie of equal roots by the key in code unit order', async () => {
+		const moves = [
+			['voice/a/f.ts', 'apps/voice/c/f.ts'],
+			['voice/B/g.ts', 'apps/voice/c/g.ts'],
+			['voice/use.ts', 'apps/voice/use.ts']
+		].map(([from, to]) => ({ from, to, owner: 'voice' }));
+		const root = repository({
+			'package.json': JSON.stringify({ imports: { '#v/*': './voice/*' } }),
+			'.upstream-sync.layout.ts': `export default { rules: ${JSON.stringify(moves)} };\n`,
+			'voice/a/f.ts': '',
+			'voice/B/g.ts': '',
+			'voice/use.ts': "import '#v/a/f.js';\nimport '#v/B/g.js';\n"
+		});
+		const { table } = await loadTable(root);
+		const edges = readImportEdges(root, [...trackedPaths(root)].reverse());
+		expect(aliasImportEntries(table, edges, aliasMap(root))).toEqual([
+			{ owner: 'voice', prefix: '#v/', key: '#v/B/', root: 'apps/voice/c/' }
+		]);
+	});
+});
+
+describe('readImportEdges', () => {
+	it('gives each edge the offset of its specifier literal in the file, also in a Svelte script', () => {
+		const module = "// lead\nimport { x } from './b';\n";
+		const component = '<p>hi</p>\n<script lang="ts">\n\timport { x } from \'./b\';\n</script>\n';
+		const root = repository({
+			'package.json': '{}',
+			'b.ts': '',
+			'a.ts': module,
+			'c.svelte': component
+		});
+		const offsets = readImportEdges(root, trackedPaths(root)).map(({ from, literalOffset }) => [
+			from,
+			literalOffset
+		]);
+		expect(offsets).toEqual([
+			['a.ts', module.indexOf("'./b'")],
+			['c.svelte', component.indexOf("'./b'")]
+		]);
 	});
 });
 

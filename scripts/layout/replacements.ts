@@ -145,6 +145,10 @@ const CHECKER_EDITS: readonly Edit[] = [
 
 const CHECKER_TEST_EDITS: readonly Edit[] = [
 	[
+		"\t\texpect(owners(FLAT_CHECK_LAYOUT, ['src/routes/a.ts', 'src/lib/convex/b.ts'])).toHaveLength(1);\n",
+		''
+	],
+	[
 		"import {\n\tmovedDifferences,\n\tmovedNewFiles,\n\tmovedTrackedPaths\n} from './__fixtures__/static-checks/moved-differences';\n",
 		''
 	],
@@ -502,7 +506,7 @@ const BASE_REPLACEMENTS: readonly Replacement[] = [
 	},
 	{
 		from: 'scripts/static-checks.test.ts',
-		sha256: 'fd8ebcbc620d743e8f25b77306ac33e08448923164344a8b78e0ff6049f2c0ae',
+		sha256: '8566d8b9781148c3e74af60d2d0a333c0e32af02955d0011873f7add35dd0554',
 		content: {
 			image: 'literals',
 			keep: ['src/'],

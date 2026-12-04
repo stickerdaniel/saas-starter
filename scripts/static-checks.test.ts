@@ -55,6 +55,8 @@ import {
 	resolveInputs,
 	routesOf,
 	spellcheckFiles,
+	typeProjectConfigs,
+	typeRuns,
 	SVELTE_KIT_SYNC_WAIT_MESSAGE,
 	usesAssertOnlyChecks,
 	type CheckLayout,
@@ -782,6 +784,26 @@ describe('CheckLayout', () => {
 			}
 		};
 	}
+
+	it('runs the type project of each owner a named file belongs to, once per command', () => {
+		const owners = (layout: CheckLayout, files: string[]) =>
+			typeRuns(layout, 'svelte-check', files).map(({ runsIn }) => runsIn);
+		expect(
+			owners(WORKSPACE_CHECK_LAYOUT, [
+				'apps/web/src/a.ts',
+				'packages/ui/src/b.ts',
+				'apps/web/src/c.ts'
+			])
+		).toEqual(['web', 'ui']);
+		expect(owners(FLAT_CHECK_LAYOUT, ['src/routes/a.ts', 'src/lib/convex/b.ts'])).toHaveLength(1);
+	});
+
+	it('names each type project config once across the type checks', () => {
+		const configs = typeProjectConfigs(WORKSPACE_CHECK_LAYOUT);
+		expect(configs.filter((config) => config === 'packages/tooling/tsconfig.json')).toEqual([
+			'packages/tooling/tsconfig.json'
+		]);
+	});
 
 	it('names only paths that the owner of each route holds', () => {
 		expect(namesNoPath(FLAT_CHECK_LAYOUT, tracked)).toEqual([]);
