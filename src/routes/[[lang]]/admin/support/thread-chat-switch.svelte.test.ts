@@ -3,6 +3,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
 import type * as ConvexSvelte from 'convex-svelte';
 import { ConvexClient } from 'convex/browser';
+import { getFunctionName } from 'convex/server';
 import type * as FileUploader from '#lib/chat/core/file-uploader.js';
 import type { AttachmentUploadResult } from '#lib/chat/core/file-uploader.js';
 
@@ -87,6 +88,7 @@ vi.mock('#lib/chat/core/file-uploader.js', async (importOriginal) => ({
 	}
 }));
 
+import { api } from '#lib/convex/_generated/api.js';
 import { ChatAttachmentStore } from '#lib/chat/core/chat-attachment-store.svelte.ts';
 import { clearPersistedChatState } from '#lib/chat/core/chat-persisted-state.ts';
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
@@ -301,6 +303,94 @@ it('closes the attachment preview of a thread when the admin returns to another 
 	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'bravo.gif', uploading: false }]));
 	expect(title()).toBeUndefined();
 });
+
+const textarea = () => document.querySelector<HTMLTextAreaElement>('textarea')!;
+const sendButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
+const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+
+async function type(value: string) {
+	textarea().value = value;
+	textarea().dispatchEvent(new Event('input', { bubbles: true }));
+	await tick();
+}
+
+function storedDrafts(): Record<string, string> {
+	return JSON.parse(localStorage.getItem('drafts:admin-support') ?? '{}');
+}
+
+function sentReplies() {
+	const reply = getFunctionName(api.admin.support.mutations.sendAdminReply);
+	return vi
+		.mocked(client.mutation)
+		.mock.calls.filter(([reference]) => getFunctionName(reference) === reply)
+		.map(([, args]) => {
+			const { threadId, prompt } = args as { threadId: string; prompt: string };
+			return { threadId, prompt };
+		});
+}
+
+it.each(layouts)(
+	'sends the text written for a thread to that thread, also right after the admin opens another one ($layout)',
+	async (layout) => {
+		clearPersistedChatState();
+		vi.spyOn(client, 'mutation').mockResolvedValue(null);
+		await mountPage(layout, 'thread-a');
+		const openFromList = async (threadId: string) => {
+			if (layout.layout === 'phone') await goBackToList();
+			threadList.select(threadId);
+			await nextTask();
+		};
+		await type('for Ada');
+
+		await openFromList('thread-b');
+
+		textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		await tick();
+		expect(sentReplies()).toEqual([]);
+		expect(textarea().value).toBe('');
+		expect(sendButton().disabled).toBe(true);
+
+		await type('for Bea');
+		sendButton().click();
+		await tick();
+		expect(sentReplies()).toEqual([{ threadId: 'thread-b', prompt: 'for Bea' }]);
+		expect(storedDrafts()).toEqual({ 'thread-a': 'for Ada' });
+
+		await openFromList('thread-a');
+
+		expect(textarea().value).toBe('for Ada');
+		textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		await tick();
+		expect(sentReplies()).toEqual([
+			{ threadId: 'thread-b', prompt: 'for Bea' },
+			{ threadId: 'thread-a', prompt: 'for Ada' }
+		]);
+		expect(storedDrafts()).toEqual({});
+	}
+);
+
+it.each(layouts)(
+	'sends the text to its own thread when the send and the switch to another thread fall into one call ($layout)',
+	async (layout) => {
+		clearPersistedChatState();
+		vi.spyOn(client, 'mutation').mockResolvedValue(null);
+		await mountPage(layout, 'thread-b');
+		await type('for Bea');
+		await openThread('thread-a');
+		await type('for Ada');
+		await nextTask();
+
+		page.url = new URL('https://example.com/en/admin/support?thread=thread-b');
+		sendButton().click();
+		await nextTask();
+
+		expect(sentReplies()).toEqual([{ threadId: 'thread-a', prompt: 'for Ada' }]);
+		expect(storedDrafts()).toEqual({ 'thread-b': 'for Bea' });
+		expect(textarea().value).toBe('for Bea');
+		await openThread('thread-a');
+		expect(textarea().value).toBe('');
+	}
+);
 
 it.each(layouts)(
 	'shows another thread ready to impersonate while one impersonation is pending ($layout)',

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/convex/_generated/api.js';
@@ -39,7 +39,7 @@
 	const { t } = getTranslate();
 
 	let {
-		threadId,
+		threadId: openedThreadId,
 		initialThread,
 		canImpersonate = false,
 		viewerId,
@@ -75,16 +75,8 @@
 		translate: (key, params) => $t(key, params)
 	};
 
-	// Create ChatCore for this thread (needed for ChatUIContext)
-	// Seed at creation; kept in sync via $effect below.
-	// svelte-ignore state_referenced_locally
+	const threadId = untrack(() => openedThreadId);
 	const chatCore = new ChatCore({ threadId });
-
-	$effect(() => {
-		if (chatCore.threadId !== threadId) {
-			chatCore.setThread(threadId);
-		}
-	});
 
 	// Create ChatUIContext with upload support (userAlignment 'left' for admin view)
 	// Report transfers to the app so a navigation that would kill one asks first.
@@ -411,7 +403,6 @@
 			onSend={async (prompt) => {
 				if (!prompt?.trim()) return;
 
-				const originThreadId = threadId;
 				const sessionEpoch = getChatSessionEpoch();
 				// Get uploaded file IDs and attachments from context
 				const fileIds = chatUIContext.uploadedFileIds;
@@ -419,7 +410,7 @@
 
 				// Build query args for optimistic update (must match ChatRoot's query)
 				const queryArgs: ListMessagesArgs = {
-					threadId: originThreadId,
+					threadId,
 					paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
 					streamArgs: { kind: 'list' as const, startOrder: 0 }
 				};
@@ -429,7 +420,7 @@
 					await client.mutation(
 						api.admin.support.mutations.sendAdminReply,
 						{
-							threadId: originThreadId,
+							threadId,
 							prompt,
 							fileIds: fileIds.length > 0 ? fileIds : undefined
 						},
