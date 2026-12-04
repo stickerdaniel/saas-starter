@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	runCommand,
@@ -42,7 +46,8 @@ function spawnedCommand(
 		stdout: options.stdout ?? null,
 		stderr: options.stderr ?? null,
 		exited: Promise.resolve(exit),
-		kill: vi.fn(() => true)
+		kill: vi.fn(() => true),
+		release: vi.fn()
 	};
 }
 
@@ -230,7 +235,7 @@ describe('runCommand', () => {
 			exit.resolve({ exitCode: 0, signal: null });
 			const result = await pending;
 
-			expect(result).toMatchObject({ ok: false, kind: 'spawn_failed' });
+			expect(result).toMatchObject({ ok: false, kind: 'spawn_failed', [stream]: '' });
 			if (result.ok) throw new Error('Expected stream failure');
 			expect(result.cause?.message).toBe('read failed with [REDACTED]');
 		}
@@ -299,6 +304,51 @@ describe('runCommand', () => {
 		expect(result).toMatchObject({ ok: false, kind: 'timed_out', signal: 'SIGKILL' });
 		expect(terminationSignals).toEqual(['SIGTERM', 'SIGKILL']);
 	});
+
+	it.skipIf(process.platform === 'win32')(
+		'settles a timeout and lets its caller exit while a descendant outside the process group holds the pipes (POSIX process groups; Windows ends the tree with taskkill /T)',
+		() => {
+			const dir = mkdtempSync(path.join(tmpdir(), 'command-runner-holder-'));
+			const pidFile = path.join(dir, 'holder.pid');
+			const child = [
+				"const { spawn } = require('node:child_process');",
+				"const { writeFileSync } = require('node:fs');",
+				"const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] });",
+				'writeFileSync(process.argv[process.argv.length - 1], String(holder.pid));',
+				'holder.unref();',
+				"process.stdout.write('holder started\\n');",
+				'setTimeout(() => {}, 60000);'
+			].join('\n');
+			const caller = [
+				'const [runner, child, pidFile] = process.argv.slice(-3);',
+				'import(runner).then(async ({ runCommand }) => {',
+				"	const result = await runCommand({ command: process.execPath, args: ['-e', child, pidFile], timeoutMs: 3000, terminationGraceMs: 200 });",
+				'	console.log(JSON.stringify({ kind: result.kind, stdout: result.stdout }));',
+				'});'
+			].join('\n');
+			try {
+				const run = spawnSync(
+					process.execPath,
+					['-e', caller, path.join(import.meta.dirname, 'command-runner.ts'), child, pidFile],
+					{ encoding: 'utf8', timeout: 10_000 }
+				);
+
+				expect({ status: run.status, signal: run.signal }).toEqual({ status: 0, signal: null });
+				expect(JSON.parse(run.stdout)).toEqual({ kind: 'timed_out', stdout: 'holder started\n' });
+				expect(() => process.kill(Number(readFileSync(pidFile, 'utf8')), 0)).not.toThrow();
+			} finally {
+				if (existsSync(pidFile)) {
+					try {
+						process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL');
+					} catch (error) {
+						expect(error).toMatchObject({ code: 'ESRCH' });
+					}
+				}
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+		20_000
+	);
 });
 
 describe('runCommandWithRetry', () => {

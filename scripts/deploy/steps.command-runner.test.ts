@@ -130,7 +130,8 @@ describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (sto
 				exited: new Promise((resolve) => {
 					settle = resolve;
 				}),
-				kill: vi.fn(() => true)
+				kill: vi.fn(() => true),
+				release: vi.fn()
 			};
 			const spawn = vi.fn((request: SpawnRequest) =>
 				matches(request) ? child : settledChild(defaultReply(request))

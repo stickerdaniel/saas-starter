@@ -82,7 +82,8 @@ export function settledChild(reply: Reply = {}): SpawnedCommand {
 		stdout: stream(reply.stdout ?? ''),
 		stderr: stream(reply.stderr ?? ''),
 		exited: Promise.resolve({ exitCode: reply.exitCode ?? 0, signal: null }),
-		kill: vi.fn(() => true)
+		kill: vi.fn(() => true),
+		release: vi.fn()
 	};
 }
 
