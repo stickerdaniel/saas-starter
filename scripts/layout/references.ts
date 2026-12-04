@@ -382,28 +382,6 @@ export const KEPT_REFERENCES: readonly KeptReferences[] = [
 		reason: FLAT_DATA
 	},
 	{
-		from: '.agents/skills/upstream-sync/scripts/apply-layout.test.ts',
-		sha256: 'd99723c7caf405c3813f5a86a0268ca3a5f170598c3715fe6957e3ad827aabb4',
-		literals: [
-			"'src/lib/utils.ts'",
-			"'src/lib/utils.test.ts'",
-			"'src/lib/effect/retry.ts'",
-			"'src/lib/effect/errors.ts'",
-			"'src/lib/emails/templates/types.ts'",
-			"'src/lib/components/ui/button/index.ts'",
-			"'src/lib/content/legal-metadata.ts'",
-			"'scripts/path-sets.ts'",
-			"'scripts/dev.ts'",
-			"'src/lib/convex/_generated/dataModel.d.ts'",
-			"'src/lib/config/site.ts'",
-			"'src/lib/config/legal.ts'",
-			"'src/lib/config/origin.ts'",
-			"'src/lib/config/origin.test.ts'",
-			"'src/'"
-		],
-		reason: FLAT_DATA
-	},
-	{
 		from: '.agents/skills/upstream-sync/scripts/layout-mapper.ts',
 		sha256: 'c22d310bec5fbe550570393b147c1aacaf3bbf0f021cf987b3b31c05c63b833b',
 		literals: ["'src/lib/'", "'static/'"],
@@ -612,12 +590,6 @@ export const KEPT_REFERENCES: readonly KeptReferences[] = [
 		sha256: 'e276487cd38478870bba94810c10f183db1fefc4b289b5fb78e3b57ef2a4d5af',
 		literals: ["'src/i18n/en.json'"],
 		reason: 'The test passes the path as a label of the text it checks.'
-	},
-	{
-		from: 'scripts/fixture-browser.ts',
-		sha256: '98097bf0265e03abb1b268e8d9f80075f00d1ba45579decad1b058cae33bbb3e',
-		literals: ["'../'", "'src/lib'"],
-		reason: 'The file moves into the app, whose root and #lib directory the literals then name.'
 	},
 	{
 		from: 'scripts/generate-logos.ts',

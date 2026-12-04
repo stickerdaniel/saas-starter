@@ -86,6 +86,96 @@ const MEMBER_REDUCTION_TEXT = Object.entries(MEMBER_REDUCTIONS)
 	)
 	.join('');
 
+const I18N_SYNC_CASE = [
+	"\tit('rewrites every stale generated file of a private tree through i18n:sync', async () => {",
+	"\t\tconst tree = fs.mkdtempSync(path.join(tmpdir(), 'i18n-sync-'));",
+	'\t\ttry {',
+	"\t\t\tconst { scripts } = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));",
+	'\t\t\tconst config = path.dirname(',
+	"\t\t\t\tfileURLToPath(import.meta.resolve('@repo/product-config/testing/package.json'))",
+	'\t\t\t);',
+	"\t\t\tconst manifest = fileURLToPath(import.meta.resolve('@repo/tooling/src/catalog-manifest.ts'));",
+	"\t\t\tconst staleWrangler = 'run_worker_first = []\\n';",
+	'\t\t\tconst expected = {',
+	"\t\t\t\t'packages/product-config/src/i18n/static-translations.generated.ts':",
+	'\t\t\t\t\trenderStaticTranslations(),',
+	"\t\t\t\t'apps/web/src/lib/i18n/language-codes.generated.js': renderLanguageCodes(),",
+	"\t\t\t\t'apps/web/src/lib/i18n/browser-translations.generated.ts': renderBrowserTranslations(),",
+	"\t\t\t\t'apps/web/src/lib/i18n/error-translations.generated.json': await renderErrorTranslations(),",
+	"\t\t\t\t'apps/web/wrangler.toml': renderWranglerConfig(staleWrangler)",
+	'\t\t\t};',
+	'\t\t\tconst copies: Array<readonly [string, string]> = [',
+	"\t\t\t\t[path.resolve('scripts/sync-locales.ts'), 'apps/web/scripts/sync-locales.ts'],",
+	"\t\t\t\t[path.join(config, 'package.json'), 'packages/product-config/package.json'],",
+	'\t\t\t\t[',
+	"\t\t\t\t\tpath.join(config, 'scripts/sync-locales.ts'),",
+	"\t\t\t\t\t'packages/product-config/scripts/sync-locales.ts'",
+	'\t\t\t\t],',
+	'\t\t\t\t...fs',
+	"\t\t\t\t\t.readdirSync(path.join(config, 'src/i18n'))",
+	"\t\t\t\t\t.filter((file) => file.endsWith('.json') || file === 'languages.ts')",
+	'\t\t\t\t\t.map(',
+	'\t\t\t\t\t\t(file) =>',
+	'\t\t\t\t\t\t\t[',
+	"\t\t\t\t\t\t\t\tpath.join(config, 'src/i18n', file),",
+	'\t\t\t\t\t\t\t\t`packages/product-config/src/i18n/${file}`',
+	'\t\t\t\t\t\t\t] as const',
+	'\t\t\t\t\t),',
+	"\t\t\t\t[manifest, 'packages/tooling/src/catalog-manifest.ts']",
+	'\t\t\t];',
+	'\t\t\tfor (const [from, to] of copies) {',
+	'\t\t\t\tfs.mkdirSync(path.dirname(path.join(tree, to)), { recursive: true });',
+	'\t\t\t\tfs.copyFileSync(from, path.join(tree, to));',
+	'\t\t\t}',
+	'\t\t\tconst write = (file: string, value: unknown) =>',
+	'\t\t\t\tfs.writeFileSync(path.join(tree, file), `${JSON.stringify(value)}\\n`);',
+	"\t\t\twrite('package.json', { private: true, workspaces: ['apps/*', 'packages/*'] });",
+	"\t\t\twrite('apps/web/package.json', {",
+	"\t\t\t\tname: '@repo/web',",
+	"\t\t\t\tscripts: { 'i18n:sync': scripts['i18n:sync'] }",
+	'\t\t\t});',
+	"\t\t\twrite('packages/tooling/package.json', {",
+	"\t\t\t\tname: '@repo/tooling',",
+	"\t\t\t\texports: { './src/catalog-manifest.ts': './src/catalog-manifest.ts' }",
+	'\t\t\t});',
+	"\t\t\tfor (const name of ['product-config', 'tooling']) {",
+	"\t\t\t\tfs.mkdirSync(path.join(tree, 'node_modules/@repo'), { recursive: true });",
+	'\t\t\t\tfs.symlinkSync(',
+	"\t\t\t\t\tpath.join(tree, 'packages', name),",
+	"\t\t\t\t\tpath.join(tree, 'node_modules/@repo', name),",
+	"\t\t\t\t\t'junction'",
+	'\t\t\t\t);',
+	'\t\t\t}',
+	'\t\t\tfor (const file of Object.keys(expected)) {',
+	'\t\t\t\tfs.mkdirSync(path.dirname(path.join(tree, file)), { recursive: true });',
+	'\t\t\t\tfs.writeFileSync(',
+	'\t\t\t\t\tpath.join(tree, file),',
+	"\t\t\t\t\tfile.endsWith('wrangler.toml') ? staleWrangler : 'stale\\n'",
+	'\t\t\t\t);',
+	'\t\t\t}',
+	'',
+	"\t\t\tconst result = spawnSync(testExecutable('bun'), ['run', 'i18n:sync'], {",
+	"\t\t\t\tcwd: path.join(tree, 'apps/web'),",
+	"\t\t\t\tencoding: 'utf8',",
+	'\t\t\t\ttimeout: 30_000',
+	'\t\t\t});',
+	'',
+	'\t\t\texpect(result.status, result.stderr).toBe(0);',
+	'\t\t\texpect(',
+	'\t\t\t\tObject.fromEntries(',
+	'\t\t\t\t\tObject.keys(expected).map((file) => [',
+	'\t\t\t\t\t\tfile,',
+	"\t\t\t\t\t\tfs.readFileSync(path.join(tree, file), 'utf8')",
+	'\t\t\t\t\t])',
+	'\t\t\t\t)',
+	'\t\t\t).toEqual(expected);',
+	'\t\t} finally {',
+	'\t\t\tfs.rmSync(tree, { recursive: true, force: true });',
+	'\t\t}',
+	'\t});',
+	''
+].join('\n');
+
 export interface PathLiteralEdits {
 	readonly sha256: string;
 	readonly edits: readonly Edit[];
@@ -96,6 +186,28 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 	...WORKFLOW_GUARD,
 	...HARNESS_CASES,
 	...CREATED_PROJECT_CASES,
+	'.agents/skills/upstream-sync/scripts/apply-layout.test.ts': {
+		sha256: 'd99723c7caf405c3813f5a86a0268ca3a5f170598c3715fe6957e3ad827aabb4',
+		edits: [
+			[
+				"import { dirname, join, resolve } from 'node:path';",
+				"import { dirname, join } from 'node:path';"
+			],
+			["const CHECKOUT = resolve(import.meta.dirname, '../../../..');\n", ''],
+			{
+				from: 'const ratchet = await selectRatchet(CHECKOUT);\n',
+				until: "\tit('fails on a tracked path that no rule covers'",
+				to: "describe('apply-layout --check', () => {\n"
+			}
+		]
+	},
+	'scripts/fixture-browser.ts': {
+		sha256: '98097bf0265e03abb1b268e8d9f80075f00d1ba45579decad1b058cae33bbb3e',
+		edits: [
+			["import { resolve, join } from 'node:path';", "import { join } from 'node:path';"],
+			["\t\t\t\t\tresolve: { alias: { '#lib': resolve(root, 'src/lib') } },\n", '']
+		]
+	},
 	'convex.json': {
 		sha256: 'a15b05aaf190bde453730f5dbce8950b4d13cac6e88d2388b147b7b51b362bda',
 		edits: [['"functions": "src/lib/convex/"', '"functions": "convex/"']]
@@ -252,7 +364,11 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			["['src/lib/dev/features.ts', 'source'],", "['shared/dev/features.ts', 'source'],"],
 			["['src/routes/+page.svelte', 'source'],", "['shared/dev/notice.ts', 'source'],"],
 			{ all: 'src/lib/confect', to: 'confect' },
-			{ all: 'src/lib/convex', to: 'convex' }
+			{ all: 'src/lib/convex', to: 'convex' },
+			[
+				"\t\trmSync(path.join(root, 'src'), { recursive: true });\n",
+				"\t\tfor (const directory of ['confect', CONVEX_DIR]) rmSync(path.join(root, directory), { recursive: true });\n"
+			]
 		]
 	},
 	'scripts/confect-dev.ts': {
@@ -569,7 +685,12 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 			[
 				"path.resolve('src/lib/i18n/static-translations.generated.ts')",
 				"fileURLToPath(\n\t\t\t\timport.meta.resolve('@repo/product-config/src/i18n/static-translations.generated.ts')\n\t\t\t)"
-			]
+			],
+			{
+				from: "\tit('rewrites every stale generated file of a private tree through i18n:sync'",
+				until: "\tit('keeps negotiated marketing routes server-rendered across adapters'",
+				to: `${I18N_SYNC_CASE}\n`
+			}
 		]
 	},
 	'scripts/path-sets.ts': {

@@ -37,6 +37,10 @@ export const CHECKER_HARNESS_EDITS: readonly Edit[] = [
 
 export const CREATOR_GUARD_TEST_EDITS: readonly Edit[] = [
 	[
+		'\t\tconst checkout = createCheckerClone();\n\t\tcheckout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...CLI_KNIP, status: 24 });\n',
+		"\t\tconst checkout = createCheckerClone();\n\t\tcheckout.env.GITHUB_ACTIONS = 'false';\n\t\tcheckout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...CLI_KNIP, status: 24 });\n"
+	],
+	[
 		"\t\t\t\tknipRunsIn(['', 'packages/create-saas-starter'])\n",
 		"\t\t\t\tknipRunsIn([\n\t\t\t\t\t'apps/web',\n\t\t\t\t\t'packages/backend',\n\t\t\t\t\t'packages/create-saas-starter',\n\t\t\t\t\t'packages/emails',\n\t\t\t\t\t'packages/eslint-plugin',\n\t\t\t\t\t'packages/product-config',\n\t\t\t\t\t'packages/tooling',\n\t\t\t\t\t'packages/ui'\n\t\t\t\t])\n"
 	],
