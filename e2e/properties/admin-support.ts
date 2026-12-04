@@ -21,9 +21,10 @@ import { ATTACHMENT_FIXTURE, SEEDED_QUESTION } from './seed.ts';
 
 const staysOnAdminSupport = clicks.filter((action) => {
 	if (!isAction(action, 'Click')) return true;
-	const { id, tag, href } = action.Click.fingerprint;
-	// The user menu holds Log out, which ends the session the run signed in with.
-	if (id === 'user-menu-trigger') return false;
+	const { id, tag, href, testId } = action.Click.fingerprint;
+	// The user menu and the marketing header hold Log out, which ends the session the run signed in with.
+	if (id === 'user-menu-trigger' || testId === 'logout-button' || testId === 'marketing-nav-logout')
+		return false;
 	return tag !== 'a' || (href !== null && href.includes('/admin/support'));
 });
 

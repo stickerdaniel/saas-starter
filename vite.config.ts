@@ -541,7 +541,13 @@ export default defineConfig(async ({ command, mode }) => {
 			]
 		},
 		optimizeDeps: {
-			include: ['svelte-konva', 'konva', 'svelte-streamdown/code', 'svelte-streamdown/math']
+			include: [
+				'svelte-konva',
+				'konva',
+				'svelte-streamdown/code',
+				'svelte-streamdown/math',
+				'@lucide/svelte/icons/corner-down-left'
+			]
 		},
 		ssr: {
 			// The SSR prebundle copies Svelte's context into a second module.
