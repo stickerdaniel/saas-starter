@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { ATTACHMENT_FIXTURE } from '../e2e/properties/seed';
 import {
 	bombadilHeading,
 	classifyRun,
@@ -44,7 +45,9 @@ const RECORDED_LINE = JSON.stringify({
 			{
 				index: 3,
 				name: 'composers',
-				value: [{ thread: 'm97bjccey9tvm1rqj8v85jgk998kd7x8', draft: 'zq/o#Ò+\u2009)w9' }],
+				value: [
+					{ thread: 'm97bjccey9tvm1rqj8v85jgk998kd7x8', draft: 'zq/o#Ò+\u2009)w9', files: [] }
+				],
 				time: 1796302893823200
 			}
 		],
@@ -62,7 +65,7 @@ const DOCUMENT = 1796310984144.1;
 const THREAD = 'm97bjccey9tvm1rqj8v85jgk998kd7x8';
 const OTHER_THREAD = 'm975vpyrdknkdgk2hbwfzv0ays7kd8sh';
 
-type Composer = { thread: string | null; draft: string };
+type Composer = { thread: string | null; draft: string; files?: string[] };
 
 function state(
 	index: number,
@@ -86,7 +89,7 @@ function state(
 					name: 'place',
 					value: { path: pathname, open: searchParams.get('support') === 'open', document }
 				},
-				{ name: 'composers', value: composers }
+				{ name: 'composers', value: composers.map((shown) => ({ files: [], ...shown })) }
 			],
 			violations
 		}
@@ -113,6 +116,8 @@ const clean: TraceSummary = {
 	breakpointCrossings: 0,
 	layoutComparisons: 0,
 	layoutHeld: 0,
+	fileComparisons: 0,
+	fileHeld: 0,
 	missingCells: [],
 	violations: []
 };
@@ -292,6 +297,12 @@ describe('summarizeTrace on the admin support page', () => {
 		shown.metadata.snapshots.push({ name: 'viewport', value: width });
 		return shown;
 	};
+	const stored = (shown: TraceState, files: Record<string, string[]>) => {
+		shown.metadata.snapshots.push({ name: 'storedFiles', value: files });
+		return shown;
+	};
+	const FILE = ATTACHMENT_FIXTURE.name;
+	const CHIP = `${FILE}38 B`;
 
 	it('counts a resize across a breakpoint that keeps the draft as a held layout comparison', () => {
 		const summary = summarizeTrace(
@@ -345,9 +356,74 @@ describe('summarizeTrace on the admin support page', () => {
 		expect(summary.threadSwitches).toBe(2);
 	});
 
-	it('names the viewport cell only on a surface that reads it', () => {
+	it('counts a return that shows every stored file of the thread as a held file comparison', () => {
+		const summary = summarizeTrace(
+			[
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
+					[THREAD]: [FILE]
+				}),
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), { [THREAD]: [FILE] })
+			],
+			ADMIN
+		);
+		expect(summary).toMatchObject({ fileComparisons: 1, fileHeld: 1 });
+	});
+
+	it('counts a return without the chip of a stored file as a file comparison that failed', () => {
+		const summary = summarizeTrace(
+			[
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
+					[THREAD]: [FILE]
+				}),
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), { [THREAD]: [FILE] })
+			],
+			ADMIN
+		);
+		expect(summary).toMatchObject({ fileComparisons: 1, fileHeld: 0 });
+	});
+
+	it('compares no files on a return after the stored list emptied or the document changed', () => {
+		const sent = summarizeTrace(
+			[
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
+					[THREAD]: [FILE]
+				}),
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), {}),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), {})
+			],
+			ADMIN
+		);
+		const reloaded = summarizeTrace(
+			[
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
+					[THREAD]: [FILE]
+				}),
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
+				stored(
+					state(
+						2,
+						2,
+						'/en/admin/support',
+						{ Click: {} },
+						[],
+						[{ thread: THREAD, draft: '' }],
+						DOCUMENT + 1
+					),
+					{
+						[THREAD]: [FILE]
+					}
+				)
+			],
+			ADMIN
+		);
+		expect([sent.fileComparisons, reloaded.fileComparisons]).toEqual([0, 0]);
+	});
+
+	it('names the cells of the admin page only on that surface', () => {
 		const bare = state(0, 0, '/en/admin/support', null);
-		expect(summarizeTrace([bare], ADMIN).missingCells).toEqual(['viewport']);
+		expect(summarizeTrace([bare], ADMIN).missingCells).toEqual(['storedFiles', 'viewport']);
 		expect(summarize([bare]).missingCells).toEqual([]);
 	});
 });
@@ -432,24 +508,27 @@ describe('classifyRun without a plant', () => {
 		}
 	);
 
-	it.each([{ threadSwitches: 2 }, { breakpointCrossings: 6 }, { layoutComparisons: 2 }])(
-		'refuses an admin support run below a minimum: %o',
-		(short) => {
-			const explored = {
-				...clean,
-				threadSwitches: 9,
-				breakpointCrossings: 9,
-				layoutComparisons: 9
-			};
-			const minimumsPer180Seconds = ADMIN.minimumsPer180Seconds;
-			expect(classifyRun(facts({ minimumsPer180Seconds, summary: explored }))).toEqual({
-				outcome: 'completed'
-			});
-			expect(
-				classifyRun(facts({ minimumsPer180Seconds, summary: { ...explored, ...short } }))
-			).toEqual({ outcome: 'harness-error', reason: 'under-explored' });
-		}
-	);
+	it.each([
+		{ threadSwitches: 2 },
+		{ breakpointCrossings: 6 },
+		{ layoutComparisons: 2 },
+		{ fileComparisons: 0 }
+	])('refuses an admin support run below a minimum: %o', (short) => {
+		const explored = {
+			...clean,
+			threadSwitches: 9,
+			breakpointCrossings: 9,
+			layoutComparisons: 9,
+			fileComparisons: 9
+		};
+		const minimumsPer180Seconds = ADMIN.minimumsPer180Seconds;
+		expect(classifyRun(facts({ minimumsPer180Seconds, summary: explored }))).toEqual({
+			outcome: 'completed'
+		});
+		expect(
+			classifyRun(facts({ minimumsPer180Seconds, summary: { ...explored, ...short } }))
+		).toEqual({ outcome: 'harness-error', reason: 'under-explored' });
+	});
 
 	it('scales the minimums with the time limit', () => {
 		const short = {
