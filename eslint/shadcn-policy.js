@@ -390,8 +390,6 @@ export const restyleOwners = [
 				'flex',
 				'items-center',
 				'gap-3',
-				'border-border/30',
-				'px-5',
 				'transition-colors',
 				'duration-150',
 				'h-auto',
@@ -400,9 +398,6 @@ export const restyleOwners = [
 				'whitespace-normal',
 				'font-normal',
 				'shadow-none',
-				'active:translate-y-0',
-				'border-b',
-				'p-4',
 				'text-left'
 			]
 		}

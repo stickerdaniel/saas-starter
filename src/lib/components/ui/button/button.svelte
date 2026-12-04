@@ -50,7 +50,8 @@
 				// Declared after size so the pill radius replaces a size's radius.
 				shape: {
 					default: '',
-					pill: 'rounded-full'
+					pill: 'rounded-full',
+					row: 'rounded-none bg-clip-border'
 				},
 				justify: {
 					center: '',
