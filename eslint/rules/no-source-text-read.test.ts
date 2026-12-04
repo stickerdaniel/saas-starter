@@ -226,6 +226,15 @@ describe('no-source-text-read', () => {
 		expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
 	});
 
+	it('resolves a rooted raw glob against the workspace of the test file', () => {
+		expect(
+			reports(
+				`import.meta.glob('/src/rules/*.js', { query: '?raw' });`,
+				'packages/eslint-plugin/src/rules.test.ts'
+			)
+		).toEqual([]);
+	});
+
 	it.each([
 		[
 			'destructuring',

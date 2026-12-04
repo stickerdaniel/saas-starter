@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aliasOf, WORKSPACE_ALIASES, workspaceOf } from '../workspace-aliases.js';
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const LIB_ALIAS = '#lib/';
 const INDEX_FILE = /^index(\.(js|ts))?$/;
 
 function absoluteFilename(context) {
@@ -13,9 +13,10 @@ function absoluteFilename(context) {
 }
 
 function resolvedTarget(specifier, directory) {
-	if (specifier.startsWith(LIB_ALIAS)) {
-		return path.join(REPOSITORY_ROOT, 'src/lib', specifier.slice(LIB_ALIAS.length));
-	}
+	const relativeDirectory = path.relative(REPOSITORY_ROOT, directory).split(path.sep).join('/');
+	const { aliases } = workspaceOf(WORKSPACE_ALIASES, `${relativeDirectory}/`);
+	const alias = aliasOf(aliases, specifier);
+	if (alias) return path.join(REPOSITORY_ROOT, alias.base, alias.authored);
 	if (specifier === '.' || specifier.startsWith('./') || specifier.startsWith('../')) {
 		return path.resolve(directory, specifier);
 	}
