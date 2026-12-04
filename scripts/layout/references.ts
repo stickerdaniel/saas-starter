@@ -653,7 +653,7 @@ export const KEPT_REFERENCES: readonly KeptReferences[] = [
 	},
 	{
 		from: 'scripts/ui-properties.ts',
-		sha256: 'bd7cd7bc6de0a45e7ebab5514c4080b88b717dbc42ed5222b6473f216aea9350',
+		sha256: 'ff2db13764d42745183c2d9b604fbfdd49fe17e71debd06ed1c5635551ab00b8',
 		literals: ["'..'", "'test-results', 'properties'"],
 		reason: WORKSPACE_OUTPUTS
 	},
