@@ -154,6 +154,21 @@ export default {
 						type: 'array',
 						items: { type: 'string', pattern: '^/' },
 						uniqueItems: true
+					},
+					componentReplacements: {
+						type: 'array',
+						items: {
+							type: 'object',
+							properties: {
+								file: { type: 'string' },
+								name: { type: 'string' },
+								builder: { enum: [...RAW_REGISTRARS, ...GENERIC_REGISTRARS] },
+								reason: { type: 'string' }
+							},
+							required: ['file', 'name', 'builder'],
+							additionalProperties: false
+						},
+						uniqueItems: true
 					}
 				},
 				additionalProperties: false
@@ -163,11 +178,11 @@ export default {
 			constructorSubpath:
 				'Import from `{{root}}` instead of `{{source}}`. The registration rules read the Confect constructors only through the package root.',
 			testModuleImport:
-				'Move what `{{source}}` provides out of the test files. The registration rules skip test files, so application code loads nothing from them.',
+				'Move what `{{source}}` provides out of the test files. The access rules skip test files, so only another test file loads code from one.',
 			specForwarding:
 				'Build this group in this spec file. A spec file that forwards a group from another module registers its functions under its own group name, outside the library list.',
 			plainRegistration:
-				'Register this function as a native Confect spec with `FunctionSpec` and `FunctionImpl.make`. `{{name}}` from {{module}} registers a plain Convex function, which only the library functions and HTTP routes in `eslint/convex-registrars.js` keep.',
+				'Register this function as a native Confect spec with `FunctionSpec` and `FunctionImpl.make`. `{{name}}` from {{module}} registers a plain Convex function, which only the library functions, HTTP routes and component replacements in `eslint/convex-registrars.js` keep.',
 			unlistedPlainSpec:
 				'Write `{{id}}` as a native Confect spec. A plain spec stays only for a function a library creates, listed in CONFECT_LIBRARY_FUNCTIONS in `eslint/convex-registrars.js`.',
 			unlistedHttpRoute:
@@ -205,12 +220,18 @@ export default {
 			confectDirectory = 'src/lib/confect',
 			libraryFunctions = [],
 			httpFile = 'src/lib/confect/http.ts',
-			httpRoutes = []
+			httpRoutes = [],
+			componentReplacements = []
 		} = context.options[0] ?? {};
 		const confectRoot = path.resolve(context.cwd, confectDirectory);
 		const listed = new Set(libraryFunctions);
 		const isHttpFile = path.resolve(context.cwd, httpFile) === path.resolve(context.filename);
 		const listedRoutes = new Set(httpRoutes);
+		const relativeFile = path.relative(context.cwd, context.filename).replaceAll('\\', '/');
+		const unclaimedReplacements = componentReplacements.filter(
+			(replacement) => replacement.file === relativeFile
+		);
+		const isTestFile = TEST_MODULE.test(relativeFile);
 		const isSpecFile = context.filename.endsWith('.spec.ts');
 
 		function isImportOf(identifier, source, name) {
@@ -269,7 +290,7 @@ export default {
 		function checkSourceExport(node, typeOnly) {
 			const source = node.source.value;
 			if (typeOnly) return;
-			if (TEST_MODULE.test(source)) {
+			if (!isTestFile && TEST_MODULE.test(source)) {
 				context.report({ node, messageId: 'testModuleImport', data: { source } });
 			}
 			const subpath = CONFECT_SUBPATH.exec(source);
@@ -338,6 +359,28 @@ export default {
 			const routePath = config.properties.find((entry) => entry.key.name === 'path');
 			return isStringLiteral(routePath?.value) && listedRoutes.has(routePath.value.value);
 		}
+
+		function claimReplacement(identifier, builder) {
+			const call = identifier.parent;
+			const property = call.parent;
+			if (
+				call.type !== 'CallExpression' ||
+				call.callee !== identifier ||
+				property?.type !== 'Property' ||
+				property.value !== call ||
+				property.computed ||
+				property.key.type !== 'Identifier'
+			) {
+				return false;
+			}
+			const index = unclaimedReplacements.findIndex(
+				(replacement) => replacement.name === property.key.name && replacement.builder === builder
+			);
+			if (index === -1) return false;
+			unclaimedReplacements.splice(index, 1);
+			return true;
+		}
+
 		const isListedLibraryFunction = (group, name) =>
 			listed.has(plainFunctionId(context, group, name, PLAIN_SPECS, confectRoot));
 
@@ -581,7 +624,7 @@ export default {
 		return {
 			ImportDeclaration(node) {
 				const typeOnly = isTypeOnly(node, 'importKind');
-				if (!typeOnly && TEST_MODULE.test(node.source.value)) {
+				if (!typeOnly && !isTestFile && TEST_MODULE.test(node.source.value)) {
 					context.report({
 						node,
 						messageId: 'testModuleImport',
@@ -651,11 +694,16 @@ export default {
 						}
 						continue;
 					}
-					context.report({
-						node: specifier,
-						messageId: 'plainRegistration',
-						data: { name, module }
-					});
+					const unclaimed = references.filter(
+						({ identifier }) => !claimReplacement(identifier, name)
+					);
+					if (references.length === 0 || unclaimed.length > 0) {
+						context.report({
+							node: specifier,
+							messageId: 'plainRegistration',
+							data: { name, module }
+						});
+					}
 					for (const { identifier } of references) {
 						const parent = identifier.parent;
 						if (parent.type === 'CallExpression' && parent.callee === identifier) {

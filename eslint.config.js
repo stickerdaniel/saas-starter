@@ -40,8 +40,9 @@ import { enforcedShadcnConfig } from './eslint/shadcn-policy.js';
 import { WORKSPACE_ALIASES, workspaceOf } from './eslint/workspace-aliases.js';
 import {
 	CONFECT_LIBRARY_FUNCTIONS,
+	PLAIN_COMPONENT_REPLACEMENTS,
 	PLAIN_HTTP_ROUTES,
-	PLAIN_REGISTRATION_PATHS
+	UNCHECKED_ACCESS_PATHS
 } from './eslint/convex-registrars.js';
 import saasStarterPlugin from 'eslint-plugin-saas-starter';
 
@@ -897,7 +898,7 @@ export default defineConfig(
 	// eslint/rules/convex-canonical-registration.js.
 	{
 		files: convexRuntimeFiles,
-		ignores: Object.keys(PLAIN_REGISTRATION_PATHS),
+		ignores: Object.keys(UNCHECKED_ACCESS_PATHS),
 		plugins: {
 			local: localPlugin
 		},
@@ -917,7 +918,6 @@ export default defineConfig(
 	},
 	{
 		files: ['src/**/*.ts', 'src/**/*.js', 'src/**/*.svelte'],
-		ignores: Object.keys(PLAIN_REGISTRATION_PATHS),
 		plugins: {
 			local: localPlugin
 		},
@@ -926,7 +926,8 @@ export default defineConfig(
 				'error',
 				{
 					libraryFunctions: Object.values(CONFECT_LIBRARY_FUNCTIONS).flat(),
-					httpRoutes: Object.keys(PLAIN_HTTP_ROUTES)
+					httpRoutes: Object.keys(PLAIN_HTTP_ROUTES),
+					componentReplacements: PLAIN_COMPONENT_REPLACEMENTS
 				}
 			]
 		}

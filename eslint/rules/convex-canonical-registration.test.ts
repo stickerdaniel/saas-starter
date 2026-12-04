@@ -622,7 +622,14 @@ describe('convex-canonical-registration ratchet', () => {
 									confectDirectory: 'confect',
 									libraryFunctions,
 									httpFile: 'confect/http.ts',
-									httpRoutes: ['/resend-webhook']
+									httpRoutes: ['/resend-webhook'],
+									componentReplacements: [
+										{
+											file: 'confect/__tests__/upload.test.ts',
+											name: 'finalizeUpload',
+											builder: 'mutationGeneric'
+										}
+									]
 								}
 							]
 						}
@@ -786,6 +793,77 @@ describe('convex-canonical-registration ratchet', () => {
 		['a side-effect import', `import './__tests__/setup';`]
 	])('reports %s from a test file', (_label, code) => {
 		expect(ratchetMessageIds(code, 'confect/http.ts')).toEqual(['testModuleImport']);
+	});
+
+	it('passes an import from a test file into another test file', () => {
+		expect(
+			ratchetMessageIds(
+				`import { fixture } from '../__tests__/fixture';\nexport { setup } from './setup.test';`,
+				'confect/chat/context.test.ts'
+			)
+		).toEqual([]);
+	});
+
+	const replacement = (key: string, builder = 'mutationGeneric') =>
+		`import { ${builder} } from 'convex/server';
+		export const upload = { ${key}: ${builder}({ args: {}, handler: async () => null }) };`;
+
+	it('passes a listed component replacement in its file', () => {
+		expect(
+			ratchetMessageIds(replacement('finalizeUpload'), 'confect/__tests__/upload.test.ts')
+		).toEqual([]);
+	});
+
+	it.each([
+		['an unlisted name', replacement('deleteFiles'), 'confect/__tests__/upload.test.ts'],
+		[
+			'a listed name in another file',
+			replacement('finalizeUpload'),
+			'confect/__tests__/other.test.ts'
+		],
+		['a computed key', replacement(`['finalizeUpload']`), 'confect/__tests__/upload.test.ts'],
+		[
+			'a second registration beside the listed one',
+			`import { mutationGeneric } from 'convex/server';
+			export const upload = { finalizeUpload: mutationGeneric({ args: {}, handler: async () => null }) };
+			export const extra = mutationGeneric({ args: {}, handler: async () => null });`,
+			'confect/__tests__/upload.test.ts'
+		],
+		[
+			'a second registration under the listed name',
+			`import { mutationGeneric } from 'convex/server';
+			export const upload = { finalizeUpload: mutationGeneric({ args: {}, handler: async () => null }) };
+			export const other = { finalizeUpload: mutationGeneric({ args: {}, handler: async () => null }) };`,
+			'confect/__tests__/upload.test.ts'
+		],
+		[
+			'the listed name under another builder',
+			replacement('finalizeUpload', 'actionGeneric'),
+			'confect/__tests__/upload.test.ts'
+		]
+	])('reports %s as a plain registration', (_label, code, file) => {
+		expect(ratchetMessageIds(code, file)).toEqual(['plainRegistration']);
+	});
+
+	it('reports a test path import in a checkout below a __tests__ directory', () => {
+		const project = path.join(directory, '__tests__', 'project');
+		expect(
+			new Linter({ configType: 'flat', cwd: project })
+				.verify(`import { plainHandler } from './__tests__/plainRoute';`, config, {
+					filename: path.join(project, 'confect/http.ts')
+				})
+				.map((message) => message.messageId)
+		).toEqual(['testModuleImport']);
+	});
+
+	it('passes a test fixture import in a test file with Windows separators', () => {
+		expect(
+			linter
+				.verify(`import { setup } from './setup.test';`, config, {
+					filename: `${directory}/confect\\__tests__\\fixture.ts`
+				})
+				.map((message) => message.messageId)
+		).toEqual([]);
 	});
 
 	it('passes a type import from a test file', () => {

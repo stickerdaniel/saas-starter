@@ -57,8 +57,6 @@ const probe = GroupSpec.make()
 	.addFunction(FunctionSpec.publicMutation({ name: 'mutation', returns: () => Schema.Null }))
 	.addFunction(FunctionSpec.publicAction({ name: 'action', returns: () => Schema.Null }));
 
-const logged = () => logEveryLevel.pipe(Effect.as(null));
-
 const route = EffectHttpRouter.add('GET', '/log-probe', () =>
 	logEveryLevel.pipe(Effect.as(HttpServerResponse.empty({ status: 204 })))
 );
@@ -72,9 +70,24 @@ const harness = () =>
 				databaseSchema,
 				GroupImpl.make(databaseSchema, probe).pipe(
 					Layer.provide([
-						FunctionImpl.make(databaseSchema, probe, 'query', logged),
-						FunctionImpl.make(databaseSchema, probe, 'mutation', logged),
-						FunctionImpl.make(databaseSchema, probe, 'action', logged)
+						FunctionImpl.make(databaseSchema, probe, 'query', () =>
+							Effect.gen(function* () {
+								yield* logEveryLevel;
+								return null;
+							})
+						),
+						FunctionImpl.make(databaseSchema, probe, 'mutation', () =>
+							Effect.gen(function* () {
+								yield* logEveryLevel;
+								return null;
+							})
+						),
+						FunctionImpl.make(databaseSchema, probe, 'action', () =>
+							Effect.gen(function* () {
+								yield* logEveryLevel;
+								return null;
+							})
+						)
 					]),
 					GroupImpl.finalize
 				)

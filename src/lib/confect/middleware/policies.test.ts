@@ -66,24 +66,55 @@ const visitorGroup = GroupSpec.make()
 		})
 	);
 
-const refusal = <const Name extends string, Codec extends Schema.Codec<object, object>>(
-	name: Name,
-	codec: Codec
-) =>
-	FunctionSpec.publicMutation({
-		name,
-		args: () => ({ refusal: codec }),
-		returns: () => Schema.Null,
-		error: () => codec
-	});
-
 const wireGroup = GroupSpec.make()
-	.addFunction(refusal('admin', AdminRefusalCodec))
-	.addFunction(refusal('rateLimited', RateLimitedCodec))
-	.addFunction(refusal('auth', AuthRefusalCodec))
-	.addFunction(refusal('file', FileRefusalCodec))
-	.addFunction(refusal('notificationPreference', NotificationPreferenceRefusalCodec))
-	.addFunction(refusal('support', SupportRefusalCodec));
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'admin',
+			args: () => ({ refusal: AdminRefusalCodec }),
+			returns: () => Schema.Null,
+			error: () => AdminRefusalCodec
+		})
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'rateLimited',
+			args: () => ({ refusal: RateLimitedCodec }),
+			returns: () => Schema.Null,
+			error: () => RateLimitedCodec
+		})
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'auth',
+			args: () => ({ refusal: AuthRefusalCodec }),
+			returns: () => Schema.Null,
+			error: () => AuthRefusalCodec
+		})
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'file',
+			args: () => ({ refusal: FileRefusalCodec }),
+			returns: () => Schema.Null,
+			error: () => FileRefusalCodec
+		})
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'notificationPreference',
+			args: () => ({ refusal: NotificationPreferenceRefusalCodec }),
+			returns: () => Schema.Null,
+			error: () => NotificationPreferenceRefusalCodec
+		})
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'support',
+			args: () => ({ refusal: SupportRefusalCodec }),
+			returns: () => Schema.Null,
+			error: () => SupportRefusalCodec
+		})
+	);
 
 const modules = {
 	...convexModules,

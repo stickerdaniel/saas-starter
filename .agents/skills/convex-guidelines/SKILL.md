@@ -7,7 +7,7 @@ description: Canonical Convex backend coding patterns — validators, function r
 
 These guidelines must be followed when writing, reviewing, or modifying any Convex backend code.
 
-A function in `src/lib/confect/` is registered as a native Confect spec and implementation, as `src/lib/confect/AGENTS.md` ("Layout") describes. The plain `query`, `mutation` and `action` registrations in the examples below show Convex semantics: arguments, return values, calls, pagination and storage. Outside test files, lint rejects them as written in `src/lib/confect/`.
+A function in `src/lib/confect/` is registered as a native Confect spec and implementation, as `src/lib/confect/AGENTS.md` ("Layout") describes. The plain `query`, `mutation` and `action` registrations in the examples below show Convex semantics: arguments, return values, calls, pagination and storage. Lint rejects them as written in `src/lib/confect/`.
 
 ## Function Guidelines
 
