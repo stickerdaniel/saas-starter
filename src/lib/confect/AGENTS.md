@@ -35,7 +35,7 @@ Generated Convex bindings may change as a local backend side effect. Revert `_ge
 
 ## Authentication and authorization
 
-Use the local Better Auth component. Derive identity server-side; never authorize from a caller-supplied user ID. `/app/**` and `/admin/**` route protection lives in server hooks. Restricted backend functions enforce authorization independently of route protection.
+Use the local Better Auth component. Derive identity server-side; never authorize from a caller-supplied user ID. Support functions are an exception by design: anyone can start and continue a support thread without signing in, so the `VisitorAccess` middleware accepts a caller-supplied `anonymousUserId` (`anon_*`) when no account session exists and provides it as `SupportOwner`. Check every support thread and file against that owner. `/app/**` and `/admin/**` route protection lives in server hooks. Restricted backend functions enforce authorization independently of route protection.
 
 The public E2E functions, declared in `src/lib/confect/tests.spec.ts` and guarded by the secret check in `tests.impl.ts`, are safe only while `AUTH_E2E_TEST_SECRET` is absent from production. Never configure that variable in the production Convex environment.
 
