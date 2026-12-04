@@ -1,49 +1,59 @@
+import type { PageRouteId } from '$app/types';
 import { SUPPORTED_LANGUAGES } from '#lib/i18n/languages.js';
 
+type ReportedSegment<Segment extends string> = Segment extends '' | '[[lang]]' | `(${string})`
+	? ''
+	: `/${Segment}`;
+type ReportedSegments<Id extends string> = Id extends `${infer Segment}/${infer Rest}`
+	? `${ReportedSegment<Segment>}${ReportedSegments<Rest>}`
+	: ReportedSegment<Id>;
+type ReportedPath<Id extends string> = ReportedSegments<Id> extends '' ? '/' : ReportedSegments<Id>;
+
 /**
- * Every page route, as a path without its locale prefix. Paths that match none of
- * these are reported as `/404`, so text someone typed into a URL (the catch-all
- * route renders anything) never reaches analytics.
+ * Every page route but the catch-all, keyed by its route id, with the path it is
+ * reported as. Paths that match none of these are reported as `/404`, so text someone
+ * typed into a URL (the catch-all route renders anything) never reaches analytics.
  *
- * `routes.test.ts` fails when a `+page.svelte` is added or removed without updating
- * this list. A route with a `[param]` segment is reported with the placeholder, not
- * the value; if a param holds personal data, that is the behaviour you want. A final
- * `[...rest]` segment stands for zero or more segments.
+ * A route with a `[param]` segment is reported with the placeholder, not the value; if
+ * a param holds personal data, that is the behaviour you want. A final `[...rest]`
+ * segment stands for zero or more segments.
  */
-export const ANALYTICS_ROUTES = [
-	'/',
-	'/email-verified',
-	'/forgot-password',
-	'/oauth/consent',
-	'/passkey-setup',
-	'/reset-password',
-	'/signin',
-	'/signup',
-	'/about',
-	'/contact',
-	'/impressum',
-	'/pricing',
-	'/privacy',
-	'/terms',
-	'/docs/[...slug]',
-	'/admin',
-	'/admin/audit-log',
-	'/admin/dashboard',
-	'/admin/licenses',
-	'/admin/settings',
-	'/admin/support',
-	'/admin/users',
-	'/app',
-	'/app/ai-chat',
-	'/app/community-chat',
-	'/app/settings',
-	'/shadcn-demo'
-] as const;
+const ANALYTICS_ROUTES = {
+	'/[[lang]]/(marketing)': '/',
+	'/[[lang]]/(auth)/email-verified': '/email-verified',
+	'/[[lang]]/(auth)/forgot-password': '/forgot-password',
+	'/[[lang]]/(auth)/oauth/consent': '/oauth/consent',
+	'/[[lang]]/(auth)/passkey-setup': '/passkey-setup',
+	'/[[lang]]/(auth)/reset-password': '/reset-password',
+	'/[[lang]]/(auth)/signin': '/signin',
+	'/[[lang]]/(auth)/signup': '/signup',
+	'/[[lang]]/(marketing)/about': '/about',
+	'/[[lang]]/(marketing)/contact': '/contact',
+	'/[[lang]]/(marketing)/impressum': '/impressum',
+	'/[[lang]]/(marketing)/pricing': '/pricing',
+	'/[[lang]]/(marketing)/privacy': '/privacy',
+	'/[[lang]]/(marketing)/terms': '/terms',
+	'/[[lang]]/(docs)/docs/[...slug]': '/docs/[...slug]',
+	'/[[lang]]/admin': '/admin',
+	'/[[lang]]/admin/audit-log': '/admin/audit-log',
+	'/[[lang]]/admin/dashboard': '/admin/dashboard',
+	'/[[lang]]/admin/licenses': '/admin/licenses',
+	'/[[lang]]/admin/settings': '/admin/settings',
+	'/[[lang]]/admin/support': '/admin/support',
+	'/[[lang]]/admin/users': '/admin/users',
+	'/[[lang]]/app': '/app',
+	'/[[lang]]/app/ai-chat': '/app/ai-chat',
+	'/[[lang]]/app/community-chat': '/app/community-chat',
+	'/[[lang]]/app/settings': '/app/settings',
+	'/[[lang]]/shadcn-demo': '/shadcn-demo'
+} satisfies {
+	[Id in Exclude<PageRouteId, '/[[lang]]/[...path]'>]: ReportedPath<Id>;
+};
 
 export const NOT_FOUND_PATH = '/404';
 
 const LANGUAGE_CODES = new Set<string>(SUPPORTED_LANGUAGES.map((language) => language.code));
-const TEMPLATES = ANALYTICS_ROUTES.map((route) => route.split('/').filter(Boolean));
+const TEMPLATES = Object.values(ANALYTICS_ROUTES).map((route) => route.split('/').filter(Boolean));
 
 function matchTemplate(segments: string[]): string[] | undefined {
 	for (const template of TEMPLATES) {

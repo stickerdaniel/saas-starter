@@ -32,7 +32,7 @@ Only pageviews and the product events you add with `captureAnalyticsEvent` from 
 Every event is rewritten before sending:
 
 - URLs keep the origin, a known route path and bounded `utm_*` values. Other query parameters, fragments and credentials are removed.
-- A path that is not a known page is reported as `/404`, so text typed into an address never reaches PostHog. Add new pages to [`src/lib/analytics/routes.ts`](../../../src/lib/analytics/routes.ts); a test fails until you do.
+- A path that is not a known page is reported as `/404`, so text typed into an address never reaches PostHog. Add new pages to [`src/lib/analytics/routes.ts`](../../../src/lib/analytics/routes.ts); the type check fails until you do.
 - Referrers are reduced to their origin. Search keywords, page titles and ad click ids are dropped.
 - Signed-in users are identified by their user id only, never by email or name. Nothing is sent while an admin impersonates a user.
 
