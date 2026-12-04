@@ -858,4 +858,38 @@ describe('workflow compatibility', () => {
 			rmSync(directory, { recursive: true, force: true });
 		}
 	}, 60_000);
+
+	it('verifies the preview identity after one failed read of a metadata file', async () => {
+		let failing = '';
+		const site = await serve((request, response) => {
+			if (request.url === failing) {
+				failing = '';
+				return json(response, { message: 'unavailable' }, 503);
+			}
+			json(
+				response,
+				request.url === '/_app/version.json'
+					? { version: sha }
+					: { ...backends, sourceSha: sha, buildUuid: current, generatedAt: 'now' }
+			);
+		});
+		const version = '/_app/version.json';
+		const discovery = '/.well-known/e2e-config.json';
+		for (const [policy, args, file, reads] of [
+			['cf-build', ['--wait-for-revision'], version, [version, version, discovery]],
+			['generic', [], discovery, [version, discovery, discovery]]
+		] as const) {
+			failing = file;
+			const result = await runCli(['check-policy', ...args], {
+				E2E_METADATA_POLICY: policy,
+				E2E_EXPECTED_SHA: sha,
+				E2E_BUILD_UUID: current,
+				PUBLIC_SITE_URL: site.origin,
+				PUBLIC_CONVEX_URL: backends.convexUrl,
+				PUBLIC_CONVEX_SITE_URL: backends.convexSiteUrl
+			});
+			expect(result.code, result.output).toBe(0);
+			expect(site.paths.splice(0)).toEqual(reads);
+		}
+	}, 30_000);
 });
