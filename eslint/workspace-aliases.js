@@ -51,5 +51,16 @@ export const WORKSPACE_ALIASES = readWorkspaceAliases(
 );
 
 export function workspaceOf(workspaces, relativePath) {
-	return workspaces.find(({ directory }) => relativePath.startsWith(directory));
+	return workspaces
+		.filter(({ directory }) => relativePath.startsWith(directory))
+		.reduce((longest, workspace) =>
+			workspace.directory.length > longest.directory.length ? workspace : longest
+		);
+}
+
+export function aliasOf(aliases, specifier) {
+	const prefix = Object.keys(aliases)
+		.filter((key) => specifier.startsWith(key))
+		.reduce((longest, key) => (key.length > longest.length ? key : longest), '');
+	return prefix ? { base: aliases[prefix], authored: specifier.slice(prefix.length) } : undefined;
 }

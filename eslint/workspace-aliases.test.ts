@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readWorkspaceAliases, workspaceAliases, workspaceOf } from './workspace-aliases.js';
+import {
+	aliasOf,
+	readWorkspaceAliases,
+	workspaceAliases,
+	workspaceOf
+} from './workspace-aliases.js';
 
 const root = {
 	workspaces: ['packages/*'],
@@ -33,6 +38,37 @@ describe('workspaceAliases', () => {
 		);
 		expect(workspaceOf(workspaces, 'src/lib/utils.ts').aliases['#lib/']).toBe('src/lib/');
 		expect(workspaceOf(workspaces, 'packages/uikit/index.ts').directory).toBe('');
+	});
+
+	it('gives a file of a nested member that member, whatever the order of the list', () => {
+		const sub = { imports: { '#lib/*': './lib/*' } };
+		for (const members of [
+			{ 'packages/ui': ui, 'packages/ui/sub': sub },
+			{ 'packages/ui/sub': sub, 'packages/ui': ui }
+		]) {
+			const workspaces = workspaceAliases(root, members);
+			expect(workspaceOf(workspaces, 'packages/ui/sub/example.ts').aliases['#lib/']).toBe(
+				'packages/ui/sub/lib/'
+			);
+			expect(workspaceOf(workspaces, 'packages/ui/src/button.ts').aliases['#lib/']).toBe(
+				'packages/ui/src/'
+			);
+		}
+	});
+
+	it('resolves a specifier through the longest pattern that names it', () => {
+		for (const imports of [
+			{ '#lib/*': './src/lib/*', '#lib/confect/*': './src/lib/components/ui/*' },
+			{ '#lib/confect/*': './src/lib/components/ui/*', '#lib/*': './src/lib/*' }
+		]) {
+			const [{ aliases }] = workspaceAliases({ imports }, {});
+			expect(aliasOf(aliases, '#lib/confect/dialog/index.ts')).toEqual({
+				base: 'src/lib/components/ui/',
+				authored: 'dialog/index.ts'
+			});
+			expect(aliasOf(aliases, '#lib/utils.ts')).toEqual({ base: 'src/lib/', authored: 'utils.ts' });
+			expect(aliasOf(aliases, './utils.ts')).toBeUndefined();
+		}
 	});
 
 	it('adds $lib/ for a SvelteKit dependency and keeps only directory patterns', () => {

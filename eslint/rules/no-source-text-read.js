@@ -42,7 +42,7 @@
 
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { WORKSPACE_ALIASES, workspaceOf } from '../workspace-aliases.js';
+import { aliasOf, WORKSPACE_ALIASES, workspaceOf } from '../workspace-aliases.js';
 
 const FS_MODULES = new Set(['fs', 'node:fs', 'fs/promises', 'node:fs/promises']);
 const PATH_MODULES = new Set(['path', 'node:path']);
@@ -552,13 +552,8 @@ export default {
 			if (specifier.startsWith('./') || specifier.startsWith('../')) {
 				return { base: directory, authored: specifier };
 			}
-			const alias = Object.keys(workspace.aliases).find((prefix) => specifier.startsWith(prefix));
-			if (alias) {
-				return {
-					base: path.join(cwd, workspace.aliases[alias]),
-					authored: specifier.slice(alias.length)
-				};
-			}
+			const alias = aliasOf(workspace.aliases, specifier);
+			if (alias) return { base: path.join(cwd, alias.base), authored: alias.authored };
 			return specifier.startsWith('/')
 				? { base: path.join(cwd, workspace.directory), authored: specifier.slice(1) }
 				: undefined;
