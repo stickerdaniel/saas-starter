@@ -24,12 +24,10 @@ export interface AttachmentUploadResult {
 	url: string;
 }
 
-export type ChatVisitorArgs = { anonymousUserId?: string };
-
 /** The upload route and caller identity consumed by the chat uploader. */
 export interface ChatUploadApi {
 	purpose: Exclude<UploadPurpose, 'profileImage'>;
-	getVisitorArgs?: () => ChatVisitorArgs;
+	prepare?: () => Promise<void>;
 }
 
 export type AttachmentTextAction = FunctionReference<
@@ -37,7 +35,6 @@ export type AttachmentTextAction = FunctionReference<
 	'public',
 	{
 		url: string;
-		anonymousUserId?: string;
 		locale?: string;
 	},
 	{ text: string; truncated: boolean }
@@ -63,11 +60,11 @@ export async function uploadFileWithProgress(
 	dimensions?: { width: number; height: number },
 	signal?: AbortSignal
 ): Promise<AttachmentUploadResult> {
+	await api.prepare?.();
 	const result = await uploadToEndpoint({
 		purpose: api.purpose,
 		blob: file,
 		query: { filename, width: dimensions?.width, height: dimensions?.height },
-		anonymousUserId: api.getVisitorArgs?.().anonymousUserId,
 		decode: decodeAttachment,
 		onProgress,
 		signal

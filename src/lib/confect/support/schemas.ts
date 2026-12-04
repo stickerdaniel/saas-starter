@@ -7,17 +7,19 @@ import { Id } from '../_generated/id';
 import { StreamArgs } from '../schemas/agent';
 import { PaginationOpts } from '../schemas/pagination';
 
-export const SupportOwnerArgsSchema = Schema.Struct({
-	anonymousUserId: Schema.optional(Schema.String)
-});
-
 export const ThreadReadArgsSchema = Schema.Struct({
 	threadId: Schema.String,
-	anonymousUserId: Schema.optional(Schema.String),
 	readThroughMessageId: Schema.String
 });
 
 export const TicketMigrationArgsSchema = Schema.Struct({ anonymousUserId: Schema.String });
+
+export const LegacyClaimArgsSchema = Schema.Struct({ legacyUserId: Schema.String });
+
+export const VisitorLinkArgsSchema = Schema.Struct({
+	visitorId: Schema.String,
+	accountId: Schema.String
+});
 
 export const PromptLocaleArgsSchema = Schema.Struct({ locale: Schema.optional(Schema.String) });
 
@@ -34,18 +36,15 @@ export const PromptActivationArgsSchema = Schema.Struct({
 
 export const AttachmentTextArgsSchema = Schema.Struct({
 	url: Schema.String,
-	anonymousUserId: Schema.optional(Schema.String),
 	locale: Schema.optional(Schema.String)
 });
 
 export const ThreadCreateArgsSchema = Schema.Struct({
-	anonymousUserId: Schema.optional(Schema.String),
 	title: Schema.optional(Schema.String),
 	pageUrl: Schema.optional(Schema.String)
 });
 
 export const WarmThreadArgsSchema = Schema.Struct({
-	anonymousUserId: Schema.optional(Schema.String),
 	pageUrl: Schema.optional(Schema.String)
 });
 
@@ -55,7 +54,6 @@ export const OwnedThreadSchema = Schema.Struct({
 });
 
 export const ThreadListArgsSchema = Schema.Struct({
-	anonymousUserId: Schema.optional(Schema.String),
 	paginationOpts: Schema.optional(PaginationOpts)
 });
 
@@ -92,8 +90,7 @@ export const ThreadListSchema = Schema.Struct({
 });
 
 export const ThreadAccessArgsSchema = Schema.Struct({
-	threadId: Schema.String,
-	anonymousUserId: Schema.optional(Schema.String)
+	threadId: Schema.String
 });
 
 export const OwnerThreadSchema = Schema.Struct({
@@ -114,7 +111,6 @@ export const OwnerThreadSchema = Schema.Struct({
 
 export const ThreadHandoffArgsSchema = Schema.Struct({
 	threadId: Schema.String,
-	anonymousUserId: Schema.optional(Schema.String),
 	pageUrl: Schema.optional(Schema.String),
 	appVersion: Schema.optional(Schema.String)
 });
@@ -123,8 +119,7 @@ export const AdminAvatarsSchema = Schema.mutable(Schema.Array(AssignedAdminSchem
 
 export const NotificationEmailArgsSchema = Schema.Struct({
 	threadId: Schema.String,
-	email: Schema.String,
-	anonymousUserId: Schema.optional(Schema.String)
+	email: Schema.String
 });
 
 export const ThreadMetadataArgsSchema = Schema.Struct({
@@ -187,7 +182,6 @@ export const UnansweredTurnSchema = Schema.Struct({
 export const SendMessageArgsSchema = Schema.Struct({
 	threadId: Schema.String,
 	prompt: Schema.String,
-	anonymousUserId: Schema.optional(Schema.String),
 	fileIds: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),
 	pageUrl: Schema.optional(Schema.String),
 	appVersion: Schema.optional(Schema.String)
@@ -221,7 +215,6 @@ export const TurnWatchArgsSchema = Schema.Struct({
 
 export const VisitorMessageListArgsSchema = Schema.Struct({
 	threadId: Schema.String,
-	anonymousUserId: Schema.optional(Schema.String),
 	paginationOpts: PaginationOpts,
 	streamArgs: Schema.optionalKey(StreamArgs)
 });

@@ -20,7 +20,6 @@ import { observeClientEffect } from '#lib/effect/client-runtime.js';
 import { StreamCacheManager } from '#lib/chat/core/stream-cache.js';
 import { createOptimisticUpdate, type ListMessagesArgs } from '#lib/chat/core/optimistic.js';
 import { CHAT_PAGE_SIZE } from '#lib/chat/core/types.js';
-import { isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
 import { isSupportAiEnabled } from '#lib/config/support.js';
 import { normalizeSupportPageRoute } from '#lib/shared/support-page-route.js';
 import type { SupportNavigationState } from './support-navigation-state.svelte.ts';
@@ -77,6 +76,13 @@ const sameScope = (a: SupportScope, b: SupportScope): boolean =>
 const mutate = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
 	Effect.tryPromise({ try: run, catch: (error) => error });
 
+type OwnerWaiter = { resolve: () => void; reject: (error: unknown) => void };
+
+const OWNER_TIMEOUT_MS = 15_000;
+
+export const afterOwner = <T>(wait: Promise<void> | null, run: () => Promise<T>): Promise<T> =>
+	wait ? wait.then(run) : run();
+
 const conversationChanged = () => Effect.fail(new Error('Support conversation changed'));
 
 /**
@@ -89,6 +95,7 @@ const conversationChanged = () => Effect.fail(new Error('Support conversation ch
  */
 export class SupportConversation implements ChatSessionPort {
 	userId = $state<string | null>(null);
+	ownerResolved = $state(false);
 	threadId = $state<string | null>(null);
 	#conversation = $state.raw(new ChatConversation());
 	threadAgentName = $state<string | undefined>(undefined);
@@ -123,6 +130,8 @@ export class SupportConversation implements ChatSessionPort {
 		operation: () => this.operationRevision
 	});
 	readonly #acquisition = new KeyedAcquisition<SupportScope, string>(sameScope);
+	readonly #ownerWaiters: OwnerWaiter[] = [];
+	#requestOwner: (() => Promise<void>) | null = null;
 	#wait: AcquisitionWait = AcquisitionWait.None();
 
 	constructor(
@@ -171,10 +180,6 @@ export class SupportConversation implements ChatSessionPort {
 		return this.threadStreamCache;
 	}
 
-	getAnonymousUserId(): string | undefined {
-		return isAnonymousUser(this.userId) ? (this.userId ?? undefined) : undefined;
-	}
-
 	setRateLimited(retryAfterMs: number): void {
 		this.rateLimitedUntil = Date.now() + retryAfterMs;
 	}
@@ -189,6 +194,36 @@ export class SupportConversation implements ChatSessionPort {
 
 	setUserId(userId: string | null): void {
 		this.userId = userId;
+		this.ownerResolved = true;
+		if (!userId) return;
+		const waiters = this.#ownerWaiters.splice(0);
+		for (const waiter of waiters) waiter.resolve();
+	}
+
+	setOwnerRequest(request: () => Promise<void>): void {
+		this.#requestOwner = request;
+	}
+
+	whenOwned(): Promise<void> {
+		return this.ownerWait() ?? Promise.resolve();
+	}
+
+	ownerWait(): Promise<void> | null {
+		const request = this.#requestOwner;
+		if (this.userId || !request) return null;
+		const owned = new Promise<void>((resolve, reject) => {
+			this.#ownerWaiters.push({ resolve, reject });
+		});
+		const timeout = setTimeout(
+			() => this.#rejectOwnerWaiters(new Error('Support owner not established')),
+			OWNER_TIMEOUT_MS
+		);
+		request().catch((error: unknown) => this.#rejectOwnerWaiters(error));
+		return owned.finally(() => clearTimeout(timeout));
+	}
+
+	#rejectOwnerWaiters(error: unknown): void {
+		for (const waiter of this.#ownerWaiters.splice(0)) waiter.reject(error);
 	}
 
 	setNotificationEmail(email: string | null): void {
@@ -364,21 +399,20 @@ export class SupportConversation implements ChatSessionPort {
 		const scope = this.#scope();
 		const conversation = this.#conversation;
 		return this.#acquisition.acquire(scope, () =>
-			client
-				.mutation(api.support.threads.getOrCreateWarmThread, {
-					anonymousUserId: this.getAnonymousUserId(),
+			afterOwner(this.ownerWait(), () =>
+				client.mutation(api.support.threads.getOrCreateWarmThread, {
 					pageUrl: typeof window !== 'undefined' ? window.location.href : undefined
 				})
-				.then((result) => {
-					if (!this.#admits(scope)) return result.threadId;
-					if (conversation.threadId === null) conversation.assign(result.threadId);
-					if (!this.threadId) {
-						this.threadId = result.threadId;
-						this.notificationEmail = result.notificationEmail ?? null;
-						this.navigation.emitThreadChange(result.threadId);
-					}
-					return result.threadId;
-				})
+			).then((result) => {
+				if (!this.#admits(scope)) return result.threadId;
+				if (conversation.threadId === null) conversation.assign(result.threadId);
+				if (!this.threadId) {
+					this.threadId = result.threadId;
+					this.notificationEmail = result.notificationEmail ?? null;
+					this.navigation.emitThreadChange(result.threadId);
+				}
+				return result.threadId;
+			})
 		);
 	}
 
@@ -436,10 +470,8 @@ export class SupportConversation implements ChatSessionPort {
 					this.navigation.showChat();
 				}
 
-				const anonymousUserId = this.getAnonymousUserId();
 				const queryArgs: ListMessagesArgs = {
 					threadId,
-					...(anonymousUserId ? { anonymousUserId } : {}),
 					paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
 					streamArgs: { kind: 'list' as const, startOrder: 0 }
 				};
@@ -453,7 +485,6 @@ export class SupportConversation implements ChatSessionPort {
 						{
 							threadId: sentThreadId,
 							prompt: trimmedPrompt,
-							anonymousUserId,
 							fileIds: options?.fileIds?.length ? options.fileIds : undefined,
 							// Read per message because the thread keeps only the route
 							// captured before its first message.
@@ -518,6 +549,7 @@ export class SupportConversation implements ChatSessionPort {
 		this.#ownership.supersede();
 		this.operationRevision++;
 		this.userId = null;
+		this.ownerResolved = false;
 		this.threadId = null;
 		this.#conversation = new ChatConversation();
 		this.threadAgentName = undefined;

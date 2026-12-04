@@ -3,9 +3,8 @@ import { ConvexError } from 'convex/values';
 import { components, internal } from '../../convex/_generated/api';
 import type { ActionCtx } from '../../convex/_generated/server';
 import { UPLOAD_PROFILES, type UploadProfile } from '../../uploads/profiles';
-import { authComponent, buildTrustedOrigins } from '../authServer';
+import { buildTrustedOrigins } from '../authServer';
 import { SUPPORT_ERROR_CODES } from '../support/errors';
-import { isVisitor } from '../utils/visitor';
 import { createFileError, FILE_ERROR_CODES } from './errors';
 import { validateUpload } from './upload';
 
@@ -54,7 +53,7 @@ function refusalOf(error: unknown, cors: HeadersInit): Response | undefined {
 	return refuse(code, cors, retryAfter);
 }
 
-const UPLOAD_HEADERS = 'Authorization, Content-Type, X-Anonymous-User-Id';
+const UPLOAD_HEADERS = 'Authorization, Content-Type';
 const VARY_ORIGIN = { Vary: 'Origin' };
 
 function corsFor(request: Request): HeadersInit | undefined {
@@ -78,36 +77,21 @@ export function uploadPreflight(request: Request): Response {
 	});
 }
 
-type Presenter = 'nobody' | 'visitor' | 'account';
-
 const acceptedToken = (ctx: ActionCtx) =>
 	ctx.auth.getUserIdentity().then(
 		(identity) => identity !== null,
 		() => false
 	);
 
-async function presenterOf(ctx: ActionCtx, request: Request): Promise<Presenter | 'refused'> {
-	if (!request.headers.has('Authorization')) return 'nobody';
-	if (!(await acceptedToken(ctx))) return 'refused';
-	return isVisitor(await authComponent.safeGetAuthUser(ctx)) ? 'visitor' : 'account';
-}
+const refusedToken = async (ctx: ActionCtx, request: Request) =>
+	request.headers.has('Authorization') && !(await acceptedToken(ctx));
 
-const authorize = (
-	ctx: ActionCtx,
-	request: Request,
-	purpose: UploadPurpose,
-	presenter: Presenter
-) => {
+const authorize = (ctx: ActionCtx, purpose: UploadPurpose) => {
 	switch (purpose) {
 		case 'aiChat':
 			return ctx.runMutation(internal.aiChat.files.authorizeUpload, {});
-		case 'support': {
-			const anonymousUserId =
-				presenter === 'account'
-					? undefined
-					: (request.headers.get('X-Anonymous-User-Id') ?? undefined);
-			return ctx.runMutation(internal.support.files.authorizeUpload, { anonymousUserId });
-		}
+		case 'support':
+			return ctx.runMutation(internal.support.files.authorizeUpload, {});
 		case 'profileImage':
 			return ctx.runMutation(internal.storage.authorizeUpload, {});
 	}
@@ -227,9 +211,8 @@ export const receiveUpload =
 		const cors = corsFor(request);
 		if (cors === undefined) return refuse('UPLOAD_ORIGIN_FORBIDDEN', VARY_ORIGIN);
 		try {
-			const presenter = await presenterOf(ctx, request);
-			if (presenter === 'refused') return refuse('Unauthenticated', cors);
-			const ownerId = await authorize(ctx, request, purpose, presenter);
+			if (await refusedToken(ctx, request)) return refuse('Unauthenticated', cors);
+			const ownerId = await authorize(ctx, purpose);
 			const { maxBytes } = PROFILES[purpose];
 			if (Number(request.headers.get('Content-Length')) > maxBytes) {
 				return refuse(FILE_ERROR_CODES.tooLarge, cors);

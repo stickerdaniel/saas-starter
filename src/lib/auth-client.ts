@@ -1,6 +1,6 @@
 import { createAuthClient } from 'better-auth/svelte';
 import { convexClient } from '@convex-dev/better-auth/client/plugins';
-import { adminClient, inferAdditionalFields } from 'better-auth/client/plugins';
+import { adminClient, anonymousClient, inferAdditionalFields } from 'better-auth/client/plugins';
 import type { createAuth } from './confect/authServer';
 import { browser } from '$app/env';
 
@@ -8,7 +8,12 @@ export const authBaseURL = browser ? window.location.origin : undefined;
 
 export const authClient = createAuthClient({
 	baseURL: authBaseURL,
-	plugins: [convexClient(), adminClient(), inferAdditionalFields<ReturnType<typeof createAuth>>()]
+	plugins: [
+		convexClient(),
+		adminClient(),
+		anonymousClient(),
+		inferAdditionalFields<ReturnType<typeof createAuth>>()
+	]
 });
 
 /**

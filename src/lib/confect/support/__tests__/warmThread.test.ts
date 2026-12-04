@@ -49,7 +49,7 @@ type MutationHandler<TArgs, TResult> = {
 };
 
 const getOrCreateWarmThreadHandler = getOrCreateWarmThread as unknown as MutationHandler<
-	{ anonymousUserId?: string; pageUrl?: string },
+	{ pageUrl?: string },
 	{ threadId: string; notificationEmail?: string }
 >;
 
@@ -65,13 +65,15 @@ function makeCreatingCtx(insert: ReturnType<typeof vi.fn>) {
 	};
 }
 
+const visitor = { _id: 'visitor_123', isAnonymous: true };
+
 describe('support warm thread acquisition', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('reuses an existing warm thread for the same anonymous owner', async () => {
-		safeGetAuthUserMock.mockResolvedValue(undefined);
+	it('reuses an existing warm thread for the same visitor', async () => {
+		safeGetAuthUserMock.mockResolvedValue(visitor);
 
 		const patch = vi.fn().mockResolvedValue(undefined);
 		const ctx = {
@@ -81,7 +83,7 @@ describe('support warm thread acquisition', () => {
 						first: vi.fn().mockResolvedValue({
 							_id: 'support_doc_1',
 							threadId: 'thread_warm_1',
-							userId: 'anon_123',
+							userId: 'visitor_123',
 							isWarm: true,
 							pageUrl: 'https://example.com/old',
 							notificationEmail: undefined
@@ -93,7 +95,6 @@ describe('support warm thread acquisition', () => {
 		};
 
 		const result = await getOrCreateWarmThreadHandler._handler(ctx, {
-			anonymousUserId: 'anon_123',
 			pageUrl: 'https://example.com/new'
 		});
 
@@ -111,8 +112,8 @@ describe('support warm thread acquisition', () => {
 		});
 	});
 
-	it('creates a new warm thread for an anonymous owner when none exists', async () => {
-		safeGetAuthUserMock.mockResolvedValue(undefined);
+	it('creates a new warm thread for a visitor when none exists', async () => {
+		safeGetAuthUserMock.mockResolvedValue(visitor);
 		createThreadMock.mockResolvedValue({ threadId: 'thread_warm_2' });
 
 		const insert = vi.fn().mockResolvedValue('support_doc_2');
@@ -128,7 +129,6 @@ describe('support warm thread acquisition', () => {
 		};
 
 		const result = await getOrCreateWarmThreadHandler._handler(ctx, {
-			anonymousUserId: 'anon_456',
 			pageUrl: 'https://example.com/support'
 		});
 
@@ -137,7 +137,7 @@ describe('support warm thread acquisition', () => {
 			notificationEmail: undefined
 		});
 		expect(createThreadMock).toHaveBeenCalledWith(ctx, {
-			userId: 'anon_456',
+			userId: 'visitor_123',
 			title: 'Customer Support',
 			summary: 'New support conversation'
 		});
@@ -149,7 +149,7 @@ describe('support warm thread acquisition', () => {
 			'supportThreads',
 			expect.objectContaining({
 				threadId: 'thread_warm_2',
-				userId: 'anon_456',
+				userId: 'visitor_123',
 				isWarm: true,
 				awaitingAdminResponse: false,
 				pageUrl: '/support'
@@ -161,13 +161,11 @@ describe('support warm thread acquisition', () => {
 	// before it has any message would show up as an empty ticket. Creation
 	// never sets it; the first message latches the mode instead.
 	it('never pre-flags a thread as handed off', async () => {
-		safeGetAuthUserMock.mockResolvedValue(undefined);
+		safeGetAuthUserMock.mockResolvedValue(visitor);
 		createThreadMock.mockResolvedValue({ threadId: 'thread_warm_3' });
 		const insert = vi.fn().mockResolvedValue('support_doc_3');
 
-		await getOrCreateWarmThreadHandler._handler(makeCreatingCtx(insert), {
-			anonymousUserId: 'anon_789'
-		});
+		await getOrCreateWarmThreadHandler._handler(makeCreatingCtx(insert), {});
 
 		expect(insert).toHaveBeenCalledWith(
 			'supportThreads',

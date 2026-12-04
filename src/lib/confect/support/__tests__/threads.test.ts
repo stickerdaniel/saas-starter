@@ -39,7 +39,7 @@ type QueryHandler<TArgs, TResult> = {
 };
 
 const listThreadsHandler = listThreads as unknown as QueryHandler<
-	{ anonymousUserId?: string; paginationOpts?: { numItems: number; cursor: string | null } },
+	{ paginationOpts?: { numItems: number; cursor: string | null } },
 	{ page: Array<{ _id: string }>; isDone: boolean; continueCursor: string }
 >;
 

@@ -4,10 +4,12 @@ import { UnauthenticatedCodec } from './errorCodecs';
 import RequireUser from './middleware/RequireUser.spec';
 import { BetterAuthUserId, BetterAuthUserSchema } from './schemas/betterAuth';
 
+const { pendingVisitorId: _pendingVisitorId, ...viewerFields } = BetterAuthUserSchema.fields;
+
 const Viewer = Schema.Struct({
 	_id: BetterAuthUserId,
 	_creationTime: Schema.Number,
-	...BetterAuthUserSchema.fields
+	...viewerFields
 });
 
 export default GroupSpec.make()

@@ -11,8 +11,7 @@
 	import { ChatUIContext, type UploadConfig } from '#lib/chat/ui/chat-context.svelte.ts';
 	import { chatComposerFor } from '#lib/chat/ui/chat-composer.svelte.ts';
 	import { browser } from '$app/env';
-	import { generateAnonymousUserId, isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
-	import { supportUserId } from './support-user-id.svelte.ts';
+	import { ensureSession } from '#lib/auth/visitor-session.js';
 	import { useSupportUrlState } from './use-support-url-state.svelte.ts';
 	import { getTranslate } from '@tolgee/svelte';
 	import { loadSentry } from '#lib/monitoring/sentry.js';
@@ -121,11 +120,7 @@
 		getAttachmentText: api.support.files.getAttachmentText,
 		locale: page.data.lang,
 		translate: (key, params) => $t(key, params),
-		getVisitorArgs: () => {
-			const userId = conversation.userId;
-			const anonymousUserId = isAnonymousUser(userId) ? (userId ?? undefined) : undefined;
-			return anonymousUserId ? { anonymousUserId } : {};
-		}
+		prepare: () => conversation.whenOwned()
 	};
 
 	// ChatUIContext lives at this level to handle screenshot uploads. Transfers
@@ -161,27 +156,13 @@
 	// Revokes the blob preview URLs of unsent attachments
 	onDestroy(() => chatUIContext.dispose());
 
-	function getAnonymousId(): string {
-		if (!browser) return '';
+	conversation.setOwnerRequest(ensureSession);
 
-		if (!supportUserId.current) {
-			supportUserId.current = generateAnonymousUserId();
-		}
-		return supportUserId.current;
-	}
-
-	function getUserId(): string {
-		return (auth.isAuthenticated && sessionUserId) || getAnonymousId();
-	}
-
-	// Threads load reactively through useQuery in threads-overview.svelte
 	$effect(() => {
 		if (!browser || auth.isLoading) return;
-		// A signed-in user's session resolves first, so no fresh anonymous id is
-		// minted for them
-		if (auth.isAuthenticated && sessionPending) return;
-		const userId = getUserId();
-		conversation.setUserId(userId);
+		const connected = auth.isAuthenticated || auth.isVisitor;
+		if (connected && sessionPending) return;
+		conversation.setUserId(connected ? sessionUserId : null);
 	});
 
 	// The URL thread under validation and the user it is validated for. The effect
@@ -206,7 +187,6 @@
 			return;
 		}
 
-		const anonymousUserId = isAnonymousUser(userId) ? userId : undefined;
 		let cancelled = false;
 
 		// A new URL target, or a new user validating it, is newer than any work
@@ -221,10 +201,7 @@
 		}
 
 		void client
-			.query(api.support.threads.getThread, {
-				threadId: threadFromUrl,
-				...(anonymousUserId ? { anonymousUserId } : {})
-			})
+			.query(api.support.threads.getThread, { threadId: threadFromUrl })
 			.then((thread) => {
 				if (cancelled || urlState.thread !== threadFromUrl) return;
 				validating = null;

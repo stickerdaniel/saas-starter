@@ -9,6 +9,7 @@ import {
 	AttachmentTextArgsSchema,
 	FileMetadataBatchArgsSchema,
 	HandoffArgsSchema,
+	LegacyClaimArgsSchema,
 	NotificationEmailArgsSchema,
 	ProfileSyncArgsSchema,
 	PromptActivationArgsSchema,
@@ -16,7 +17,6 @@ import {
 	SavedAssistantMessageSchema,
 	SavePromptArgsSchema,
 	SendMessageArgsSchema,
-	SupportOwnerArgsSchema,
 	SweepArgsSchema,
 	ThreadAccessArgsSchema,
 	ThreadCreateArgsSchema,
@@ -25,10 +25,10 @@ import {
 	ThreadListArgsSchema,
 	ThreadMetadataArgsSchema,
 	ThreadReadArgsSchema,
-	TicketMigrationArgsSchema,
 	TurnArgsSchema,
 	TurnWatchArgsSchema,
 	UnansweredTurnSchema,
+	VisitorLinkArgsSchema,
 	VisitorMessageListArgsSchema,
 	WarmThreadArgsSchema
 } from './schemas';
@@ -39,28 +39,22 @@ const cases: ReadonlyArray<{
 	accepted: readonly unknown[];
 }> = [
 	{
-		name: 'SupportOwnerArgs',
-		schema: SupportOwnerArgsSchema,
-		accepted: [
-			{},
-			{ anonymousUserId: undefined },
-			{ anonymousUserId: '' },
-			{ anonymousUserId: 'x' }
-		]
-	},
-	{
 		name: 'ThreadReadArgs',
 		schema: ThreadReadArgsSchema,
 		accepted: [
 			{ threadId: '', readThroughMessageId: '' },
-			{ threadId: 't1', readThroughMessageId: 'm1', anonymousUserId: undefined },
-			{ threadId: 't1', readThroughMessageId: 'm1', anonymousUserId: 'anon_1' }
+			{ threadId: 't1', readThroughMessageId: 'm1' }
 		]
 	},
 	{
-		name: 'TicketMigrationArgs',
-		schema: TicketMigrationArgsSchema,
-		accepted: [{ anonymousUserId: '' }, { anonymousUserId: 'visitor_1' }]
+		name: 'LegacyClaimArgs',
+		schema: LegacyClaimArgsSchema,
+		accepted: [{ legacyUserId: '' }, { legacyUserId: 'anon_1' }]
+	},
+	{
+		name: 'VisitorLinkArgs',
+		schema: VisitorLinkArgsSchema,
+		accepted: [{ visitorId: 'v1', accountId: 'a1' }]
 	},
 	{
 		name: 'PromptLocaleArgs',
@@ -89,23 +83,19 @@ const cases: ReadonlyArray<{
 		schema: AttachmentTextArgsSchema,
 		accepted: [
 			{ url: '' },
-			{ url: 'https://files.test/a.txt', anonymousUserId: undefined, locale: undefined },
-			{ url: 'https://files.test/a.txt', anonymousUserId: 'anon_1', locale: 'de' }
+			{ url: 'https://files.test/a.txt', locale: undefined },
+			{ url: 'https://files.test/a.txt', locale: 'de' }
 		]
 	},
 	{
 		name: 'ThreadCreateArgs',
 		schema: ThreadCreateArgsSchema,
-		accepted: [
-			{},
-			{ anonymousUserId: undefined, title: undefined, pageUrl: undefined },
-			{ anonymousUserId: 'anon_1', title: '', pageUrl: '/de/app' }
-		]
+		accepted: [{}, { title: undefined, pageUrl: undefined }, { title: '', pageUrl: '/de/app' }]
 	},
 	{
 		name: 'WarmThreadArgs',
 		schema: WarmThreadArgsSchema,
-		accepted: [{}, { anonymousUserId: undefined, pageUrl: undefined }, { pageUrl: '' }]
+		accepted: [{}, { pageUrl: undefined }, { pageUrl: '' }]
 	},
 	{
 		name: 'ThreadListArgs',
@@ -113,22 +103,22 @@ const cases: ReadonlyArray<{
 		accepted: [
 			{},
 			{ paginationOpts: undefined },
-			{ anonymousUserId: 'anon_1', paginationOpts: { numItems: 20, cursor: null } },
+			{ paginationOpts: { numItems: 20, cursor: null } },
 			{ paginationOpts: { numItems: 5, cursor: 'c1', endCursor: null, maximumRowsRead: 1 } }
 		]
 	},
 	{
 		name: 'ThreadAccessArgs',
 		schema: ThreadAccessArgsSchema,
-		accepted: [{ threadId: '' }, { threadId: 't1', anonymousUserId: undefined }]
+		accepted: [{ threadId: '' }, { threadId: 't1' }]
 	},
 	{
 		name: 'ThreadHandoffArgs',
 		schema: ThreadHandoffArgsSchema,
 		accepted: [
 			{ threadId: 't1' },
-			{ threadId: 't1', anonymousUserId: undefined, pageUrl: undefined, appVersion: undefined },
-			{ threadId: 't1', anonymousUserId: 'anon_1', pageUrl: 'javascript:1', appVersion: 'abc' }
+			{ threadId: 't1', pageUrl: undefined, appVersion: undefined },
+			{ threadId: 't1', pageUrl: 'javascript:1', appVersion: 'abc' }
 		]
 	},
 	{
@@ -136,7 +126,7 @@ const cases: ReadonlyArray<{
 		schema: NotificationEmailArgsSchema,
 		accepted: [
 			{ threadId: 't1', email: '' },
-			{ threadId: 't1', email: 'not-an-email', anonymousUserId: undefined }
+			{ threadId: 't1', email: 'not-an-email' }
 		]
 	},
 	{
@@ -212,7 +202,6 @@ const cases: ReadonlyArray<{
 			{
 				threadId: 't1',
 				prompt: 'p',
-				anonymousUserId: undefined,
 				fileIds: undefined,
 				pageUrl: undefined,
 				appVersion: undefined
@@ -220,7 +209,6 @@ const cases: ReadonlyArray<{
 			{
 				threadId: 't1',
 				prompt: 'p',
-				anonymousUserId: 'anon_1',
 				fileIds: [],
 				pageUrl: '/de/app',
 				appVersion: 'abc'
@@ -257,13 +245,11 @@ const cases: ReadonlyArray<{
 			{ threadId: 't1', paginationOpts: { numItems: 20, cursor: null } },
 			{
 				threadId: 't1',
-				anonymousUserId: undefined,
 				paginationOpts: { numItems: 20, cursor: 'c1' },
 				streamArgs: undefined
 			},
 			{
 				threadId: 't1',
-				anonymousUserId: 'anon_1',
 				paginationOpts: { numItems: 20, cursor: null },
 				streamArgs: { kind: 'list' }
 			},

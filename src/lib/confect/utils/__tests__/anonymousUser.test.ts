@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isAnonymousUser, generateAnonymousUserId } from '../anonymousUser';
+import { isAnonymousUser } from '../anonymousUser';
 
 describe('isAnonymousUser', () => {
 	it('returns true for valid anonymous user IDs', () => {
@@ -26,12 +26,5 @@ describe('isAnonymousUser', () => {
 	it('is case sensitive', () => {
 		expect(isAnonymousUser('Anon_123')).toBe(false);
 		expect(isAnonymousUser('ANON_123')).toBe(false);
-	});
-});
-
-describe('generateAnonymousUserId', () => {
-	it('generates IDs that pass isAnonymousUser check', () => {
-		const id = generateAnonymousUserId();
-		expect(isAnonymousUser(id)).toBe(true);
 	});
 });

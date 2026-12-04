@@ -37,6 +37,7 @@ import RequireAdminImpl from './RequireAdmin.impl';
 import RequireAdmin from './RequireAdmin.spec';
 import RequireUserImpl from './RequireUser.impl';
 import RequireUser, { CurrentUser } from './RequireUser.spec';
+import { signInAs } from '../sessions.fixtures';
 import VisitorAccessImpl from './VisitorAccess.impl';
 import VisitorAccess, { SupportOwner } from './VisitorAccess.spec';
 
@@ -372,31 +373,25 @@ describe('RequireAdmin', () => {
 });
 
 describe('VisitorAccess', () => {
-	it('provides no owner to a caller with neither a session nor an anonymous id', async () => {
-		await expect(harness().query(query('policyProbe/visitor:owner'), {})).resolves.toBe('none');
-	});
+	it.each<Record<string, string>>([{}, { anonymousUserId: 'anon_1' }])(
+		'provides no owner to a caller without a session: %j',
+		async (args) => {
+			await expect(harness().query(query('policyProbe/visitor:owner'), args)).resolves.toBe('none');
+		}
+	);
 
-	it('provides no owner for an anonymous id without the anon_ prefix', async () => {
+	it('provides a visitor session as SupportOwner, whatever id it presents', async () => {
+		const t = harness();
+		const { userId, caller } = await signInAs(t, 'visitor');
 		await expect(
-			harness().query(query('policyProbe/visitor:owner'), { anonymousUserId: 'visitor_1' })
-		).resolves.toBe('none');
+			caller.query(query('policyProbe/visitor:owner'), { anonymousUserId: 'anon_1' })
+		).resolves.toBe(userId);
 	});
 
-	it('provides an anonymous visitor as SupportOwner', async () => {
-		await expect(
-			harness().query(query('policyProbe/visitor:owner'), { anonymousUserId: 'anon_1' })
-		).resolves.toBe('anon_1');
-	});
-
-	it('provides a signed-in user as SupportOwner', async () => {
+	it('provides a signed-in user as SupportOwner, whatever id it presents', async () => {
 		const t = harness();
 		const { userId, caller } = await signIn(t, 'user');
 		await expect(caller.query(query('policyProbe/visitor:owner'), {})).resolves.toBe(userId);
-	});
-
-	it('prefers the session over an anonymous id', async () => {
-		const t = harness();
-		const { userId, caller } = await signIn(t, 'user');
 		await expect(
 			caller.query(query('policyProbe/visitor:owner'), { anonymousUserId: 'anon_1' })
 		).resolves.toBe(userId);

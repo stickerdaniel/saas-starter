@@ -69,18 +69,14 @@ export default GroupImpl.make(databaseSchema, files).pipe(
 				return yield* presignedUploadRefusal;
 			})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			files,
-			'getAttachmentText',
-			({ url, anonymousUserId, locale }) =>
-				Effect.gen(function* () {
-					const mutations = yield* MutationRunner;
-					yield* mutations
-						.runMutation(refs.internal.support.files.checkPreviewAccess, { anonymousUserId })
-						.pipe(Effect.catchTag('SchemaError', Effect.die));
-					return yield* Effect.promise(() => fetchAttachmentText(url, locale));
-				})
+		FunctionImpl.make(databaseSchema, files, 'getAttachmentText', ({ url, locale }) =>
+			Effect.gen(function* () {
+				const mutations = yield* MutationRunner;
+				yield* mutations
+					.runMutation(refs.internal.support.files.checkPreviewAccess, {})
+					.pipe(Effect.catchTag('SchemaError', Effect.die));
+				return yield* Effect.promise(() => fetchAttachmentText(url, locale));
+			})
 		),
 		FunctionImpl.make(databaseSchema, files, 'saveUploadedFile', () =>
 			Effect.gen(function* () {

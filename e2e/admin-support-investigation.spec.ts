@@ -6,7 +6,8 @@ import { api } from '../src/lib/convex/_generated/api';
 import { submitSignInForm, waitForAuthenticated } from './utils/auth';
 import { resolveConvexUrl } from './utils/convex-url';
 import { getPreviewBypass } from './utils/preview-bypass';
-import { ownAnonymousSupportOwner, ownSupportThreads, ownTestEmail } from './utils/owned-test-data';
+import { ownSupportThreads, ownTestEmail } from './utils/owned-test-data';
+import { signInVisitor } from './utils/visitor-session';
 import { resolveSiteUrl } from './utils/site-url';
 
 /**
@@ -36,14 +37,10 @@ test('a message route opens the page as the customer, and the bar returns to the
 	test.setTimeout(180_000);
 	const client = new ConvexHttpClient(convexUrl);
 	const email = `support-investigation-${crypto.randomUUID()}@e2e.example.com`;
-	const owner = `anon_${crypto.randomUUID()}`;
 	const messageRoute = '/en/pricing';
 	let threadId: string | undefined;
 
-	// Teardown finds the ticket under the anonymous owner, or under the account once
-	// sign-in has migrated it.
 	ownTestEmail(email, 'userEmails');
-	ownAnonymousSupportOwner(owner);
 	const signUp = await fetch(`${siteUrl}/api/auth/sign-up/email`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', Origin: siteUrl, ...bypass.headers },
@@ -53,21 +50,7 @@ test('a message route opens the page as the customer, and the bar returns to the
 	await client.mutation(api.tests.verifyTestUserEmail, { email, secret: testSecret });
 
 	try {
-		await test.step('the customer writes from a page past the one the thread began on', async () => {
-			({ threadId } = await client.mutation(api.support.threads.getOrCreateWarmThread, {
-				anonymousUserId: owner,
-				pageUrl: `${siteUrl}/en`
-			}));
-			ownSupportThreads([threadId]);
-			await client.mutation(api.support.messages.sendMessage, {
-				threadId,
-				prompt: 'The plan comparison does not load',
-				anonymousUserId: owner,
-				pageUrl: `${messageRoute}?plan=pro#compare`
-			});
-		});
-
-		await test.step('signing in takes the ticket onto their account', async () => {
+		await test.step('a visitor writes from a page past the one the thread began on, then signs in', async () => {
 			const context = await guardClientErrors(
 				await browser.newContext({
 					baseURL: siteUrl,
@@ -76,10 +59,18 @@ test('a message route opens the page as the customer, and the bar returns to the
 				})
 			);
 			try {
+				const visitor = await signInVisitor(context.request);
+				({ threadId } = await visitor.client.mutation(api.support.threads.getOrCreateWarmThread, {
+					pageUrl: `${siteUrl}/en`
+				}));
+				ownSupportThreads([threadId]);
+				await visitor.client.mutation(api.support.messages.sendMessage, {
+					threadId,
+					prompt: 'The plan comparison does not load',
+					pageUrl: `${messageRoute}?plan=pro#compare`
+				});
+
 				const customer = await context.newPage();
-				await customer.addInitScript((id) => {
-					localStorage.setItem('supportUserId', JSON.stringify(id));
-				}, owner);
 				await customer.goto('/en/signin');
 				await submitSignInForm(customer, email, TEST_PASSWORD);
 				await waitForAuthenticated(customer);
@@ -89,7 +80,7 @@ test('a message route opens the page as the customer, and the bar returns to the
 							(
 								await client.mutation(api.tests.getSupportThreadsByUserId, {
 									secret: testSecret,
-									userId: owner
+									userId: visitor.userId
 								})
 							).length,
 						{ timeout: 30000 }

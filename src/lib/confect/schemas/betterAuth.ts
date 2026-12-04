@@ -22,5 +22,6 @@ export const BetterAuthUserSchema = Schema.Struct({
 	banned: optionalNullable(Schema.Boolean),
 	banReason: optionalNullable(Schema.String),
 	banExpires: optionalNullable(Schema.Number),
-	locale: optionalNullable(Schema.String)
+	locale: optionalNullable(Schema.String),
+	pendingVisitorId: optionalNullable(Schema.String)
 });

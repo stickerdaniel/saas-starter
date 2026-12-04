@@ -386,7 +386,6 @@ describe('support feedback read receipt', () => {
 		expect(getFunctionName(reference)).toBe('support/readState:markThreadRead');
 		expect(args).toEqual({
 			threadId: 'thread-support',
-			anonymousUserId: undefined,
 			readThroughMessageId: 'reply-1'
 		});
 		expect(toast.error).not.toHaveBeenCalled();

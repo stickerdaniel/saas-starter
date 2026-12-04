@@ -6,7 +6,6 @@ import type { NotificationEmailOutcome } from './support-types.js';
 export interface SupportNotificationConversationPort {
 	readonly threadId: string | null;
 	readonly notificationEmail: string | null;
-	getAnonymousUserId(): string | undefined;
 	captureOperationIdentity(): SupportOperationIdentity;
 	isOperationIdentityCurrent(identity: SupportOperationIdentity): boolean;
 	setNotificationEmail(email: string | null): void;
@@ -40,11 +39,10 @@ export class SupportNotificationCommands {
 		const operationRevision = ++this.operationRevision;
 		this.pendingOperation = operation;
 		try {
-			const anonymousUserId = this.conversation.getAnonymousUserId();
-			const queryArgs = { threadId, anonymousUserId };
+			const queryArgs = { threadId };
 			await client.mutation(
 				api.support.threads.updateNotificationEmail,
-				{ threadId, email: normalizedEmail, anonymousUserId },
+				{ threadId, email: normalizedEmail },
 				{
 					optimisticUpdate: (store) => {
 						const current = store.getQuery(api.support.threads.getThread, queryArgs);

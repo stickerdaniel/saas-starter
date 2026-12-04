@@ -34,6 +34,9 @@ export function useAuth() {
 		get isAuthenticated() {
 			return auth.isAuthenticated && !kind.visitor;
 		},
+		get isVisitor() {
+			return auth.isAuthenticated && kind.visitor;
+		},
 		fetchAccessToken: auth.fetchAccessToken
 	};
 }

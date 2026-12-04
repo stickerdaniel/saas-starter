@@ -9,18 +9,8 @@ import { SUPPORT_ERROR_CODES } from '../support/errors';
 import { getSupportOwnerIdentity } from '../support/ownership';
 import VisitorAccess, { SupportOwner } from './VisitorAccess.spec';
 
-const anonymousUserId = (args: unknown) =>
-	typeof args === 'object' &&
-	args !== null &&
-	'anonymousUserId' in args &&
-	typeof args.anonymousUserId === 'string'
-		? args.anonymousUserId
-		: undefined;
-
-const supportOwner = (ctx: Parameters<typeof getSupportOwnerIdentity>[0], args: unknown) =>
-	Effect.promise(() => getSupportOwnerIdentity(ctx, anonymousUserId(args))).pipe(
-		Effect.map(Option.fromNullishOr)
-	);
+const supportOwner = (ctx: Parameters<typeof getSupportOwnerIdentity>[0]) =>
+	Effect.promise(() => getSupportOwnerIdentity(ctx)).pipe(Effect.map(Option.fromNullishOr));
 
 const refuse = (code: SupportRefusalCode) => Effect.fail(new SupportRefusal({ refusal: { code } }));
 
@@ -42,16 +32,7 @@ export const requireOwnedSupportThread = (db: ConvexQueryCtx['db'], threadId: st
 	});
 
 export default MiddlewareImpl.makeByFunctionType(databaseSchema, VisitorAccess, {
-	query: (effect, { invocation }) =>
-		Effect.provideServiceEffect(
-			effect,
-			SupportOwner,
-			QueryCtx.use((ctx) => supportOwner(ctx, invocation.args))
-		),
-	mutation: (effect, { invocation }) =>
-		Effect.provideServiceEffect(
-			effect,
-			SupportOwner,
-			MutationCtx.use((ctx) => supportOwner(ctx, invocation.args))
-		)
+	query: (effect) => Effect.provideServiceEffect(effect, SupportOwner, QueryCtx.use(supportOwner)),
+	mutation: (effect) =>
+		Effect.provideServiceEffect(effect, SupportOwner, MutationCtx.use(supportOwner))
 });

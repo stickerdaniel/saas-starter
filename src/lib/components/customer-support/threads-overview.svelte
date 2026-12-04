@@ -21,7 +21,6 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { avatarGroupHover } from '#lib/components/motion/avatar-group-hover.svelte.ts';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
 	import { isSupportAiEnabled } from '#lib/config/support.js';
 	import { page } from '$app/state';
 	import { DEFAULT_LANGUAGE } from '#lib/i18n/languages.js';
@@ -32,10 +31,6 @@
 
 	const support = supportContext.get();
 	const { navigation, conversation } = support;
-	const anonymousUserId = $derived.by(() => {
-		const userId = conversation.userId;
-		return isAnonymousUser(userId) ? (userId ?? undefined) : undefined;
-	});
 
 	// Reactive paginated query keeps every conversation reachable as the inbox grows.
 	// Skipped until the owner is known: an authenticated visitor carries the same
@@ -44,7 +39,7 @@
 	// yet, and the greeting claims an empty inbox to someone who has threads.
 	const threadsQuery = usePaginatedQuery(
 		api.support.threads.listThreads,
-		() => (conversation.userId ? { anonymousUserId } : 'skip'),
+		() => (conversation.userId ? {} : 'skip'),
 		{ initialNumItems: 20 }
 	);
 
@@ -68,7 +63,8 @@
 
 	// Filter out threads with no messages (e.g., eagerly created but never used threads)
 	const threads = $derived(threadsQuery.results.filter(hasConversationActivity));
-	const isLoading = $derived(!conversation.userId ? true : threadsQuery.isLoading);
+	const ownerless = $derived(conversation.ownerResolved && !conversation.userId);
+	const isLoading = $derived(!conversation.userId ? !ownerless : threadsQuery.isLoading);
 	const loadError = $derived(threadsQuery.error);
 
 	// One name per visible state, rather than conditions combined at each place
@@ -82,6 +78,7 @@
 	// - greeting: nothing to show and nothing left to fetch
 	// - list: anything is on screen, or another page could still bring some
 	const overviewState = $derived.by(() => {
+		if (ownerless) return 'greeting';
 		if (loadError && threads.length === 0) return 'initial-error';
 		if (isLoading && threads.length === 0) return 'waiting';
 		if (threads.length === 0 && threadsQuery.status === 'Exhausted') return 'greeting';

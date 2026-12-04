@@ -13,9 +13,9 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import { supportContext } from './support-context.svelte.ts';
+	import { afterOwner } from './support-conversation.svelte.ts';
 	import { CHAT_PAGE_SIZE, MAX_MESSAGE_LENGTH } from '#lib/chat/core/types.js';
 	import { getTranslate } from '@tolgee/svelte';
-	import { isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
 	import {
 		getChatSessionEpoch,
 		isChatSessionCurrent,
@@ -29,10 +29,6 @@
 
 	const support = supportContext.get();
 	const { conversation, navigation } = support;
-	const anonymousUserId = $derived.by(() => {
-		const userId = conversation.userId;
-		return isAnonymousUser(userId) ? (userId ?? undefined) : undefined;
-	});
 
 	// Get Convex client for mutations
 	const client = useConvexClient();
@@ -208,11 +204,11 @@
 		const operation = {} as NonNullable<typeof threadCreation>;
 		operation.epoch = epoch;
 		operation.generation = generation;
-		operation.promise = client
-			.mutation(api.support.threads.getOrCreateWarmThread, {
-				anonymousUserId,
+		operation.promise = afterOwner(conversation.ownerWait(), () =>
+			client.mutation(api.support.threads.getOrCreateWarmThread, {
 				pageUrl: typeof window !== 'undefined' ? window.location.href : undefined
 			})
+		)
 			.then((result) => {
 				if (!isChatSessionCurrent(epoch) || warmGeneration !== generation || destroyed) {
 					return result.threadId;
@@ -222,7 +218,6 @@
 				// Pre-subscribe to messages query so it's cached by submit time.
 				const preSubscribeArgs = {
 					threadId: result.threadId,
-					...(anonymousUserId ? { anonymousUserId } : {}),
 					paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
 					streamArgs: { kind: 'list' as const, startOrder: 0 }
 				};

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { authClient } from '#lib/auth-client.js';
+	import { isVisitor } from '#lib/confect/utils/visitor.js';
 	import { watch } from 'runed';
 	import { api } from '#lib/convex/_generated/api.js';
 	import { supportContext } from './support-context.svelte.ts';
@@ -10,7 +11,6 @@
 	import { ConvexError } from 'convex/values';
 	import { getTranslate } from '@tolgee/svelte';
 	import { haptic } from '#lib/hooks/use-haptic.svelte.ts';
-	import { isAnonymousUser } from '#lib/confect/utils/anonymousUser.js';
 	import { slide } from 'svelte/transition';
 	import { quintOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -45,16 +45,13 @@
 	let sessionEmail = $state('');
 	$effect(() => {
 		return authClient.useSession().subscribe((s) => {
-			sessionEmail = s.data?.user?.email ?? '';
+			const user = s.data?.user;
+			sessionEmail = user && !isVisitor(user) ? user.email : '';
 		});
 	});
 
 	const support = supportContext.get();
 	const { navigation, conversation, handoff, notifications } = support;
-	const anonymousUserId = $derived.by(() => {
-		const userId = conversation.userId;
-		return isAnonymousUser(userId) ? (userId ?? undefined) : undefined;
-	});
 
 	// Derive agent name from context with fallback
 	const agentName = $derived(conversation.currentAgentName || 'Kai');
@@ -86,12 +83,7 @@
 
 	// Query thread status (for handoff state)
 	const threadQuery = useQuery(api.support.threads.getThread, () =>
-		conversation.threadId
-			? {
-					threadId: conversation.threadId,
-					anonymousUserId
-				}
-			: 'skip'
+		conversation.threadId ? { threadId: conversation.threadId } : 'skip'
 	);
 
 	// Keep the list preview while loading, then follow the live assignment, including removal.
@@ -146,7 +138,6 @@
 		try {
 			await client.mutation(api.support.readState.markThreadRead, {
 				threadId,
-				anonymousUserId,
 				readThroughMessageId: lastAdminReplyMessageId
 			});
 		} catch {
@@ -164,7 +155,7 @@
 				conversation.threadId,
 				threadQuery.data?.lastAdminReplyMessageId,
 				threadQuery.data?.hasUnreadAdminReply,
-				anonymousUserId
+				conversation.userId
 			] as const,
 		() => void markVisibleReplyRead()
 	);
@@ -330,7 +321,6 @@
 				api={chatApi}
 				externalCore={conversation}
 				externalUIContext={chatUIContext}
-				listMessagesArgs={anonymousUserId ? { anonymousUserId } : undefined}
 			>
 				<!-- Messages container -->
 				<div class="relative min-h-0 w-full flex-1">

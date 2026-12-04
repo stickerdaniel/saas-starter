@@ -2,13 +2,13 @@ import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
 import { SupportRefusalCodec } from '../errorCodecs';
 import VisitorAccess from '../middleware/VisitorAccess.spec';
-import { SupportOwnerArgsSchema, ThreadReadArgsSchema } from './schemas';
+import { ThreadReadArgsSchema } from './schemas';
 
 export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.publicQuery({
 			name: 'hasUnreadAdminReply',
-			args: () => SupportOwnerArgsSchema.fields,
+			args: () => ({}),
 			returns: () => Schema.Boolean
 		}).middleware(VisitorAccess)
 	)
@@ -23,7 +23,7 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.publicQuery({
 			name: 'unreadAdminReplyCount',
-			args: () => SupportOwnerArgsSchema.fields,
+			args: () => ({}),
 			returns: () => Schema.Number
 		}).middleware(VisitorAccess)
 	);

@@ -12,6 +12,7 @@ import {
 	APIError,
 	createAuthEndpoint,
 	createAuthMiddleware,
+	getSessionFromCtx,
 	requestPasswordReset
 } from 'better-auth/api';
 import * as val from 'valibot';
@@ -486,6 +487,38 @@ const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	}
 };
 
+const linkVisitorSupport = async (
+	ctx: GenericCtx<DataModel>,
+	link: {
+		anonymousUser: { user: { id: string } };
+		newUser: { user: object & { id: string; pendingVisitorId?: string | null } };
+		ctx: {
+			path?: string;
+			context: {
+				internalAdapter: {
+					updateUser(id: string, data: { pendingVisitorId: null }): Promise<unknown>;
+				};
+			};
+		};
+	}
+) => {
+	const visitorId = link.anonymousUser.user.id;
+	const account = link.newUser.user;
+	if (isVisitor(account) || account.id === visitorId) return;
+	if (link.ctx.path === '/verify-email') {
+		if (account.pendingVisitorId !== visitorId) return;
+		await link.ctx.context.internalAdapter.updateUser(account.id, { pendingVisitorId: null });
+	}
+	try {
+		await requireRunMutationCtx(ctx).runMutation(internal.support.migration.linkVisitor, {
+			visitorId,
+			accountId: account.id
+		});
+	} catch {
+		console.error({ code: 'support_visitor_link_failed', visitorId });
+	}
+};
+
 const rejectRegistrationOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	const status = await appRateLimiter.limit(requireRunMutationCtx(ctx), 'oauthClientRegistration');
 	if (!status.ok) {
@@ -540,6 +573,24 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					// Stored readers treat null as the default locale, so only
 					// unsupported codes are rejected.
 					validator: { input: val.nullable(val.picklist(LOCALE_CODES)) }
+				},
+				pendingVisitorId: {
+					type: 'string',
+					required: false,
+					input: false,
+					returned: false
+				}
+			}
+		},
+		databaseHooks: {
+			user: {
+				create: {
+					before: async (user, endpoint) => {
+						if (endpoint?.path !== '/sign-up/email') return;
+						const current = await getSessionFromCtx(endpoint, { disableRefresh: true });
+						if (!current || !isVisitor(current.user)) return;
+						return { data: { ...user, pendingVisitorId: current.user.id } };
+					}
 				}
 			}
 		},
@@ -620,7 +671,13 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					rejectOversizedRegistration(hookCtx.body);
 					return rejectRegistrationOverLimit(ctx);
 				}
-				if (hookCtx.path === '/sign-in/anonymous') return rejectVisitorSessionOverLimit(ctx);
+				if (hookCtx.path === '/sign-in/anonymous') {
+					const current = await getSessionFromCtx(hookCtx, { disableRefresh: true });
+					if (current && !isVisitor(current.user)) {
+						throw new APIError('BAD_REQUEST', { message: 'already signed in' });
+					}
+					return rejectVisitorSessionOverLimit(ctx);
+				}
 				if (!EMAIL_CAPABILITY_PREFLIGHT_PATHS.has(hookCtx.path) || isTestEmailRequest(hookCtx.body))
 					return;
 				requireEmailConfiguration();
@@ -646,7 +703,10 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				jwksRotateOnTokenGenerationError: true
 			}),
 			passkey(),
-			anonymous({ disableDeleteAnonymousUser: true }),
+			anonymous({
+				disableDeleteAnonymousUser: true,
+				onLinkAccount: (link) => linkVisitorSupport(ctx, link)
+			}),
 			admin({
 				defaultRole: 'user',
 				adminRoles: ['admin']
