@@ -110,6 +110,11 @@ const CREATOR_ROOT_TESTS =
 	'scripts/create-saas-starter.integration.test.ts scripts/create-saas-starter-layout.test.ts scripts/create-saas-starter-marker-format.test.ts scripts/create-saas-starter-release-gate.test.ts scripts/create-saas-starter-workflows.test.ts';
 
 const CREATOR_FILTERS: readonly Edit[] = [
+	plainFilter('scripts/create-saas-starter-workflows.test.ts', [
+		'scripts/create-saas-starter-workflows.test.ts',
+		'scripts/workflow-commands.ts',
+		'scripts/workflow-discovery.ts'
+	]),
 	plainFilter('scripts/vitest-settings.ts', ['packages/tooling/src/vitest-settings.ts']),
 	plainFilter('scripts/vitest-git-env.ts', ['packages/tooling/src/vitest-git-env.ts']),
 	plainFilter('scripts/git-context.ts', ['packages/tooling/src/git-context.ts']),

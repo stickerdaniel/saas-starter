@@ -588,7 +588,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/path-sets.ts': {
-		sha256: 'ab634d7c0b13491dccf45df65f663926ed11ac436b41bb4024e567ad5243002d',
+		sha256: '3f11cf490f1bed39dbf4858c4c4d86ae500e5d620626727484aaa190af937fec',
 		edits: [
 			[
 				`removedScripts: ${quoted(WEB_TESTS.flat.removedScripts)},`,
@@ -636,7 +636,13 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 	},
 	'scripts/workflow-artifacts.test.ts': {
 		sha256: '5c8fe91052225b08999ebbf4a198075472933dc1e13b8f25b74913c7e0fb4ac0',
-		edits: UNIT_SHARDS_TEST_EDITS
+		edits: [
+			[
+				"createRequire(import.meta.url).resolve('./vitest-settings.ts')",
+				"createRequire(import.meta.url).resolve('../packages/tooling/src/vitest-settings.ts')"
+			],
+			...UNIT_SHARDS_TEST_EDITS
+		]
 	},
 	'src/lib/components/LanguageSwitcher.svelte.test.ts': {
 		sha256: '3ce5a56f5c9112b154de0ee974470a10e4188b08a0a7c63f70c9e4a59e341393',

@@ -28,6 +28,7 @@ export const LITERAL_EXPORTS: readonly LiteralExport[] = [
 		key: './tokens.css',
 		value: { style: './src/components/ui/tokens.css', default: './src/components/ui/tokens.css' }
 	},
+	{ owner: 'tooling', key: './src/catalog-manifest.ts', value: './src/catalog-manifest.ts' },
 	{ owner: 'tooling', key: './tsconfig.base.json', value: './tsconfig.base.json' }
 ];
 

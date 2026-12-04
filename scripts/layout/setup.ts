@@ -19,7 +19,33 @@ export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 				until: "\t\t[\n\t\t\t'apps/web/package.json',\n\t\t\t'whose suite scripts were renamed',",
 				to: ''
 			},
-			["\t\t['package.json', FLAT_ROOT],\n", '']
+			["\t\t['package.json', FLAT_ROOT],\n", ''],
+			[
+				"['check:docs-fixture', 'test:e2e', 'test:e2e:headed'],",
+				"['check:docs-fixture', 'test:e2e', 'test:e2e:headed', 'test:properties'],"
+			],
+			[
+				"['@axe-core/playwright', '@sentry/core', 'convex-test', 'dom-accessibility-api', 'miniflare']",
+				"['@antithesishq/bombadil', '@axe-core/playwright', '@sentry/core', 'convex-test', 'dom-accessibility-api', 'miniflare']"
+			],
+			[
+				'it names the scripts ["check:docs-fixture","test:e2e:headed"] and the devDependencies ["@axe-core/playwright",',
+				'it names the scripts ["check:docs-fixture","test:e2e:headed","test:properties"] and the devDependencies ["@antithesishq/bombadil","@axe-core/playwright",'
+			]
+		]
+	},
+	{
+		from: 'scripts/__fixtures__/template-setup/v3/apps/web/package.json',
+		sha256: '497ad27f92835d5045c7b6171d93e30752997f24a700f713231593dc5e9440a2',
+		content: [
+			[
+				'\t\t"test:e2e:headed": "VARLOCK_ENV=test playwright test --headed",\n',
+				'\t\t"test:e2e:headed": "VARLOCK_ENV=test playwright test --headed",\n\t\t"test:properties": "bun scripts/ui-properties.ts",\n'
+			],
+			[
+				'\t\t"@axe-core/playwright": "4.14.0",\n',
+				'\t\t"@antithesishq/bombadil": "0.8.0",\n\t\t"@axe-core/playwright": "4.14.0",\n'
+			]
 		]
 	},
 	{

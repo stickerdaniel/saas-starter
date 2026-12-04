@@ -120,7 +120,7 @@ const CATALOG_LOCALE_EDITS: readonly Edit[] = [
 	],
 	[
 		"const root = path.resolve(import.meta.dirname, '..');\n",
-		"import { renderManifest } from './catalog-manifest.ts';\n\nconst root = path.resolve(import.meta.dirname, '..');\n"
+		"import { renderManifest } from '@repo/tooling/src/catalog-manifest.ts';\n\nconst root = path.resolve(import.meta.dirname, '..');\n"
 	],
 	[
 		"path.join(root, 'src/lib/i18n/static-translations.generated.ts');",

@@ -588,8 +588,13 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 	},
 	{
 		from: 'scripts/layout/tree/catalog-manifest.ts',
-		to: 'packages/product-config/scripts/catalog-manifest.ts',
-		owner: 'product-config'
+		to: 'packages/tooling/src/catalog-manifest.ts',
+		owner: 'tooling'
+	},
+	{
+		from: 'scripts/layout/tree/catalog-manifest.test.ts',
+		to: 'packages/tooling/src/catalog-manifest.test.ts',
+		owner: 'tooling'
 	},
 	{
 		from: 'scripts/__fixtures__/static-checks/workspace-layout.ts',

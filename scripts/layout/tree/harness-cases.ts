@@ -88,6 +88,7 @@ const KNIP_TEST_EDITS: readonly Edit[] = [
 		"const ELSEWHERE: CommandRun[] = [\n\t{ command: 'bun', args: ['svelte-kit', 'sync'], cwd: 'apps/web' },\n\t{ command: 'bun', args: ['run', 'knip', '--no-progress'], cwd: 'packages/tooling' },\n\t{ command: 'bun', args: ['scripts/build-emails.ts'], cwd: 'packages/emails' },\n\t{ command: 'bun', args: ['run', 'check'], cwd: 'packages/tooling' },\n\t{ command: 'bun', args: ['scripts/check-autumn-config.ts'], cwd: 'apps/web' }\n];"
 	],
 	['const AT_ROOT: CommandInvocation[] = [CLI_KNIP];', 'const AT_ROOT: CommandInvocation[] = [];'],
+	['\tCLI_KNIP,\n', ''],
 	[
 		"\t'run: bun install --frozen-lockfile --ignore-scripts',\n\t'run: bun install --cwd packages/create-saas-starter --frozen-lockfile --ignore-scripts'\n];",
 		"\t'run: bun install --frozen-lockfile --ignore-scripts'\n];"

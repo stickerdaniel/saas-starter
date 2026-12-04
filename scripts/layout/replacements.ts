@@ -323,7 +323,12 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 		sha256: 'c9f20b614e096f42b7edd263b9f95d96480fa80c1e6cd75e29524f876a14a1af',
 		content: {
 			image: 'literals',
+			keep: ['src/{a,b}.ts'],
 			edits: [
+				[
+					"\t\t['src/{__tests__,lib}/example.test.ts', './foo.ts', ['src/{__tests__,lib}/foo.ts']],\n\t\t['src/{__tests__,lib}/example.test.ts', './*.{css,ts}', ['src/{__tests__,lib}/*.ts']],\n\t\t['src/{a,b}/c/example.test.ts', '../{d,e}.ts', ['src/{a,b}/d.ts']]\n",
+					"\t\t[\n\t\t\t'apps/web/src/{__tests__,lib}/example.test.ts',\n\t\t\t'./foo.ts',\n\t\t\t['apps/web/src/{__tests__,lib}/foo.ts']\n\t\t],\n\t\t[\n\t\t\t'apps/web/src/{__tests__,lib}/example.test.ts',\n\t\t\t'./*.{css,ts}',\n\t\t\t['apps/web/src/{__tests__,lib}/*.ts']\n\t\t],\n\t\t['apps/web/src/{a,b}/c/example.test.ts', '../{d,e}.ts', ['apps/web/src/{a,b}/d.ts']]\n"
+				],
 				[
 					"roots: ['src', 'scripts'],",
 					"roots: ['apps/web/scripts', 'apps/web/src', 'packages/backend/confect', 'packages/backend/convex', 'packages/backend/convex-components', 'packages/backend/scripts', 'packages/backend/shared', 'packages/emails/scripts', 'packages/emails/src', 'packages/product-config/src', 'packages/tooling/src', 'packages/ui/src', 'scripts'],"
