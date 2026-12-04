@@ -787,7 +787,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'vite.config.ts': {
-		sha256: '018de64ac7e5798c598ea2d84782ede14d21f95ed57eab64399c9444eca764fc',
+		sha256: '8a769f767c23b23bdc2103895e5ade2cfb00ce1e779c3ecaa0fe08806adb0f61',
 		edits: [
 			[
 				"import * as path from 'node:path';\n",

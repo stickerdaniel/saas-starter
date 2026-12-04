@@ -283,7 +283,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	})),
 	{
 		from: 'eslint.config.js',
-		sha256: '79a7578e49f1112c728348d02c498d9254c594464bec0617a5f9b846fe525bcf',
+		sha256: '2d44b8093c706e3ce92f00b36e00a516e3fedc3fe0c56ff0763b570b9bacf67f',
 		content: {
 			image: 'literals',
 			edits: [
@@ -313,6 +313,24 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 			image: 'literals',
 			edits: []
 		}
+	},
+	{
+		from: 'eslint/rules/worker-scan-entry.js',
+		sha256: 'f7236b5d9372770624404c87043a19ce98d3959a36820beeac0d158d5e3335a9',
+		content: {
+			image: 'literals',
+			edits: [
+				[
+					"path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');",
+					"path.resolve(\n\tpath.dirname(fileURLToPath(import.meta.url)),\n\t'../../apps/web/src'\n);"
+				]
+			]
+		}
+	},
+	{
+		from: 'eslint/rules/worker-scan-entry.test.ts',
+		sha256: 'e06ecaa0df81e287fa70abc519d2d835443c9fe2ad29cfc680d8b62d4cb224e4',
+		content: { image: 'literals', edits: [] }
 	},
 	{
 		from: 'eslint/rules/no-source-text-read.js',
