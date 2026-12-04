@@ -193,12 +193,13 @@ await authClient.organization.inviteMember({
 ### Shareable Invitation URLs
 
 ```ts
-const { data } = await authClient.organization.inviteMember({
+const { data, error } = await authClient.organization.inviteMember({
 	email: 'newuser@example.com',
 	role: 'member'
 });
+if (error || !data) throw new Error('The invitation was not created');
 
-const url = `https://yourapp.com/accept-invitation/${data?.id}`;
+const url = `https://yourapp.com/accept-invitation/${data.id}`;
 ```
 
 Better Auth has no invitation URL endpoint. `inviteMember` calls `sendInvitationEmail` when it is configured; the app builds the URL from the invitation ID.
@@ -290,6 +291,14 @@ export const auth = betterAuth({
 			}
 		})
 	]
+});
+```
+
+The client plugin needs the same option, or `createRole`, `updateRole` and `deleteRole` are missing from its type:
+
+```ts
+export const authClient = createAuthClient({
+	plugins: [organizationClient({ dynamicAccessControl: { enabled: true } })]
 });
 ```
 
