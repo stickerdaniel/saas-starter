@@ -48,7 +48,13 @@ describe('local/worker-scan-entry', () => {
 		['a ?sharedworker import', "import Shared from './a.worker.ts?sharedworker';"],
 		['a ?worker query with options', "import Inline from './a.worker.ts?worker&inline';"],
 		['a dynamic ?worker import', "void import('./a.worker.ts?worker');"],
-		['a ?worker re-export', "export { default } from './a.worker.ts?worker';"]
+		['a ?worker re-export', "export { default } from './a.worker.ts?worker';"],
+		['a glob with a ?worker query', "import.meta.glob('./processors/*.ts', { query: '?worker' });"],
+		[
+			'a glob with a worker query object',
+			"import.meta.glob('./a/*.ts', { query: { sharedworker: '' } });"
+		],
+		['a glob with a computed query', "import.meta.glob('./a/*.ts', { query: workerQuery });"]
 	])('reports %s', async (_name, script) => {
 		expect(await workerLines(script)).toEqual([1]);
 	});
@@ -71,6 +77,15 @@ describe('local/worker-scan-entry', () => {
 			'new SharedWorker(new URL(`./process-image.worker.ts`, import.meta.url));'
 		],
 		['another query', "import text from './notes.md?raw';"],
+		[
+			'a glob with another query',
+			"import.meta.glob('./notes/*.md', { query: '?raw', import: 'default' });"
+		],
+		['a namespace Worker', "new threads.Worker(new URL('./task.js', import.meta.url));"],
+		[
+			'an imported Worker',
+			"import { Worker } from 'node:worker_threads';\nnew Worker(new URL('./task.js', import.meta.url));"
+		],
 		['an unrelated constructor', 'new WorkerPool(workerUrl);']
 	])('allows %s', async (_name, script) => {
 		expect(await workerLines(script)).toEqual([]);

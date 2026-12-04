@@ -12,11 +12,55 @@ function absoluteFilename(context) {
 		: path.resolve(String(context.cwd ?? context.getCwd?.() ?? process.cwd()), filename);
 }
 
-function constructorName(callee) {
-	if (callee.type === 'Identifier') return callee.name;
-	if (callee.type !== 'MemberExpression') return null;
+const GLOBAL_RECEIVERS = new Set(['window', 'globalThis', 'self']);
+
+function isLocallyBound(identifier, scope) {
+	for (let current = scope; current; current = current.upper) {
+		const variable = current.set.get(identifier.name);
+		if (variable) return variable.defs.length > 0;
+	}
+	return false;
+}
+
+function globalConstructorName(callee, scope) {
+	if (callee.type === 'Identifier') return isLocallyBound(callee, scope) ? null : callee.name;
+	if (callee.type !== 'MemberExpression' || callee.object.type !== 'Identifier') return null;
+	if (!GLOBAL_RECEIVERS.has(callee.object.name) || isLocallyBound(callee.object, scope))
+		return null;
 	if (!callee.computed && callee.property.type === 'Identifier') return callee.property.name;
 	return callee.property.type === 'Literal' ? String(callee.property.value) : null;
+}
+
+function isImportMetaGlob(callee) {
+	return (
+		callee.type === 'MemberExpression' &&
+		callee.object.type === 'MetaProperty' &&
+		callee.object.meta.name === 'import' &&
+		callee.object.property.name === 'meta' &&
+		!callee.computed &&
+		callee.property.type === 'Identifier' &&
+		callee.property.name === 'glob'
+	);
+}
+
+function globQueryNamesWorker(options) {
+	if (options?.type !== 'ObjectExpression') return false;
+	const query = options.properties.find(
+		(property) =>
+			property.type === 'Property' &&
+			!property.computed &&
+			(property.key.name ?? property.key.value) === 'query'
+	);
+	if (query === undefined) return false;
+	const text = staticString(query.value);
+	if (text !== null) return WORKER_QUERY.test(text.startsWith('?') ? text : `?${text}`);
+	if (query.value.type !== 'ObjectExpression') return true;
+	return query.value.properties.some(
+		(property) =>
+			property.type !== 'Property' ||
+			property.computed ||
+			/^(?:shared)?worker$/.test(String(property.key.name ?? property.key.value))
+	);
 }
 
 function staticString(node) {
@@ -63,7 +107,7 @@ export default {
 			workerEntry:
 				"Start a Worker as `new Worker(new URL('./name.worker.ts', import.meta.url))` with the file under src: Vite's dependency scan reads only src/**/*.worker.ts Workers, and a dependency it misses reloads the dev page.",
 			workerQuery:
-				"Start a Worker as `new Worker(new URL('./name.worker.ts', import.meta.url))`: Vite's dependency scan does not follow a ?worker import, and a dependency it misses reloads the dev page."
+				"Start a Worker as `new Worker(new URL('./name.worker.ts', import.meta.url))`: Vite's dependency scan does not follow a ?worker import or an import.meta.glob with a worker query, and a dependency it misses reloads the dev page."
 		}
 	},
 	create(context) {
@@ -78,9 +122,15 @@ export default {
 
 		return {
 			NewExpression(node) {
-				if (!WORKER_CONSTRUCTORS.has(constructorName(node.callee))) return;
+				const scope = context.sourceCode.getScope(node);
+				if (!WORKER_CONSTRUCTORS.has(globalConstructorName(node.callee, scope))) return;
 				if (!scannedWorkerFile(node.arguments[0], directory)) {
 					context.report({ node, messageId: 'workerEntry' });
+				}
+			},
+			CallExpression(node) {
+				if (isImportMetaGlob(node.callee) && globQueryNamesWorker(node.arguments[1])) {
+					context.report({ node, messageId: 'workerQuery' });
 				}
 			},
 			ImportDeclaration: checkSource,
