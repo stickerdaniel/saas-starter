@@ -204,18 +204,24 @@ describe('rewriteLink', () => {
 	});
 
 	it.each([
-		['a scheme', 'mailto:team@example.com'],
-		['a URL with a scheme and a host', 'https://example.com/src/routes/l6-r4-query.ts'],
-		['a network-path reference', '//example.com/src/routes/l6-r4-query.ts'],
-		['an absolute path', '/src/routes/l6-r4-query.ts'],
-		['an empty path with a query', '?raw'],
-		['an empty path with a fragment', '#top'],
+		['a scheme', 'README.md', 'mailto:team@example.com'],
+		['a scheme before a moved path', 'README.md', 'file:src/routes/l6-r4-query.ts'],
+		[
+			'a URL with a scheme and a host',
+			'README.md',
+			'https://example.com/src/routes/l6-r4-query.ts'
+		],
+		['a network-path reference', 'README.md', '//example.com/src/routes/l6-r4-query.ts'],
+		['an absolute path', 'README.md', '/src/routes/l6-r4-query.ts'],
+		['an empty path with a query in a split directory', 'src/lib/split/AGENTS.md', '?raw'],
+		['an empty path with a fragment in a split directory', 'src/lib/split/AGENTS.md', '#top'],
 		[
 			'an escaped hash, which CommonMark reads as the start of a fragment',
+			'docs/guide.md',
 			'../src/routes/l6-r3\\#fragment.ts'
 		]
-	])('leaves %s, which names no path the move touches', (_, target) => {
-		expect(link('docs/guide.md', target)).toBeUndefined();
+	])('leaves %s, which names no path the move touches', (_, document, target) => {
+		expect(link(document, target)).toBeUndefined();
 	});
 
 	it.each([

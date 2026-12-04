@@ -188,7 +188,7 @@ export function linkDestinations(text: string): LinkDestination[] {
 type Placed = (flat: string) => string | null | undefined;
 
 /** Scheme, authority and path of a URL reference, by the regular expression of RFC 3986, appendix B. */
-const URL_REFERENCE = /^(?:([^:/?#]+):)?(?:\/\/([^/?#]*))?([^?#]*)/;
+const URL_REFERENCE = /^(?:([^:/?#]+):)?(?:\/\/[^/?#]*)?([^?#]*)/;
 
 /** The offset in a raw destination of the character at `index` of its unescaped text. */
 function rawOffset(raw: string, index: number): number {
@@ -209,9 +209,9 @@ const decoded = (text: string) => {
 
 /**
  * Where a link destination, read as CommonMark unescapes it, points after the move. The destination
- * is a URL reference: the move changes its relative path alone and leaves a scheme, an authority, an
- * absolute path and an empty path. The written path percent-encodes the characters of a file name
- * that a URL reads as syntax.
+ * is a URL reference: the move changes its relative path alone and leaves a scheme, an absolute path
+ * and an empty path. A network-path reference has an empty or absolute path. The written path
+ * percent-encodes the characters of a file name that a URL reads as syntax.
  */
 export function placeDestination(
 	run: Pick<Run, 'flatPaths'>,
@@ -219,9 +219,8 @@ export function placeDestination(
 	href: string,
 	placed: Placed
 ): { readonly path: string; readonly length: number } | { readonly stop: string } | undefined {
-	const [, scheme, authority, path = ''] = URL_REFERENCE.exec(href)!;
-	if (scheme !== undefined || authority !== undefined || path === '' || path.startsWith('/'))
-		return undefined;
+	const [, scheme, path = ''] = URL_REFERENCE.exec(href)!;
+	if (scheme !== undefined || path === '' || path.startsWith('/')) return undefined;
 	if (path.includes('\\')) {
 		const readings = [path, path.replaceAll('\\', '/')].map((reading) =>
 			placeDestination(run, document, reading.replaceAll('\\', '%5C'), placed)
@@ -232,7 +231,7 @@ export function placeDestination(
 	}
 	const written = decoded(path);
 	if (written === undefined) return undefined;
-	const flat = posix.normalize(posix.join(posix.dirname(document), written)).replace(/\/$/, '');
+	const flat = posix.join(posix.dirname(document), written).replace(/\/$/, '');
 	if (flat.startsWith('..')) return undefined;
 	const destination: Destination = (candidate) => placed(candidate) ?? undefined;
 	const inside = run.flatPaths.filter((candidate) => candidate.startsWith(`${flat}/`));
