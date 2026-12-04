@@ -7,7 +7,7 @@ interface PathReference {
 	readonly line: number;
 	readonly literal: string;
 	readonly path: string;
-	readonly base: 'file' | 'loose' | 'root';
+	readonly base: 'file' | 'loose' | 'root' | 'unread';
 }
 
 const SCANNED = /\.(?:[cm]?[jt]s|[jt]sx|svelte)$/;
@@ -38,7 +38,38 @@ const MODULE_CALLS = new Set([
 
 type Value =
 	| { readonly kind: 'path'; readonly path: string; readonly open?: true }
-	| { readonly kind: 'url'; readonly path: string; readonly directory: boolean };
+	| { readonly kind: 'url'; readonly path: string; readonly directory: boolean }
+	| { readonly kind: 'unread'; readonly path: string };
+
+const URL_ROOT = `file:///${'u/'.repeat(64)}`;
+const URL_ROOT_PATH = new URL(URL_ROOT).pathname;
+
+function fileUrl(
+	base: { readonly path: string; readonly directory: boolean },
+	relative: string
+): Value | undefined {
+	if (URL.canParse(relative)) return undefined;
+	const unread = { kind: 'unread', path: relative } as const;
+	let url: URL;
+	try {
+		url = new URL(relative, new URL(base.directory ? `${base.path}/` : base.path, URL_ROOT));
+	} catch {
+		return unread;
+	}
+	if (url.protocol !== 'file:') return undefined;
+	if (url.host !== '' || /%2f|%5c/i.test(url.pathname)) return unread;
+	let pathname: string;
+	try {
+		pathname = decodeURIComponent(url.pathname);
+	} catch {
+		return unread;
+	}
+	return {
+		kind: 'url',
+		path: posix.relative(URL_ROOT_PATH, pathname) || '.',
+		directory: pathname.endsWith('/')
+	};
+}
 
 const literalText = (node: ts.Node) =>
 	ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : undefined;
@@ -113,13 +144,9 @@ export function pathReferences(file: string, text: string): PathReference[] {
 				const relative = first && literalText(first);
 				const base = second && closed(second);
 				if (relative === undefined || base?.kind !== 'url') return undefined;
-				handled.add(first!);
-				const directory = base.directory ? base.path : posix.dirname(base.path);
-				return {
-					kind: 'url',
-					path: posix.join(directory, relative),
-					directory: relative.endsWith('/') || /(?:^|\/)\.\.?$/.test(relative)
-				};
+				const url = fileUrl(base, relative);
+				if (url) handled.add(first!);
+				return url;
 			}
 			if (!ts.isCallExpression(node)) return undefined;
 			const callee = node.expression.getText(source);
@@ -171,7 +198,7 @@ export function pathReferences(file: string, text: string): PathReference[] {
 						line: lineOf(node),
 						literal: literals.map((argument) => argument.getText(source)).join(', '),
 						path: value.path,
-						base: 'file'
+						base: value.kind === 'unread' ? 'unread' : 'file'
 					});
 				}
 			}
@@ -202,7 +229,7 @@ interface Change {
 type Verdict =
 	| { readonly kind: 'kept' | 'unplaced' | 'unnamed' }
 	| (Change & { readonly kind: 'moved'; readonly image: string })
-	| (Change & { readonly kind: 'deleted' | 'split' | 'untracked' });
+	| (Change & { readonly kind: 'deleted' | 'split' | 'untracked' | 'unread' });
 
 const atRoot = (path: string) => (path === '.' ? '' : path);
 const NAMED_SEGMENT = /(?:^|\/)(?!\.\.?(?:\/|$))[^/]/;
@@ -235,6 +262,7 @@ function judgeReference(
 ): Verdict {
 	const moved = place(file);
 	if (!moved) return { kind: 'unplaced' };
+	if (base === 'unread') return { kind: 'unread', target: path, after: path };
 	const from = base === 'root' ? '' : posix.dirname(file);
 	const target = atRoot(posix.join(from, path).replace(/\/$/, ''));
 	const after = atRoot(
@@ -678,6 +706,7 @@ function describeVerdict(verdict: Extract<Verdict, Change>) {
 	}
 	if (verdict.kind === 'split') return `${at}; the move splits it`;
 	if (verdict.kind === 'deleted') return `${at}; the move deletes it`;
+	if (verdict.kind === 'unread') return 'whose file URL has no path the audit can read';
 	return `${at}, which nothing tracked holds; the move makes the literal name ${named(verdict.after)}`;
 }
 

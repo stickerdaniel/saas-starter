@@ -918,6 +918,40 @@ describe('apply on an invented flat tree', () => {
 		flatTree({ ...tree, 'eslint/rules/worker-scan-entry.js': workerRule });
 	const workerSha = createHash('sha256').update(workerRule).digest('hex');
 
+	const urlProbe = (literal: string) =>
+		[
+			"import { readFileSync } from 'node:fs';",
+			'export function readProbe() {',
+			`\treturn readFileSync(new URL('${literal}', import.meta.url), 'utf8');`,
+			'}',
+			''
+		].join('\n');
+
+	it.each([
+		[
+			'../../src/lib/config/legal.ts?review',
+			"names '../../src/lib/config/legal.ts?review', which resolves to src/lib/config/legal.ts; the move places it at packages/product-config/src/config/legal.ts, and the literal then names src/lib/config/legal.ts"
+		],
+		[
+			'../../src/lib/config/%zz',
+			"names '../../src/lib/config/%zz', whose file URL has no path the audit can read"
+		]
+	])(
+		'stops before the move on the file URL %s and names file and literal',
+		async (literal, message) => {
+			const root = flatTree({
+				...tree,
+				'src/lib/config/legal.ts': 'export const legal = 1;\n',
+				'eslint/rules/l6-r8-url-probe.js': urlProbe(literal)
+			});
+			await stopsBeforeTheMove(
+				root,
+				apply(root, () => {}, inputs),
+				`eslint/rules/l6-r8-url-probe.js:3 ${message}`
+			);
+		}
+	);
+
 	it('stops before the move on a computed-base path that no entry binds, and names file and literal', async () => {
 		const root = withWorkerRule();
 		await stopsBeforeTheMove(
@@ -1517,6 +1551,21 @@ describe('testsSetDevDependencies', () => {
 });
 
 describe('pathReferences', () => {
+	it('reads the file path of a URL without its query and fragment, and refuses one it cannot decode', () => {
+		const text = [
+			"new URL('../a/b.ts?raw#x', import.meta.url);",
+			"new URL('./c%20d.ts', import.meta.url);",
+			"new URL('./%zz', import.meta.url);",
+			"new URL('https://example.com/x', import.meta.url);",
+			''
+		].join('\n');
+		expect(pathReferences('scripts/tool.ts', text)).toEqual([
+			{ line: 1, literal: "'../a/b.ts?raw#x'", path: '../a/b.ts', base: 'file' },
+			{ line: 2, literal: "'./c%20d.ts'", path: 'c d.ts', base: 'file' },
+			{ line: 3, literal: "'./%zz'", path: './%zz', base: 'unread' }
+		]);
+	});
+
 	it('reads computed-base paths, the constants they build and loose relative strings, and no import', () => {
 		const text = [
 			"import a from './a';",
