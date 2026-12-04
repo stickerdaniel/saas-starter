@@ -10,7 +10,10 @@ import {
 	classifyRun,
 	parseTraceLine,
 	PLANTS,
+	bombadilCookie,
+	redactCookies,
 	summarizeTrace,
+	SURFACES,
 	type Plant,
 	type RunFacts,
 	type TraceState,
@@ -49,6 +52,11 @@ const RECORDED_LINE = JSON.stringify({
 	},
 	payload_bytes: 37378
 });
+
+const WIDGET = SURFACES['support-widget'];
+const ADMIN = SURFACES['admin-support'];
+
+const summarize = (states: TraceState[]) => summarizeTrace(states, WIDGET);
 
 const DOCUMENT = 1796310984144.1;
 const THREAD = 'm97bjccey9tvm1rqj8v85jgk998kd7x8';
@@ -101,6 +109,10 @@ const clean: TraceSummary = {
 	held: 26,
 	dropped: 2,
 	openAtEnd: 1,
+	threadSwitches: 0,
+	breakpointCrossings: 0,
+	layoutComparisons: 0,
+	layoutHeld: 0,
 	missingCells: [],
 	violations: []
 };
@@ -110,6 +122,7 @@ const facts = (overrides: Partial<RunFacts>): RunFacts => ({
 	heading: 'Test finished after time limit!',
 	reloaded: false,
 	limitSeconds: 180,
+	minimumsPer180Seconds: WIDGET.minimumsPer180Seconds,
 	summary: clean,
 	...overrides
 });
@@ -129,12 +142,12 @@ const violation = (state: number, property: string, text = '"none"') => ({
 
 describe('summarizeTrace', () => {
 	it('reads a recorded trace line', () => {
-		const summary = summarizeTrace([parseTraceLine(RECORDED_LINE)]);
+		const summary = summarize([parseTraceLine(RECORDED_LINE)]);
 		expect(summary).toMatchObject({ states: 1, onSurfaceShare: 1, missingCells: [] });
 	});
 
 	it('counts actions on the surface, launcher toggles and typed texts', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			state(0, 0, '/en?support=open', null),
 			state(1, 1, '/en', { Click: {} }),
 			state(2, 2, '/en?support=open', { Click: {} }),
@@ -156,13 +169,13 @@ describe('summarizeTrace', () => {
 	it('names a cell that a state does not carry', () => {
 		const bare = state(0, 0, '/en', null);
 		bare.metadata.snapshots = bare.metadata.snapshots.filter(({ name }) => name !== 'composers');
-		expect(summarizeTrace([bare]).missingCells).toEqual(['composers']);
+		expect(summarize([bare]).missingCells).toEqual(['composers']);
 	});
 
 	it('names a place cell that a state does not carry', () => {
 		const bare = state(0, 0, '/en', null);
 		bare.metadata.snapshots = bare.metadata.snapshots.filter(({ name }) => name !== 'place');
-		expect(summarizeTrace([bare]).missingCells).toEqual(['place']);
+		expect(summarize([bare]).missingCells).toEqual(['place']);
 	});
 
 	it('names a cell whose value it cannot read', () => {
@@ -170,11 +183,11 @@ describe('summarizeTrace', () => {
 		garbled.metadata.snapshots = garbled.metadata.snapshots.map((snapshot) =>
 			snapshot.name === 'composers' ? { ...snapshot, value: [{ thread: 7 }] } : snapshot
 		);
-		expect(summarizeTrace([garbled]).missingCells).toEqual(['composers']);
+		expect(summarize([garbled]).missingCells).toEqual(['composers']);
 	});
 
 	it('keeps every violation with its state and second', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			state(0, 0, '/en', null),
 			state(1, 2.5, '/en', { Click: {} }, [
 				{ name: 'noUncaughtExceptions', violation: { False: 'planted uncaught exception' } }
@@ -193,7 +206,7 @@ describe('summarizeTrace', () => {
 
 describe('summarizeTrace on thread drafts', () => {
 	it('counts a return that keeps the draft as a held comparison', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
 			showing(1, [{ thread: null, draft: '' }]),
 			showing(2, [{ thread: THREAD, draft: 'zq/o and more' }])
@@ -202,7 +215,7 @@ describe('summarizeTrace on thread drafts', () => {
 	});
 
 	it('counts a return that lost the draft as a comparison that failed', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
 			showing(1, [{ thread: OTHER_THREAD, draft: '' }]),
 			showing(2, [{ thread: THREAD, draft: '' }])
@@ -211,7 +224,7 @@ describe('summarizeTrace on thread drafts', () => {
 	});
 
 	it('drops the obligation when the document changes during the absence', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
 			showing(1, []),
 			showing(2, [{ thread: THREAD, draft: '' }], DOCUMENT + 9000)
@@ -220,15 +233,12 @@ describe('summarizeTrace on thread drafts', () => {
 	});
 
 	it('leaves an obligation open when the run ends during the absence', () => {
-		const summary = summarizeTrace([
-			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
-			showing(1, [])
-		]);
+		const summary = summarize([showing(0, [{ thread: THREAD, draft: 'zq/o' }]), showing(1, [])]);
 		expect(summary).toMatchObject({ departures: 1, comparisons: 0, openAtEnd: 1 });
 	});
 
 	it('opens no obligation for a blank draft or for two thread composers at once', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			showing(0, [{ thread: THREAD, draft: '  ' }]),
 			showing(1, []),
 			showing(2, [
@@ -241,7 +251,7 @@ describe('summarizeTrace on thread drafts', () => {
 	});
 
 	it('opens no obligation for two composers of one thread', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			showing(0, [
 				{ thread: THREAD, draft: 'zq/o' },
 				{ thread: THREAD, draft: 'zq/o' }
@@ -253,7 +263,7 @@ describe('summarizeTrace on thread drafts', () => {
 	});
 
 	it('compares a return against the first composer of the thread', () => {
-		const summary = summarizeTrace([
+		const summary = summarize([
 			showing(0, [{ thread: THREAD, draft: 'zq/o' }]),
 			showing(1, []),
 			showing(2, [
@@ -267,7 +277,109 @@ describe('summarizeTrace on thread drafts', () => {
 	it('counts typing that changes a composer draft as an edit', () => {
 		const typed = (index: number, draft: string) =>
 			state(index, index, '/en?support=open', { TypeText: {} }, [], [{ thread: null, draft }]);
-		expect(summarizeTrace([typed(0, ''), typed(1, 'zq'), typed(2, 'zq')]).composerEdits).toBe(1);
+		expect(summarize([typed(0, ''), typed(1, 'zq'), typed(2, 'zq')]).composerEdits).toBe(1);
+	});
+});
+
+describe('summarizeTrace on the admin support page', () => {
+	const admin = (
+		index: number,
+		width: number,
+		composers: Composer[],
+		action: TraceState['metadata']['action'] = { Click: {} }
+	) => {
+		const shown = state(index, index, '/en/admin/support', action, [], composers);
+		shown.metadata.snapshots.push({ name: 'viewport', value: width });
+		return shown;
+	};
+
+	it('counts a resize across a breakpoint that keeps the draft as a held layout comparison', () => {
+		const summary = summarizeTrace(
+			[
+				admin(0, 1100, [{ thread: THREAD, draft: 'zq/o' }]),
+				admin(1, 1366, [{ thread: THREAD, draft: 'zq/o' }], { SetViewport: {} })
+			],
+			ADMIN
+		);
+		expect(summary).toMatchObject({
+			onSurfaceShare: 1,
+			breakpointCrossings: 1,
+			layoutComparisons: 1,
+			layoutHeld: 1
+		});
+	});
+
+	it('counts a resize that lost the draft as a layout comparison that failed', () => {
+		const summary = summarizeTrace(
+			[
+				admin(0, 1100, [{ thread: THREAD, draft: 'zq/o' }]),
+				admin(1, 1000, [{ thread: THREAD, draft: '' }], { SetViewport: {} })
+			],
+			ADMIN
+		);
+		expect(summary).toMatchObject({ layoutComparisons: 1, layoutHeld: 0 });
+	});
+
+	it('compares no layout when the width stays or the thread composer is gone', () => {
+		const summary = summarizeTrace(
+			[
+				admin(0, 1100, [{ thread: THREAD, draft: 'zq/o' }]),
+				admin(1, 1100, [{ thread: THREAD, draft: 'zq/o w9' }]),
+				admin(2, 1200, [], { SetViewport: {} })
+			],
+			ADMIN
+		);
+		expect(summary).toMatchObject({ breakpointCrossings: 0, layoutComparisons: 0 });
+	});
+
+	it('counts a switch between the composers of two threads', () => {
+		const summary = summarizeTrace(
+			[
+				admin(0, 1100, [{ thread: THREAD, draft: '' }]),
+				admin(1, 1100, []),
+				admin(2, 1100, [{ thread: OTHER_THREAD, draft: '' }]),
+				admin(3, 1100, [{ thread: THREAD, draft: '' }])
+			],
+			ADMIN
+		);
+		expect(summary.threadSwitches).toBe(2);
+	});
+
+	it('names the viewport cell only on a surface that reads it', () => {
+		const bare = state(0, 0, '/en/admin/support', null);
+		expect(summarizeTrace([bare], ADMIN).missingCells).toEqual(['viewport']);
+		expect(summarize([bare]).missingCells).toEqual([]);
+	});
+});
+
+describe('bombadilCookie', () => {
+	it('keeps HttpOnly, Path and a value that ends in = and drops what Bombadil refuses', () => {
+		expect(
+			bombadilCookie(
+				'better-auth.session_token=YWJj=; Max-Age=604800; Path=/; HttpOnly; SameSite=Lax'
+			)
+		).toBe('better-auth.session_token=YWJj=; Path=/; HttpOnly');
+	});
+
+	it('drops a cookie without a value', () => {
+		expect(bombadilCookie('better-auth.convex_jwt=; Max-Age=0; Path=/')).toBeUndefined();
+	});
+});
+
+describe('redactCookies', () => {
+	it('replaces the value of each cookie wherever a log shows it', () => {
+		expect(
+			redactCookies('--cookie a=xyz.1; HttpOnly --cookie b=Q+/= then xyz.1', [
+				'a=xyz.1; HttpOnly',
+				'b=Q+/='
+			])
+		).toBe('--cookie a=<redacted>; HttpOnly --cookie b=<redacted> then <redacted>');
+	});
+
+	it('replaces a quoted value also where a log shows it without quotes', () => {
+		expect(
+			redactCookies('--cookie session=YWJj=; Path=/; HttpOnly', ['session="YWJj="; HttpOnly'])
+		).toBe('--cookie session=<redacted>; Path=/; HttpOnly');
 	});
 });
 
@@ -317,6 +429,25 @@ describe('classifyRun without a plant', () => {
 				outcome: 'harness-error',
 				reason: 'under-explored'
 			});
+		}
+	);
+
+	it.each([{ threadSwitches: 2 }, { breakpointCrossings: 6 }, { layoutComparisons: 2 }])(
+		'refuses an admin support run below a minimum: %o',
+		(short) => {
+			const explored = {
+				...clean,
+				threadSwitches: 9,
+				breakpointCrossings: 9,
+				layoutComparisons: 9
+			};
+			const minimumsPer180Seconds = ADMIN.minimumsPer180Seconds;
+			expect(classifyRun(facts({ minimumsPer180Seconds, summary: explored }))).toEqual({
+				outcome: 'completed'
+			});
+			expect(
+				classifyRun(facts({ minimumsPer180Seconds, summary: { ...explored, ...short } }))
+			).toEqual({ outcome: 'harness-error', reason: 'under-explored' });
 		}
 	);
 

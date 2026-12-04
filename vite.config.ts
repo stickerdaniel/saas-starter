@@ -18,6 +18,7 @@ import { LOCAL_CONVEX_BINARY_VERSION } from './scripts/local-convex-binary';
 import {
 	computeLocalConvexStateId,
 	getManagedProviderUpdates,
+	LOCAL_SEEDED_ADMIN,
 	localConvexMode,
 	logSafeOrigin,
 	parseDeployTimeout
@@ -293,9 +294,9 @@ export default defineConfig(async ({ command, mode }) => {
 						BETTER_AUTH_SECRET: betterAuthSecret,
 						SITE_URL: siteUrl,
 						LOCAL_CONVEX_DEV: 'true',
-						LOCAL_SEEDED_ADMIN_EMAIL: 'admin@local.dev',
-						LOCAL_SEEDED_ADMIN_PASSWORD: 'LocalDevAdmin123!',
-						LOCAL_SEEDED_ADMIN_NAME: 'Local Admin',
+						LOCAL_SEEDED_ADMIN_EMAIL: LOCAL_SEEDED_ADMIN.email,
+						LOCAL_SEEDED_ADMIN_PASSWORD: LOCAL_SEEDED_ADMIN.password,
+						LOCAL_SEEDED_ADMIN_NAME: LOCAL_SEEDED_ADMIN.name,
 						// User values persist unless one of the five managed provider keys was removed.
 						...convexLocalEnv,
 						...managedProviderUpdates,

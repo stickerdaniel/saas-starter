@@ -1,6 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
+export const LOCAL_SEEDED_ADMIN = {
+	email: 'admin@local.dev',
+	password: 'LocalDevAdmin123!',
+	name: 'Local Admin'
+} as const;
+
 export const MANAGED_LOCAL_PROVIDER_KEYS = [
 	'RESEND_API_KEY',
 	'AUTH_EMAIL',
