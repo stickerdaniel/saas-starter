@@ -48,6 +48,7 @@ import { fontless } from 'fontless';
 import { loadEnv, normalizePath, type PluginOption } from 'vite';
 import { emptyCssSources } from './scripts/css-sources.ts';
 import { MODULE_GRAPH_FILE, moduleGraph } from './scripts/module-graph-plugin.ts';
+import { LOCAL_CONVEX_READY_TIMEOUT_MS } from './scripts/local-convex-binary.ts';
 
 const featureCatalog = normalizePath(path.join(import.meta.dirname, 'src/lib/dev/features.ts'));
 const stylesheet = path.join(import.meta.dirname, 'src/routes/layout.css');
@@ -262,6 +263,7 @@ export default defineConfig(async ({ command, mode }) => {
 				// compare like with like. The patched plugin starts a cached copy offline.
 				binaryVersion: LOCAL_CONVEX_BINARY_VERSION,
 				deployTimeout: parseDeployTimeout(process.env),
+				healthCheckTimeout: LOCAL_CONVEX_READY_TIMEOUT_MS,
 				port: backendPort,
 				siteProxyPort,
 				stateIdSuffix,
