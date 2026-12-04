@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { ATTACHMENT_FIXTURE } from '../e2e/properties/seed';
+import { ATTACHMENT_FIXTURE, SEND_SETTLE_STATES, showsEveryFile } from '../e2e/properties/seed';
 import {
 	bombadilHeading,
 	classifyRun,
@@ -18,7 +19,8 @@ import {
 	type Plant,
 	type RunFacts,
 	type TraceState,
-	type TraceSummary
+	type TraceSummary,
+	writeAttachmentFixture
 } from './ui-properties';
 
 const ORIGIN = 'http://localhost:21161';
@@ -62,6 +64,7 @@ const ADMIN = SURFACES['admin-support'];
 const summarize = (states: TraceState[]) => summarizeTrace(states, WIDGET);
 
 const DOCUMENT = 1796310984144.1;
+const FILE_NAME = ATTACHMENT_FIXTURE.name;
 const THREAD = 'm97bjccey9tvm1rqj8v85jgk998kd7x8';
 const OTHER_THREAD = 'm975vpyrdknkdgk2hbwfzv0ays7kd8sh';
 
@@ -297,12 +300,14 @@ describe('summarizeTrace on the admin support page', () => {
 		shown.metadata.snapshots.push({ name: 'viewport', value: width });
 		return shown;
 	};
-	const stored = (shown: TraceState, files: Record<string, string[]>) => {
-		shown.metadata.snapshots.push({ name: 'storedFiles', value: files });
+	const stored = (
+		shown: TraceState,
+		files: Record<string, string[]>,
+		drafts: Record<string, string> = {}
+	) => {
+		shown.metadata.snapshots.push({ name: 'stored', value: { drafts, files } });
 		return shown;
 	};
-	const FILE = ATTACHMENT_FIXTURE.name;
-	const CHIP = `${FILE}38 B`;
 
 	it('counts a resize across a breakpoint that keeps the draft as a held layout comparison', () => {
 		const summary = summarizeTrace(
@@ -359,11 +364,13 @@ describe('summarizeTrace on the admin support page', () => {
 	it('counts a return that shows every stored file of the thread as a held file comparison', () => {
 		const summary = summarizeTrace(
 			[
-				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
-					[THREAD]: [FILE]
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [FILE_NAME] }]), {
+					[THREAD]: [FILE_NAME]
 				}),
-				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
-				stored(admin(2, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), { [THREAD]: [FILE] })
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE_NAME] }),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '', files: [FILE_NAME] }]), {
+					[THREAD]: [FILE_NAME]
+				})
 			],
 			ADMIN
 		);
@@ -373,44 +380,92 @@ describe('summarizeTrace on the admin support page', () => {
 	it('counts a return without the chip of a stored file as a file comparison that failed', () => {
 		const summary = summarizeTrace(
 			[
-				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
-					[THREAD]: [FILE]
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [FILE_NAME] }]), {
+					[THREAD]: [FILE_NAME]
 				}),
-				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
-				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), { [THREAD]: [FILE] })
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE_NAME] }),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), { [THREAD]: [FILE_NAME] })
 			],
 			ADMIN
 		);
 		expect(summary).toMatchObject({ fileComparisons: 1, fileHeld: 0 });
 	});
 
-	it.each([
-		{ PressKey: { code: 13 } },
-		{
-			Click: {
-				fingerprint: { test_id: 'chat-input-send', tag: 'button' },
-				point: { x: 1045, y: 745 }
-			}
+	const SEND = {
+		Click: {
+			fingerprint: { test_id: 'chat-input-send', tag: 'button' },
+			point: { x: 1045, y: 745 }
 		}
-	])('compares neither draft nor files on a return that a send led to: %o', (send) => {
+	};
+	const KEPT = { [THREAD]: [FILE_NAME] };
+	const KEPT_DRAFT = { [THREAD]: 'zq/o' };
+	const away = () => [
+		stored(
+			admin(0, 1100, [{ thread: THREAD, draft: 'zq/o', files: [FILE_NAME] }]),
+			KEPT,
+			KEPT_DRAFT
+		),
+		stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), KEPT, KEPT_DRAFT)
+	];
+
+	it.each([{ PressKey: { code: 13 } }, SEND])(
+		'fails a return without the draft and the file that another thread sent past: %o',
+		(send) => {
+			const afterwards = Array.from({ length: SEND_SETTLE_STATES }, (_, offset) =>
+				stored(admin(3 + offset, 1100, [{ thread: THREAD, draft: '' }]), KEPT, KEPT_DRAFT)
+			);
+			const summary = summarizeTrace(
+				[
+					...away(),
+					stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], send), KEPT, KEPT_DRAFT),
+					...afterwards
+				],
+				ADMIN
+			);
+			expect(summary).toMatchObject({
+				comparisons: 1,
+				held: 0,
+				fileComparisons: 1,
+				fileHeld: 0
+			});
+		}
+	);
+
+	it('compares neither the draft nor the file that the returning thread sent itself', () => {
 		const summary = summarizeTrace(
 			[
-				stored(admin(0, 1100, [{ thread: THREAD, draft: 'zq/o', files: [CHIP] }]), {
-					[THREAD]: [FILE]
-				}),
-				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
-				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], send), { [THREAD]: [FILE] })
+				...away(),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], SEND), KEPT, KEPT_DRAFT),
+				...Array.from({ length: SEND_SETTLE_STATES }, (_, offset) =>
+					stored(admin(3 + offset, 1100, [{ thread: THREAD, draft: '' }]), {}, {})
+				)
 			],
 			ADMIN
 		);
 		expect([summary.comparisons, summary.fileComparisons]).toEqual([0, 0]);
 	});
 
+	it('counts a draft that comes back within the settle window after a send as held', () => {
+		const summary = summarizeTrace(
+			[
+				...away(),
+				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }], SEND), KEPT, KEPT_DRAFT),
+				stored(
+					admin(3, 1100, [{ thread: THREAD, draft: 'zq/o', files: [FILE_NAME] }]),
+					KEPT,
+					KEPT_DRAFT
+				)
+			],
+			ADMIN
+		);
+		expect(summary).toMatchObject({ comparisons: 1, held: 1, fileComparisons: 1, fileHeld: 1 });
+	});
+
 	it('compares no files on a return after the stored list emptied or the document changed', () => {
 		const sent = summarizeTrace(
 			[
-				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
-					[THREAD]: [FILE]
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [FILE_NAME] }]), {
+					[THREAD]: [FILE_NAME]
 				}),
 				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), {}),
 				stored(admin(2, 1100, [{ thread: THREAD, draft: '' }]), {})
@@ -419,10 +474,10 @@ describe('summarizeTrace on the admin support page', () => {
 		);
 		const reloaded = summarizeTrace(
 			[
-				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [CHIP] }]), {
-					[THREAD]: [FILE]
+				stored(admin(0, 1100, [{ thread: THREAD, draft: '', files: [FILE_NAME] }]), {
+					[THREAD]: [FILE_NAME]
 				}),
-				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE] }),
+				stored(admin(1, 1100, [{ thread: OTHER_THREAD, draft: '' }]), { [THREAD]: [FILE_NAME] }),
 				stored(
 					state(
 						2,
@@ -434,7 +489,7 @@ describe('summarizeTrace on the admin support page', () => {
 						DOCUMENT + 1
 					),
 					{
-						[THREAD]: [FILE]
+						[THREAD]: [FILE_NAME]
 					}
 				)
 			],
@@ -445,8 +500,37 @@ describe('summarizeTrace on the admin support page', () => {
 
 	it('names the cells of the admin page only on that surface', () => {
 		const bare = state(0, 0, '/en/admin/support', null);
-		expect(summarizeTrace([bare], ADMIN).missingCells).toEqual(['storedFiles', 'viewport']);
+		expect(summarizeTrace([bare], ADMIN).missingCells).toEqual(['stored', 'viewport']);
 		expect(summarize([bare]).missingCells).toEqual([]);
+	});
+});
+
+describe('showsEveryFile', () => {
+	it('needs a chip of its own for each stored file', () => {
+		expect(showsEveryFile([FILE_NAME], [FILE_NAME, FILE_NAME])).toBe(false);
+		expect(showsEveryFile([FILE_NAME, FILE_NAME], [FILE_NAME, FILE_NAME])).toBe(true);
+	});
+
+	it('refuses a chip whose name only contains the stored name', () => {
+		expect(showsEveryFile([`old-${FILE_NAME}`], [FILE_NAME])).toBe(false);
+	});
+});
+
+describe('writeAttachmentFixture', () => {
+	it('replaces a symbolic link at the fixture path instead of writing through it', () => {
+		const directory = mkdtempSync(path.join(tmpdir(), 'bombadil-fixture-test-'));
+		try {
+			const target = path.join(directory, 'target.txt');
+			const fixture = path.join(directory, 'fixture.txt');
+			writeFileSync(target, 'kept');
+			symlinkSync(target, fixture);
+			writeAttachmentFixture(fixture, ATTACHMENT_FIXTURE.text);
+			expect(readFileSync(target, 'utf8')).toBe('kept');
+			expect(lstatSync(fixture).isSymbolicLink()).toBe(false);
+			expect(readFileSync(fixture, 'utf8')).toBe(ATTACHMENT_FIXTURE.text);
+		} finally {
+			rmSync(directory, { recursive: true });
+		}
 	});
 });
 

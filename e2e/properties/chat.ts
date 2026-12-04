@@ -1,6 +1,6 @@
 import { always, next, type Formula } from '@antithesishq/bombadil';
 import { extract } from '@antithesishq/bombadil/browser';
-import { showsEveryFile } from './seed.ts';
+import { SEND_SETTLE_STATES, showsEveryFile } from './seed.ts';
 
 export {
 	noUncaughtExceptions,
@@ -38,31 +38,41 @@ const composers = extract((state) =>
 				field
 					.closest('[role="presentation"]')
 					?.querySelectorAll('[data-testid="attachment-chip"]') ?? [],
-				(chip) => chip.textContent ?? ''
+				(chip) => chip.querySelector('.flex-col > span')?.textContent ?? ''
 			)
 		})
 	)
 );
 
-const storedFiles = extract((state) => {
-	const storage = state.window.localStorage;
-	const files: Record<string, string[]> = {};
-	for (let index = 0; index < storage.length; index += 1) {
-		const key = storage.key(index);
-		if (key === null || !key.startsWith('attachments:')) continue;
-		const record: unknown = JSON.parse(storage.getItem(key) ?? '{}');
-		if (typeof record !== 'object' || record === null) continue;
-		for (const [thread, items] of Object.entries(record)) {
-			const list: unknown = items;
-			if (!Array.isArray(list)) continue;
-			files[thread] = list.flatMap((item: unknown) =>
-				typeof item === 'object' && item !== null && 'name' in item && typeof item.name === 'string'
-					? [item.name]
-					: []
+const stored = extract((state) => {
+	const surface = state.window.location.pathname.endsWith('/admin/support')
+		? 'admin-support'
+		: 'support';
+	const read = (kind: string): object => {
+		try {
+			const record: unknown = JSON.parse(
+				state.window.localStorage.getItem(`${kind}:${surface}`) ?? '{}'
 			);
+			return typeof record === 'object' && record !== null ? record : {};
+		} catch {
+			return {};
 		}
+	};
+	const drafts: Record<string, string> = {};
+	for (const [thread, text] of Object.entries(read('drafts'))) {
+		if (typeof text === 'string') drafts[thread] = text;
 	}
-	return files;
+	const files: Record<string, string[]> = {};
+	for (const [thread, items] of Object.entries(read('attachments'))) {
+		const list: unknown = items;
+		if (!Array.isArray(list)) continue;
+		files[thread] = list.flatMap((item: unknown) =>
+			typeof item === 'object' && item !== null && 'name' in item && typeof item.name === 'string'
+				? [item.name]
+				: []
+		);
+	}
+	return { drafts, files };
 });
 
 const viewport = extract((state) => state.window.innerWidth);
@@ -76,12 +86,21 @@ const sent = extract((state) => {
 
 type Home = { path: string; document: number };
 
+function moved(home: Home): boolean {
+	const here = place.current;
+	return here.path !== home.path || here.document !== home.document;
+}
+
 function composerOf(thread: string) {
 	return composers.current.find((shown) => shown.thread === thread) ?? null;
 }
 
 function draftOf(thread: string): string | null {
 	return composerOf(thread)?.draft ?? null;
+}
+
+function filesStoredFor(thread: string): string[] {
+	return stored.current.files[thread] ?? [];
 }
 
 function onlyThreadComposer() {
@@ -96,12 +115,20 @@ function onlyThreadDraft(): { thread: string; draft: string } | null {
 	return only;
 }
 
+function settlesAfterSend(holds: () => boolean, home: Home, states: number): Formula | boolean {
+	if (moved(home) || holds()) return true;
+	return states > 0 && next(() => settlesAfterSend(holds, home, states - 1));
+}
+
 function awaitsReturn(thread: string, draft: string, home: Home, left: boolean): Formula | boolean {
-	const here = place.current;
-	if (here.path !== home.path || here.document !== home.document) return true;
+	if (moved(home)) return true;
 	const shown = draftOf(thread);
 	if (shown === null) return next(() => awaitsReturn(thread, draft, home, true));
-	return !left || sent.current || shown.includes(draft);
+	if (!left || shown.includes(draft)) return true;
+	const holds = () =>
+		(draftOf(thread)?.includes(draft) ?? false) ||
+		!(stored.current.drafts[thread] ?? '').includes(draft);
+	return sent.current && settlesAfterSend(holds, home, SEND_SETTLE_STATES);
 }
 
 export const threadKeepsItsDraft: Formula = always(() => {
@@ -112,17 +139,18 @@ export const threadKeepsItsDraft: Formula = always(() => {
 });
 
 function awaitsFiles(thread: string, home: Home, left: boolean): Formula | boolean {
-	const here = place.current;
-	if (here.path !== home.path || here.document !== home.document) return true;
+	if (moved(home)) return true;
 	const shown = composerOf(thread);
 	if (shown === null) return next(() => awaitsFiles(thread, home, true));
-	return !left || sent.current || showsEveryFile(shown.files, storedFiles.current[thread] ?? []);
+	const holds = () => showsEveryFile(composerOf(thread)?.files ?? [], filesStoredFor(thread));
+	if (!left || holds()) return true;
+	return sent.current && settlesAfterSend(holds, home, SEND_SETTLE_STATES);
 }
 
 export const threadKeepsItsFiles: Formula = always(() => {
 	const shown = onlyThreadComposer();
-	const stored = shown === null ? [] : (storedFiles.current[shown.thread] ?? []);
-	if (shown === null || stored.length === 0 || !showsEveryFile(shown.files, stored)) return true;
+	const files = shown === null ? [] : filesStoredFor(shown.thread);
+	if (shown === null || files.length === 0 || !showsEveryFile(shown.files, files)) return true;
 	const { path, document } = place.current;
 	return next(() => awaitsFiles(shown.thread, { path, document }, false));
 });

@@ -8,5 +8,14 @@ export const ATTACHMENT_FIXTURE = {
 	text: 'A file that the property runs attach.\n'
 } as const;
 
-export const showsEveryFile = (chips: readonly string[], stored: readonly string[]) =>
-	stored.every((name) => chips.some((chip) => chip.includes(name)));
+export const SEND_SETTLE_STATES = 30;
+
+export function showsEveryFile(chips: readonly string[], stored: readonly string[]): boolean {
+	const unmatched = [...chips];
+	return stored.every((name) => {
+		const index = unmatched.indexOf(name);
+		if (index < 0) return false;
+		unmatched.splice(index, 1);
+		return true;
+	});
+}
