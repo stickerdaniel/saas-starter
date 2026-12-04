@@ -199,6 +199,8 @@ function rawOffset(raw: string, index: number): number {
 
 const ESCAPED_AT = /^\\[!-/:-@[-`{-~]$/;
 
+const CHARACTER_REFERENCE = /&(?:[A-Za-z][A-Za-z\d]*|#\d{1,7}|#[Xx][\dA-Fa-f]{1,6});/;
+
 const decoded = (text: string) => {
 	try {
 		return decodeURIComponent(text);
@@ -210,7 +212,8 @@ const decoded = (text: string) => {
 /**
  * Where a link destination, read as CommonMark unescapes it, points after the move. The destination
  * is a URL reference: the move changes its relative path alone and leaves a scheme, an absolute path
- * and an empty path. A network-path reference has an empty or absolute path. The written path
+ * and an empty path. A network-path reference has an empty or absolute path. A relative destination
+ * with a character reference before its query stops: the move does not decode one. The written path
  * percent-encodes the characters of a file name that a URL reads as syntax.
  */
 export function placeDestination(
@@ -221,6 +224,10 @@ export function placeDestination(
 ): { readonly path: string; readonly length: number } | { readonly stop: string } | undefined {
 	const [, scheme, path = ''] = URL_REFERENCE.exec(href)!;
 	if (scheme !== undefined || path === '' || path.startsWith('/')) return undefined;
+	if (CHARACTER_REFERENCE.test(href.split('?', 1)[0]!))
+		return {
+			stop: `${href}, whose character reference CommonMark decodes before the path is read`
+		};
 	if (path.includes('\\')) {
 		const readings = [path, path.replaceAll('\\', '/')].map((reading) =>
 			placeDestination(run, document, reading.replaceAll('\\', '%5C'), placed)

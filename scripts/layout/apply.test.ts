@@ -870,6 +870,11 @@ describe('apply on an invented flat tree', () => {
 			'a link with a query to a split directory',
 			'See [the library](../src/lib/?x=1).\n',
 			'the link ../src/lib/?x=1 names src/lib/, which the move splits'
+		],
+		[
+			'a link that spells a moved path with a character reference, beside a plain link to it',
+			'See [numeric](../src/routes/page&#46;ts) and [plain](../src/routes/page.ts).\n',
+			'the link ../src/routes/page&#46;ts names ../src/routes/page&#46;ts, whose character reference CommonMark decodes before the path is read'
 		]
 	])('stops before the move on %s and leaves the flat tree as it was', async (_, text, message) => {
 		const root = flatTree({ ...tree, 'docs/guide.md': text });

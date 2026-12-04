@@ -204,6 +204,11 @@ describe('rewriteLink', () => {
 			'a first segment whose colon follows no scheme',
 			'l6-r5_scheme:x.ts',
 			'../apps/web/docs/l6-r5_scheme:x.ts'
+		],
+		[
+			'a path with a character reference in its query',
+			'../src/routes/l6-r4-query.ts?a=1&amp;b=2',
+			'../apps/web/src/routes/l6-r4-query.ts?a=1&amp;b=2'
 		]
 	])('rewrites the path of %s and keeps the rest', (_, target, to) => {
 		expect(link('docs/guide.md', target)).toEqual({ to });
@@ -253,6 +258,21 @@ describe('rewriteLink', () => {
 			'a deleted file with a query and a fragment',
 			'../../src/old.ts?x#y',
 			'src/old.ts, which the move deletes'
+		],
+		...['&#46;', '&#x2E;', '&period;'].map((reference) => [
+			`the character reference ${reference} in a moved path`,
+			`../../src/routes/l6-r4-query${reference}ts?x#top`,
+			`../../src/routes/l6-r4-query${reference}ts?x#top, whose character reference CommonMark decodes before the path is read`
+		]),
+		[
+			'a character reference that spells the hash of a file name',
+			'../../src/routes/l6-r3&#35;fragment.ts',
+			'../../src/routes/l6-r3&#35;fragment.ts, whose character reference CommonMark decodes before the path is read'
+		],
+		[
+			'a character reference in a fragment',
+			'../../src/routes/l6-r4-query.ts#a&amp;b',
+			'../../src/routes/l6-r4-query.ts#a&amp;b, whose character reference CommonMark decodes before the path is read'
 		]
 	])('stops on %s', (_, target, stop) => {
 		expect(link('docs/features/billing.md', target)).toEqual({ stop });
