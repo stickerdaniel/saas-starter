@@ -1,5 +1,14 @@
 import { execFile } from 'node:child_process';
-import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync
+} from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +21,7 @@ import {
 	classifyRun,
 	parseTraceLine,
 	PLANTS,
+	preparePlantTree,
 	bombadilCookie,
 	redactCookies,
 	summarizeTrace,
@@ -813,4 +823,87 @@ describe('a run that fails before Bombadil starts', () => {
 		expect(code).toBe(1);
 		expect(summary).toMatchObject({ outcome: 'harness-error', reason: 'unexpected', exitCode: 1 });
 	});
+});
+
+describe('preparePlantTree', () => {
+	const PATCH = [
+		'diff --git a/src/state.txt b/src/state.txt',
+		'--- a/src/state.txt',
+		'+++ b/src/state.txt',
+		'@@ -1 +1 @@',
+		'-kept',
+		'+lost',
+		''
+	].join('\n');
+
+	const write = (file: string, text: string) => {
+		mkdirSync(path.dirname(file), { recursive: true });
+		writeFileSync(file, text);
+	};
+
+	const committedCheckout = async (directory: string, member: string) => {
+		const checkout = path.join(directory, 'checkout');
+		const app = path.join(checkout, member);
+		const manifest = { name: 'fixture', private: true };
+		if (member === '') {
+			write(path.join(checkout, 'package.json'), JSON.stringify(manifest));
+		} else {
+			write(
+				path.join(checkout, 'package.json'),
+				JSON.stringify({ ...manifest, workspaces: ['apps/*', 'packages/*'] })
+			);
+			write(
+				path.join(checkout, 'packages', 'lib', 'package.json'),
+				JSON.stringify({ name: '@repo/lib', version: '0.0.0' })
+			);
+			write(
+				path.join(app, 'package.json'),
+				JSON.stringify({ name: 'web', private: true, dependencies: { '@repo/lib': 'workspace:*' } })
+			);
+		}
+		write(path.join(checkout, '.gitignore'), 'node_modules\n');
+		write(path.join(app, 'src', 'state.txt'), 'kept\n');
+		write(path.join(app, 'e2e', 'properties', 'plants', 'lost.patch'), PATCH);
+		const run = (command: string, args: string[]) =>
+			promisify(execFile)(command, args, { cwd: checkout });
+		await run('bun', ['install']);
+		await run('git', ['init', '--quiet']);
+		await run('git', ['add', '--all']);
+		await run('git', [
+			'-c',
+			'user.name=Fixture',
+			'-c',
+			'user.email=fixture@example.com',
+			'-c',
+			'commit.gpgsign=false',
+			'commit',
+			'--quiet',
+			'--message',
+			'Fixture'
+		]);
+		return app;
+	};
+
+	it.each(['', path.join('apps', 'web')])(
+		'installs the whole checkout and plants the app at %j',
+		async (member) => {
+			const directory = mkdtempSync(path.join(tmpdir(), 'plant-tree-test-'));
+			try {
+				const app = await committedCheckout(directory, member);
+				const tree = path.join(directory, 'tree');
+				mkdirSync(tree);
+				const appTree = await preparePlantTree(app, 'lost', AbortSignal.timeout(60_000), tree);
+				expect(appTree).toBe(path.join(tree, member));
+				expect(readFileSync(path.join(appTree, 'src', 'state.txt'), 'utf8')).toBe('lost\n');
+				if (member !== '') {
+					expect(
+						existsSync(path.join(appTree, 'node_modules', '@repo', 'lib', 'package.json'))
+					).toBe(true);
+				}
+			} finally {
+				rmSync(directory, { recursive: true });
+			}
+		},
+		60_000
+	);
 });
