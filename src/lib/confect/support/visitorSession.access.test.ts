@@ -259,34 +259,70 @@ describe('signing in from a visitor session', () => {
 		});
 	});
 
-	it('keeps the visitor threads when the visitor opens a verification link for another account', async () => {
-		const t = harness();
-		const accountId = await account(t, 'mallory@example.com');
-		await t.mutation(components.betterAuth.adapter.updateOne, {
-			input: {
-				model: 'user',
-				where: [{ field: 'email', value: 'mallory@example.com' }],
-				update: { emailVerified: false }
-			}
-		});
+	async function signUpFromVisitor(t: Harness, email: string) {
+		vi.stubEnv('CAPABILITY_PROFILE', 'test');
 		const visitor = await visitorSession(t);
 		const { threadId } = await visitor.caller.mutation(api.support.threads.createThread, {});
-		const token = await createEmailVerificationToken(
-			SECRET,
-			'mallory@example.com',
-			undefined,
-			3600,
-			{ userId: accountId }
+		const signedUp = await post(
+			t,
+			'/sign-up/email',
+			{ email, password: PASSWORD, name: 'Ada' },
+			visitor.cookie
+		);
+		expect(signedUp.status).toBe(200);
+		const { user } = (await signedUp.json()) as { user: { id: string } };
+		return { visitor, threadId, accountId: user.id };
+	}
+
+	const verify = async (t: Harness, email: string, accountId: string, cookie: string) =>
+		t.fetch(
+			`/api/auth/verify-email?token=${await createEmailVerificationToken(SECRET, email, undefined, 3600, { userId: accountId })}`,
+			{ headers: { origin: SITE_URL, cookie } }
 		);
 
-		const verified = await t.fetch(`/api/auth/verify-email?token=${token}`, {
-			headers: { origin: SITE_URL, cookie: visitor.cookie }
-		});
+	const pendingVisitorOf = async (t: Harness, accountId: string) =>
+		(
+			(await t.query(components.betterAuth.adapter.findOne, {
+				model: 'user',
+				where: [{ field: '_id', value: accountId }]
+			})) as { pendingVisitorId?: string | null }
+		).pendingVisitorId ?? null;
+
+	it('moves the visitor threads when the visitor verifies their own sign-up', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const { visitor, threadId, accountId } = await signUpFromVisitor(t, email);
+
+		const verified = await verify(t, email, accountId, visitor.cookie);
+
+		expect(verified.status).toBe(200);
+		expect((await threadRows(t)).find((row) => row.threadId === threadId)?.userId).toBe(accountId);
+	});
+
+	it('uses the sign-up link of a visitor once', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const { visitor, accountId } = await signUpFromVisitor(t, email);
+		expect(await pendingVisitorOf(t, accountId)).toBe(visitor.userId);
+
+		await verify(t, email, accountId, visitor.cookie);
+
+		expect(await pendingVisitorOf(t, accountId)).toBeNull();
+	});
+
+	it('keeps the visitor threads when the visitor opens a verification link for another account', async () => {
+		const t = harness();
+		const email = 'mallory@e2e.example.com';
+		const { accountId } = await signUpFromVisitor(t, email);
+		const victim = await visitorSession(t);
+		const { threadId } = await victim.caller.mutation(api.support.threads.createThread, {});
+
+		const verified = await verify(t, email, accountId, victim.cookie);
 
 		expect(verified.status).toBe(200);
 		expect(cookieOf(verified)).toContain('session_token');
 		expect((await threadRows(t)).find((row) => row.threadId === threadId)?.userId).toBe(
-			visitor.userId
+			victim.userId
 		);
 	});
 

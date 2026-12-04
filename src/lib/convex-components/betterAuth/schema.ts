@@ -42,7 +42,8 @@ export const tables = {
 		banned: v.optional(v.union(v.null(), v.boolean())),
 		banReason: v.optional(v.union(v.null(), v.string())),
 		banExpires: v.optional(v.union(v.null(), v.number())),
-		locale: v.optional(v.union(v.null(), v.string()))
+		locale: v.optional(v.union(v.null(), v.string())),
+		pendingVisitorId: v.optional(v.union(v.null(), v.string()))
 	})
 		.index('email_name', ['email', 'name'])
 		.index('name', ['name'])
