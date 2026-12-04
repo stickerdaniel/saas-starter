@@ -256,7 +256,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/confect-dev.ts': {
-		sha256: '7c2ee3401214237235ef50cee39bb0e305630e01d8b7bb1ad88122c571f4a492',
+		sha256: 'e193ec24473a8693de9fe9e4b22792702e0c58e962f0f7f11806d5341a10a705',
 		edits: [
 			[
 				"const SOURCE_DIRECTORIES: readonly string[] = ['src'];",
@@ -381,7 +381,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/dev-lockfile-notice.test.ts': {
-		sha256: '1e8a6ced17bdee86acb7676988124ba975d5ed1c894b678c843bc524f306b8a4',
+		sha256: 'fec33a0a81e6e99bb6084df39d93fb8e53a36ab55c5daf38691029345eccac89',
 		edits: [
 			[
 				"const LOCKFILE_NOTICE = '[confect-dev] bun.lock changed. Restart the dev server to apply it.';",
@@ -395,8 +395,10 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 				"path.join('..', '..', 'scripts', 'local-convex-env.ts')",
 				"path.join('..', '..', '..', '..', 'packages', 'backend', 'scripts', 'local-convex-env.ts')"
 			],
-			["'package.json',\n", "'packages/backend/package.json',\n"],
-			["original('package.json')", "original('packages/backend/package.json')"],
+			[
+				"rewrite('package.json', Buffer.concat([original('package.json'), Buffer.from('\\n')]));",
+				"rewrite(\n\t\t'packages/backend/package.json',\n\t\tBuffer.concat([original('packages/backend/package.json'), Buffer.from('\\n')])\n\t);"
+			],
 			[
 				"rewrite('convex.json', Buffer.concat([original('convex.json'), Buffer.from('\\n')]));",
 				"rewrite(\n\t\t'packages/backend/convex.json',\n\t\tBuffer.concat([original('packages/backend/convex.json'), Buffer.from('\\n')])\n\t);"
