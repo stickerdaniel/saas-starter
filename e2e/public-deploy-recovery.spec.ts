@@ -107,6 +107,9 @@ test.describe('deploy stale-chunk recovery on the landing', () => {
 		await page.route('**/_app/immutable/**/*.js', async (route) => {
 			if (replaced) return route.fallback();
 			const url = route.request().url();
+			if (failedUrl) {
+				return url === failedUrl ? route.fulfill({ status: 404, body: '' }) : route.fallback();
+			}
 			const response = await route.fetch();
 			const body = await response.text();
 			if (body.includes('support.screenshot.error.email_subject')) failedUrl ??= url;
