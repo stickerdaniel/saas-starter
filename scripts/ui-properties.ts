@@ -143,11 +143,11 @@ export const SURFACES = {
 		specification: 'e2e/properties/admin-support.ts',
 		cells: ['reportedClientErrors', 'place', 'composers', 'viewport'],
 		minimumsPer180Seconds: {
-			surfaceActions: 1,
-			threadSwitches: 1,
-			breakpointCrossings: 1,
-			comparisons: 1,
-			layoutComparisons: 1
+			surfaceActions: 732.9,
+			threadSwitches: 2.7,
+			breakpointCrossings: 6.6,
+			comparisons: 2.4,
+			layoutComparisons: 3
 		},
 		plants: ['threadKeepsItsDraft', 'layoutKeepsTheDraft'],
 		signsIn: true
