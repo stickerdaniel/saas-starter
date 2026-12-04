@@ -87,6 +87,7 @@ vi.mock('#lib/chat/core/file-uploader.js', async (importOriginal) => ({
 	}
 }));
 
+import { ChatAttachmentStore } from '#lib/chat/core/chat-attachment-store.svelte.ts';
 import { clearPersistedChatState } from '#lib/chat/core/chat-persisted-state.ts';
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
 import { page } from './test-fixtures/page-state.svelte.ts';
@@ -201,13 +202,24 @@ async function startUpload() {
 	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'notes.txt', uploading: true }]));
 }
 
-async function finishUploadAndReturn(activeUploads: { any: boolean }, returnToA: () => unknown) {
+function expectUploadRunning(activeUploads: { any: boolean }) {
 	expect(transfers[0]!.signal.aborted).toBe(false);
 	expect(activeUploads.any).toBe(true);
+}
+
+async function finishUploadAndReturn(activeUploads: { any: boolean }, returnToA: () => unknown) {
+	expectUploadRunning(activeUploads);
 	transfers[0]!.settle({ fileId: 'file-notes', url: 'https://files.example/notes.txt' });
 	await vi.waitFor(() => expect(activeUploads.any).toBe(false));
 	await returnToA();
 	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'notes.txt', uploading: false }]));
+	expect(new ChatAttachmentStore('admin-support').readThread('thread-a')).toMatchObject([
+		{
+			name: 'notes.txt',
+			url: 'https://files.example/notes.txt',
+			uploadState: { status: 'success', fileId: 'file-notes' }
+		}
+	]);
 }
 
 it.each(layouts)(
@@ -218,6 +230,7 @@ it.each(layouts)(
 		await startUpload();
 
 		await openThread('thread-b');
+		expectUploadRunning(activeUploads);
 		await vi.waitFor(() => expect(chips()).toEqual([{ name: 'bravo.gif', uploading: false }]));
 
 		await finishUploadAndReturn(activeUploads, () => openThread('thread-a'));
@@ -230,8 +243,7 @@ it('finishes an upload for its thread when the admin goes back to the list and o
 	await startUpload();
 
 	await goBackToList();
-	expect(transfers[0]!.signal.aborted).toBe(false);
-	expect(activeUploads.any).toBe(true);
+	expectUploadRunning(activeUploads);
 	threadList.select('thread-b');
 	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'bravo.gif', uploading: false }]));
 
