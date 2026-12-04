@@ -40,7 +40,7 @@ export const SETUP_REPLACEMENTS: readonly Replacement[] = [
 		content: [
 			[
 				'\t\t"test:e2e:headed": "VARLOCK_ENV=test playwright test --headed",\n',
-				'\t\t"test:e2e:headed": "VARLOCK_ENV=test playwright test --headed",\n\t\t"test:properties": "bun scripts/ui-properties.ts",\n'
+				'\t\t"test:e2e:headed": "VARLOCK_ENV=test playwright test --headed",\n\t\t"test:properties": "bun scripts/ui-properties.ts --checkout ../..",\n'
 			],
 			[
 				'\t\t"@axe-core/playwright": "4.14.0",\n',

@@ -296,6 +296,7 @@ export const NEW_SCRIPTS = {
 		lint: lint('apps/web'),
 		knip: knip('apps/web'),
 		test: 'bun run test:e2e && bun run test:unit',
+		'test:properties': 'bun scripts/ui-properties.ts --checkout ../..',
 		'test:files': TEST_FILES
 	},
 	backend: {
@@ -361,6 +362,7 @@ export const REPLACED_ROOT_SCRIPTS = {
 	'i18n:pull':
 		'varlock run -- bun run _tolgee:pull && prettier --write src/i18n/*.json && bun run i18n:sync',
 	'i18n:sync': 'bun scripts/sync-locale-catalogs.ts && bun scripts/sync-locales.ts',
+	'test:properties': 'bun scripts/ui-properties.ts',
 	'_tolgee:pull': 'tolgee pull',
 	'_tolgee:push': 'tolgee push',
 	'_tolgee:cleanup':
