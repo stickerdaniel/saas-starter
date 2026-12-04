@@ -254,6 +254,8 @@ test.describe('Admin Audit Log', () => {
 		await expect.poll(async () => page.getByTestId('admin-audit-log-loading').count()).toBe(0);
 		await expect(page.getByTestId('admin-audit-log-filter-clear')).toHaveCount(0);
 		await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBeNull();
+		await expect(page.getByTestId('admin-audit-log-search')).toHaveValue(targetEmail);
+		expect(new URL(page.url()).searchParams.get('search')).toBe(targetEmail);
 		await expect(badges).toHaveText(['Unban user', 'Ban user'], { timeout: 10000 });
 		await expect(page.getByTestId('admin-audit-log-selection-text')).toHaveText('2 entries', {
 			timeout: 10000

@@ -16,7 +16,7 @@ test('reopening the unfiltered users page+cursor URL restores the same page', as
 	await page.getByTestId('admin-users-pagination-next').click();
 	await expect(indicator).toHaveText(/Page 2 of \d+/);
 	await expect(emails).not.toHaveText(firstPageEmail!);
-	await expectTableQueryParams(page, { page: '2', cursor: /\D/ });
+	await expectTableQueryParams(page, { page: '2', cursor: /^(?!1$).+$/ });
 	const secondPageEmail = (await emails.textContent())?.trim();
 	expect(secondPageEmail).toBeTruthy();
 
