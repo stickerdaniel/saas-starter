@@ -541,7 +541,30 @@ type Readiness = {
 	backendSeconds: number | null;
 	firstPageRequestSeconds: number | null;
 	pageSeconds: number | null;
+	surfaceSeconds: number | null;
 };
+
+async function waitForSurface(
+	url: string,
+	cookies: readonly string[],
+	signal: AbortSignal,
+	readiness: Readiness
+) {
+	const started = performance.now();
+	const response = await fetch(url, {
+		headers:
+			cookies.length > 0
+				? { cookie: cookies.map((cookie) => cookieParts(cookie).pair).join('; ') }
+				: {},
+		redirect: 'manual',
+		signal: AbortSignal.any([signal, AbortSignal.timeout(READY_DEADLINE_MS)])
+	}).catch(() => null);
+	if (signal.aborted) throw new HarnessFailure('interrupted', 'the run was interrupted');
+	if (response?.status !== 200) {
+		throw new HarnessFailure('setup', `${url} answered ${response?.status ?? 'nothing'}`);
+	}
+	readiness.surfaceSeconds = Number(((performance.now() - started) / 1000).toFixed(1));
+}
 
 async function waitUntilReady(
 	origin: string,
@@ -681,7 +704,8 @@ async function main(): Promise<number> {
 	const readiness: Readiness = {
 		backendSeconds: null,
 		firstPageRequestSeconds: null,
-		pageSeconds: null
+		pageSeconds: null,
+		surfaceSeconds: null
 	};
 	let outcome: Outcome;
 
@@ -719,6 +743,7 @@ async function main(): Promise<number> {
 		});
 		await waitUntilReady(origin, cwd, stack, interrupt.signal, readiness);
 		const cookies = surface.signsIn ? await signInAndSeed(origin, cwd, interrupt.signal) : [];
+		await waitForSurface(`${origin}${surface.start}`, cookies, interrupt.signal, readiness);
 
 		const trace = path.join(runDir, 'run.trace');
 		const bombadil = await runCommand({
