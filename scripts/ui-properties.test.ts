@@ -10,6 +10,7 @@ import {
 	classifyRun,
 	parseTraceLine,
 	PLANTS,
+	bombadilCookie,
 	redactCookies,
 	summarizeTrace,
 	SURFACES,
@@ -351,11 +352,28 @@ describe('summarizeTrace on the admin support page', () => {
 	});
 });
 
+describe('bombadilCookie', () => {
+	it('keeps HttpOnly, Path and a value that ends in = and drops what Bombadil refuses', () => {
+		expect(
+			bombadilCookie(
+				'better-auth.session_token=YWJj=; Max-Age=604800; Path=/; HttpOnly; SameSite=Lax'
+			)
+		).toBe('better-auth.session_token=YWJj=; Path=/; HttpOnly');
+	});
+
+	it('drops a cookie without a value', () => {
+		expect(bombadilCookie('better-auth.convex_jwt=; Max-Age=0; Path=/')).toBeUndefined();
+	});
+});
+
 describe('redactCookies', () => {
 	it('replaces the value of each cookie wherever a log shows it', () => {
 		expect(
-			redactCookies('--cookie a=xyz.1 --cookie b=Q+/= then xyz.1', ['a=xyz.1', 'b=Q+/='])
-		).toBe('--cookie a=<redacted> --cookie b=<redacted> then <redacted>');
+			redactCookies('--cookie a=xyz.1; HttpOnly --cookie b=Q+/= then xyz.1', [
+				'a=xyz.1; HttpOnly',
+				'b=Q+/='
+			])
+		).toBe('--cookie a=<redacted>; HttpOnly --cookie b=<redacted> then <redacted>');
 	});
 });
 
@@ -408,12 +426,24 @@ describe('classifyRun without a plant', () => {
 		}
 	);
 
-	it('refuses an admin support run without a layout comparison', () => {
-		const summary = { ...clean, threadSwitches: 9, breakpointCrossings: 9, layoutComparisons: 0 };
-		expect(
-			classifyRun(facts({ minimumsPer180Seconds: ADMIN.minimumsPer180Seconds, summary }))
-		).toEqual({ outcome: 'harness-error', reason: 'under-explored' });
-	});
+	it.each([{ threadSwitches: 2 }, { breakpointCrossings: 6 }, { layoutComparisons: 2 }])(
+		'refuses an admin support run below a minimum: %o',
+		(short) => {
+			const explored = {
+				...clean,
+				threadSwitches: 9,
+				breakpointCrossings: 9,
+				layoutComparisons: 9
+			};
+			const minimumsPer180Seconds = ADMIN.minimumsPer180Seconds;
+			expect(classifyRun(facts({ minimumsPer180Seconds, summary: explored }))).toEqual({
+				outcome: 'completed'
+			});
+			expect(
+				classifyRun(facts({ minimumsPer180Seconds, summary: { ...explored, ...short } }))
+			).toEqual({ outcome: 'harness-error', reason: 'under-explored' });
+		}
+	);
 
 	it('scales the minimums with the time limit', () => {
 		const short = {

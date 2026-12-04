@@ -472,9 +472,27 @@ async function backendAnswers(cwd: string, signal: AbortSignal): Promise<boolean
 	}
 }
 
+const BOMBADIL_COOKIE_ATTRIBUTES = new Set(['domain', 'path', 'secure', 'httponly']);
+
+function cookieParts(setCookie: string) {
+	const [pair = '', ...attributes] = setCookie.split(';').map((part) => part.trim());
+	const separator = pair.indexOf('=');
+	return { pair, value: separator < 0 ? '' : pair.slice(separator + 1), attributes };
+}
+
+export function bombadilCookie(setCookie: string): string | undefined {
+	const { pair, value, attributes } = cookieParts(setCookie);
+	if (value === '') return undefined;
+	const kept = attributes.filter((attribute) => {
+		const [name = ''] = attribute.split('=');
+		return BOMBADIL_COOKIE_ATTRIBUTES.has(name.trim().toLowerCase());
+	});
+	return [pair, ...kept].join('; ');
+}
+
 export function redactCookies(log: string, cookies: readonly string[]): string {
 	return cookies.reduce((text, cookie) => {
-		const value = cookie.slice(cookie.indexOf('=') + 1);
+		const { value } = cookieParts(cookie);
 		return value === '' ? text : text.replaceAll(value, '<redacted>');
 	}, log);
 }
@@ -490,13 +508,7 @@ async function signInAndSeed(origin: string, cwd: string, signal: AbortSignal) {
 		redirect: 'manual',
 		signal
 	});
-	const cookies = response.headers
-		.getSetCookie()
-		.map((line) => {
-			const [pair = ''] = line.split(';');
-			return pair.trim();
-		})
-		.filter((pair) => !pair.endsWith('='));
+	const cookies = response.headers.getSetCookie().flatMap((line) => bombadilCookie(line) ?? []);
 	if (!response.ok || cookies.length === 0) {
 		throw new HarnessFailure(
 			'setup',
