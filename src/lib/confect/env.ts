@@ -8,8 +8,9 @@
  * optional vars as `string | undefined`.
  *
  * varlock (.env-convex.schema) stays canonical for code generation and for the
- * scripts that check which vars exist and which are required;
- * `scripts/env-schema-parity.contract.test.ts` keeps the two declarations in sync.
+ * scripts that check which vars exist and which are required; the `satisfies`
+ * on the env block in `src/lib/convex/convex.config.ts` keeps the two
+ * declarations in sync.
  *
  * What it does NOT do, despite what the decorators suggest: no value ever
  * passes through varlock on this path. `.env.convex.local` is read by a

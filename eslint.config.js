@@ -794,7 +794,6 @@ export default defineConfig(
 					roots: ['src', 'scripts'],
 					contracts: [
 						'scripts/avatar-inline-route.contract.test.ts',
-						'scripts/env-schema-parity.contract.test.ts',
 						'scripts/security-headers-sync.contract.test.ts',
 						'scripts/upstream-report-scope.contract.test.ts'
 					]

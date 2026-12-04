@@ -6,9 +6,25 @@ import autumn from '@useautumn/convex/convex.config';
 import agent from '@convex-dev/agent/convex.config';
 import rateLimiter from '@convex-dev/rate-limiter/convex.config';
 import convexFilesControl from '@gilhrpenner/convex-files-control/convex.config';
-import { validateCapabilityEnvironment } from '../dev/features';
+import { validateCapabilityEnvironment, type CapabilityEnvironment } from '../dev/features';
+import type { CoercedEnvSchema } from '../confect/convex-env';
 
 validateCapabilityEnvironment(process.env);
+
+type BootstrapEnv = 'BETTER_AUTH_SECRET' | 'SITE_URL';
+type PolicyOptionality<K> = K extends BootstrapEnv ? 'required' : 'optional';
+type SchemaOptionality<K> = K extends keyof CoercedEnvSchema
+	? undefined extends CoercedEnvSchema[K]
+		? 'optional'
+		: 'required'
+	: 'undeclared';
+type EnvDeclaration = {
+	[K in keyof CoercedEnvSchema | keyof CapabilityEnvironment | BootstrapEnv]-?: {
+		isOptional: SchemaOptionality<K> extends PolicyOptionality<K>
+			? PolicyOptionality<K>
+			: `Mark ${K} @${PolicyOptionality<K>} in .env-convex.schema`;
+	};
+};
 
 /**
  * Declared Convex backend environment variables.
@@ -23,7 +39,6 @@ validateCapabilityEnvironment(process.env);
  *
  * Env values are always strings, so only string-like validators are allowed
  * (`v.string()`, string `v.literal()`/`v.union()`, and `v.optional()`).
- * `scripts/env-schema-parity.contract.test.ts` keeps this block in sync with the schema.
  */
 const app = defineApp({
 	env: {
@@ -57,7 +72,7 @@ const app = defineApp({
 		LOCAL_SEEDED_ADMIN_EMAIL: v.optional(v.string()),
 		LOCAL_SEEDED_ADMIN_PASSWORD: v.optional(v.string()),
 		LOCAL_SEEDED_ADMIN_NAME: v.optional(v.string())
-	}
+	} satisfies EnvDeclaration
 });
 app.use(betterAuth);
 app.use(resend);
