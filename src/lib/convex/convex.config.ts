@@ -12,14 +12,17 @@ import type { CoercedEnvSchema } from '../confect/convex-env';
 validateCapabilityEnvironment(process.env);
 
 type BootstrapEnv = 'BETTER_AUTH_SECRET' | 'SITE_URL';
+type PolicyOptionality<K> = K extends BootstrapEnv ? 'required' : 'optional';
 type SchemaOptionality<K> = K extends keyof CoercedEnvSchema
 	? undefined extends CoercedEnvSchema[K]
 		? 'optional'
 		: 'required'
-	: never;
+	: 'undeclared';
 type EnvDeclaration = {
 	[K in keyof CoercedEnvSchema | keyof CapabilityEnvironment | BootstrapEnv]-?: {
-		isOptional: SchemaOptionality<K> & (K extends BootstrapEnv ? 'required' : 'optional');
+		isOptional: SchemaOptionality<K> extends PolicyOptionality<K>
+			? PolicyOptionality<K>
+			: `Mark ${K} @${PolicyOptionality<K>} in .env-convex.schema`;
 	};
 };
 
