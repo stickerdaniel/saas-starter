@@ -55,6 +55,7 @@ export interface SpawnedCommand {
 	stderr: AsyncIterable<Uint8Array | string> | null;
 	exited: Promise<CommandExit>;
 	kill(signal: NodeJS.Signals): boolean;
+	release(): void;
 }
 
 export interface SpawnRequest {
@@ -179,7 +180,12 @@ function defaultSpawn(request: SpawnRequest): SpawnedCommand {
 		stdout: child.stdout,
 		stderr: child.stderr,
 		exited,
-		kill: (signal) => child.kill(signal)
+		kill: (signal) => child.kill(signal),
+		release: () => {
+			child.stdout?.destroy();
+			child.stderr?.destroy();
+			child.unref();
+		}
 	};
 }
 
@@ -348,16 +354,22 @@ function failureResult(
 	};
 }
 
-async function readCapturedOutput(
-	stream: AsyncIterable<Uint8Array | string> | null
-): Promise<string> {
-	if (!stream) return '';
+interface CapturedOutput {
+	text: string;
+	done: Promise<void>;
+}
+
+function captureOutput(stream: AsyncIterable<Uint8Array | string> | null): CapturedOutput {
+	const captured: CapturedOutput = { text: '', done: Promise.resolve() };
+	if (!stream) return captured;
 	const decoder = new TextDecoder();
-	let output = '';
-	for await (const chunk of stream) {
-		output += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
-	}
-	return output + decoder.decode();
+	captured.done = (async () => {
+		for await (const chunk of stream) {
+			captured.text += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+		}
+		captured.text += decoder.decode();
+	})();
+	return captured;
 }
 
 async function waitForExitOrGrace(
@@ -385,17 +397,19 @@ async function terminateAndWait(
 	exited: Promise<CommandExit>,
 	graceMs: number,
 	dependencies: CommandRunnerDependencies
-): Promise<void> {
+): Promise<boolean> {
 	dependencies.killProcessTree(child, 'SIGTERM');
 	if (await waitForExitOrGrace(exited, graceMs, dependencies.createTimer)) {
 		// The direct child may exit while a descendant ignores SIGTERM. On POSIX
 		// the process group still has the child's pid as its id, so a final
 		// best-effort SIGKILL closes that orphan path without delaying settlement.
 		dependencies.killProcessTree(child, 'SIGKILL');
-		return;
+		return true;
 	}
 	dependencies.killProcessTree(child, 'SIGKILL');
-	await exited;
+	if (await waitForExitOrGrace(exited, graceMs, dependencies.createTimer)) return true;
+	child.release();
+	return false;
 }
 
 function classifySpawnFailure(error: Error): 'not_found' | 'spawn_failed' {
@@ -430,16 +444,19 @@ export async function runCommand(
 		return failureResult(classifySpawnFailure(cause), description, '', '', redactions, { cause });
 	}
 
-	const stdoutPromise =
-		output === 'capture' ? readCapturedOutput(child.stdout) : Promise.resolve('');
-	const stderrPromise =
-		output === 'capture' ? readCapturedOutput(child.stderr) : Promise.resolve('');
+	const stdoutCapture = captureOutput(output === 'capture' ? child.stdout : null);
+	const stderrCapture = captureOutput(output === 'capture' ? child.stderr : null);
 	// Observe stream failures immediately, even while the child is still running.
-	const capturedOutput = Promise.allSettled([stdoutPromise, stderrPromise]);
+	const capturedOutput = Promise.allSettled([stdoutCapture.done, stderrCapture.done]);
 
 	let exited = false;
-	let stopReason: 'aborted' | 'timed_out' | undefined;
+	type StopReason = 'aborted' | 'timed_out';
+	let stopReason: StopReason | undefined;
 	let termination: Promise<void> | undefined;
+	let abandon: (reason: StopReason) => void = () => undefined;
+	const abandoned = new Promise<{ abandoned: StopReason }>((resolve) => {
+		abandon = (reason) => resolve({ abandoned: reason });
+	});
 	const exitPromise = child.exited.then(
 		(result) => {
 			exited = true;
@@ -451,7 +468,7 @@ export async function runCommand(
 		}
 	);
 
-	const requestStop = (reason: 'aborted' | 'timed_out') => {
+	const requestStop = (reason: StopReason) => {
 		if (exited || stopReason) return;
 		stopReason = reason;
 		termination = terminateAndWait(
@@ -459,7 +476,9 @@ export async function runCommand(
 			exitPromise,
 			spec.terminationGraceMs ?? DEFAULT_TERMINATION_GRACE_MS,
 			dependencies
-		);
+		).then((settled) => {
+			if (!settled) abandon(reason);
+		});
 	};
 
 	const onAbort = () => requestStop('aborted');
@@ -470,14 +489,24 @@ export async function runCommand(
 			? undefined
 			: dependencies.createTimer(() => requestStop('timed_out'), spec.timeoutMs);
 
-	const exit = await exitPromise;
+	const exit = await Promise.race([exitPromise, abandoned]);
 	timeout?.cancel();
 	spec.signal?.removeEventListener('abort', onAbort);
 	if (termination) await termination;
 
+	if ('abandoned' in exit) {
+		return failureResult(
+			exit.abandoned,
+			description,
+			stdoutCapture.text,
+			stderrCapture.text,
+			redactions
+		);
+	}
+
 	const [stdoutRead, stderrRead] = await capturedOutput;
-	const stdout = stdoutRead.status === 'fulfilled' ? stdoutRead.value : '';
-	const stderr = stderrRead.status === 'fulfilled' ? stderrRead.value : '';
+	const stdout = stdoutCapture.text;
+	const stderr = stderrCapture.text;
 	const streamError =
 		stdoutRead.status === 'rejected'
 			? stdoutRead.reason
