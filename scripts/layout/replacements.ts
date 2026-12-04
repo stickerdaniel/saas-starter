@@ -201,8 +201,12 @@ const IMAGED_POLICY_FILES: ReadonlyArray<readonly [from: string, sha256: string]
 		'a6d3191bc732f6111f0f3ea52a6c2d773f566f38019b8c3b16e95bdea1936eed'
 	],
 	[
+		'eslint/convex-registrars.js',
+		'8d4084255cfdb12ffbc7269990f9efc36c219fd3a46f86ee6f06250266c1fa65'
+	],
+	[
 		'eslint/rules/convex-canonical-registration.js',
-		'f871e9e2583932db7d34b2c15e8b23881894e60410f1e765602aded04451d59d'
+		'56462f8c07deabc07512b51fbdb8e634b139cacd18a9731f477ffc7dcc69b1aa'
 	],
 	[
 		'eslint/rules/no-destructured-live-getters.test.ts',
@@ -251,7 +255,7 @@ const DS_IMPORTS: Edit = { all: "'#lib/components/ui/", to: "'@repo/ui/src/compo
 const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	{
 		from: 'eslint/config-coverage.test.ts',
-		sha256: '37c5280584417295422451c6dd184cd8dc44fb20c4667026ff55ebbe0ef807bf',
+		sha256: '8cc0ae3304d6dc15c4481e7ae7c52a12313e4bec3963c7303b75c0dafa100a5d',
 		content: {
 			image: 'literals',
 			edits: [
@@ -283,7 +287,7 @@ const POLICY_REPLACEMENTS: readonly Replacement[] = [
 	})),
 	{
 		from: 'eslint.config.js',
-		sha256: '2d44b8093c706e3ce92f00b36e00a516e3fedc3fe0c56ff0763b570b9bacf67f',
+		sha256: '3f64475bac2e7acde798bd41bdf0b74f081a25a5c230ac2a2247a9001cf71274',
 		content: {
 			image: 'literals',
 			edits: [
