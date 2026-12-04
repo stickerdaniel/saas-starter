@@ -343,6 +343,7 @@
 			"decline_storage_failed": "Your browser blocked saving this choice. Analytics is off on this page but may resume after a reload.",
 			"description": "Can we measure how this site is used? We never collect your name or email. Change this anytime in Privacy Settings.",
 			"privacy_link": "Privacy policy",
+			"privacy_settings": "Privacy Settings",
 			"storage_failed": "Your browser blocked saving this choice, so analytics stays off.",
 			"title": "Analytics"
 		}
@@ -912,10 +913,9 @@
 		"about": "About",
 		"contact": "Contact",
 		"copyright": "© {year} {brand}",
-		"impressum": "Legal Notice",
-		"privacy": "Privacy Policy",
-		"privacy_settings": "Privacy Settings",
-		"terms": "Terms of Service"
+		"impressum": "Legal",
+		"privacy": "Privacy",
+		"terms": "Terms"
 	},
 	"hero": {
 		"companies_note": "(logos I found online)",

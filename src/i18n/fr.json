@@ -343,6 +343,7 @@
 			"decline_storage_failed": "Ton navigateur a bloqué l'enregistrement de ce choix. La mesure d'audience est désactivée sur cette page, mais peut reprendre après un rechargement.",
 			"description": "Pouvons-nous mesurer l'utilisation de ce site ? Nous ne collectons jamais ton nom ni ton e-mail. Modifiable à tout moment dans les Paramètres de confidentialité.",
 			"privacy_link": "Politique de confidentialité",
+			"privacy_settings": "Paramètres de confidentialité",
 			"storage_failed": "Ton navigateur a bloqué l'enregistrement de ce choix, la mesure d'audience reste donc désactivée.",
 			"title": "Mesure d'audience"
 		}
@@ -914,8 +915,7 @@
 		"copyright": "© {year} {brand}",
 		"impressum": "Mentions légales",
 		"privacy": "Confidentialité",
-		"privacy_settings": "Paramètres de confidentialité",
-		"terms": "Conditions d'utilisation"
+		"terms": "Conditions"
 	},
 	"hero": {
 		"companies_note": "(logos trouvés sur internet)",

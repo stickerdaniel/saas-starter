@@ -1,6 +1,6 @@
 # PostHog analytics
 
-The template ships PostHog as opt-in product analytics. Nothing loads, is stored, or is sent until a visitor chooses **Allow** in the consent banner. The choice lives in a first-party `analytics_consent` cookie for 180 days and can be changed from the footer (**Privacy Settings**) or the account settings.
+The template ships PostHog as opt-in product analytics. Nothing loads, is stored, or is sent until a visitor chooses **Allow** in the consent banner. The choice lives in a first-party `analytics_consent` cookie for 180 days and can be changed from **Privacy** in the footer, **Privacy Settings** on the privacy policy page, or the account settings.
 
 This guide covers what the code cannot: the PostHog dashboard, the legal constraints behind the design, and the limits you should know before relying on the numbers. The behaviour itself is specified by the tests next to [`src/lib/analytics/controller.ts`](../../../src/lib/analytics/controller.ts).
 
