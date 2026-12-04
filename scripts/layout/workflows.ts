@@ -250,9 +250,13 @@ export const WORKFLOW_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'.github/workflows/e2e-preview-cf.yml': {
-		sha256: '494f7dbf1c9d1f367d475a6b602443c715069d9be287b0ecb4125a20669f6ade',
+		sha256: 'ef2098ffdb7fd293d2194a56bc3420370c6c14acaeb7858d1f894ca4e73172ba',
 		edits: [
 			{ all: 'run: bun scripts/e2e-ci.ts ', to: 'run: bun apps/web/scripts/e2e-ci.ts ' },
+			[
+				'            bun scripts/e2e-ci.ts audit-target ||',
+				'            bun apps/web/scripts/e2e-ci.ts audit-target ||'
+			],
 			[
 				'          bun scripts/lighthouse-budget.ts ',
 				'          bun apps/web/scripts/lighthouse-budget.ts '

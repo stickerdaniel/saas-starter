@@ -459,7 +459,7 @@ export const PATH_LITERAL_EDITS: Readonly<Record<string, PathLiteralEdits>> = {
 		]
 	},
 	'scripts/e2e-workflow.test.ts': {
-		sha256: '6184174d86f05c5397faa6118eb26da26735be9a1ece60eb70f5335a1eb8b551',
+		sha256: '804b0a8d4e55f5efabecca1436ca9a21ecd7a8fb5be2e43a381d945e4da26851',
 		edits: [
 			{
 				all: "startsWith('bun scripts/e2e-ci.ts ')",
