@@ -15,15 +15,10 @@
 	const legacyIdRefused: (typeof SUPPORT_ERROR_CODES)['anonymousUserInvalid'] =
 		'SUPPORT_ANONYMOUS_USER_INVALID';
 
-	const refused = (error: unknown) =>
-		error instanceof ConvexError &&
-		typeof error.data === 'object' &&
-		error.data !== null &&
-		'code' in error.data &&
-		error.data.code === legacyIdRefused;
+	const failed = () => console.error('[SupportMigration.claimLegacyThreads] Failed');
 
 	onMount(() => {
-		ensureSession().catch(() => console.warn('[SupportMigration.signInVisitor] Failed'));
+		ensureSession().catch(failed);
 	});
 
 	$effect(function claimLegacyThreadsEffect() {
@@ -34,8 +29,9 @@
 			.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })
 			.then(clearSupportUserId)
 			.catch((error: unknown) => {
-				if (refused(error)) clearSupportUserId();
-				else console.error('[SupportMigration.claimLegacyThreads] Failed');
+				if (error instanceof ConvexError && error.data?.code === legacyIdRefused)
+					clearSupportUserId();
+				else failed();
 			});
 	});
 </script>
