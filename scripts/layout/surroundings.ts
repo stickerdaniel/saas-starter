@@ -6,19 +6,20 @@ import { readText, StaleInput, type Manifest, type Run } from './run.ts';
 
 const DOCKERFILE = `# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS manifests
-WORKDIR /source
-COPY . .
-RUN for manifest in apps/*/package.json packages/*/package.json; do mkdir -p "/manifests/$(dirname "$manifest")" && cp "$manifest" "/manifests/$manifest"; done
-
 FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS tools
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 ENV HUSKY=0
 COPY package.json bun.lock bunfig.toml .npmrc ./
 COPY patches ./patches
-# The lockfile lists each workspace; install needs its manifest, not its source.
-COPY --from=manifests /manifests/ ./
+# Install needs the manifest of each workspace the app builds from, not its source.
+COPY apps/web/package.json ./apps/web/package.json
+COPY packages/backend/package.json ./packages/backend/package.json
+COPY packages/emails/package.json ./packages/emails/package.json
+COPY packages/eslint-plugin/package.json ./packages/eslint-plugin/package.json
+COPY packages/product-config/package.json ./packages/product-config/package.json
+COPY packages/tooling/package.json ./packages/tooling/package.json
+COPY packages/ui/package.json ./packages/ui/package.json
 # Defer only source-dependent root hooks; preserve dependency lifecycle scripts.
 RUN bun -e 'const p = await Bun.file("package.json").json(); delete p.scripts; await Bun.write("package.json", JSON.stringify(p));'
 
