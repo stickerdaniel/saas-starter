@@ -347,6 +347,8 @@ describe.skipIf(process.platform === 'win32')('convex-vite-plugin binary downloa
 				`Failed to fetch releases: 403. The GitHub API rate limit ${limit} the backend asset with binaryAssets`
 			);
 			expect(fetchImpl).toHaveBeenCalledTimes(1);
+			const sent = new Headers(fetchImpl.mock.lastCall?.[1]?.headers).get('Authorization');
+			expect(sent).toBe(token === undefined ? null : `Bearer ${token}`);
 		}
 	);
 
