@@ -928,6 +928,34 @@ describe('preparePlantTree', () => {
 	);
 
 	it(
+		'refuses an app that a nested Git checkout holds',
+		() =>
+			inDirectory(async (directory, tree) => {
+				const { checkout, app } = await committedCheckout(directory, path.join('apps', 'web'));
+				const git = (args: string[]) => promisify(execFile)('git', args, { cwd: app });
+				await git(['init', '--quiet']);
+				await git(['add', '--all']);
+				await git([
+					'-c',
+					'user.name=Fixture',
+					'-c',
+					'user.email=fixture@example.com',
+					'-c',
+					'commit.gpgsign=false',
+					'commit',
+					'--quiet',
+					'--message',
+					'Nested'
+				]);
+				await expect(preparePlantTree(app, checkout, 'lost', signal(), tree)).rejects.toThrow(
+					'is not part of the Git checkout'
+				);
+				expect(readdirSync(tree)).toEqual([]);
+			}),
+		60_000
+	);
+
+	it(
 		'refuses an app outside the given checkout',
 		() =>
 			inDirectory(async (directory, tree) => {

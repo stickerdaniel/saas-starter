@@ -679,6 +679,13 @@ export async function preparePlantTree(
 	if (member === '..' || member.startsWith(`..${path.sep}`) || path.isAbsolute(member)) {
 		throw new HarnessFailure('plant-tree', `${app} is not inside the checkout ${checkout}`);
 	}
+	const head = async (cwd: string) =>
+		(
+			await mustRun({ command: 'git', args: ['rev-parse', 'HEAD'], cwd, signal }, 'plant-tree')
+		).stdout.trim();
+	if ((await head(checkout)) !== (await head(app))) {
+		throw new HarnessFailure('plant-tree', `${app} is not part of the Git checkout ${checkout}`);
+	}
 	const status = await mustRun(
 		{ command: 'git', args: ['status', '--porcelain'], cwd: checkout, signal },
 		'plant-tree'
