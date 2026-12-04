@@ -72,9 +72,18 @@ export const PLAIN_HTTP_ROUTES = {
 	)
 };
 
-export const PLAIN_REGISTRATION_PATHS = {
+export const PLAIN_COMPONENT_REPLACEMENTS = {
+	'src/lib/confect/files/__tests__/uploadRoute.test.ts:finalizeUpload':
+		'Replaces finalizeUpload of the files-control component, which Confect cannot author until issue 1763.',
+	'src/lib/confect/files/__tests__/uploadRoute.test.ts:deleteStorageFile':
+		'Replaces deleteStorageFile of the files-control component, which Confect cannot author until issue 1763.',
+	'src/lib/confect/files/__tests__/vacuum.test.ts:deleteFiles':
+		'Replaces deleteFiles of the agent component, which Confect cannot author until issue 1763.'
+};
+
+export const UNCHECKED_ACCESS_PATHS = {
 	'**/*.test.ts':
-		'Tests register harness functions, such as mutationGeneric in uploadRoute.test.ts.',
+		'Tests probe the access middleware with groups that lack it on purpose, such as policies.test.ts.',
 	'**/__tests__/**':
-		'Tests register harness functions, such as mutationGeneric in uploadRoute.test.ts.'
+		'Tests probe the access middleware with groups that lack it on purpose, such as policies.test.ts.'
 };

@@ -1,20 +1,25 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
+import { FunctionSpec, GroupSpec } from '@confect/core';
+import { FunctionImpl, GroupImpl, RegisteredFunctions } from '@confect/server';
 import { convexTest } from 'convex-test';
 import filesControl from '@gilhrpenner/convex-files-control/test';
 import {
 	actionGeneric,
-	internalMutationGeneric,
 	mutationGeneric,
 	type GenericDataModel,
 	type GenericMutationCtx
 } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import authSchema from '../../../convex-components/betterAuth/schema';
 import { allowedMimeTypes, UPLOAD_PROFILES } from '../../../uploads/profiles';
+import databaseSchema from '../../_generated/schema';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
 import type { Id } from '../../../convex/_generated/dataModel';
@@ -101,17 +106,30 @@ const SAMPLES: Record<string, Uint8Array<ArrayBuffer>> = {
 const ownersModulePath = '../convex/files/owners.ts';
 const loadOwners = convexModules[ownersModulePath];
 if (loadOwners === undefined) throw new Error('No files/owners module');
+const failingOwners = GroupSpec.make().addFunction(
+	FunctionSpec.internalMutation({
+		name: 'record',
+		args: () => ({ fileId: Schema.String, ownerId: Schema.String }),
+		returns: () => Schema.Null
+	})
+);
 const failingRecordModules = {
 	...convexModules,
 	[ownersModulePath]: async () => ({
 		...((await loadOwners()) as object),
-		record: internalMutationGeneric({
-			args: { fileId: v.string(), ownerId: v.string() },
-			returns: v.null(),
-			handler: async () => {
-				throw new Error('Owner record failed');
-			}
-		})
+		...RegisteredFunctions.buildForGroup<typeof failingOwners>(
+			databaseSchema,
+			GroupImpl.make(databaseSchema, failingOwners).pipe(
+				Layer.provide(
+					FunctionImpl.make(databaseSchema, failingOwners, 'record', () =>
+						Effect.gen(function* () {
+							return yield* Effect.die(new Error('Owner record failed'));
+						})
+					)
+				),
+				GroupImpl.finalize
+			)
+		)
 	})
 };
 

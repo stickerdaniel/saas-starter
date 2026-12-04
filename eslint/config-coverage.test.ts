@@ -373,10 +373,13 @@ describe('registration ratchet through the flat config', () => {
 		).toEqual(['constructorSubpath', 'constructorSubpath']);
 	}, 60_000);
 
-	it('refuses an application import of a plain handler from a test path', async () => {
+	it('refuses a plain handler in a test path and its application import', async () => {
 		const helper = `import { httpActionGeneric } from 'convex/server';
 			export const plainHandler = httpActionGeneric(async () => new Response(null));`;
-		expect(await ratchetReports(helper, 'src/lib/confect/__tests__/plainRoute.ts')).toEqual([]);
+		expect(await ratchetReports(helper, 'src/lib/confect/__tests__/plainRoute.ts')).toEqual([
+			'plainRegistration',
+			'configShape'
+		]);
 		expect(
 			await ratchetReports(
 				`import { httpRouter } from 'convex/server';
@@ -387,6 +390,39 @@ describe('registration ratchet through the flat config', () => {
 				'src/lib/confect/http.ts'
 			)
 		).toEqual(['testModuleImport']);
+	}, 60_000);
+
+	it('keeps a raw registration in a test file only as a listed component replacement', async () => {
+		const replacement = (name: string) => `import { mutationGeneric } from 'convex/server';
+			import { v } from 'convex/values';
+			export const modules = {
+				${name}: mutationGeneric({ args: {}, returns: v.null(), handler: async () => null })
+			};`;
+		expect(
+			await ratchetReports(
+				replacement('deleteFiles'),
+				'src/lib/confect/files/__tests__/vacuum.test.ts'
+			)
+		).toEqual([]);
+		expect(
+			await ratchetReports(
+				replacement('deleteFiles'),
+				'src/lib/confect/files/__tests__/owners.test.ts'
+			)
+		).toEqual(['plainRegistration']);
+		expect(
+			await ratchetReports(replacement('record'), 'src/lib/confect/files/__tests__/vacuum.test.ts')
+		).toEqual(['plainRegistration']);
+	}, 60_000);
+
+	it('lets a test file import a test fixture', async () => {
+		expect(
+			await ratchetReports(
+				`import { sessionFixture } from '../__tests__/session-fixture';
+				export const fixture = sessionFixture;`,
+				'src/lib/chat/ui/chat-context.test.ts'
+			)
+		).toEqual([]);
 	}, 60_000);
 
 	it('refuses a listed route registered through a forwarding helper', async () => {
