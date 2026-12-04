@@ -929,25 +929,32 @@ describe('apply on an invented flat tree', () => {
 
 	it.each([
 		[
+			'eslint/rules/l6-r8-url-probe.js',
 			'../../src/lib/config/legal.ts?review',
 			"names '../../src/lib/config/legal.ts?review', which resolves to src/lib/config/legal.ts; the move places it at packages/product-config/src/config/legal.ts, and the literal then names src/lib/config/legal.ts"
 		],
 		[
+			'eslint/rules/l6-r9-file-scheme-probe.js',
+			'file:../../src/lib/config/legal.ts?review',
+			"names 'file:../../src/lib/config/legal.ts?review', which resolves to src/lib/config/legal.ts; the move places it at packages/product-config/src/config/legal.ts, and the literal then names src/lib/config/legal.ts"
+		],
+		[
+			'eslint/rules/l6-r8-url-probe.js',
 			'../../src/lib/config/%zz',
 			"names '../../src/lib/config/%zz', whose file URL has no path the audit can read"
 		]
 	])(
-		'stops before the move on the file URL %s and names file and literal',
-		async (literal, message) => {
+		'stops before the move on %s with the file URL %s and names file and literal',
+		async (file, literal, message) => {
 			const root = flatTree({
 				...tree,
 				'src/lib/config/legal.ts': 'export const legal = 1;\n',
-				'eslint/rules/l6-r8-url-probe.js': urlProbe(literal)
+				[file]: urlProbe(literal)
 			});
 			await stopsBeforeTheMove(
 				root,
 				apply(root, () => {}, inputs),
-				`eslint/rules/l6-r8-url-probe.js:3 ${message}`
+				`${file}:3 ${message}`
 			);
 		}
 	);
@@ -1557,12 +1564,15 @@ describe('pathReferences', () => {
 			"new URL('./c%20d.ts', import.meta.url);",
 			"new URL('./%zz', import.meta.url);",
 			"new URL('https://example.com/x', import.meta.url);",
+			"new URL('file:../a/e.ts#y', import.meta.url);",
+			"new URL('file:///abs/x.ts', import.meta.url);",
 			''
 		].join('\n');
 		expect(pathReferences('scripts/tool.ts', text)).toEqual([
 			{ line: 1, literal: "'../a/b.ts?raw#x'", path: '../a/b.ts', base: 'file' },
 			{ line: 2, literal: "'./c%20d.ts'", path: 'c d.ts', base: 'file' },
-			{ line: 3, literal: "'./%zz'", path: './%zz', base: 'unread' }
+			{ line: 3, literal: "'./%zz'", path: './%zz', base: 'unread' },
+			{ line: 5, literal: "'file:../a/e.ts#y'", path: '../a/e.ts', base: 'file' }
 		]);
 	});
 

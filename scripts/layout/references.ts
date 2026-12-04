@@ -42,21 +42,24 @@ type Value =
 	| { readonly kind: 'unread'; readonly path: string };
 
 const URL_ROOT = `file:///${'u/'.repeat(64)}`;
+const OTHER_URL_ROOT = `file:///${'v/'.repeat(64)}`;
 const URL_ROOT_PATH = new URL(URL_ROOT).pathname;
 
 function fileUrl(
 	base: { readonly path: string; readonly directory: boolean },
 	relative: string
 ): Value | undefined {
-	if (URL.canParse(relative)) return undefined;
 	const unread = { kind: 'unread', path: relative } as const;
+	const from = base.directory ? `${base.path}/` : base.path;
 	let url: URL;
+	let other: URL;
 	try {
-		url = new URL(relative, new URL(base.directory ? `${base.path}/` : base.path, URL_ROOT));
+		url = new URL(relative, new URL(from, URL_ROOT));
+		other = new URL(relative, new URL(from, OTHER_URL_ROOT));
 	} catch {
 		return unread;
 	}
-	if (url.protocol !== 'file:') return undefined;
+	if (url.protocol !== 'file:' || url.href === other.href) return undefined;
 	if (url.host !== '' || /%2f|%5c/i.test(url.pathname)) return unread;
 	let pathname: string;
 	try {
