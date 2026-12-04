@@ -224,15 +224,22 @@ describe('the version an admin role change writes', () => {
 		expect(versions()).toEqual([ahead + 1]);
 	});
 
-	it('is above both rows when an admin takes over a custom recipient at the new email', async () => {
-		const { ctx, rows, versions } = preferencesCtx(['a@x.test', 'b@x.test'], ['a@x.test'], ahead);
-		rows[1].updatedAt = ahead + 5;
+	it.each([
+		{ newer: 'custom recipient', admin: ahead, custom: ahead + 5 },
+		{ newer: 'admin', admin: ahead + 5, custom: ahead }
+	])(
+		'is above both rows when an admin takes over a custom recipient and the $newer row is newer',
+		async ({ admin, custom }) => {
+			const { ctx, rows, versions } = preferencesCtx(['a@x.test', 'b@x.test'], ['a@x.test'], ahead);
+			rows[0].updatedAt = admin;
+			rows[1].updatedAt = custom;
 
-		await syncAdminPreferences(asMutationCtx(ctx), { userId: 'user_0', email: 'b@x.test' });
+			await syncAdminPreferences(asMutationCtx(ctx), { userId: 'user_0', email: 'b@x.test' });
 
-		expect(rows.map((row) => row.email)).toEqual(['b@x.test']);
-		expect(versions()).toEqual([ahead + 6]);
-	});
+			expect(rows.map((row) => row.email)).toEqual(['b@x.test']);
+			expect(versions()).toEqual([ahead + 6]);
+		}
+	);
 
 	it('is above the previous one when a new admin claims a custom recipient', async () => {
 		const { ctx, versions } = preferencesCtx(['a@x.test'], [], ahead);
