@@ -49,7 +49,7 @@ export const PLANTS: readonly Plant[] = [
 	{ name: 'noReportedClientErrors', marker: 'planted reported client error', mode: 'stop' },
 	{ name: 'threadKeepsItsDraft', mode: 'stop' },
 	{ name: 'layoutKeepsTheDraft', mode: 'collect' },
-	{ name: 'threadKeepsItsFiles', mode: 'collect' }
+	{ name: 'threadKeepsItsFiles', mode: 'stop' }
 ];
 
 const TraceStateSchema = v.object({

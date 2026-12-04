@@ -1,18 +1,13 @@
-diff --git a/src/lib/chat/core/chat-session-port.svelte.ts b/src/lib/chat/core/chat-session-port.svelte.ts
-index 499ede61..165b30f3 100644
---- a/src/lib/chat/core/chat-session-port.svelte.ts
-+++ b/src/lib/chat/core/chat-session-port.svelte.ts
-@@ -27,11 +27,11 @@ export type AwaitedTurn =
- 	| { readonly kind: 'unordered' };
- 
- export class ChatConversation {
--	#threadId: string | null;
-+	#threadId = $state<string | null>(null);
- 	#listeners: Array<(threadId: string) => void> = [];
- 
- 	constructor(threadId: string | null = null) {
--		this.#threadId = $state(threadId);
-+		this.#threadId = threadId;
- 	}
- 
- 	get threadId(): string | null {
+diff --git a/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts b/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts
+index d6ca2d00..efae7614 100644
+--- a/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts
++++ b/src/lib/chat/ui/composer-attachment-coordinator.svelte.ts
+@@ -353,7 +353,7 @@ export class ComposerAttachmentCoordinator {
+ 			revokeAttachmentPreview(attachment);
+ 			return false;
+ 		});
+-		const stored = this.store.readThread(key);
++		const stored = this.store.readThread(key).slice(1);
+ 		if (stored.length === 0) {
+ 			this.setList(key, carried);
+ 			return;

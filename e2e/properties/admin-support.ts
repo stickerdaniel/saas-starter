@@ -33,6 +33,10 @@ const threadRows = staysOnAdminSupport.filter(
 		(action.Click.fingerprint.textContent?.includes(SEEDED_QUESTION) ?? false)
 );
 
+const allThreads = staysOnAdminSupport.filter(
+	(action) => isAction(action, 'Click') && action.Click.fingerprint.textContent?.trim() === 'All'
+);
+
 const composerClicks = staysOnAdminSupport.filter(
 	(action) => isAction(action, 'Click') && action.Click.fingerprint.tag === 'textarea'
 );
@@ -58,6 +62,7 @@ const attachments = actions(() =>
 export const adminSupportActions: ActionGenerator<ActionTemplate> = weighted([
 	[100, threadRows],
 	[100, composerClicks],
+	[10, allThreads],
 	[50, staysOnAdminSupport],
 	[100, inputs],
 	[2, viewports],
