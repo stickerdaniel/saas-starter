@@ -9,8 +9,11 @@ import {
 import { saveManifests } from './manifests.ts';
 import { readText, StaleInput, treeFiles, writeText, type Run } from './run.ts';
 
-/** A Vite config that Vite bundles before Node loads it, with every bare specifier external. */
-const CONFIG_FILE = /^(?:apps|packages)\/[^/]+\/vite\.config\.[cm]?[jt]s$/;
+/**
+ * A Vite or Vitest config. Vite bundles each one before Node loads it, and keeps every bare
+ * specifier external.
+ */
+const CONFIG_FILE = /^(?:apps|packages)\/[^/]+\/vite(?:st)?\.config\.[cm]?[jt]s$/;
 const PACKAGE_ALIAS = '#repo/';
 const PACKAGE_SCOPE = '@repo/';
 const KEY = `${PACKAGE_ALIAS}*`;

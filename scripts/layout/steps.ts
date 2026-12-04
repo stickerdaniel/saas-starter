@@ -128,7 +128,7 @@ export const STEPS: readonly Step[] = [
 	},
 	{
 		name: 'config bundles',
-		input: 'the Vite config of each workspace and the files it bundles',
+		input: 'the Vite and Vitest configs of each workspace and the files they bundle',
 		run: writeConfigBundles
 	},
 	{ name: 'check exports', input: 'scripts/workspace-exports.ts', run: checkExports },

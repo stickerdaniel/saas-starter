@@ -75,7 +75,11 @@ export default {
 			project: ['src/**/*.ts', 'test-setup/**/*.ts'],
 			ignoreBinaries: ['mkfifo']
 		},
-		'packages/eslint-plugin': { ...PACKAGE, project: ['src/**/*.{js,ts}'] }
+		'packages/eslint-plugin': {
+			...PACKAGE,
+			project: ['src/**/*.{js,ts}'],
+			ignoreDependencies: ['@repo/tooling']
+		}
 	},
 	ignoreWorkspaces: ['packages/create-saas-starter'],
 	ignoreExportsUsedInFile: true,
