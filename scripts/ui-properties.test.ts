@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import {
 	existsSync,
+	readdirSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -881,18 +882,27 @@ describe('preparePlantTree', () => {
 			'--message',
 			'Fixture'
 		]);
-		return app;
+		return { checkout, app };
 	};
+
+	const inDirectory = async (check: (directory: string, tree: string) => Promise<void>) => {
+		const directory = mkdtempSync(path.join(tmpdir(), 'plant-tree-test-'));
+		try {
+			const tree = path.join(directory, 'tree');
+			mkdirSync(tree);
+			await check(directory, tree);
+		} finally {
+			rmSync(directory, { recursive: true });
+		}
+	};
+	const signal = () => AbortSignal.timeout(60_000);
 
 	it.each(['', path.join('apps', 'web')])(
 		'installs the whole checkout and plants the app at %j',
-		async (member) => {
-			const directory = mkdtempSync(path.join(tmpdir(), 'plant-tree-test-'));
-			try {
-				const app = await committedCheckout(directory, member);
-				const tree = path.join(directory, 'tree');
-				mkdirSync(tree);
-				const appTree = await preparePlantTree(app, 'lost', AbortSignal.timeout(60_000), tree);
+		(member) =>
+			inDirectory(async (directory, tree) => {
+				const { checkout, app } = await committedCheckout(directory, member);
+				const appTree = await preparePlantTree(app, checkout, 'lost', signal(), tree);
 				expect(appTree).toBe(path.join(tree, member));
 				expect(readFileSync(path.join(appTree, 'src', 'state.txt'), 'utf8')).toBe('lost\n');
 				if (member !== '') {
@@ -900,10 +910,35 @@ describe('preparePlantTree', () => {
 						existsSync(path.join(appTree, 'node_modules', '@repo', 'lib', 'package.json'))
 					).toBe(true);
 				}
-			} finally {
-				rmSync(directory, { recursive: true });
-			}
-		},
+			}),
+		60_000
+	);
+
+	it(
+		'refuses a workspace app as its own checkout and archives nothing',
+		() =>
+			inDirectory(async (directory, tree) => {
+				const { app } = await committedCheckout(directory, path.join('apps', 'web'));
+				await expect(preparePlantTree(app, app, 'lost', signal(), tree)).rejects.toThrow(
+					'is not the top of a Git checkout'
+				);
+				expect(readdirSync(tree)).toEqual([]);
+			}),
+		60_000
+	);
+
+	it(
+		'refuses an app outside the given checkout',
+		() =>
+			inDirectory(async (directory, tree) => {
+				const { checkout } = await committedCheckout(directory, path.join('apps', 'web'));
+				const elsewhere = path.join(directory, 'elsewhere');
+				mkdirSync(elsewhere);
+				await expect(preparePlantTree(elsewhere, checkout, 'lost', signal(), tree)).rejects.toThrow(
+					'is not inside the checkout'
+				);
+				expect(readdirSync(tree)).toEqual([]);
+			}),
 		60_000
 	);
 });
