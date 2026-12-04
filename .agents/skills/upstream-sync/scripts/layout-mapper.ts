@@ -8,20 +8,27 @@ import valueParser, { type Node as ValueNode } from 'postcss-value-parser';
 import { parse as parseSvelte } from 'svelte/compiler';
 import ts from 'typescript';
 import {
+	ALLOWED_EDGES,
 	BASE_RULES,
 	createMoveTable,
 	EFFECT_LEAF_SET,
 	FLAT_PATHS_WRITTEN_ANEW,
 	isAllowedEdge,
+	isRepositoryPath,
 	PRODUCED_FILES,
 	isStarterWorkspace,
+	qualifiedSubject,
 	ruleProblem,
+	SHARED_EDGES,
+	testSubjects,
 	WORKSPACES,
 	type ContentInput,
 	type EdgePair,
 	type LayoutExtension,
 	type MoveRule,
 	type MoveTable,
+	type Owner,
+	type ProductWorkspace,
 	type StarterWorkspace
 } from '../layout/v3';
 import { loadModule } from './load-boundary';
@@ -34,17 +41,119 @@ function overlaps(a: string, b: string): boolean {
 	return a === b || (a.endsWith('/') && b.startsWith(a)) || (b.endsWith('/') && a.startsWith(b));
 }
 
-/** Why each rule of a product's extension cannot join the base table. */
-export function extensionRefusals(extension: readonly MoveRule[]): string[] {
-	return extension.flatMap((rule, index) => {
-		const collision = [...BASE_RULES, ...extension.slice(0, index)].find((other) =>
+const PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+const SHARED: readonly Owner[] = SHARED_EDGES;
+
+function permissionCycle(workspaces: readonly ProductWorkspace[]): string[] | undefined {
+	const next = new Map<Owner, Owner[]>(
+		(Object.keys(ALLOWED_EDGES) as StarterWorkspace[]).map((owner) => [
+			owner,
+			[...ALLOWED_EDGES[owner]]
+		])
+	);
+	for (const { owner, reaches, reachedBy } of workspaces) {
+		next.set(owner, [...(next.get(owner) ?? []), ...reaches]);
+		for (const reader of reachedBy) next.set(reader, [...(next.get(reader) ?? []), owner]);
+	}
+	const done = new Set<Owner>();
+	const walk = (owner: Owner, path: readonly Owner[]): Owner[] | undefined => {
+		if (path.includes(owner)) return [...path.slice(path.indexOf(owner)), owner];
+		if (done.has(owner)) return undefined;
+		for (const reached of next.get(owner) ?? []) {
+			const cycle = walk(reached, [...path, owner]);
+			if (cycle) return cycle;
+		}
+		done.add(owner);
+		return undefined;
+	};
+	for (const owner of next.keys()) {
+		const cycle = walk(owner, []);
+		if (cycle) return cycle;
+	}
+	return undefined;
+}
+
+/** Why the product workspaces of an extension cannot stand beside the starter's. */
+function workspaceRefusals(workspaces: readonly ProductWorkspace[]): string[] {
+	const starterRoots = (Object.keys(WORKSPACES) as StarterWorkspace[])
+		.filter((owner) => owner !== 'root')
+		.map((owner) => WORKSPACES[owner].root);
+	const starterNames: readonly string[] = Object.values(WORKSPACES).flatMap(({ name }) =>
+		name ? [name] : []
+	);
+	const owners = workspaces.map(({ owner }) => owner);
+	return workspaces.flatMap((workspace, index) => {
+		const { owner, name, reaches, reachedBy } = workspace;
+		const root: string = workspace.root;
+		const earlier = workspaces.slice(0, index);
+		const problems: string[] = [];
+		if (owner === '' || isStarterWorkspace(owner) || earlier.some((other) => other.owner === owner))
+			problems.push(`product workspace ${owner} reuses the name of another owner`);
+		const overlap = (other: string) => other.startsWith(root) || root.startsWith(other);
+		const starter = starterRoots.find(overlap);
+		const product = earlier.find((other) => overlap(other.root));
+		if (root === '' || !root.endsWith('/') || !isRepositoryPath(root))
+			problems.push(
+				`product workspace ${owner} has the root "${root}", which is no repository directory`
+			);
+		else if (starter)
+			problems.push(`product workspace ${owner} at ${root} overlaps the starter root ${starter}`);
+		else if (product)
+			problems.push(
+				`product workspace ${owner} at ${root} overlaps ${product.owner} at ${product.root}`
+			);
+		if (name.length > 214 || !PACKAGE_NAME.test(name))
+			problems.push(
+				`product workspace ${owner} has the package name "${name}", which is no package name`
+			);
+		else if (starterNames.includes(name) || earlier.some((other) => other.name === name))
+			problems.push(`product workspace ${owner} reuses the package name ${name}`);
+		for (const reached of reaches) {
+			if (reached === 'root')
+				problems.push(`product workspace ${owner} reaches root, which no workspace may read`);
+			else if (!isStarterWorkspace(reached) && !owners.includes(reached))
+				problems.push(`product workspace ${owner} reaches ${reached}, which no workspace declares`);
+		}
+		for (const reader of reachedBy) {
+			if (!isStarterWorkspace(reader))
+				problems.push(
+					`product workspace ${owner} is reached by ${reader}, which is no starter workspace`
+				);
+			else if (reader === 'root')
+				problems.push(
+					`product workspace ${owner} is reached by root, which reads every owner already`
+				);
+			else if (SHARED.includes(reader))
+				problems.push(
+					`product workspace ${owner} is reached by ${reader}, which every owner reaches`
+				);
+		}
+		return problems;
+	});
+}
+
+/** Why an extension cannot join the base table: its workspaces first, then each of its rules. */
+export function extensionRefusals(extension: LayoutExtension): string[] {
+	const workspaces = extension.workspaces ?? [];
+	const declared = workspaceRefusals(workspaces);
+	if (declared.length) return declared;
+	const cycle = permissionCycle(workspaces);
+	if (cycle)
+		return [`the permissions of the product workspaces form a cycle: ${cycle.join(' -> ')}`];
+	const owners = new Set<Owner>(workspaces.map(({ owner }) => owner));
+	const base = BASE_RULES.flatMap((rule) => ruleProblem(rule, workspaces) ?? []);
+	const rules = extension.rules.flatMap((rule, index) => {
+		const collision = [...BASE_RULES, ...extension.rules.slice(0, index)].find((other) =>
 			overlaps(other.from, rule.from)
 		);
 		const problem = collision
 			? `${rule.from} collides with the rule for ${collision.from}`
-			: ruleProblem(rule);
+			: !isStarterWorkspace(rule.owner) && !owners.has(rule.owner)
+				? `${rule.from} is owned by ${rule.owner}, which no workspace declares`
+				: ruleProblem(rule, workspaces);
 		return problem ? [problem] : [];
 	});
+	return [...base, ...rules];
 }
 
 function isMoveRule(value: unknown): value is MoveRule {
@@ -71,49 +180,82 @@ function isContentInput(value: unknown): value is ContentInput {
 	);
 }
 
+const isStrings = (value: unknown): value is string[] =>
+	Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+function isProductWorkspace(value: unknown): value is ProductWorkspace {
+	if (typeof value !== 'object' || value === null) return false;
+	const { owner, root, name, reaches, reachedBy } = value as Record<string, unknown>;
+	return (
+		typeof owner === 'string' &&
+		typeof root === 'string' &&
+		typeof name === 'string' &&
+		isStrings(reaches) &&
+		isStrings(reachedBy)
+	);
+}
+
 function isLayoutExtension(value: unknown): value is LayoutExtension {
-	const { rules, knownEdges, contentInputs } = (value ?? {}) as {
+	const { rules, knownEdges, contentInputs, workspaces } = (value ?? {}) as {
 		rules?: unknown;
 		knownEdges?: unknown;
 		contentInputs?: unknown;
+		workspaces?: unknown;
 	};
 	return (
 		Array.isArray(rules) &&
 		rules.every(isMoveRule) &&
 		(knownEdges === undefined || (Array.isArray(knownEdges) && knownEdges.every(isEdgePair))) &&
 		(contentInputs === undefined ||
-			(Array.isArray(contentInputs) && contentInputs.every(isContentInput)))
+			(Array.isArray(contentInputs) && contentInputs.every(isContentInput))) &&
+		(workspaces === undefined ||
+			(Array.isArray(workspaces) && workspaces.every(isProductWorkspace)))
 	);
 }
 
-export interface LoadedTable {
-	readonly table: MoveTable;
+export interface LoadedExtension {
 	readonly refusals: readonly string[];
 	readonly extension: Partial<LayoutExtension> | undefined;
 }
 
-/** The base table joined with the product's rules in `checkout`, or the reasons it refuses them. */
-export async function loadTable(checkout: string): Promise<LoadedTable> {
+/** The product's extension in `checkout` and the reasons it is refused, read without Git. */
+export async function loadExtension(checkout: string): Promise<LoadedExtension> {
 	const path = join(checkout, EXTENSION_FILE);
-	if (!existsSync(path)) {
-		return { table: createMoveTable(BASE_RULES), refusals: [], extension: undefined };
-	}
+	if (!existsSync(path)) return { refusals: [], extension: undefined };
 	const { default: extension } = await loadModule(pathToFileURL(path).href);
 	if (!isLayoutExtension(extension)) {
 		return {
-			table: createMoveTable(BASE_RULES),
 			refusals: [
-				`${EXTENSION_FILE} must export default { rules: { from, to, owner }[], knownEdges?: [from, to][], contentInputs?: [workspace, 'directory/'][] }`
+				`${EXTENSION_FILE} must export default { rules: { from, to, owner }[], knownEdges?: [from, to][], contentInputs?: [workspace, 'directory/'][], workspaces?: { owner, root, name, reaches, reachedBy }[] }`
 			],
 			extension: {}
 		};
 	}
-	const refusals = extensionRefusals(extension.rules);
-	return {
-		table: createMoveTable(refusals.length ? BASE_RULES : [...BASE_RULES, ...extension.rules]),
-		refusals,
-		extension
-	};
+	return { refusals: extensionRefusals(extension), extension };
+}
+
+export interface LoadedTable extends LoadedExtension {
+	readonly table: MoveTable;
+	/** The tracked paths the table was built with; every reader of the table reads these. */
+	readonly tracked: readonly string[];
+}
+
+/**
+ * The base table joined with the product's rules in `checkout`, built with the checkout's tracked
+ * paths, or the base table and the reasons the extension is refused.
+ */
+export async function loadTable(checkout: string): Promise<LoadedTable> {
+	const { refusals, extension } = await loadExtension(checkout);
+	const tracked: readonly string[] = Object.freeze(trackedPaths(checkout));
+	const accepted = refusals.length === 0 && extension?.rules ? extension : undefined;
+	const table = createMoveTable(
+		accepted ? [...BASE_RULES, ...(accepted.rules ?? [])] : BASE_RULES,
+		{
+			tracked,
+			workspaces: accepted?.workspaces ?? []
+		}
+	);
+	return { table, tracked, refusals, extension };
 }
 
 export const UPSTREAM_CONTEXT = 'SAAS_STARTER_UPSTREAM';
@@ -159,36 +301,52 @@ export interface TotalityReport {
 	readonly unmapped: readonly string[];
 	readonly sharedDestinations: ReadonlyArray<readonly [string, readonly string[]]>;
 	readonly splitSets: readonly string[];
-}
-
-function testSubject(path: string): string | undefined {
-	const subject = path.replace(/\.test(\.[^/.]+)$/, '$1');
-	return subject === path ? undefined : subject;
+	/** Qualified tests that follow their subject into another owner: review lines, no failure. */
+	readonly follows: readonly string[];
 }
 
 /**
  * Totality of `table` over `paths`: each path lands on exactly one destination, no two paths
- * share one, a test lands beside its subject, and the Effect leaf set stays one directory of one
- * owner.
+ * share one, a test lands beside its subject and outlives no deleted subject, and the Effect leaf
+ * set stays one directory of one owner. A test that a rule names exactly is placed apart on
+ * purpose and is not compared with its subject.
  */
 export function checkTotality(table: MoveTable, paths: readonly string[]): TotalityReport {
 	const unmapped: string[] = [];
+	const splitSets: string[] = [];
 	const sources = new Map<string, string[]>();
 	const homes = new Map<string, string>();
+	const placements = new Map(paths.map((path) => [path, table.place(path)]));
 	for (const path of paths) {
-		const placement = table.place(path);
-		if (!placement) {
+		const placement = placements.get(path);
+		const apart = table.apart(path);
+		if (apart.length) {
+			splitSets.push(`${path} names subjects that land apart: ${apart.join(', ')}`);
+		} else if (!placement) {
 			unmapped.push(path);
 		} else if (placement.to !== null) {
 			sources.set(placement.to, [...(sources.get(placement.to) ?? []), path]);
 			homes.set(path, `${placement.owner} ${posix.dirname(placement.to)}`);
 		}
 	}
-	const splitSets: string[] = [];
+	const tracked = new Set(paths);
+	const byRule = createMoveTable(table.rules, { workspaces: table.workspaces });
+	const follows: string[] = [];
 	for (const path of paths) {
-		const subject = testSubject(path);
-		if (subject && homes.has(subject) && homes.get(subject) !== homes.get(path)) {
-			splitSets.push(`${path} lands apart from ${subject}`);
+		const placement = placements.get(path);
+		if (!placement?.to || placement.rule.from === path) continue;
+		for (const subject of testSubjects(path)) {
+			if (!tracked.has(subject)) continue;
+			const deleted = placements.get(subject)?.to === null;
+			if (deleted) splitSets.push(`${path} tests ${subject}, which the move deletes`);
+			else if (homes.has(subject) && homes.get(subject) !== homes.get(path)) {
+				splitSets.push(`${path} lands apart from ${subject}`);
+			}
+		}
+		const qualified =
+			placement.subject !== undefined && placement.subject === qualifiedSubject(path);
+		if (qualified && byRule.place(path)?.owner !== placement.owner) {
+			follows.push(`${path} follows ${placement.subject} into ${placement.owner}`);
 		}
 	}
 	const leafHomes = new Set(EFFECT_LEAF_SET.flatMap((path) => homes.get(path) ?? []));
@@ -198,7 +356,7 @@ export function checkTotality(table: MoveTable, paths: readonly string[]): Total
 		);
 	}
 	const sharedDestinations = [...sources].filter(([, from]) => from.length > 1);
-	return { unmapped, sharedDestinations, splitSets };
+	return { unmapped, sharedDestinations, splitSets, follows };
 }
 
 export function trackedPaths(checkout: string): string[] {
@@ -784,23 +942,35 @@ function installOwner(path: string): StarterWorkspace | undefined {
 	);
 }
 
+/** Whether the dependency rule and the product's declared workspaces let `from` import `to`. */
+function mayImport(workspaces: readonly ProductWorkspace[], from: Owner, to: Owner): boolean {
+	const product = (owner: Owner) => workspaces.find((workspace) => workspace.owner === owner);
+	const source = product(from);
+	if (source) return to === from || SHARED.includes(to) || source.reaches.includes(to);
+	const target = product(to);
+	if (target)
+		return from === 'root' || (isStarterWorkspace(from) && target.reachedBy.includes(from));
+	return isStarterWorkspace(from) && isStarterWorkspace(to) && isAllowedEdge(from, to);
+}
+
 /**
  * The edges the dependency rule forbids under `table`. Kit belongs to the app. A relative path
  * into `node_modules` must still reach its own workspace's install after the move. An edge to a
- * path no rule covers is forbidden, and a product's own workspaces are free.
+ * path no rule covers is forbidden. A product workspace reaches what it declares in `reaches`, and
+ * a starter workspace reaches it when the product names it in `reachedBy`.
  */
 export function forbiddenEdges(table: MoveTable, edges: readonly ImportEdge[]): ImportEdge[] {
 	return edges.filter((edge) => {
 		const from = table.place(edge.from);
-		if (!from || !isStarterWorkspace(from.owner)) return false;
+		if (!from) return false;
 		if (edge.target.startsWith('node_modules/')) {
-			if (from.to === null) return false;
+			if (from.to === null || !isStarterWorkspace(from.owner)) return false;
 			const landing = posix.join(posix.dirname(from.to), edge.specifier.split('?')[0]!);
 			return installOwner(landing) !== from.owner;
 		}
 		const to = edge.kind === 'kit' ? 'web' : table.place(edge.target)?.owner;
 		if (to === undefined) return true;
-		return isStarterWorkspace(to) && !isAllowedEdge(from.owner, to);
+		return !mayImport(table.workspaces, from.owner, to);
 	});
 }
 
@@ -941,9 +1111,11 @@ function specifierMoves(
 		if (next === undefined) return [];
 		const physical = from.owner === 'root';
 		const target =
-			!physical && from.owner !== to.owner && isStarterWorkspace(to.owner)
-				? WORKSPACES[to.owner]
-				: undefined;
+			physical || from.owner === to.owner
+				? undefined
+				: isStarterWorkspace(to.owner)
+					? WORKSPACES[to.owner]
+					: table.workspaces.find((workspace) => workspace.owner === to.owner);
 		const exported =
 			target === undefined || target.name === null || !to.to
 				? undefined
@@ -1038,13 +1210,12 @@ export async function main(args: readonly string[]) {
 	const checkout = spawnSync('git', ['rev-parse', '--show-toplevel'], {
 		encoding: 'utf-8'
 	}).stdout.trim();
-	const { table, refusals } = await loadTable(checkout);
+	const { table, refusals, tracked: paths } = await loadTable(checkout);
 	if (refusals.length) {
 		console.error(`${EXTENSION_FILE} is refused:`);
 		for (const refusal of refusals) console.error(`  ${refusal}`);
 		process.exit(1);
 	}
-	const paths = trackedPaths(checkout);
 
 	if (values.check || values.edges) {
 		const report = checkTotality(table, paths);
@@ -1054,6 +1225,7 @@ export async function main(args: readonly string[]) {
 		for (const [to, from] of report.sharedDestinations)
 			log(`  shared destination ${to}: ${from.join(', ')}`);
 		for (const line of report.splitSets) log(`  ${line}`);
+		for (const line of report.follows) log(`  ${line}`);
 		if (values.edges) {
 			for (const [from, to] of forbiddenPairs(table, readImportEdges(checkout, paths))) {
 				console.log(`${from}\t${to}`);

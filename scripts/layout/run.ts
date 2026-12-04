@@ -10,7 +10,6 @@ import {
 	plannedSpecifiers,
 	readImportEdges,
 	stylesheetSelections,
-	trackedPaths,
 	type AliasImportEntry,
 	type ImportEdge
 } from '../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
@@ -309,9 +308,8 @@ export async function prepareRun(checkout: string, source: string, inputs: Input
 		if (shown.status !== 0) throw new StaleInput(`${path} is no tracked file of ${source}`);
 		return shown.stdout;
 	};
-	const { table, refusals } = await loadTable(checkout);
+	const { table, refusals, tracked: flatPaths } = await loadTable(checkout);
 	if (refusals.length) throw new StaleInput(`The move table is refused:\n${refusals.join('\n')}`);
-	const flatPaths = trackedPaths(checkout);
 	const flatManifest: Manifest = JSON.parse(flatFile('package.json'));
 	const unread = importsProblems(flatManifest);
 	if (unread.length) throw new StaleInput(unread.join('\n'));

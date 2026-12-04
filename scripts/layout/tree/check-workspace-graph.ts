@@ -18,7 +18,7 @@ import {
 	compareCodeUnits,
 	classifyTarget,
 	fileReferences,
-	loadTable,
+	loadExtension,
 	type FileReference
 } from '../../../.agents/skills/upstream-sync/scripts/layout-mapper.ts';
 import { inPathSets, type WorkspaceRoot } from '../../path-sets.ts';
@@ -821,7 +821,7 @@ if (import.meta.main) {
 		? readFileSync(0, 'utf8').split('\0')
 		: undefined;
 	const root = join(import.meta.dirname, '..');
-	const { extension, refusals } = await loadTable(root);
+	const { extension, refusals } = await loadExtension(root);
 	if (refusals.length) {
 		for (const refusal of refusals) console.error(refusal);
 		process.exit(1);

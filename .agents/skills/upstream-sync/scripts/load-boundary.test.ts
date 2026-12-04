@@ -193,7 +193,7 @@ describe('the load boundaries of the mapper command', () => {
 				'.gitignore': 'node_modules/\n',
 				'voice/main.ts': 'export {};\n',
 				...extension(
-					"export default { rules: [{ from: 'voice/', to: 'apps/voice/', owner: 'voice' }] };\n"
+					"export default { rules: [{ from: 'voice/', to: 'apps/voice/', owner: 'voice' }], workspaces: [{ owner: 'voice', root: 'apps/voice/', name: '@product/voice', reaches: [], reachedBy: [] }] };\n"
 				)
 			}
 		});

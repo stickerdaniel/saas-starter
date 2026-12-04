@@ -8,6 +8,7 @@
  * `.upstream-sync.layout.ts` and never edits this table.
  */
 import { spawnSync } from 'node:child_process';
+import { posix } from 'node:path';
 
 export const WORKSPACES = {
 	web: { root: 'apps/web/', name: '@repo/web' },
@@ -90,30 +91,78 @@ export function workspaceAt(path: string): StarterWorkspace {
 	);
 }
 
-/** Why `rule` cannot stand in a table, or `undefined` when it can. */
-function isRepositoryPath(path: string): boolean {
+/**
+ * A package of a product that the product's extension declares: its own owner, its directory in
+ * the workspace tree, its package name, the owners it may import, and the starter workspaces that
+ * may import it.
+ */
+export interface ProductWorkspace {
+	readonly owner: string;
+	readonly root: `${string}/`;
+	readonly name: string;
+	readonly reaches: readonly Owner[];
+	readonly reachedBy: readonly StarterWorkspace[];
+}
+
+type Holder = { readonly owner: Owner; readonly root: string };
+
+function holders(workspaces: readonly ProductWorkspace[]): Holder[] {
+	return [
+		...(Object.keys(WORKSPACES) as StarterWorkspace[])
+			.filter((workspace) => workspace !== 'root')
+			.map((owner) => ({ owner, root: WORKSPACES[owner].root })),
+		...workspaces
+	];
+}
+
+/** The owner whose root holds `path` most closely, among the starter and the product workspaces. */
+export function ownerAt(path: string, workspaces: readonly ProductWorkspace[] = []): Owner {
+	const holding = holders(workspaces).filter(({ root }) => path.startsWith(root));
+	return holding.reduce<Holder>(
+		(deepest, holder) => (holder.root.length > deepest.root.length ? holder : deepest),
+		{ owner: 'root', root: '' }
+	).owner;
+}
+
+export function isRepositoryPath(path: string): boolean {
 	if (path === '') return true;
 	if (path.startsWith('/') || /^[A-Za-z]:/.test(path) || path.includes('\\')) return false;
 	const parts = (path.endsWith('/') ? path.slice(0, -1) : path).split('/');
 	return parts.every((part) => part !== '' && part !== '.' && part !== '..');
 }
 
-export function ruleProblem(rule: MoveRule): string | undefined {
+/**
+ * Why `rule` cannot stand in a table, or `undefined` when it can. A rule lands in its own owner's
+ * root and covers no root of another owner; an owner that no workspace declares lands at the root.
+ */
+export function ruleProblem(
+	rule: MoveRule,
+	workspaces: readonly ProductWorkspace[] = []
+): string | undefined {
 	if (rule.from === '' || !isRepositoryPath(rule.from)) {
 		return `"${rule.from}" is no repository path`;
 	}
 	if (rule.to === null) return undefined;
-	if (!isRepositoryPath(rule.to)) {
-		return `${rule.from} moves to "${rule.to}", which is no repository path`;
+	const to = rule.to;
+	if (!isRepositoryPath(to)) {
+		return `${rule.from} moves to "${to}", which is no repository path`;
 	}
-	if (rule.from.endsWith('/') !== (rule.to === '' || rule.to.endsWith('/'))) {
+	if (rule.from.endsWith('/') !== (to === '' || to.endsWith('/'))) {
 		return `${rule.from} moves a directory onto a file or a file onto a directory`;
 	}
-	const lands = workspaceAt(rule.to);
-	const expected = isStarterWorkspace(rule.owner) ? rule.owner : 'root';
-	return lands === expected
-		? undefined
-		: `${rule.from} is owned by ${rule.owner} but lands in ${lands} at ${rule.to}`;
+	const declared =
+		isStarterWorkspace(rule.owner) || workspaces.some(({ owner }) => owner === rule.owner);
+	const lands = ownerAt(to, workspaces);
+	const expected = declared ? rule.owner : 'root';
+	if (lands !== expected)
+		return `${rule.from} is owned by ${rule.owner} but lands in ${lands} at ${to}`;
+	if (!rule.from.endsWith('/')) return undefined;
+	const covered = holders(workspaces).find(
+		(holder) => holder.root !== to && holder.root.startsWith(to) && holder.owner !== rule.owner
+	);
+	return covered
+		? `${rule.from} is owned by ${rule.owner} but covers ${covered.root} of ${covered.owner} at ${to}`
+		: undefined;
 }
 
 type Root<W extends StarterWorkspace> = (typeof WORKSPACES)[W]['root'];
@@ -694,23 +743,73 @@ export interface Placement<O extends Owner = Owner> {
 	readonly to: string | null;
 	readonly owner: O;
 	readonly rule: MoveRule<O>;
+	/** The subject whose file rule the path follows, when it is a test placed beside its subject. */
+	readonly subject?: string;
 }
 
 export interface MoveTable<O extends Owner = Owner> {
 	readonly rules: ReadonlyArray<MoveRule<O>>;
+	readonly workspaces: readonly ProductWorkspace[];
 	/** Where `path` lands and who owns it, or `undefined` when no rule covers it. */
 	place(path: string): Placement<O> | undefined;
+	/** The subjects of a test that land apart, which leave the test without a placement. */
+	apart(path: string): readonly string[];
 }
 
-export function createMoveTable<O extends Owner>(rules: ReadonlyArray<MoveRule<O>>): MoveTable<O> {
+const TEST_FILE = /^(.+)\.(?:test|spec)(\.[^./]+)$/;
+
+/**
+ * The paths a test or spec file names as its subject: `X.test.E` and `X.spec.E` name `X.E`,
+ * `X.svelte.test.E` also names `X.svelte`, and `X.<q>.test.E` also names `X.E`.
+ */
+export function testSubjects(path: string): string[] {
+	const match = TEST_FILE.exec(path);
+	if (!match) return [];
+	const [, stem = '', extension = ''] = match;
+	const slash = stem.lastIndexOf('/') + 1;
+	const name = stem.slice(slash);
+	if (name === '') return [];
+	if (stem.endsWith('.svelte')) return [stem + extension, stem];
+	const qualified = qualifiedSubject(path);
+	return qualified ? [stem + extension, qualified] : [stem + extension];
+}
+
+/** The subject `X.E` that a qualified test `X.<q>.test.E` names, or `undefined` for another form. */
+export function qualifiedSubject(path: string): string | undefined {
+	const match = TEST_FILE.exec(path);
+	if (!match) return undefined;
+	const [, stem = '', extension = ''] = match;
+	const slash = stem.lastIndexOf('/') + 1;
+	const dot = stem.lastIndexOf('.');
+	if (dot <= slash || stem.endsWith('.svelte')) return undefined;
+	return stem.slice(0, dot) + extension;
+}
+
+export interface TableInputs {
+	/** The tracked flat paths of the checkout; without them a test never follows its subject. */
+	readonly tracked?: Iterable<string>;
+	readonly workspaces?: readonly ProductWorkspace[];
+}
+
+/**
+ * The move table of `rules`. Built with the checkout's tracked paths, it places a test that no
+ * rule names exactly beside a tracked subject that a file rule moves.
+ */
+export function createMoveTable<O extends Owner>(
+	rules: ReadonlyArray<MoveRule<O>>,
+	{ tracked, workspaces = [] }: TableInputs = {}
+): MoveTable<O> {
 	const byFrom = new Map<string, MoveRule<O>>();
 	for (const rule of rules) {
 		const problem =
-			ruleProblem(rule) ?? (byFrom.has(rule.from) ? `Two rules move ${rule.from}` : undefined);
+			ruleProblem(rule, workspaces) ??
+			(byFrom.has(rule.from) ? `Two rules move ${rule.from}` : undefined);
 		if (problem) throw new Error(problem);
 		byFrom.set(rule.from, rule);
 	}
-	const place = (path: string): Placement<O> | undefined => {
+	const paths: ReadonlySet<string> = new Set(tracked);
+	const following = tracked !== undefined;
+	const byRule = (path: string): Placement<O> | undefined => {
 		const exact = byFrom.get(path);
 		if (exact) return { to: exact.to, owner: exact.owner, rule: exact };
 		for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
@@ -719,7 +818,36 @@ export function createMoveTable<O extends Owner>(rules: ReadonlyArray<MoveRule<O
 		}
 		return undefined;
 	};
-	return { rules, place };
+	const subjectHomes = (path: string) =>
+		testSubjects(path).flatMap((subject) => {
+			if (!paths.has(subject)) return [];
+			const placement = byRule(subject);
+			if (!placement?.to) return [];
+			const ruled = placement.rule.from === subject;
+			const to = posix.join(posix.dirname(placement.to), posix.basename(path));
+			return [{ subject, ruled, to, owner: placement.owner, rule: placement.rule }];
+		});
+	const apart = (path: string): string[] => {
+		if (!following || byFrom.has(path)) return [];
+		const homes = subjectHomes(path);
+		if (!homes.some(({ ruled }) => ruled)) return [];
+		const places = new Set(homes.map(({ to, owner }) => `${owner}\t${posix.dirname(to)}`));
+		return places.size > 1 ? homes.map(({ subject }) => subject) : [];
+	};
+	const place = (path: string): Placement<O> | undefined => {
+		if (!following || byFrom.has(path)) return byRule(path);
+		const homes = subjectHomes(path);
+		const followed = homes.find(({ ruled }) => ruled);
+		if (!followed) return byRule(path);
+		if (apart(path).length) return undefined;
+		return {
+			to: followed.to,
+			owner: followed.owner,
+			rule: followed.rule,
+			subject: followed.subject
+		};
+	};
+	return { rules, workspaces, place, apart };
 }
 
 export type EdgePair = readonly [from: string, to: string];
@@ -731,8 +859,13 @@ export interface LayoutExtension {
 	readonly rules: readonly MoveRule[];
 	readonly knownEdges?: readonly EdgePair[];
 	readonly contentInputs?: readonly ContentInput[];
+	readonly workspaces?: readonly ProductWorkspace[];
 }
 
+/**
+ * The starter's placement by its rules alone. It reads no checkout, so a test never follows its
+ * subject here; on the starter's own tracked paths both placements agree.
+ */
 export const BASE_TABLE = createMoveTable(BASE_RULES);
 
 export type Layout = 'flat' | 'workspace';
