@@ -22,7 +22,14 @@ const DEPENDENCY_SECTIONS = [
 
 const KNIP_PINS = new Set(['knip']);
 
-const DEVELOPMENT_ONLY = new Set<StarterWorkspace>(['tooling', 'eslint-plugin']);
+const DEVELOPMENT_ONLY = new Set<StarterWorkspace>([
+	'tooling',
+	'eslint-plugin',
+	'backend',
+	'product-config',
+	'ui',
+	'emails'
+]);
 
 function manifestPath(workspace: StarterWorkspace): string {
 	return `${WORKSPACES[workspace].root}package.json`;

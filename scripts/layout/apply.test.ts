@@ -762,7 +762,7 @@ describe('apply on an invented flat tree', () => {
 		);
 		expect(JSON.parse(at('apps/web/package.json'))).toMatchObject({
 			imports: { '#lib/*': './src/lib/*' },
-			dependencies: { '@repo/backend': 'workspace:*' }
+			devDependencies: { '@repo/backend': 'workspace:*' }
 		});
 		expect(JSON.parse(at('packages/backend/package.json')).exports).toEqual({
 			'./shared/chat/core/types.ts': './shared/chat/core/types.ts'
