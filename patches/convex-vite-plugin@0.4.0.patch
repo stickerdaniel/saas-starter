@@ -1,14 +1,8 @@
-diff --git a/node_modules/convex-vite-plugin/.bun-tag-3cb0ae79d7081430 b/.bun-tag-3cb0ae79d7081430
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/node_modules/convex-vite-plugin/.bun-tag-f7bcc5c18e81cda6 b/.bun-tag-f7bcc5c18e81cda6
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/dist/backend-CgypcZjo.mjs b/dist/backend-CgypcZjo.mjs
-index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21271d7dc3 100644
+index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..0d61246b7eef6bbd3f5b2fca77d63d64b9b8d08b 100644
 --- a/dist/backend-CgypcZjo.mjs
 +++ b/dist/backend-CgypcZjo.mjs
-@@ -321,14 +321,40 @@ async function waitForHttpOk(url, timeoutMs = 3e4) {
+@@ -321,14 +321,63 @@ async function waitForHttpOk(url, timeoutMs = 3e4) {
  		attempts++;
  	}
  }
@@ -43,7 +37,7 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
 -	return response.json();
 +	for (let attempt = 1; attempt <= DOWNLOAD_MAX_ATTEMPTS; attempt++) try {
 +		const response = await fetch(url, { headers });
-+		if (!response.ok) throw new DownloadHttpError(`Failed to fetch releases: ${response.status}`, response.status);
++		if (!response.ok) throw new DownloadHttpError(releaseLookupFailure(response), response.status);
 +		const body = await response.json();
 +		return Array.isArray(body) ? body : [body];
 +	} catch (error) {
@@ -51,10 +45,33 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
 +		await waitForDownloadRetry(attempt);
 +	}
 +	throw new Error("Convex release download retry exhausted");
++}
++function releaseLookupFailure(response) {
++	const failure = `Failed to fetch releases: ${response.status}`;
++	if (!isRateLimitExhausted(response)) return failure;
++	const reset = Number(response.headers.get("x-ratelimit-reset"));
++	const until = reset > 0 ? ` until ${new Date(reset * 1e3).toISOString()}` : "";
++	return `${failure}. The GitHub API rate limit for this address is spent${until}; set GITHUB_TOKEN to raise it, or pin the backend asset with binaryAssets so a start needs no release lookup.`;
++}
++function pinnedRelease(options, target) {
++	const { version, assets } = options;
++	if (!version) return void 0;
++	const name = `${target}.zip`;
++	const pinned = assets?.[`${version}/${name}`];
++	if (!pinned) return void 0;
++	return {
++		version,
++		asset: {
++			name,
++			url: `https://api.github.com/repos/get-convex/convex-backend/releases/assets/${pinned.id}`,
++			browser_download_url: `https://github.com/get-convex/convex-backend/releases/download/${encodeURIComponent(version)}/${name}`,
++			digest: pinned.digest
++		}
++	};
  }
  function getPlatformTarget() {
  	const arch = process.arch === "x64" ? "x86_64" : process.arch === "arm64" ? "aarch64" : process.arch;
-@@ -357,14 +383,39 @@ function findAsset(releases, target, version) {
+@@ -357,14 +406,39 @@ function findAsset(releases, target, version) {
  	}
  	throw new Error(`No Convex binary asset matches '${target}'`);
  }
@@ -100,7 +117,7 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
  }
  function extractZip(zipPath, destDir) {
  	return new Promise((resolve, reject) => {
-@@ -376,7 +427,7 @@ function extractZip(zipPath, destDir) {
+@@ -376,7 +450,7 @@ function extractZip(zipPath, destDir) {
  		];
  		ChildProcess$1.spawn("unzip", args, { stdio: "ignore" }).on("error", reject).on("exit", (code) => {
  			if (code === 0) resolve();
@@ -109,7 +126,7 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
  		});
  	});
  }
-@@ -428,7 +479,15 @@ async function downloadConvexBinary(options, logger) {
+@@ -428,7 +502,15 @@ async function downloadConvexBinary(options, logger) {
  		const cachedBinary = findCachedBinary(binaryDir, cacheTtlMs);
  		if (cachedBinary) return cachedBinary;
  	}
@@ -122,11 +139,11 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
 +			return pinnedPath;
 +		}
 +	}
-+	const { asset, version } = findAsset(await fetchConvexReleases(options.version), target, options.version);
++	const { asset, version } = pinnedRelease(options, target) ?? findAsset(await fetchConvexReleases(options.version), target, options.version);
  	const binaryName = `convex-local-backend-${version}${isWindows ? ".exe" : ""}`;
  	const binaryPath = path.join(binaryDir, binaryName);
  	if (fs.existsSync(binaryPath)) {
-@@ -436,21 +495,63 @@ async function downloadConvexBinary(options, logger) {
+@@ -436,21 +518,63 @@ async function downloadConvexBinary(options, logger) {
  		fs.utimesSync(binaryPath, now, now);
  		return binaryPath;
  	}
@@ -200,16 +217,30 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
  /**
  * Manages a local Convex backend instance.
  * Handles starting, stopping, deploying, and setting environment variables.
-@@ -514,6 +615,7 @@ var ConvexBackend = class {
+@@ -474,6 +598,7 @@ var ConvexBackend = class {
+ 	deployTimeout;
+ 	healthCheckTimeout;
+ 	binaryVersion;
++	binaryAssets;
+ 	binaryCacheDir;
+ 	binaryCacheTtl;
+ 	/**
+@@ -512,8 +637,10 @@ var ConvexBackend = class {
+ 		this.deployTimeout = options.deployTimeout ?? 6e4;
+ 		this.healthCheckTimeout = options.healthCheckTimeout ?? 1e4;
  		this.binaryVersion = options.binaryVersion;
++		this.binaryAssets = options.binaryAssets;
  		this.binaryCacheDir = options.binaryCacheDir;
  		this.binaryCacheTtl = options.binaryCacheTtl ?? 10080 * 60 * 1e3;
 +		this.onExit = options.onExit;
  		this.port = options.port ?? 3210;
  		this.siteProxyPort = options.siteProxyPort ?? 3211;
  		this.backendUrl = `http://127.0.0.1:${this.port}`;
-@@ -549,7 +651,9 @@ var ConvexBackend = class {
+@@ -547,9 +674,12 @@ var ConvexBackend = class {
+ 		const convexBinary = await downloadConvexBinary({
+ 			cacheTtlMs: this.binaryCacheTtl,
  			version: this.binaryVersion,
++			assets: this.binaryAssets,
  			cacheDir: this.binaryCacheDir
  		}, this.logger);
 -		this.process = ChildProcess$1.spawn(convexBinary, [
@@ -219,7 +250,7 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
  			"--port",
  			String(this.port),
  			"--site-proxy-port",
-@@ -563,7 +667,26 @@ var ConvexBackend = class {
+@@ -563,7 +693,26 @@ var ConvexBackend = class {
  			sqlitePath
  		], {
  			cwd: backendDir,
@@ -247,7 +278,7 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
  		});
  		if (!this.process.pid) throw new Error("Convex process failed to start - no PID assigned");
  		this.logger.info(`Backend spawned on port ${this.port} (waiting for ready...)`, { timestamp: true });
-@@ -576,8 +699,8 @@ var ConvexBackend = class {
+@@ -576,8 +725,8 @@ var ConvexBackend = class {
  		await this.healthCheck();
  		this.logger.info("Backend ready", { timestamp: true });
  		this.logger.info(`  Instance name:   ${this.instanceName}`, { timestamp: true });
@@ -258,7 +289,7 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
  		this.logger.info(`  Backend URL:     ${this.backendUrl}`, { timestamp: true });
  	}
  	/**
-@@ -597,31 +720,50 @@ var ConvexBackend = class {
+@@ -597,31 +746,50 @@ var ConvexBackend = class {
  	* Deploy Convex functions to the backend.
  	*/
  	deploy() {
@@ -332,10 +363,25 @@ index a2446d37d147b021fb5315b9d3ffbd9e5f0e8ca0..6f506787d8670f3e2915a829568d5c21
  	/**
  	* Set an environment variable on the backend.
 diff --git a/dist/index.d.mts b/dist/index.d.mts
-index f94f821bfc625a3d896c5c1c779c42ea52bc039d..4d211d89bb441d3e6eea5c62a2288e92707f9d24 100644
+index f94f821bfc625a3d896c5c1c779c42ea52bc039d..4f18baa7300f46a1aa400340ed3e75f3e2bdb8e5 100644
 --- a/dist/index.d.mts
 +++ b/dist/index.d.mts
-@@ -36,11 +36,12 @@ interface ConvexLocalOptions {
+@@ -1,5 +1,14 @@
+ import { Plugin, ResolvedServerUrls } from "vite";
+ 
++//#region src/utils.d.ts
++interface PinnedReleaseAsset {
++  /** Release asset id, served by the REST asset endpoint. */
++  id: number;
++  digest: `sha256:${string}`;
++}
++/** Keyed by `<version>/<asset name>`, such as `precompiled-2024-12-17/convex-local-backend-x86_64-unknown-linux-gnu.zip`. */
++type PinnedReleaseAssets = Readonly<Record<string, PinnedReleaseAsset>>;
++//#endregion
+ //#region src/index.d.ts
+ 
+ /**
+@@ -36,11 +45,12 @@ interface ConvexLocalOptions {
    /**
     * Environment variables to set on the backend.
     * Can be a static object or a function that receives info about the Vite dev server.
@@ -350,7 +396,7 @@ index f94f821bfc625a3d896c5c1c779c42ea52bc039d..4d211d89bb441d3e6eea5c62a2288e92
    /** File watching configuration */
    watch?: {
      /** Glob patterns to watch (defaults to <convexDir>/*.ts and <convexDir>/**\/*.ts) */
-@@ -65,6 +66,11 @@ interface ConvexLocalOptions {
+@@ -65,6 +75,11 @@ interface ConvexLocalOptions {
     * ```
     */
    onReady?: ConvexFunctionCall[] | undefined;
@@ -362,8 +408,17 @@ index f94f821bfc625a3d896c5c1c779c42ea52bc039d..4d211d89bb441d3e6eea5c62a2288e92
    /** Timeout for deploy operations in milliseconds (defaults to 60000) */
    deployTimeout?: number | undefined;
    /** Timeout for backend health check in milliseconds (defaults to 10000) */
+@@ -74,6 +89,8 @@ interface ConvexLocalOptions {
+    * If not specified, uses the latest available version.
+    */
+   binaryVersion?: string | undefined;
++  /** Assets of pinned versions, which a start downloads without a release lookup */
++  binaryAssets?: PinnedReleaseAssets | undefined;
+   /** Directory to cache the Convex binary (defaults to ~/.convex-local-backend/releases) */
+   binaryCacheDir?: string | undefined;
+   /** How long to use a cached binary before checking for updates in milliseconds (defaults to 7 days) */
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..d543d34ea945035d57050643399beb25122022f2 100644
+index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd78947d3e566e 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
 @@ -1,5 +1,6 @@
@@ -490,9 +545,11 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..d543d34ea945035d57050643399beb25
  			const handleFileChange = (filePath) => {
  				if (shouldWatch(filePath)) {
  					const relativePath = filePath.startsWith(projectDir) ? filePath.slice(projectDir.length + 1) : filePath;
-@@ -193,7 +236,14 @@ function convexLocal(options = {}) {
+@@ -192,8 +235,16 @@ function convexLocal(options = {}) {
+ 							deployTimeout,
  							healthCheckTimeout,
  							binaryVersion: options.binaryVersion,
++							binaryAssets: options.binaryAssets,
  							binaryCacheDir: options.binaryCacheDir,
 -							binaryCacheTtl
 +							binaryCacheTtl,
@@ -506,7 +563,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..d543d34ea945035d57050643399beb25
  						}, logger);
  						backend.backendDir = backendDir;
  						const isResume = stateExists && !options.reset;
-@@ -201,17 +251,27 @@ function convexLocal(options = {}) {
+@@ -201,17 +252,27 @@ function convexLocal(options = {}) {
  						await backend.spawn(backendDir);
  						runningBackend = backend;
  						await backend.waitForReady();
@@ -536,7 +593,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..d543d34ea945035d57050643399beb25
  						if (options.onReady && options.onReady.length > 0) {
  							logger.info(`Running ${options.onReady.length} startup function(s)...`, { timestamp: true });
  							for (const fn of options.onReady) try {
-@@ -220,15 +280,18 @@ function convexLocal(options = {}) {
+@@ -220,15 +281,18 @@ function convexLocal(options = {}) {
  								logger.info(`${fn.name} completed`, { timestamp: true });
  							} catch (error) {
  								const errMsg = error instanceof Error ? error.message : String(error);
@@ -556,10 +613,32 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..d543d34ea945035d57050643399beb25
  					}
  				})();
 diff --git a/dist/lib.d.mts b/dist/lib.d.mts
-index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..4c0cd8da114f806e94d7ed41fda0a090d5115445 100644
+index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..c8a1203c58033e47ade4c9c919b9820ff497734c 100644
 --- a/dist/lib.d.mts
 +++ b/dist/lib.d.mts
-@@ -86,6 +86,14 @@ interface ConvexBackendOptions {
+@@ -57,6 +57,15 @@ declare function createConvexLogger(level: LogLevel, prefix?: string): ConvexLog
+  */
+ declare function normalizeLogger(logger?: ConvexLogger | LogLevel): ConvexLogger;
+ //#endregion
++//#region src/utils.d.ts
++interface PinnedReleaseAsset {
++  /** Release asset id, served by the REST asset endpoint. */
++  id: number;
++  digest: `sha256:${string}`;
++}
++/** Keyed by `<version>/<asset name>`, such as `precompiled-2024-12-17/convex-local-backend-x86_64-unknown-linux-gnu.zip`. */
++type PinnedReleaseAssets = Readonly<Record<string, PinnedReleaseAsset>>;
++//#endregion
+ //#region src/backend.d.ts
+ /**
+  * Options for creating a ConvexBackend instance.
+@@ -82,10 +91,20 @@ interface ConvexBackendOptions {
+   healthCheckTimeout?: number | undefined;
+   /** Pin to a specific Convex backend version (e.g., "precompiled-2024-12-17") */
+   binaryVersion?: string | undefined;
++  /** Assets of pinned versions, which a start downloads without a release lookup */
++  binaryAssets?: PinnedReleaseAssets | undefined;
+   /** Directory to cache the Convex binary (defaults to ~/.convex-local-backend/releases) */
    binaryCacheDir?: string | undefined;
    /** How long to use a cached binary before checking for updates in milliseconds (defaults to 7 days) */
    binaryCacheTtl?: number | undefined;
@@ -574,15 +653,18 @@ index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..4c0cd8da114f806e94d7ed41fda0a090
  }
  /**
   * Manages a local Convex backend instance.
-@@ -112,6 +120,7 @@ declare class ConvexBackend {
+@@ -110,8 +129,10 @@ declare class ConvexBackend {
+   private readonly deployTimeout;
+   private readonly healthCheckTimeout;
    private readonly binaryVersion;
++  private readonly binaryAssets;
    private readonly binaryCacheDir;
    private readonly binaryCacheTtl;
 +  private readonly onExit;
    /**
     * Create a new ConvexBackend instance.
     *
-@@ -168,7 +177,7 @@ declare class ConvexBackend {
+@@ -168,7 +189,7 @@ declare class ConvexBackend {
    /**
     * Deploy Convex functions to the backend.
     */
@@ -591,7 +673,7 @@ index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..4c0cd8da114f806e94d7ed41fda0a090
    /**
     * Set an environment variable on the backend.
     */
-@@ -214,5 +223,5 @@ declare function generateKeyPair(instanceName: string): {
+@@ -214,5 +235,5 @@ declare function generateKeyPair(instanceName: string): {
    adminKey: string;
  };
  //#endregion
@@ -600,10 +682,24 @@ index ccefb59e9b15a4dc21240e708aa62ad7c97ac03c..4c0cd8da114f806e94d7ed41fda0a090
  //# sourceMappingURL=lib.d.mts.map
 \ No newline at end of file
 diff --git a/src/backend.ts b/src/backend.ts
-index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..a24a859a21c5ed0145965e5e5a062b5a19adf785 100644
+index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..7d7135196b66d04cbebb6357c5dff7eee0332e5a 100644
 --- a/src/backend.ts
 +++ b/src/backend.ts
-@@ -45,6 +45,37 @@ export interface ConvexBackendOptions {
+@@ -7,6 +7,7 @@ import * as fsp from "node:fs/promises";
+ import * as path from "node:path";
+ 
+ import type { ConvexLogger, LogLevel } from "./logger.ts";
++import type { PinnedReleaseAssets } from "./utils.ts";
+ 
+ import { generateKeyPair } from "./keys.ts";
+ import { normalizeLogger } from "./logger.ts";
+@@ -41,10 +42,43 @@ export interface ConvexBackendOptions {
+   healthCheckTimeout?: number | undefined;
+   /** Pin to a specific Convex backend version (e.g., "precompiled-2024-12-17") */
+   binaryVersion?: string | undefined;
++  /** Assets of pinned versions, which a start downloads without a release lookup */
++  binaryAssets?: PinnedReleaseAssets | undefined;
+   /** Directory to cache the Convex binary (defaults to ~/.convex-local-backend/releases) */
    binaryCacheDir?: string | undefined;
    /** How long to use a cached binary before checking for updates in milliseconds (defaults to 7 days) */
    binaryCacheTtl?: number | undefined;
@@ -641,23 +737,35 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..a24a859a21c5ed0145965e5e5a062b5a
  }
  
  /**
-@@ -73,6 +104,7 @@ export class ConvexBackend {
+@@ -71,8 +105,10 @@ export class ConvexBackend {
+   private readonly deployTimeout: number;
+   private readonly healthCheckTimeout: number;
    private readonly binaryVersion: string | undefined;
++  private readonly binaryAssets: PinnedReleaseAssets | undefined;
    private readonly binaryCacheDir: string | undefined;
    private readonly binaryCacheTtl: number;
 +  private readonly onExit: ((exit: BackendExit) => void) | undefined;
  
    /**
     * Create a new ConvexBackend instance.
-@@ -112,6 +144,7 @@ export class ConvexBackend {
+@@ -110,8 +146,10 @@ export class ConvexBackend {
+     this.deployTimeout = options.deployTimeout ?? 60000;
+     this.healthCheckTimeout = options.healthCheckTimeout ?? 10000;
      this.binaryVersion = options.binaryVersion;
++    this.binaryAssets = options.binaryAssets;
      this.binaryCacheDir = options.binaryCacheDir;
      this.binaryCacheTtl = options.binaryCacheTtl ?? 7 * 24 * 60 * 60 * 1000; // 7 days
 +    this.onExit = options.onExit;
  
      // Use fixed ports if provided
      this.port = options.port ?? 3210;
-@@ -159,7 +192,11 @@ export class ConvexBackend {
+@@ -154,12 +192,17 @@ export class ConvexBackend {
+       {
+         cacheTtlMs: this.binaryCacheTtl,
+         version: this.binaryVersion,
++        assets: this.binaryAssets,
+         cacheDir: this.binaryCacheDir,
+       },
        this.logger,
      );
  
@@ -670,7 +778,7 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..a24a859a21c5ed0145965e5e5a062b5a
        convexBinary,
        [
          "--port",
-@@ -176,9 +213,31 @@ export class ConvexBackend {
+@@ -176,9 +219,31 @@ export class ConvexBackend {
        ],
        {
          cwd: backendDir,
@@ -703,7 +811,7 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..a24a859a21c5ed0145965e5e5a062b5a
  
      if (!this.process.pid) {
        throw new Error("Convex process failed to start - no PID assigned");
-@@ -198,8 +257,8 @@ export class ConvexBackend {
+@@ -198,8 +263,8 @@ export class ConvexBackend {
  
      this.logger.info("Backend ready", { timestamp: true });
      this.logger.info(`  Instance name:   ${this.instanceName}`, { timestamp: true });
@@ -714,7 +822,7 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..a24a859a21c5ed0145965e5e5a062b5a
      this.logger.info(`  Backend URL:     ${this.backendUrl}`, { timestamp: true });
    }
  
-@@ -222,45 +281,60 @@ export class ConvexBackend {
+@@ -222,45 +287,60 @@ export class ConvexBackend {
    /**
     * Deploy Convex functions to the backend.
     */
@@ -804,17 +912,24 @@ index 27271554f6ed8c2c8aba185bbb62f8a16c7e8c7d..a24a859a21c5ed0145965e5e5a062b5a
  
      const backendUrl = `http://localhost:${this.port}`;
 diff --git a/src/index.ts b/src/index.ts
-index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5e305b600 100644
+index 9ed17e6d7512b75cce299b04e762380e6636a2d3..9924f31ab9b08296b4d98c0c9d497dbf1750b91f 100644
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -1,5 +1,6 @@
+@@ -1,11 +1,13 @@
  import type { Logger, Plugin, ResolvedServerUrls, ViteDevServer } from "vite";
  
 +import { randomUUID } from "node:crypto";
  import * as fs from "node:fs";
  import * as path from "node:path";
  import { createLogger } from "vite";
-@@ -42,6 +43,54 @@ function loadPersistedKeys(keysPath: string): PersistedKeys | null {
+ 
+ import { ConvexBackend } from "./backend.ts";
+ import { generateKeyPair } from "./keys.ts";
++import type { PinnedReleaseAssets } from "./utils.ts";
+ import { computeStateId, debounce, findUnusedPortSync, matchPattern } from "./utils.ts";
+ 
+ // Create a Vite logger with [convex] prefix for the plugin
+@@ -42,6 +44,54 @@ function loadPersistedKeys(keysPath: string): PersistedKeys | null {
    return null;
  }
  
@@ -869,7 +984,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
  function savePersistedKeys(keysPath: string, keys: PersistedKeys): void {
    const dir = path.dirname(keysPath);
    fs.mkdirSync(dir, { recursive: true });
-@@ -83,13 +132,14 @@ export interface ConvexLocalOptions {
+@@ -83,13 +133,14 @@ export interface ConvexLocalOptions {
    /**
     * Environment variables to set on the backend.
     * Can be a static object or a function that receives info about the Vite dev server.
@@ -886,7 +1001,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
      | undefined;
    /** File watching configuration */
    watch?:
-@@ -117,6 +167,11 @@ export interface ConvexLocalOptions {
+@@ -117,6 +168,11 @@ export interface ConvexLocalOptions {
     * ```
     */
    onReady?: ConvexFunctionCall[] | undefined;
@@ -898,7 +1013,16 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
    /** Timeout for deploy operations in milliseconds (defaults to 60000) */
    deployTimeout?: number | undefined;
    /** Timeout for backend health check in milliseconds (defaults to 10000) */
-@@ -183,34 +238,36 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -126,6 +182,8 @@ export interface ConvexLocalOptions {
+    * If not specified, uses the latest available version.
+    */
+   binaryVersion?: string | undefined;
++  /** Assets of pinned versions, which a start downloads without a release lookup */
++  binaryAssets?: PinnedReleaseAssets | undefined;
+   /** Directory to cache the Convex binary (defaults to ~/.convex-local-backend/releases) */
+   binaryCacheDir?: string | undefined;
+   /** How long to use a cached binary before checking for updates in milliseconds (defaults to 7 days) */
+@@ -183,34 +241,36 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
      return matches && !ignored;
    };
  
@@ -940,7 +1064,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
        }
      }
    };
-@@ -228,6 +285,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -228,6 +288,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
    // Compute deterministic state directory based on git branch + cwd + optional suffix
    const stateId = computeStateId(projectDir, options.stateIdSuffix);
    const backendDir = path.join(projectDir, ".convex", stateId);
@@ -948,7 +1072,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
  
    return {
      name: "vite-plugin-convex-local",
-@@ -239,15 +297,12 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -239,15 +300,12 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
  
        // Defer killing the old backend to avoid blocking Vite's config phase
        if (runningBackend?.process?.pid) {
@@ -968,7 +1092,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
          });
        }
  
-@@ -268,6 +323,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -268,6 +326,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
        if (!exitHandlersRegistered) {
          exitHandlersRegistered = true;
          const handleExit = () => {
@@ -976,7 +1100,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
            if (runningBackend?.process?.pid) {
              try {
                process.kill(runningBackend.process.pid, "SIGKILL");
-@@ -280,6 +336,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -280,6 +339,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
          process.once("SIGINT", handleExit);
          process.once("SIGTERM", handleExit);
        }
@@ -984,8 +1108,11 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
  
        const handleFileChange = (filePath: string) => {
          if (shouldWatch(filePath)) {
-@@ -354,6 +411,16 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -352,8 +412,19 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+                 deployTimeout,
+                 healthCheckTimeout,
                  binaryVersion: options.binaryVersion,
++                binaryAssets: options.binaryAssets,
                  binaryCacheDir: options.binaryCacheDir,
                  binaryCacheTtl,
 +                onExit: (exit) => {
@@ -1001,7 +1128,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
                },
                logger,
              );
-@@ -373,7 +440,10 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -373,7 +444,10 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
              // Wait for backend to be ready before making API calls
              await backend.waitForReady();
  
@@ -1013,7 +1140,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
              if (options.envVars) {
                const envVars =
                  typeof options.envVars === "function"
-@@ -381,13 +451,24 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -381,13 +455,24 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
                    : options.envVars;
  
                for (const [name, value] of Object.entries(envVars)) {
@@ -1040,7 +1167,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
  
              // Run onReady functions (e.g., seed scripts)
              if (options.onReady && options.onReady.length > 0) {
-@@ -401,6 +482,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -401,6 +486,7 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
                    logger.info(`${fn.name} completed`, { timestamp: true });
                  } catch (error) {
                    const errMsg = error instanceof Error ? error.message : String(error);
@@ -1048,7 +1175,7 @@ index 9ed17e6d7512b75cce299b04e762380e6636a2d3..5e9c9cd026ecc5715cae06e47bf893d5
                    logger.error(`Failed to run ${fn.name}: ${errMsg}`, {
                      timestamp: true,
                      ...(error instanceof Error && { error }),
-@@ -409,9 +491,11 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
+@@ -409,9 +495,11 @@ export function convexLocal(options: ConvexLocalOptions = {}): Plugin {
                }
              }
  
@@ -1074,10 +1201,10 @@ index e382c41efd2fed18bcbc18771069b65804fa2b90..b1e45fb1382ca8c7b181539a53028ace
  // Logger exports
  export { type ConvexLogger, type LogLevel, createConvexLogger, normalizeLogger } from "./logger.ts";
 diff --git a/src/utils.ts b/src/utils.ts
-index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbbc7737f2e 100644
+index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..17800449d9d601f1833e81457f13e0a5d1852b08 100644
 --- a/src/utils.ts
 +++ b/src/utils.ts
-@@ -181,13 +181,53 @@ export function onProcessExit(handler: () => Promise<void>): void {
+@@ -181,13 +181,62 @@ export function onProcessExit(handler: () => Promise<void>): void {
    });
  }
  
@@ -1095,6 +1222,17 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
 -  assets: Array<{ name: string; browser_download_url: string }>;
 +  assets: ReleaseAsset[];
 +}
++
++export interface PinnedReleaseAsset {
++  /** Release asset id, served by the REST asset endpoint. */
++  id: number;
++  digest: `sha256:${string}`;
+ }
+ 
+-async function fetchConvexReleases(): Promise<GitHubRelease[]> {
+-  const url = "https://api.github.com/repos/get-convex/convex-backend/releases?per_page=50";
++/** Keyed by `<version>/<asset name>`, such as `precompiled-2024-12-17/convex-local-backend-x86_64-unknown-linux-gnu.zip`. */
++export type PinnedReleaseAssets = Readonly<Record<string, PinnedReleaseAsset>>;
 +
 +const TRANSIENT_DOWNLOAD_STATUSES = new Set([408, 409, 429]);
 +const DOWNLOAD_MAX_ATTEMPTS = 3;
@@ -1122,10 +1260,8 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
 +
 +async function waitForDownloadRetry(attempt: number): Promise<void> {
 +  await new Promise((resolve) => setTimeout(resolve, attempt * 1_000));
- }
- 
--async function fetchConvexReleases(): Promise<GitHubRelease[]> {
--  const url = "https://api.github.com/repos/get-convex/convex-backend/releases?per_page=50";
++}
++
 +async function fetchConvexReleases(version?: string): Promise<GitHubRelease[]> {
 +  // A pinned version is read by its tag: the listing holds only the 50 newest releases.
 +  const url = version
@@ -1134,7 +1270,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
    const headers: HeadersInit = {};
  
    const githubToken = process.env.GITHUB_TOKEN;
-@@ -195,12 +235,25 @@ async function fetchConvexReleases(): Promise<GitHubRelease[]> {
+@@ -195,12 +244,50 @@ async function fetchConvexReleases(): Promise<GitHubRelease[]> {
      headers["Authorization"] = `Bearer ${githubToken}`;
    }
  
@@ -1145,10 +1281,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
 +    try {
 +      const response = await fetch(url, { headers });
 +      if (!response.ok) {
-+        throw new DownloadHttpError(
-+          `Failed to fetch releases: ${response.status}`,
-+          response.status,
-+        );
++        throw new DownloadHttpError(releaseLookupFailure(response), response.status);
 +      }
 +      // Awaited here so a body that fails mid-read is retried too.
 +      const body: GitHubRelease | GitHubRelease[] = await response.json();
@@ -1161,10 +1294,38 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
  
 -  return response.json();
 +  throw new Error("Convex release download retry exhausted");
++}
++
++function releaseLookupFailure(response: Response): string {
++  const failure = `Failed to fetch releases: ${response.status}`;
++  if (!isRateLimitExhausted(response)) return failure;
++  const reset = Number(response.headers.get("x-ratelimit-reset"));
++  const until = reset > 0 ? ` until ${new Date(reset * 1000).toISOString()}` : "";
++  return `${failure}. The GitHub API rate limit for this address is spent${until}; set GITHUB_TOKEN to raise it, or pin the backend asset with binaryAssets so a start needs no release lookup.`;
++}
++
++function pinnedRelease(
++  options: DownloadConvexBinaryOptions,
++  target: string,
++): { asset: ReleaseAsset; version: string } | undefined {
++  const { version, assets } = options;
++  if (!version) return undefined;
++  const name = `${target}.zip`;
++  const pinned = assets?.[`${version}/${name}`];
++  if (!pinned) return undefined;
++  return {
++    version,
++    asset: {
++      name,
++      url: `https://api.github.com/repos/get-convex/convex-backend/releases/assets/${pinned.id}`,
++      browser_download_url: `https://github.com/get-convex/convex-backend/releases/download/${encodeURIComponent(version)}/${name}`,
++      digest: pinned.digest,
++    },
++  };
  }
  
  function getPlatformTarget(): string {
-@@ -219,7 +272,7 @@ function findAsset(
+@@ -219,7 +306,7 @@ function findAsset(
    target: string,
    version?: string,
  ): {
@@ -1173,7 +1334,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
    version: string;
  } {
    // If a specific version is requested, find that release
-@@ -243,18 +296,56 @@ function findAsset(
+@@ -243,18 +330,56 @@ function findAsset(
    throw new Error(`No Convex binary asset matches '${target}'`);
  }
  
@@ -1188,7 +1349,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
 +    response.headers.get("x-ratelimit-remaining") === "0"
 +  );
 +}
-+
+ 
 +// The anonymous github.com download link has answered 503 and 504 for hours
 +// while the REST asset endpoint kept serving, so the bytes come from the API.
 +// The API redirects to a signed objects host, and fetch drops Authorization on
@@ -1207,7 +1368,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
 +  if (githubToken) {
 +    headers["Authorization"] = `Bearer ${githubToken}`;
 +  }
- 
++
 +  let url = asset.url;
 +  let response = await fetch(url, { headers, redirect: "follow" });
 +  if (isRateLimitExhausted(response)) {
@@ -1238,7 +1399,7 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
  }
  
  function extractZip(zipPath: string, destDir: string): Promise<void> {
-@@ -266,7 +357,7 @@ function extractZip(zipPath: string, destDir: string): Promise<void> {
+@@ -266,7 +391,7 @@ function extractZip(zipPath: string, destDir: string): Promise<void> {
          if (code === 0) {
            resolve();
          } else {
@@ -1247,10 +1408,22 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
          }
        });
    });
-@@ -370,8 +461,20 @@ export async function downloadConvexBinary(
+@@ -286,6 +411,8 @@ export interface DownloadConvexBinaryOptions {
+    * If not specified, uses the latest available version.
+    */
+   version?: string | undefined;
++  /** Assets of pinned versions, which a start downloads without a release lookup. */
++  assets?: PinnedReleaseAssets | undefined;
+   /**
+    * Directory to cache the Convex binary.
+    * Defaults to ~/.convex-local-backend/releases
+@@ -370,9 +497,21 @@ export async function downloadConvexBinary(
      }
    }
  
+-  // No valid cache, fetch from GitHub
+-  const releases = await fetchConvexReleases();
+-  const { asset, version } = findAsset(releases, target, options.version);
 +  if (options.version) {
 +    const pinnedPath = path.join(
 +      binaryDir,
@@ -1263,13 +1436,13 @@ index 7e3dd778e873f678e33b89c3bb16e9fb09c84b79..2492ed687f93d21d65758aff7b90cbbb
 +    }
 +  }
 +
-   // No valid cache, fetch from GitHub
--  const releases = await fetchConvexReleases();
-+  const releases = await fetchConvexReleases(options.version);
-   const { asset, version } = findAsset(releases, target, options.version);
++  const { asset, version } =
++    pinnedRelease(options, target) ??
++    findAsset(await fetchConvexReleases(options.version), target, options.version);
  
    const binaryName = `convex-local-backend-${version}${isWindows ? ".exe" : ""}`;
-@@ -385,16 +488,59 @@ export async function downloadConvexBinary(
+   const binaryPath = path.join(binaryDir, binaryName);
+@@ -385,16 +524,59 @@ export async function downloadConvexBinary(
      return binaryPath;
    }
  
