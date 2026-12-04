@@ -531,10 +531,10 @@ describe('classifyRun without a plant', () => {
 	);
 
 	it.each([
-		{ threadSwitches: 2 },
-		{ breakpointCrossings: 6 },
-		{ layoutComparisons: 2 },
-		{ fileComparisons: 0 }
+		{ threadSwitches: 4 },
+		{ breakpointCrossings: 3 },
+		{ layoutComparisons: 1 },
+		{ fileComparisons: 2 }
 	])('refuses an admin support run below a minimum: %o', (short) => {
 		const explored = {
 			...clean,
