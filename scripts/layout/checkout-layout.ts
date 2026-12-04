@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedNewFiles } from '../__fixtures__/static-checks/moved-differences.ts';
 import { plannedTree } from './plan.ts';
-import { StaleInput, treeFiles, type Run } from './run.ts';
+import { StaleInput, treeFiles, writtenTree, type Run, type TreeView } from './run.ts';
 
 const FIXTURE = 'scripts/__fixtures__/static-checks/workspace-layout.ts';
 const PRODUCTION = 'scripts/workspace-check-layout.ts';
@@ -92,6 +92,19 @@ export function layoutPaths(run: Pick<Run, 'flatPaths' | 'table' | 'inputs'>): s
 	return [...new Set([...treeFiles(run), ...movedNewFiles(run.flatPaths).map(([, to]) => to)])];
 }
 
+const CHECKER = 'scripts/static-checks.ts';
+
+const checkerProblems = (tree: TreeView) =>
+	[IMPORT, BINDING]
+		.filter((line) => !tree.text(CHECKER).includes(line))
+		.map((line) => `${CHECKER} lacks ${line}`);
+
+const stopOnLayout = (problems: readonly string[]) => {
+	if (problems.length) {
+		throw new StaleInput(`The checker does not read the compared layout:\n${problems.join('\n')}`);
+	}
+};
+
 const sourceLayouts = new WeakMap<Run, unknown>();
 
 const layoutOf = async (path: string): Promise<unknown> =>
@@ -103,26 +116,18 @@ export async function verifyCheckoutLayout(run: Run): Promise<void> {
 	if (problems.length) {
 		throw new StaleInput(`The parity suite of the source commit fails:\n${problems.join('\n')}`);
 	}
-	const checker = plannedTree(run).text('scripts/static-checks.ts');
-	const missing = [IMPORT, BINDING].filter((line) => !checker.includes(line));
-	if (missing.length) {
-		throw new StaleInput(
-			`The checker does not read the compared layout:\n${missing.map((line) => `scripts/static-checks.ts lacks ${line}`).join('\n')}`
-		);
-	}
+	stopOnLayout(checkerProblems(plannedTree(run)));
 	sourceLayouts.set(run, await layoutOf(join(run.checkout, FIXTURE)));
 }
 
 export async function checkCheckoutLayout(run: Run): Promise<void> {
 	if (!run.inputs.repositoryChecks) return;
-	const differences = layoutDifferences(
-		sourceLayouts.get(run),
-		await layoutOf(join(run.checkout, PRODUCTION)),
-		layoutPaths(run)
-	);
-	if (differences.length) {
-		throw new StaleInput(
-			`The checker does not read the compared layout:\n${differences.join('\n')}`
-		);
-	}
+	stopOnLayout([
+		...checkerProblems(writtenTree(run)),
+		...layoutDifferences(
+			sourceLayouts.get(run),
+			await layoutOf(join(run.checkout, PRODUCTION)),
+			layoutPaths(run)
+		)
+	]);
 }
