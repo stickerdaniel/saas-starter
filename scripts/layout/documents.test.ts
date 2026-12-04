@@ -15,7 +15,8 @@ const MOVES: Record<string, string | null> = {
 	'src/routes/[[lang]]/(auth)/page.svelte': 'apps/web/src/routes/[[lang]]/(auth)/page.svelte',
 	'docs/guide.md': 'docs/guide.md',
 	'src/routes/l6-r3#fragment.ts': 'apps/web/src/routes/l6-r3#fragment.ts',
-	'src/a%b?.ts': 'apps/web/src/a%b?.ts'
+	'src/a%b?.ts': 'apps/web/src/a%b?.ts',
+	'src/routes/l6-r4-query.ts': 'apps/web/src/routes/l6-r4-query.ts'
 };
 const run = { flatPaths: Object.keys(MOVES) };
 const link = (document: string, target: string) =>
@@ -145,21 +146,76 @@ describe('rewriteLink', () => {
 	});
 
 	it.each([
-		['a percent-encoded hash', '../src/routes/l6-r3%23fragment.ts'],
-		['a backslash-escaped hash', '../src/routes/l6-r3\\#fragment.ts']
-	])('keeps %s of a file name in the path', (_, target) => {
-		expect(link('docs/guide.md', target)).toEqual({
-			to: '../apps/web/src/routes/l6-r3%23fragment.ts'
-		});
-		expect(link('docs/guide.md', `${target}#top`)).toEqual({
-			to: '../apps/web/src/routes/l6-r3%23fragment.ts#top'
-		});
+		['a path alone', '../src/routes/l6-r4-query.ts', '../apps/web/src/routes/l6-r4-query.ts'],
+		[
+			'a path with a query',
+			'../src/routes/l6-r4-query.ts?mode=view',
+			'../apps/web/src/routes/l6-r4-query.ts?mode=view'
+		],
+		[
+			'a path with a fragment',
+			'../src/routes/l6-r4-query.ts#top',
+			'../apps/web/src/routes/l6-r4-query.ts#top'
+		],
+		[
+			'a path with a query and a fragment',
+			'../src/routes/l6-r4-query.ts?mode=view#top',
+			'../apps/web/src/routes/l6-r4-query.ts?mode=view#top'
+		],
+		[
+			'a query that holds a question mark and an escaped hash, written back as read',
+			'../src/routes/l6-r4-query.ts?a=b?c\\#d',
+			'../apps/web/src/routes/l6-r4-query.ts?a=b?c\\#d'
+		],
+		[
+			'an escaped question mark, which CommonMark reads as the start of a query',
+			'../src/routes/l6-r4-query.ts\\?raw',
+			'../apps/web/src/routes/l6-r4-query.ts\\?raw'
+		],
+		[
+			'a percent-encoded hash of a file name',
+			'../src/routes/l6-r3%23fragment.ts',
+			'../apps/web/src/routes/l6-r3%23fragment.ts'
+		],
+		[
+			'a percent-encoded hash of a file name with a query and a fragment',
+			'../src/routes/l6-r3%23fragment.ts?x#top',
+			'../apps/web/src/routes/l6-r3%23fragment.ts?x#top'
+		],
+		[
+			'a percent sign and a question mark of a file name',
+			'../src/a%25b%3F.ts',
+			'../apps/web/src/a%25b%3F.ts'
+		],
+		['a ./ segment', './../src/routes/l6-r4-query.ts', '../apps/web/src/routes/l6-r4-query.ts'],
+		[
+			'a ../ segment inside the path',
+			'../src/lib/../routes/l6-r4-query.ts',
+			'../apps/web/src/routes/l6-r4-query.ts'
+		],
+		['a trailing /. of a directory', '../src/i18n/.', '../packages/product-config/src/i18n/'],
+		[
+			'a directory with a query',
+			'../src/i18n/?lang=en',
+			'../packages/product-config/src/i18n/?lang=en'
+		]
+	])('rewrites the path of %s and keeps the rest', (_, target, to) => {
+		expect(link('docs/guide.md', target)).toEqual({ to });
 	});
 
-	it('encodes a percent sign and a question mark of a file name', () => {
-		expect(link('docs/guide.md', '../src/a%25b%3F.ts')).toEqual({
-			to: '../apps/web/src/a%25b%3F.ts'
-		});
+	it.each([
+		['a scheme', 'mailto:team@example.com'],
+		['a URL with a scheme and a host', 'https://example.com/src/routes/l6-r4-query.ts'],
+		['a network-path reference', '//example.com/src/routes/l6-r4-query.ts'],
+		['an absolute path', '/src/routes/l6-r4-query.ts'],
+		['an empty path with a query', '?raw'],
+		['an empty path with a fragment', '#top'],
+		[
+			'an escaped hash, which CommonMark reads as the start of a fragment',
+			'../src/routes/l6-r3\\#fragment.ts'
+		]
+	])('leaves %s, which names no path the move touches', (_, target) => {
+		expect(link('docs/guide.md', target)).toBeUndefined();
 	});
 
 	it.each([
@@ -170,7 +226,22 @@ describe('rewriteLink', () => {
 			'../../src/lib/split/',
 			'src/lib/split/, which the move splits'
 		],
-		['the same without its slash', '../../src/lib/split#a', 'src/lib/split/, which the move splits']
+		[
+			'the same without its slash',
+			'../../src/lib/split#a',
+			'src/lib/split/, which the move splits'
+		],
+		['the same with a query', '../../src/lib/split/?x=1', 'src/lib/split/, which the move splits'],
+		[
+			'a backslash in the path, which a browser reads as a slash',
+			'../../src/routes\\\\l6-r4-query.ts',
+			'../../src/routes\\l6-r4-query.ts, whose backslash a browser reads as a slash'
+		],
+		[
+			'a deleted file with a query and a fragment',
+			'../../src/old.ts?x#y',
+			'src/old.ts, which the move deletes'
+		]
 	])('stops on %s', (_, target, stop) => {
 		expect(link('docs/features/billing.md', target)).toEqual({ stop });
 	});

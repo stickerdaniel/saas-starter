@@ -1021,8 +1021,8 @@ describe('apply on an invented flat tree', () => {
 			...tree,
 			'src/routes/l6-r3#fragment.ts': 'export {};\n',
 			'docs/l6-r3-hash-links.md': [
-				'[encoded](../src/routes/l6-r3%23fragment.ts)',
-				'[escaped](../src/routes/l6-r3\\#fragment.ts#top)',
+				'[encoded](../src/routes/l6-r3%23fragment.ts?mode=view#top)',
+				'[escaped](../src/routes/l6-r3\\#fragment.ts)',
 				''
 			].join('\n')
 		});
@@ -1030,15 +1030,60 @@ describe('apply on an invented flat tree', () => {
 		const guide = readFileSync(join(root, 'docs/l6-r3-hash-links.md'), 'utf8');
 		expect(guide).toBe(
 			[
-				'[encoded](../apps/web/src/routes/l6-r3%23fragment.ts)',
-				'[escaped](../apps/web/src/routes/l6-r3%23fragment.ts#top)',
+				'[encoded](../apps/web/src/routes/l6-r3%23fragment.ts?mode=view#top)',
+				'[escaped](../src/routes/l6-r3#fragment.ts)',
 				''
 			].join('\n')
 		);
-		for (const [, destination] of guide.matchAll(/\]\(([^)]+)\)/g)) {
-			const url = new URL(destination!, pathToFileURL(join(root, 'docs/l6-r3-hash-links.md')));
-			expect(readFileSync(fileURLToPath(url), 'utf8')).toBe('export {};\n');
-		}
+		const url = new URL(
+			'../apps/web/src/routes/l6-r3%23fragment.ts?mode=view#top',
+			pathToFileURL(join(root, 'docs/l6-r3-hash-links.md'))
+		);
+		expect([url.search, url.hash]).toEqual(['?mode=view', '#top']);
+		expect(readFileSync(fileURLToPath(url), 'utf8')).toBe('export {};\n');
+	});
+
+	it('moves the path of a link with a query or a fragment and keeps both, then formats it', async () => {
+		const root = flatTree({
+			...tree,
+			'src/routes/l6-r4-query.ts': 'export const query = 1;\n',
+			'docs/l6-r4-query.md': [
+				'[query](../src/routes/l6-r4-query.ts?mode=view)',
+				'',
+				'[ordinary](../src/routes/l6-r4-query.ts)',
+				'',
+				'[angle](<../src/routes/l6-r4-query.ts?mode=view>)',
+				'',
+				'[both](../src/routes/l6-r4-query.ts?mode=view#top)',
+				''
+			].join('\n')
+		});
+		await apply(root, () => {}, inputs);
+		const guide = readFileSync(join(root, 'docs/l6-r4-query.md'), 'utf8');
+		expect(guide).toBe(
+			[
+				'[query](../apps/web/src/routes/l6-r4-query.ts?mode=view)',
+				'',
+				'[ordinary](../apps/web/src/routes/l6-r4-query.ts)',
+				'',
+				'[angle](../apps/web/src/routes/l6-r4-query.ts?mode=view)',
+				'',
+				'[both](../apps/web/src/routes/l6-r4-query.ts?mode=view#top)',
+				''
+			].join('\n')
+		);
+		const base = pathToFileURL(join(root, 'docs/l6-r4-query.md'));
+		const urls = [...guide.matchAll(/\]\(([^)]+)\)/g)].map(
+			([, destination]) => new URL(destination!, base)
+		);
+		expect(urls.map(({ search, hash }) => search + hash)).toEqual([
+			'?mode=view',
+			'',
+			'?mode=view',
+			'?mode=view#top'
+		]);
+		for (const url of urls)
+			expect(readFileSync(fileURLToPath(url), 'utf8')).toBe('export const query = 1;\n');
 	});
 
 	it('stops on a guide span whose flat directory the move splits, and names the document and the span', async () => {

@@ -11,7 +11,6 @@ const DOCUMENT =
 	/^(?:docs\/.*\.md|README\.md|(?:.*\/)?AGENTS\.md|\.(?:agents|claude|codex)\/.*\.md|\.cursor\/.*\.mdc?)$/;
 const LINK_DEFINITION = /^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\n?[ \t]*/;
 const OPENING = /^[ \t]*\n?[ \t]*/;
-const EXTERNAL = /^(?:[a-z][\w+.-]*:|#|\/)/i;
 const ESCAPED = /\\([!-/:-@[-`{-~])/g;
 const ENCODED = /[[\]() #?%<>]/g;
 const NO_LINKS = new Set(['code', 'codespan', 'html']);
@@ -180,14 +179,17 @@ export function linkDestinations(text: string): LinkDestination[] {
 
 type Placed = (flat: string) => string | null | undefined;
 
-/** The offset of the first hash that no backslash escapes: the start of the fragment. */
-function fragmentStart(link: string): number {
-	for (let index = 0; index < link.length; index++) {
-		if (link[index] === '\\') index++;
-		else if (link[index] === '#') return index;
-	}
-	return link.length;
+/** Scheme, authority and path of a URL reference, by the regular expression of RFC 3986, appendix B. */
+const URL_REFERENCE = /^(?:([^:/?#]+):)?(?:\/\/([^/?#]*))?([^?#]*)/;
+
+/** The offset in a raw destination of the character at `index` of its unescaped text. */
+function rawOffset(raw: string, index: number): number {
+	let at = 0;
+	for (let read = 0; read < index; read++) at += ESCAPED_AT.test(raw.slice(at, at + 2)) ? 2 : 1;
+	return at;
 }
+
+const ESCAPED_AT = /^\\[!-/:-@[-`{-~]$/;
 
 const decoded = (text: string) => {
 	try {
@@ -197,29 +199,42 @@ const decoded = (text: string) => {
 	}
 };
 
-export function rewriteLink(
+/**
+ * Where a link destination, read as CommonMark unescapes it, points after the move. The destination
+ * is a URL reference: the move changes its relative path alone and leaves a scheme, an authority, an
+ * absolute path and an empty path. The written path percent-encodes the characters of a file name
+ * that a URL reads as syntax.
+ */
+export function placeDestination(
 	run: Pick<Run, 'flatPaths'>,
 	document: string,
-	link: string,
+	href: string,
 	placed: Placed
-): { readonly to: string } | { readonly stop: string } | undefined {
-	if (EXTERNAL.test(link)) return undefined;
-	const fragment = fragmentStart(link);
-	const target = link.slice(0, fragment);
-	const anchor = link.slice(fragment);
-	const written = decoded(unescaped(target));
+): { readonly path: string; readonly length: number } | { readonly stop: string } | undefined {
+	const [, scheme, authority, path = ''] = URL_REFERENCE.exec(href)!;
+	if (scheme !== undefined || authority !== undefined || path === '' || path.startsWith('/'))
+		return undefined;
+	if (path.includes('\\')) {
+		const readings = [path, path.replaceAll('\\', '/')].map((reading) =>
+			placeDestination(run, document, reading.replaceAll('\\', '%5C'), placed)
+		);
+		return readings.every((reading) => reading === undefined)
+			? undefined
+			: { stop: `${path}, whose backslash a browser reads as a slash` };
+	}
+	const written = decoded(path);
 	if (written === undefined) return undefined;
 	const flat = posix.normalize(posix.join(posix.dirname(document), written)).replace(/\/$/, '');
 	if (flat.startsWith('..')) return undefined;
-	const destination: Destination = (path) => placed(path) ?? undefined;
-	const inside = run.flatPaths.filter((path) => path.startsWith(`${flat}/`));
+	const destination: Destination = (candidate) => placed(candidate) ?? undefined;
+	const inside = run.flatPaths.filter((candidate) => candidate.startsWith(`${flat}/`));
 	let moved: string | undefined;
 	if (run.flatPaths.includes(flat)) {
 		const to = placed(flat);
 		if (to === null) return { stop: `${flat}, which the move deletes` };
 		moved = to;
 	} else if (inside.length) {
-		if (inside.every((path) => placed(path) === null))
+		if (inside.every((candidate) => placed(candidate) === null))
 			return { stop: `${flat}/, which the move deletes` };
 		moved = directoryDestination(run, flat, destination);
 		if (moved === undefined) return { stop: `${flat}/, which the move splits` };
@@ -228,7 +243,20 @@ export function rewriteLink(
 	if (moved === undefined || from === undefined) return undefined;
 	const relative = posix.relative(posix.dirname(from), moved) || '.';
 	if (relative === posix.normalize(written).replace(/(.)\/$/, '$1')) return undefined;
-	return { to: `${encode(relative)}${target.endsWith('/') ? '/' : ''}${anchor}` };
+	const directory = /(?:^|\/)\.{0,2}$/.test(path) ? '/' : '';
+	return { path: `${encode(relative)}${directory}`, length: path.length };
+}
+
+/** The raw destination with its path pointed at the moved file, its query and fragment kept. */
+export function rewriteLink(
+	run: Pick<Run, 'flatPaths'>,
+	document: string,
+	raw: string,
+	placed: Placed
+): { readonly to: string } | { readonly stop: string } | undefined {
+	const image = placeDestination(run, document, unescaped(raw), placed);
+	if (image === undefined || 'stop' in image) return image;
+	return { to: `${image.path}${raw.slice(rawOffset(raw, image.length))}` };
 }
 
 const lineOf = (text: string, index: number) => text.slice(0, index).split('\n').length;
@@ -247,7 +275,7 @@ function documentLinkImage(
 	const placed = placedBy(run);
 	const { destinations, unread } = documentLinks(text);
 	const problems = unread.flatMap(({ start, href }) =>
-		rewriteLink(run, document, href, placed) === undefined
+		placeDestination(run, document, href, placed) === undefined
 			? []
 			: [
 					`${document}:${lineOf(text, start)}: the link ${href} sits where the reader cannot place it in the text; bind the link in scripts/layout/path-literals.ts`
