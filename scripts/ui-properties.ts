@@ -17,6 +17,7 @@ import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import * as v from 'valibot';
 import { isPortAvailable, resolveTestPort } from './dev-ports';
+import { SEEDED_QUESTION } from '../e2e/properties/seed';
 import { LOCAL_SEEDED_ADMIN } from './local-convex-env';
 import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
 import { testBackendUrlFile } from './test-backend-url';
@@ -489,10 +490,13 @@ async function signInAndSeed(origin: string, cwd: string, signal: AbortSignal) {
 		redirect: 'manual',
 		signal
 	});
-	const cookies = response.headers.getSetCookie().map((line) => {
-		const [pair = ''] = line.split(';');
-		return pair.trim();
-	});
+	const cookies = response.headers
+		.getSetCookie()
+		.map((line) => {
+			const [pair = ''] = line.split(';');
+			return pair.trim();
+		})
+		.filter((pair) => !pair.endsWith('='));
 	if (!response.ok || cookies.length === 0) {
 		throw new HarnessFailure(
 			'setup',
@@ -510,7 +514,7 @@ async function signInAndSeed(origin: string, cwd: string, signal: AbortSignal) {
 			);
 			await client.mutation(sendMessage, {
 				threadId,
-				prompt: `Visitor ${visitor} asks how billing works.`,
+				prompt: `Visitor ${visitor} ${SEEDED_QUESTION}.`,
 				anonymousUserId,
 				pageUrl: '/en'
 			});
