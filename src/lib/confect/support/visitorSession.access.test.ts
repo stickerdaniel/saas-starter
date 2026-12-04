@@ -1,5 +1,6 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
+import { createEmailVerificationToken } from 'better-auth/api';
 import { hashPassword } from 'better-auth/crypto';
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
@@ -19,6 +20,7 @@ const agentComponent = await preloadComponent.agent();
 const rateLimiterComponent = await preloadComponent.rateLimiter();
 
 const SITE_URL = 'https://visitor-session.test';
+const SECRET = 'visitor-session-test-secret-value';
 const PASSWORD = 'correct horse battery staple';
 
 const harness = () => {
@@ -64,7 +66,7 @@ const seedLegacyThread = (t: Harness, userId: string) =>
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	vi.stubEnv('SITE_URL', SITE_URL);
-	vi.stubEnv('BETTER_AUTH_SECRET', 'visitor-session-test-secret-value');
+	vi.stubEnv('BETTER_AUTH_SECRET', SECRET);
 });
 
 afterEach(() => {
@@ -255,6 +257,37 @@ describe('signing in from a visitor session', () => {
 			userName: 'Ada',
 			userEmail: 'ada@example.com'
 		});
+	});
+
+	it('keeps the visitor threads when the visitor opens a verification link for another account', async () => {
+		const t = harness();
+		const accountId = await account(t, 'mallory@example.com');
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'user',
+				where: [{ field: 'email', value: 'mallory@example.com' }],
+				update: { emailVerified: false }
+			}
+		});
+		const visitor = await visitorSession(t);
+		const { threadId } = await visitor.caller.mutation(api.support.threads.createThread, {});
+		const token = await createEmailVerificationToken(
+			SECRET,
+			'mallory@example.com',
+			undefined,
+			3600,
+			{ userId: accountId }
+		);
+
+		const verified = await t.fetch(`/api/auth/verify-email?token=${token}`, {
+			headers: { origin: SITE_URL, cookie: visitor.cookie }
+		});
+
+		expect(verified.status).toBe(200);
+		expect(cookieOf(verified)).toContain('session_token');
+		expect((await threadRows(t)).find((row) => row.threadId === threadId)?.userId).toBe(
+			visitor.userId
+		);
 	});
 
 	it('refuses a visitor session over an account session', async () => {

@@ -489,17 +489,22 @@ const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
 
 const linkVisitorSupport = async (
 	ctx: GenericCtx<DataModel>,
-	visitor: { user: { id: string } },
-	account: { user: object & { id: string } }
+	link: {
+		anonymousUser: { user: { id: string } };
+		newUser: { user: object & { id: string } };
+		ctx: { path?: string };
+	}
 ) => {
-	if (isVisitor(account.user) || account.user.id === visitor.user.id) return;
+	const visitorId = link.anonymousUser.user.id;
+	const account = link.newUser.user;
+	if (link.ctx.path === '/verify-email' || isVisitor(account) || account.id === visitorId) return;
 	try {
 		await requireRunMutationCtx(ctx).runMutation(internal.support.migration.linkVisitor, {
-			visitorId: visitor.user.id,
-			accountId: account.user.id
+			visitorId,
+			accountId: account.id
 		});
 	} catch {
-		console.error({ code: 'support_visitor_link_failed', visitorId: visitor.user.id });
+		console.error({ code: 'support_visitor_link_failed', visitorId });
 	}
 };
 
@@ -671,8 +676,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			passkey(),
 			anonymous({
 				disableDeleteAnonymousUser: true,
-				onLinkAccount: ({ anonymousUser, newUser }) =>
-					linkVisitorSupport(ctx, anonymousUser, newUser)
+				onLinkAccount: (link) => linkVisitorSupport(ctx, link)
 			}),
 			admin({
 				defaultRole: 'user',
