@@ -493,7 +493,10 @@ export function bombadilCookie(setCookie: string): string | undefined {
 export function redactCookies(log: string, cookies: readonly string[]): string {
 	return cookies.reduce((text, cookie) => {
 		const { value } = cookieParts(cookie);
-		return value === '' ? text : text.replaceAll(value, '<redacted>');
+		const unquoted = /^"(.*)"$/.exec(value)?.[1] ?? value;
+		return [value, unquoted]
+			.filter((shown) => shown !== '')
+			.reduce((redacted, shown) => redacted.replaceAll(shown, '<redacted>'), text);
 	}, log);
 }
 

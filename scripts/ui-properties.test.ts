@@ -375,6 +375,12 @@ describe('redactCookies', () => {
 			])
 		).toBe('--cookie a=<redacted>; HttpOnly --cookie b=<redacted> then <redacted>');
 	});
+
+	it('replaces a quoted value also where a log shows it without quotes', () => {
+		expect(
+			redactCookies('--cookie session=YWJj=; Path=/; HttpOnly', ['session="YWJj="; HttpOnly'])
+		).toBe('--cookie session=<redacted>; Path=/; HttpOnly');
+	});
 });
 
 describe('bombadilHeading', () => {
