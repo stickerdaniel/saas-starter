@@ -928,28 +928,15 @@ describe('preparePlantTree', () => {
 	);
 
 	it(
-		'refuses an app that a nested Git checkout holds',
+		'refuses an app that a nested clone at the same HEAD holds',
 		() =>
 			inDirectory(async (directory, tree) => {
-				const { checkout, app } = await committedCheckout(directory, path.join('apps', 'web'));
-				const git = (args: string[]) => promisify(execFile)('git', args, { cwd: app });
-				await git(['init', '--quiet']);
-				await git(['add', '--all']);
-				await git([
-					'-c',
-					'user.name=Fixture',
-					'-c',
-					'user.email=fixture@example.com',
-					'-c',
-					'commit.gpgsign=false',
-					'commit',
-					'--quiet',
-					'--message',
-					'Nested'
-				]);
-				await expect(preparePlantTree(app, checkout, 'lost', signal(), tree)).rejects.toThrow(
-					'is not part of the Git checkout'
-				);
+				const { checkout } = await committedCheckout(directory, path.join('apps', 'web'));
+				const clone = path.join(checkout, 'vendor', 'copy');
+				await promisify(execFile)('git', ['clone', '--quiet', checkout, clone]);
+				await expect(
+					preparePlantTree(path.join(clone, 'apps', 'web'), checkout, 'lost', signal(), tree)
+				).rejects.toThrow('is a Git checkout inside');
 				expect(readdirSync(tree)).toEqual([]);
 			}),
 		60_000
