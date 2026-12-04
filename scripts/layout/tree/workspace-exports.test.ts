@@ -1,7 +1,11 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	exportProblems,
 	packageSpecifiers,
+	readPackageImports,
 	type PackageImport,
 	type WorkspacePackage
 } from './workspace-exports.ts';
@@ -204,5 +208,32 @@ describe('the written forms of a stylesheet', () => {
 		expect(exportProblems([ui(marker)], read(text), markerFiles)).toEqual([
 			'@repo/ui exports ./src/marker.css, which no file of another workspace imports'
 		]);
+	});
+});
+
+describe('readPackageImports', () => {
+	it('reads an import through an imports entry whose target is a package as that package import', () => {
+		const checkout = mkdtempSync(join(tmpdir(), 'workspace-exports-'));
+		const files = {
+			'apps/web/vite.config.ts':
+				"import { button } from '#repo/ui/src/button.ts';\nimport { local } from '#lib/local.ts';\n"
+		};
+		try {
+			for (const [path, text] of Object.entries(files)) {
+				mkdirSync(dirname(join(checkout, path)), { recursive: true });
+				writeFileSync(join(checkout, path), text);
+			}
+			const web: WorkspacePackage = {
+				root: 'apps/web/',
+				name: '@repo/web',
+				exports: {},
+				imports: { '#repo/*': '@repo/*', '#lib/*': './src/lib/*' }
+			};
+			expect(readPackageImports(checkout, Object.keys(files), [web, ui()], () => false)).toEqual([
+				{ file: 'apps/web/vite.config.ts', specifier: '@repo/ui/src/button.ts', suite: false }
+			]);
+		} finally {
+			rmSync(checkout, { recursive: true, force: true });
+		}
 	});
 });

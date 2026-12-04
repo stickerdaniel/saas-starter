@@ -813,6 +813,31 @@ describe('apply on an invented flat tree', () => {
 		});
 	});
 
+	it('names another workspace through #repo/* in the files a Vite config bundles, and nowhere else', async () => {
+		const root = flatTree({
+			...tree,
+			'vite.config.ts':
+				"import { helper } from './src/lib/config-helper.ts';\n\nexport default helper;\n",
+			'src/lib/config-helper.ts':
+				"import type { A } from '#lib/chat/core/types.js';\n\nexport const helper: A = 1;\n"
+		});
+		await apply(root, () => {}, inputs);
+		const at = (path: string) => readFileSync(join(root, path), 'utf8');
+		expect(at('apps/web/src/lib/config-helper.ts')).toContain(
+			"import type { A } from '#repo/backend/shared/chat/core/types.ts';"
+		);
+		expect(at('apps/web/src/routes/page.ts')).toContain(
+			"import type { A } from '@repo/backend/shared/chat/core/types.ts';"
+		);
+		expect(JSON.parse(at('apps/web/package.json')).imports).toEqual({
+			'#lib/*': './src/lib/*',
+			'#repo/*': '@repo/*'
+		});
+		expect(JSON.parse(at('packages/backend/package.json')).exports).toEqual({
+			'./shared/chat/core/types.ts': './shared/chat/core/types.ts'
+		});
+	});
+
 	it('stops before the move on an ignored file at an output path', async () => {
 		const root = flatTree(tree);
 		writeFileSync(join(root, '.git/info/exclude'), 'apps/\n');

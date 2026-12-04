@@ -1,4 +1,5 @@
 import { checkCheckoutLayout, verifyCheckoutLayout } from './checkout-layout.ts';
+import { writeConfigBundles } from './config-bundles.ts';
 import { rewriteDocuments, verifyDocuments } from './documents.ts';
 import {
 	checkExports,
@@ -124,6 +125,11 @@ export const STEPS: readonly Step[] = [
 		name: 'exports',
 		input: 'the package specifiers that apply-layout.ts writes',
 		run: writeExports
+	},
+	{
+		name: 'config bundles',
+		input: 'the Vite config of each workspace and the files it bundles',
+		run: writeConfigBundles
 	},
 	{ name: 'check exports', input: 'scripts/workspace-exports.ts', run: checkExports },
 	{ name: 'check graph', input: 'scripts/check-workspace-graph.ts', run: checkGraph },

@@ -9,6 +9,7 @@ export interface WorkspacePackage {
 	readonly root: `${string}/`;
 	readonly name: string;
 	readonly exports: Readonly<Record<string, unknown>>;
+	readonly imports?: Readonly<Record<string, unknown>>;
 }
 
 export interface PackageImport {
@@ -177,16 +178,40 @@ export function readWorkspacePackages(
 	return files
 		.filter((path) => path.endsWith('/package.json') && member(path))
 		.map((path) => {
-			const manifest: { name: string; exports?: Record<string, unknown> | string } = JSON.parse(
-				readFileSync(join(checkout, path), 'utf8')
-			);
+			const manifest: {
+				name: string;
+				exports?: Record<string, unknown> | string;
+				imports?: Record<string, unknown>;
+			} = JSON.parse(readFileSync(join(checkout, path), 'utf8'));
 			const exports =
 				typeof manifest.exports === 'string' ? { '.': manifest.exports } : (manifest.exports ?? {});
-			return { root: `${posix.dirname(path)}/` as const, name: manifest.name, exports };
+			return {
+				root: `${posix.dirname(path)}/` as const,
+				name: manifest.name,
+				exports,
+				imports: manifest.imports ?? {}
+			};
 		});
 }
 
-/** Every import of a workspace package by name in `files`. */
+/** The package specifier that an imports entry of the importer's workspace gives `specifier`. */
+function aliasedPackage(
+	packages: readonly WorkspacePackage[],
+	file: string,
+	specifier: string
+): string {
+	if (!specifier.startsWith('#')) return specifier;
+	const holder = packages.find(({ root }) => file.startsWith(root));
+	const imports = holder?.imports ?? {};
+	const found = keyFor(Object.keys(imports), specifier);
+	if (!found) return specifier;
+	const value = imports[found.key];
+	if (typeof value !== 'string') return specifier;
+	const target = found.match === undefined ? value : value.replaceAll('*', found.match);
+	return target.startsWith('.') || target.startsWith('/') ? specifier : target;
+}
+
+/** Every import of a workspace package by name, or through an imports entry, in `files`. */
 export function readPackageImports(
 	checkout: string,
 	files: readonly string[],
@@ -201,6 +226,7 @@ export function readPackageImports(
 		)
 		.flatMap((file) =>
 			packageSpecifiers(file, readFileSync(join(checkout, file), 'utf8'))
+				.map((specifier) => aliasedPackage(packages, file, specifier))
 				.filter((specifier) => names.some((name) => subpathOf(name, specifier) !== undefined))
 				.map((specifier) => ({ file, specifier, suite: isSuite(file) }))
 		);
