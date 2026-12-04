@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MutationCtx } from '../../../convex/_generated/server';
 import { ADMIN_ERROR_CODES } from '../errors';
 import { NOTIFICATION_PREFERENCE_ERROR_CODES } from './errors';
+import { deactivateAdminPreferencesHelper, syncAdminPreferences } from './helpers';
 
 const authUser = vi.hoisted(() => ({ current: { _id: 'admin_1', role: 'admin' } }));
 vi.mock('../../authServer', () => ({
@@ -10,11 +12,18 @@ vi.mock('../../authServer', () => ({
 	}
 }));
 
-import { updatePreferences } from '../../../convex/admin/notificationPreferences/mutations';
+import {
+	updatePreference,
+	updatePreferences
+} from '../../../convex/admin/notificationPreferences/mutations';
 
 type Args = { emails: string[]; field: 'notifyNewSignups'; value: boolean };
+type OneArgs = { email: string; field: 'notifyNewSignups'; value: boolean };
 const handler = (
-	updatePreferences as unknown as { _handler: (ctx: unknown, args: Args) => Promise<null> }
+	updatePreferences as unknown as { _handler: (ctx: unknown, args: Args) => Promise<number> }
+)._handler;
+const oneHandler = (
+	updatePreference as unknown as { _handler: (ctx: unknown, args: OneArgs) => Promise<number> }
 )._handler;
 
 type Preference = {
@@ -27,14 +36,14 @@ type Preference = {
 };
 
 /** One preference row per email, with signups off; `dormant` emails belong to demoted admins. */
-function preferencesCtx(emails: string[], dormant: string[] = []) {
+function preferencesCtx(emails: string[], dormant: string[] = [], updatedAt = 0) {
 	const rows: Preference[] = emails.map((email, index) => ({
 		_id: `preference_${index}`,
 		email,
 		userId: dormant.includes(email) ? `user_${index}` : undefined,
 		isAdminUser: false,
 		notifyNewSignups: false,
-		updatedAt: 0
+		updatedAt
 	}));
 	const patch = vi.fn(async (_table: string, id: string, value: Partial<Preference>) => {
 		Object.assign(
@@ -64,10 +73,17 @@ function preferencesCtx(emails: string[], dormant: string[] = []) {
 				};
 			}
 		}),
-		patch
+		patch,
+		delete: async (_table: string, id: string) => {
+			rows.splice(
+				rows.findIndex((row) => row._id === id),
+				1
+			);
+		}
 	};
 	const signups = () => Object.fromEntries(rows.map((row) => [row.email, row.notifyNewSignups]));
-	return { ctx: { db }, patch, signups };
+	const versions = () => rows.map((row) => row.updatedAt);
+	return { ctx: { db }, rows, patch, signups, versions };
 }
 
 const emails = ['a@x.test', 'b@x.test', 'c@x.test'];
@@ -153,5 +169,91 @@ describe('updatePreferences', () => {
 		);
 
 		expect(patch).not.toHaveBeenCalled();
+	});
+});
+
+describe('the version a toggle returns', () => {
+	const ahead = Date.now() + 60_000;
+
+	it('is the updatedAt written to the row, above its previous one when the clock is behind', async () => {
+		const { ctx, versions } = preferencesCtx(emails, [], ahead);
+
+		const version = await oneHandler(ctx, {
+			email: 'b@x.test',
+			field: 'notifyNewSignups',
+			value: true
+		});
+
+		expect(version).toBe(ahead + 1);
+		expect(versions()).toEqual([ahead, ahead + 1, ahead]);
+	});
+
+	it('is the updatedAt written to every listed row, above each previous one', async () => {
+		const { ctx, versions } = preferencesCtx(emails, [], ahead);
+
+		const version = await handler(ctx, toggleOn(['a@x.test', 'c@x.test']));
+
+		expect(version).toBe(ahead + 1);
+		expect(versions()).toEqual([ahead + 1, ahead, ahead + 1]);
+	});
+
+	it('follows the clock when the clock is ahead of the row', async () => {
+		const before = Date.now();
+		const { ctx, versions } = preferencesCtx(emails);
+
+		const version = await oneHandler(ctx, {
+			email: 'a@x.test',
+			field: 'notifyNewSignups',
+			value: true
+		});
+
+		expect(version).toBeGreaterThanOrEqual(before);
+		expect(versions()[0]).toBe(version);
+	});
+});
+
+describe('the version an admin role change writes', () => {
+	const ahead = Date.now() + 60_000;
+	const asMutationCtx = (ctx: { db: unknown }) => ctx as unknown as MutationCtx;
+
+	it('is above the previous one when a former admin is promoted again', async () => {
+		const { ctx, versions } = preferencesCtx(['a@x.test'], ['a@x.test'], ahead);
+
+		await syncAdminPreferences(asMutationCtx(ctx), { userId: 'user_0', email: 'a@x.test' });
+
+		expect(versions()).toEqual([ahead + 1]);
+	});
+
+	it.each([
+		{ newer: 'custom recipient', admin: ahead, custom: ahead + 5 },
+		{ newer: 'admin', admin: ahead + 5, custom: ahead }
+	])(
+		'is above both rows when an admin takes over a custom recipient and the $newer row is newer',
+		async ({ admin, custom }) => {
+			const { ctx, rows, versions } = preferencesCtx(['a@x.test', 'b@x.test'], ['a@x.test'], ahead);
+			rows[0].updatedAt = admin;
+			rows[1].updatedAt = custom;
+
+			await syncAdminPreferences(asMutationCtx(ctx), { userId: 'user_0', email: 'b@x.test' });
+
+			expect(rows.map((row) => row.email)).toEqual(['b@x.test']);
+			expect(versions()).toEqual([ahead + 6]);
+		}
+	);
+
+	it('is above the previous one when a new admin claims a custom recipient', async () => {
+		const { ctx, versions } = preferencesCtx(['a@x.test'], [], ahead);
+
+		await syncAdminPreferences(asMutationCtx(ctx), { userId: 'user_new', email: 'a@x.test' });
+
+		expect(versions()).toEqual([ahead + 1]);
+	});
+
+	it('is above the previous one when an admin is demoted', async () => {
+		const { ctx, versions } = preferencesCtx(['a@x.test'], ['a@x.test'], ahead);
+
+		await deactivateAdminPreferencesHelper(asMutationCtx(ctx), 'user_0');
+
+		expect(versions()).toEqual([ahead + 1]);
 	});
 });

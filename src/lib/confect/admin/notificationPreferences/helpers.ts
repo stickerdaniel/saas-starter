@@ -35,6 +35,9 @@ export const customRecipientsAt = (ctx: MutationCtx, email: string) =>
 			q.eq('email', email).eq('isAdminUser', false).eq('userId', undefined)
 		);
 
+export const nextUpdatedAt = (prefs: ReadonlyArray<{ updatedAt: number }>) =>
+	Math.max(Date.now(), ...prefs.map((pref) => pref.updatedAt + 1));
+
 /**
  * Upsert admin notification preferences
  *
@@ -96,7 +99,7 @@ export async function syncAdminPreferences(
 				notifyCancellations: customRecipient.notifyCancellations
 			}),
 			...previewAdminPatch,
-			updatedAt: now
+			updatedAt: nextUpdatedAt(customRecipient ? [existing, customRecipient] : [existing])
 		});
 	} else {
 		const owner = await adminRecipientsAt(ctx, email).first();
@@ -110,7 +113,7 @@ export async function syncAdminPreferences(
 				userId: args.userId,
 				isAdminUser: true,
 				...previewAdminPatch,
-				updatedAt: now
+				updatedAt: nextUpdatedAt([claimable])
 			});
 		} else if (!owner) {
 			await ctx.db.insert('adminNotificationPreferences', {
@@ -153,7 +156,7 @@ export async function deactivateAdminPreferencesHelper(
 	if (existing) {
 		await ctx.db.patch('adminNotificationPreferences', existing._id, {
 			isAdminUser: false,
-			updatedAt: Date.now()
+			updatedAt: nextUpdatedAt([existing])
 		});
 	}
 }

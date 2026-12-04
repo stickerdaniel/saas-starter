@@ -32,7 +32,7 @@ export default GroupSpec.make()
 		FunctionSpec.publicMutation({
 			name: 'updatePreference',
 			args: () => PreferenceToggleArgsSchema.fields,
-			returns: () => Schema.Null,
+			returns: () => Schema.Number,
 			error: () => NotificationPreferenceRefusalCodec
 		}).middleware(RequireAdmin)
 	)
@@ -40,7 +40,7 @@ export default GroupSpec.make()
 		FunctionSpec.publicMutation({
 			name: 'updatePreferences',
 			args: () => PreferenceBatchArgsSchema.fields,
-			returns: () => Schema.Null,
+			returns: () => Schema.Number,
 			error: () => NotificationPreferenceRefusalCodec
 		}).middleware(RequireAdmin)
 	);
