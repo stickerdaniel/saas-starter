@@ -202,6 +202,37 @@ describe('visitor link', () => {
 		expect(await ownedBy(t, userId)).toEqual(['file_1']);
 		expect(await ownedBy(t, owner.userId)).toEqual([]);
 	});
+
+	it('takes the admin notes along from the legacy id through the visitor to the account', async () => {
+		const t = harness();
+		const owner = await visitor(t);
+		const { userId } = await signIn(t);
+		await seedThread(t);
+		const note = (forUserId: string, content: string) =>
+			t.run((ctx) =>
+				ctx.db.insert('internalUserNotes', {
+					userId: forUserId,
+					adminUserId: 'admin_1',
+					content,
+					createdAt: 1
+				})
+			);
+		await note('anon_owner', 'Asked about billing');
+		await note(owner.userId, 'Sent an invoice');
+		await note('anon_other', 'Someone else');
+
+		await owner.caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' });
+		await t.mutation(linkVisitor, { visitorId: owner.userId, accountId: userId });
+
+		const notes = await t.run((ctx) => ctx.db.query('internalUserNotes').take(10));
+		expect(
+			notes.map((row) => [row.userId, row.content]).sort(([, a], [, b]) => a.localeCompare(b))
+		).toEqual([
+			[userId, 'Asked about billing'],
+			[userId, 'Sent an invoice'],
+			['anon_other', 'Someone else']
+		]);
+	});
 });
 
 describe('legacy file owner claim', () => {

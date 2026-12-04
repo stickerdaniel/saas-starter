@@ -18,7 +18,7 @@ import { getSupportOwnerProfile } from './threadLifecycle';
 
 type NewOwner = { id: string; userName?: string; userEmail?: string };
 
-const MAX_MOVED_FILE_OWNERS = 1_000;
+const MAX_MOVED_ROWS = 1_000;
 
 const refuse = (code: SupportRefusalCode) => Effect.fail(new SupportRefusal({ refusal: { code } }));
 
@@ -26,8 +26,8 @@ async function moveFileOwners(ctx: ConvexMutationCtx, fromId: string, toId: stri
 	const rows = await ctx.db
 		.query('fileOwners')
 		.withIndex('by_ownerId', (q) => q.eq('ownerId', fromId))
-		.take(MAX_MOVED_FILE_OWNERS + 1);
-	if (rows.length > MAX_MOVED_FILE_OWNERS) return null;
+		.take(MAX_MOVED_ROWS + 1);
+	if (rows.length > MAX_MOVED_ROWS) return null;
 	for (const row of rows) {
 		if (await ownerRow(ctx, row.fileId, toId)) {
 			await ctx.db.delete('fileOwners', row._id);
@@ -36,6 +36,14 @@ async function moveFileOwners(ctx: ConvexMutationCtx, fromId: string, toId: stri
 		}
 	}
 	return rows.length;
+}
+
+async function moveNotes(ctx: ConvexMutationCtx, fromId: string, toId: string) {
+	const notes = await ctx.db
+		.query('internalUserNotes')
+		.withIndex('by_user', (q) => q.eq('userId', fromId))
+		.take(MAX_MOVED_ROWS);
+	for (const note of notes) await ctx.db.patch('internalUserNotes', note._id, { userId: toId });
 }
 
 async function moveThreads(ctx: ConvexMutationCtx, fromId: string, to: NewOwner) {
@@ -87,6 +95,7 @@ const moveOwnership = (fromId: string, to: NewOwner) =>
 		const ctx = yield* MutationCtx;
 		const movedFiles = yield* Effect.promise(() => moveFileOwners(ctx, fromId, to.id));
 		if (movedFiles === null) return yield* refuse(SUPPORT_ERROR_CODES.migrationTooManyFiles);
+		yield* Effect.promise(() => moveNotes(ctx, fromId, to.id));
 		const threads = yield* Effect.promise(() => moveThreads(ctx, fromId, to));
 		return { movedFiles, ...threads };
 	});
