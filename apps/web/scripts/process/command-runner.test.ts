@@ -147,6 +147,18 @@ describe('runCommand', () => {
 		expect(result).toMatchObject({ ok: false, kind: 'not_found' });
 	});
 
+	it('refuses a bunx argument with whitespace before spawning', async () => {
+		const spawn = vi.fn<SpawnCommand>();
+
+		await expect(
+			runCommand(
+				{ command: 'bunx', args: ['convex', 'env', 'set', 'NAME', 'a b'] },
+				{ spawn, baseEnv: {} }
+			)
+		).rejects.toThrow('Run `bun x <package>`');
+		expect(spawn).not.toHaveBeenCalled();
+	});
+
 	it('redacts explicit and inherited secret values from printable diagnostics', async () => {
 		const argumentSecret = 'argument-secret';
 		const inheritedSecret = 'inherited-secret';
@@ -471,48 +483,6 @@ describe('runCommandWithRetry', () => {
 			2,
 			expect.objectContaining({ attempt: 2, willRetry: false, nextDelayMs: null })
 		);
-	});
-
-	it('runs the pre-retry hook after the delay and stops retrying when it throws', async () => {
-		const events: string[] = [];
-		const spawn = vi.fn(() => {
-			events.push('attempt');
-			return exitWithCode(1);
-		});
-
-		const outcome = runCommandWithRetry(
-			{ command: 'tool' },
-			{
-				maxAttempts: 3,
-				delay: { kind: 'fixed', delayMs: 30 },
-				onFailedAttempt: () => {
-					events.push('failed');
-				},
-				beforeRetry: (attempt) => {
-					events.push(`before:${attempt}`);
-					if (attempt === 3) throw new Error('another build won');
-				}
-			},
-			{
-				spawn,
-				sleep: async (ms: number) => {
-					events.push(`wait:${ms}`);
-				},
-				baseEnv: {}
-			}
-		);
-
-		await expect(outcome).rejects.toThrow('another build won');
-		expect(events).toEqual([
-			'attempt',
-			'failed',
-			'wait:30',
-			'before:2',
-			'attempt',
-			'failed',
-			'wait:30',
-			'before:3'
-		]);
 	});
 
 	it('stops retries when the parent aborts a running child', async () => {

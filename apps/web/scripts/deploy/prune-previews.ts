@@ -1,4 +1,10 @@
-import { checkAborted, DeploymentError, requestJson, type ExecutionControls } from './execution';
+import {
+	checkAborted,
+	DeploymentError,
+	RequestStatusError,
+	requestJson,
+	type ExecutionControls
+} from './execution';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -77,9 +83,50 @@ export async function deleteDeployment(
 	);
 }
 
-export const previewManagement: PruneDeps = {
+/** Whether a code push reached the preview; null when the deployment does not exist. */
+export interface PreviewPushState {
+	pushed: boolean;
+}
+
+/**
+ * Reads one preview deployment by name. A preview that no push reached has no
+ * `lastDeployTime`. A preview deploy key may read previews of its project.
+ */
+export async function readPreviewDeployment(
+	token: string,
+	name: string,
+	execution?: ExecutionControls
+): Promise<PreviewPushState | null> {
+	let body: unknown;
+	try {
+		body = await requestJson(
+			`${API_BASE}/deployments/${encodeURIComponent(name)}`,
+			{ headers: { Authorization: `Bearer ${token}` } },
+			execution
+		);
+	} catch (error) {
+		if (error instanceof RequestStatusError && error.status === 404) return null;
+		throw error;
+	}
+	if (!isRecord(body) || body.name !== name || body.deploymentType !== 'preview') {
+		throw new DeploymentError('request_failed', 'Unexpected preview deployment.');
+	}
+	const lastDeployTime = body.lastDeployTime;
+	if (lastDeployTime === undefined || lastDeployTime === null) return { pushed: false };
+	if (typeof lastDeployTime !== 'number' || !Number.isInteger(lastDeployTime)) {
+		throw new DeploymentError('request_failed', 'Unexpected preview deployment.');
+	}
+	return { pushed: true };
+}
+
+export interface PreviewManagement extends PruneDeps {
+	read: typeof readPreviewDeployment;
+}
+
+export const previewManagement: PreviewManagement = {
 	list: listPreviewDeployments,
-	remove: deleteDeployment
+	remove: deleteDeployment,
+	read: readPreviewDeployment
 };
 
 export function normalizeIdentifier(value: string): string {

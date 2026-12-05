@@ -69,7 +69,7 @@ export async function main(
 	const buildEnv = computeBuildEnv(platform, deployment, execution.env, siteOrigin);
 	(options.writeConfig ?? writeE2eConfig)(platform, buildEnv);
 	await buildSvelteKit(buildEnv, execution);
-	await confirmPreviewOwnership(deployment, platform, execution, options.recovery);
+	await confirmPreviewOwnership(deployment, platform, execution);
 	checkAborted(execution.signal);
 	console.log(`${colors.green}Deployment complete!${colors.reset}`);
 }

@@ -13,6 +13,7 @@
  * Set as the non-production deploy command in CF Workers Builds dashboard.
  */
 
+import { buildCommit, readBranchHead } from './deploy/branch-head';
 import { reportCliFailure, withCliSignals } from './deploy/cli';
 import { createDeploymentExecution, DeploymentError, requireCommand } from './deploy/execution';
 import { sanitizeBranchAlias } from './deploy/platform';
@@ -32,6 +33,14 @@ export async function main(execution = createDeploymentExecution()): Promise<voi
 		const alias = sanitizeBranchAlias(branch, workerName);
 		args.push('--preview-alias', alias);
 		console.log(`Preview alias: ${alias}`);
+		const head = await readBranchHead(branch, buildCommit(execution.env), execution);
+		console.log(`Head of ${branch} on origin: ${head}`);
+		if (head === 'other') {
+			throw new DeploymentError(
+				'superseded',
+				`Another commit is the head of ${branch} on origin; this build uploads nothing.`
+			);
+		}
 	}
 	requireCommand(
 		await execution.run({ command: 'bunx', args, output: 'inherit' }),

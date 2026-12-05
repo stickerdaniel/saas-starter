@@ -1,6 +1,7 @@
 name: Delete Convex Preview
 
-# A Convex preview deployment is created per PR branch and otherwise lives until
+# A PR branch has one Convex preview deployment. A build of a new commit
+# replaces it, and builds of one generation share it. It otherwise lives until
 # the platform TTL (5 days, 14 on Professional), holding one of the team's 40
 # preview slots the whole time and running whatever crons the app schedules. This
 # deletes the preview as soon as the PR closes (merged or not), so a median
