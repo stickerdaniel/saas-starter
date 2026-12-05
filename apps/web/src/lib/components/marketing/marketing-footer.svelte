@@ -5,7 +5,8 @@
 	import Button from '@repo/ui/src/components/ui/button/button.svelte';
 	import { LEGAL_CONFIG } from '@repo/product-config/src/config/legal.ts';
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
-	import { docsPublished } from '#lib/docs/publication.js';
+
+	let { docsPublished }: { docsPublished: boolean } = $props();
 
 	const preferences = analyticsPreferencesContext.get();
 	const privacyPath = preferences.config.enabled ? '/privacy?preferences' : '/privacy';

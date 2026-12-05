@@ -1,4 +1,5 @@
 import type { LayoutServerLoad } from './$types';
+import { docsPublished } from '#lib/docs/publication.js';
 import {
 	resolveAuthLayoutData,
 	resolvePublicAuthLayoutData
@@ -19,6 +20,7 @@ export const load: LayoutServerLoad = async (event) => {
 		// Persisted sidebar state (set by handleSidebarState in hooks.server.ts).
 		// Forwarded to Sidebar.Provider so the authenticated shell renders the
 		// correct open/collapsed state on first paint.
-		sidebarOpen: event.locals.sidebarOpen
+		sidebarOpen: event.locals.sidebarOpen,
+		docsPublished
 	};
 };
