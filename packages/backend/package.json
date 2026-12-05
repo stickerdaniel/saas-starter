@@ -95,8 +95,8 @@
 		"@convex-dev/better-auth": "0.13.1",
 		"@convex-dev/rate-limiter": "0.4.3",
 		"@convex-dev/resend": "0.2.10",
-		"@effect/platform-node": "4.1.4",
-		"@effect/platform-node-shared": "4.1.4",
+		"@effect/platform-node": "4.1.7",
+		"@effect/platform-node-shared": "4.1.7",
 		"@gilhrpenner/convex-files-control": "0.6.0",
 		"@openrouter/ai-sdk-provider": "3.1.0",
 		"@useautumn/convex": "0.0.23",
@@ -105,7 +105,7 @@
 		"autumn-js": "0.1.85",
 		"better-auth": "1.7.29",
 		"convex-helpers": "0.1.136",
-		"effect": "4.1.4",
+		"effect": "4.1.7",
 		"svix": "2.10.0",
 		"valibot": "1.5.0",
 		"varlock": "1.25.0"
@@ -113,7 +113,7 @@
 	"devDependencies": {
 		"@confect/cli": "10.6.0",
 		"@confect/test": "10.6.0",
-		"@effect/vitest": "4.1.4",
+		"@effect/vitest": "4.1.7",
 		"@repo/emails": "workspace:*",
 		"@repo/product-config": "workspace:*",
 		"@repo/tooling": "workspace:*",
