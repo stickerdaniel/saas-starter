@@ -80,13 +80,12 @@ export default GroupImpl.make(databaseSchema, users).pipe(
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* MutationCtx;
+				const refused = yield* Effect.promise(() => sessionRefusal(ctx, userId));
+				if (refused) return { ok: false, code: refused };
+
 				const { auth, headers } = yield* Effect.promise(() =>
 					authComponent.getAuth(createAuth, ctx)
 				);
-
-				const refused = yield* Effect.promise(() => sessionRefusal(auth, headers));
-				if (refused) return { ok: false, code: refused };
-
 				const authCtx = yield* Effect.promise(() => auth.$context);
 				if (!val.safeParse(passwordValidation, newPassword).success) {
 					return { ok: false, code: 'PASSWORD_TOO_WEAK' };

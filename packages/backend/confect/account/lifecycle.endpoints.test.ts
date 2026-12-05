@@ -839,14 +839,20 @@ describe('authority after a close and a reopen', () => {
 	it('refuses the grant from before the closure and lets the user sign in and connect anew', async () => {
 		const t = harness();
 		const { user, client, tokens } = await offlineGrant(t);
+		const cookie = await cookieSession(t, user.email);
 
 		await closeAndReopen(t, user);
 
+		expect(
+			await (await t.fetch('/api/auth/get-session', { headers: { cookie } })).json()
+		).toBeNull();
+		expect((await t.fetch('/api/auth/convex/token', { headers: { cookie } })).status).toBe(401);
 		const signedIn = await signIn(t, user.email);
 		expect(signedIn.status).toBe(200);
 		expect(((await signedIn.json()) as { user: { id: string } }).user.id).toBe(user.id);
 		expect(await mcpToolsList(t, tokens.access_token)).toEqual(MCP_REFUSED);
 		expect(await introspect(t, client, tokens.access_token)).toBe(false);
+		expect(await introspect(t, client, tokens.refresh_token)).toBe(false);
 		expect((await refresh(t, client, tokens.refresh_token)).status).toBe(400);
 		const fresh = await exchange(
 			t,
@@ -870,6 +876,10 @@ describe('authority after a close and a reopen', () => {
 			await authorizationCode(t, client, await cookieSession(t, user.email))
 		);
 		expect(fresh.status).toBe(200);
+		const [current] = await rawRows(t, 'oauthConsent', 'userId', user.id);
+		expect(current?.referenceId).toEqual(expect.any(String));
+		expect(access[0]?.referenceId).toEqual(expect.any(String));
+		expect(access.map((row) => row.referenceId)).not.toContain(current?.referenceId);
 		for (const [model, rows] of [
 			['oauthAccessToken', access],
 			['oauthRefreshToken', refreshTokens]

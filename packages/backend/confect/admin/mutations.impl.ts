@@ -6,6 +6,7 @@ import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/s
 import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import { otherOpenAdminExists, reopenRefusal, writeReopen } from '../account/closure';
+import { isClosed } from '../account/lifecycle';
 import { authComponent, createAuth } from '../authServer';
 import { AdminRefusal } from '../errorCodecs';
 import RequireAdminImpl from '../middleware/RequireAdmin.impl';
@@ -158,7 +159,12 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				}
 				const wasAdmin = user.role === 'admin';
 				const isAdmin = role === 'admin';
-				if (wasAdmin && !isAdmin && !(yield* withCtx((ctx) => otherOpenAdminExists(ctx, userId)))) {
+				if (
+					wasAdmin &&
+					!isAdmin &&
+					!isClosed(user) &&
+					!(yield* withCtx((ctx) => otherOpenAdminExists(ctx, userId)))
+				) {
 					return yield* Effect.fail(new AdminRefusal({ code: ADMIN_ERROR_CODES.lastAdmin }));
 				}
 				yield* setRole(userId, role);

@@ -1,9 +1,9 @@
+import type { BetterAuthOptions } from 'better-auth';
 import { createFunctionHandle } from 'convex/server';
-import * as Schema from 'effect/Schema';
 import { components, internal } from '../../convex/_generated/api';
 import type { MutationCtx } from '../../convex/_generated/server';
 import { deactivateAdminPreferencesHelper } from '../admin/notificationPreferences/helpers';
-import { authComponent, createAuth } from '../authServer';
+import { createAuthOptions } from '../authServer';
 import { raiseEpoch } from '../oauth/grants';
 import { appRateLimiter } from '../rateLimit';
 import type { AccountClosureHook } from './closureHooks';
@@ -16,34 +16,57 @@ import { isClosed } from './lifecycle';
  * not cleanup has run.
  */
 
-export const REOPEN_COOLDOWN_MS = 15 * 60 * 1000;
+/**
+ * Covers the longest documented Convex runtime action (30 minutes) with
+ * margin, and outlasts every reset and verification link issued before the
+ * closure (60 minutes).
+ */
+export const REOPEN_COOLDOWN_MS = 65 * 60 * 1000;
 /** Rows a pass deletes from a set without a delete trigger. */
-export const CLEANUP_PAGE = 500;
+const CLEANUP_PAGE = 500;
 /**
  * Rows a pass deletes from a session set. Each deleted session runs the
  * component's delete trigger as its own nested mutation.
  */
-export const TRIGGERED_CLEANUP_PAGE = 50;
+const TRIGGERED_CLEANUP_PAGE = 50;
 const ADMIN_PAGE = 100;
 const ADMIN_PAGES = 10;
 
-type Auth = ReturnType<typeof createAuth>;
 type Reader = Pick<MutationCtx, 'runQuery'>;
 
-const ImpersonatedSession = Schema.Struct({
-	session: Schema.Struct({ impersonatedBy: Schema.String })
-});
+/** Better Auth's `freshAge` in seconds when the options leave it unset. */
+const DEFAULT_FRESH_AGE = 86_400;
 
-/** Refuses an impersonation session and a session older than `freshAge`. */
-export const sessionRefusal = async (auth: Auth, headers: Headers) => {
-	const session = await auth.api.getSession({ headers, query: { disableRefresh: true } });
-	if (Schema.is(ImpersonatedSession)(session) && session.session.impersonatedBy) {
-		return 'IMPERSONATION_NOT_ALLOWED' as const;
+type CallerSession = {
+	userId: string;
+	createdAt: number;
+	expiresAt: number;
+	impersonatedBy?: string | null;
+};
+
+/**
+ * Refuses a missing, expired, impersonation or stale session of the caller.
+ * Reads the session row itself: Better Auth's session endpoint signs a Convex
+ * JWT in an after hook and can create a signing key, a write this check must
+ * not make.
+ */
+export const sessionRefusal = async (ctx: MutationCtx, userId: string) => {
+	const sessionId = (await ctx.auth.getUserIdentity())?.sessionId;
+	const session =
+		typeof sessionId === 'string'
+			? ((await ctx.runQuery(components.betterAuth.adapter.findOne, {
+					model: 'session',
+					where: [{ field: '_id', operator: 'eq', value: sessionId }]
+				})) as CallerSession | null)
+			: null;
+	const now = Date.now();
+	if (!session || session.userId !== userId || session.expiresAt <= now) {
+		return 'SESSION_NOT_FRESH' as const;
 	}
-	const { freshAge } = (await auth.$context).sessionConfig;
-	const createdAt = session?.session?.createdAt;
-	if (!createdAt) return 'SESSION_NOT_FRESH' as const;
-	if (freshAge !== 0 && Date.now() - new Date(createdAt).getTime() >= freshAge * 1000) {
+	if (session.impersonatedBy) return 'IMPERSONATION_NOT_ALLOWED' as const;
+	const options: BetterAuthOptions = createAuthOptions(ctx);
+	const freshAge = options.session?.freshAge ?? DEFAULT_FRESH_AGE;
+	if (freshAge !== 0 && now - session.createdAt >= freshAge * 1000) {
 		return 'SESSION_NOT_FRESH' as const;
 	}
 	return null;
@@ -84,8 +107,7 @@ export const closeRefusal = async (
 	user: { _id: string; role?: string | null },
 	{ rateLimit }: { rateLimit: boolean }
 ): Promise<CloseRefusal | null> => {
-	const { auth, headers } = await authComponent.getAuth(createAuth, ctx);
-	const refused = await sessionRefusal(auth, headers);
+	const refused = await sessionRefusal(ctx, user._id);
 	if (refused) return refused;
 	if (rateLimit && !(await appRateLimiter.limit(ctx, 'closeAccount', { key: user._id })).ok) {
 		return 'RATE_LIMITED';

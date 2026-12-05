@@ -8,15 +8,9 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
-import type authSchema from '../../convex-components/betterAuth/schema';
-import {
-	CLEANUP_PAGE,
-	REOPEN_COOLDOWN_MS,
-	TRIGGERED_CLEANUP_PAGE,
-	commitClosure,
-	continueCleanup,
-	otherOpenAdminExists
-} from './closure';
+import authSchema from '../../convex-components/betterAuth/schema';
+import { deleteTestUser } from '../tests';
+import { REOPEN_COOLDOWN_MS, continueCleanup, otherOpenAdminExists } from './closure';
 import type { AccountClosureHook } from './closureHooks';
 import {
 	HOUR,
@@ -33,6 +27,9 @@ import {
 const DAY = 24 * HOUR;
 const ROWS = 5000;
 const network = vi.fn<typeof fetch>();
+const hooks = vi.hoisted((): AccountClosureHook[] => []);
+
+vi.mock('./closureHooks', () => ({ accountClosureHooks: hooks }));
 
 beforeEach(() => {
 	stubAuthEnv();
@@ -48,6 +45,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	hooks.length = 0;
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
@@ -222,53 +220,152 @@ const appRows = (t: Harness) =>
 		);
 	});
 
-const keptAuthRows = async (t: Harness, userId: string) => {
-	const [user] = await rawRows(t, 'user', '_id', userId);
-	const { closedAt: _closedAt, updatedAt: _updatedAt, ...identity } = user ?? {};
-	return {
-		identity,
-		accounts: await rawRows(t, 'account', 'userId', userId),
-		passkeys: await rawRows(t, 'passkey', 'userId', userId)
-	};
+/** Every Better Auth component table. */
+const authRows = (t: Harness) =>
+	inAuth(t, async (ctx) => {
+		const names = Object.keys(authSchema.tables) as Array<keyof typeof authSchema.tables>;
+		return Object.fromEntries(
+			await Promise.all(names.map(async (name) => [name, await ctx.db.query(name).take(ROWS)]))
+		) as Record<string, Array<Record<string, unknown>>>;
+	});
+
+/** The component rows a closure of `userId` leaves: its authority rows go and its user row gets `closedAt`. */
+const afterClosure = (rows: Record<string, Array<Record<string, unknown>>>, userId: string) => {
+	const authority = (model: string, row: Record<string, unknown>) =>
+		(model === 'session' && (row.userId === userId || row.impersonatedBy === userId)) ||
+		(['oauthConsent', 'oauthAccessToken', 'oauthRefreshToken'].includes(model) &&
+			row.userId === userId) ||
+		(model === 'verification' &&
+			row.value === userId &&
+			String(row.identifier).startsWith('reset-password:'));
+	return Object.fromEntries(
+		Object.entries(rows).map(([model, list]) => [
+			model,
+			list
+				.filter((row) => !authority(model, row))
+				.map((row) =>
+					model === 'user' && row._id === userId
+						? { ...row, closedAt: expect.any(Number), updatedAt: expect.any(Number) }
+						: row
+				)
+		])
+	);
 };
+
+/** Rows a closure must keep for a user: support, files, AI usage, OAuth uses, notes, mail state, a passkey and a non-reset verification. */
+async function seedKept(t: Harness, userId: string) {
+	const now = Date.now();
+	await rawInsert(t, 'passkey', {
+		userId,
+		publicKey: 'key',
+		credentialID: crypto.randomUUID(),
+		counter: 3,
+		deviceType: 'singleDevice',
+		backedUp: false,
+		createdAt: now
+	});
+	await rawInsert(t, 'verification', {
+		identifier: `email-verification:${userId}`,
+		value: userId,
+		expiresAt: now + HOUR,
+		createdAt: now,
+		updatedAt: now
+	});
+	return t.run(async (ctx) => {
+		const { _id: threadId } = await ctx.runMutation(components.agent.threads.createThread, {
+			userId
+		});
+		await ctx.runMutation(components.agent.messages.addMessages, {
+			threadId,
+			userId,
+			messages: [{ message: { role: 'user', content: 'Hello' } }]
+		});
+		await ctx.db.insert('supportThreads', {
+			threadId,
+			userId,
+			status: 'open',
+			createdAt: now,
+			updatedAt: now
+		});
+		await ctx.db.insert('aiChatThreads', { threadId, userId, createdAt: now });
+		await ctx.db.insert('messages', { userId, body: 'Hello' });
+		await ctx.db.insert('fileOwners', { fileId: `file-${userId}`, ownerId: userId });
+		await ctx.db.insert('fileMetadata', {
+			fileId: `file-${userId}`,
+			storageId: `storage-${userId}`,
+			createdAt: now
+		});
+		const tokens = { inputTokens: 1, outputTokens: 1, totalTokens: 2, costUsd: 0 };
+		await ctx.db.insert('aiUsage', {
+			userId,
+			feature: 'ai_chat',
+			status: 'ok',
+			models: [{ model: 'model', ...tokens, costSource: 'native' }],
+			...tokens,
+			costSource: 'native',
+			at: now
+		});
+		await ctx.db.insert('oauthConnectionUses', {
+			userId,
+			clientId: 'client',
+			grant: 'grant',
+			lastUsedAt: now
+		});
+		await ctx.db.insert('internalUserNotes', {
+			userId,
+			adminUserId: 'admin',
+			content: 'note',
+			createdAt: now
+		});
+		await ctx.db.insert('personalEmailSuppressions', { userId, createdAt: now });
+		await ctx.db.insert('founderWelcomeEmails', {
+			userId,
+			signupEmail: `${userId}@closure.test`,
+			status: 'sent',
+			createdAt: now
+		});
+		return threadId;
+	});
+}
+
+const agentMessages = (t: Harness, threadIds: string[]) =>
+	t.run(async (ctx) =>
+		Promise.all(
+			threadIds.map(
+				async (threadId) =>
+					(
+						await ctx.runQuery(components.agent.messages.listMessagesByThreadId, {
+							threadId,
+							order: 'asc',
+							paginationOpts: { cursor: null, numItems: 100 }
+						})
+					).page
+			)
+		)
+	);
+
+const reopen = async (t: Harness, adminId: string, userId: string) =>
+	(await signedIn(t, adminId)).mutation(api.admin.mutations.reopenAccount, { userId });
 
 describe('closing an account', () => {
 	it('closes, raises the epoch, empties every authority set and keeps every other row', async () => {
 		const t = harness();
 		const user = await createUser(t, { password: PASSWORD });
 		const other = await createUser(t, { password: PASSWORD });
-		const now = Date.now();
-		await rawInsert(t, 'passkey', {
-			userId: user.id,
-			publicKey: 'key',
-			credentialID: crypto.randomUUID(),
-			counter: 3,
-			deviceType: 'singleDevice',
-			backedUp: false,
-			createdAt: now
-		});
-		await t.run(async (ctx) => {
-			await ctx.db.insert('supportThreads', {
-				threadId: 'thread',
-				userId: user.id,
-				status: 'open',
-				createdAt: now,
-				updatedAt: now
-			});
-			await ctx.db.insert('personalEmailSuppressions', { userId: user.id, createdAt: now });
-			await ctx.db.insert('founderWelcomeEmails', {
-				userId: user.id,
-				signupEmail: user.email,
-				status: 'sent',
-				createdAt: now
-			});
-		});
+		const threads = [await seedKept(t, user.id), await seedKept(t, other.id)];
 		await seedAuthority(t, user.id, 3);
 		await seedAuthority(t, other.id);
+		await rawInsert(t, 'oauthAccessToken', {
+			token: crypto.randomUUID(),
+			clientId: 'machine',
+			scopes: ['mcp:read'],
+			expiresAt: Date.now() + HOUR,
+			createdAt: Date.now()
+		});
 		const caller = await signedIn(t, user.id);
 		const apps = await appRows(t);
-		const kept = await keptAuthRows(t, user.id);
-		const otherAuthority = await authority(t, other.id);
+		const auth = await authRows(t);
+		const messages = await agentMessages(t, threads);
 
 		await expect(close(caller)).resolves.toEqual({ ok: true });
 		await drain(t);
@@ -277,10 +374,25 @@ describe('closing an account', () => {
 		expect(await epoch(t, user.id)).toBe(1);
 		expect(await authority(t, user.id)).toEqual(NONE);
 		expect(await appRows(t)).toEqual(apps);
-		expect(await keptAuthRows(t, user.id)).toEqual(kept);
-		expect(await authority(t, other.id)).toEqual(otherAuthority);
-		expect(await closedAt(t, other.id)).toBeNull();
+		expect(await authRows(t)).toEqual(afterClosure(auth, user.id));
+		expect(await agentMessages(t, threads)).toEqual(messages);
 		expect(network).not.toHaveBeenCalled();
+	});
+
+	it('creates no signing key when it closes or refuses', async () => {
+		const t = harness();
+		const signingKeys = () => inAuth(t, (ctx) => ctx.db.query('jwks').take(ROWS));
+		const user = await createUser(t);
+		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_local_e2e_dummy');
+		await expect(close(await signedIn(t, user.id))).resolves.toEqual({
+			ok: false,
+			code: 'BILLING_UNAVAILABLE'
+		});
+		expect(await signingKeys()).toEqual([]);
+
+		vi.stubEnv('AUTUMN_SECRET_KEY', undefined);
+		await expect(close(await signedIn(t, user.id))).resolves.toEqual({ ok: true });
+		expect(await signingKeys()).toEqual([]);
 	});
 
 	it('refuses a second close of a closed account as unauthenticated and writes nothing', async () => {
@@ -325,6 +437,44 @@ describe('closing refusals', () => {
 		expect(await closedAt(t, user.id)).toBeNull();
 	});
 
+	it('charges one attempt per close, also when the close commits', async () => {
+		const t = harness();
+		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_local_e2e_dummy');
+		const user = await createUser(t);
+		const caller = await signedIn(t, user.id);
+		for (let i = 0; i < 4; i++) {
+			await expect(close(caller)).resolves.toEqual({ ok: false, code: 'BILLING_UNAVAILABLE' });
+		}
+		vi.stubEnv('AUTUMN_SECRET_KEY', undefined);
+		await expect(close(caller)).resolves.toEqual({ ok: true });
+	});
+
+	it('checks the admission again at commit, after the billing read', async () => {
+		const t = harness();
+		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_closure');
+		const admin = await createUser(t, { role: 'admin' });
+		const other = await createUser(t, { role: 'admin' });
+		let reading!: () => void;
+		let release!: () => void;
+		const started = new Promise<void>((resolve) => (reading = resolve));
+		const answered = new Promise<void>((resolve) => (release = resolve));
+		network.mockImplementation(async () => {
+			reading();
+			await answered;
+			return new Response('{}', { status: 404 });
+		});
+
+		const pending = close(await signedIn(t, admin.id));
+		await started;
+		await closeAccount(t, other.id);
+		release();
+
+		await expect(pending).resolves.toEqual({ ok: false, code: 'LAST_ADMIN' });
+		expect(await closedAt(t, admin.id)).toBeNull();
+		expect(await epoch(t, admin.id)).toBe(0);
+		expect(await scheduled(t)).toEqual([]);
+	});
+
 	it('refuses the last open admin and lets an admin close while another admin is open', async () => {
 		const t = harness();
 		const admin = await createUser(t, { role: 'admin' });
@@ -348,6 +498,23 @@ describe('closing refusals', () => {
 		expect(await t.run((ctx) => otherOpenAdminExists(ctx, admin.id))).toBe(true);
 		await closeAccount(t, late.id);
 		expect(await t.run((ctx) => otherOpenAdminExists(ctx, admin.id))).toBe(false);
+	});
+
+	it('lets an admin demote a closed admin behind 1,000 closed admins', async () => {
+		const t = harness();
+		const target = await createUser(t, { role: 'admin' });
+		for (let i = 0; i < 1000; i++) {
+			const closed = await createUser(t, { role: 'admin' });
+			await closeAccount(t, closed.id);
+		}
+		await closeAccount(t, target.id);
+		const actor = await createUser(t, { role: 'admin' });
+		await expect(
+			(await signedIn(t, actor.id)).mutation(api.admin.mutations.setUserRole, {
+				userId: target.id,
+				role: 'user'
+			})
+		).resolves.toEqual({ success: true });
 	});
 
 	it('lets an admin demote a closed admin and an open one while the actor stays open', async () => {
@@ -440,22 +607,21 @@ describe('closure hooks', () => {
 		const user = await createUser(t);
 		const admin = await createUser(t, { role: 'admin' });
 		const calls: number[] = [];
-		const hook: AccountClosureHook = async (ctx, account) => {
+		hooks.push(async (ctx, account) => {
 			calls.push(account.closedAt);
 			await ctx.db.insert('passkeyNudgeDismissals', {
 				userId: account.userId,
 				deferredUntil: account.closedAt
 			});
-		};
-		await t.run((ctx) => commitClosure(ctx, { _id: user.id }, [hook]));
+		});
+		await expect(close(await signedIn(t, user.id))).resolves.toEqual({ ok: true });
 		expect(await marker(t, user.id)).toHaveLength(1);
 
 		await drain(t);
 		await closeAccount(t, user.id, Date.now() - REOPEN_COOLDOWN_MS);
-		await (
-			await signedIn(t, admin.id)
-		).mutation(api.admin.mutations.reopenAccount, { userId: user.id });
-		await t.run((ctx) => commitClosure(ctx, { _id: user.id }, [hook]));
+		await expect(reopen(t, admin.id, user.id)).resolves.toEqual({ success: true });
+		expect(await closedAt(t, user.id)).toBeNull();
+		await expect(close(await signedIn(t, user.id))).resolves.toEqual({ ok: true });
 
 		expect(calls).toHaveLength(2);
 		expect(await marker(t, user.id)).toHaveLength(2);
@@ -464,29 +630,29 @@ describe('closure hooks', () => {
 	it('rolls back the closure, every hook write and the scheduled job when a later hook throws', async () => {
 		const t = harness();
 		const user = await createUser(t);
-		const writes: AccountClosureHook = async (ctx, account) => {
-			await ctx.db.insert('passkeyNudgeDismissals', {
-				userId: account.userId,
-				deferredUntil: account.closedAt
-			});
-			await ctx.runMutation(components.betterAuth.adapter.updateOne, {
-				input: {
-					model: 'user',
-					where: [{ field: '_id', operator: 'eq', value: account.userId }],
-					update: { name: 'Hooked' }
-				}
-			});
-			await ctx.scheduler.runAfter(0, internal.account.closure.continueCleanup, {
-				userId: account.userId
-			});
-		};
-		const throws: AccountClosureHook = async () => {
-			throw new Error('fork hook failed');
-		};
+		hooks.push(
+			async (ctx, account) => {
+				await ctx.db.insert('passkeyNudgeDismissals', {
+					userId: account.userId,
+					deferredUntil: account.closedAt
+				});
+				await ctx.runMutation(components.betterAuth.adapter.updateOne, {
+					input: {
+						model: 'user',
+						where: [{ field: '_id', operator: 'eq', value: account.userId }],
+						update: { name: 'Hooked' }
+					}
+				});
+				await ctx.scheduler.runAfter(0, internal.account.closure.continueCleanup, {
+					userId: account.userId
+				});
+			},
+			async () => {
+				throw new Error('fork hook failed');
+			}
+		);
 
-		await expect(
-			t.run((ctx) => commitClosure(ctx, { _id: user.id }, [writes, throws]))
-		).rejects.toThrow('fork hook failed');
+		await expect(close(await signedIn(t, user.id))).rejects.toThrow('fork hook failed');
 
 		expect(await closedAt(t, user.id)).toBeNull();
 		expect(await epoch(t, user.id)).toBe(0);
@@ -507,32 +673,29 @@ describe('cleanup after a closure', () => {
 			[page + 1, 1, ['account/closure:continueCleanup']]
 		] as const;
 
-	it.each(pageCases(TRIGGERED_CLEANUP_PAGE))(
-		'deletes one page of %i sessions per pass',
-		async (count, left, next) => {
-			const t = harness();
-			const user = await createUser(t);
-			await closeAccount(t, user.id);
-			await inAuth(t, async (ctx) => {
-				for (let i = 0; i < count; i++) {
-					await ctx.db.insert('session', {
-						userId: user.id,
-						token: `token-${i}`,
-						expiresAt: Date.now() + DAY,
-						createdAt: Date.now(),
-						updatedAt: Date.now()
-					});
-				}
-			});
+	it.each(pageCases(50))('deletes one page of %i sessions per pass', async (count, left, next) => {
+		const t = harness();
+		const user = await createUser(t);
+		await closeAccount(t, user.id);
+		await inAuth(t, async (ctx) => {
+			for (let i = 0; i < count; i++) {
+				await ctx.db.insert('session', {
+					userId: user.id,
+					token: `token-${i}`,
+					expiresAt: Date.now() + DAY,
+					createdAt: Date.now(),
+					updatedAt: Date.now()
+				});
+			}
+		});
 
-			await pass(t, user.id);
+		await pass(t, user.id);
 
-			expect((await authority(t, user.id)).sessions).toBe(left);
-			expect(await scheduled(t)).toEqual(next);
-		}
-	);
+		expect((await authority(t, user.id)).sessions).toBe(left);
+		expect(await scheduled(t)).toEqual(next);
+	});
 
-	it.each(pageCases(CLEANUP_PAGE))(
+	it.each(pageCases(500))(
 		'deletes one page of %i access tokens per pass',
 		async (count, left, next) => {
 			const t = harness();
@@ -560,30 +723,65 @@ describe('cleanup after a closure', () => {
 	);
 
 	it.each([
-		['oauthConsent', { clientId: 'client', scopes: ['mcp:read'] }],
-		['oauthAccessToken', { token: 'token', clientId: 'client', scopes: ['mcp:read'] }],
-		['oauthRefreshToken', { token: 'token', clientId: 'client', scopes: ['mcp:read'] }],
-		['verification', { identifier: 'reset-password:token' }]
-	] as const)('deletes %s rows without a delete trigger', async (model, fields) => {
+		['oauthConsent', 'userId'],
+		['oauthAccessToken', 'userId'],
+		['oauthRefreshToken', 'userId'],
+		['verification', 'value']
+	] as const)('deletes %s rows without a delete trigger', async (model, field) => {
 		const t = harness();
 		const user = await createUser(t);
-		const doc = {
-			_id: 'deleted-row',
-			userId: user.id,
-			value: user.id,
-			expiresAt: Date.now() + HOUR,
-			createdAt: Date.now(),
-			updatedAt: Date.now(),
-			...fields
-		};
-		const before = await appRows(t);
+		await seedAuthority(t, user.id);
+		const [doc] = await rawRows(t, model, field, user.id);
+		const state = async () => ({
+			app: await appRows(t),
+			epochs: await t.run((ctx) => ctx.db.query('oauthGrantEpochs').take(ROWS)),
+			auth: await authRows(t),
+			scheduled: await scheduled(t)
+		});
+		const before = await state();
 
 		await t.mutation(internal.auth.onDelete, { model, doc });
 
 		expect(
-			{ rows: await appRows(t), scheduled: await scheduled(t) },
+			await state(),
 			`${model} has an onDelete trigger now: account/closure.ts must pass onDeleteHandle for its cleanup set`
-		).toEqual({ rows: before, scheduled: [] });
+		).toEqual(before);
+	});
+
+	it('deletes an admin’s impersonation session of the closing user and audits it once', async () => {
+		const t = harness();
+		const user = await createUser(t);
+		const admin = await createUser(t, { role: 'admin' });
+		await signedIn(t, user.id, { impersonatedBy: admin.id });
+		await closeAccount(t, user.id);
+
+		await pass(t, user.id);
+		await drain(t);
+
+		expect(await authority(t, user.id)).toEqual(NONE);
+		const audits = await t.run((ctx) => ctx.db.query('adminAuditLogs').take(ROWS));
+		expect(
+			audits.map(({ action, adminUserId, targetUserId }) => [action, adminUserId, targetUserId])
+		).toEqual([['stop_impersonation', admin.id, user.id]]);
+	});
+
+	it('lets a stale pass delete only the closed user’s rows after a reopen and a second closure', async () => {
+		const t = harness();
+		const user = await createUser(t);
+		const other = await createUser(t);
+		const admin = await createUser(t, { role: 'admin' });
+		await closeAccount(t, user.id, Date.now() - REOPEN_COOLDOWN_MS);
+		await expect(reopen(t, admin.id, user.id)).resolves.toEqual({ success: true });
+		await seedAuthority(t, user.id);
+		await seedAuthority(t, other.id);
+		const otherRows = await authority(t, other.id);
+		await closeAccount(t, user.id);
+
+		await pass(t, user.id);
+		await drain(t);
+
+		expect(await authority(t, user.id)).toEqual(NONE);
+		expect(await authority(t, other.id)).toEqual(otherRows);
 	});
 
 	it('empties 1,501 sessions and every other set through one chain', async () => {
@@ -684,13 +882,13 @@ describe('cleanup after a closure', () => {
 		expect(await scheduled(t)).toEqual(['account/closure:continueCleanup']);
 		await drain(t);
 		expect(await authority(t, user.id)).toEqual(NONE);
+		await expect(
+			caller.mutation(api.admin.mutations.reopenAccount, { userId: user.id })
+		).resolves.toEqual({ success: true });
 	});
 });
 
 describe('reopening an account', () => {
-	const reopen = async (t: Harness, adminId: string, userId: string) =>
-		(await signedIn(t, adminId)).mutation(api.admin.mutations.reopenAccount, { userId });
-
 	it('lets only an admin reopen and refuses an open account', async () => {
 		const t = harness();
 		const user = await createUser(t);
@@ -742,6 +940,20 @@ describe('reopening an account', () => {
 		]);
 	});
 
+	it('refuses a reopen 64 minutes after the closure and allows it at 65', async () => {
+		const t = harness();
+		const user = await createUser(t);
+		const admin = await createUser(t, { role: 'admin' });
+		const MINUTE = 60_000;
+		await closeAccount(t, user.id, Date.now() - 64 * MINUTE);
+		await expect(reopen(t, admin.id, user.id)).resolves.toEqual({
+			success: false,
+			code: 'REOPEN_TOO_EARLY'
+		});
+		await closeAccount(t, user.id, Date.now() - 65 * MINUTE);
+		await expect(reopen(t, admin.id, user.id)).resolves.toEqual({ success: true });
+	});
+
 	it('deactivates a closed admin’s preferences at close and re-syncs them at reopen', async () => {
 		const t = harness();
 		const admin = await createUser(t, { role: 'admin' });
@@ -767,25 +979,58 @@ describe('reopening an account', () => {
 });
 
 describe('deleting a closed account', () => {
-	const deleteUser = async (t: Harness, userId: string) => {
-		const [doc] = await rawRows(t, 'user', '_id', userId);
-		await t.mutation(components.betterAuth.adapter.deleteOne, {
-			input: { model: 'user', where: [{ field: '_id', operator: 'eq', value: userId }] }
+	const deleted = async (closed: boolean) => {
+		const t = harness();
+		const user = await createUser(t, { password: PASSWORD });
+		const now = Date.now();
+		await t.run(async (ctx) => {
+			await ctx.db.insert('passkeyNudgeDismissals', { userId: user.id, deferredUntil: now });
+			await ctx.db.insert('accountActivity', { userId: user.id, lastActiveAt: now });
+			await ctx.db.insert('oauthConnectionUses', {
+				userId: user.id,
+				clientId: 'client',
+				grant: 'grant',
+				lastUsedAt: now
+			});
+			await ctx.db.insert('founderWelcomeEmails', {
+				userId: user.id,
+				signupEmail: user.email,
+				status: 'sent',
+				createdAt: now
+			});
 		});
-		await t.mutation(internal.auth.onDelete, { model: 'user', doc });
-		return (await scheduled(t)).sort();
+		await signedIn(t, user.id);
+		if (closed) {
+			await expect(close(await signedIn(t, user.id))).resolves.toEqual({ ok: true });
+			await drain(t);
+		}
+
+		const result = await t.run((ctx) => deleteTestUser(ctx, { email: user.email, secret: '' }));
+		await drain(t);
+
+		const owned = Object.fromEntries(
+			Object.entries(await appRows(t)).map(([table, rows]) => [
+				table,
+				(rows as Array<Record<string, unknown>>).filter((row) =>
+					Object.values(row).includes(user.id)
+				).length
+			])
+		);
+		return {
+			result: { ...result, sessionsDeleted: undefined },
+			accounts: await rawRows(t, 'account', 'userId', user.id),
+			user: await rawRows(t, 'user', '_id', user.id),
+			owned
+		};
 	};
 
-	it('starts the same erasures as for an open account', async () => {
-		const open = harness();
-		const openUser = await createUser(open);
-		const closed = harness();
-		const closedUser = await createUser(closed);
-		await closeAccount(closed, closedUser.id);
-
-		const erasures = await deleteUser(open, openUser.id);
-
-		expect(erasures).toEqual(expect.arrayContaining(['oauth/cleanup:eraseUserGrants']));
-		expect(await deleteUser(closed, closedUser.id)).toEqual(erasures);
+	it('erases a closed account like an open one', async () => {
+		const open = await deleted(false);
+		expect(open.accounts).toEqual([]);
+		expect(open.user).toEqual([]);
+		expect(await deleted(true)).toEqual({
+			...open,
+			result: { ...open.result, deletedEmail: expect.any(String) }
+		});
 	});
 });
