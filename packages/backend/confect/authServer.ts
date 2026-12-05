@@ -43,6 +43,7 @@ import {
 import { startJourneyErasure } from './admin/journey/erasure';
 import { SUPPORTED_LANGUAGES } from '@repo/product-config/src/i18n/languages.ts';
 import { isVisitor } from './utils/visitor';
+import { passwordCommit } from './passwordCommit';
 
 // Triggers need the internal auth functions
 const authFunctions: AuthFunctions = internal.auth;
@@ -759,8 +760,14 @@ const passwordResetAdmission = (ctx: GenericCtx<DataModel>) =>
 
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
 	const options = createAuthOptions(ctx);
-	return betterAuth({ ...options, plugins: [...options.plugins, passwordResetAdmission(ctx)] });
+	return betterAuth({
+		...options,
+		plugins: [...options.plugins, passwordResetAdmission(ctx), passwordCommit(ctx)]
+	});
 };
+
+export const authContext = (ctx: GenericMutationCtx<DataModel>) =>
+	betterAuth(createAuthOptions(ctx)).$context;
 
 const issuanceLogger: BetterAuthOptions['logger'] = {
 	log: (level) => {
