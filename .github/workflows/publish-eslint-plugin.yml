@@ -1,0 +1,104 @@
+name: Publish eslint-plugin-saas-starter
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, such as 0.1.0-next.0
+        required: true
+        type: string
+      dist-tag:
+        description: npm dist-tag for the version, such as next or latest
+        required: true
+        default: next
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish eslint-plugin-saas-starter
+    if: github.repository == 'stickerdaniel/saas-starter' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: eslint-plugin-npm-release
+      cancel-in-progress: false
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/eslint-plugin-saas-starter/v/${{ inputs.version }}
+    permissions:
+      contents: read
+      id-token: write # Required for npm provenance and trusted publishing
+    defaults:
+      run:
+        working-directory: packages/eslint-plugin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.22.3
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Require npm with trusted publishing support
+        run: |
+          set -euo pipefail
+          npm_version="$(npm --version)"
+          printf '11.5.1\n%s\n' "$npm_version" | sort -V -C || {
+            echo "::error::npm $npm_version is older than 11.5.1, which trusted publishing requires."
+            exit 1
+          }
+      - name: Check the inputs
+        env:
+          VERSION: ${{ inputs.version }}
+          DIST_TAG: ${{ inputs.dist-tag }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+            echo "::error::$VERSION is not a semver version."
+            exit 1
+          }
+          [[ "$DIST_TAG" =~ ^[a-z][a-z0-9-]*$ ]] || {
+            echo "::error::$DIST_TAG is not a valid dist-tag."
+            exit 1
+          }
+          if [[ "$VERSION" == *-* && "$DIST_TAG" == latest ]]; then
+            echo "::error::A prerelease cannot take the latest dist-tag."
+            exit 1
+          fi
+      - name: Set the version for this run
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          npm pkg delete private
+          npm version "$VERSION" --no-git-tag-version --no-workspaces-update --allow-same-version --ignore-scripts
+      - name: Check the tarball contents
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json --ignore-scripts > "$RUNNER_TEMP/pack.json"
+          jq -r '.[0].files[].path' "$RUNNER_TEMP/pack.json" | sort > "$RUNNER_TEMP/files.txt"
+          cat "$RUNNER_TEMP/files.txt"
+          for required in LICENSE README.md package.json src/index.js; do
+            grep -qx "$required" "$RUNNER_TEMP/files.txt" || {
+              echo "::error::The tarball lacks $required."
+              exit 1
+            }
+          done
+          unexpected="$(grep -vxE 'LICENSE|README\.md|package\.json|src/[a-z0-9/-]+\.js' "$RUNNER_TEMP/files.txt" || true)"
+          [ -z "$unexpected" ] || {
+            echo "::error::The tarball contains files outside the published set: $unexpected"
+            exit 1
+          }
+      - name: Publish
+        env:
+          DIST_TAG: ${{ inputs.dist-tag }}
+          VERSION: ${{ inputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          npm publish --provenance --access public --tag "$DIST_TAG" --ignore-scripts
+          echo "Published eslint-plugin-saas-starter@$VERSION with dist-tag $DIST_TAG" >> "$GITHUB_STEP_SUMMARY"
