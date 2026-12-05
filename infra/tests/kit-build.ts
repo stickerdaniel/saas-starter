@@ -1,18 +1,17 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import * as Cloudflare from '@alchemy.run/cloudflare';
 import { makeSourceContext, resolveSource } from '@alchemy.run/cloudflare/Workers/Source';
-import type { WorkerProps } from '@alchemy.run/cloudflare/Workers/Worker';
+import { isWorker, type WorkerProps } from '@alchemy.run/cloudflare/Workers/Worker';
 import { NodeServices } from '@effect/platform-node';
 import { Artifacts, createArtifactStore, makeScopedArtifacts } from 'alchemy/Artifacts';
+import { Stack, type StackSpec } from 'alchemy/Stack';
 import * as Effect from 'effect/Effect';
 
 const WEB_NODE_MODULES = path.resolve(import.meta.dir, '../../apps/web/node_modules');
 const FIXTURES = path.resolve(import.meta.dir, '../.kit-fixtures');
 
-export interface KitBuildOptions {
-	readonly afterBuild?: string;
-	readonly minify?: boolean;
-}
+export type KitBuildOptions = Pick<Cloudflare.Website.SvelteKitProps, 'afterBuild' | 'minify'>;
 
 export async function makeKitProject(): Promise<string> {
 	await fs.mkdir(FIXTURES, { recursive: true });
@@ -38,15 +37,29 @@ export async function makeKitProject(): Promise<string> {
 	return root;
 }
 
-export function buildKitProject(rootDir: string, options: KitBuildOptions) {
-	const props: WorkerProps = {
-		source: {
-			provider: '@alchemy.run/frontend-frameworks/sveltekit/source',
-			devMode: 'server',
-			rootDir,
-			options
-		}
+export async function svelteKitWorkerProps(
+	props: Cloudflare.Website.SvelteKitProps
+): Promise<WorkerProps> {
+	const stack: Omit<StackSpec, 'output'> = {
+		name: 'fixture',
+		stage: 'test',
+		resources: {},
+		bindings: {},
+		actions: {}
 	};
+	await Effect.runPromise(
+		Cloudflare.Website.SvelteKit('Web', props).pipe(
+			Effect.asVoid,
+			Effect.provideService(Stack, stack)
+		) as Effect.Effect<void>
+	);
+	const web = stack.resources.Web;
+	if (!isWorker(web)) throw new Error('Cloudflare.Website.SvelteKit declared no Worker.');
+	return web.Props;
+}
+
+export async function buildKitProject(rootDir: string, options: KitBuildOptions) {
+	const props = await svelteKitWorkerProps({ rootDir, ...options });
 	const ctx = makeSourceContext({
 		id: 'Web',
 		fqn: 'Web',
