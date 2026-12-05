@@ -297,28 +297,55 @@ export function surfaceOf(
 		}
 		if (wildcard && wildcardRecovered && !wildcardFailed) recoveredModules.add(moduleName);
 	}
-	// An erased export `foo:bar` makes FilterApi drop the whole `foo.bar` node,
-	// including the namespace of a module `foo/bar` that Convex still deploys.
-	// The module's own export types still carry its registrations.
-	const typeOfExport = (exported: ts.Symbol): ts.Type | null => {
-		const declaration = exported.valueDeclaration ?? exported.declarations?.[0];
-		return declaration ? checker.getTypeOfSymbolAtLocation(exported, declaration) : null;
+	// An erased export `foo:bar` makes FilterApi drop the `foo.bar` node from
+	// `api` and `internal`, together with the namespace of a module `foo/bar`
+	// that Convex still deploys. The unfiltered `fullApi` keeps that node, typed
+	// by Convex's own per-module mapping.
+	const apiDeclaration = checker
+		.getExportsOfModule(moduleSymbol)
+		.find((exported) => exported.getName() === 'api')?.valueDeclaration;
+	const fullApiNode =
+		apiDeclaration &&
+		ts.isVariableDeclaration(apiDeclaration) &&
+		apiDeclaration.type &&
+		ts.isTypeReferenceNode(apiDeclaration.type)
+			? apiDeclaration.type.typeArguments?.[0]
+			: undefined;
+	const fullApi = fullApiNode && checker.getTypeFromTypeNode(fullApiNode);
+	const propertyType = (type: ts.Type, name: string): ts.Type | undefined => {
+		const property = checker.getPropertyOfType(type, name);
+		return property && checker.getTypeOfSymbol(property);
 	};
 	const erasedExport = (moduleName: string, exportName: string): boolean => {
 		const exported = moduleExports
 			.get(moduleName)
 			?.find((candidate) => candidate.getName() === exportName);
-		const type = exported && typeOfExport(exported);
-		return Boolean(type && type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
+		const declaration = exported?.valueDeclaration ?? exported?.declarations?.[0];
+		if (!exported || !declaration) return false;
+		const type = checker.getTypeOfSymbolAtLocation(exported, declaration);
+		return Boolean(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
 	};
 	for (const [moduleName, exports] of moduleExports) {
+		const promisedHere = [...protectedIdentifiers].filter((identifier) =>
+			identifier.startsWith(`${moduleName}:`)
+		);
+		if (promisedHere.length === 0) continue;
 		const segments = moduleName.split('/');
 		const shadowed = segments.some(
 			(segment, index) => index > 0 && erasedExport(segments.slice(0, index).join('/'), segment)
 		);
 		if (!shadowed) continue;
+		if (!fullApi) {
+			erasedPromises.push(...promisedHere);
+			continue;
+		}
+		const node = segments.reduce<ts.Type | undefined>(
+			(type, segment) => type && propertyType(type, segment),
+			fullApi
+		);
+		if (!node) continue;
 		for (const exported of exports) {
-			const type = typeOfExport(exported);
+			const type = propertyType(node, exported.getName());
 			const registration = type && registrationOf(type);
 			if (registration) recoveredSurface.set(`${moduleName}:${exported.getName()}`, registration);
 		}
