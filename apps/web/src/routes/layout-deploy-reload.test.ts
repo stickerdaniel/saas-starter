@@ -20,6 +20,7 @@ vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 
 const state = vi.hoisted(() => ({
 	updated: { current: false },
+	reloading: false,
 	beforeNavigate: [] as Array<(navigation: BeforeNavigate) => void>,
 	passthrough: async () => ({
 		default: (await import('#lib/components/test-fixtures/Passthrough.svelte')).default
@@ -51,6 +52,12 @@ vi.mock('#lib/auth-client.js', () => ({
 	authClient: { useSession: () => ({ subscribe: () => () => {} }) }
 }));
 vi.mock('fontless/runtime', () => ({ preloads: [] }));
+vi.mock('#lib/hooks/document-reload.js', () => ({
+	markDocumentReload: () => {
+		state.reloading = true;
+	},
+	documentReloading: () => state.reloading
+}));
 vi.mock('@tolgee/svelte', async (importOriginal) => {
 	const { default: Passthrough } = await state.passthrough();
 	return {
@@ -74,7 +81,6 @@ vi.mock(
 	() => import('./test-fixtures/UploadsProbe.svelte')
 );
 
-import { documentReloading } from '#lib/hooks/document-reload.js';
 import { provided } from './test-fixtures/UploadsProbe.svelte';
 import RootLayout from './+layout.svelte';
 
@@ -108,6 +114,7 @@ let chunkFailureHold: (() => boolean) | undefined;
 
 beforeEach(() => {
 	state.updated.current = false;
+	state.reloading = false;
 	state.beforeNavigate = [];
 	// app.html installs the deploy recovery hook before the app starts.
 	vi.stubGlobal('__deployRecovery', {
@@ -162,13 +169,14 @@ describe('navigation after a deploy', () => {
 			state.updated.current = true;
 			navigate('https://example.com/en', 'https://example.com/en/pricing', type);
 			expect(documentLoads).toEqual(['https://example.com/en/pricing']);
-			expect(documentReloading()).toBe(true);
+			expect(state.reloading).toBe(true);
 		}
 	);
 
 	it('stays a client navigation while no deploy is detected', () => {
 		expect(navigate('https://example.com/en', 'https://example.com/en/pricing')).toBe(false);
 		expect(documentLoads).toEqual([]);
+		expect(state.reloading).toBe(false);
 	});
 
 	it('keeps the page on a failed chunk import once a deploy is detected', () => {
@@ -189,6 +197,7 @@ describe('navigation after a deploy', () => {
 			false
 		);
 		expect(documentLoads).toEqual([]);
+		expect(state.reloading).toBe(false);
 	});
 });
 

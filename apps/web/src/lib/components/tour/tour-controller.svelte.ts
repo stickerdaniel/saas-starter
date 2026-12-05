@@ -342,7 +342,10 @@ export class AppTour {
 		if (!run) return;
 		const shell = this.#shell;
 		this.#leave(run);
-		if (shell && run.openedSheet && shell.sidebar.openMobile) shell.sidebar.setOpenMobile(false);
+		if (shell && run.openedSheet && shell.sidebar.openMobile) {
+			this.#closeFocus = null;
+			shell.sidebar.setOpenMobile(false);
+		}
 	}
 
 	lost(): void {

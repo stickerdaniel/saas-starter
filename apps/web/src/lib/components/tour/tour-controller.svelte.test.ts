@@ -33,6 +33,8 @@ async function freshDocument() {
 
 type Loaded = Awaited<ReturnType<typeof freshDocument>>;
 
+const connected: Array<() => void> = [];
+
 function backend(rows = new Map<string, TourOutcome>()) {
 	return {
 		rows,
@@ -78,6 +80,7 @@ function setup(loaded: Loaded, options: { signals?: AdmissionSignals; mobile?: b
 			bar.value.openMobile ? document.querySelector('[data-slot="sidebar-inner"]') : null,
 		card: () => document.querySelector('[data-testid="tour-card"]')
 	});
+	connected.push(disconnect);
 	tour.identityChanged('ada:s1');
 	return {
 		tour,
@@ -112,6 +115,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	for (const disconnect of connected.splice(0)) disconnect();
 	vi.restoreAllMocks();
 	document.body.replaceChildren();
 });
@@ -451,6 +455,15 @@ describe('focus when a run ends without the user', () => {
 		tour.sheetContentProps.onCloseAutoFocus?.(autoFocus);
 		expect(autoFocus.defaultPrevented).toBe(true);
 		expect(document.activeElement).toBe(link);
+	});
+
+	it('closes the Sheet it opened without restoring focus when the session changes', async () => {
+		const { tour, bar } = await showing({ mobile: true });
+		tour.identityChanged('ada:s2');
+		expect(bar.setOpenMobile).toHaveBeenLastCalledWith(false);
+		const autoFocus = new Event('focus', { cancelable: true });
+		tour.sheetContentProps.onCloseAutoFocus?.(autoFocus);
+		expect(autoFocus.defaultPrevented).toBe(true);
 	});
 
 	it.each([
