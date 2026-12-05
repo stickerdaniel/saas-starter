@@ -130,6 +130,7 @@ export function previewModel(origin: string | null) {
 				`Build ${entry.build} missed hold ${entry.effect} #${entry.occurrence} (${entry.phase}) ${reason}; it reached [${reached.join(', ')}].`
 			)
 		);
+		entry.released.resolve();
 	}
 
 	function hold(
