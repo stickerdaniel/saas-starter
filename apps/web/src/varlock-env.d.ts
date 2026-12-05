@@ -256,6 +256,13 @@ export type CoercedEnvSchema = {
   VERCEL_GIT_COMMIT_REF?: string;
   
   /**
+   * **CLOUDFLARE_BUILD**  
+   * Set to "production" or "preview" by the deploy stack in infra/; selects the Cloudflare build  
+   * ![icon](data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23808080%22%20d%3D%22M7.885%2010.23L12%203.463l4.116%206.769zm9.606%2011q-1.558%200-2.64-1.081t-1.082-2.64t1.082-2.649t2.64-1.09t2.649%201.09t1.09%202.649t-1.09%202.64t-2.649%201.082m-13.722-.5v-6.462h6.462v6.462z%22%2F%3E%3C%2Fsvg%3E)   
+   */
+  CLOUDFLARE_BUILD?: "production" | "preview";
+  
+  /**
    * **WORKERS_CI**  
    * Set to "1" by CF Workers Builds (injected by CF, read by deploy script)  
    * ![icon](data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23808080%22%20d%3D%22M29%2022h-5a2.003%202.003%200%200%201-2-2v-6a2%202%200%200%201%202-2h5v2h-5v6h5ZM18%2012h-4V8h-2v14h6a2.003%202.003%200%200%200%202-2v-6a2%202%200%200%200-2-2m-4%208v-6h4v6Zm-6-8H3v2h5v2H4a2%202%200%200%200-2%202v2a2%202%200%200%200%202%202h6v-8a2%202%200%200%200-2-2m0%208H4v-2h4Z%22%2F%3E%3C%2Fsvg%3E)   
@@ -365,11 +372,11 @@ export type CoercedEnvSchema = {
   
 };
 
-type _CoercedEnvSchema_47a8154b = CoercedEnvSchema;
+type _CoercedEnvSchema_39e55b1c = CoercedEnvSchema;
 
 declare module 'varlock/env' {
-  export interface TypedEnvSchema extends Readonly<_CoercedEnvSchema_47a8154b> {}
-  export interface PublicTypedEnvSchema extends Readonly<Pick<_CoercedEnvSchema_47a8154b, 'VARLOCK_ENV' | 'CONVEX_DEPLOYMENT' | 'PUBLIC_CONVEX_URL' | 'PUBLIC_CONVEX_SITE_URL' | 'VITE_TOLGEE_API_URL' | 'VITE_TOLGEE_API_KEY' | 'PUBLIC_POSTHOG_API_KEY' | 'PUBLIC_POSTHOG_HOST' | 'PUBLIC_POSTHOG_ALLOWED_HOSTS' | 'PUBLIC_SENTRY_DSN' | 'SENTRY_ORG' | 'SENTRY_PROJECT' | 'PUBLIC_SNAPDOM_PROXY_URL' | 'PUBLIC_SITE_URL' | 'SITE_URL' | 'APP_BUILD_SHA' | 'CONVEX_PROJECT_ID' | 'NODE_ADAPTER' | 'VERCEL_ENV' | 'VERCEL_URL' | 'VERCEL_GIT_COMMIT_REF' | 'WORKERS_CI' | 'WORKERS_CI_BRANCH' | 'WORKERS_CI_COMMIT_SHA' | 'WORKERS_CI_BUILD_UUID' | 'WORKERS_NAME' | 'WORKERS_SUBDOMAIN' | 'CF_PAGES' | 'CF_PAGES_URL' | 'CF_PAGES_BRANCH' | 'PRODUCTION_BRANCH' | 'CF_ZONE_ID' | 'CI'>> {}
+  export interface TypedEnvSchema extends Readonly<_CoercedEnvSchema_39e55b1c> {}
+  export interface PublicTypedEnvSchema extends Readonly<Pick<_CoercedEnvSchema_39e55b1c, 'VARLOCK_ENV' | 'CONVEX_DEPLOYMENT' | 'PUBLIC_CONVEX_URL' | 'PUBLIC_CONVEX_SITE_URL' | 'VITE_TOLGEE_API_URL' | 'VITE_TOLGEE_API_KEY' | 'PUBLIC_POSTHOG_API_KEY' | 'PUBLIC_POSTHOG_HOST' | 'PUBLIC_POSTHOG_ALLOWED_HOSTS' | 'PUBLIC_SENTRY_DSN' | 'SENTRY_ORG' | 'SENTRY_PROJECT' | 'PUBLIC_SNAPDOM_PROXY_URL' | 'PUBLIC_SITE_URL' | 'SITE_URL' | 'APP_BUILD_SHA' | 'CONVEX_PROJECT_ID' | 'NODE_ADAPTER' | 'VERCEL_ENV' | 'VERCEL_URL' | 'VERCEL_GIT_COMMIT_REF' | 'CLOUDFLARE_BUILD' | 'WORKERS_CI' | 'WORKERS_CI_BRANCH' | 'WORKERS_CI_COMMIT_SHA' | 'WORKERS_CI_BUILD_UUID' | 'WORKERS_NAME' | 'WORKERS_SUBDOMAIN' | 'CF_PAGES' | 'CF_PAGES_URL' | 'CF_PAGES_BRANCH' | 'PRODUCTION_BRANCH' | 'CF_ZONE_ID' | 'CI'>> {}
 }
 
 
@@ -379,24 +386,24 @@ export type EnvSchemaAsStrings = {
       : (NonNullable<CoercedEnvSchema[Property]> extends boolean ? ('true' | 'false') : string)
 };
 
-type _EnvSchemaAsStrings_47a8154b = EnvSchemaAsStrings;
+type _EnvSchemaAsStrings_39e55b1c = EnvSchemaAsStrings;
 
 export type ProcessEnvSchemaAsStrings = {
   [Property in keyof EnvSchemaAsStrings]-?:
     EnvSchemaAsStrings[Property] | ({} extends Pick<CoercedEnvSchema, Property> ? '' : never)
 };
 
-type _ProcessEnvSchemaAsStrings_47a8154b = ProcessEnvSchemaAsStrings;
+type _ProcessEnvSchemaAsStrings_39e55b1c = ProcessEnvSchemaAsStrings;
 declare global {
 
   // add types for global import.meta.env
-  interface ImportMetaEnv extends _EnvSchemaAsStrings_47a8154b {}
+  interface ImportMetaEnv extends _EnvSchemaAsStrings_39e55b1c {}
   interface ImportMeta {
     readonly env: ImportMetaEnv;
   }
 
   // add types for global process.env
   namespace NodeJS {
-    interface ProcessEnv extends _ProcessEnvSchemaAsStrings_47a8154b {}
+    interface ProcessEnv extends _ProcessEnvSchemaAsStrings_39e55b1c {}
   }
 }
