@@ -1,6 +1,6 @@
 # Development
 
-The tooling that keeps parallel work, checks, and agent-written changes safe.
+The tooling that keeps parallel work, checks and agent-written changes safe.
 
 ## Regression guards
 
