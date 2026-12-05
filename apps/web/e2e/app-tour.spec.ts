@@ -130,7 +130,7 @@ test.describe('app tour on a desktop', () => {
 		await card(page).getByRole('button', { name: 'Next' }).click();
 		await card(page).getByRole('button', { name: 'Done' }).click();
 		await expect(card(page)).toHaveCount(0);
-		expect(await focusIn(page)).toMatchObject({ trigger: true });
+		await expect.poll(async () => (await focusIn(page)).trigger).toBe(true);
 		const tour = await tourClient(page.request);
 		await expect.poll(() => tour.status()).toBe('completed');
 
@@ -284,7 +284,7 @@ test.describe('app tour on a phone', () => {
 		await page.keyboard.press('Escape');
 		await expect(card(page)).toHaveCount(0);
 		await expect(sheet(page)).toBeVisible();
-		expect(await focusIn(page)).toMatchObject({ sheet: true, card: false });
+		await expect.poll(async () => focusIn(page)).toMatchObject({ sheet: true, card: false });
 		expect(['a', 'button']).toContain((await focusIn(page)).tag);
 	});
 
