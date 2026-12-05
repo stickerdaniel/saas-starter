@@ -2,6 +2,7 @@
 /// <reference types="vite/client" />
 import { createEmailVerificationToken } from 'better-auth/api';
 import { hashPassword } from 'better-auth/crypto';
+import type { EmailId } from '@convex-dev/resend';
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import authSchema from '../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
 import { signInAs } from '../sessions.fixtures';
+import { resend } from '../emails/resend';
 import { SUPPORT_ERROR_CODES } from './errors';
 
 const betterAuthModules = await preloadModules(
@@ -72,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
 });
 
 describe('support identity', () => {
@@ -307,6 +310,114 @@ describe('signing in from a visitor session', () => {
 		expect(await pendingVisitorOf(t, accountId)).toBeNull();
 	});
 
+	const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
+	const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
+		new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+
+	async function passkeyFor(t: Harness, userId: string) {
+		const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+			'sign',
+			'verify'
+		]);
+		const { x, y } = await crypto.subtle.exportKey('jwk', keys.publicKey);
+		const coordinate = (value?: string) => [0x58, 0x20, ...Buffer.from(value ?? '', 'base64url')];
+		const coseKey = [0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, ...coordinate(x), 0x22];
+		const credentialID = base64url(crypto.getRandomValues(new Uint8Array(16)));
+		await t.mutation(components.betterAuth.adapter.create, {
+			input: {
+				model: 'passkey',
+				data: {
+					userId,
+					credentialID,
+					publicKey: Buffer.from([...coseKey, ...coordinate(y)]).toString('base64'),
+					counter: 0,
+					deviceType: 'singleDevice',
+					backedUp: false
+				}
+			}
+		});
+		return { credentialID, privateKey: keys.privateKey };
+	}
+
+	const derSignature = (raw: Uint8Array) => {
+		const integer = (half: Uint8Array) => {
+			const trimmed = [...half].slice(
+				Math.max(
+					0,
+					half.findIndex((byte) => byte !== 0)
+				)
+			);
+			const padded = (trimmed[0] ?? 0) & 0x80 ? [0, ...trimmed] : trimmed;
+			return [0x02, padded.length, ...padded];
+		};
+		const body = [...integer(raw.slice(0, 32)), ...integer(raw.slice(32))];
+		return new Uint8Array([0x30, body.length, ...body]);
+	};
+
+	async function signInWithPasskey(t: Harness, userId: string) {
+		const { credentialID, privateKey } = await passkeyFor(t, userId);
+		const options = await t.fetch('/api/auth/passkey/generate-authenticate-options', {
+			headers: { origin: SITE_URL }
+		});
+		const { challenge } = (await options.json()) as { challenge: string };
+		const clientDataJSON = new TextEncoder().encode(
+			JSON.stringify({ type: 'webauthn.get', challenge, origin: SITE_URL })
+		);
+		const authenticatorData = new Uint8Array([
+			...(await sha256(new TextEncoder().encode(new URL(SITE_URL).hostname))),
+			0x05,
+			0,
+			0,
+			0,
+			1
+		]);
+		const signed = new Uint8Array([...authenticatorData, ...(await sha256(clientDataJSON))]);
+		const signature = await crypto.subtle.sign(
+			{ name: 'ECDSA', hash: 'SHA-256' },
+			privateKey,
+			signed
+		);
+		return post(
+			t,
+			'/passkey/verify-authentication',
+			{
+				response: {
+					id: credentialID,
+					rawId: credentialID,
+					type: 'public-key',
+					clientExtensionResults: {},
+					response: {
+						clientDataJSON: base64url(clientDataJSON),
+						authenticatorData: base64url(authenticatorData),
+						signature: base64url(derSignature(new Uint8Array(signature)))
+					}
+				}
+			},
+			cookieOf(options)
+		);
+	}
+
+	it('keeps the pending visitor of an account out of a passkey sign-in', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const { visitor, accountId } = await signUpFromVisitor(t, email);
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'user',
+				where: [{ field: '_id', operator: 'eq', value: accountId }],
+				update: { emailVerified: true }
+			}
+		});
+
+		const signedIn = await signInWithPasskey(t, accountId);
+
+		expect(signedIn.status).toBe(200);
+		const { user } = (await signedIn.json()) as { user: Record<string, unknown> };
+		expect(user.id).toBe(accountId);
+		expect(user).not.toHaveProperty('pendingVisitorId');
+		expect(await pendingVisitorOf(t, accountId)).toBe(visitor.userId);
+	});
+
 	it('keeps the visitor threads when the visitor opens a verification link for another account', async () => {
 		const t = harness();
 		const email = 'mallory@e2e.example.com';
@@ -351,6 +462,26 @@ describe('signing in from a visitor session', () => {
 		expect(asVisitor.status).toBe(403);
 		expect(asVisitorList.status).toBe(403);
 		expect(asAccount.status).toBe(200);
+	});
+
+	it('sends no auth mail to the placeholder address of a visitor', async () => {
+		vi.stubEnv('RESEND_API_KEY', 're_test');
+		vi.stubEnv('AUTH_EMAIL', 'sender@example.com');
+		vi.stubEnv('EMAIL_ASSET_URL', 'https://assets.example.com');
+		const sent = vi.spyOn(resend, 'sendEmail').mockResolvedValue('email-id' as EmailId);
+		const t = harness();
+		const visitor = await visitorSession(t);
+		const { email } = (await t.query(components.betterAuth.adapter.findOne, {
+			model: 'user',
+			where: [{ field: '_id', value: visitor.userId }]
+		})) as { email: string };
+
+		const verification = await post(t, '/send-verification-email', { email }, visitor.cookie);
+		const reset = await post(t, '/request-password-reset', { email, redirectTo: '/reset' });
+
+		expect([verification.status, reset.status]).toEqual([200, 200]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(sent).not.toHaveBeenCalled();
 	});
 
 	it('refuses a visitor session over an account session', async () => {

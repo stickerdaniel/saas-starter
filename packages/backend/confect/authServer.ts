@@ -12,6 +12,7 @@ import {
 	APIError,
 	createAuthEndpoint,
 	createAuthMiddleware,
+	getOAuthState,
 	getSessionFromCtx,
 	requestPasswordReset
 } from 'better-auth/api';
@@ -495,24 +496,31 @@ const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	}
 };
 
-const linkVisitorSupport = async (
-	ctx: GenericCtx<DataModel>,
-	link: {
-		anonymousUser: { user: { id: string } };
-		newUser: { user: object & { id: string; pendingVisitorId?: string | null } };
-		ctx: {
-			path?: string;
-			context: {
-				internalAdapter: {
-					updateUser(id: string, data: { pendingVisitorId: null }): Promise<unknown>;
-				};
+type VisitorLink = {
+	anonymousUser: { user: { id: string } };
+	newUser: { user: object & { id: string; pendingVisitorId?: string | null } };
+	ctx: {
+		path?: string;
+		context: {
+			internalAdapter: {
+				updateUser(id: string, data: { pendingVisitorId: null }): Promise<unknown>;
 			};
 		};
-	}
-) => {
-	const visitorId = link.anonymousUser.user.id;
+	};
+};
+
+// The cookie at an OAuth callback can name another visitor than the one that
+// started the sign-in. The server-side OAuth state names the one that started it.
+async function visitorToLink(link: VisitorLink): Promise<string | null> {
+	if (!link.ctx.path?.startsWith('/callback')) return link.anonymousUser.user.id;
+	const started = (await getOAuthState())?.serverContext?.anonymousUserId;
+	return typeof started === 'string' ? started : null;
+}
+
+const linkVisitorSupport = async (ctx: GenericCtx<DataModel>, link: VisitorLink) => {
+	const visitorId = await visitorToLink(link);
 	const account = link.newUser.user;
-	if (isVisitor(account) || account.id === visitorId) return;
+	if (visitorId === null || isVisitor(account) || account.id === visitorId) return;
 	if (link.ctx.path === '/verify-email') {
 		if (account.pendingVisitorId !== visitorId) return;
 		await link.ctx.context.internalAdapter.updateUser(account.id, { pendingVisitorId: null });
@@ -614,6 +622,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			revokeSessionsOnPasswordReset: true,
 			requireEmailVerification: true,
 			sendResetPassword: async ({ user, url }: SendResetPasswordArgs) => {
+				if (isVisitor(user)) return;
 				const mutationCtx = requireRunMutationCtx(ctx);
 				const email = requireAuthUserEmail(user, 'reset password email');
 				// Better Auth sends this for an OAuth-only account too, and the link
@@ -633,6 +642,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 		},
 		emailVerification: {
 			sendVerificationEmail: async ({ user, url }: SendVerificationEmailArgs) => {
+				if (isVisitor(user)) return;
 				const mutationCtx = requireRunMutationCtx(ctx);
 				const email = requireAuthUserEmail(user, 'verification email');
 				await mutationCtx.runMutation(internal.emails.send.sendVerificationEmail, {
@@ -700,14 +710,23 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					return;
 				requireEmailConfiguration();
 			}),
-			// The key set is identical for every caller, so consumers may use their own
-			// HTTP cache instead of reloading before every verification. The 60-second
-			// value bounds normal copy freshness and is not a revocation deadline. A newly
-			// rotated `kid` remains rejected until the next successful refetch, while a
-			// consumer receiving persistent 5xx responses could already retain its old copy
-			// indefinitely. Only a successful response carries the `keys` array; the
-			// dispatcher's error shape does not.
 			after: createAuthMiddleware(async (ctx) => {
+				// The passkey plugin returns the raw user row, past `returned: false`.
+				if (ctx.path.startsWith('/passkey/verify-')) {
+					const returned: unknown = ctx.context.returned;
+					if (typeof returned !== 'object' || returned === null || !('user' in returned)) return;
+					const user: unknown = returned.user;
+					if (typeof user !== 'object' || user === null || !('pendingVisitorId' in user)) return;
+					const { pendingVisitorId: _hidden, ...visible } = user;
+					return ctx.json({ ...returned, user: visible });
+				}
+				// The key set is identical for every caller, so consumers may use their own
+				// HTTP cache instead of reloading before every verification. The 60-second
+				// value bounds normal copy freshness and is not a revocation deadline. A newly
+				// rotated `kid` remains rejected until the next successful refetch, while a
+				// consumer receiving persistent 5xx responses could already retain its old copy
+				// indefinitely. Only a successful response carries the `keys` array; the
+				// dispatcher's error shape does not.
 				if (ctx.path !== JWKS_PATH || ctx.method !== 'GET') return;
 				const returned = ctx.context.returned;
 				if (typeof returned !== 'object' || returned === null) return;
