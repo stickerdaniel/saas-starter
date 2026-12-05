@@ -217,13 +217,14 @@ describe('function paths that backend source names', () => {
 	const SURFACE_ANY = path.join(ROOT, 'scripts/__fixtures__/convex-surface-any');
 	const surfaceAnyModules = entryModules(
 		[
-			'src/lib/convex/broken.ts',
-			'src/lib/convex/broken/adapted/schema.ts',
-			'src/lib/convex/broken/adapted/helper.test.ts',
-			'src/lib/convex/aggregate/convex.config.ts',
-			'src/lib/convex/aggregate/public.ts',
-			'src/lib/convex/_generated/api.js'
-		].map((file) => ({ file, source: '' })),
+			{ file: 'src/lib/convex/broken.ts', source: 'export const keep = 1;' },
+			{ file: 'src/lib/convex/broken/adapted/schema.ts', source: 'export default 1;' },
+			{ file: 'src/lib/convex/broken/adapted/helper.test.ts', source: 'export {};' },
+			{ file: 'src/lib/convex/broken/adapted/placeholder.ts', source: '// No migrations yet.' },
+			{ file: 'src/lib/convex/aggregate/convex.config.ts', source: 'export default 1;' },
+			{ file: 'src/lib/convex/aggregate/public.ts', source: 'export const read = 1;' },
+			{ file: 'src/lib/convex/_generated/api.js', source: 'export const api = 1;' }
+		],
 		FLAT
 	);
 	const helper = 'src/lib/confect/mcp/endpoint.ts';
