@@ -2,7 +2,6 @@ import { FunctionImpl, GroupImpl } from '@confect/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import { components } from '../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
@@ -11,6 +10,7 @@ import { ownerRow } from '../files/owners';
 import VisitorAccessImpl from '../middleware/VisitorAccess.impl';
 import { SupportOwner } from '../middleware/VisitorAccess.spec';
 import { isAnonymousUser } from '../utils/anonymousUser';
+import { requeueVisitor } from '../visitors/cleanup';
 import { supportAgent } from './agent';
 import { buildSupportSearchText } from './denormalization';
 import { SUPPORT_ERROR_CODES } from './errors';
@@ -91,18 +91,6 @@ async function moveThreads(ctx: ConvexMutationCtx, fromId: string, to: NewOwner)
 	return { found: supportThreads.length, migratedCount };
 }
 
-// The visitor cleanup walks visitors by `updatedAt` and passes a visitor it kept
-// for its history; a fresh `updatedAt` brings the now empty visitor back to it.
-async function requeueVisitorCleanup(ctx: ConvexMutationCtx, visitorId: string) {
-	await ctx.runMutation(components.betterAuth.adapter.updateOne, {
-		input: {
-			model: 'user',
-			where: [{ field: '_id', operator: 'eq', value: visitorId }],
-			update: { updatedAt: Date.now() }
-		}
-	});
-}
-
 const moveOwnership = (fromId: string, to: NewOwner) =>
 	Effect.gen(function* () {
 		const ctx = yield* MutationCtx;
@@ -141,7 +129,7 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 				const ctx = yield* MutationCtx;
 				const profile = yield* Effect.promise(() => getSupportOwnerProfile(ctx, accountId, false));
 				const moved = yield* moveOwnership(visitorId, { id: accountId, ...profile });
-				yield* Effect.promise(() => requeueVisitorCleanup(ctx, visitorId));
+				yield* Effect.promise(() => requeueVisitor(ctx, visitorId));
 				return { migratedCount: moved.migratedCount };
 			})
 		)

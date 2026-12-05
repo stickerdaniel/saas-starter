@@ -10,11 +10,12 @@ import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/s
 import refs from '../_generated/refs';
 import databaseSchema from '../_generated/schema';
 import { MutationCtx, Scheduler } from '../_generated/services';
+import { requeueVisitor } from './cleanup';
 import cleanup from './cleanup.spec';
 
 /**
- * A visitor without support history is deleted once its row is this old, the
- * default Better Auth session lifetime. A visitor who returns later gets a fresh
+ * A visitor without support history is deleted once its row is this old and
+ * none of its sessions is still valid. A visitor who returns later gets a fresh
  * visitor and loses nothing, because the old one owned nothing.
  */
 export const VISITOR_RETENTION = Duration.days(7);
@@ -46,6 +47,29 @@ async function ownsSupportHistory(ctx: ConvexMutationCtx, userId: string): Promi
 		.withIndex('by_user', (q) => q.eq('userId', userId))
 		.first();
 	return note !== null;
+}
+
+const Session = Schema.Struct({ expiresAt: Schema.Number });
+
+const decodeSession = Schema.decodeUnknownOption(Session);
+
+async function hasValidSession(ctx: ConvexMutationCtx, userId: string): Promise<boolean> {
+	const sessions = await ctx.runQuery(components.betterAuth.adapter.findMany, {
+		model: 'session',
+		where: [{ field: 'userId', operator: 'eq', value: userId }],
+		select: ['expiresAt'],
+		paginationOpts: { cursor: null, numItems: PAGE_SIZE }
+	});
+	const now = Date.now();
+	return (
+		!sessions.isDone ||
+		sessions.page.some((row: unknown) =>
+			Option.match(decodeSession(row), {
+				onNone: () => true,
+				onSome: (session) => session.expiresAt > now
+			})
+		)
+	);
 }
 
 const authDeleteHandle = (): Promise<string> => createFunctionHandle(internal.auth.onDelete);
@@ -99,6 +123,10 @@ export default GroupImpl.make(databaseSchema, cleanup).pipe(
 				let deleted = 0;
 				for (const visitor of visitors) {
 					if (yield* Effect.promise(() => ownsSupportHistory(ctx, visitor._id))) continue;
+					if (yield* Effect.promise(() => hasValidSession(ctx, visitor._id))) {
+						yield* Effect.promise(() => requeueVisitor(ctx, visitor._id));
+						continue;
+					}
 					yield* Effect.promise(() => deleteVisitor(ctx, visitor._id, onDeleteHandle));
 					deleted++;
 				}

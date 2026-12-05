@@ -8,9 +8,7 @@ type SessionActivity = { userId: string; updatedAt: number | Date };
 
 /**
  * Keeps one row per account with the newest `updatedAt` of its sessions, so the
- * dashboard counts active accounts without reading sessions or visitor rows. A
- * visitor's own `updatedAt` follows its newest session instead, so the visitor
- * cleanup never deletes a visitor whose session is still valid.
+ * dashboard counts active accounts without reading sessions or visitor rows.
  */
 export async function recordSessionActivity(
 	ctx: GenericMutationCtx<DataModel>,
@@ -30,20 +28,10 @@ export async function recordSessionActivity(
 	const user = await ctx.runQuery(components.betterAuth.adapter.findOne, {
 		model: 'user',
 		where: [{ field: '_id', operator: 'eq', value: session.userId }],
-		select: ['isAnonymous', 'updatedAt']
+		select: ['isAnonymous']
 	});
-	if (!user) return;
-	if (!isVisitor(user)) {
-		await ctx.db.insert('accountActivity', { userId: session.userId, lastActiveAt });
-	} else if (typeof user.updatedAt !== 'number' || lastActiveAt > user.updatedAt) {
-		await ctx.runMutation(components.betterAuth.adapter.updateOne, {
-			input: {
-				model: 'user',
-				where: [{ field: '_id', operator: 'eq', value: session.userId }],
-				update: { updatedAt: lastActiveAt }
-			}
-		});
-	}
+	if (!user || isVisitor(user)) return;
+	await ctx.db.insert('accountActivity', { userId: session.userId, lastActiveAt });
 }
 
 export async function eraseAccountActivity(
