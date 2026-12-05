@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "4b18a9499bb68d94",
+	"digest": "b46bbadc339d7397",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -142,11 +142,14 @@
 		"aiChat/titles": { "generateThreadTitle": ["internal", "action", "Convex", "Confect"] },
 		"aiUsage/record": { "insert": ["internal", "mutation", "Convex", "Confect"] },
 		"auth": {
+			"commitPasswordChange": ["internal", "mutation", "Convex", "Confect"],
+			"completePasswordReset": ["internal", "mutation", "Convex", "Confect"],
 			"getAvailableOAuthProviders": ["public", "query", "Convex", "Confect"],
 			"issuePasswordReset": ["internal", "action", "Convex", "Confect"],
 			"onCreate": ["internal", "mutation", "Convex", "Convex"],
 			"onDelete": ["internal", "mutation", "Convex", "Convex"],
-			"onUpdate": ["internal", "mutation", "Convex", "Convex"]
+			"onUpdate": ["internal", "mutation", "Convex", "Convex"],
+			"revokeSessions": ["internal", "mutation", "Convex", "Confect"]
 		},
 		"autumn": {
 			"attach": ["public", "action", "Convex", "Convex"],
