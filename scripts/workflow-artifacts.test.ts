@@ -625,9 +625,8 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 	},
 	// deployment_status names no pull request or current head, so a workflow group
 	// cannot tell a late older deployment from the newest one and would let it
-	// cancel the newer run. Only the browser tests queue per preview backend: the
-	// final `E2E Tests` writers (e2e-deploy-failed, aggregate) are not ordered, so a
-	// same-SHA redeploy can overwrite a newer failure with an older success.
+	// cancel the newer run. The browser tests queue per preview backend. The two
+	// verdict writers queue per commit and post only for its newest deployment.
 	'e2e-preview-vercel.yml': (workflow) => {
 		expect(workflow.concurrency, 'no workflow group may cancel a newer deployment').toBeUndefined();
 		expectQueuedPerKey(
@@ -636,6 +635,18 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 			deploymentStatusJob(workflow.name!, 'backend-a', '2'),
 			deploymentStatusJob(workflow.name!, 'backend-b', '3')
 		);
+		const [failed, aggregate] = [
+			['e2e-deploy-failed', 'backend-a', '1'],
+			['aggregate', 'backend-b', '2']
+		].map(([job, backend, runId]) =>
+			resolveConcurrency(
+				workflow.jobs[job!]?.concurrency,
+				deploymentStatusJob(workflow.name!, backend!, runId!)
+			)
+		);
+		expect(failed, 'the verdict writers of one commit queue in one group').toEqual(aggregate);
+		expect(failed).toMatchObject({ cancel: false, queue: 'max' });
+		expect(failed!.group).toContain(NEWER_HEAD);
 	},
 	// The verdict reads the PR body of its triggering event, and `edited` and
 	// `synchronize` runs can enter concurrency out of order. Any group would let a
@@ -1285,6 +1296,77 @@ describe.skipIf(process.platform === 'win32')('superseded preview E2E cancellati
 		const result = run(script, 'feat/x', 'HTTP 502');
 		expect(result.status).toBe(1);
 		expect(result.calls).not.toContain('run cancel 77');
+	});
+});
+
+describe.skipIf(process.platform === 'win32')('preview E2E status writers', () => {
+	const stepOf = (file: string, job: string) => {
+		const jobs = parsedWorkflow(file).jobs as Record<
+			string,
+			{ steps: Array<{ run?: string; env?: Record<string, string> }> }
+		>;
+		const step = jobs[job]?.steps.find((candidate) => candidate.run?.includes('/statuses/'));
+		if (!step?.run) throw new Error(`${file} ${job} posts no status`);
+		return step.run;
+	};
+
+	/** Runs the step against a fake `gh` that answers every read with `FAKE_API`. */
+	function post(script: string, env: Record<string, string>) {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-writer-'));
+		try {
+			const log = path.join(dir, 'gh.log');
+			fs.writeFileSync(
+				path.join(dir, 'gh'),
+				['#!/bin/bash', `echo "$*" >> ${JSON.stringify(log)}`, 'echo "$FAKE_API"'].join('\n'),
+				{ mode: 0o755 }
+			);
+			const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+				cwd: dir,
+				env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: REPOSITORY, ...env },
+				encoding: 'utf-8',
+				timeout: 10_000
+			});
+			const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf-8').trim().split('\n') : [];
+			return { status: result.status, posts: calls.filter((call) => call.includes('/statuses/')) };
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	const vercel = (newest: string) => ({
+		HEAD_SHA: NEWER_HEAD,
+		DEPLOYMENT_ID: '4100',
+		DEPLOYMENT_ENVIRONMENT: 'Preview',
+		STATE: 'success',
+		DESCRIPTION: 'Complete preview E2E (vercel)',
+		TARGET_URL: 'https://example.test/run',
+		FAKE_API: newest
+	});
+
+	it.each(['e2e-deploy-failed', 'aggregate'])(
+		'%s reports the Vercel verdict under its own context',
+		(job) => {
+			const result = post(stepOf('e2e-preview-vercel.yml', job), vercel('4100'));
+			expect(result.status).toBe(0);
+			expect(result.posts).toHaveLength(1);
+			expect(result.posts[0]).toContain('context=E2E Tests (Vercel)');
+		}
+	);
+
+	it.each(['e2e-deploy-failed', 'aggregate'])(
+		'%s posts nothing once a redeploy of the commit superseded its deployment',
+		(job) => {
+			const result = post(stepOf('e2e-preview-vercel.yml', job), vercel('4101'));
+			expect(result).toEqual({ status: 0, posts: [] });
+		}
+	);
+
+	it('fails E2E Tests of a pull request build without a preview alias', () => {
+		const script = stepOf('e2e-preview-cf.yml', 'e2e-skipped');
+		const verdict = (branch: string) =>
+			post(script, { HEAD_SHA: NEWER_HEAD, HEAD_BRANCH: branch, DEFAULT_BRANCH: 'main' }).posts;
+		expect(verdict('feat/x')).toEqual([expect.stringContaining('state=failure')]);
+		expect(verdict('main')).toEqual([expect.stringContaining('state=success')]);
 	});
 });
 

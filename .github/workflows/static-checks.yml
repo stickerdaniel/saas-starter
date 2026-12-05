@@ -5,9 +5,9 @@ on:
     branches: [main]
   pull_request:
 
-# The required "E2E Tests" status is reported only by the preview E2E
-# workflows. Until then, GitHub lists it as expected and blocks merging, so
-# no job here posts a pending placeholder that could land after the verdict.
+# Only the preview E2E workflows report the "E2E Tests" statuses, and
+# `required` waits for them, so no job here posts a pending placeholder that
+# could land after the verdict.
 permissions:
   contents: read
 
@@ -115,7 +115,7 @@ jobs:
           echo "$BUN_LINT_SHA256  $RUNNER_TEMP/bun-lint.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/bun-lint.zip" -d "$RUNNER_TEMP/bun-lint"
           echo "BUN_LINT_BINARY=$RUNNER_TEMP/bun-lint/bun-linux-x64/bun" >> "$GITHUB_ENV"
-      # The compatibility check below builds its baseline in a worktree of its own, so it runs
+      # The compatibility check below builds its baseline in a temporary export of its own, so it runs
       # beside the lint scope. Its output goes to a log, and its exit status is published by
       # rename once it ends, so the report step never reads a partial status. The redirections
       # detach the task from this step's output.

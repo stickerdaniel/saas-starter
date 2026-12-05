@@ -17,8 +17,8 @@ jobs:
       matrix: ${{ steps.partition.outputs.matrix }}
       count: ${{ steps.partition.outputs.count }}
       backend-key: ${{ steps.partition.outputs.backend-key }}
-    # Only terminal verdicts may carry the required "E2E Tests" name, or this
-    # job's success would satisfy the check before the browser tests finish.
+    # Only terminal verdicts may carry an "E2E Tests" name, or this job's
+    # success would satisfy the check before the browser tests finish.
     name: Prepare preview E2E
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -104,15 +104,21 @@ jobs:
           E2E_PUBLIC_SHARDS: ${{ vars.E2E_PUBLIC_SHARDS }}
         run: bun apps/web/scripts/e2e-ci.ts prepare
 
-  # Resolve the required E2E status when the Vercel preview deployment fails.
-  # Without this, the required status would never arrive and would block
-  # merging on this SHA.
+  # Resolve the E2E status when the Vercel preview deployment fails. Without
+  # this, the status would never arrive and `required` would wait on this SHA.
   e2e-deploy-failed:
     name: E2E Deploy Failed Status
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      deployments: read
       statuses: write
+    # Both verdict writers of a commit queue in one group, so no writer posts
+    # between another writer's newest-deployment lookup and its post.
+    concurrency: &verdict-order
+      group: vercel-e2e-verdict-${{ github.event.deployment.sha }}-${{ github.event.deployment.environment }}
+      cancel-in-progress: false
+      queue: max
     # deployment_status also fires for pending/in_progress/queued, so gate on
     # explicit terminal failure states only
     if: |
@@ -123,20 +129,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.deployment.sha }}
-          DEPLOY_STATE: ${{ github.event.deployment_status.state }}
+          DEPLOYMENT_ID: ${{ github.event.deployment.id }}
+          DEPLOYMENT_ENVIRONMENT: ${{ github.event.deployment.environment }}
+          STATE: failure
+          DESCRIPTION: Vercel preview deploy ${{ github.event.deployment_status.state }}, E2E skipped
           TARGET_URL: ${{ github.event.deployment_status.target_url || format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
-        run: |
-          for i in 1 2 3; do
-            gh api "repos/${{ github.repository }}/statuses/${HEAD_SHA}" \
-              -f state=failure \
-              -f context="E2E Tests" \
-              -f description="Vercel preview deploy ${DEPLOY_STATE}, E2E skipped" \
-              -f target_url="$TARGET_URL" \
-              && exit 0
-            echo "Attempt $i failed, retrying in 5s..."
+        # A redeploy of the same commit creates a newer deployment, whose own
+        # writer reports the verdict, so an older deployment posts nothing.
+        run: &report-newest |
+          for attempt in 1 2 3; do
+            if newest=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/deployments" \
+              -f sha="$HEAD_SHA" -f environment="$DEPLOYMENT_ENVIRONMENT" -F per_page=1 --jq '.[0].id'); then
+              if [ "$newest" != "$DEPLOYMENT_ID" ]; then
+                echo "::notice::Deployment ${newest} superseded deployment ${DEPLOYMENT_ID} of ${HEAD_SHA}; it reports no verdict."
+                exit 0
+              fi
+              if gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+                -f state="$STATE" -f context="E2E Tests (Vercel)" \
+                -f description="$DESCRIPTION" -f target_url="$TARGET_URL"; then exit 0; fi
+            fi
+            echo "Status reporting attempt $attempt failed"
             sleep 5
           done
-          echo "::warning::Failed to report status after 3 attempts"
           exit 1
 
   exclusive:
@@ -210,7 +224,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      deployments: read
       statuses: write
+    concurrency: *verdict-order
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -237,14 +253,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.deployment.sha }}
+          DEPLOYMENT_ID: ${{ github.event.deployment.id }}
+          DEPLOYMENT_ENVIRONMENT: ${{ github.event.deployment.environment }}
           STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
-        run: |
-          for attempt in 1 2 3; do
-            if gh api "repos/${{ github.repository }}/statuses/$HEAD_SHA" \
-              -f state="$STATE" -f context="E2E Tests" \
-              -f description="Complete preview E2E (vercel)" \
-              -f target_url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"; then exit 0; fi
-            echo "Status reporting attempt $attempt failed"
-            sleep 5
-          done
-          exit 1
+          DESCRIPTION: Complete preview E2E (vercel)
+          TARGET_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: *report-newest

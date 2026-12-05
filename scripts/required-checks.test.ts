@@ -227,10 +227,13 @@ describe('required verdict', () => {
 		head.checkRuns = head.checkRuns.filter(
 			(check) => check.app?.slug !== 'cloudflare-workers-and-pages'
 		);
-		head.statuses = [
-			reported('E2E Tests', 'success'),
-			reported('Workers Builds: saas-starter', 'success')
-		];
+		head.statuses = [reported('E2E Tests', 'success')];
+		expect(evaluate(head).state).toBe('success');
+	});
+
+	it('accepts the Vercel preview E2E in place of the Cloudflare one', () => {
+		const head = greenHead();
+		head.statuses = [reported('E2E Tests (Vercel)', 'success'), reported('Lighthouse', 'success')];
 		expect(evaluate(head).state).toBe('success');
 	});
 
