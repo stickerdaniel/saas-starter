@@ -211,6 +211,61 @@ async function servedVersion(origin: string): Promise<unknown> {
 	return typeof body === 'object' && body !== null && 'version' in body ? body.version : undefined;
 }
 
+export interface WarmGate {
+	answers: number;
+	ttfbMs: number;
+	timeoutMs: number;
+	pauseMs: number;
+}
+
+/**
+ * The preview Worker answers slowly for about a minute after a build, and the
+ * desktop Speed Index rises with the server response time. The audit starts
+ * once `answers` probes in a row got their headers within `ttfbMs`.
+ */
+export const WARM_GATE: WarmGate = { answers: 5, ttfbMs: 300, timeoutMs: 240_000, pauseMs: 500 };
+
+export type WarmUp = { warm: true; probes: number } | { warm: false; probes: number; last: number };
+
+/** Probes until the gate opens or `timeoutMs` has passed; a probe gets the time left and returns milliseconds to the headers. */
+export async function waitForWarmServer(
+	probe: (timeLeftMs: number) => Promise<number>,
+	gate: WarmGate = WARM_GATE,
+	clock: { now: () => number; sleep: (ms: number) => Promise<void> } = {
+		now: Date.now,
+		sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+	}
+): Promise<WarmUp> {
+	const deadline = clock.now() + gate.timeoutMs;
+	let fastInRow = 0;
+	for (let probes = 1; ; probes++) {
+		const ms = await probe(deadline - clock.now());
+		if (clock.now() > deadline) return { warm: false, probes, last: ms };
+		fastInRow = ms < gate.ttfbMs ? fastInRow + 1 : 0;
+		if (fastInRow === gate.answers) return { warm: true, probes };
+		if (clock.now() + gate.pauseMs >= deadline) return { warm: false, probes, last: ms };
+		await clock.sleep(gate.pauseMs);
+	}
+}
+
+/** Milliseconds until the headers of `url` arrive on a new connection, or Infinity for a failed request. */
+async function timeToHeaders(url: string, timeoutMs: number): Promise<number> {
+	const started = performance.now();
+	try {
+		const response = await fetch(url, {
+			keepalive: false,
+			redirect: 'error',
+			headers: { 'cache-control': 'no-cache' },
+			signal: AbortSignal.timeout(Math.min(10_000, Math.max(1, timeoutMs)))
+		});
+		const ms = performance.now() - started;
+		await response.body?.cancel();
+		return response.ok ? ms : Number.POSITIVE_INFINITY;
+	} catch {
+		return Number.POSITIVE_INFINITY;
+	}
+}
+
 async function main(): Promise<{ markdown: string; description: string; passed: boolean }> {
 	const { values } = parseArgs({
 		options: {
@@ -247,6 +302,19 @@ async function main(): Promise<{ markdown: string; description: string; passed: 
 				`${values.url} serves ${JSON.stringify(served)}, not ${values['expect-sha']}`
 			);
 	}
+	const warmUp = await waitForWarmServer((timeLeftMs) => timeToHeaders(url, timeLeftMs));
+	if (!warmUp.warm) {
+		const last = Number.isFinite(warmUp.last)
+			? `${Math.round(warmUp.last)} ms`
+			: 'a failed request';
+		const reason = `no ${WARM_GATE.answers} answers in a row under ${WARM_GATE.ttfbMs} ms in ${WARM_GATE.timeoutMs / 60_000} min (${warmUp.probes} probes, last ${last})`;
+		return {
+			markdown: `Lighthouse did not run, infra unavailable: ${url} got ${reason}. Rerun the job.`,
+			description: `Infra unavailable: ${reason}`,
+			passed: false
+		};
+	}
+	console.log(`[lighthouse-budget] ${url} answered warm after ${warmUp.probes} probes`);
 	const budget: LighthouseBudget = JSON.parse(
 		fs.readFileSync(path.join(import.meta.dirname, '..', BUDGET_FILE), 'utf8')
 	);

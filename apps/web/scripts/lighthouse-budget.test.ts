@@ -25,7 +25,9 @@ import {
 	median,
 	summarize,
 	type FormFactorBudget,
-	type Sample
+	type Sample,
+	waitForWarmServer,
+	WARM_GATE
 } from './lighthouse-budget';
 import { testExecutable } from '@repo/tooling/testing/src/test-executable.ts';
 
@@ -213,7 +215,7 @@ describe('audit attempt', () => {
 					[
 						join(repoRoot, 'scripts/lighthouse-budget.ts'),
 						'--url',
-						'http://127.0.0.1:9/',
+						`${registry.origin}/`,
 						'--runs',
 						'1',
 						'--out',
@@ -246,5 +248,66 @@ describe('audit attempt', () => {
 		} finally {
 			rmSync(work, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('warm-up gate', () => {
+	function server(answers: number[]) {
+		let now = 0;
+		const seen: number[] = [];
+		const probe = async () => {
+			const ms = answers[Math.min(seen.length, answers.length - 1)] ?? Number.POSITIVE_INFINITY;
+			seen.push(ms);
+			return ms;
+		};
+		const clock = {
+			now: () => now,
+			sleep: async (ms: number) => {
+				now += ms;
+			}
+		};
+		return { probe, clock, seen };
+	}
+
+	it('opens after five fast answers in a row and starts counting again after a slow one', async () => {
+		const { probe, clock } = server([
+			120,
+			90,
+			410,
+			80,
+			95,
+			110,
+			Number.POSITIVE_INFINITY,
+			70,
+			60,
+			85,
+			90,
+			75
+		]);
+		expect(await waitForWarmServer(probe, WARM_GATE, clock)).toEqual({ warm: true, probes: 12 });
+	});
+
+	it('ignores a fast answer that arrives after the deadline', async () => {
+		let now = 0;
+		const clock = {
+			now: () => now,
+			sleep: async (ms: number) => {
+				now += ms;
+			}
+		};
+		const probe = async (timeLeftMs: number) => {
+			now += Math.min(200, timeLeftMs + 100);
+			return 200;
+		};
+		const outcome = await waitForWarmServer(probe, { ...WARM_GATE, timeoutMs: 2_900 }, clock);
+		expect(outcome).toEqual({ warm: false, probes: 5, last: 200 });
+	});
+
+	it('reports the server unavailable when it stays slow until the deadline', async () => {
+		const { probe, clock, seen } = server([290, 650]);
+		const outcome = await waitForWarmServer(probe, WARM_GATE, clock);
+		expect(outcome).toEqual({ warm: false, probes: seen.length, last: 650 });
+		expect(clock.now()).toBeLessThanOrEqual(WARM_GATE.timeoutMs);
+		expect(seen.length).toBe(WARM_GATE.timeoutMs / WARM_GATE.pauseMs);
 	});
 });
