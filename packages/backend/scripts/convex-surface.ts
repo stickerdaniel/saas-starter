@@ -246,6 +246,7 @@ export function surfaceOf(
 	const recoveredSurface: Surface = new Map();
 	const recoveredModules = new Set<string>();
 	const erasedPromises: string[] = [];
+	const moduleExports = new Map<string, ts.Symbol[]>();
 	for (const statement of source.statements) {
 		if (!ts.isImportDeclaration(statement) || !statement.importClause?.namedBindings) continue;
 		if (!ts.isNamespaceImport(statement.importClause.namedBindings)) continue;
@@ -253,17 +254,17 @@ export function surfaceOf(
 		const moduleName = statement.moduleSpecifier.text
 			.replace(/^\.\.\//, '')
 			.replace(/\.[^.]+$/, '');
+		const alias = checker.getSymbolAtLocation(statement.importClause.namedBindings.name);
+		const exports = alias ? checker.getExportsOfModule(checker.getAliasedSymbol(alias)) : null;
+		if (exports) moduleExports.set(moduleName, exports);
 		const promisedHere = [...protectedIdentifiers].filter((identifier) =>
 			identifier.startsWith(`${moduleName}:`)
 		);
 		if (promisedHere.length === 0) continue;
-		const alias = checker.getSymbolAtLocation(statement.importClause.namedBindings.name);
-		if (!alias) {
+		if (!exports) {
 			erasedPromises.push(...promisedHere);
 			continue;
 		}
-		const imported = checker.getAliasedSymbol(alias);
-		const exports = checker.getExportsOfModule(imported);
 		const isValueExport = (candidate: ts.Symbol): boolean => {
 			const target =
 				candidate.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(candidate) : candidate;
@@ -295,6 +296,32 @@ export function surfaceOf(
 			wildcardFailed = true;
 		}
 		if (wildcard && wildcardRecovered && !wildcardFailed) recoveredModules.add(moduleName);
+	}
+	// An erased export `foo:bar` makes FilterApi drop the whole `foo.bar` node,
+	// including the namespace of a module `foo/bar` that Convex still deploys.
+	// The module's own export types still carry its registrations.
+	const typeOfExport = (exported: ts.Symbol): ts.Type | null => {
+		const declaration = exported.valueDeclaration ?? exported.declarations?.[0];
+		return declaration ? checker.getTypeOfSymbolAtLocation(exported, declaration) : null;
+	};
+	const erasedExport = (moduleName: string, exportName: string): boolean => {
+		const exported = moduleExports
+			.get(moduleName)
+			?.find((candidate) => candidate.getName() === exportName);
+		const type = exported && typeOfExport(exported);
+		return Boolean(type && type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
+	};
+	for (const [moduleName, exports] of moduleExports) {
+		const segments = moduleName.split('/');
+		const shadowed = segments.some(
+			(segment, index) => index > 0 && erasedExport(segments.slice(0, index).join('/'), segment)
+		);
+		if (!shadowed) continue;
+		for (const exported of exports) {
+			const type = typeOfExport(exported);
+			const registration = type && registrationOf(type);
+			if (registration) recoveredSurface.set(`${moduleName}:${exported.getName()}`, registration);
+		}
 	}
 	if (erasedPromises.length > 0) {
 		throw new Error(

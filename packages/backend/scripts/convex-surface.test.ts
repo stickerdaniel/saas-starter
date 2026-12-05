@@ -169,6 +169,20 @@ describe('surfaceOf', () => {
 		);
 	});
 
+	// FilterApi drops an any export together with the module namespace that
+	// shares its path, yet Convex still deploys that module.
+	it('keeps a module below a recovered adapter export', async () => {
+		const root = path.join(__dirname, '__fixtures__/convex-surface-any-nested');
+		const protectedIdentifiers = new Set(['foo:bar', 'foo/bar:*']);
+		const expected = new Map([
+			['foo:bar', { kind: 'query', visibility: 'public' }],
+			['foo/bar:baz', { kind: 'query', visibility: 'public' }],
+			['foo/bar:keep', { kind: 'mutation', visibility: 'internal' }]
+		]);
+		expect(surfaceOf(root, protectedIdentifiers)).toEqual(expected);
+		expect(await freshSurfaceOf(root, protectedIdentifiers)).toEqual(expected);
+	});
+
 	it('does not make an unrelated any export fatal', () => {
 		expect(surfaceOf(path.join(__dirname, '__fixtures__/convex-surface-any'))).toEqual(
 			new Map([['broken:keep', { kind: 'query', visibility: 'public' }]])
