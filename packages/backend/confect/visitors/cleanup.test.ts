@@ -1,7 +1,7 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { type FunctionArgs, type FunctionReturnType } from 'convex/server';
+import { createFunctionHandle, type FunctionArgs, type FunctionReturnType } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
@@ -169,6 +169,24 @@ describe('deleteStaleVisitors', () => {
 
 		await expect(run(t)).resolves.toEqual({ deleted: 1, kept: 0 });
 		expect(await userIds(t)).toEqual([account]);
+	});
+
+	it('keeps a visitor until its refreshed session has expired', async () => {
+		const t = harness();
+		const visitor = await createUser(t, true, 8 * DAY);
+		const onUpdateHandle = await t.run(() => createFunctionHandle(internal.auth.onUpdate));
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'session',
+				where: [{ field: 'userId', operator: 'eq', value: visitor }],
+				update: { updatedAt: Date.now() - DAY, expiresAt: Date.now() + 6 * DAY }
+			},
+			onUpdateHandle
+		});
+
+		await expect(run(t)).resolves.toEqual({ deleted: 0, kept: 0 });
+		vi.setSystemTime(Date.now() + 6 * DAY + HOUR);
+		await expect(run(t)).resolves.toEqual({ deleted: 1, kept: 0 });
 	});
 
 	it('continues past one page in later transactions', async () => {
