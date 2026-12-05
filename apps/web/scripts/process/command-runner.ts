@@ -112,7 +112,8 @@ export interface CommandRetryResult {
 }
 
 const DEFAULT_TERMINATION_GRACE_MS = 1_000;
-const SENSITIVE_ENV_KEY = /(?:TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL|API_KEY|DEPLOY_KEY|AUTH)/i;
+const SENSITIVE_ENV_KEY =
+	/(?:TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL|API_KEY|DEPLOY_KEY|ADMIN_KEY|AUTH)/i;
 
 function createAbortError(): Error {
 	const error = new Error('The operation was aborted');

@@ -15,38 +15,32 @@
  * - SvelteKit build
  */
 
-import { reportCliFailure, withCliSignals } from './deploy/cli';
-import { checkAborted, createDeploymentExecution } from './deploy/execution';
+import { reportCliFailure, withCliSignals } from './release/cli';
+import { checkAborted, createDeploymentExecution } from './release/execution';
+import { afterPush } from './release/after-push';
+import { resolveDeploymentSiteOrigin } from './release/origin';
+import { prepare, type PrepareOptions } from './release/prepare';
+import { deployedTarget, hostedTarget } from './release/target';
+import { syncTranslations } from './release/translations';
+import { colors } from './release/utils';
 import { detectPlatform } from './deploy/platform';
 import {
 	buildSvelteKit,
 	computeBuildEnv,
 	confirmPreviewOwnership,
 	deployConvex,
-	prepareAiChatHistory,
-	resolveDeploymentSiteOrigin,
+	setPreviewEnv,
 	setProductionCapabilityProfile,
-	setupPreviewEnv,
-	syncTranslations,
-	validateConvexEnv,
 	writeE2eConfig,
 	type PreviewRecovery
 } from './deploy/steps';
-import { fileURLToPath } from 'node:url';
-import { colors } from './deploy/utils';
-import { confectPreflight } from '@repo/backend/scripts/confect-codegen.ts';
-
-const BACKEND_ROOT = fileURLToPath(
-	new URL('..', import.meta.resolve('@repo/backend/scripts/confect-codegen.ts'))
-);
 
 export async function main(
 	execution = createDeploymentExecution(),
 	options: {
 		recovery?: PreviewRecovery;
 		writeConfig?: typeof writeE2eConfig;
-		confectPreflight?: typeof confectPreflight;
-	} = {}
+	} & Pick<PrepareOptions, 'confectPreflight' | 'exists'> = {}
 ): Promise<void> {
 	checkAborted(execution.signal);
 	const platform = detectPlatform(execution.env);
@@ -54,18 +48,27 @@ export async function main(
 	console.log(`Environment: ${platform.environment}`);
 	const siteOrigin = resolveDeploymentSiteOrigin(platform, execution.env);
 	await syncTranslations(platform, execution);
-	if (!platform.isPreview) {
-		await setProductionCapabilityProfile(platform, execution);
-		await validateConvexEnv(platform, undefined, execution);
-	}
-	await (options.confectPreflight ?? confectPreflight)(BACKEND_ROOT, {
-		signal: execution.signal
+	if (!platform.isPreview) await setProductionCapabilityProfile(platform, execution);
+	if (platform.environment === 'development')
+		console.log(
+			`${colors.yellow}Unknown environment: ${platform.environment}, skipping env var check${colors.reset}`
+		);
+	await prepare(execution, {
+		production:
+			platform.environment === 'production'
+				? hostedTarget(execution.env, { kind: 'production' })
+				: null,
+		confectPreflight: options.confectPreflight,
+		exists: options.exists
 	});
-	checkAborted(execution.signal);
 	const deployment = await deployConvex(platform, execution, options.recovery);
-	if (platform.isPreview) await setupPreviewEnv(deployment, platform, execution);
-	await prepareAiChatHistory(deployment, execution);
-	checkAborted(execution.signal);
+	const previewSiteUrl = platform.isPreview
+		? await setPreviewEnv(deployment, platform, execution)
+		: null;
+	await afterPush(execution, {
+		target: deployedTarget(execution.env, deployment.name),
+		previewSiteUrl
+	});
 	const buildEnv = computeBuildEnv(platform, deployment, execution.env, siteOrigin);
 	(options.writeConfig ?? writeE2eConfig)(platform, buildEnv);
 	await buildSvelteKit(buildEnv, execution);

@@ -1,4 +1,9 @@
-const PUBLIC_DISCOVERY_ROUTE_IDS = new Set(['/llms.txt', '/robots.txt', '/sitemap.xml']);
+const PUBLIC_DISCOVERY_ROUTE_IDS = new Set([
+	'/.well-known/e2e-config.json',
+	'/llms.txt',
+	'/robots.txt',
+	'/sitemap.xml'
+]);
 
 export function isProtectedRoute(pathname: string): boolean {
 	return /^\/[a-z]{2}\/app(?:\/|$)/.test(pathname);

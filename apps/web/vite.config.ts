@@ -535,7 +535,20 @@ export default defineConfig(async ({ command, mode }) => {
 			plugins: () => [licenses.workerPlugin()]
 		},
 		resolve: {
-			alias: [{ find: /^tailwind-variants$/, replacement: 'tailwind-variants/lite' }]
+			alias: [
+				{ find: /^tailwind-variants$/, replacement: 'tailwind-variants/lite' },
+				...(cloudflareBuild
+					? [
+							{
+								find: /^#lib\/server\/worker-env\.js$/,
+								replacement: path.join(
+									import.meta.dirname,
+									'src/lib/server/worker-env.cloudflare.ts'
+								)
+							}
+						]
+					: [])
+			]
 		},
 		// Local E2E renders the checked-in translations only; the root layout reads this
 		// to keep live Tolgee off. A define rather than an env var: varlock re-injects

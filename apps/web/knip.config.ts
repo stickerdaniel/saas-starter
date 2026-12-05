@@ -14,6 +14,7 @@ export default {
 
 		// Kit loads this registry by convention. Nothing imports it.
 		'src/env.ts',
+		'src/lib/server/worker-env.cloudflare.ts',
 
 		// The jsrepo CLI loads its config by file name.
 		'jsrepo.config.ts',
@@ -24,6 +25,7 @@ export default {
 		// Scripts and test infrastructure
 		'scripts/*.ts',
 		'scripts/deploy/delete-preview.ts',
+		'scripts/release/{prepare,after-push}.ts',
 		...e2eFiles,
 		'src/lib/server/test-fixtures/*.ts',
 		// The unit harness that tests import: every project keeps it, with or without tests.
@@ -64,7 +66,8 @@ export default {
 		'shadcn-svelte',
 		// Loaded by @sveltejs/adapter-auto when deploying to Vercel; the Vercel path stays
 		// alive through .github/workflows/e2e-preview-vercel.yml and vercel.json.
-		'@sveltejs/adapter-vercel'
+		'@sveltejs/adapter-vercel',
+		'cloudflare'
 	],
 	ignoreBinaries: [],
 	ignoreExportsUsedInFile: true,

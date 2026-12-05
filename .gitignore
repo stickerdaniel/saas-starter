@@ -43,8 +43,9 @@ vite.config.ts.timestamp-*
 test-results
 apps/web/e2e/.auth/
 
-# E2E config (generated during Vercel preview builds)
+# E2E config (generated during preview builds)
 apps/web/static/.well-known/e2e-config.json
+apps/web/src/lib/server/_generated/
 
 # Bun cache
 Library/
