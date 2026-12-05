@@ -1,4 +1,6 @@
 [
+	"account/closure:close",
+	"admin/mutations:reopenAccount",
 	"admin/mutations:seedFirstAdmin",
 	"admin/notificationPreferences/index:addCustomEmail",
 	"admin/notificationPreferences/index:getJourneyRecipients",
