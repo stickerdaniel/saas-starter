@@ -6,7 +6,6 @@ import databaseSchema from './_generated/schema';
 import { MutationCtx } from './_generated/services';
 import { FileRefusal } from './errorCodecs';
 import { FILE_ERROR_CODES } from './files/errors';
-import { presignedUploadRefusal } from './files/upload';
 import RequireUserImpl from './middleware/RequireUser.impl';
 import { CurrentUser } from './middleware/RequireUser.spec';
 import { appRateLimiter } from './rateLimit';
@@ -60,16 +59,6 @@ export default GroupImpl.make(databaseSchema, storage).pipe(
 					}
 					return `${siteUrl}/files/inline?token=${grant.downloadToken}`;
 				})
-		),
-		FunctionImpl.make(databaseSchema, storage, 'generateUploadUrl', () =>
-			Effect.gen(function* () {
-				return yield* presignedUploadRefusal;
-			})
-		),
-		FunctionImpl.make(databaseSchema, storage, 'updateProfileImage', () =>
-			Effect.gen(function* () {
-				return yield* presignedUploadRefusal;
-			})
 		)
 	]),
 	Layer.provide(RequireUserImpl),
