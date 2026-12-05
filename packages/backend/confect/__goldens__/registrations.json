@@ -426,7 +426,6 @@
 			"deleteTestUser": ["public", "mutation", "fc1e15266873dd30", "f8161d1521478928"],
 			"findOwnedTestData": ["public", "query", "20847d0c62478868", "e8555c1cf526f496"],
 			"getAuthUserIdByEmail": ["public", "mutation", "fc1e15266873dd30", "376c7d0747f6cfdd"],
-			"getLegacyAuditLogCursor": ["public", "query", "175bf4c72fd97d7a", "00404e686415370f"],
 			"getPasswordResetToken": ["public", "mutation", "fc1e15266873dd30", "c14b71aa2f8a5a56"],
 			"getSupportThreadsByUserId": ["public", "mutation", "f02ef852b7f485ac", "f22a4169bb82df99"],
 			"health": ["public", "query", "e3b36a6473b293e2", "efde83ecf2efd768"],

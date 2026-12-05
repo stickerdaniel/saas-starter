@@ -12,7 +12,6 @@ export const deleteSupportNotificationFixture = registeredFunctions.deleteSuppor
 export const deleteTestUser = registeredFunctions.deleteTestUser;
 export const findOwnedTestData = registeredFunctions.findOwnedTestData;
 export const getAuthUserIdByEmail = registeredFunctions.getAuthUserIdByEmail;
-export const getLegacyAuditLogCursor = registeredFunctions.getLegacyAuditLogCursor;
 export const getPasswordResetToken = registeredFunctions.getPasswordResetToken;
 export const getSupportThreadsByUserId = registeredFunctions.getSupportThreadsByUserId;
 export const health = registeredFunctions.health;

@@ -25,7 +25,6 @@ import {
 	deleteTestUser,
 	findOwnedTestData,
 	getAuthUserIdByEmail,
-	getLegacyAuditLogCursor,
 	getPasswordResetToken,
 	getSupportThreadsByUserId,
 	recoverSupportNotificationFixture,
@@ -230,13 +229,6 @@ export default GroupImpl.make(databaseSchema, tests).pipe(
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => getAuthUserIdByEmail(ctx, args));
-			})
-		),
-		FunctionImpl.make(databaseSchema, tests, 'getLegacyAuditLogCursor', (args) =>
-			Effect.gen(function* () {
-				yield* requireTestSecret(args.secret);
-				const ctx = yield* QueryCtx;
-				return yield* Effect.promise(() => getLegacyAuditLogCursor(ctx, args));
 			})
 		),
 		FunctionImpl.make(databaseSchema, tests, 'getPasswordResetToken', (args) =>

@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "997f3e93f4514c37",
+	"digest": "375c0184d91f0ace",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -298,7 +298,6 @@
 			"deleteTestUser": ["public", "mutation", "Convex", "Confect"],
 			"findOwnedTestData": ["public", "query", "Convex", "Confect"],
 			"getAuthUserIdByEmail": ["public", "mutation", "Convex", "Confect"],
-			"getLegacyAuditLogCursor": ["public", "query", "Convex", "Confect"],
 			"getPasswordResetToken": ["public", "mutation", "Convex", "Confect"],
 			"getSupportThreadsByUserId": ["public", "mutation", "Convex", "Confect"],
 			"health": ["public", "query", "Convex", "Confect"],

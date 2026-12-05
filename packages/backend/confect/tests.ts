@@ -15,7 +15,6 @@ import type {
 	DeleteTestUserArgs,
 	FindOwnedTestDataArgs,
 	GetAuthUserIdByEmailArgs,
-	GetLegacyAuditLogCursorArgs,
 	GetPasswordResetTokenArgs,
 	GetSupportThreadsByUserIdArgs,
 	OwnedFixtureSchema,
@@ -158,18 +157,6 @@ export const deleteAuditLogRows = async (
 	// E2E cleanup deletes at most 100 small fixture rows in one transaction.
 	for (const id of args.ids) await ctx.db.delete('adminAuditLogs', id);
 	return null;
-};
-
-export const getLegacyAuditLogCursor = async (
-	ctx: QueryCtx,
-	args: typeof GetLegacyAuditLogCursorArgs.Type
-) => {
-	const result = await ctx.db
-		.query('adminAuditLogs')
-		.withIndex('by_admin', (q) => q.eq('adminUserId', args.fixtureId))
-		.order(args.direction)
-		.paginate({ numItems: 20, cursor: null });
-	return result.continueCursor;
 };
 
 function buildSearchText(fields: {

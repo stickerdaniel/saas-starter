@@ -19,7 +19,6 @@ export default {
 ["deleteTestUser"]: RegisteredConvexFunction.register({ ...definitions["deleteTestUser"], handler: forward(definitions["deleteTestUser"].handler) }),
 ["findOwnedTestData"]: RegisteredConvexFunction.register({ ...definitions["findOwnedTestData"], handler: forward(definitions["findOwnedTestData"].handler) }),
 ["getAuthUserIdByEmail"]: RegisteredConvexFunction.register({ ...definitions["getAuthUserIdByEmail"], handler: forward(definitions["getAuthUserIdByEmail"].handler) }),
-["getLegacyAuditLogCursor"]: RegisteredConvexFunction.register({ ...definitions["getLegacyAuditLogCursor"], handler: forward(definitions["getLegacyAuditLogCursor"].handler) }),
 ["getPasswordResetToken"]: RegisteredConvexFunction.register({ ...definitions["getPasswordResetToken"], handler: forward(definitions["getPasswordResetToken"].handler) }),
 ["getSupportThreadsByUserId"]: RegisteredConvexFunction.register({ ...definitions["getSupportThreadsByUserId"], handler: forward(definitions["getSupportThreadsByUserId"].handler) }),
 ["health"]: RegisteredConvexFunction.register({ ...definitions["health"], handler: forward(definitions["health"].handler) }),

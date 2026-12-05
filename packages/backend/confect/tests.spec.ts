@@ -25,7 +25,6 @@ import {
 	FindOwnedTestDataReturns,
 	GetAuthUserIdByEmailArgs,
 	GetAuthUserIdByEmailReturns,
-	GetLegacyAuditLogCursorArgs,
 	GetPasswordResetTokenArgs,
 	GetPasswordResetTokenReturns,
 	GetSupportThreadsByUserIdArgs,
@@ -126,13 +125,6 @@ export default GroupSpec.make()
 			name: 'getAuthUserIdByEmail',
 			args: () => GetAuthUserIdByEmailArgs.fields,
 			returns: () => GetAuthUserIdByEmailReturns
-		})
-	)
-	.addFunction(
-		FunctionSpec.publicQuery({
-			name: 'getLegacyAuditLogCursor',
-			args: () => GetLegacyAuditLogCursorArgs.fields,
-			returns: () => Schema.String
 		})
 	)
 	.addFunction(

@@ -77,12 +77,6 @@ export const SeedAuditLogRowsArgs = Schema.Struct({
 export const AuditLogIds = Schema.Array(Id('adminAuditLogs'));
 export const DeleteAuditLogRowsArgs = Schema.Struct({ ...Secret, ids: AuditLogIds });
 
-export const GetLegacyAuditLogCursorArgs = Schema.Struct({
-	...Secret,
-	fixtureId: Schema.String,
-	direction: Schema.Literals(['asc', 'desc'])
-});
-
 export const VerifyTestUserEmailArgs = Schema.Struct(ByEmail);
 export const VerifyTestUserEmailReturns = Schema.Struct({
 	success: Schema.Boolean,

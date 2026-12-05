@@ -187,30 +187,24 @@ export async function readAuditLogPage(
 		};
 	}
 
-	const indexed = !args.cursor || args.cursor.startsWith(INDEX_CURSOR_PREFIX);
-	const result = await queryAuditLogs(ctx, args, direction, indexed).paginate({
+	const result = await queryAuditLogs(ctx, args, direction, true).paginate({
 		numItems: args.numItems,
-		cursor: indexed
-			? (args.cursor?.slice(INDEX_CURSOR_PREFIX.length) ?? null)
-			: (args.cursor ?? null)
+		cursor: args.cursor?.startsWith(INDEX_CURSOR_PREFIX)
+			? args.cursor.slice(INDEX_CURSOR_PREFIX.length)
+			: null
 	});
 	const isDone =
-		indexed && !result.isDone
-			? (
-					await queryAuditLogs(ctx, args, direction, true).paginate({
-						cursor: result.continueCursor,
-						numItems: 1
-					})
-				).page.length === 0
-			: result.isDone;
+		result.isDone ||
+		(
+			await queryAuditLogs(ctx, args, direction, true).paginate({
+				cursor: result.continueCursor,
+				numItems: 1
+			})
+		).page.length === 0;
 
 	return {
 		items: await enrichAuditRows(ctx, result.page),
-		continueCursor: isDone
-			? null
-			: indexed
-				? INDEX_CURSOR_PREFIX + result.continueCursor
-				: result.continueCursor,
+		continueCursor: isDone ? null : INDEX_CURSOR_PREFIX + result.continueCursor,
 		isDone
 	};
 }
