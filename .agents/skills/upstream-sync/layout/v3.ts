@@ -458,7 +458,6 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'.agents/',
 		'.claude/',
 		'.codex/',
-		'.cursor/',
 		'.github/',
 		'.husky/',
 		'.macroscope/',
@@ -487,7 +486,6 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'eslint.config.js',
 		'knowledge-policy.config.test.ts',
 		'knowledge-policy.config.ts',
-		'opencode.jsonc',
 		'package.json',
 		'renovate.json',
 		'skills-lock.json',
@@ -545,6 +543,8 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'packages/backend/scripts/__fixtures__/convex-surface-broken/'
 	),
 	{ from: '.env.convex.example', to: null, owner: 'backend' },
+	{ from: '.cursor/', to: null, owner: 'root' },
+	{ from: 'opencode.jsonc', to: null, owner: 'root' },
 	...files('backend', '', 'packages/backend/', [
 		'.env-convex.schema',
 		'autumn.config.ts',

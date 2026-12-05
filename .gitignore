@@ -54,7 +54,6 @@ references/
 
 *.local*
 
-.opencode/plans
 .claude/workflows
 .eslintcache
 
