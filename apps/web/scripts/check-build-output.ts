@@ -14,6 +14,10 @@
  *
  * A client stylesheet that reaches the inline threshold is linked instead of
  * inlined, silently. That only costs first paint, so it warns without failing.
+ *
+ * A client script that no output file names is never loaded, yet every deploy
+ * uploads it. The bundler emits one when it splits a dynamic import into a chunk
+ * before it folds away the gate around that import.
  */
 
 import * as fs from 'node:fs';
@@ -22,6 +26,7 @@ import { parseArgs } from 'node:util';
 import { SUPPORTED_LANGUAGE_CODES } from '../src/lib/i18n/language-codes.generated.js';
 import { PUBLIC_MARKETING_ROUTES } from '../src/lib/marketing/public-routes';
 import { INLINE_STYLE_THRESHOLD } from './inline-styles';
+import { MODULE_GRAPH_FILE } from './module-graph-plugin';
 
 export const DOCS_FIXTURE_MARKER = 'saas-starter-docs-fixture-6f1d3a';
 
@@ -81,6 +86,60 @@ export function findDocsFixtureMarker(outputDir: string): string[] {
 			/\.(?:[cm]?js|json|map|html|md|txt|xml)$/.test(file) &&
 			fs.readFileSync(file, 'utf-8').includes(DOCS_FIXTURE_MARKER)
 	);
+}
+
+/**
+ * Build records that list every emitted chunk, loaded or not. They describe the
+ * build for tooling and load nothing, so a mention there is no reference. The
+ * `stats.html` reports come from an `ANALYZE=true` build.
+ */
+const BUILD_RECORDS = [
+	'client/.vite/manifest.json',
+	'server/.vite/manifest.json',
+	'client/stats.html',
+	'server/stats.html',
+	MODULE_GRAPH_FILE
+];
+
+/**
+ * Client scripts no output file can load: none names them except a build record
+ * or another such script.
+ */
+export function findUnreferencedClientScripts(outputDir: string): string[] {
+	const records = new Set(BUILD_RECORDS.map((record) => path.join(outputDir, record)));
+	const namedScripts = new Map(
+		filesBelow(outputDir)
+			.filter((file) => /\.(?:[cm]?js|json|html|css|webmanifest)$/.test(file) && !records.has(file))
+			.map((file) => [
+				file,
+				new Set(
+					fs
+						.readFileSync(file, 'utf-8')
+						.split(/[^\w.-]+/)
+						.filter((token) => token.endsWith('.js'))
+				)
+			])
+	);
+	const clientDir = path.join(outputDir, 'client') + path.sep;
+	const scripts = [...namedScripts.keys()].filter(
+		(file) => file.startsWith(clientDir) && file.endsWith('.js')
+	);
+	const unreferenced = new Set<string>();
+	for (let grew = true; grew;) {
+		grew = false;
+		for (const script of scripts) {
+			if (unreferenced.has(script)) continue;
+			const name = path.basename(script);
+			const loaded = [...namedScripts].some(
+				([file, names]) => file !== script && !unreferenced.has(file) && names.has(name)
+			);
+			if (!loaded) {
+				unreferenced.add(script);
+				grew = true;
+			}
+		}
+	}
+	return [...unreferenced];
 }
 
 /**
@@ -144,6 +203,13 @@ if (import.meta.main) {
 	if (placeholderFiles.length > 0) {
 		console.error(
 			`[check-build-output] Prerendered output contains the SvelteKit placeholder origin:\n${placeholderFiles.join('\n')}`
+		);
+		process.exit(1);
+	}
+	const unreferencedScripts = findUnreferencedClientScripts(outputDir);
+	if (unreferencedScripts.length > 0) {
+		console.error(
+			`[check-build-output] No output file loads these client scripts. Gate each dynamic import that should vanish on a literal the bundler sees, such as a Vite \`define\`, not on a constant imported from another module:\n${unreferencedScripts.join('\n')}`
 		);
 		process.exit(1);
 	}
