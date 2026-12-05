@@ -24,6 +24,7 @@
 		"generate:logos": "bun scripts/generate-logos.ts",
 		"generate:desk-computer": "bun scripts/generate-desk-computer.ts",
 		"generate:og-image-url": "bun scripts/generate-og-image-url.ts",
+		"record:og-video": "bun scripts/record-og-video.ts",
 		"preview": "vite preview",
 		"package": "bun run --filter @repo/backend generate:content && bun svelte-kit sync && svelte-package",
 		"check": "bun svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo-experimental-api",

@@ -72,13 +72,14 @@ describe('hooks.server', () => {
 		expect(body).toBe(await page.response.text());
 	});
 
-	it('bypasses localization redirects for root discovery files and api routes', () => {
+	it('bypasses localization redirects for root files and api routes', () => {
 		expect(shouldBypassLanguageRedirect('/llms.txt')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/llms.txt/')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/robots.txt')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/robots.txt/')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/sitemap.xml')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/sitemap.xml/')).toBe(true);
+		expect(shouldBypassLanguageRedirect('/og-video.mp4')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/api/auth/session')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/mcp')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/en/pricing')).toBe(false);

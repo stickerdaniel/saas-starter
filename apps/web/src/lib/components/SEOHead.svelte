@@ -15,6 +15,7 @@
 		matchPublicMarketingRoute
 	} from '#lib/marketing/public-routes.js';
 	import { OG_IMAGE_URL } from './og-image-url.generated';
+	import type { OgVideo } from './og-video';
 
 	interface Props {
 		/** Page title (without site name suffix) */
@@ -36,6 +37,8 @@
 		imageHeight?: number;
 		/** Localized alt text for the OG/Twitter image */
 		imageAlt?: string;
+		/** Link-preview video for clients that play og:video; og:image stays the poster and fallback */
+		video?: OgVideo;
 		/** Mark the page as noindex/nofollow and drop canonical/hreflang/og:url
 		 * (private routes: auth, app, admin) */
 		noindex?: boolean;
@@ -54,6 +57,7 @@
 		imageWidth,
 		imageHeight,
 		imageAlt,
+		video,
 		noindex = false,
 		siteStructuredData = false,
 		languages = SUPPORTED_LANGUAGES.map((language) => language.code)
@@ -153,6 +157,17 @@
 		{#if ogImageWidth}<meta property="og:image:width" content={String(ogImageWidth)} />{/if}
 		{#if ogImageHeight}<meta property="og:image:height" content={String(ogImageHeight)} />{/if}
 		{#if imageAlt}<meta property="og:image:alt" content={imageAlt} />{/if}
+	{/if}
+	{#if video}
+		{@const videoUrl = `${origin}${video.url}`}
+		<meta property="og:video" content={videoUrl} />
+		<meta property="og:video:url" content={videoUrl} />
+		{#if videoUrl.startsWith('https:')}
+			<meta property="og:video:secure_url" content={videoUrl} />
+		{/if}
+		<meta property="og:video:type" content={video.type} />
+		<meta property="og:video:width" content={String(video.width)} />
+		<meta property="og:video:height" content={String(video.height)} />
 	{/if}
 
 	<!-- Twitter card -->

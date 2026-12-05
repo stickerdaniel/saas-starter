@@ -13,6 +13,7 @@ vi.mock('$app/state', () => ({
 vi.mock('$app/env/public', () => ({ PUBLIC_SITE_URL: 'https://example.com' }));
 
 import SEOHead from './SEOHead.svelte';
+import type { OgVideo } from './og-video';
 
 function jsonLdBlocks(head: string): unknown[] {
 	return [...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(
@@ -73,5 +74,28 @@ describe('SEOHead structured data', () => {
 				addressCountry
 			}
 		});
+	});
+});
+
+describe('SEOHead link-preview video', () => {
+	const head = (video?: OgVideo) => render(SEOHead, { props: { title: 'Home', video } }).head;
+	const meta = (html: string, property: string) =>
+		[...html.matchAll(new RegExp(`<meta property="${property}" content="([^"]*)"`, 'g'))].map(
+			([, content]) => content
+		);
+
+	it('advertises the video as an absolute HTTPS MP4 next to the og:image fallback', () => {
+		const html = head({ url: '/clip.mp4?v=1', type: 'video/mp4', width: 1200, height: 630 });
+		expect(meta(html, 'og:video')).toEqual(['https://example.com/clip.mp4?v=1']);
+		expect(meta(html, 'og:video:url')).toEqual(['https://example.com/clip.mp4?v=1']);
+		expect(meta(html, 'og:video:secure_url')).toEqual(['https://example.com/clip.mp4?v=1']);
+		expect(meta(html, 'og:video:type')).toEqual(['video/mp4']);
+		expect(meta(html, 'og:video:width')).toEqual(['1200']);
+		expect(meta(html, 'og:video:height')).toEqual(['630']);
+		expect(meta(html, 'og:image')).toHaveLength(1);
+	});
+
+	it('renders no video tags for a page without a video', () => {
+		expect(head()).not.toContain('og:video');
 	});
 });

@@ -1,5 +1,6 @@
 <script>
 	import SEOHead from '#lib/components/SEOHead.svelte';
+	import { OG_VIDEO } from '#lib/components/og-video.generated.js';
 	import { getTranslate } from '@tolgee/svelte';
 	import HeroFive from '#blocks/hero/hero-five.svelte';
 	import IntegrationOne from '#blocks/integration/integration-one.svelte';
@@ -11,6 +12,7 @@
 <SEOHead
 	title={$t('meta.home.title')}
 	description={$t('meta.home.description')}
+	video={OG_VIDEO}
 	siteStructuredData
 />
 <LazyCustomerSupport />
