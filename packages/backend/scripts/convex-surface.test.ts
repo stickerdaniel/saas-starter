@@ -2,7 +2,12 @@ import { chmodSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { freshSurfaceOf, matchSourceFingerprintProfile, surfaceOf } from './convex-surface';
+import {
+	freshSurfaceOf,
+	matchSourceFingerprintProfile,
+	surfaceOf,
+	type Registration
+} from './convex-surface';
 
 // A miniature Convex tree with its own generated api.d.ts, shaped the way the
 // CLI writes one. What the walker reads is Convex's own FilterApi output, so
@@ -169,19 +174,30 @@ describe('surfaceOf', () => {
 		);
 	});
 
-	// FilterApi drops an any export together with the module namespace that
-	// shares its path, yet Convex still deploys that module.
-	it('keeps a module below a recovered adapter export', async () => {
-		const root = path.join(__dirname, '__fixtures__/convex-surface-any-nested');
-		const protectedIdentifiers = new Set(['foo:bar', 'foo/bar:*']);
-		expect(await freshSurfaceOf(root, protectedIdentifiers)).toEqual(
-			new Map([
-				['foo:bar', { kind: 'query', visibility: 'public' }],
-				['foo/bar:baz', { kind: 'query', visibility: 'public' }],
-				['foo/bar:keep', { kind: 'mutation', visibility: 'internal' }]
-			])
-		);
-	});
+	// FilterApi drops an any export together with the module namespaces below
+	// its path, yet Convex still deploys those modules.
+	const belowAdapter: Array<[string, Registration]> = [
+		['foo/bar:baz', { kind: 'query', visibility: 'public' }],
+		['foo/bar:keep', { kind: 'mutation', visibility: 'internal' }],
+		['foo/bar/x:deep', { kind: 'query', visibility: 'public' }]
+	];
+	it.each<[string, string[], Array<[string, Registration]>]>([
+		[
+			'a namespace above them',
+			['foo:bar', 'foo/bar:*'],
+			[['foo:bar', { kind: 'query', visibility: 'public' }]]
+		],
+		['a cast to one function', ['foo/bar/baz:*', 'foo/bar/x/deep:*'], []]
+	])(
+		'keeps the modules below a recovered adapter export for %s',
+		async (_, promised, recovered) => {
+			const surface = await freshSurfaceOf(
+				path.join(__dirname, '__fixtures__/convex-surface-any-nested'),
+				new Set(promised)
+			);
+			expect(surface).toEqual(new Map([...recovered, ...belowAdapter]));
+		}
+	);
 
 	it('does not make an unrelated any export fatal', () => {
 		expect(surfaceOf(path.join(__dirname, '__fixtures__/convex-surface-any'))).toEqual(

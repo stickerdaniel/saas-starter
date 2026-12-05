@@ -326,9 +326,17 @@ export function surfaceOf(
 		return Boolean(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
 	};
 	for (const [moduleName, exports] of moduleExports) {
-		const promisedHere = [...protectedIdentifiers].filter((identifier) =>
-			identifier.startsWith(`${moduleName}:`)
-		);
+		// A promise reaches this module through its own path, a path below it
+		// such as `foo/bar/baz:*` from `(api as any).foo.bar.baz`, or a namespace
+		// above it such as `foo/bar:*` for the module `foo/bar/x`.
+		const promisedHere = [...protectedIdentifiers].filter((identifier) => {
+			const [promisedPath = '', name] = identifier.split(':');
+			return (
+				promisedPath === moduleName ||
+				promisedPath.startsWith(`${moduleName}/`) ||
+				(name === '*' && moduleName.startsWith(`${promisedPath}/`))
+			);
+		});
 		if (promisedHere.length === 0) continue;
 		const segments = moduleName.split('/');
 		const shadowed = segments.some(
