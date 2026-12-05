@@ -1,0 +1,15 @@
+# Generated from .mcp.json by `bun run generate:codex-config`. Edit .mcp.json instead.
+
+[mcp_servers.svelte]
+url = "https://mcp.svelte.dev/mcp"
+
+[mcp_servers.chrome-devtools]
+command = "bunx"
+args = ["-y", "chrome-devtools-mcp@latest", "--no-usage-statistics"]
+
+[mcp_servers.svelte-devtools]
+command = "bunx"
+args = ["@sveltejs/vite-devtools-svelte", "mcp"]
+
+[mcp_servers.posthog]
+url = "https://mcp.posthog.com/mcp"
