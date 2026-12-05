@@ -1,4 +1,4 @@
 ---
 alwaysApply: false
 ---
-Before creating a new component, run `bunx jsrepo list @ieedan/shadcn-svelte-extras` from `apps/web`, then add a match with `bunx jsrepo add @ieedan/shadcn-svelte-extras/<item>`. [jsrepo.config.ts](mdc:apps/web/jsrepo.config.ts) holds the paths. 
+Before creating a new component, run `bunx jsrepo list @ieedan/shadcn-svelte-extras` from `apps/web`, then add a match with `bunx jsrepo add @ieedan/shadcn-svelte-extras/<item>`. [jsrepo.config.ts](mdc:apps/web/jsrepo.config.ts) holds the paths. Decline jsrepo's dependency install; add dependencies to the workspace that owns the new files.
