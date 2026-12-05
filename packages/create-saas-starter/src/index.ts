@@ -84,11 +84,16 @@ export function listenForInterrupt(
 	return () => emitter.off('SIGINT', listener);
 }
 
-/** The generated SvelteKit 3 project needs Node.js 22.17 or newer. */
+const minimumNodeVersion = [22, 22, 2] as const;
+
+/** The generated project needs Node.js 22.22.2 or newer. */
 export function assertSupportedNodeVersion(version = process.versions.node): void {
-	const [major, minor] = version.split('.').map(Number);
-	if (major! < 22 || (major === 22 && minor! < 17)) {
-		throw new Error('Node.js 22.17.0 or newer is required.');
+	const parts = version.split('.').map(Number);
+	const difference = minimumNodeVersion
+		.map((minimum, i) => (parts[i] ?? 0) - minimum)
+		.find((part) => part !== 0);
+	if ((difference ?? 0) < 0) {
+		throw new Error(`Node.js ${minimumNodeVersion.join('.')} or newer is required.`);
 	}
 }
 
