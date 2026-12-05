@@ -87,8 +87,12 @@ function fakeEvent<Event extends ServerLoadEvent = ServerLoadEvent>(
 	} as unknown as Event;
 }
 
+// Each failure record as its label and code, the fields these loads choose.
 const lines = (level: 'warn' | 'error') =>
-	consoles[level].mock.calls.map((args) => args.map(String).join(' '));
+	consoles[level].mock.calls.map(([line]) => {
+		const record = JSON.parse(String(line)) as { label: string; code?: string };
+		return `${record.label} code=${record.code ?? 'none'}`;
+	});
 const unauthenticated = () => new ConvexError({ code: 'UNAUTHENTICATED' });
 
 beforeEach(() => {

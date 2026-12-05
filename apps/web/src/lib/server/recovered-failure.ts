@@ -3,7 +3,7 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import { dev } from '$app/env';
 import { loadedSentry } from '#lib/monitoring/sentry.js';
-import { logSafeDiagnostic, type SafeDiagnosticFields } from '#lib/monitoring/safe-diagnostic.js';
+import { logFailureRecord, type FailureRecordFields } from '#lib/server/failure-record.js';
 import { getConvexErrorCode } from '#lib/utils/convex-errors.js';
 
 // Refusals the backend sends on purpose: no or a stale session, a missing or a
@@ -28,23 +28,30 @@ function refusalCode(error: unknown): string | undefined {
  * returning fallback data. A failure the caller rethrows needs no call here:
  * `handleError` reports it.
  *
- * Outside dev, the console gets one line of fixed fields, because the error's
- * message, its cause and the request path can carry user input. Sentry, once
- * loaded, gets the error under the line's diagnostic id, projected by
- * `sentry.ts` onto the failure's shape, except for a backend refusal, which
- * logs a warning with its code instead. Never throws, so the fallback stays
- * intact.
+ * Outside dev, the console gets a `server.recovered_failure` record of the
+ * failure's shape: types, causes, stack frames and engine wording, never a
+ * message, because a message, a cause and the request path can carry user
+ * input. Sentry, once loaded, gets the error under the record's diagnostic id,
+ * projected by `sentry.ts` onto the same shape, except for a backend refusal,
+ * which logs a warning with its code instead. Never throws, so the fallback
+ * stays intact.
  */
 export function reportRecoveredFailure(
 	label: string,
 	error: unknown,
-	fields: SafeDiagnosticFields = {}
+	fields: Omit<FailureRecordFields, 'label' | 'code'> = {}
 ): void {
 	const code = refusalCode(error);
 	let diagnosticId: string | undefined;
 	try {
 		if (dev) console.error(label, error);
-		else diagnosticId = logSafeDiagnostic(code ? 'warn' : 'error', label, { ...fields, code });
+		else
+			diagnosticId = logFailureRecord(
+				code ? 'warn' : 'error',
+				'server.recovered_failure',
+				{ label, ...fields, code },
+				code ? undefined : error
+			);
 	} catch {
 		// A broken console cannot be reported to, and must not cost the capture.
 	}

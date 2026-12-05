@@ -160,6 +160,6 @@ it('reports a failure a load recovered from to the request client', async () => 
 	expect(reported[0]!.release).toBe('compiled-build');
 	// The event names the occurrence the console line names.
 	expect(reported[0]!.contexts?.correlation).toEqual({
-		diagnosticId: line.match(/ diagnostic=([0-9a-f]{16})/)?.[1]
+		diagnosticId: (JSON.parse(line) as { diagnosticId: string }).diagnosticId
 	});
 });
