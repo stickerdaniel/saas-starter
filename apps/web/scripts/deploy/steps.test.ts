@@ -775,13 +775,42 @@ describe('concurrent preview builds of one branch', () => {
 			expect(b.removed()).toEqual(['preview-1']);
 		});
 
-		it('counts a 404 on the pushed read as no preview', async () => {
+		it.each([
+			{ name: 'no push time', status: 200, push: {}, target: 'preview-1', removed: [] },
+			{
+				name: 'a null push time',
+				status: 200,
+				push: { lastDeployTime: null },
+				target: 'preview-1',
+				removed: []
+			},
+			{
+				name: 'an integer push time',
+				status: 200,
+				push: { lastDeployTime: 1796466231990 },
+				target: 'preview-2',
+				removed: ['preview-1']
+			},
+			{ name: 'a 404', status: 404, push: {}, target: 'preview-1', removed: [] }
+		])('acts on a pushed read with $name', async ({ status, push, target, removed }) => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(
+					async () =>
+						new Response(
+							JSON.stringify({ name: 'preview-1', deploymentType: 'preview', ...push }),
+							{
+								status
+							}
+						)
+				)
+			);
 			const m = previewModel(NEW);
 			m.create(undefined, OLD);
 			const b = m.build('B', workers(NEW));
-			vi.mocked(b.management.read).mockResolvedValueOnce(null);
-			await expect(b.run()).resolves.toMatchObject({ name: 'preview-1' });
-			expect(b.removed()).toEqual([]);
+			vi.mocked(b.management.read).mockImplementation(readPreviewDeployment);
+			await expect(b.run()).resolves.toMatchObject({ name: target });
+			expect(b.removed()).toEqual(removed);
 		});
 
 		it.each([
@@ -804,9 +833,15 @@ describe('concurrent preview builds of one branch', () => {
 			expect(b.removed()).toEqual([]);
 		});
 
-		it('ends the build on a malformed marker', async () => {
+		it.each([
+			'not-a-generation',
+			`${NEW} ${ALIAS} `,
+			` ${NEW} ${ALIAS}`,
+			`${NEW}\t${ALIAS}`,
+			`${NEW} ${ALIAS}\n${NEW} ${ALIAS}`
+		])('ends the build on the malformed marker %j', async (marker) => {
 			const m = previewModel(NEW);
-			m.create('not-a-generation', OLD);
+			m.create(marker, OLD);
 			const b = m.build('B', workers(NEW));
 			await expect(b.run()).rejects.toMatchObject({ code: 'configuration' });
 			expect(b.removed()).toEqual([]);

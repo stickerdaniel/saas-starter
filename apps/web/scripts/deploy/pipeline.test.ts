@@ -304,6 +304,27 @@ describe('quota recovery through the real exact-attempt runner', () => {
 		expect(h.list).not.toHaveBeenCalled();
 		expect(h.remove).not.toHaveBeenCalled();
 	});
+	it('leaves the preview to a commit pushed during the wait', async () => {
+		let moved = false;
+		const h = harness(quotaEnv, (request) =>
+			request.args.at(-1) === 'refs/heads/current'
+				? { stdout: `${moved ? 'b'.repeat(40) : COMMIT}\trefs/heads/current\n` }
+				: isDeploy(request)
+					? quotaFailure
+					: defaultReply(request)
+		);
+		h.sleep.mockImplementation(async (ms: number) => {
+			h.events.push(`wait:${ms}`);
+			moved = true;
+		});
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'superseded' });
+		expect(deploys(h.events)).toHaveLength(1);
+		expect(h.remove).toHaveBeenCalledExactlyOnceWith(
+			'management-secret',
+			'old-1',
+			expect.objectContaining({ timeoutMs: 900_000 })
+		);
+	});
 	it('exhausts exactly four total deployments and three individual deletions/delays', async () => {
 		const h = harness(quotaEnv, (request) =>
 			request.args[1] === 'deploy' ? quotaFailure : defaultReply(request)

@@ -40,8 +40,9 @@ export interface Generation {
 }
 
 export function parseGeneration(value: string): Generation | null {
-	const [commit, siteUrl, ...rest] = value.split(' ');
-	if (!commit || !siteUrl || rest.length > 0 || !COMMIT.test(commit)) return null;
+	if (!/^\S+ \S+$/.test(value)) return null;
+	const [commit, siteUrl] = value.split(' ') as [string, string];
+	if (!COMMIT.test(commit)) return null;
 	if (!URL.canParse(siteUrl) || new URL(siteUrl).protocol !== 'https:') return null;
 	return { commit, siteUrl, value };
 }
@@ -76,20 +77,20 @@ export async function readMarker(
 		timeoutMs
 	});
 	throwIfStopped(result);
-	const stdout = stripAnsi(result.stdout).trim();
+	const value = stripAnsi(result.stdout).replace(/\r?\n$/, '');
 	const stderr = stripAnsi(result.stderr);
 	if (!result.ok) {
-		if (/\bDeploymentNotFound\b/.test(`${stdout}\n${stderr}`)) return { kind: 'deleted' };
+		if (/\bDeploymentNotFound\b/.test(`${value}\n${stderr}`)) return { kind: 'deleted' };
 		throw commandError(`Could not read ${MARKER} of preview ${name}.`, result);
 	}
-	if (!stdout) {
+	if (!value) {
 		if (stderr.includes(`Environment variable "${MARKER}" not found`)) return { kind: 'absent' };
 		throw new DeploymentError(
 			'command_failed',
 			`Reading ${MARKER} of preview ${name} printed no value.`
 		);
 	}
-	const generation = parseGeneration(stdout);
+	const generation = parseGeneration(value);
 	if (!generation) {
 		throw new DeploymentError('configuration', `Preview ${name} carries a malformed ${MARKER}.`);
 	}

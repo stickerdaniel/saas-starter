@@ -42,8 +42,7 @@ const platform = {
 	deployUrl: SITE,
 	gitRef: 'current',
 	isPreview: true,
-	siteUrl: SITE,
-	siteUrlIsBranchAlias: false
+	siteUrl: SITE
 } as const;
 
 describe('deployment calls use the reviewed runner', () => {
