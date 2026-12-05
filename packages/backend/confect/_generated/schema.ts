@@ -27,6 +27,7 @@ import oauthGrantEpochs from "./tables/oauthGrantEpochs";
 import passkeyNudgeDismissals from "./tables/passkeyNudgeDismissals";
 import pendingAdminNotifications from "./tables/pendingAdminNotifications";
 import personalEmailSuppressions from "./tables/personalEmailSuppressions";
+import productTours from "./tables/productTours";
 import supportAgentPrompts from "./tables/supportAgentPrompts";
 import supportMessageContexts from "./tables/supportMessageContexts";
 import supportNotificationReceipts from "./tables/supportNotificationReceipts";
@@ -62,6 +63,7 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   readonly passkeyNudgeDismissals: typeof passkeyNudgeDismissals;
   readonly pendingAdminNotifications: typeof pendingAdminNotifications;
   readonly personalEmailSuppressions: typeof personalEmailSuppressions;
+  readonly productTours: typeof productTours;
   readonly supportAgentPrompts: typeof supportAgentPrompts;
   readonly supportMessageContexts: typeof supportMessageContexts;
   readonly supportNotificationReceipts: typeof supportNotificationReceipts;
@@ -96,6 +98,7 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   passkeyNudgeDismissals,
   pendingAdminNotifications,
   personalEmailSuppressions,
+  productTours,
   supportAgentPrompts,
   supportMessageContexts,
   supportNotificationReceipts,

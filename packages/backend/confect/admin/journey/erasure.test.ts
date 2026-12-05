@@ -299,6 +299,8 @@ describe('account deletion trigger', () => {
 	it('commits the deletion and rolls back a failed erasure page', async () => {
 		const store = createJourneyStore({ users: [USER, OTHER], functions: FUNCTIONS });
 		store.insert('passkeyNudgeDismissals', { userId: USER });
+		store.insert('productTours', { userId: USER, tourId: 'app-shell', outcome: 'completed' });
+		store.insert('productTours', { userId: OTHER, tourId: 'app-shell', outcome: 'dismissed' });
 		const kept = store.insert('aiChatMessageReceipts', { userId: USER });
 		const failing = store.insert('aiChatMessageReceipts', { userId: USER });
 		store.insert('dashboardCounters', { totalUsers: 2, adminCount: 0, bannedCount: 0 });
@@ -314,6 +316,7 @@ describe('account deletion trigger', () => {
 		const counters = store.docs('dashboardCounters');
 		expect(counters.reduce((sum, row) => sum + Number(row.totalUsers), 0)).toBe(1);
 		expect(store.docs('passkeyNudgeDismissals')).toEqual([]);
+		expect(store.docs('productTours').map((row) => row.userId)).toEqual([OTHER]);
 		expect(
 			store
 				.docs('aiChatMessageReceipts')

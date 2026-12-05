@@ -231,6 +231,8 @@ export type ApiTypeGoldens = [
 	Expect<Equal<Golden<typeof api.tests.seedSupportNotificationClaim>, ['mutation', 'public', { readonly fixtureToken: string; readonly secret: string; }, { readonly notificationId: import("convex/values").GenericId<'pendingAdminNotifications'>; readonly generation: string; readonly claimToken: string; readonly deadline: number; }]>>,
 	Expect<Equal<Golden<typeof api.tests.verifyAccessToken>, ['query', 'public', { readonly token: string; readonly audiences: readonly string[]; readonly secret: string; }, { readonly userId: string; readonly clientId: string; readonly scopes: readonly string[]; readonly expiresAt: number; readonly grant: string; readonly audience: string; readonly useRecordedAt: number | null; } | null]>>,
 	Expect<Equal<Golden<typeof api.tests.verifyTestUserEmail>, ['mutation', 'public', { readonly email: string; readonly secret: string; }, { readonly success: boolean; readonly error?: string | undefined; readonly alreadyVerified?: boolean | undefined; }]>>,
+	Expect<Equal<Golden<typeof api.tours.finish>, ['mutation', 'public', { readonly tourId: 'app-shell'; readonly outcome: 'completed' | 'dismissed'; readonly expectedUserId: string; }, null]>>,
+	Expect<Equal<Golden<typeof api.tours.status>, ['query', 'public', { readonly tourId: 'app-shell'; readonly expectedUserId: string; }, 'completed' | 'dismissed' | null]>>,
 	Expect<Equal<Golden<typeof api.users.dismissPasskeyNudge>, ['mutation', 'public', {}, null]>>,
 	Expect<Equal<Golden<typeof api.users.getPasskeyNudgeDismissal>, ['query', 'public', {}, number]>>,
 	Expect<Equal<Golden<typeof api.users.hasPassword>, ['query', 'public', {}, boolean]>>,
