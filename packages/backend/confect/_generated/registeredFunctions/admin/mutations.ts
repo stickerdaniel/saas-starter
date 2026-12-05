@@ -8,6 +8,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
 
 export default {
 ["banUser"]: RegisteredConvexFunction.register({ ...definitions["banUser"], handler: forward(definitions["banUser"].handler) }),
+["reopenAccount"]: RegisteredConvexFunction.register({ ...definitions["reopenAccount"], handler: forward(definitions["reopenAccount"].handler) }),
 ["revokeUserSessions"]: RegisteredConvexFunction.register({ ...definitions["revokeUserSessions"], handler: forward(definitions["revokeUserSessions"].handler) }),
 ["seedFirstAdmin"]: RegisteredConvexFunction.register({ ...definitions["seedFirstAdmin"], handler: forward(definitions["seedFirstAdmin"].handler) }),
 ["setUserRole"]: RegisteredConvexFunction.register({ ...definitions["setUserRole"], handler: forward(definitions["setUserRole"].handler) }),

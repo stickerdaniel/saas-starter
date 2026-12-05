@@ -9,6 +9,7 @@ import * as val from 'valibot';
 import type { QueryCtx as ConvexQueryCtx } from '../convex/_generated/server';
 import { passwordValidation } from '../shared/schemas/password';
 import databaseSchema from './_generated/schema';
+import { sessionRefusal } from './account/closure';
 import { MutationCtx, QueryCtx } from './_generated/services';
 import { authComponent, createAuth } from './authServer';
 import { credentialAccounts, hasUsablePassword } from './credentialAccounts';
@@ -32,10 +33,6 @@ const betterAuthErrorCode = (error: unknown) =>
 		onNone: () => 'SET_PASSWORD_FAILED',
 		onSome: ({ body }) => body.code
 	});
-
-const ImpersonatedSession = Schema.Struct({
-	session: Schema.Struct({ impersonatedBy: Schema.String })
-});
 
 const passkeyNudgeDismissal = (ctx: Pick<ConvexQueryCtx, 'db'>, userId: string) =>
 	Effect.promise(() =>
@@ -83,26 +80,13 @@ export default GroupImpl.make(databaseSchema, users).pipe(
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* MutationCtx;
+				const refused = yield* Effect.promise(() => sessionRefusal(ctx, userId));
+				if (refused) return { ok: false, code: refused };
+
 				const { auth, headers } = yield* Effect.promise(() =>
 					authComponent.getAuth(createAuth, ctx)
 				);
-
-				const session = yield* Effect.promise(() => auth.api.getSession({ headers }));
-				if (Schema.is(ImpersonatedSession)(session) && session.session.impersonatedBy) {
-					return { ok: false, code: 'IMPERSONATION_NOT_ALLOWED' };
-				}
-
 				const authCtx = yield* Effect.promise(() => auth.$context);
-				const freshAge = authCtx.sessionConfig.freshAge;
-				const sessionCreatedAt = session?.session?.createdAt;
-				if (!sessionCreatedAt) return { ok: false, code: 'SESSION_NOT_FRESH' };
-				if (
-					freshAge !== 0 &&
-					Date.now() - new Date(sessionCreatedAt).getTime() >= freshAge * 1000
-				) {
-					return { ok: false, code: 'SESSION_NOT_FRESH' };
-				}
-
 				if (!val.safeParse(passwordValidation, newPassword).success) {
 					return { ok: false, code: 'PASSWORD_TOO_WEAK' };
 				}

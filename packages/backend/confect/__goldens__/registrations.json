@@ -1,10 +1,16 @@
 {
 	"columns": ["visibility", "kind", "args digest", "returns digest"],
 	"modules": {
+		"account/closure": {
+			"admit": ["internal", "mutation", "5151b7eb8536aa97", "207ab7da372b0993"],
+			"close": ["internal", "action", "5151b7eb8536aa97", "9f51aa529cfbcd8c"],
+			"commit": ["internal", "mutation", "5151b7eb8536aa97", "aa2dc0f012998335"],
+			"continueCleanup": ["internal", "mutation", "3b83ee450a3cde21", "bcde375ebd4cbacf"]
+		},
 		"admin/auditLog/queries": {
-			"getAuditLogCount": ["public", "query", "07b97745cf99c47d", "cddf8275afa15408"],
-			"listAuditLogs": ["public", "query", "baa53cfcdad5b258", "c87a375af3cecdc4"],
-			"resolveAuditLogLastPage": ["public", "query", "fea436c25c6c9a5d", "057bb8c475eaeb7e"],
+			"getAuditLogCount": ["public", "query", "251201ea748b17a4", "cddf8275afa15408"],
+			"listAuditLogs": ["public", "query", "589d71e5403843de", "231a2758f35068d5"],
+			"resolveAuditLogLastPage": ["public", "query", "50843e98420df362", "057bb8c475eaeb7e"],
 			"resolveAuditLogUser": ["public", "query", "3b83ee450a3cde21", "3f2be43c82e6bef4"]
 		},
 		"admin/customerNotifications/admission": {
@@ -49,6 +55,7 @@
 		},
 		"admin/mutations": {
 			"banUser": ["public", "mutation", "756a5ab6a79627a5", "296b6c98fce8621a"],
+			"reopenAccount": ["public", "mutation", "3b83ee450a3cde21", "a94c952aa4077432"],
 			"revokeUserSessions": ["public", "mutation", "3b83ee450a3cde21", "296b6c98fce8621a"],
 			"seedFirstAdmin": ["internal", "mutation", "92a026eb059d4cf1", "70f9faba18dd41a1"],
 			"setUserRole": ["public", "mutation", "34cffabf4b8149cc", "296b6c98fce8621a"],
@@ -103,7 +110,7 @@
 		"admin/queries": {
 			"getDashboardMetrics": ["public", "query", "5151b7eb8536aa97", "9fec8f9995992245"],
 			"getUserCount": ["public", "query", "ebbd33a02cc3b46b", "cddf8275afa15408"],
-			"listUsers": ["public", "query", "d2eb96603d5116a0", "cceee52c9bb1f8c8"],
+			"listUsers": ["public", "query", "d2eb96603d5116a0", "dfe59c89f1ecffef"],
 			"resolveUsersLastPage": ["public", "query", "1d4c04994de31aa6", "057bb8c475eaeb7e"]
 		},
 		"admin/support/mutations": {
@@ -290,7 +297,7 @@
 				"bcde375ebd4cbacf"
 			],
 			"sendResetPasswordEmail": ["internal", "mutation", "04201227d7ffff59", "bcde375ebd4cbacf"],
-			"sendVerificationEmail": ["internal", "mutation", "291132ce0a493b1b", "bcde375ebd4cbacf"]
+			"sendVerificationEmail": ["internal", "mutation", "c3bcf9db80bf806b", "bcde375ebd4cbacf"]
 		},
 		"files/cleanup": {
 			"cleanupExpiredFiles": ["internal", "mutation", "f14bd0a6d604268b", "44e3478819658fcf"]

@@ -5,6 +5,8 @@ import { components } from '../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
+import { otherOpenAdminExists, reopenRefusal, writeReopen } from '../account/closure';
+import { isClosed } from '../account/lifecycle';
 import { authComponent, createAuth } from '../authServer';
 import { AdminRefusal } from '../errorCodecs';
 import RequireAdminImpl from '../middleware/RequireAdmin.impl';
@@ -21,6 +23,12 @@ import {
 import type { BetterAuthUser } from './types';
 
 type AuditedAction = 'ban_user' | 'unban_user' | 'revoke_sessions';
+
+type AuditMetadata =
+	| { reason: string }
+	| { newRole: string; previousRole: string }
+	| { closedAt: number }
+	| Record<never, never>;
 
 const withCtx = <A>(run: (ctx: ConvexMutationCtx) => Promise<A>) =>
 	MutationCtx.use((ctx) => Effect.promise(() => run(ctx)));
@@ -56,9 +64,9 @@ const setRole = (userId: string, role: 'user' | 'admin') =>
 
 const audit = (
 	adminUserId: string,
-	action: AuditedAction | 'set_role',
+	action: AuditedAction | 'set_role' | 'reopen_account',
 	targetUserId: string,
-	metadata: { reason: string } | { newRole: string; previousRole: string } | Record<never, never>
+	metadata: AuditMetadata
 ) =>
 	withCtx((ctx) =>
 		ctx.db.insert('adminAuditLogs', {
@@ -105,6 +113,27 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				);
 			})
 		),
+		FunctionImpl.make(databaseSchema, mutations, 'reopenAccount', ({ userId }) =>
+			Effect.gen(function* () {
+				const admin = yield* CurrentUser;
+				const user = yield* findUser('_id', userId);
+				if (!user || isVisitor(user)) {
+					return yield* Effect.fail(new AdminRefusal({ code: ADMIN_ERROR_CODES.userNotFound }));
+				}
+				const closedAt = user.closedAt;
+				if (typeof closedAt !== 'number') {
+					return yield* Effect.fail(new AdminRefusal({ code: ADMIN_ERROR_CODES.accountNotClosed }));
+				}
+				const code = yield* withCtx((ctx) => reopenRefusal(ctx, { _id: userId, closedAt }));
+				if (code) return { success: false, code } as const;
+				yield* withCtx((ctx) => writeReopen(ctx, userId));
+				if (user.role === 'admin') {
+					yield* withCtx((ctx) => syncAdminPreferences(ctx, { userId, email: user.email }));
+				}
+				yield* audit(admin._id, 'reopen_account', userId, { closedAt });
+				return { success: true } as const;
+			})
+		),
 		FunctionImpl.make(databaseSchema, mutations, 'revokeUserSessions', ({ userId }) =>
 			Effect.gen(function* () {
 				return yield* auditedAuthAction(
@@ -130,7 +159,12 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				}
 				const wasAdmin = user.role === 'admin';
 				const isAdmin = role === 'admin';
-				if (wasAdmin && !isAdmin && (yield* findAdmins(2)).page.length < 2) {
+				if (
+					wasAdmin &&
+					!isAdmin &&
+					!isClosed(user) &&
+					!(yield* withCtx((ctx) => otherOpenAdminExists(ctx, userId)))
+				) {
 					return yield* Effect.fail(new AdminRefusal({ code: ADMIN_ERROR_CODES.lastAdmin }));
 				}
 				yield* setRole(userId, role);

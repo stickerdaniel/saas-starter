@@ -13,6 +13,7 @@ export const AdminUserDataSchema = Schema.Struct({
 	banned: Schema.Boolean,
 	banReason: Schema.optional(Schema.NullOr(Schema.String)),
 	banExpires: Schema.optional(Schema.NullOr(Schema.Number)),
+	closedAt: Schema.optional(Schema.NullOr(Schema.Number)),
 	providers: Schema.mutable(Schema.Array(Schema.String)),
 	createdAt: Schema.optional(Schema.Number),
 	updatedAt: Schema.optional(Schema.Number)
