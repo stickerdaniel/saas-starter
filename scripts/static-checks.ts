@@ -696,6 +696,8 @@ export interface LayoutCommand<O extends Owner> {
 export interface LintProject<O extends Owner> extends LayoutCommand<O> {
 	readonly title: string;
 	readonly startedBy: ReadonlyArray<StarterWorkspace | O>;
+	/** Narrows `startedBy` to named files below this directory. */
+	readonly startedUnder?: string;
 	/** Skipped when setup has removed the creator package. */
 	readonly needsCreatorPackage?: true;
 }
@@ -1963,7 +1965,10 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		? [bunLint, ['lint', '--no-script', '--flavor=eslint', ...eslintFixArgs, '.'], atRoot]
 		: ['bun', ['eslint', '.', '--concurrency', '2', ...eslintFixArgs], atRoot];
 	const oxlint: CommandLine = ['bun', ['oxlint'], atRoot];
-	const namedOwners = new Set(ledgerInputs.map((file) => layout.ownerOf(file)));
+	const startedByNamedFile = ({ startedBy, startedUnder = '' }: LintProject<Owner>) =>
+		ledgerInputs.some(
+			(file) => file.startsWith(startedUnder) && startedBy.includes(layout.ownerOf(file))
+		);
 	const lintProjects = Object.entries(layout.lintProjects).map(
 		([name, project]) =>
 			({
@@ -1971,7 +1976,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 				project,
 				line: command(project),
 				state:
-					mode !== 'full' && !project.startedBy.some((owner) => namedOwners.has(owner))
+					mode !== 'full' && !startedByNamedFile(project)
 						? 'no named file'
 						: project.needsCreatorPackage && creatorState === 'absent'
 							? 'no creator package'

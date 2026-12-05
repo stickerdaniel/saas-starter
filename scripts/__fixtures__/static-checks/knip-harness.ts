@@ -109,6 +109,7 @@ const CHECKER_TEMPLATE_FILES = [
 const CHECKER_TEMPLATE_STUBS: Record<string, string> = {
 	'README.md': 'A static checker fixture.\n',
 	'.agents/skills/fixture/scripts/source.ts': 'export const fixture = true;\n',
+	'infra/stage.ts': 'export const stage = true;\n',
 	'docs/.gitkeep': ''
 };
 // Bun canonicalizes the checker's module path through the operating-system API, while

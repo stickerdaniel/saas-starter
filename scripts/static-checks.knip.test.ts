@@ -136,6 +136,7 @@ const LINTED_SOURCE = 'packages/tooling/src/test-executable.ts';
 const EVERY_KNIP_PROJECT = [
 	'',
 	'apps/web',
+	'infra',
 	'packages/backend',
 	'packages/create-saas-starter',
 	'packages/emails',
@@ -794,6 +795,12 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		['the full CI gate', ['--ci'], undefined, EVERY_KNIP_PROJECT],
 		['the full-project lint scope', ['--ci', '--scope', 'lint'], undefined, EVERY_KNIP_PROJECT],
 		['a named lint file', ['--ci', '--scope', 'lint', 'README.md'], undefined, ['']],
+		[
+			'a named deploy stack file',
+			['--ci', '--scope', 'lint', 'infra/stage.ts'],
+			undefined,
+			['', 'infra']
+		],
 		[
 			'a nonempty files-from stream',
 			['--ci', '--scope', 'lint', '--files-from', '-'],
