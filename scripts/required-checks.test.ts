@@ -252,6 +252,14 @@ describe('required verdict', () => {
 		expect(evaluate(head).state).toBe('success');
 	});
 
+	it('passes when the preview E2E run of the head cancels the supersede run', () => {
+		const head = greenHead();
+		const supersede = run('Supersede Preview E2E', 'supersede-preview-e2e.yml', 'cancelled');
+		head.runs.push(supersede);
+		head.checkRuns.push(job(supersede, 'Cancel older preview E2E', 'cancelled'));
+		expect(evaluate(head).state).toBe('success');
+	});
+
 	it('keeps the description within the commit status limit', () => {
 		const head = greenHead();
 		for (let shard = 1; shard <= 12; shard += 1)
