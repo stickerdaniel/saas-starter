@@ -1,35 +1,23 @@
 import fs from 'fs';
 import { normalizeSiteOrigin } from '../../src/lib/config/origin';
 import { validateConvexEnvironment } from '../validate-convex-env';
-import { required } from '@repo/tooling/src/required.ts';
-import { readBranchHead } from './branch-head';
+import { BRANCH_HEAD_COMMAND, isBranchHead, otherBranchHead } from './branch-head';
 import {
 	checkAborted,
 	createDeploymentExecution,
 	DeploymentError,
-	RequestStatusError,
 	requireCommand,
 	throwIfStopped,
 	type DeploymentExecution
 } from './execution';
 import type { PlatformContext } from './platform';
 import {
-	buildGeneration,
-	decide,
-	GENERATION_ENV,
-	GUARD_COMMAND,
-	GUARD_REFUSAL,
-	observePreview,
-	readMarker,
-	type Generation,
-	type MarkerRead
-} from './preview-guard';
-import {
 	applyPreviewPrune,
 	normalizeIdentifier,
 	planPreviewPrune,
 	previewManagement,
-	type PreviewManagement
+	type Preview,
+	type PruneDeps
 } from './prune-previews';
 import { colors, stripAnsi } from './utils';
 
@@ -38,8 +26,6 @@ export interface ConvexDeployment {
 	urlSlug: string | null;
 	/** Deployment name only, used for --deployment-name CLI flag (e.g., "curious-lark-703") */
 	name: string | null;
-	/** The preview generation the final check expects on the preview. */
-	generation?: Generation;
 }
 
 export async function prepareAiChatHistory(
@@ -196,9 +182,7 @@ export async function validateConvexEnv(
 }
 
 const MAX_RECOVERY_ATTEMPTS = 3;
-const MAX_DEPLOY_EXECUTIONS = MAX_RECOVERY_ATTEMPTS + 1;
 const POST_PRUNE_DELAY_MS = 10_000;
-const FINAL_CHECK_TRIES = 3;
 
 /** A failed or partially unparseable remote listing must never authorize deletion. */
 async function fetchLiveBranches(execution: DeploymentExecution): Promise<Set<string> | null> {
@@ -216,169 +200,112 @@ async function fetchLiveBranches(execution: DeploymentExecution): Promise<Set<st
 }
 
 export interface PreviewRecovery {
-	management?: PreviewManagement;
+	management?: PruneDeps;
 	now?: () => number;
+	/** When this build started; a branch preview created later belongs to another build. */
+	startedAt?: number;
 	protectedBranches?: ReadonlySet<string>;
 	protectedDeployments?: ReadonlySet<string>;
 	currentDeployment?: string | null;
 }
 
-// The CLI retries a 404 from the deployment for about 30 seconds, then prints
-// `Error fetching POST https://<name>.convex.cloud/api/... 404 Not Found`.
-const DELETED_TARGET = /https:\/\/[^\s/]+\.convex\.cloud\/\S* 404 Not Found|\bDeploymentNotFound\b/;
-const PUSH_COLLISION =
-	/Environment variables have changed during push|Schema was overwritten by another push\.|Schema or environment variables changed during push/;
-const CONVEX_CLOUD_URL = /https:\/\/(([a-z0-9-]+)(?:\.[a-z0-9-]+)*)\.convex\.cloud/g;
-const DEPLOYED_LINE = /Deployed Convex functions to (\S+)/g;
-const DEPLOYMENT_URL = /^https:\/\/(([a-z0-9-]+)(?:\.[a-z0-9-]+)?)\.convex\.cloud\/?$/;
-const PREVIEW_DEPLOY_KEY = /^preview:[^:|]+:[^:|]+\|.+$/;
+const MAX_PREVIEW_REJOINS = 2;
 
-/** Throws once origin names another commit as the head of `branch`. */
-async function requireBranchHead(
+/** The branch's preview, or undefined when the management API is unavailable or lists none. */
+async function branchPreview(
 	branch: string,
-	generation: Generation,
-	execution: DeploymentExecution
+	execution: DeploymentExecution,
+	recovery: PreviewRecovery
+): Promise<Preview | undefined> {
+	const token = execution.env.CONVEX_MANAGEMENT_TOKEN;
+	const projectId = execution.env.CONVEX_PROJECT_ID;
+	if (!token || !projectId) return undefined;
+	try {
+		const previews = await (recovery.management ?? previewManagement).list(
+			token,
+			projectId,
+			execution
+		);
+		return previews.find((preview) => preview.previewIdentifier === branch);
+	} catch (error) {
+		checkAborted(execution.signal);
+		console.warn(`Could not list the Convex previews: ${(error as Error).message}`);
+		return undefined;
+	}
+}
+
+/**
+ * `--preview-create` deletes the branch's preview. A preview created after this
+ * build started belongs to a build of this branch that claimed it in the
+ * meantime, so this build stops instead of deleting it.
+ */
+async function leavePreviewToLaterClaim(
+	branch: string,
+	execution: DeploymentExecution,
+	recovery: PreviewRecovery
 ): Promise<void> {
-	const head = await readBranchHead(branch, generation.commit, execution);
-	console.log(`Head of ${branch} on origin: ${head}`);
-	if (head === 'other') {
+	const startedAt = recovery.startedAt ?? performance.timeOrigin;
+	const preview = await branchPreview(branch, execution, recovery);
+	if (preview && preview.createTime > startedAt) {
 		throw new DeploymentError(
 			'superseded',
-			`Another commit is the head of ${branch} on origin; this build leaves the preview to that commit's build.`
+			`Another build of ${branch} created its Convex preview ${preview.name} after this build started; this build leaves that preview to it.`
 		);
 	}
-}
-
-async function deletePreview(
-	name: string,
-	execution: DeploymentExecution,
-	management: PreviewManagement
-): Promise<void> {
-	console.log(`Deleting Convex preview ${name}...`);
-	try {
-		await management.remove(previewKeyOf(execution), name, execution);
-	} catch (error) {
-		if (!(error instanceof RequestStatusError && error.status === 404)) throw error;
-	}
-}
-
-function previewKeyOf(execution: DeploymentExecution): string {
-	return required(execution.env.CONVEX_PREVIEW_DEPLOY_KEY, 'CONVEX_PREVIEW_DEPLOY_KEY');
-}
-
-/** Steps 1 to 3 of an attempt: observe the branch preview, read the head, delete a stale preview. */
-async function preparePreviewClaim(
-	branch: string,
-	generation: Generation,
-	attempt: number,
-	execution: DeploymentExecution,
-	management: PreviewManagement
-): Promise<void> {
-	const observation = await observePreview(branch, execution, (name) =>
-		management.read(previewKeyOf(execution), name, execution)
-	);
-	console.log(
-		observation.kind === 'none'
-			? `No Convex preview for ${branch}.`
-			: `Convex preview ${observation.name}: ${
-					observation.kind === 'marked'
-						? `marked ${observation.generation.value}`
-						: observation.pushed
-							? 'unmarked, pushed'
-							: 'unmarked, never pushed'
-				}`
-	);
-	await requireBranchHead(branch, generation, execution);
-	const decision = decide(observation, generation, attempt);
-	if (decision.kind === 'superseded') throw new DeploymentError('superseded', decision.reason);
-	if (decision.kind === 'delete') await deletePreview(decision.name, execution, management);
-}
-
-async function prunePreviewForQuota(
-	platform: PlatformContext,
-	execution: DeploymentExecution,
-	recovery: PreviewRecovery,
-	management: PreviewManagement,
-	credentials: { token: string; projectId: string },
-	round: number
-): Promise<void> {
-	checkAborted(execution.signal);
-	// Re-read both snapshots before every round; don't keep deleting from a stale list.
-	const liveBranches = await fetchLiveBranches(execution);
-	if (liveBranches === null) {
-		throw new DeploymentError(
-			'prune_blocked',
-			'Preview quota recovery blocked: live branches are unknown.'
-		);
-	}
-	const previews = await management.list(credentials.token, credentials.projectId, execution);
-	const plan = planPreviewPrune({
-		projectId: credentials.projectId,
-		previews,
-		currentBranch: platform.gitRef,
-		currentDeployment: recovery.currentDeployment,
-		liveBranches,
-		protectedBranches: new Set([
-			execution.env.PRODUCTION_BRANCH || 'main',
-			...(recovery.protectedBranches ?? [])
-		]),
-		protectedDeployments: recovery.protectedDeployments,
-		now: (recovery.now ?? Date.now)()
-	});
-	if (plan.kind === 'no_candidate') {
-		throw new DeploymentError('prune_blocked', `Preview quota recovery blocked: ${plan.reason}.`);
-	}
-	const applied = await applyPreviewPrune(plan, {
-		token: credentials.token,
-		projectId: credentials.projectId,
-		remove: management.remove,
-		signal: execution.signal,
-		timeoutMs: execution.timeoutMs
-	});
-	console.log(`[${round}/${MAX_RECOVERY_ATTEMPTS}] Pruned preview: ${applied.pruned}`);
-	console.log(`Waiting ${POST_PRUNE_DELAY_MS / 1000}s for Convex quota propagation...`);
-	await execution.sleep(POST_PRUNE_DELAY_MS);
-}
-
-function firstTarget(output: string): ConvexDeployment {
-	const first = output.matchAll(CONVEX_CLOUD_URL).next().value;
-	return { urlSlug: first?.[1] ?? null, name: first?.[2] ?? null };
 }
 
 /**
- * The deployment of the CLI's success line. Every other convex.cloud URL of the
- * output must name the same host.
+ * Fails a preview build whose Convex preview another build of the branch
+ * replaced, so its frontend never ships against a deleted backend.
  */
-function pushedTarget(output: string): ConvexDeployment {
-	const urls = new Set([...output.matchAll(DEPLOYED_LINE)].map((match) => match[1]));
-	const [url] = urls;
-	if (urls.size !== 1 || !url) {
+export async function confirmPreviewOwnership(
+	deployment: ConvexDeployment,
+	platform: PlatformContext,
+	execution = createDeploymentExecution(),
+	recovery: PreviewRecovery = {}
+): Promise<void> {
+	if (!platform.isPreview || !platform.gitRef || !deployment.name) return;
+	const preview = await branchPreview(platform.gitRef, execution, recovery);
+	if (preview && preview.name !== deployment.name) {
 		throw new DeploymentError(
-			'configuration',
-			`The Convex deploy output holds ${urls.size} success lines; this build cannot tell its deployment.`
+			'superseded',
+			`Another build replaced Convex preview ${deployment.name} of ${platform.gitRef} with ${preview.name}; this build's frontend would use the deleted one.`
 		);
 	}
-	const target = url.match(DEPLOYMENT_URL);
-	if (!target?.[1] || !target[2]) {
-		throw new DeploymentError('configuration', `The Convex deploy succeeded on a malformed URL.`);
-	}
-	const urlSlug = target[1];
-	if ([...output.matchAll(CONVEX_CLOUD_URL)].some((match) => match[1] !== urlSlug)) {
-		throw new DeploymentError(
-			'configuration',
-			`The Convex deploy output names another deployment URL than ${urlSlug}.convex.cloud.`
-		);
-	}
-	return { urlSlug, name: target[2] };
 }
 
+/** Stops a build once origin names another commit as the head of `branch`. */
+async function leavePreviewToNewerHead(
+	branch: string,
+	execution: DeploymentExecution
+): Promise<void> {
+	const head = await otherBranchHead(branch, execution);
+	if (head) {
+		throw new DeploymentError(
+			'superseded',
+			`${branch} is at ${head} on origin; this build leaves the preview to that commit's build.`
+		);
+	}
+}
+// The CLI retries a 404 from the deployment for about 30 seconds, then prints
+// `Error fetching POST https://<name>.convex.cloud/api/... 404 Not Found`.
+const DELETED_TARGET = /https:\/\/[^\s/]+\.convex\.cloud\/\S* 404 Not Found/;
+
 /**
- * Deploys the Convex functions, with up to four `convex deploy` executions per
- * build. A preview build of a branch claims the branch preview without deleting
- * it, after it deleted a preview of another generation by its observed name;
- * the `--cmd` guard marks the preview with this build's generation or refuses
- * it before the push. A refusal, a deleted target or a push collision starts a
- * new attempt. A preview quota error prunes one preview, waits, and retries.
+ * Deploy once; only a preview quota error can authorize up to three prune/retry
+ * rounds. `--preview-create` deletes the branch's preview before it creates a
+ * new one, so a build whose commit is no longer the branch head on origin stops
+ * before it and before each quota retry: the head's build owns the preview. A
+ * build without git access cannot tell and deploys. A concurrent build of the
+ * same branch can still delete this build's target mid-push. The branch head
+ * then deploys to that build's preview with `--preview-name`, which reuses it;
+ * other builds fail instead.
+ *
+ * A rejoined build sets SITE_URL on the shared backend, so only a build whose
+ * site URL is the branch's shared preview alias rejoins. The CLI confirms the head
+ * again after it claims the preview and before it pushes. A preview claimed
+ * before that check cannot belong to a newer commit, because a build creates
+ * its preview only after its commit reaches origin.
  */
 export async function deployConvex(
 	platform: PlatformContext,
@@ -386,16 +313,9 @@ export async function deployConvex(
 	recovery: PreviewRecovery = {}
 ): Promise<ConvexDeployment> {
 	checkAborted(execution.signal);
-	const branch = platform.isPreview ? platform.gitRef : null;
 	const args = ['convex', 'deploy'];
 	if (platform.isPreview) {
 		const previewKey = execution.env.CONVEX_PREVIEW_DEPLOY_KEY;
-		if (branch && !PREVIEW_DEPLOY_KEY.test(previewKey ?? '')) {
-			throw new DeploymentError(
-				'configuration',
-				'CONVEX_PREVIEW_DEPLOY_KEY must be a Convex preview deploy key (preview:<team>:<project>|<key>).'
-			);
-		}
 		if (previewKey) {
 			execution.env.CONVEX_DEPLOY_KEY = previewKey;
 			console.log('Using Convex preview deploy key');
@@ -405,121 +325,120 @@ export async function deployConvex(
 				'CONVEX_PREVIEW_DEPLOY_KEY not set for preview build — would deploy to production. Aborting.'
 			);
 		}
-	}
-	const generation = branch ? buildGeneration(execution.env, platform.siteUrl) : null;
-	if (branch) {
-		args.push(
-			'--preview-name',
-			branch,
-			'--cmd-url-env-var-name',
-			'CONVEX_URL',
-			'--cmd',
-			GUARD_COMMAND
-		);
+		if (platform.gitRef) {
+			await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
+			await leavePreviewToNewerHead(platform.gitRef, execution);
+			args.push('--preview-create', platform.gitRef);
+		}
 	}
 	const token = execution.env.CONVEX_MANAGEMENT_TOKEN;
 	const projectId = execution.env.CONVEX_PROJECT_ID;
 	const management = recovery.management ?? previewManagement;
-	const env = {
-		...convexDeployEnvironment(platform, execution.env),
-		...(generation && { [GENERATION_ENV]: generation.value })
-	};
-
-	for (let executions = 1; ; executions++) {
-		if (branch && generation) {
-			await preparePreviewClaim(branch, generation, executions, execution, management);
-		}
-		console.log('Deploying Convex functions...');
-		const result = await execution.run({ command: 'bunx', args, output: 'capture', env });
-		throwIfStopped(result);
-		const output = stripAnsi(result.stdout + '\n' + result.stderr);
-		for (const line of output.split('\n'))
-			if (line.startsWith('preview-guard: ')) console.log(line);
-		if (result.ok) {
-			const deployment = branch ? pushedTarget(output) : firstTarget(output);
-			if (deployment.name) {
-				console.log(`Detected Convex deployment: ${deployment.name}`);
-				if (deployment.urlSlug !== deployment.name)
-					console.log(`  Regional URL: ${deployment.urlSlug}.convex.cloud`);
-			} else {
-				console.warn(
-					`${colors.yellow}Warning: Could not parse deployment URL from convex deploy output${colors.reset}`
-				);
+	console.log('Deploying Convex functions...');
+	let { result } = await execution.retry(
+		{
+			command: 'bunx',
+			args,
+			output: 'capture',
+			env: convexDeployEnvironment(platform, execution.env)
+		},
+		{
+			// Includes the initial deployment; there is no extra execution on exhaustion.
+			maxAttempts: MAX_RECOVERY_ATTEMPTS + 1,
+			delay: { kind: 'fixed', delayMs: POST_PRUNE_DELAY_MS },
+			shouldRetry: (failure) =>
+				platform.isPreview &&
+				!!token &&
+				!!projectId &&
+				failure.kind === 'non_zero_exit' &&
+				/DeploymentQuotaReached/.test(stripAnsi(failure.stdout + '\n' + failure.stderr)),
+			onFailedAttempt: async ({ attempt, willRetry }) => {
+				if (!willRetry || !token || !projectId) return;
+				checkAborted(execution.signal);
+				// Re-read both snapshots before every round; don't keep deleting from a stale list.
+				const liveBranches = await fetchLiveBranches(execution);
+				if (liveBranches === null) {
+					throw new DeploymentError(
+						'prune_blocked',
+						'Preview quota recovery blocked: live branches are unknown.'
+					);
+				}
+				const previews = await management.list(token, projectId, execution);
+				const plan = planPreviewPrune({
+					projectId,
+					previews,
+					currentBranch: platform.gitRef,
+					currentDeployment: recovery.currentDeployment,
+					liveBranches,
+					protectedBranches: new Set([
+						execution.env.PRODUCTION_BRANCH || 'main',
+						...(recovery.protectedBranches ?? [])
+					]),
+					protectedDeployments: recovery.protectedDeployments,
+					now: (recovery.now ?? Date.now)()
+				});
+				if (plan.kind === 'no_candidate') {
+					throw new DeploymentError(
+						'prune_blocked',
+						`Preview quota recovery blocked: ${plan.reason}.`
+					);
+				}
+				const applied = await applyPreviewPrune(plan, {
+					token,
+					projectId,
+					remove: management.remove,
+					signal: execution.signal,
+					timeoutMs: execution.timeoutMs
+				});
+				console.log(`[${attempt}/${MAX_RECOVERY_ATTEMPTS}] Pruned preview: ${applied.pruned}`);
+				console.log(`Waiting ${POST_PRUNE_DELAY_MS / 1000}s for Convex quota propagation...`);
+			},
+			// The retry repeats `--preview-create`, so a commit pushed or a build that
+			// claimed the preview during the rounds so far owns it.
+			beforeRetry: async () => {
+				if (!platform.gitRef) return;
+				await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
+				await leavePreviewToNewerHead(platform.gitRef, execution);
 			}
-			return generation ? { ...deployment, generation } : deployment;
 		}
-		const remains =
-			executions < MAX_DEPLOY_EXECUTIONS &&
-			result.kind === 'non_zero_exit' &&
-			result.exitCode !== undefined &&
-			result.signal === undefined;
+	);
+	const previewName = platform.isPreview && platform.siteUrlIsBranchAlias ? platform.gitRef : null;
+	for (let rejoin = 1; previewName && rejoin <= MAX_PREVIEW_REJOINS; rejoin++) {
 		if (
-			remains &&
-			branch &&
-			(GUARD_REFUSAL.test(output) || DELETED_TARGET.test(output) || PUSH_COLLISION.test(output))
-		) {
-			console.log(`Deploy attempt ${executions} ended; observing the preview again.`);
-			continue;
+			result.ok ||
+			result.kind !== 'non_zero_exit' ||
+			!DELETED_TARGET.test(stripAnsi(result.stdout + '\n' + result.stderr))
+		)
+			break;
+		console.log(`Another build of ${previewName} replaced this build's Convex preview.`);
+		if (!(await isBranchHead(previewName, execution))) {
+			console.log(`This commit is not the confirmed head of ${previewName}; leaving that preview.`);
+			break;
 		}
-		if (
-			remains &&
-			platform.isPreview &&
-			token &&
-			projectId &&
-			/DeploymentQuotaReached/.test(output)
-		) {
-			if (branch && generation) await requireBranchHead(branch, generation, execution);
-			await prunePreviewForQuota(
-				platform,
-				execution,
-				recovery,
-				management,
-				{ token, projectId },
-				executions
-			);
-			continue;
-		}
-		// A preview pushes to an empty or seeded preview database, so its output holds
-		// no production data. Production schema errors can print stored documents.
-		requireCommand(result, 'Convex deployment failed.', { showOutput: platform.isPreview });
+		console.log(`Deploying to that preview (${rejoin}/${MAX_PREVIEW_REJOINS})...`);
+		result = await execution.run({
+			command: 'bunx',
+			args: ['convex', 'deploy', '--preview-name', previewName, '--cmd', BRANCH_HEAD_COMMAND],
+			output: 'capture',
+			env: convexDeployEnvironment(platform, execution.env)
+		});
 	}
-}
-
-/**
- * Fails a preview build whose Convex preview another build replaced or marked
- * in the meantime, so its frontend never ships against a backend of another
- * generation.
- */
-export async function confirmPreviewOwnership(
-	deployment: ConvexDeployment,
-	platform: PlatformContext,
-	execution = createDeploymentExecution()
-): Promise<void> {
-	const generation = deployment.generation;
-	if (!platform.isPreview || !platform.gitRef || !generation) return;
-	const name = deployment.name;
-	if (!name) throw new DeploymentError('configuration', 'The preview deployment has no name.');
-	for (let attempt = 1; ; attempt++) {
-		let read: MarkerRead;
-		try {
-			read = await readMarker(name, execution);
-		} catch (error) {
-			if (
-				attempt < FINAL_CHECK_TRIES &&
-				error instanceof DeploymentError &&
-				error.code === 'command_failed'
-			)
-				continue;
-			throw error;
-		}
-		if (read.kind === 'marked' && read.generation.value === generation.value) return;
-		throw new DeploymentError(
-			'superseded',
-			read.kind === 'deleted'
-				? `Another build deleted Convex preview ${name}; this build's frontend would use the deleted one.`
-				: `Convex preview ${name} no longer carries this build's generation; this build leaves it to the build that marked it.`
+	// A preview pushes to an empty or seeded preview database, so its output holds
+	// no production data. Production schema errors can print stored documents.
+	requireCommand(result, 'Convex deployment failed.', { showOutput: platform.isPreview });
+	const combined = stripAnsi(result.stdout + '\n' + result.stderr);
+	const match = combined.match(/https:\/\/(([a-z0-9-]+)(?:\.[a-z0-9-]+)*)\.convex\.cloud/);
+	const urlSlug = match?.[1] ?? null;
+	const name = match?.[2] ?? null;
+	if (name) {
+		console.log(`Detected Convex deployment: ${name}`);
+		if (urlSlug !== name) console.log(`  Regional URL: ${urlSlug}.convex.cloud`);
+	} else {
+		console.warn(
+			`${colors.yellow}Warning: Could not parse deployment URL from convex deploy output${colors.reset}`
 		);
 	}
+	return { urlSlug, name };
 }
 
 /** Set SITE_URL, verify it, validate required values, then seed the preview admin. */

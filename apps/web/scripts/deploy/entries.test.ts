@@ -40,27 +40,6 @@ describe('Cloudflare deployment entries', () => {
 		);
 		expect(fetch).not.toHaveBeenCalled();
 	});
-	const preview = {
-		WORKERS_CI_BRANCH: 'feature',
-		WORKERS_CI_COMMIT_SHA: 'a'.repeat(40),
-		WORKERS_NAME: 'worker'
-	};
-	const UPLOAD = 'bunx varlock-wrangler versions upload --preview-alias feature';
-	it.each([
-		{ head: 'mine', remote: { stdout: `${'a'.repeat(40)}\trefs/heads/feature\n` } },
-		{ head: 'unknown', remote: { exitCode: 128 } }
-	])('uploads a preview whose head read is $head', async ({ remote }) => {
-		const h = harness(preview, (request) => (request.command === 'git' ? remote : {}));
-		await upload(h.execution);
-		expect(h.events.at(-1)).toBe(UPLOAD);
-	});
-	it('uploads nothing once another commit is the branch head', async () => {
-		const h = harness(preview, (request) =>
-			request.command === 'git' ? { stdout: `${'b'.repeat(40)}\trefs/heads/feature\n` } : {}
-		);
-		await expect(upload(h.execution)).rejects.toMatchObject({ code: 'superseded' });
-		expect(h.events).toEqual(['git ls-remote origin refs/heads/feature']);
-	});
 	it('uploads production without an alias and rejects missing preview worker names before any process', async () => {
 		const h = harness({ WORKERS_CI_BRANCH: 'main' });
 		await upload(h.execution);

@@ -450,7 +450,7 @@ function pullRequestEvent(
 // is how a late build of an older commit tells itself apart.
 function checkRunEvent(
 	workflow: string,
-	run: RunFixture & { build?: string; associated?: boolean; conclusion?: string }
+	run: RunFixture & { build?: string; associated?: boolean }
 ): ExpressionContexts {
 	const repo = {
 		id: 1040341837,
@@ -465,7 +465,7 @@ function checkRunEvent(
 			name: 'Workers Builds: saas-starter',
 			head_sha: build,
 			status: 'completed',
-			conclusion: run.conclusion ?? 'success',
+			conclusion: 'success',
 			app: { id: 85455, slug: 'cloudflare-workers-and-pages' },
 			check_suite: { id: 110015208275, head_branch: branchOf(run.pr), head_sha: build },
 			output: {
@@ -791,34 +791,6 @@ describe('pull request run supersession', () => {
 			expect(push(run).group, `${label} must not cancel the head build run`).not.toBe(olderBuild);
 		}
 	});
-
-	// A failed build of the head SHA no longer touches the shared preview, so it
-	// must not cancel the head's run; it still reports the failed E2E status.
-	it.each(['failure', 'cancelled', 'skipped', 'timed_out'])(
-		'a %s build of the head never cancels the head build run',
-		(conclusion) => {
-			const e2e = parsedWorkflow('e2e-preview-cf.yml');
-			const head = resolveConcurrency(
-				e2e.concurrency,
-				checkRunEvent(e2e.name!, { pr: 1276, head: NEWER_HEAD, runId: '40809222845' })
-			)!.group;
-			const failed = checkRunEvent(e2e.name!, {
-				pr: 1276,
-				head: NEWER_HEAD,
-				runId: '40809222846',
-				conclusion
-			});
-			expect(resolveConcurrency(e2e.concurrency, failed)!.group).not.toBe(head);
-			expect(
-				runsWhen(e2e.jobs['e2e-build-failed']?.if, failed, {
-					success: true,
-					failure: false,
-					cancelled: false
-				}),
-				'the failed build still reports its E2E status'
-			).toBe(true);
-		}
-	);
 
 	// Closing a pull request deletes its Convex preview within seconds, while the
 	// branch's preview E2E run may still be testing it.

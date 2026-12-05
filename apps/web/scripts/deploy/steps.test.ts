@@ -2,7 +2,9 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BRANCH_HEAD_COMMAND } from './branch-head';
 import { detectPlatform, type PlatformContext } from './platform';
+import { required } from '@repo/tooling/src/required.ts';
 import {
 	computeBuildEnv,
 	deployConvex,
@@ -14,18 +16,14 @@ import {
 	writeE2eConfig,
 	type ConvexDeployment
 } from './steps';
-import { main } from '../deploy';
-import type { SpawnRequest } from '../process/command-runner';
-import { defaultReply, harness, PREVIEW_DEPLOY_KEY, previewEnv } from './__fixtures__/execution';
 import {
-	BRANCH,
-	cliOutput,
-	previewModel,
-	type Effect,
-	type ModelBuild,
-	type PreviewModel
-} from './__fixtures__/preview-model';
-import { readPreviewDeployment } from './prune-previews';
+	defaultReply,
+	harness,
+	NOW,
+	previewEnv,
+	productionEnv,
+	quotaFailure
+} from './__fixtures__/execution';
 
 const deployment: ConvexDeployment = {
 	urlSlug: 'curious-lark-703.eu-west-1',
@@ -101,6 +99,7 @@ function makePlatform(overrides: Partial<PlatformContext> = {}): PlatformContext
 		gitRef: 'main',
 		isPreview: false,
 		siteUrl: 'https://myapp.example.workers.dev',
+		siteUrlIsBranchAlias: false,
 		...overrides
 	};
 }
@@ -334,9 +333,7 @@ describe('deployConvex Cloudflare environment', () => {
 		'WORKERS_CI_BRANCH',
 		'PRODUCTION_BRANCH',
 		'CONVEX_DEPLOY_KEY',
-		'CONVEX_PREVIEW_DEPLOY_KEY',
-		'WORKERS_NAME',
-		'WORKERS_SUBDOMAIN'
+		'CONVEX_PREVIEW_DEPLOY_KEY'
 	] as const;
 	const saved: Record<string, string | undefined> = {};
 
@@ -461,9 +458,7 @@ describe('deployConvex Cloudflare environment', () => {
 		Object.assign(process.env, env, {
 			PRODUCTION_BRANCH: 'production',
 			CONVEX_DEPLOY_KEY: 'prod:key',
-			CONVEX_PREVIEW_DEPLOY_KEY: 'preview:team:project|preview-token',
-			WORKERS_NAME: 'app',
-			WORKERS_SUBDOMAIN: 'team'
+			CONVEX_PREVIEW_DEPLOY_KEY: 'preview:key'
 		});
 		const originalBranch = process.env[branchKey];
 		const platform = detectPlatform();
@@ -473,17 +468,10 @@ describe('deployConvex Cloudflare environment', () => {
 		const h = harness({ ...process.env });
 		await deployConvex(platform, h.execution);
 
-		const request = h.spawn.mock.calls.find(([{ args }]) => args[1] === 'deploy')![0];
-		expect(request.args).toEqual([
-			'convex',
-			'deploy',
-			'--preview-name',
-			originalBranch,
-			'--cmd-url-env-var-name',
-			'CONVEX_URL',
-			'--cmd',
-			'bun scripts/deploy/preview-guard.ts'
-		]);
+		expect(h.spawn).toHaveBeenCalledTimes(1);
+		const request = h.spawn.mock.calls[0]![0];
+		expect(request.command).toBe('bunx');
+		expect(request.args).toEqual(['convex', 'deploy', '--preview-create', originalBranch]);
 		expect(request.env?.[branchKey]).toBe(originalBranch);
 		expect(process.env[branchKey]).toBe(originalBranch);
 	});
@@ -506,503 +494,389 @@ describe('deployment-key fallback in the invocation environment', () => {
 });
 
 describe('concurrent preview builds of one branch', () => {
-	const NEW = 'b'.repeat(40);
-	const OLD = 'c'.repeat(40);
-	const OLDER = 'd'.repeat(40);
-	const workers = (commit?: string): NodeJS.ProcessEnv => ({
+	const head = 'a'.repeat(40);
+	const newer = 'b'.repeat(40);
+	const older = 'c'.repeat(40);
+	const env = {
 		WORKERS_CI: '1',
-		WORKERS_CI_BRANCH: BRANCH,
-		...(commit && { WORKERS_CI_COMMIT_SHA: commit }),
+		WORKERS_CI_BRANCH: 'current',
+		WORKERS_CI_COMMIT_SHA: head,
 		WORKERS_NAME: 'app',
 		WORKERS_SUBDOMAIN: 'team',
-		CONVEX_PREVIEW_DEPLOY_KEY: PREVIEW_DEPLOY_KEY
-	});
-	const vercel = (commit: string, host: string): NodeJS.ProcessEnv => ({
-		VERCEL: '1',
-		VERCEL_ENV: 'preview',
-		VERCEL_URL: host,
-		VERCEL_GIT_COMMIT_REF: BRANCH,
-		VERCEL_GIT_COMMIT_SHA: commit,
-		CONVEX_PREVIEW_DEPLOY_KEY: PREVIEW_DEPLOY_KEY
-	});
-	const pages = (commit: string, url?: string): NodeJS.ProcessEnv => ({
-		CF_PAGES: '1',
-		CF_PAGES_BRANCH: BRANCH,
-		CF_PAGES_COMMIT_SHA: commit,
-		...(url ? { CF_PAGES_URL: url } : { WORKERS_NAME: 'app', WORKERS_SUBDOMAIN: 'team' }),
-		CONVEX_PREVIEW_DEPLOY_KEY: PREVIEW_DEPLOY_KEY
-	});
-	const ALIAS = 'https://current-app.team.workers.dev';
-	const marker = (commit: string, site = ALIAS) => `${commit} ${site}`;
-	const READS = new Set<Effect>(['lookup', 'marker-read', 'pushed-read', 'head-read']);
-	const seeded = (build: ModelBuild) =>
-		build.events.some((event) => event.endsWith('previewDev:ensurePreviewAdmin'));
-	const pushedBy = (model: PreviewModel, label: string) =>
-		[...model.state.deployments.values()].filter((d) => d.pushedBy.includes(label));
+		CONVEX_PREVIEW_DEPLOY_KEY: 'preview-key'
+	};
+	const rejoin = `bunx convex deploy --preview-name current --cmd ${BRANCH_HEAD_COMMAND}`;
+	// What `convex deploy` prints after another `--preview-create` deleted its target.
+	const replaced = {
+		exitCode: 1,
+		stderr:
+			'✖ Error fetching POST  https://gone-1.eu-west-1.convex.cloud/api/get_config_hashes 404 Not Found'
+	};
+	const deploys = (events: string[]) => events.filter((event) => event.includes('convex deploy'));
+
+	/**
+	 * The origin head and the branch's Convex preview that concurrent builds
+	 * share. A preview holds the commit whose code it runs. The fake CLI runs
+	 * `--cmd` as the head check between its claim and its push.
+	 */
+	function sharedPreview(origin: string) {
+		let created = 0;
+		const state = {
+			origin,
+			preview: null as { name: string; code: string; siteUrl: string | null } | null
+		};
+		/** Another build's `--preview-create`. */
+		const replace = (code: string, siteUrl: string | null = null) => {
+			state.preview = { name: `preview-${++created}`, code, siteUrl };
+		};
+		/**
+		 * One build whose own `--preview-create` lost its target to another build.
+		 * `afterHeadCheck` runs once, after the head check that follows that loss.
+		 */
+		const build = (buildEnv: NodeJS.ProcessEnv, afterHeadCheck = () => {}) => {
+			const commit =
+				buildEnv.WORKERS_CI_COMMIT_SHA ||
+				buildEnv.CF_PAGES_COMMIT_SHA ||
+				buildEnv.VERCEL_GIT_COMMIT_SHA ||
+				'';
+			let lost = false;
+			return harness(buildEnv, (request) => {
+				const { args } = request;
+				if (request.command === 'git') {
+					const reply = { stdout: `${state.origin}\trefs/heads/current\n` };
+					if (lost) {
+						afterHeadCheck();
+						afterHeadCheck = () => {};
+					}
+					return reply;
+				}
+				if (args.includes('--preview-create')) {
+					lost = true;
+					return replaced;
+				}
+				if (args.includes('--preview-name')) {
+					if (!state.preview) replace(commit);
+					const preview = state.preview!;
+					if (args.includes('--cmd') && state.origin !== commit) {
+						return { exitCode: 1, stderr: `'${BRANCH_HEAD_COMMAND}' failed` };
+					}
+					preview.code = commit;
+					return { stdout: `Deployed to https://${preview.name}.eu-west-1.convex.cloud` };
+				}
+				const target = args[args.indexOf('--deployment-name') + 1];
+				if (args.includes('env') && target !== state.preview?.name) return { exitCode: 1 };
+				if (args.includes('set') && args.includes('SITE_URL')) {
+					state.preview!.siteUrl = args.at(-1)!;
+				}
+				const reply = defaultReply(request);
+				return args.includes('list')
+					? {
+							stdout: reply.stdout!.replace(/^SITE_URL=.*$/m, `SITE_URL=${state.preview?.siteUrl}`)
+						}
+					: reply;
+			});
+		};
+		return { state, replace, build };
+	}
 
 	beforeEach(() => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
-		vi.spyOn(console, 'warn').mockImplementation(() => {});
 	});
-	afterEach(() => {
-		vi.restoreAllMocks();
-		vi.unstubAllGlobals();
-	});
+	afterEach(() => vi.restoreAllMocks());
 
-	describe.each([
-		{ start: 'no preview', seed: () => {} },
-		{ start: 'an unmarked preview no push reached', seed: (m: PreviewModel) => m.create() }
-	])('two Workers builds of one generation, from $start', ({ seed }) => {
-		it('share one deployment wherever B is held while A runs to the end', async () => {
-			const solo = previewModel(NEW);
-			seed(solo);
-			await solo.build('B', workers(NEW)).run();
-			const points = solo.trace('B').flatMap((point) =>
-				READS.has(point.effect)
-					? [
-							{ ...point, phase: 'before' as const },
-							{ ...point, phase: 'after' as const }
-						]
-					: [{ ...point, phase: 'before' as const }]
-			);
-			expect(points.map(({ effect }) => effect)).toEqual(
-				expect.arrayContaining(['lookup', 'claim', 'marker-write', 'push', 'setup'])
-			);
-			for (const { effect, occurrence, phase } of points) {
-				const label = `B held ${phase} ${effect} #${occurrence}`;
-				const m = previewModel(NEW);
-				seed(m);
-				const a = m.build('A', workers(NEW));
-				const b = m.build('B', workers(NEW));
-				const gate = m.hold('B', effect, { occurrence, phase });
-				const second = b.run();
-				await Promise.race([gate.reached, second.catch(() => {})]);
-				const first = await a.run();
-				gate.release();
-				const shared = await second.catch((error: Error) => error);
-				expect(shared, label).toEqual(first);
-				expect([...a.removed(), ...b.removed()], label).toEqual([]);
-				expect(m.liveCount(), label).toBe(1);
-				expect(m.current()?.env.get('PREVIEW_GENERATION'), label).toBe(marker(NEW));
-				expect([seeded(a), seeded(b)], label).toEqual([true, true]);
-			}
+	it('deploys the branch head to the preview that replaced its own', async () => {
+		let attempts = 0;
+		const h = harness(env, (request) =>
+			request.args[1] !== 'deploy'
+				? defaultReply(request)
+				: ++attempts === 1
+					? replaced
+					: { stderr: 'Deployed Convex functions to https://newer-2.eu-west-1.convex.cloud' }
+		);
+
+		await expect(deployConvex(detectPlatform(env), h.execution)).resolves.toEqual({
+			name: 'newer-2',
+			urlSlug: 'newer-2.eu-west-1'
 		});
-	});
-
-	it('a later build of the same generation shares the finished preview', async () => {
-		const m = previewModel(NEW);
-		const first = await m.build('A', workers(NEW)).run();
-		const b = m.build('B', workers(NEW));
-		await expect(b.run()).resolves.toEqual(first);
-		expect(b.removed()).toEqual([]);
-	});
-
-	it('a build shares a preview its generation marked and never pushed', async () => {
-		const m = previewModel(NEW);
-		m.create(marker(NEW));
-		const b = m.build('B', workers(NEW));
-		await expect(b.run()).resolves.toMatchObject({ name: 'preview-1' });
-		expect(b.removed()).toEqual([]);
-		expect(m.current()).toMatchObject({ name: 'preview-1', code: NEW, pushedBy: ['B'] });
-	});
-
-	it('a build of a new head commit replaces the preview of the old commit by name', async () => {
-		const m = previewModel(NEW);
-		m.create(marker(OLD), OLD);
-		const b = m.build('N', workers(NEW));
-		await expect(b.run()).resolves.toMatchObject({ name: 'preview-2' });
-		expect(vi.mocked(b.management.remove).mock.calls).toEqual([
-			[PREVIEW_DEPLOY_KEY, 'preview-1', b.execution]
-		]);
-		expect(b.management.list).not.toHaveBeenCalled();
-		expect(m.current()?.code).toBe(NEW);
-		expect(Object.fromEntries(m.current()!.env)).toMatchObject({
-			PREVIEW_GENERATION: marker(NEW),
-			SITE_URL: ALIAS
-		});
-	});
-
-	it('an older build whose claim arrives after the head finished refuses that preview', async () => {
-		const m = previewModel(OLD);
-		const x = m.build('X', workers(OLD));
-		const gate = m.hold('X', 'claim');
-		const late = x.run();
-		await gate.reached;
-		m.state.origin = NEW;
-		await m.build('N', workers(NEW)).run();
-		gate.release();
-		await expect(late).rejects.toMatchObject({ code: 'superseded' });
-		expect(m.current()?.env.get('PREVIEW_GENERATION')).toBe(marker(NEW));
-		expect(x.removed()).toEqual([]);
-		expect(pushedBy(m, 'X')).toEqual([]);
-	});
-
-	it('an older build that claims after the newer commit reached origin writes no marker', async () => {
-		const m = previewModel(OLD);
-		const x = m.build('X', workers(OLD));
-		const gate = m.hold('X', 'claim');
-		const late = x.run();
-		await gate.reached;
-		m.state.origin = NEW;
-		gate.release();
-		await expect(late).rejects.toMatchObject({ code: 'superseded' });
-		expect(m.current()?.env.has('PREVIEW_GENERATION')).toBe(false);
-		expect(x.removed()).toEqual([]);
-		expect(pushedBy(m, 'X')).toEqual([]);
-	});
-
-	describe('an older build whose marker write is held while the head adopts the preview', () => {
-		async function start() {
-			const m = previewModel(OLD);
-			const x = m.build('X', workers(OLD));
-			const write = m.hold('X', 'marker-write');
-			const late = x.run();
-			await write.reached;
-			m.state.origin = NEW;
-			return { m, x, write, late, n: m.build('N', workers(NEW)) };
-		}
-
-		it('released before the head re-reads its marker: the head replaces that preview', async () => {
-			const { m, x, write, late, n } = await start();
-			const reread = m.hold('N', 'marker-read', { occurrence: 3 });
-			const head = n.run();
-			await reread.reached;
-			write.release();
-			await expect(late).rejects.toMatchObject({ code: 'superseded' });
-			reread.release();
-			await expect(head).resolves.toMatchObject({ name: 'preview-2' });
-			expect(n.removed()).toEqual(['preview-1']);
-			expect(x.removed()).toEqual([]);
-			expect(pushedBy(m, 'X')).toEqual([]);
-			expect(m.current()?.env.get('PREVIEW_GENERATION')).toBe(marker(NEW));
-		});
-
-		it('released after the head finished: the older build still never pushes', async () => {
-			const { m, x, write, late, n } = await start();
-			await expect(n.run()).resolves.toMatchObject({ name: 'preview-1' });
-			write.release();
-			await expect(late).rejects.toMatchObject({ code: 'superseded' });
-			expect(m.current()?.env.get('PREVIEW_GENERATION')).toBe(marker(OLD));
-			expect(m.current()?.pushedBy).toEqual(['N']);
-			expect(x.removed()).toEqual([]);
-		});
-	});
-
-	it('an older build that observes the head preview deletes nothing', async () => {
-		const m = previewModel(NEW);
-		m.create(marker(NEW), NEW);
-		const x = m.build('X', workers(OLD));
-		await expect(x.run()).rejects.toMatchObject({ code: 'superseded' });
-		expect(x.removed()).toEqual([]);
-		expect(x.deploys()).toEqual([]);
-	});
-
-	it('a same-commit build for another site URL refuses a preview the other build marked during its claim', async () => {
-		const m = previewModel(NEW);
-		const a = m.build('A', vercel(NEW, 'a.vercel.app'));
-		const b = m.build('B', vercel(NEW, 'b.vercel.app'));
-		const gate = m.hold('B', 'claim');
-		const late = b.run();
-		await gate.reached;
-		await a.run();
-		gate.release();
-		await expect(late).rejects.toMatchObject({ code: 'superseded' });
-		expect([...a.removed(), ...b.removed()]).toEqual([]);
-		expect(pushedBy(m, 'B')).toEqual([]);
-		expect(Object.fromEntries(m.current()!.env)).toMatchObject({
-			PREVIEW_GENERATION: marker(NEW, 'https://a.vercel.app'),
-			SITE_URL: 'https://a.vercel.app'
-		});
-	});
-
-	it('a late delete of an older build names only the preview it observed', async () => {
-		const m = previewModel(OLD);
-		m.create(marker(OLDER), OLDER);
-		const x = m.build('X', workers(OLD));
-		const gate = m.hold('X', 'delete');
-		const late = x.run();
-		await gate.reached;
-		m.state.origin = NEW;
-		await m.build('N', workers(NEW)).run();
-		gate.release();
-		await expect(late).rejects.toMatchObject({ code: 'superseded' });
-		expect(x.removed()).toEqual(['preview-1']);
-		expect(x.deploys()).toHaveLength(1);
-		expect(m.current()).toMatchObject({ name: 'preview-2', pushedBy: ['N'] });
-		expect(pushedBy(m, 'X')).toEqual([]);
+		expect(deploys(h.events)).toEqual(['bunx convex deploy --preview-create current', rejoin]);
 	});
 
 	it.each([
-		{ point: 'after its guard', effect: 'push' as const },
-		{ point: 'after its push and before setup', effect: 'setup' as const }
-	])('an older build held $point loses the preview to the head', async ({ effect }) => {
-		const m = previewModel(OLD);
-		const x = m.build('X', workers(OLD));
-		const gate = m.hold('X', effect);
-		const late = x.run();
-		await gate.reached;
-		m.state.origin = NEW;
-		await m.build('N', workers(NEW)).run();
-		gate.release();
-		await expect(late).rejects.toMatchObject({
-			code: expect.stringMatching(/^(superseded|command_failed)$/)
-		});
-		expect(m.current()).toMatchObject({ name: 'preview-2', code: NEW, pushedBy: ['N'] });
-		expect(m.current()?.env.get('PREVIEW_GENERATION')).toBe(marker(NEW));
+		{
+			name: 'a newer commit became the branch head',
+			buildEnv: env,
+			// The check before `--preview-create`, then the one after the loss.
+			remotes: [
+				{ stdout: `${head}\trefs/heads/current\n` },
+				{ stdout: `${newer}\trefs/heads/current\n` }
+			]
+		},
+		{
+			name: 'the build commit is unknown',
+			buildEnv: { ...env, WORKERS_CI_COMMIT_SHA: '' },
+			remotes: []
+		},
+		{ name: 'the branch head is unknown', buildEnv: env, remotes: [{ exitCode: 128 }] }
+	])('leaves the other preview alone when $name', async ({ buildEnv, remotes }) => {
+		let checks = 0;
+		const h = harness(buildEnv, (request) =>
+			request.command === 'git' && remotes.length
+				? required(remotes[Math.min(checks++, remotes.length - 1)], 'git remote reply')
+				: request.args[1] === 'deploy'
+					? replaced
+					: defaultReply(request)
+		);
+
+		await expect(deployConvex(detectPlatform(buildEnv), h.execution)).rejects.toThrow(
+			'gone-1.eu-west-1.convex.cloud/api/get_config_hashes 404 Not Found'
+		);
+		expect(deploys(h.events)).toEqual(['bunx convex deploy --preview-create current']);
 	});
 
-	describe('unmarked previews', () => {
-		it('adopts one that no push reached', async () => {
-			const m = previewModel(NEW);
-			m.create();
-			const b = m.build('B', workers(NEW));
-			await expect(b.run()).resolves.toMatchObject({ name: 'preview-1' });
-			expect(b.removed()).toEqual([]);
+	it('never pushes into the preview of a commit that lands after its head check', async () => {
+		const shared = sharedPreview(head);
+		shared.replace(older);
+		const build = shared.build(env, () => {
+			shared.state.origin = newer;
+			shared.replace(newer);
 		});
 
-		it('removes one that a push reached and that is still unmarked at the second read', async () => {
-			const m = previewModel(NEW);
-			m.create(undefined, OLD);
-			const b = m.build('B', workers(NEW));
-			await expect(b.run()).resolves.toMatchObject({ name: 'preview-2' });
-			expect(b.removed()).toEqual(['preview-1']);
-		});
+		await expect(deployConvex(detectPlatform(env), build.execution)).rejects.toThrow(
+			`'${BRANCH_HEAD_COMMAND}' failed`
+		);
+		expect(shared.state.preview?.code).toBe(newer);
+	});
 
-		it('counts a 404 on the pushed read as no preview', async () => {
-			const m = previewModel(NEW);
-			m.create(undefined, OLD);
-			const b = m.build('B', workers(NEW));
-			vi.mocked(b.management.read).mockResolvedValueOnce(null);
-			await expect(b.run()).resolves.toMatchObject({ name: 'preview-1' });
-			expect(b.removed()).toEqual([]);
-		});
+	const vercel = { ...previewEnv, VERCEL_GIT_COMMIT_SHA: head };
+	const pages = {
+		CF_PAGES: '1',
+		CF_PAGES_BRANCH: 'current',
+		CF_PAGES_COMMIT_SHA: head,
+		CONVEX_PREVIEW_DEPLOY_KEY: 'preview-key'
+	};
+	it.each([
+		{ name: 'Workers preview alias', first: env, second: env, outcome: 'deployed' },
+		{
+			name: 'Vercel deployment URL',
+			first: { ...vercel, VERCEL_URL: 'newer.vercel.app' },
+			second: { ...vercel, VERCEL_URL: 'older.vercel.app' },
+			outcome: 'failed'
+		},
+		{
+			name: 'Pages deployment URL',
+			first: { ...pages, CF_PAGES_URL: 'https://newer.app.pages.dev' },
+			second: { ...pages, CF_PAGES_URL: 'https://older.app.pages.dev' },
+			outcome: 'failed'
+		},
+		{
+			name: 'Pages build without a deployment URL',
+			first: { ...pages, WORKERS_NAME: 'app', WORKERS_SUBDOMAIN: 'team' },
+			second: { ...pages, WORKERS_NAME: 'app', WORKERS_SUBDOMAIN: 'team' },
+			outcome: 'failed'
+		}
+	])(
+		'keeps the site URL of the build that replaced a same-commit preview on a $name',
+		async ({ first, second, outcome }) => {
+			const siteUrl = detectPlatform(first).siteUrl;
+			const shared = sharedPreview(head);
+			shared.replace(head, siteUrl);
+			const build = shared.build(second);
+			const platform = detectPlatform(second);
 
-		it.each([
-			{ name: 'another name', body: { name: 'other', deploymentType: 'preview' } },
-			{ name: 'another type', body: { name: 'preview-1', deploymentType: 'prod' } },
-			{
-				name: 'a non-integer push time',
-				body: { name: 'preview-1', deploymentType: 'preview', lastDeployTime: '1' }
-			}
-		])('ends the build on a pushed read with $name', async ({ body }) => {
-			vi.stubGlobal(
-				'fetch',
-				vi.fn(async () => new Response(JSON.stringify(body)))
+			const result = await deployConvex(platform, build.execution)
+				.then((deployment) => setupPreviewEnv(deployment, platform, build.execution))
+				.then(
+					() => 'deployed',
+					() => 'failed'
+				);
+
+			expect(result).toBe(outcome);
+			expect(shared.state.preview?.siteUrl).toBe(siteUrl);
+		}
+	);
+
+	it.each([
+		{ name: 'Workers', buildEnv: env },
+		{ name: 'Pages', buildEnv: pages },
+		{ name: 'Vercel', buildEnv: vercel }
+	])(
+		'a late $name build of an older commit leaves the newer preview alone',
+		async ({ buildEnv }) => {
+			const h = harness(buildEnv, (request) =>
+				request.command === 'git'
+					? { stdout: `${newer}\trefs/heads/current\n` }
+					: defaultReply(request)
 			);
-			const m = previewModel(NEW);
-			m.create(undefined, OLD);
-			const b = m.build('B', workers(NEW));
-			vi.mocked(b.management.read).mockImplementation(readPreviewDeployment);
-			await expect(b.run()).rejects.toMatchObject({ code: 'request_failed' });
-			expect(b.removed()).toEqual([]);
-		});
 
-		it('ends the build on a malformed marker', async () => {
-			const m = previewModel(NEW);
-			m.create('not-a-generation', OLD);
-			const b = m.build('B', workers(NEW));
-			await expect(b.run()).rejects.toMatchObject({ code: 'configuration' });
-			expect(b.removed()).toEqual([]);
-		});
-
-		it('ends the build on an empty marker read', async () => {
-			const h = harness({ ...workers(NEW) }, (request) =>
-				request.args[1] === 'dashboard'
-					? cliOutput.dashboard('preview-1')
-					: request.args.includes('PREVIEW_GENERATION')
-						? {}
-						: defaultReply(request)
-			);
-			await expect(
-				deployConvex(detectPlatform(workers(NEW)), h.execution, h.options.recovery)
-			).rejects.toMatchObject({ code: 'command_failed' });
-			expect(h.remove).not.toHaveBeenCalled();
-			expect(h.events.some((event) => event.startsWith('bunx convex deploy'))).toBe(false);
-		});
-	});
-
-	it('a same-commit build for another site URL replaces the finished preview once', async () => {
-		const m = previewModel(NEW);
-		await m.build('A', vercel(NEW, 'a.vercel.app')).run();
-		const b = m.build('B', vercel(NEW, 'b.vercel.app'));
-		await expect(b.run()).resolves.toMatchObject({ name: 'preview-2' });
-		expect(b.removed()).toEqual(['preview-1']);
-		expect(m.current()?.env.get('SITE_URL')).toBe('https://b.vercel.app');
-	});
-
-	it('two same-commit builds that adopt one preview end with the later marker', async () => {
-		const m = previewModel(NEW);
-		m.create();
-		const a = m.build('A', vercel(NEW, 'a.vercel.app'));
-		const b = m.build('B', vercel(NEW, 'b.vercel.app'));
-		const aWrite = m.hold('A', 'marker-write');
-		const aRun = a.run();
-		await aWrite.reached;
-		const bWrite = m.hold('B', 'marker-write');
-		const bRun = b.run();
-		await bWrite.reached;
-		const aReread = m.hold('A', 'marker-read', { occurrence: 3 });
-		aWrite.release();
-		await aReread.reached;
-		bWrite.release();
-		await expect(bRun).resolves.toMatchObject({ name: 'preview-1' });
-		aReread.release();
-		await expect(aRun).rejects.toMatchObject({ code: 'superseded' });
-		expect([...a.removed(), ...b.removed()]).toEqual([]);
-		expect(Object.fromEntries(m.current()!.env)).toMatchObject({
-			PREVIEW_GENERATION: marker(NEW, 'https://b.vercel.app'),
-			SITE_URL: 'https://b.vercel.app'
-		});
-	});
-
-	describe('head reads', () => {
-		it.each([
-			{
-				name: 'git fails three times',
-				setup: (m: PreviewModel) => (m.state.originFails = true),
-				tries: 3
-			},
-			{ name: 'origin has no ref', setup: (m: PreviewModel) => (m.state.origin = null), tries: 1 }
-		])('pass an unknown head when $name', async ({ setup, tries }) => {
-			const m = previewModel(NEW);
-			setup(m);
-			const b = m.build('B', workers(NEW));
-			await expect(b.run()).resolves.toMatchObject({ name: 'preview-1' });
-			const reads = b.events.filter((event) => event.startsWith('git ls-remote origin'));
-			expect(reads).toHaveLength(3 * tries);
-		});
-
-		it('a head that moves between the observation and the head read stops the build', async () => {
-			const m = previewModel(OLD);
-			m.create(marker(OLDER), OLDER);
-			const x = m.build('X', workers(OLD));
-			const gate = m.hold('X', 'head-read');
-			const late = x.run();
-			await gate.reached;
-			m.state.origin = NEW;
-			gate.release();
-			await expect(late).rejects.toMatchObject({ code: 'superseded' });
-			expect(x.removed()).toEqual([]);
-		});
-	});
-
-	it('a build without a commit SHA keeps one generation for every attempt and the final check', async () => {
-		const m = previewModel(NEW);
-		const b = m.build('B', workers());
-		const push = m.hold('B', 'push');
-		const run = b.run();
-		await push.reached;
-		m.current()!.deleted = true;
-		push.release();
-		await expect(run).resolves.toMatchObject({ name: 'preview-2' });
-		const generations = b.spawn.mock.calls
-			.map(([request]) => request)
-			.filter((request) => request.args[1] === 'deploy')
-			.map((request) => request.env.DEPLOY_PREVIEW_GENERATION);
-		expect(generations).toHaveLength(2);
-		expect(new Set(generations).size).toBe(1);
-		expect(m.current()?.env.get('PREVIEW_GENERATION')).toBe(generations[0]);
-	});
-
-	describe('platforms and targets', () => {
-		it('Pages builds of one commit with their own URLs replace each other', async () => {
-			const m = previewModel(NEW);
-			await m.build('A', pages(NEW, 'https://a.app.pages.dev')).run();
-			const b = m.build('B', pages(NEW, 'https://b.app.pages.dev'));
-			await expect(b.run()).resolves.toMatchObject({ name: 'preview-2' });
-			expect(b.removed()).toEqual(['preview-1']);
-		});
-
-		it('Pages builds without a deployment URL share the backend', async () => {
-			const m = previewModel(NEW);
-			const first = await m.build('A', pages(NEW)).run();
-			const b = m.build('B', pages(NEW));
-			await expect(b.run()).resolves.toEqual(first);
-			expect(b.removed()).toEqual([]);
-		});
-
-		it('a fork preview without a ref on origin deploys', async () => {
-			const m = previewModel(null);
-			const b = m.build('F', { ...workers(NEW), WORKERS_CI_BRANCH: 'fork-pr-7' });
-			await expect(b.run()).resolves.toMatchObject({ name: 'preview-1' });
-		});
-
-		it('sets up the named deployment and builds against its regional URL', async () => {
-			const m = previewModel(NEW);
-			const b = m.build('B', workers(NEW));
-			const deployment = await b.run();
-			expect(deployment).toMatchObject({ name: 'preview-1', urlSlug: 'preview-1.eu-west-1' });
-			const platform = detectPlatform(workers(NEW));
-			expect(computeBuildEnv(platform, deployment, workers(NEW))).toMatchObject({
-				PUBLIC_CONVEX_URL: 'https://preview-1.eu-west-1.convex.cloud',
-				PUBLIC_CONVEX_SITE_URL: 'https://preview-1.eu-west-1.convex.site'
+			await expect(deployConvex(detectPlatform(buildEnv), h.execution)).rejects.toMatchObject({
+				code: 'superseded'
 			});
-			const setup = b.events.filter(
-				(event) => event.startsWith('bunx convex env set') || event.startsWith('bunx convex run')
-			);
-			expect(setup.every((event) => event.includes('--deployment-name preview-1 '))).toBe(true);
+			expect(deploys(h.events)).toEqual([]);
+		}
+	);
+
+	it('leaves the preview to a commit pushed during quota recovery', async () => {
+		const quotaWorkers = {
+			...env,
+			CONVEX_MANAGEMENT_TOKEN: 'management-secret',
+			CONVEX_PROJECT_ID: 'project'
+		};
+		let checks = 0;
+		const h = harness(quotaWorkers, (request) =>
+			request.command === 'git' && request.args.includes('refs/heads/current')
+				? { stdout: `${++checks === 1 ? head : newer}\trefs/heads/current\n` }
+				: request.args[1] === 'deploy'
+					? quotaFailure
+					: defaultReply(request)
+		);
+
+		await expect(
+			deployConvex(detectPlatform(quotaWorkers), h.execution, h.options.recovery)
+		).rejects.toMatchObject({ code: 'superseded' });
+		expect(deploys(h.events)).toEqual(['bunx convex deploy --preview-create current']);
+	});
+
+	const managed = {
+		...env,
+		CONVEX_MANAGEMENT_TOKEN: 'management-secret',
+		CONVEX_PROJECT_ID: 'project'
+	};
+	const branchPreview = (name: string, createTime: number, previewIdentifier = 'current') => ({
+		name,
+		previewIdentifier,
+		createTime,
+		expiresAt: null,
+		deploymentType: 'preview'
+	});
+
+	it.each([
+		{ branch: 'current', preview: 'current', created: 'after', createTime: NOW + 1, deploys: [] },
+		{
+			branch: 'feature/login',
+			preview: 'feature/login',
+			created: 'after',
+			createTime: NOW + 1,
+			deploys: []
+		},
+		{
+			branch: 'current',
+			preview: 'current',
+			created: 'before',
+			createTime: NOW - 1,
+			deploys: ['bunx convex deploy --preview-create current']
+		},
+		{
+			branch: 'feature/login',
+			preview: 'feature-login',
+			created: 'after',
+			createTime: NOW + 1,
+			deploys: ['bunx convex deploy --preview-create feature/login']
+		}
+	])(
+		'a build of $branch next to preview $preview created $created its start deploys $deploys',
+		async ({ branch, preview, createTime, deploys: expected }) => {
+			const branchEnv = { ...managed, WORKERS_CI_BRANCH: branch };
+			const h = harness(branchEnv);
+			h.list.mockResolvedValue([branchPreview('other-backend', createTime, preview)]);
+
+			const deployed = deployConvex(detectPlatform(branchEnv), h.execution, h.options.recovery);
+			await (expected.length
+				? expect(deployed).resolves.toMatchObject({ name: 'preview-backend' })
+				: expect(deployed).rejects.toMatchObject({ code: 'superseded' }));
+			expect(deploys(h.events)).toEqual(expected);
+		}
+	);
+
+	it('leaves the preview to a commit pushed while it listed the previews', async () => {
+		let pushed = false;
+		const h = harness(managed, (request) =>
+			request.command === 'git'
+				? { stdout: `${pushed ? newer : head}\trefs/heads/current\n` }
+				: defaultReply(request)
+		);
+		h.list.mockImplementation(async () => {
+			pushed = true;
+			return [];
 		});
 
-		it('fails the guard without a refusal on a CONVEX_URL of another host', async () => {
-			const m = previewModel(NEW);
-			m.state.cmdUrl = (name) => `https://${name}.example.test`;
-			const b = m.build('B', workers(NEW));
-			await expect(b.run()).rejects.toMatchObject({ code: 'command_failed' });
-			expect(b.deploys()).toHaveLength(1);
-		});
+		await expect(
+			deployConvex(detectPlatform(managed), h.execution, h.options.recovery)
+		).rejects.toMatchObject({ code: 'superseded' });
+		expect(deploys(h.events)).toEqual([]);
+	});
 
-		const deployed = (lines: string[]) => (request: SpawnRequest) =>
-			request.args[1] === 'deploy' ? { stderr: lines.join('\n') } : defaultReply(request);
-		it.each([
-			{
-				name: 'a second deployment name',
-				lines: [
-					'▌ └─ https://other-9.eu-west-1.convex.cloud',
-					'✔ Deployed Convex functions to https://preview-backend.eu-west-1.convex.cloud'
-				]
-			},
-			{
-				name: 'the same name on another host',
-				lines: [
-					'▌ └─ https://preview-backend.convex.cloud',
-					'✔ Deployed Convex functions to https://preview-backend.eu-west-1.convex.cloud'
-				]
-			},
-			{ name: 'no success line', lines: ['▌ └─ https://preview-backend.eu-west-1.convex.cloud'] },
-			{
-				name: 'two success lines',
-				lines: [
-					'✔ Deployed Convex functions to https://preview-backend.eu-west-1.convex.cloud',
-					'✔ Deployed Convex functions to https://other-9.eu-west-1.convex.cloud'
-				]
-			},
-			{
-				name: 'a malformed host',
-				lines: ['✔ Deployed Convex functions to https://preview-backend.convex.cloud.example']
-			}
-		])('stops before setup when the deploy output holds $name', async ({ lines }) => {
-			const h = harness(previewEnv, deployed(lines));
-			await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'configuration' });
-			expect(h.events.filter((event) => event.includes('--deployment-name'))).toEqual([]);
-		});
+	it('leaves the preview to a build that claimed it during the quota wait', async () => {
+		const h = harness(managed, (request) =>
+			request.args[1] === 'deploy' ? quotaFailure : defaultReply(request)
+		);
+		const previews = await h.list();
+		const claimed = previews.map((preview) =>
+			preview.previewIdentifier === 'current'
+				? { ...preview, name: 'other-backend', createTime: NOW + 1 }
+				: preview
+		);
+		h.list.mockImplementation(async () =>
+			h.events.some((event) => event.startsWith('wait:')) ? claimed : previews
+		);
 
-		it('takes the exact regional URL from the success line', async () => {
-			const h = harness(
-				previewEnv,
-				deployed([
-					'▌ └─ https://preview-backend.eu-west-1.convex.cloud',
-					'✔ Deployed Convex functions to https://preview-backend.eu-west-1.convex.cloud'
-				])
-			);
-			await main(h.execution, h.options);
-			const build = h.spawn.mock.calls.find(([request]) => request.command === 'bun');
-			expect(build?.[0].env).toMatchObject({
-				PUBLIC_CONVEX_URL: 'https://preview-backend.eu-west-1.convex.cloud',
-				PUBLIC_CONVEX_SITE_URL: 'https://preview-backend.eu-west-1.convex.site'
-			});
-			expect(h.events).toContain(
-				'bunx convex env get PREVIEW_GENERATION --deployment-name preview-backend'
-			);
+		await expect(
+			deployConvex(detectPlatform(managed), h.execution, {
+				...h.options.recovery,
+				now: () => NOW + 60_000
+			})
+		).rejects.toMatchObject({ code: 'superseded' });
+		expect(deploys(h.events)).toEqual(['bunx convex deploy --preview-create current']);
+		expect(h.remove.mock.calls.map(([, name]) => name)).toEqual(['old-1']);
+	});
+
+	it('creates the preview when git cannot name the branch head', async () => {
+		const h = harness(env, (request) =>
+			request.command === 'git'
+				? { exitCode: 128 }
+				: request.args[1] === 'deploy'
+					? { stdout: 'Deployed to https://fresh-1.eu-west-1.convex.cloud' }
+					: defaultReply(request)
+		);
+
+		await expect(deployConvex(detectPlatform(env), h.execution)).resolves.toEqual({
+			name: 'fresh-1',
+			urlSlug: 'fresh-1.eu-west-1'
+		});
+		expect(deploys(h.events)).toEqual(['bunx convex deploy --preview-create current']);
+	});
+
+	it('stops after two replacements', async () => {
+		const h = harness(env, (request) =>
+			request.args[1] === 'deploy' ? replaced : defaultReply(request)
+		);
+
+		await expect(deployConvex(detectPlatform(env), h.execution)).rejects.toThrow(
+			'Convex deployment failed'
+		);
+		expect(deploys(h.events)).toEqual([
+			'bunx convex deploy --preview-create current',
+			rejoin,
+			rejoin
+		]);
+	});
+
+	it.each([
+		{ name: 'shows', buildEnv: env, shown: true },
+		{ name: 'hides', buildEnv: productionEnv, shown: false }
+	])('$name the masked CLI output of a failed deploy', async ({ buildEnv, shown }) => {
+		const output = 'src/lib/convex/auth.ts:135:73 Error: Argument of type';
+		const h = harness({ ...buildEnv, CONVEX_PREVIEW_DEPLOY_KEY: 'preview-key' }, (request) =>
+			request.args[1] === 'deploy'
+				? { exitCode: 1, stderr: `${output}\nkey preview-key` }
+				: defaultReply(request)
+		);
+
+		const failure = deployConvex(detectPlatform(buildEnv), h.execution);
+		await expect(failure).rejects.toMatchObject({
+			message: shown ? expect.stringContaining(output) : expect.not.stringContaining(output)
+		});
+		await expect(failure).rejects.toMatchObject({
+			message: expect.not.stringContaining('preview-key')
 		});
 	});
 });
