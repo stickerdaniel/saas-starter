@@ -11,7 +11,7 @@ This scope covers SvelteKit application code under `src/`. Backend-specific rule
 - Better Auth through the local Convex component install
 - Tolgee with URL-based locales
 
-Use existing structure: general app UI in `src/lib/components`, chat UI in `src/lib/chat`, registry blocks in `apps/web/src/blocks`, where `apps/web/jsrepo.json` installs them, localized pages under `apps/web/src/routes/[[lang]]`, translations in `packages/product-config/src/i18n`, shared i18n logic in `src/lib/i18n`, and server hooks in `apps/web/src/hooks.server.ts`.
+Use existing structure: general app UI in `src/lib/components`, chat UI in `src/lib/chat`, registry blocks in `apps/web/src/blocks`, where `apps/web/jsrepo.config.ts` installs them, localized pages under `apps/web/src/routes/[[lang]]`, translations in `packages/product-config/src/i18n`, shared i18n logic in `src/lib/i18n`, and server hooks in `apps/web/src/hooks.server.ts`.
 
 ## Svelte and UI
 

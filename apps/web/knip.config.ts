@@ -15,6 +15,9 @@ export default {
 		// Kit loads this registry by convention. Nothing imports it.
 		'src/env.ts',
 
+		// The jsrepo CLI loads its config by file name.
+		'jsrepo.config.ts',
+
 		// Convex backend: every export is an entry point consumed by the Convex runtime
 		// The local Better Auth component: Convex deploys every module in it as well
 		// The Confect CLI imports every group implementation from its generated registration.

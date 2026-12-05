@@ -172,6 +172,13 @@
 		},
 		{
 			"type": "git",
+			"name": "jsrepo",
+			"url": "https://github.com/jsrepojs/jsrepo",
+			"branch": "main",
+			"specialNotes": "jsrepo CLI and its Prettier transform, configured by apps/web/jsrepo.config.ts."
+		},
+		{
+			"type": "git",
 			"name": "aiElements",
 			"url": "https://github.com/SikandarJODD/ai-elements",
 			"branch": "master",
