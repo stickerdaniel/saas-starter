@@ -106,7 +106,7 @@
 		"better-auth": "1.7.29",
 		"convex-helpers": "0.1.137",
 		"effect": "4.1.7",
-		"svix": "2.10.0",
+		"svix": "2.11.2",
 		"valibot": "1.5.0",
 		"varlock": "1.25.0"
 	},
