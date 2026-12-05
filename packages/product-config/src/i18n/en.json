@@ -78,7 +78,7 @@
 			"subscription_description": "Cancel the subscription before you close the account.",
 			"dismiss": "Close",
 			"reopen_title": "Reopen this account?",
-			"reopen_description": "{name} can sign in again with the same password, passkeys and linked accounts.",
+			"reopen_description": "{name} keeps the same password, passkeys and linked accounts. An active ban stays in place.",
 			"reopen_confirm": "Reopen account",
 			"close_paid_time": "Paid time left on a cancelled subscription is lost.",
 			"reopen_banned": "{name} stays banned and can sign in again only after the ban is lifted."

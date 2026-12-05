@@ -78,7 +78,7 @@
 			"subscription_description": "Kündige das Abonnement, bevor du das Konto schließt.",
 			"dismiss": "Schließen",
 			"reopen_title": "Dieses Konto wieder öffnen?",
-			"reopen_description": "{name} kann sich wieder mit demselben Passwort, denselben Passkeys und den verknüpften Konten anmelden.",
+			"reopen_description": "{name} behält Passwort, Passkeys und verknüpfte Konten. Eine aktive Sperre bleibt bestehen.",
 			"reopen_confirm": "Konto wieder öffnen",
 			"close_paid_time": "Bezahlte Restlaufzeit eines gekündigten Abos verfällt.",
 			"reopen_banned": "{name} bleibt gesperrt und kann sich erst nach Aufhebung der Sperre wieder anmelden."

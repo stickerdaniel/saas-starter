@@ -38,8 +38,7 @@ const mocks = vi.hoisted(() => ({
 	action: vi.fn(),
 	mutation: vi.fn(),
 	toast: { success: vi.fn(), error: vi.fn() },
-	onAction: undefined as ((event: ActionEvent) => void) | undefined,
-	rows: [] as AdminUserData[]
+	onAction: undefined as ((event: ActionEvent) => void) | undefined
 }));
 
 vi.mock('convex-svelte', () => ({
@@ -56,7 +55,7 @@ vi.mock('./user-actions-context', () => ({
 vi.mock('#lib/tables/convex/create-convex-cursor-table.svelte.ts', () => ({
 	createConvexCursorTable: () => ({
 		get rows() {
-			return mocks.rows;
+			return live.rows;
 		},
 		currentUrlState: { search: '' },
 		filters: { role: 'all', status: 'all', provider: 'all' },
@@ -72,6 +71,9 @@ vi.mock('#lib/tables/convex/create-convex-cursor-table.svelte.ts', () => ({
 
 import { useDictionary } from '../support/test-fixtures/translation';
 import UsersPage from './+page.svelte';
+import { isBanActive } from './account-outcomes';
+
+const live = $state({ rows: [] as AdminUserData[] });
 
 const CLOSED_AT = Date.now();
 
@@ -97,7 +99,7 @@ beforeEach(() => {
 	mocks.mutation.mockReset();
 	mocks.toast.error.mockReset();
 	mocks.toast.success.mockReset();
-	mocks.rows = [];
+	live.rows = [];
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	component = mount(UsersPage, {
 		target: document.body,
@@ -226,22 +228,29 @@ describe('reopening an account from the users page', () => {
 		expect(isOpen()).toBe(false);
 	});
 
-	it('promises sign-in only to an account without an active ban', () => {
+	it('keeps the reopen copy true and notes a ban the list shows while the dialog is open', () => {
+		live.rows = [closedTarget];
 		mocks.onAction!({ type: 'openReopenDialog', user: closedTarget });
 		flushSync();
 		expect(dialogText()).toContain(
-			'Alex Morgan can sign in again with the same password, passkeys and linked accounts.'
+			'Alex Morgan keeps the same password, passkeys and linked accounts. An active ban stays in place.'
 		);
+		expect(byTestId('admin-account-dialog-ban')).toBeNull();
 
-		mocks.onAction!({
-			type: 'openReopenDialog',
-			user: { ...closedTarget, banned: true, banExpires: Date.now() + 60_000 }
-		});
+		live.rows = [{ ...closedTarget, banned: true, banExpires: null }];
 		flushSync();
-		expect(dialogText()).toContain(
+
+		expect(byTestId('admin-account-dialog-ban')?.textContent?.trim()).toBe(
 			'Alex Morgan stays banned and can sign in again only after the ban is lifted.'
 		);
-		expect(dialogText()).not.toContain('can sign in again with the same password');
+	});
+
+	it('notes the ban of the opened row when the list no longer holds the account', () => {
+		mocks.onAction!({ type: 'openReopenDialog', user: { ...closedTarget, banned: true } });
+		flushSync();
+
+		expect(dialogText()).toContain('An active ban stays in place.');
+		expect(byTestId('admin-account-dialog-ban')).not.toBeNull();
 	});
 
 	it('keeps the dialog open while cleanup runs', async () => {
@@ -255,11 +264,11 @@ describe('reopening an account from the users page', () => {
 
 	it('names the reopen time of the closure the list shows now, not the one it opened on', async () => {
 		const reclosedAt = CLOSED_AT + 10 * 60_000;
-		mocks.rows = [closedTarget];
+		live.rows = [closedTarget];
 		mocks.mutation.mockResolvedValue({ success: false, code: 'REOPEN_TOO_EARLY' });
 		mocks.onAction!({ type: 'openReopenDialog', user: closedTarget });
 		flushSync();
-		mocks.rows = [{ ...closedTarget, closedAt: reclosedAt }];
+		live.rows = [{ ...closedTarget, closedAt: reclosedAt }];
 
 		byTestId('admin-account-dialog-confirm')!.click();
 		await settle();
@@ -276,7 +285,7 @@ describe('reopening an account from the users page', () => {
 			[{ ...closedTarget, closedAt: CLOSED_AT - 2 * 3_600_000 }]
 		]
 	])('names no time when the list %s', async (_case, rows) => {
-		mocks.rows = rows;
+		live.rows = rows;
 		mocks.mutation.mockResolvedValue({ success: false, code: 'REOPEN_TOO_EARLY' });
 		await confirm({ type: 'openReopenDialog', user: closedTarget });
 
@@ -298,5 +307,22 @@ describe('reopening an account from the users page', () => {
 
 		expect(isOpen()).toBe(true);
 		expect(errorText()).toBe(message);
+	});
+});
+
+describe('an active ban', () => {
+	const now = 1_000_000;
+	it.each([
+		['without an end', true, null],
+		['with an end of 0', true, 0],
+		['ending now', true, now],
+		['ending later', true, now + 1],
+		['that ended', false, now - 1]
+	])('treats a ban %s as active: %s', (_case, active, banExpires) => {
+		expect(isBanActive({ banned: true, banExpires }, now)).toBe(active);
+	});
+
+	it('counts no ban as inactive', () => {
+		expect(isBanActive({ banned: false, banExpires: now + 1 }, now)).toBe(false);
 	});
 });

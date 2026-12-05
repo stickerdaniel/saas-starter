@@ -117,13 +117,13 @@
 					</ul>
 				{:else}
 					<AlertDialog.Description>
-						{$t(
-							isBanActive(dialog.user, Date.now())
-								? 'admin.dialog.reopen_banned'
-								: 'admin.dialog.reopen_description',
-							{ name }
-						)}
+						{$t('admin.dialog.reopen_description', { name })}
 					</AlertDialog.Description>
+					{#if isBanActive(liveUser ?? dialog.user, Date.now())}
+						<p class="text-sm text-destructive" data-testid="admin-account-dialog-ban">
+							{$t('admin.dialog.reopen_banned', { name })}
+						</p>
+					{/if}
 				{/if}
 				{#if refusalText}
 					<p class="text-sm text-destructive" role="alert" data-testid="admin-account-dialog-error">

@@ -78,7 +78,7 @@
 			"subscription_description": "Résilie l'abonnement avant de fermer le compte.",
 			"dismiss": "Fermer",
 			"reopen_title": "Rouvrir ce compte ?",
-			"reopen_description": "{name} peut se reconnecter avec le même mot de passe, les mêmes passkeys et les comptes associés.",
+			"reopen_description": "{name} garde le même mot de passe, les mêmes passkeys et les comptes associés. Un bannissement actif reste en place.",
 			"reopen_confirm": "Rouvrir le compte",
 			"close_paid_time": "Le temps payé restant d'un abonnement résilié est perdu.",
 			"reopen_banned": "{name} reste banni et ne pourra se reconnecter qu'après la levée du bannissement."

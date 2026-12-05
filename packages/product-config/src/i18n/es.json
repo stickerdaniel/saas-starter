@@ -78,7 +78,7 @@
 			"subscription_description": "Cancela la suscripción antes de cerrar la cuenta.",
 			"dismiss": "Cerrar",
 			"reopen_title": "¿Reabrir esta cuenta?",
-			"reopen_description": "{name} puede volver a iniciar sesión con la misma contraseña, las mismas passkeys y las cuentas vinculadas.",
+			"reopen_description": "{name} conserva la contraseña, las passkeys y las cuentas vinculadas. Un bloqueo activo se mantiene.",
 			"reopen_confirm": "Reabrir cuenta",
 			"close_paid_time": "El tiempo pagado restante de una suscripción cancelada se pierde.",
 			"reopen_banned": "{name} sigue bloqueado y solo podrá volver a iniciar sesión cuando se levante el bloqueo."
