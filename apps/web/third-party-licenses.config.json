@@ -331,6 +331,147 @@
 			"noticeFiles": [
 				"third-party-notices/shadcn-svelte-docs-23daf0e26e65e247e49a18b9757b19c4f95437e0.txt"
 			]
+		},
+		{
+			"id": "alien-signals-3-1-2",
+			"name": "Alien Signals in @tanstack/store",
+			"components": ["client"],
+			"license": "MIT",
+			"sourceUrl": "https://github.com/stackblitz/alien-signals/blob/v3.1.2/src/index.ts",
+			"revision": "3.1.2",
+			"noticeFiles": ["third-party-notices/alien-signals-3-1-2.txt"]
+		},
+		{
+			"id": "page-js-d451476",
+			"name": "page.js link handling in @sveltejs/kit",
+			"components": ["client"],
+			"license": "MIT",
+			"sourceUrl": "https://github.com/visionmedia/page.js/blob/d45147669f087f58ae5103106c1a135408414c86/index.js",
+			"revision": "d45147669f087f58ae5103106c1a135408414c86",
+			"noticeFiles": ["third-party-notices/page-js-d451476.txt"]
+		},
+		{
+			"id": "mattdesl-eases-1-0-8",
+			"name": "eases easing functions in svelte",
+			"components": ["client"],
+			"license": "MIT",
+			"sourceUrl": "https://github.com/mattdesl/eases/tree/v1.0.8",
+			"revision": "1.0.8",
+			"noticeFiles": ["third-party-notices/mattdesl-eases-1-0-8.txt"]
+		},
+		{
+			"id": "then-is-promise-4-0-0",
+			"name": "is-promise in svelte",
+			"components": ["client"],
+			"license": "MIT",
+			"sourceUrl": "https://github.com/then/is-promise/blob/4.0.0/index.js",
+			"revision": "4.0.0",
+			"noticeFiles": ["third-party-notices/then-is-promise-4-0-0.txt"]
+		},
+		{
+			"id": "radix-ui-scroll-area-b8d300d",
+			"name": "Radix UI ScrollArea in bits-ui",
+			"components": ["client"],
+			"license": "MIT",
+			"sourceUrl": "https://github.com/radix-ui/primitives/blob/b8d300d052da33694593ba39bd2c9b5eee1426bb/packages/react/scroll-area/src/ScrollArea.tsx",
+			"revision": "b8d300d052da33694593ba39bd2c9b5eee1426bb",
+			"noticeFiles": ["third-party-notices/radix-ui-scroll-area-b8d300d.txt"]
+		},
+		{
+			"id": "color-convert-2-0-0",
+			"name": "color-convert HSL conversion in konva",
+			"components": ["client"],
+			"license": "MIT",
+			"sourceUrl": "https://github.com/Qix-/color-convert/blob/2.0.0/conversions.js",
+			"revision": "2.0.0",
+			"noticeFiles": ["third-party-notices/color-convert-2-0-0.txt"]
+		},
+		{
+			"id": "react-0-11-1",
+			"name": "React escaping and hyphenation in katex",
+			"components": ["client"],
+			"license": "Apache-2.0",
+			"sourceUrl": "https://github.com/facebook/react/tree/v0.11.1/src",
+			"revision": "0.11.1",
+			"noticeFiles": ["third-party-notices/react-0-11-1.txt"]
+		},
+		{
+			"id": "cva-0-4-0",
+			"name": "Class Variance Authority in tailwind-variants",
+			"components": ["client"],
+			"license": "Apache-2.0",
+			"sourceUrl": "https://github.com/joe-bell/cva/blob/v0.4.0/src/index.ts",
+			"revision": "0.4.0",
+			"noticeFiles": ["third-party-notices/cva-0-4-0.txt"]
+		},
+		{
+			"id": "vercel-streamdown-1-2-0",
+			"name": "Vercel Streamdown in svelte-streamdown",
+			"components": ["client"],
+			"license": "Apache-2.0",
+			"sourceUrl": "https://github.com/vercel/streamdown/tree/fc09c5af50fc13a5d927175aa4990466c936ac05/packages/streamdown",
+			"revision": "1.2.0",
+			"noticeFiles": [
+				"third-party-notices/vercel-streamdown-1-2-0.txt",
+				"third-party-notices/vercel-streamdown-1-2-0-apache-license.txt"
+			]
+		},
+		{
+			"id": "emscripten-2-0-23",
+			"name": "Emscripten runtime and Embind in @jsquash/webp",
+			"components": ["client-worker"],
+			"license": "MIT OR NCSA",
+			"sourceUrl": "https://github.com/emscripten-core/emscripten/tree/2.0.23",
+			"revision": "2.0.23",
+			"noticeFiles": [
+				"third-party-notices/emscripten-2-0-23.txt",
+				"third-party-notices/emscripten-2-0-23-authors.txt"
+			]
+		},
+		{
+			"id": "emscripten-musl-2-0-23",
+			"name": "musl libc from Emscripten in @jsquash/webp",
+			"components": ["client-worker"],
+			"license": "MIT",
+			"sourceUrl": "https://github.com/emscripten-core/emscripten/tree/2.0.23/system/lib/libc/musl",
+			"revision": "2.0.23",
+			"noticeFiles": ["third-party-notices/emscripten-musl-2-0-23.txt"]
+		},
+		{
+			"id": "emscripten-libcxx-2-0-23",
+			"name": "LLVM libc++ from Emscripten in @jsquash/webp",
+			"components": ["client-worker"],
+			"license": "Apache-2.0 WITH LLVM-exception",
+			"sourceUrl": "https://github.com/emscripten-core/emscripten/tree/2.0.23/system/lib/libcxx",
+			"revision": "2.0.23",
+			"noticeFiles": [
+				"third-party-notices/emscripten-libcxx-2-0-23.txt",
+				"third-party-notices/emscripten-libcxx-2-0-23-credits.txt"
+			]
+		},
+		{
+			"id": "emscripten-libcxxabi-2-0-23",
+			"name": "LLVM libc++abi from Emscripten in @jsquash/webp",
+			"components": ["client-worker"],
+			"license": "Apache-2.0 WITH LLVM-exception",
+			"sourceUrl": "https://github.com/emscripten-core/emscripten/tree/2.0.23/system/lib/libcxxabi",
+			"revision": "2.0.23",
+			"noticeFiles": [
+				"third-party-notices/emscripten-libcxxabi-2-0-23.txt",
+				"third-party-notices/emscripten-libcxxabi-2-0-23-credits.txt"
+			]
+		},
+		{
+			"id": "emscripten-compiler-rt-2-0-23",
+			"name": "LLVM compiler-rt from Emscripten in @jsquash/webp",
+			"components": ["client-worker"],
+			"license": "Apache-2.0 WITH LLVM-exception",
+			"sourceUrl": "https://github.com/emscripten-core/emscripten/tree/2.0.23/system/lib/compiler-rt",
+			"revision": "2.0.23",
+			"noticeFiles": [
+				"third-party-notices/emscripten-compiler-rt-2-0-23.txt",
+				"third-party-notices/emscripten-compiler-rt-2-0-23-credits.txt"
+			]
 		}
 	]
 }
