@@ -34,9 +34,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Report the required E2E status for production builds (no preview alias) on PRs
+  # A build without a Preview Alias URL gives the browser tests no target. Only
+  # a production build of the default branch may skip them.
   e2e-skipped:
-    name: E2E Skipped Status
+    name: E2E No Preview Status
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -47,14 +48,22 @@ jobs:
       !contains(github.event.check_run.output.summary || '', 'Preview Alias URL') &&
       github.event.check_run.pull_requests[0]
     steps:
-      - name: Report skipped E2E status
+      - name: Report E2E status of a build without a preview alias
         env:
           GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.check_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.check_run.check_suite.head_branch }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          gh api repos/${{ github.repository }}/statuses/${{ github.event.check_run.head_sha || inputs.sha }} \
-            -f state=success \
+          if [ "$HEAD_BRANCH" = "$DEFAULT_BRANCH" ]; then
+            state=success description="Skipped (production build, no preview)"
+          else
+            state=failure description="Build published no preview alias to test"
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -f state="$state" \
             -f context="E2E Tests" \
-            -f description="Skipped (production build, no preview)"
+            -f description="$description"
 
   # A build that published a Preview URL or a Preview Alias URL gets its
   # Lighthouse verdict from the lighthouse job instead. A null head branch counts as
@@ -90,9 +99,8 @@ jobs:
             -f context=Lighthouse \
             -f description="$description"
 
-  # Resolve the required E2E status when the CF preview build does not succeed.
-  # Without this, the required status would never arrive and would block
-  # merging on this SHA.
+  # Resolve the E2E status when the CF preview build does not succeed. Without
+  # this, the status would never arrive and `required` would wait on this SHA.
   e2e-build-failed:
     name: E2E Build Failed Status
     runs-on: ubuntu-latest

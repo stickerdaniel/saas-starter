@@ -63,6 +63,8 @@ export const ALWAYS_REPORTED_JOBS = [
 	'check-bot-coauthors'
 ] as const;
 
+export const E2E_CONTEXTS = ['E2E Tests', 'E2E Tests (Vercel)'] as const;
+
 const PASSED: ReadonlySet<Conclusion> = new Set(['success', 'neutral', 'skipped']);
 const ACTIONS = 'github-actions';
 const CLOUDFLARE = 'cloudflare-workers-and-pages';
@@ -138,7 +140,11 @@ export function evaluate(head: HeadChecks): Verdict {
 			present: checked.has(`${ACTIONS}/${name}`),
 			applies: true
 		})),
-		{ name: 'E2E Tests', present: reported.has('E2E Tests'), applies: true },
+		{
+			name: 'E2E Tests',
+			present: E2E_CONTEXTS.some((context) => reported.has(context)),
+			applies: true
+		},
 		{
 			name: 'Lighthouse',
 			present: reported.has('Lighthouse'),
