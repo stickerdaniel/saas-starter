@@ -57,6 +57,8 @@ export type ConsumerReferences = {
 	namespaces: NamespaceReference[];
 	/** Function paths backend source names; each covers its exact function and everything below. */
 	chains: NamespaceReference[];
+	/** Every module in the functions directory, as the generated api names it. */
+	modules: string[];
 	unresolved: UnresolvedTarget[];
 	unsupported: UnsupportedReference[];
 };
@@ -237,9 +239,17 @@ function isTopLevelDeclaration(declaration: ts.VariableDeclaration): boolean {
 	);
 }
 
+function staticName(name: ts.PropertyName | ts.BindingName): string | undefined {
+	if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
+	if (ts.isComputedPropertyName(name)) {
+		const expression = unwrapExpression(name.expression);
+		return ts.isStringLiteralLike(expression) ? expression.text : undefined;
+	}
+	return undefined;
+}
+
 function bindingKey(element: ts.BindingElement): string | undefined {
-	const key = element.propertyName ?? element.name;
-	return ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined;
+	return staticName(element.propertyName ?? element.name);
 }
 
 function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend: BackendPaths) {
@@ -351,11 +361,13 @@ function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend:
 
 	return {
 		resolvePath: (expression: ts.Expression): TargetPath | null => resolve(expression, 0),
-		bindingResolves: (element: ts.BindingElement): boolean => bindingPath(element, 0) !== null,
+		bindingRoot: (element: ts.BindingElement): TargetRoot['kind'] | undefined =>
+			bindingPath(element, 0)?.root.kind,
 		isPrimitive: (expression: ts.Expression): boolean => {
 			checker ??= singleFileChecker(sourceFile);
-			const { flags } = checker.getTypeAtLocation(expression);
-			return (flags & PRIMITIVE_TYPES) !== 0 && (flags & ts.TypeFlags.Any) === 0;
+			const type = checker.getTypeAtLocation(expression);
+			const primitive = ({ flags }: ts.Type) => (flags & PRIMITIVE_TYPES) !== 0;
+			return type.isUnion() ? type.types.every(primitive) : primitive(type);
 		},
 		isSchedulingCallee: (callee: ts.Expression): boolean => {
 			const current = unwrapExpression(callee);
@@ -467,18 +479,20 @@ function chainOf(expression: ts.Expression): Chain {
 
 // The first segment that names a visibility, or a root identifier spelled like
 // the generated api, and the path after it.
-function visibilityPath(chain: Chain): (NamedPath & { byName: boolean }) | null {
+function visibilityPaths(chain: Chain): Array<NamedPath & { byName: boolean }> {
 	const names = chain.root ? [chain.root.text, ...chain.segments] : chain.segments;
 	const offset = chain.root ? 0 : 1;
-	for (const [index, name] of names.entries()) {
-		const visibility = VISIBILITY_SEGMENTS.get(name);
-		if (visibility && index + offset > 0) {
-			return { visibility, rest: names.slice(index + 1), byName: false };
-		}
+	const found: Array<NamedPath & { byName: boolean }> = [];
+	const index = names.findIndex((name, at) => at + offset > 0 && VISIBILITY_SEGMENTS.has(name));
+	if (index >= 0) {
+		const visibility = VISIBILITY_SEGMENTS.get(names[index]!)!;
+		found.push({ visibility, rest: names.slice(index + 1), byName: false });
 	}
 	const [root, ...rest] = names;
-	if (offset > 0 || (root !== 'internal' && root !== 'api')) return null;
-	return { visibility: root === 'api' ? 'public' : 'internal', rest, byName: true };
+	if (offset === 0 && (root === 'internal' || root === 'api')) {
+		found.push({ visibility: root === 'api' ? 'public' : 'internal', rest, byName: true });
+	}
+	return found;
 }
 
 // A resolved path as the visibility and segments it addresses. The generated
@@ -565,7 +579,7 @@ export function backendReferencesIn(
 ): BackendReferences {
 	const found: BackendReferences = { chains: [], unsupported: [] };
 	const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-	const { resolvePath, bindingResolves, isPrimitive } = scheduledCallResolver(
+	const { resolvePath, bindingRoot, isPrimitive } = scheduledCallResolver(
 		sourceFile,
 		file,
 		backend
@@ -583,8 +597,7 @@ export function backendReferencesIn(
 	const isFunctionRoot = (expression: ts.Expression): boolean => {
 		const path = resolvePath(expression);
 		if (path) return FUNCTION_ROOTS.has(path.root.kind);
-		const named = visibilityPath(chainOf(expression));
-		return named !== null && !named.byName;
+		return visibilityPaths(chainOf(expression)).some(({ byName }) => !byName);
 	};
 
 	const readExpression = (
@@ -604,11 +617,11 @@ export function backendReferencesIn(
 			else if (named) addPath(named.visibility, named.rest);
 			return;
 		}
-		const named = visibilityPath(chain);
-		if (!named) return;
-		if (named.rest.length === 0 && !named.byName && !isPrimitive(node))
-			report(node, 'namespace value');
-		else addPath(named.visibility, named.rest);
+		for (const named of visibilityPaths(chain)) {
+			if (named.rest.length === 0 && !named.byName && !isPrimitive(node))
+				report(node, 'namespace value');
+			else addPath(named.visibility, named.rest);
+		}
 	};
 
 	const visit = (node: ts.Node): void => {
@@ -636,10 +649,10 @@ export function backendReferencesIn(
 				ts.isVariableDeclaration(owner) && owner.initializer
 					? resolvePath(owner.initializer)
 					: null;
-			const fromRoot =
-				(source !== null && FUNCTION_ROOTS.has(source.root.kind)) ||
-				(ts.isBindingElement(owner) && bindingResolves(owner));
-			if (key === undefined ? fromRoot : VISIBILITY_SEGMENTS.has(key) && !bindingResolves(node)) {
+			const ownerRoot = ts.isBindingElement(owner) ? bindingRoot(owner) : source?.root.kind;
+			const fromRoot = ownerRoot !== undefined && FUNCTION_ROOTS.has(ownerRoot);
+			const followed = bindingRoot(node) !== undefined;
+			if (key === undefined ? fromRoot : VISIBILITY_SEGMENTS.has(key) && !followed) {
 				report(node, 'destructuring');
 			}
 		}
@@ -648,13 +661,11 @@ export function backendReferencesIn(
 			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
 			ts.isObjectLiteralExpression(node.left)
 		) {
+			const source = resolvePath(node.right);
+			const fromRoot = source !== null && FUNCTION_ROOTS.has(source.root.kind);
 			for (const property of node.left.properties) {
-				const name = property.name;
-				if (
-					name &&
-					(ts.isIdentifier(name) || ts.isStringLiteral(name)) &&
-					VISIBILITY_SEGMENTS.has(name.text)
-				) {
+				const key = property.name && staticName(property.name);
+				if (key === undefined ? fromRoot : VISIBILITY_SEGMENTS.has(key)) {
 					report(property, 'destructuring');
 				}
 			}
@@ -715,6 +726,14 @@ export function workingTreeScheduledTargets(
 	);
 }
 
+function moduleOf(file: string, backend: BackendPaths): string | undefined {
+	if (!isBelow(file, backend.convexRoot)) return undefined;
+	const relative = file.slice(backend.convexRoot.length + 1);
+	if (relative.startsWith('_generated/')) return undefined;
+	const extension = ENTRY_EXTENSIONS.find((candidate) => relative.endsWith(candidate));
+	return extension ? relative.slice(0, -extension.length) : undefined;
+}
+
 export function consumerReferencesIn(
 	sources: readonly ConsumerSource[],
 	backend: BackendPaths
@@ -724,7 +743,10 @@ export function consumerReferencesIn(
 	const chains: NamespaceReference[] = [];
 	const unresolved: UnresolvedTarget[] = [];
 	const unsupported: UnsupportedReference[] = [];
+	const modules: string[] = [];
 	for (const { file, source } of sources) {
+		const module = moduleOf(file, backend);
+		if (module) modules.push(module);
 		if (isSchedulerModule(file, backend)) {
 			const scheduled = scheduledIdentifiersIn(source, file, backend);
 			const named = backendReferencesIn(source, file, backend);
@@ -741,22 +763,27 @@ export function consumerReferencesIn(
 		references.push(...identifiersIn(source, file));
 		namespaces.push(...namespaceReferencesIn(source, file));
 	}
-	return { references, namespaces, chains, unresolved, unsupported };
+	return { references, namespaces, chains, modules, unresolved, unsupported };
 }
 
 /**
  * The identifiers the surface reader must account for when a branch of the
  * generated api lost its type: each direct reference, every export of a
- * namespace module, and the function a backend chain names. A chain of one
- * segment names a module.
+ * namespace module, and for a backend chain the function it names and every
+ * export of each existing module at or below it.
  */
 export function protectedIdentifiersOf(
-	consumers: Pick<ConsumerReferences, 'references' | 'namespaces' | 'chains'>
+	consumers: Pick<ConsumerReferences, 'references' | 'namespaces' | 'chains' | 'modules'>
 ): Set<string> {
 	return new Set([
 		...consumers.references.map((ref) => ref.identifier),
 		...consumers.namespaces.map(({ prefix }) => `${prefix}:*`),
-		...consumers.chains.map(({ prefix }) => functionIdentifier(prefix.split('/')) ?? `${prefix}:*`)
+		...consumers.chains.flatMap(({ prefix }) => [
+			...[functionIdentifier(prefix.split('/'))].filter((identifier) => identifier !== null),
+			...consumers.modules
+				.filter((module) => module === prefix || module.startsWith(`${prefix}/`))
+				.map((module) => `${module}:*`)
+		])
 	]);
 }
 

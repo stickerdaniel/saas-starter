@@ -362,7 +362,7 @@ describe('function paths that backend source names', () => {
 		]);
 	});
 
-	it('prefers a visibility segment to a root spelled like the generated api', () => {
+	it('reads a visibility segment and a root spelled like the generated api as two candidates', () => {
 		const source = `
 			import * as generated from './_generated/api';
 			const { internal: fns } = generated;
@@ -372,7 +372,11 @@ describe('function paths that backend source names', () => {
 			};
 		`;
 		expect(read(source)).toEqual({
-			paths: ['internal oauth/access/verify', 'internal oauth/access/revoke'],
+			paths: [
+				'internal oauth/access/verify',
+				'public internal/oauth/access/verify',
+				'internal oauth/access/revoke'
+			],
 			unsupported: []
 		});
 	});
@@ -380,8 +384,11 @@ describe('function paths that backend source names', () => {
 	it('leaves component paths and primitive fields alone', () => {
 		const source = `
 			import { components } from './_generated/api';
-			export const count = (ctx, key, row: { public: boolean }) => {
+			export const count = (ctx, key, row: { public: string | boolean }) => {
 				ctx.runQuery(components.aggregate.public[key], {});
+				const {
+					aggregate: { [key]: picked }
+				} = components;
 				return row.public;
 			};
 		`;
@@ -398,6 +405,9 @@ describe('function paths that backend source names', () => {
 				const { [key]: picked } = internal;
 				let assigned;
 				({ internal: assigned } = refs);
+				({ ['internal']: assigned } = refs);
+				({ [key]: assigned } = refs);
+				const { ['internal']: bracketed } = functions;
 			};
 		`;
 		expect(read(source).unsupported).toEqual([
@@ -405,7 +415,10 @@ describe('function paths that backend source names', () => {
 			'namespace value: functions.internal',
 			'computed key: internal[group]',
 			'destructuring: [key]: picked',
-			'destructuring: internal: assigned'
+			'destructuring: internal: assigned',
+			"destructuring: ['internal']: assigned",
+			'destructuring: [key]: assigned',
+			"destructuring: ['internal']: bracketed"
 		]);
 	});
 
@@ -425,6 +438,23 @@ describe('function paths that backend source names', () => {
 				protectedIdentifiersOf(consumers)
 			).get('broken:adapted')
 		).toEqual({ kind: 'query', visibility: 'public' });
+	});
+
+	it('protects every export of an existing module a backend chain passes on', () => {
+		const consumers = consumerReferencesIn(
+			[
+				{ file: 'src/lib/convex/broken.ts', source: 'export const keep = 1;' },
+				{ file: module, source: "import { api } from './_generated/api'; register(api.broken);" }
+			],
+			FLAT
+		);
+		expect(consumers.modules).toEqual(['broken', 'reports']);
+		expect(() =>
+			surfaceOf(
+				path.join(ROOT, 'scripts/__fixtures__/convex-surface-any'),
+				protectedIdentifiersOf(consumers)
+			)
+		).toThrow(/broken:erased/);
 	});
 
 	it('reports a computed key after a visibility segment of a passed object', () => {
@@ -467,6 +497,7 @@ describe('scheduled targets under src/lib/confect', () => {
 				{ prefix: 'support/threads/touch', visibility: 'internal', file: helper },
 				{ prefix: 'support/threads/sweepEmptyThread', visibility: 'internal', file: helper }
 			],
+			modules: [],
 			unresolved: [],
 			unsupported: []
 		});
