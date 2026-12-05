@@ -887,13 +887,13 @@ export const issuePasswordReset = async (
 	ctx: GenericActionCtx<DataModel>,
 	request: PasswordResetRequest
 ): Promise<void> => {
-	const holder = await ctx.runQuery(components.betterAuth.adapter.findOne, {
-		model: 'user',
-		where: [{ field: 'email', operator: 'eq', value: request.email.toLowerCase() }],
-		select: ['closedAt']
-	});
-	if (holder !== null && isClosed(holder)) return;
 	try {
+		const holder = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+			model: 'user',
+			where: [{ field: 'email', operator: 'eq', value: request.email.toLowerCase() }],
+			select: ['closedAt']
+		});
+		if (holder !== null && isClosed(holder)) return;
 		await betterAuth({
 			...createAuthOptions(ctx),
 			logger: issuanceLogger

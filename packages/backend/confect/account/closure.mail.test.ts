@@ -1,10 +1,13 @@
 // @vitest-environment node
 import type * as BetterAuthUtils from '@convex-dev/better-auth/utils';
 import type { SendEmailOptions } from '@convex-dev/resend';
-import type { FunctionReference } from 'convex/server';
+import { getFunctionName, type FunctionReference } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
-import { syncAdminPreferences } from '../admin/notificationPreferences/helpers';
+import {
+	deactivateAdminPreferencesHelper,
+	syncAdminPreferences
+} from '../admin/notificationPreferences/helpers';
 import { resend } from '../emails/resend';
 import {
 	HOUR,
@@ -35,8 +38,10 @@ vi.mock('@convex-dev/better-auth/utils', async (importOriginal) => {
 					args?: Record<string, unknown>
 				) => {
 					const run = beforeCommit.run;
-					beforeCommit.run = undefined;
-					await run?.();
+					if (getFunctionName(reference) === 'auth:completePasswordReset') {
+						beforeCommit.run = undefined;
+						await run?.();
+					}
 					return await mutationCtx.runMutation(reference, args);
 				}) as typeof mutationCtx.runMutation
 			};
@@ -156,25 +161,14 @@ describe('password reset of a closed account', () => {
 				post({ token, newPassword: 'Replaced-Correct-Horse-9' })
 			);
 
-			const seen = await answer(response);
-			(await import('node:fs')).appendFileSync(
-				'/tmp/p3.log',
-				JSON.stringify({
-					credential,
-					closesAfterLookup,
-					seen,
-					accountsBefore: accounts.length,
-					after: (await rawRows(t, 'account', 'userId', user.id)).length,
-					v: (await verificationRows(t, user.id)).length
-				}) + '\n'
-			);
-			expect(seen).toEqual({
-				status: 400,
-				body: expect.objectContaining({ code: 'INVALID_TOKEN' })
-			});
+			expect(beforeCommit.run).toBeUndefined();
 			expect(await rawRows(t, 'account', 'userId', user.id)).toEqual(accounts);
 			expect(await verificationRows(t, user.id)).toEqual(verifications);
 			expect(await rawRows(t, 'session', 'userId', user.id)).toEqual(sessions);
+			expect(await answer(response)).toEqual({
+				status: 400,
+				body: expect.objectContaining({ code: 'INVALID_TOKEN' })
+			});
 		}
 	);
 
@@ -260,7 +254,10 @@ describe('account mail to a closed account', () => {
 			'/api/auth/sign-up/email',
 			post({ email: user.email, password: 'Another-Correct-Horse-9', name: 'Eve' })
 		);
-		expect(response.status).toBeLessThan(500);
+		const body = (await response.json()) as { token: unknown; user: { id: string } };
+		expect(response.status).toBe(200);
+		expect(body.token).toBeNull();
+		expect(body.user.id).not.toBe(user.id);
 		expect(await rawRows(t, 'user', 'email', user.email)).toHaveLength(1);
 		expect(sent).toEqual([]);
 	});
@@ -304,20 +301,42 @@ describe('operations mail to a closed admin', () => {
 		expect((await preference(t, admin.id))?.isAdminUser).toBe(false);
 	});
 
-	it('still sends a notification selected before the closure (O-8)', async () => {
+	const recipients = (t: Harness) =>
+		t.query(internal.admin.notificationPreferences.queries.getRecipientsForNotificationType, {
+			type: 'newTickets'
+		});
+
+	it('selects only the open admin when the backfill creates missing preferences', async () => {
+		const t = harness();
+		const open = await createUser(t, { role: 'admin' });
+		const closed = await createUser(t, { role: 'admin' });
+		await closeAccount(t, closed.id);
+
+		await t.mutation(internal.admin.notificationPreferences.mutations.syncAllAdminPreferences, {});
+
+		expect(await recipients(t)).toEqual([open.email]);
+	});
+
+	it('still sends a notification whose recipient was selected before the closure (O-8)', async () => {
 		const t = harness();
 		const admin = await createUser(t, { role: 'admin' });
+		await t.run((ctx) => syncAdminPreferences(ctx, { userId: admin.id, email: admin.email }));
+		const selected = await recipients(t);
+		expect(selected).toEqual([admin.email]);
+
 		await closeAccount(t, admin.id);
-		expect(
+		await t.run((ctx) => deactivateAdminPreferencesHelper(ctx, admin.id));
+		expect(await recipients(t)).toEqual([]);
+
+		for (const email of selected)
 			await t.mutation(internal.emails.send.sendNewTicketAdminNotification, {
-				email: admin.email,
+				email,
 				isReopen: false,
 				isBareHandoff: false,
 				userName: 'Ada',
 				messages: [],
 				threadId: 'thread'
-			})
-		).toBe(true);
+			});
 		expect(sent.map((mail) => mail.to)).toEqual([admin.email]);
 	});
 });
