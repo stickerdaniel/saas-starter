@@ -53,6 +53,46 @@
 			]
 		},
 		{
+			"description": "Lint and type check tooling moves together, apart from the other non-major updates. These updates change no shipped bytes, so the lint and type checks of their branch are the whole review.",
+			"matchUpdateTypes": ["minor", "patch", "digest"],
+			"matchPackageNames": [
+				"typescript-eslint",
+				"/^@typescript-eslint//",
+				"svelte-eslint-parser",
+				"eslint-plugin-svelte",
+				"eslint-config-prettier",
+				"globals",
+				"oxlint",
+				"@oxlint/plugins",
+				"knip",
+				"svelte-check"
+			],
+			"groupName": "lint toolchain",
+			"groupSlug": "lint-toolchain"
+		},
+		{
+			"description": "Svelte, SvelteKit, Vite and the test runners move together, apart from the other non-major updates. They share peer ranges and root overrides, and their branch needs a production build.",
+			"matchUpdateTypes": ["minor", "patch", "digest"],
+			"matchPackageNames": [
+				"svelte",
+				"/^@sveltejs//",
+				"vite",
+				"vitest",
+				"/^@vitest//",
+				"@playwright/test",
+				"@axe-core/playwright"
+			],
+			"groupName": "svelte and vite",
+			"groupSlug": "svelte-vite"
+		},
+		{
+			"description": "Sentry and PostHog load lazily on the marketing routes, so their updates move the lazy JS budget in apps/web/bundle-budget.json. Their branch stays apart, so a measured baseline change reviews on its own.",
+			"matchUpdateTypes": ["minor", "patch", "digest"],
+			"matchPackageNames": ["/^@sentry//", "posthog-js"],
+			"groupName": "observability",
+			"groupSlug": "observability"
+		},
+		{
 			"description": "Group all safe major updates together",
 			"matchUpdateTypes": ["major"],
 			"groupName": "all major dependencies",
@@ -126,6 +166,13 @@
 			"description": "Hold ai at 7.0.140: from 7.0.141 the gateway model id union makes every new Agent(...) fail type checking with TS2590 in @convex-dev/agent 0.7.8 (get-convex/agent#417). Remove once a published @convex-dev/agent carries the fix and Agent construction, streaming and the agent-v7 boundary test type-check with the newer ai (#1275).",
 			"matchPackageNames": ["ai"],
 			"allowedVersions": "<=7.0.140"
+		},
+		{
+			"description": "Disable major updates of the @peculiar/asn1-schema override until @simplewebauthn/server depends on the 3.x family. An override replaces every resolution, and the passkey dependencies declare ^2 (#1797).",
+			"matchDepTypes": ["overrides"],
+			"matchPackageNames": ["@peculiar/asn1-schema"],
+			"matchUpdateTypes": ["major"],
+			"enabled": false
 		},
 		{
 			"description": "Disable autumn-js major updates until @useautumn/convex ships an autumn-js 1.x compatible release (#666)",
