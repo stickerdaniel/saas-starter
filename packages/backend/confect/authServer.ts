@@ -679,6 +679,16 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					rejectOversizedRegistration(hookCtx.body);
 					return rejectRegistrationOverLimit(ctx);
 				}
+				if (hookCtx.path === '/admin/impersonate-user') {
+					const body: unknown = hookCtx.body;
+					if (typeof body !== 'object' || body === null || !('userId' in body)) return;
+					// The endpoint's body schema coerces userId with z.coerce.string().
+					const userId = String(body.userId);
+					if (isVisitor(await hookCtx.context.internalAdapter.findUserById(userId))) {
+						throw new APIError('FORBIDDEN', { message: 'visitors cannot be impersonated' });
+					}
+					return;
+				}
 				if (hookCtx.path === '/sign-in/anonymous') {
 					const current = await getSessionFromCtx(hookCtx, { disableRefresh: true });
 					if (current && !isVisitor(current.user)) {
