@@ -11,12 +11,12 @@ The agent runs on [Convex Agent](https://www.convex.dev/components/agent) with m
 Support and AI chat attachments live in Convex file storage. The browser gets each file as a storage URL from `ctx.storage.getUrl`. That URL is a bearer link: anyone who holds it can download the file without signing in, and it never expires.
 
 - The app decides who receives a URL. `fileOwners` decides who may attach a file to a message, and thread access decides who sees it in a transcript. Admins see the URLs in every support transcript.
-- Deleting the stored file is the only revocation. The old URL then returns 404. Copies already downloaded stay with their holders, and browsers may cache the file for 30 days.
+- Deleting the stored file is the only revocation. Convex then answers the old URL with 404. Copies already downloaded stay with their holders, and browsers may cache the file for 30 days.
 - The text preview actions `support/files:getAttachmentText` and `aiChat/files:getAttachmentText` take a URL. They grant nothing beyond what the URL already grants.
 
 Profile images follow the same model: `/files/inline?token=…` is a permanent link that redirects to the storage URL.
 
-A fork that needs per-user, revocable access serves files through an authenticated HTTP route that checks ownership, and stops sending storage URLs to clients. That change reaches uploads, message rendering, previews, and the file parts sent to the model.
+A fork that needs per-user, revocable access serves files through an authenticated HTTP route, and stops sending storage URLs to clients. The route grants a sent attachment to everyone who may read its thread. File ownership alone is too narrow: an admin's attachment belongs to the admin, and the customer still reads it. That change reaches uploads, message rendering, previews, and the file parts sent to the model.
 
 ## Where to start in the code
 
