@@ -480,48 +480,94 @@ describe('read guard of the adapter', () => {
 		expect(await byToken(own.token)).toMatchObject({ token: own.token });
 	});
 
-	it('returns the unguarded adapter’s shape for an open row and nothing for a closed one', async () => {
+	it('returns the unguarded adapter’s shape for a live row and nothing for a closed owner or actor', async () => {
 		const t = harness();
-		const open = await createUser(t);
-		const closed = await createUser(t);
-		const openSession = await createSession(t, open.id);
-		const closedSession = await createSession(t, closed.id);
-		await closeAccount(t, closed.id);
-		type Shape = { select?: string[]; join?: { user: true } };
-		const shapes: Shape[] = [
+		const target = await createUser(t);
+		const admin = await createUser(t, { role: 'admin' });
+		const closedAdmin = await createUser(t, { role: 'admin' });
+		const closedUser = await createUser(t);
+		const live = await createSession(t, target.id, { impersonatedBy: admin.id });
+		const closedActor = await createSession(t, target.id, { impersonatedBy: closedAdmin.id });
+		const closedOwner = await createSession(t, closedUser.id);
+		const token = (value: string, userId?: string) =>
+			rawInsert(t, 'oauthAccessToken', {
+				token: value,
+				clientId: 'client',
+				scopes: [],
+				...(userId ? { userId } : {})
+			});
+		await token('live-token', target.id);
+		await token('closed-token', closedUser.id);
+		await token('machine-token');
+		await closeAccount(t, closedAdmin.id);
+		await closeAccount(t, closedUser.id);
+
+		type Shape = { select?: string[]; join?: Record<string, true | { limit: number }> };
+		const sessionShapes: Shape[] = [
 			{},
 			{ select: [] },
 			{ select: ['token'] },
 			{ join: { user: true } },
 			{ select: [], join: { user: true } },
+			{ select: ['token'], join: { user: true } },
+			{ select: ['token'], join: { user: { limit: 1 } } }
+		];
+		const tokenShapes: Shape[] = [
+			{},
+			{ select: [] },
+			{ select: ['token'] },
+			{ select: [], join: { oauthClient: true } },
 			{ select: ['token'], join: { user: true } }
 		];
-		const reads = await t.run(async (ctx) => {
+		const cases = [
+			...sessionShapes.map((shape) => ({
+				model: 'session',
+				shape,
+				live: [live.token],
+				closed: [closedActor.token, closedOwner.token]
+			})),
+			...tokenShapes.map((shape) => ({
+				model: 'oauthAccessToken',
+				shape,
+				live: ['live-token', 'machine-token'],
+				closed: ['closed-token']
+			}))
+		];
+
+		await t.run(async (ctx) => {
 			const auth = await authContext(ctx);
 			const raw = authComponent.adapter(ctx)(auth.options);
-			const read = async (adapter: Adapter, token: string, { select, join }: Shape) => {
+			const read = async (
+				adapter: Adapter,
+				model: string,
+				value: string,
+				{ select, join }: Shape
+			) => {
 				const query = () => ({
-					model: 'session',
-					where: [{ field: 'token', value: token }],
+					model,
+					where: [{ field: 'token', value }],
 					join,
 					select: select && [...select]
 				});
 				return { one: await adapter.findOne(query()), many: await adapter.findMany(query()) };
 			};
-			return await Promise.all(
-				shapes.map(async (shape) => ({
-					shape,
-					raw: await read(raw, openSession.token, shape),
-					open: await read(auth.adapter, openSession.token, shape),
-					closed: await read(auth.adapter, closedSession.token, shape)
-				}))
-			);
+			for (const { model, shape, live, closed } of cases) {
+				const label = `${model} ${JSON.stringify(shape)}`;
+				for (const value of live) {
+					const unguarded = await read(raw, model, value, shape);
+					expect(unguarded.one, label).not.toBeNull();
+					expect(await read(auth.adapter, model, value, shape), `${label} ${value}`).toStrictEqual(
+						unguarded
+					);
+				}
+				for (const value of closed) {
+					expect(await read(auth.adapter, model, value, shape), `${label} ${value}`).toStrictEqual({
+						one: null,
+						many: []
+					});
+				}
+			}
 		});
-		for (const { shape, raw, open, closed } of reads) {
-			expect(raw.one, JSON.stringify(shape)).not.toBeNull();
-			expect(open, JSON.stringify(shape)).toStrictEqual(raw);
-			expect(closed, JSON.stringify(shape)).toStrictEqual({ one: null, many: [] });
-		}
 	});
 });
 
@@ -541,11 +587,34 @@ describe('caller resolution in Convex functions', () => {
 	it('refuses RequireUser, RequireAdmin, VisitorAccess, actingUser and Autumn identify', async () => {
 		const t = harness();
 		const { user, caller } = await signedIn(t, { role: 'admin' });
+		const threadId = await t.run(async (ctx) => {
+			const thread = await ctx.runMutation(components.agent.threads.createThread, {
+				userId: user.id
+			});
+			await ctx.db.insert('supportThreads', {
+				threadId: thread._id,
+				userId: user.id,
+				status: 'open',
+				lastMessage: 'Hello',
+				createdAt: Date.now(),
+				updatedAt: Date.now()
+			});
+			return thread._id;
+		});
+		const ownThreads = async () =>
+			(
+				await caller.query(api.support.threads.listThreads, {
+					paginationOpts: { numItems: 10, cursor: null }
+				})
+			).page.map((thread) => thread._id);
 		expect(await caller.query(api.users.viewer, {})).toMatchObject({ _id: user.id });
+		expect(await caller.query(api.admin.queries.getUserCount, {})).toEqual(expect.any(Number));
+		expect(await ownThreads()).toEqual([threadId]);
 		await closeAccount(t, user.id);
 
 		expect(await refusal(caller.query(api.users.viewer, {}))).toBe('Unauthenticated');
-		expect(await refusal(caller.query(api.admin.queries.getUserCount, {}))).not.toBe('resolved');
+		expect(await refusal(caller.query(api.admin.queries.getUserCount, {}))).toBe('Unauthenticated');
+		expect(await ownThreads()).toEqual([]);
 		expect(await caller.run((ctx) => getSupportOwnerIdentity(ctx))).toBeNull();
 		expect(await refusal(t.query(internal.users.viewerAs, { userId: user.id }))).toBe(
 			'Unauthenticated'
