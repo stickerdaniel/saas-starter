@@ -147,7 +147,7 @@ jobs:
             git show "$1:bun.lock" | grep -oE '"convex": \["convex@[^"]+"' || true
           }
           if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null &&
-            git diff --quiet "$BASE_SHA" HEAD -- packages/backend/convex-components &&
+            git diff --quiet "$BASE_SHA" HEAD -- packages/backend/convex-components packages/backend/convex.json &&
             [ "$(convex_version "$BASE_SHA")" = "$(convex_version HEAD)" ]; then
             echo "packages/backend/convex-components and the Convex version are unchanged since $BASE_SHA."
             exit 0
