@@ -39,9 +39,10 @@ export async function renderErrorTranslations(): Promise<string> {
 	return `${JSON.stringify(Object.fromEntries(translations), null, '\t')}\n`;
 }
 
+export const workerRoutes = localeCodes.flatMap((code) => [`/${code}`, `/${code}/*`]);
+
 export function workerRoutesLine(): string {
-	const routes = localeCodes.flatMap((code) => [`/${code}`, `/${code}/*`]);
-	return `run_worker_first = [${routes.map((route) => JSON.stringify(route)).join(', ')}]`;
+	return `run_worker_first = [${workerRoutes.map((route) => JSON.stringify(route)).join(', ')}]`;
 }
 
 export function renderWranglerConfig(current: string): string {

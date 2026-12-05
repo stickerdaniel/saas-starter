@@ -88,6 +88,7 @@ jobs:
             echo "Commit the regenerated file, or ignore it when it is build output." >&2
             exit 1
           fi
+      - run: bun install --frozen-lockfile --cwd infra
       # ESLint and Prettier take most of this job; this build's `bun lint` and `bun fmt`
       # run the same configs natively. The cache holds the archive, not the binary,
       # so the SHA-256 check below covers cached bytes too.
@@ -213,6 +214,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd infra
       - run: bun scripts/static-checks.ts --ci --scope types
       - name: Run the Effect suites under Bun's test runner
         if: hashFiles('packages/backend/shared/effect/*.test.ts') != ''
@@ -221,6 +223,17 @@ jobs:
       - name: Check that every Vitest project runs in the unit shards
         if: hashFiles('scripts/workflow-artifacts.test.ts') != ''
         run: bun run test:root scripts/workflow-artifacts.test.ts -t 'runs every Vitest project as one complete set of shards'
+
+  deploy-stack:
+    name: Deploy Stack Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd infra
+      - run: bun run --cwd infra test
 
   browser-fixtures:
     name: Browser Fixtures

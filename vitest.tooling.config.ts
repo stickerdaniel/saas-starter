@@ -10,7 +10,7 @@ export default defineConfig({
 	tsconfig: './tsconfig.tooling.json',
 	// Every workspace runs its own tests; the root owns the files outside them.
 	test: mergeConfig(mergeConfig(sharedTestSettings, toolingTestSettings), {
-		exclude: ['apps/**', 'packages/**'],
+		exclude: ['apps/**', 'packages/**', 'infra/**'],
 		sequence: { sequencer: HeavySuiteSequencer }
 	})
 });

@@ -1,0 +1,169 @@
+diff --git a/lib/Website/SvelteKit.d.ts b/lib/Website/SvelteKit.d.ts
+index 7cda5b9..42dc0d9 100644
+--- a/lib/Website/SvelteKit.d.ts
++++ b/lib/Website/SvelteKit.d.ts
+@@ -13,6 +13,17 @@ export interface SvelteKitProps<Bindings extends WorkerBindingProps = {}> extend
+      * always owned by alchemy.
+      */
+     kit?: Record<string, unknown>;
++    /**
++     * A shell command run in {@link rootDir} after the SvelteKit build and
++     * before the upload, for example to index or post-process the client
++     * output in `.svelte-kit/cloudflare`. A non-zero exit fails the deploy and
++     * nothing is uploaded.
++     */
++    afterBuild?: string;
++    /**
++     * Minify the Worker bundle. Defaults to false.
++     */
++    minify?: boolean;
+ }
+ type SvelteKitInput<Bindings extends WorkerBindingProps> = InputProps<SvelteKitProps<Bindings>, "assets">;
+ /**
+diff --git a/lib/Workers/Worker.d.ts b/lib/Workers/Worker.d.ts
+index 4714153..a21d8a8 100644
+--- a/lib/Workers/Worker.d.ts
++++ b/lib/Workers/Worker.d.ts
+@@ -811,6 +811,16 @@ export interface WorkerProps<Bindings = any, Assets extends WorkerAssetsConfig |
+      * `env` and, when `process.env` is populated, in `process.env`.
+      */
+     env?: Bindings;
++    /**
++     * Environment variables for the Worker's build (a framework, Vite or
++     * other `source` build), in place of the literal values of {@link env}.
++     * The build sees only these values, so a runtime secret in `env` stays out
++     * of the build and its output; `env` still binds to the running Worker.
++     * Changing a value rebuilds and redeploys the Worker.
++     *
++     * Omit it to build with the literal values of `env`.
++     */
++    buildEnv?: Record<string, string | Redacted.Redacted<string>>;
+     /**
+      * Cron expressions that trigger the Worker's scheduled handler.
+      *
+diff --git a/src/Website/SvelteKit.ts b/src/Website/SvelteKit.ts
+index d0214fc..4f492a8 100644
+--- a/src/Website/SvelteKit.ts
++++ b/src/Website/SvelteKit.ts
+@@ -22,6 +22,17 @@ export interface SvelteKitProps<
+    * always owned by alchemy.
+    */
+   kit?: Record<string, unknown>;
++  /**
++   * A shell command run in {@link rootDir} after the SvelteKit build and
++   * before the upload, for example to index or post-process the client
++   * output in `.svelte-kit/cloudflare`. A non-zero exit fails the deploy and
++   * nothing is uploaded.
++   */
++  afterBuild?: string;
++  /**
++   * Minify the Worker bundle. Defaults to false.
++   */
++  minify?: boolean;
+ }
+ 
+ // These options are inspected while constructing the Worker. Resolve them in
+@@ -200,6 +211,8 @@ export const SvelteKit: {
+             options: {
+               memo: props?.memo,
+               kit: props?.kit,
++              afterBuild: props?.afterBuild,
++              minify: props?.minify,
+               // The adapter's build-time page GENERATION (404.html /
+               // app-shell index.html) is derived from the one
+               // platform-native knob, `assets.notFoundHandling`, so a
+diff --git a/src/Workers/BuildEnv.ts b/src/Workers/BuildEnv.ts
+index babab95..60b83dc 100644
+--- a/src/Workers/BuildEnv.ts
++++ b/src/Workers/BuildEnv.ts
+@@ -63,3 +63,18 @@ export const resolveBuildEnv = (
+       ),
+     ),
+   );
++
++/**
++ * The `env` a source builds with: `props.env` with its literals resolved.
++ * With `buildEnv`, the resolved `buildEnv` replaces those literals. Bindings
++ * stay either way, so a source can still read them (Vinext's KV cache).
++ */
++export const resolveSourceEnv = Effect.fn(function* (
++  props: { readonly env?: Record<string, unknown>; readonly buildEnv?: Record<string, unknown> },
++  selfUrl: string | undefined,
++) {
++  const literals = yield* resolveBuildEnv(props.env, selfUrl);
++  if (props.buildEnv === undefined) return { ...props.env, ...literals };
++  const bindings = Object.entries(props.env ?? {}).filter(([key]) => !(key in literals));
++  return { ...Object.fromEntries(bindings), ...(yield* resolveBuildEnv(props.buildEnv, selfUrl)) };
++});
+diff --git a/src/Workers/Source.ts b/src/Workers/Source.ts
+index 3b2c21a..ed0cb50 100644
+--- a/src/Workers/Source.ts
++++ b/src/Workers/Source.ts
+@@ -97,8 +97,8 @@ export interface SourceContext {
+   /**
+    * `props.env`. For `build`, entries that resolve to literals
+    * (`resolveBuildEnv`: `Worker.URL`, Redacted and env-bound Effects) are
+-   * replaced by them and bindings are kept; for `hash` and `dev` it is the
+-   * raw props value.
++   * replaced by them and bindings are kept, and a set `props.buildEnv`
++   * replaces those literals; for `hash` and `dev` it is the raw props value.
+    */
+   readonly env: Record<string, unknown> | undefined;
+   /**
+diff --git a/src/Workers/Worker.ts b/src/Workers/Worker.ts
+index fcae7df..71aef7e 100644
+--- a/src/Workers/Worker.ts
++++ b/src/Workers/Worker.ts
+@@ -904,6 +904,16 @@ export interface WorkerProps<
+    * `env` and, when `process.env` is populated, in `process.env`.
+    */
+   env?: Bindings;
++  /**
++   * Environment variables for the Worker's build (a framework, Vite or
++   * other `source` build), in place of the literal values of {@link env}.
++   * The build sees only these values, so a runtime secret in `env` stays out
++   * of the build and its output; `env` still binds to the running Worker.
++   * Changing a value rebuilds and redeploys the Worker.
++   *
++   * Omit it to build with the literal values of `env`.
++   */
++  buildEnv?: Record<string, string | Redacted.Redacted<string>>;
+   /**
+    * Cron expressions that trigger the Worker's scheduled handler.
+    *
+diff --git a/src/Workers/WorkerProvider.ts b/src/Workers/WorkerProvider.ts
+index 6919ec4..78f73d0 100644
+--- a/src/Workers/WorkerProvider.ts
++++ b/src/Workers/WorkerProvider.ts
+@@ -42,7 +42,7 @@ import {
+   readAssetsConfigFiles,
+   uploadAssets,
+ } from "./Assets.ts";
+-import { resolveBuildEnv } from "./BuildEnv.ts";
++import { resolveSourceEnv } from "./BuildEnv.ts";
+ import { getCompatibility } from "./Compatibility.ts";
+ import { isDurableObjectExport } from "./DurableObject.ts";
+ import {
+@@ -1253,6 +1253,8 @@ const resolveWorkerMetadataHash = ({
+     // later plan; hashing props.env as well would turn those irrelevant shape
+     // differences into perpetual updates.
+     bindings: bindings.map((binding) => ({ sid: binding.sid, data: binding.data })),
++    // `buildEnv` reaches only the build, so no binding carries it.
++    buildEnv: props.buildEnv,
+     assets: workerAssetConfigForHash(props.assets),
+     cache: props.cache,
+     entrypoints: props.entrypoints,
+@@ -2437,12 +2439,7 @@ export const LiveWorkerProvider = () =>
+             id,
+             fqn,
+             workerName,
+-            // Literals replace `Worker.URL` and env-bound Effects; bindings
+-            // stay, so a source can still read them (Vinext's KV cache).
+-            props: {
+-              ...props,
+-              env: { ...props.env, ...(yield* resolveBuildEnv(props.env, opts.selfUrl)) },
+-            },
++            props: { ...props, env: yield* resolveSourceEnv(props, opts.selfUrl) },
+             compatibility: getCompatibility(props),
+             stack: { name: stack.name, stage: stack.stage },
+             selfUrl: opts.selfUrl,
