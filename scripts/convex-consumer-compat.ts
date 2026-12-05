@@ -571,8 +571,13 @@ function surfaceAt(
 		// transport, and measured with git 2.55.0 that loses a commit only `FETCH_HEAD` reaches
 		// in a shallow repository and the promisor remote of a partial one. A private index
 		// reads the source object store and writes only below the temporary root.
-		// `core.sparseCheckout` is off because sparse patterns would drop files from the export.
-		const exportEnv = { ...isolatedGitEnv(), GIT_INDEX_FILE: path.join(tempRoot, 'index') };
+		// `core.sparseCheckout` is off because sparse patterns would drop files from the export,
+		// and `GIT_ATTR_SOURCE` applies the baseline's attributes instead of the working tree's.
+		const exportEnv = {
+			...isolatedGitEnv(),
+			GIT_ATTR_SOURCE: commit,
+			GIT_INDEX_FILE: path.join(tempRoot, 'index')
+		};
 		const exportConfiguration = ['-c', 'core.sparseCheckout=false'];
 		git(['read-tree', commit], process.cwd(), exportEnv, exportConfiguration);
 		git(

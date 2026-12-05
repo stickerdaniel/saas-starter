@@ -892,7 +892,7 @@ export const load = () => api.users.settings;
 
 				const { status, output } = fixture.run();
 				expect(status, output).toBe(0);
-				const hooksPath = spawnSync('git', ['config', '--get', 'core.hooksPath'], {
+				const hooksPath = spawnSync('git', ['config', '--local', '--get', 'core.hooksPath'], {
 					cwd: fixture.repository,
 					env: compatibilityFixtureEnv(),
 					encoding: 'utf8'
