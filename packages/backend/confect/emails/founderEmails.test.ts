@@ -41,7 +41,8 @@ const harness = () => {
 };
 type Harness = ReturnType<typeof harness>;
 
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 const RESEND_ID = '4ef9a417-02e9-4d39-ad75-9611e0fcc33c';
 const MESSAGE_ID = '<111-222-333@email.example.com>';
@@ -349,6 +350,51 @@ describe('founder welcome email', () => {
 		expect(founderSends().map(template)).toEqual(['founder-welcome']);
 		expect(founderSends()[0]!.from).toBe('Sam <founder@example.com>');
 		expect((await welcomeRows(t, userId))[0]).toMatchObject({ status: 'sent' });
+	});
+
+	it('welcomes an OAuth signup 30 minutes after the account is created', async () => {
+		const t = harness();
+		await contactWith(t);
+		const userId = await signUp(t);
+		const [row] = await welcomeRows(t, userId);
+
+		await runFor(t, row!.createdAt + 29 * MINUTE_MS - Date.now());
+		expect(founderSends()).toEqual([]);
+		expect((await welcomeRows(t, userId))[0]).toMatchObject({ status: 'scheduled' });
+
+		await runFor(t, MINUTE_MS);
+		expect(founderSends().map(template)).toEqual(['founder-welcome']);
+	});
+
+	it('welcomes a password signup 30 minutes after verification', async () => {
+		const t = harness();
+		await contactWith(t);
+		const userId = await signUp(t, {
+			name: 'Ada Lovelace',
+			email: 'ada@example.com',
+			emailVerified: false
+		});
+		await runFor(t, 2 * HOUR_MS);
+		await verify(t, userId);
+
+		await runFor(t, 29 * MINUTE_MS);
+		expect(founderSends()).toEqual([]);
+
+		await runFor(t, MINUTE_MS);
+		expect(founderSends().map(template)).toEqual(['founder-welcome']);
+	});
+
+	it('sends nothing to a user deleted before the welcome is due', async () => {
+		const t = harness();
+		await contactWith(t);
+		const userId = await signUp(t);
+		await runFor(t, 10 * MINUTE_MS);
+
+		await deleteUser(t, userId);
+		await drainScheduled(t);
+
+		expect(founderSends()).toEqual([]);
+		expect(await welcomeRows(t, userId)).toEqual([]);
 	});
 
 	it('skips a suppressed user', async () => {

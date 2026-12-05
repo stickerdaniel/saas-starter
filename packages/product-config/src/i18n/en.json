@@ -122,7 +122,7 @@
 				"config_reply_to_placeholder": "e.g. hello@yourcompany.com",
 				"config_subject_label": "Email subject",
 				"config_title_label": "Your title",
-				"description": "Sends new users a personal welcome email from a team member as soon as their email is verified, as simple text with optional links, bold and lists.",
+				"description": "Sends new users a personal welcome email from a team member 30 minutes after their email is verified, as simple text with optional links, bold and lists.",
 				"edit_button": "Edit",
 				"editor_bold": "Bold",
 				"editor_bulleted_list": "Bulleted list",

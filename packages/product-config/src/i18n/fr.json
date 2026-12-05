@@ -122,7 +122,7 @@
 				"config_reply_to_placeholder": "ex. bonjour@tonentreprise.com",
 				"config_subject_label": "Objet de l'email",
 				"config_title_label": "Ton titre",
-				"description": "Envoie aux nouveaux utilisateurs un email personnel de bienvenue d'un membre de l'équipe dès que leur email est vérifié, en texte simple avec liens, gras et listes facultatifs.",
+				"description": "Envoie aux nouveaux utilisateurs un email personnel de bienvenue d'un membre de l'équipe 30 minutes après la vérification de leur email, en texte simple avec liens, gras et listes facultatifs.",
 				"edit_button": "Modifier",
 				"editor_bold": "Gras",
 				"editor_bulleted_list": "Liste à puces",
