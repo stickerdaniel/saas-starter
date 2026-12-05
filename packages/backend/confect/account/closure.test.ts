@@ -506,11 +506,21 @@ describe('closing refusals', () => {
 	it('lets an admin demote a closed admin behind 1,000 closed admins', async () => {
 		const t = harness();
 		const target = await createUser(t, { role: 'admin' });
-		for (let i = 0; i < 1000; i++) {
-			const closed = await createUser(t, { role: 'admin' });
-			await closeAccount(t, closed.id);
-		}
 		await closeAccount(t, target.id);
+		await inAuth(t, async (ctx) => {
+			const now = Date.now();
+			for (let i = 0; i < 1000; i++) {
+				await ctx.db.insert('user', {
+					name: 'Ada',
+					email: `closed-admin-${i}@closure.test`,
+					emailVerified: true,
+					role: 'admin',
+					createdAt: now,
+					updatedAt: now,
+					closedAt: now
+				});
+			}
+		});
 		const actor = await createUser(t, { role: 'admin' });
 		await expect(
 			(await signedIn(t, actor.id)).mutation(api.admin.mutations.setUserRole, {
