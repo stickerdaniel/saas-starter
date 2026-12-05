@@ -6,7 +6,8 @@ export const AuditLogActionSchema = Schema.Literals([
 	'ban_user',
 	'unban_user',
 	'revoke_sessions',
-	'set_role'
+	'set_role',
+	'reopen_account'
 ]);
 
 export const AuditLogMetadataSchema = Schema.optional(
@@ -14,6 +15,7 @@ export const AuditLogMetadataSchema = Schema.optional(
 		Schema.Struct({ reason: Schema.String }),
 		Schema.Struct({ newRole: Schema.String, previousRole: Schema.String }),
 		Schema.Struct({ durationMs: Schema.Number }),
+		Schema.Struct({ closedAt: Schema.Number }),
 		Schema.Struct({})
 	])
 );

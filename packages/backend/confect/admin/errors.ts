@@ -5,6 +5,7 @@ export const ADMIN_ERROR_CODES = {
 	cannotChangeOwnRole: 'ADMIN_CANNOT_CHANGE_OWN_ROLE',
 	userNotFound: 'ADMIN_USER_NOT_FOUND',
 	lastAdmin: 'ADMIN_LAST_ADMIN',
+	accountNotClosed: 'ADMIN_ACCOUNT_NOT_CLOSED',
 	seedAdminExists: 'ADMIN_ALREADY_EXISTS'
 } as const;
 

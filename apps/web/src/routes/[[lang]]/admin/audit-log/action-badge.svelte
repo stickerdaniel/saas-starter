@@ -21,7 +21,8 @@
 		revoke_sessions: 'warning',
 		impersonate: 'info',
 		set_role: 'primary-subtle',
-		stop_impersonation: 'secondary'
+		stop_impersonation: 'secondary',
+		reopen_account: 'success'
 	};
 
 	const variant = $derived(VARIANTS[action]);

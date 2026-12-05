@@ -156,6 +156,7 @@ function mapAdminUser(user: BetterAuthUser, providers: string[] = []): AdminUser
 		banned: user.banned ?? false,
 		banReason: user.banReason,
 		banExpires: user.banExpires,
+		closedAt: user.closedAt,
 		providers,
 		createdAt: user.createdAt,
 		updatedAt: user.updatedAt

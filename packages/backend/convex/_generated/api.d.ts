@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as account_closure from "../account/closure.js";
 import type * as admin_auditLog_queries from "../admin/auditLog/queries.js";
 import type * as admin_customerNotifications_admission from "../admin/customerNotifications/admission.js";
 import type * as admin_customerNotifications_cancel from "../admin/customerNotifications/cancel.js";
@@ -78,6 +79,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "account/closure": typeof account_closure;
   "admin/auditLog/queries": typeof admin_auditLog_queries;
   "admin/customerNotifications/admission": typeof admin_customerNotifications_admission;
   "admin/customerNotifications/cancel": typeof admin_customerNotifications_cancel;
