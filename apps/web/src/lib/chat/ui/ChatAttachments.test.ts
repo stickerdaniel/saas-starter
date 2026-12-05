@@ -442,7 +442,27 @@ describe('ChatAttachments', () => {
 				tooltips().find((tip) => tip.textContent?.trim() === text);
 			const dialog = () => document.querySelector('[role="dialog"]');
 
-			// jsdom decides :focus-visible from the key or mouse event before the focus, as browsers do.
+			// jsdom matches :focus-visible on every focused element. Browsers match it after a key
+			// press and not after a mouse press, so the tiles see that model here.
+			let lastInput: 'key' | 'mouse';
+			let inputListeners: AbortController;
+			beforeEach(() => {
+				lastInput = 'key';
+				inputListeners = new AbortController();
+				const options = { capture: true, signal: inputListeners.signal };
+				document.addEventListener('keydown', () => (lastInput = 'key'), options);
+				document.addEventListener('mousedown', () => (lastInput = 'mouse'), options);
+				const matches = Element.prototype.matches;
+				vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+					this: Element,
+					selectors: string
+				) {
+					if (selectors !== ':focus-visible') return matches.call(this, selectors);
+					return this === document.activeElement && lastInput === 'key';
+				});
+			});
+			afterEach(() => inputListeners.abort());
+
 			async function tabTo(element: HTMLElement) {
 				(document.activeElement ?? document.body).dispatchEvent(
 					new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
