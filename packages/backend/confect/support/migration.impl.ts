@@ -3,9 +3,11 @@ import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import { components } from '../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
 import databaseSchema from '../_generated/schema';
+import { isClosed } from '../account/lifecycle';
 import { MutationCtx, Scheduler } from '../_generated/services';
 import { SupportRefusal, type SupportRefusalCode } from '../errorCodecs';
 import { ownerRow } from '../files/owners';
@@ -169,6 +171,14 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 		FunctionImpl.make(databaseSchema, migration, 'linkVisitor', ({ visitorId, accountId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
+				const account = yield* Effect.promise(() =>
+					ctx.runQuery(components.betterAuth.adapter.findOne, {
+						model: 'user',
+						where: [{ field: '_id', operator: 'eq', value: accountId }],
+						select: ['closedAt']
+					})
+				);
+				if (account !== null && isClosed(account)) return { migratedCount: 0 };
 				const profile = yield* ownerProfile(accountId, false);
 				const moved = yield* moveOwnership(visitorId, { id: accountId, ...profile });
 				yield* Effect.promise(() => requeueVisitor(ctx, visitorId));

@@ -4,6 +4,7 @@ import { convex } from '@convex-dev/better-auth/plugins';
 import { components, internal } from '../convex/_generated/api';
 import type { DataModel } from '../convex/_generated/dataModel';
 import type { GenericActionCtx, GenericMutationCtx } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import { passkey } from '@better-auth/passkey';
 import { admin } from 'better-auth/plugins/admin';
 import { anonymous } from 'better-auth/plugins/anonymous';
@@ -18,6 +19,13 @@ import {
 } from 'better-auth/api';
 import * as val from 'valibot';
 import { asOAuthError, assertConsentIsCurrent, assertRefreshHasGrant } from './oauth/grants';
+import {
+	admitOwnedRow,
+	admitSession,
+	assertIdentityUnchangedWhileClosed,
+	lifecycleGuardedAdapter,
+	resolveCaller
+} from './account/lifecycle';
 import { createOAuthProvider, mcpAccess } from './oauth/provider';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
@@ -142,7 +150,7 @@ const scheduleNewUserSignupNotification = async (
 };
 
 // The local schema carries the admin plugin fields (role, banned, and others)
-export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
+const authClient = createClient<DataModel, typeof authSchema>(components.betterAuth, {
 	local: {
 		schema: authSchema
 	},
@@ -269,6 +277,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 			 * and support thread syncs are wrapped, so they cannot block a user update.
 			 */
 			onUpdate: async (ctx, newUser, oldUser) => {
+				assertIdentityUnchangedWhileClosed(newUser, oldUser);
 				if (isVisitor(newUser)) return;
 				const becameVerified = oldUser.emailVerified !== true && newUser.emailVerified === true;
 				const wasAdmin = oldUser.role === 'admin';
@@ -376,11 +385,25 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 				}
 			}
 		},
+		// Write admission for a closed account. Each trigger runs inside the
+		// component mutation that writes the row, so a refusal rolls the write
+		// back, and its user read orders it against the closing write.
 		oauthConsent: {
-			onCreate: assertConsentIsCurrent
+			onCreate: assertConsentIsCurrent,
+			onUpdate: admitOwnedRow
+		},
+		oauthAccessToken: {
+			onCreate: admitOwnedRow
 		},
 		oauthRefreshToken: {
 			onCreate: assertRefreshHasGrant
+		},
+		account: {
+			onCreate: admitOwnedRow,
+			onUpdate: admitOwnedRow
+		},
+		passkey: {
+			onCreate: admitOwnedRow
 		},
 		session: {
 			/**
@@ -392,6 +415,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 			 * impersonation session, which also carries the acting admin.
 			 */
 			onCreate: async (ctx, session) => {
+				await admitSession(ctx, session);
 				await recordSessionActivity(ctx, session);
 				if (session.impersonatedBy) {
 					// The start row carries no duration on purpose: the impersonate
@@ -430,6 +454,20 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 	}
 });
 
+/**
+ * The component client with its caller resolvers replaced by `resolveCaller`,
+ * which refuses a session that is not live (`account/lifecycle.ts`).
+ */
+export const authComponent = {
+	...authClient,
+	safeGetAuthUser: resolveCaller,
+	getAuthUser: async (ctx: GenericCtx<DataModel>) => {
+		const user = await resolveCaller(ctx);
+		if (!user) throw new ConvexError('Unauthenticated');
+		return user;
+	}
+};
+
 // Triggers register only through these exports
 export const { onCreate, onUpdate, onDelete } = authComponent.triggersApi();
 
@@ -454,17 +492,10 @@ const EMAIL_CAPABILITY_PREFLIGHT_PATHS = new Set([
 	'/send-verification-email'
 ]);
 
-const grantGuardedAdapter = (ctx: GenericCtx<DataModel>) => {
+const guardedDatabase = (ctx: GenericCtx<DataModel>) => {
 	const createAdapter = authComponent.adapter(ctx);
-	return (options: Parameters<typeof createAdapter>[0]) => {
-		const adapter = createAdapter(options);
-		return {
-			...adapter,
-			create: <T extends Record<string, unknown>, R = T>(
-				input: Parameters<typeof adapter.create<T, R>>[0]
-			) => adapter.create<T, R>(input).catch(asOAuthError)
-		};
-	};
+	return (options: Parameters<typeof createAdapter>[0]) =>
+		lifecycleGuardedAdapter(createAdapter(options), asOAuthError);
 };
 
 const MAX_CLIENT_NAME_LENGTH = 100;
@@ -545,6 +576,37 @@ const rejectRegistrationOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	}
 };
 
+type SignInAfterContext = {
+	body: unknown;
+	context: {
+		returned?: unknown;
+		internalAdapter: {
+			findUserByEmail(email: string): Promise<{ user: object } | null>;
+		};
+	};
+};
+
+/**
+ * Better Auth answers EMAIL_NOT_VERIFIED only after the password matched and
+ * before it inserts a session, so the session trigger never sees a closed
+ * account with an unverified address. This answer replaces it with the closure
+ * code for that account; a wrong password never reaches it.
+ */
+const refuseUnverifiedClosedSignIn = async (ctx: SignInAfterContext) => {
+	const returned = ctx.context.returned;
+	if (!(returned instanceof APIError) || returned.body?.code !== 'EMAIL_NOT_VERIFIED') return;
+	const email =
+		typeof ctx.body === 'object' && ctx.body !== null && 'email' in ctx.body
+			? ctx.body.email
+			: undefined;
+	if (typeof email !== 'string') return;
+	const found = await ctx.context.internalAdapter.findUserByEmail(email.toLowerCase());
+	const closedAt = found && 'closedAt' in found.user ? found.user.closedAt : undefined;
+	if (typeof closedAt === 'number') {
+		throw new APIError('FORBIDDEN', { code: 'ACCOUNT_CLOSED', message: 'This account is closed' });
+	}
+};
+
 function isTestEmailRequest(body: unknown): boolean {
 	if (process.env.CAPABILITY_PROFILE !== 'test' || typeof body !== 'object' || body === null) {
 		return false;
@@ -578,7 +640,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			'/oauth2/get-client',
 			'/oauth2/get-clients'
 		],
-		database: grantGuardedAdapter(ctx),
+		database: guardedDatabase(ctx),
 		user: {
 			additionalFields: {
 				locale: {
@@ -595,6 +657,11 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					required: false,
 					input: false,
 					returned: false
+				},
+				closedAt: {
+					type: 'number',
+					required: false,
+					input: false
 				}
 			}
 		},
@@ -720,6 +787,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					const { pendingVisitorId: _hidden, ...visible } = user;
 					return ctx.json({ ...returned, user: visible });
 				}
+				if (ctx.path === '/sign-in/email') return await refuseUnverifiedClosedSignIn(ctx);
 				// The key set is identical for every caller, so consumers may use their own
 				// HTTP cache instead of reloading before every verification. The 60-second
 				// value bounds normal copy freshness and is not a revocation deadline. A newly

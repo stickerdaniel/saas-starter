@@ -15,6 +15,11 @@
  *   for unique, sortable and reference fields, so it drops this one.
  * - `.index('isAnonymous_updatedAt', ['isAnonymous', 'updatedAt'])` on `user`, so
  *   the visitor cleanup reaches stale visitors without reading accounts.
+ * - `user.closedAt`, the account lifecycle field (`confect/account/lifecycle.ts`).
+ *   It comes from `user.additionalFields` in `authServer.ts`, so the generator
+ *   emits it; keep it when diffing.
+ * - `.index('impersonatedBy', ['impersonatedBy'])` on `session`, so closing an
+ *   admin's account reaches the impersonation sessions that admin holds.
  * - `.index('value', ['value'])` on `verification` so E2E teardown can delete a
  *   user's password-reset tokens, which are keyed by `reset-password:<token>`
  *   and carry the user id in `value`. Without it that deletion is a table scan,
@@ -44,7 +49,8 @@ export const tables = {
 		banReason: v.optional(v.union(v.null(), v.string())),
 		banExpires: v.optional(v.union(v.null(), v.number())),
 		locale: v.optional(v.union(v.null(), v.string())),
-		pendingVisitorId: v.optional(v.union(v.null(), v.string()))
+		pendingVisitorId: v.optional(v.union(v.null(), v.string())),
+		closedAt: v.optional(v.union(v.null(), v.number()))
 	})
 		.index('email_name', ['email', 'name'])
 		.index('name', ['name'])
@@ -68,7 +74,8 @@ export const tables = {
 		.index('expiresAt', ['expiresAt'])
 		.index('expiresAt_userId', ['expiresAt', 'userId'])
 		.index('token', ['token'])
-		.index('userId', ['userId']),
+		.index('userId', ['userId'])
+		.index('impersonatedBy', ['impersonatedBy']),
 	account: defineTable({
 		accountId: v.string(),
 		providerId: v.string(),

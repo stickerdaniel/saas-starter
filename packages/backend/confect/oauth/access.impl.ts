@@ -5,6 +5,7 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { components } from '../../convex/_generated/api';
 import databaseSchema from '../_generated/schema';
+import { isClosed } from '../account/lifecycle';
 import { QueryCtx } from '../_generated/services';
 import { createAuth } from '../authServer';
 import access from './access.spec';
@@ -53,10 +54,10 @@ export default GroupImpl.make(databaseSchema, access).pipe(
 					ctx.runQuery(components.betterAuth.adapter.findOne, {
 						model: 'user',
 						where: [{ field: '_id', operator: 'eq', value: payload.sub }],
-						select: ['_id', 'banned']
+						select: ['_id', 'banned', 'closedAt']
 					})
 				);
-				if (user === null || user.banned === true) return null;
+				if (user === null || user.banned === true || isClosed(user)) return null;
 				const use = yield* Effect.promise(() =>
 					ctx.db
 						.query('oauthConnectionUses')

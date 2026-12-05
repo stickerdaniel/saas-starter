@@ -7,6 +7,7 @@ import type {
 import { ConvexError } from 'convex/values';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
+import { assertAccountOpen } from '../account/lifecycle';
 import { isVisitor } from '../utils/visitor';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
@@ -81,10 +82,11 @@ export const assertConsentIsCurrent = async (
 		? await ctx.runQuery(components.betterAuth.adapter.findOne, {
 				model: 'user',
 				where: [{ field: '_id', operator: 'eq', value: userId }],
-				select: ['_id', 'isAnonymous']
+				select: ['_id', 'isAnonymous', 'closedAt']
 			})
 		: null;
 	if (!userId || !user || isVisitor(user)) return reject('oauth_consent_user_missing');
+	if (typeof user.closedAt === 'number') throw new ConvexError({ code: 'account_closed' });
 	if (consent.referenceId !== String(await currentEpoch(ctx.db, userId))) {
 		return reject('oauth_consent_stale_reference');
 	}
@@ -106,6 +108,7 @@ export const assertRefreshHasGrant = async (
 	refreshToken: GrantRow & { scopes: readonly string[] }
 ) => {
 	const { userId, referenceId } = refreshToken;
+	if (userId) await assertAccountOpen(ctx, userId);
 	const consent =
 		userId && referenceId
 			? await ctx.runQuery(components.betterAuth.adapter.findOne, {

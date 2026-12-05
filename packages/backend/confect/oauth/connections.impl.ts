@@ -8,6 +8,7 @@ import type { GenericDatabaseReader } from 'convex/server';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
 import databaseSchema from '../_generated/schema';
+import { isClosed } from '../account/lifecycle';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import RequireUserImpl from '../middleware/RequireUser.impl';
 import { CurrentUser } from '../middleware/RequireUser.spec';
@@ -144,6 +145,14 @@ export default GroupImpl.make(databaseSchema, connections).pipe(
 					})
 				);
 				if (consent === null) return null;
+				const owner = yield* Effect.promise(() =>
+					ctx.runQuery(components.betterAuth.adapter.findOne, {
+						model: 'user',
+						where: [{ field: '_id', operator: 'eq', value: userId }],
+						select: ['closedAt']
+					})
+				);
+				if (owner !== null && isClosed(owner)) return null;
 				const use = yield* Effect.promise(() => useRow(ctx.db, userId, clientId));
 				if (use === null) {
 					yield* Effect.promise(() =>
