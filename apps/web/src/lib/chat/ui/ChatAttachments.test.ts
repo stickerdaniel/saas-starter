@@ -442,8 +442,8 @@ describe('ChatAttachments', () => {
 				tooltips().find((tip) => tip.textContent?.trim() === text);
 			const dialog = () => document.querySelector('[role="dialog"]');
 
-			// jsdom matches :focus-visible on every focused element. Browsers match it after a key
-			// press and not after a mouse press, so the tiles see that model here.
+			// jsdom matches :focus-visible on every focused element. A browser matches it on a tile
+			// focused with Tab and not on one focused with a mouse click; the tiles see that here.
 			let lastInput: 'key' | 'mouse';
 			let inputListeners: AbortController;
 			beforeEach(() => {
