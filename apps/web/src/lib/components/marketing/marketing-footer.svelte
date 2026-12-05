@@ -32,7 +32,7 @@
 				>
 					{#if docsPublished}
 						<Button variant="ghost-muted" size="footer" href={resolve(localizedHref('/docs'))}>
-							<T keyName="docs.label" />
+							<T keyName="footer.docs" />
 						</Button>
 					{/if}
 					<Button variant="ghost-muted" size="footer" href={resolve(localizedHref('/about'))}>

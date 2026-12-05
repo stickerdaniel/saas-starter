@@ -911,6 +911,7 @@
 	},
 	"footer": {
 		"about": "À propos",
+		"docs": "Docs",
 		"contact": "Contact",
 		"copyright": "© {year} {brand}",
 		"impressum": "Mentions légales",
