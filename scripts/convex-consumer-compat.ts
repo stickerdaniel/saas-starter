@@ -30,11 +30,21 @@
  * adapters are read as text, so a reference through a renamed import, bracket
  * notation, or a dynamically assembled value does not register. It reliably
  * catches the common case: a rename done in one commit across both sides.
- * Persisted scheduler targets in backend source use the TypeScript syntax tree
- * and follow local bindings. In the Confect directory, a `runAfter` or `runAt`
- * target that does not resolve to a function path fails the check. In the
- * functions directory, so does a target rooted in an `api` or `internal` import
- * from a module other than the generated api.
+ *
+ * Backend source keeps every function path it names. An action or HTTP action
+ * that is still running when Convex deploys resolves its next nested call
+ * against the new surface, so the path its old code names must stay published.
+ * The reading ignores which kind of function makes the call, so a path only an
+ * atomic query or mutation calls is kept too, and renaming it takes the same
+ * alias release. Backend source uses the TypeScript syntax tree and follows
+ * local bindings: a chain on the generated `api` or `internal`, or one that
+ * continues after an `.internal` or `.public` segment, keeps everything below
+ * it. A computed key on such a chain, destructuring of a visibility, or a whole
+ * `api`, `internal` or visibility object used as a value fails the check.
+ * In the Confect directory, a `runAfter` or `runAt` target that does not
+ * resolve to a function path fails the check. In the functions directory, so
+ * does a target rooted in an `api` or `internal` import from a module other
+ * than the generated api.
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -670,6 +680,30 @@ export async function main(): Promise<void> {
 				'nothing for this check to keep published. Schedule an `internal.*` or `api.*`\n' +
 				`path, a \`refs.internal.*\` or \`refs.public.*\` chain from ${head.layout.backend.confectRefsModule},\n` +
 				'or a const bound to one of them.'
+		);
+		process.exit(1);
+	}
+	const unsupported = [
+		...head.references.unsupported.map((target) => ({ target, where: 'working tree' })),
+		...baselineConsumers.unsupported.map((target) => ({
+			target,
+			where: `at ${baseline.commit.slice(0, 8)}`
+		}))
+	];
+	if (unsupported.length > 0) {
+		console.error(
+			'convex-consumer-compat: backend source reaches function paths in a form this check cannot read.\n'
+		);
+		for (const { target, where } of unsupported) {
+			console.error(
+				`  ${target.file}:${target.line} ${target.form}: ${target.expression} (${where})`
+			);
+		}
+		console.error(
+			'\nA running action resolves each nested call by path, so every path backend\n' +
+				'source names must stay readable. Write the path as a member chain such as\n' +
+				'`internal.emails.send.welcome` or `refs.internal.emails.send.welcome`, or\n' +
+				'bind a part of it to a const first.'
 		);
 		process.exit(1);
 	}

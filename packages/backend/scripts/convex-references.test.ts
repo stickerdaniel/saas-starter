@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { confectCodegen } from './confect-codegen';
 import {
 	backendPaths,
+	backendReferencesIn,
 	brokenReferences,
 	consumerReferencesIn,
 	expandNamespaceReferences,
@@ -208,6 +209,169 @@ describe('Convex consumer references', () => {
 	});
 });
 
+describe('function paths that backend source names', () => {
+	const module = 'src/lib/convex/reports.ts';
+	const helper = 'src/lib/confect/mcp/endpoint.ts';
+	const read = (source: string, file = module) => {
+		const found = backendReferencesIn(source, file, FLAT);
+		return {
+			paths: [
+				...new Set(found.namespaces.map(({ visibility, prefix }) => `${visibility} ${prefix}`))
+			],
+			unsupported: found.unsupported.map(({ form, expression }) => `${form}: ${expression}`)
+		};
+	};
+
+	it('keeps a direct call from an inline or extracted action handler', () => {
+		const source = `
+			import { internal } from './_generated/api';
+			import { internalAction } from './_generated/server';
+			async function summarize(ctx) {
+				return ctx.runQuery(internal.metrics.daily.read, {});
+			}
+			export const report = internalAction({ handler: summarize });
+			export const refresh = internalAction({
+				handler: async (ctx) => {
+					await ctx.runMutation(internal.metrics.daily.store, {});
+					await ctx.runAction(internal.metrics.export.upload, {});
+				}
+			});
+		`;
+		expect(read(source)).toEqual({
+			paths: [
+				'internal metrics/daily/read',
+				'internal metrics/daily/store',
+				'internal metrics/export/upload'
+			],
+			unsupported: []
+		});
+	});
+
+	it('keeps the mutations a Better Auth callback calls from its HTTP action', () => {
+		const source = `
+			import { betterAuth } from 'better-auth';
+			import { internal } from '../convex/_generated/api';
+			const authFunctions = internal.auth;
+			export const createAuth = (ctx) =>
+				betterAuth({
+					emailAndPassword: {
+						sendResetPassword: async ({ user, url }) => {
+							await ctx.scheduler.runAfter(0, internal.emails.send.sendResetPasswordEmail, { url });
+						}
+					},
+					emailVerification: {
+						sendVerificationEmail: async ({ user, url }) => {
+							await ctx.runMutation(internal.emails.send.sendVerificationEmail, { url });
+						}
+					},
+					triggers: authFunctions
+				});
+		`;
+		expect(read(source, 'src/lib/confect/authServer.ts')).toEqual({
+			paths: [
+				'internal auth',
+				'internal emails/send/sendResetPasswordEmail',
+				'internal emails/send/sendVerificationEmail'
+			],
+			unsupported: []
+		});
+	});
+
+	it('follows aliases, destructured run methods, wrappers and a namespace import', () => {
+		const source = `
+			import * as generated from './_generated/api';
+			import { internal as fns } from './_generated/api';
+			const metrics = fns.metrics;
+			const { daily } = metrics;
+			export async function handler(ctx) {
+				const { runQuery } = ctx;
+				const run = ctx.runMutation;
+				await runQuery(daily.read, {});
+				await run((fns.metrics.daily as any).store!, {});
+				await ctx.runQuery(generated.api.users.viewer, {});
+				await ctx.runQuery(makeFunctionReference('metrics/weekly:read'), {});
+			}
+		`;
+		expect(read(source).paths).toEqual([
+			'internal metrics',
+			'internal metrics/daily/read',
+			'internal metrics/daily/store',
+			'public users/viewer',
+			'public metrics/weekly/read',
+			'internal metrics/weekly/read'
+		]);
+	});
+
+	it('reads the path after a visibility segment of a refs object passed to a helper', () => {
+		const router = `
+			import refs from '../_generated/refs';
+			mount(mcpRoutes(refs));
+			mount(metadataRoutes(refs.internal.oauth.metadata.read));
+		`;
+		const routes = `
+			export const mcpRoutes = (functions) =>
+				Effect.gen(function* () {
+					yield* runQuery(functions.internal.oauth.access.verify, {});
+				});
+		`;
+		expect(read(router, 'src/lib/confect/http.ts')).toEqual({
+			paths: ['internal oauth/metadata/read'],
+			unsupported: []
+		});
+		expect(read(routes, helper)).toEqual({
+			paths: ['internal oauth/access/verify'],
+			unsupported: []
+		});
+	});
+
+	it('ignores an api member of another library and type positions', () => {
+		const source = `
+			import { internal } from './_generated/api';
+			type Verify = typeof internal.oauth.verify;
+			export async function ban(auth, headers) {
+				await call(auth.api, headers);
+				return autumn.api().customers.get();
+			}
+		`;
+		expect(read(source)).toEqual({ paths: [], unsupported: [] });
+	});
+
+	it('reports each form whose path it cannot read', () => {
+		const source = `
+			import { internal } from './_generated/api';
+			import refs from '../confect/_generated/refs';
+			export async function handler(ctx, name, { internal: given }) {
+				await ctx.runMutation(internal.emails.send[name], {});
+				await ctx.runQuery(refs[name].oauth.verify, {});
+				let { emails } = internal;
+				register(internal);
+				register({ internal });
+				register({ ...internal });
+				register(refs.public);
+			}
+		`;
+		expect(read(source).unsupported).toEqual([
+			'destructuring: internal: given',
+			'computed key: internal.emails.send[name]',
+			'computed key: refs[name]',
+			'namespace value: internal',
+			'namespace value: internal',
+			'namespace value: internal',
+			'namespace value: internal',
+			'namespace value: refs.public'
+		]);
+	});
+
+	it('reports a computed key after a visibility segment of a passed object', () => {
+		expect(
+			read(
+				'export const run = (functions, name) => runQuery(functions.internal[name].verify, {});',
+				helper
+			).unsupported
+		).toEqual(['computed key: functions.internal[name]']);
+	});
+});
+
 describe('scheduled targets under src/lib/confect', () => {
 	const helper = 'src/lib/confect/support/delivery.ts';
 	const deliver = {
@@ -233,8 +397,12 @@ describe('scheduled targets under src/lib/confect', () => {
 			references: [
 				{ identifier: 'support/threads:sweepEmptyThread', visibility: 'internal', file: helper }
 			],
-			namespaces: [],
-			unresolved: []
+			namespaces: [
+				{ prefix: 'support/threads/touch', visibility: 'internal', file: helper },
+				{ prefix: 'support/threads/sweepEmptyThread', visibility: 'internal', file: helper }
+			],
+			unresolved: [],
+			unsupported: []
 		});
 	});
 
@@ -253,9 +421,8 @@ describe('scheduled targets under src/lib/confect', () => {
 				yield* scheduler.runAt(at, refs.public.users.profile.refresh, {});
 			});
 		`;
-		expect(consumerReferencesIn([{ file: helper, source }], FLAT)).toEqual({
+		expect(consumerReferencesIn([{ file: helper, source }], FLAT)).toMatchObject({
 			references: [deliver, refresh],
-			namespaces: [],
 			unresolved: []
 		});
 	});
@@ -391,9 +558,8 @@ describe('scheduled targets under src/lib/confect', () => {
 			'	await ctx.scheduler.runAt(at, sender, {});',
 			'}'
 		].join('\n');
-		expect(consumerReferencesIn([{ file: helper, source }], FLAT)).toEqual({
+		expect(consumerReferencesIn([{ file: helper, source }], FLAT)).toMatchObject({
 			references: [],
-			namespaces: [],
 			unresolved: [
 				{ file: helper, line: 4, expression: 'pick(kind)' },
 				{ file: helper, line: 5, expression: 'refs.internal.support.notifications.deliver' },
@@ -483,12 +649,13 @@ import type { MutationCtx } from '../../convex/_generated/server';
 
 export async function scheduleRetry(ctx: MutationCtx): Promise<void> {
 	await ctx.scheduler.runAfter(0, internal.support.notifications.retry, { text: 'Hello' });
+	await ctx.runMutation(internal.support.notifications.notify, { text: 'Hello' });
 }
 `
 };
 
 describe('Confect scheduled targets against the generated surface', () => {
-	it('fails when the head removes a target only src/lib/confect schedules', async () => {
+	it('fails when the head removes a target src/lib/confect schedules or calls', async () => {
 		const root = mkdtempSync(path.join(tmpdir(), 'convex-compat-confect-'));
 		try {
 			for (const [file, contents] of Object.entries(CONFECT_FIXTURE)) {
@@ -518,37 +685,35 @@ describe('Confect scheduled targets against the generated surface', () => {
 				confectCodegen(root, 'local');
 				return freshSurfaceOf(
 					path.join(root, 'src/lib/convex'),
-					new Set(consumers.references.map((ref) => ref.identifier))
+					new Set([
+						...consumers.references.map((ref) => ref.identifier),
+						...consumers.namespaces.map((ref) => `${ref.prefix}:*`)
+					])
 				);
 			};
 
-			const promised = await surfaceWith(['deliver', 'remind', 'escalate', 'retry', 'keep']);
+			const promised = await surfaceWith([
+				'deliver',
+				'remind',
+				'escalate',
+				'retry',
+				'notify',
+				'keep'
+			]);
 			const required = requiredReferences(consumers, promised);
 			const available = await surfaceWith(['keep']);
 
 			expect(brokenReferences(required, promised, promised)).toEqual([]);
-			expect(brokenReferences(required, promised, available)).toEqual([
-				{
-					identifier: 'support/notifications:deliver',
-					visibility: 'internal',
-					file: 'src/lib/confect/support/delivery.ts'
-				},
-				{
-					identifier: 'support/notifications:remind',
-					visibility: 'internal',
-					file: 'src/lib/confect/support/delivery.ts'
-				},
-				{
-					identifier: 'support/notifications:escalate',
-					visibility: 'internal',
-					file: 'src/lib/confect/support/delivery.ts'
-				},
-				{
-					identifier: 'support/notifications:retry',
-					visibility: 'internal',
-					file: 'src/lib/confect/support/retries.ts'
-				}
-			]);
+			const broken = brokenReferences(required, promised, available);
+			expect(new Set(broken.map(({ identifier, file }) => `${identifier} ${file}`))).toEqual(
+				new Set([
+					'support/notifications:deliver src/lib/confect/support/delivery.ts',
+					'support/notifications:remind src/lib/confect/support/delivery.ts',
+					'support/notifications:escalate src/lib/confect/support/delivery.ts',
+					'support/notifications:retry src/lib/confect/support/retries.ts',
+					'support/notifications:notify src/lib/confect/support/retries.ts'
+				])
+			);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
