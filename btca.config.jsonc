@@ -698,8 +698,8 @@
 			"name": "effect",
 			"url": "https://github.com/Effect-TS/effect",
 			"branch": "main",
-			"tag": "effect@4.1.4",
-			"specialNotes": "Effect 4 monorepo: packages/effect holds effect and its subpath modules, packages/vitest holds @effect/vitest. Read the pinned tag with git show effect@4.1.4:<path>; main runs ahead of the installed release. src/lib/effect/ builds on Scope, Fiber, Scheduler, Clock and Schedule from it."
+			"tag": "effect@4.1.7",
+			"specialNotes": "Effect 4 monorepo: packages/effect holds effect and its subpath modules, packages/vitest holds @effect/vitest. Read files with git show <tag>:<path>."
 		},
 		{
 			"type": "git",

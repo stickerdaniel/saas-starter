@@ -55,7 +55,7 @@ A human starts the `upstream-sync` skill (`.agents/skills/upstream-sync/SKILL.md
 
 ## Effect
 
-`packages/backend/shared/effect/` holds the shared Effect patterns, and `apps/web/src/lib/effect/` the app's client runtime and config. Load `.agents/skills/effect-patterns/SKILL.md` before writing or reviewing Effect code, and read Effect source through the `effect` resource in `btca.config.jsonc` at tag `effect@4.1.4`.
+`packages/backend/shared/effect/` holds the shared Effect patterns, and `apps/web/src/lib/effect/` the app's client runtime and config. Load `.agents/skills/effect-patterns/SKILL.md` before writing or reviewing Effect code, and read Effect source through the `effect` resource in `btca.config.jsonc` at tag `effect@4.1.7`.
 
 - Import from `effect/<Module>` subpaths. The `effect` barrel is for type-only imports outside the seven leaf modules below.
 - `Effect.run*` and `ManagedRuntime.make` run only in the modules the `allow` list of `local/effect-run-boundary` names. Other code returns an Effect.

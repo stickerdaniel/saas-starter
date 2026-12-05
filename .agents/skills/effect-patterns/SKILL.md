@@ -5,7 +5,7 @@ description: Effect 4 patterns of this template. Shared tagged errors, retries, 
 
 # Effect patterns
 
-Effect is pinned to `4.1.4`, together with `@effect/vitest`. Read its source at tag `effect@4.1.4` (`btca.config.jsonc`, resource `effect`); `main` runs ahead of the installed release.
+Effect is pinned to `4.1.7`, together with `@effect/vitest`. Read its source at tag `effect@4.1.7` (`btca.config.jsonc`, resource `effect`).
 
 ## Modules
 
@@ -22,7 +22,7 @@ Effect is pinned to `4.1.4`, together with `@effect/vitest`. Read its source at 
 
 The first seven are leaf modules: they import only `effect/*` subpaths, `convex/values` and each other. `local/effect-leaf-imports` enforces it, because forks copy the seven files as one set.
 
-`errors.ts` imports no `effect/Schema`: Schema costs about 150 ms and 8 MB RSS per Bun process. Wire codecs that turn these errors into `{ code, ...data }` use `Schema.TaggedError` in their own module. `Schema.TaggedErrorClass` does not exist in 4.1.4.
+`errors.ts` imports no `effect/Schema`: Schema costs about 150 ms and 8 MB RSS per Bun process. `Schema.TaggedErrorClass` does not exist in 4.1.7.
 
 ## Rules that lint enforces
 
