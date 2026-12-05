@@ -6,7 +6,7 @@
 			"largest-contentful-paint": 800,
 			"total-blocking-time": 100,
 			"cumulative-layout-shift": 0.01,
-			"speed-index": 1500
+			"speed-index": 1430
 		}
 	},
 	"mobile": {
