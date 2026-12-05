@@ -61,6 +61,7 @@ A hand-written provider payload, context double, or auth session is a claim abou
 - `@useautumn/convex` returns `{ data: null, error }` for non-2xx and transport failures. Usage checks go through `autumnHttp.ts`: a definitive denial and a provider rejection (401, 403, 429, another 4xx, a success without a boolean `allowed`) refuse; an outage (timeout, transport failure, 202, 408, 5xx) admits a turn only within the account's outage allowance (an AI reply also within the deployment budget) and is never refunded.
 - Publish an Autumn action only when a first-party caller uses it, from the browser or through the SvelteKit server's Convex client. Usage is written from server code only (`checkAndCountUsage`, `refundUsage`).
 - Convex components own isolated storage namespaces. Access component files through component APIs, not application `ctx.storage`.
+- A Convex storage URL is a bearer capability: return it only to callers who may read the file, and delete the blob to revoke it.
 
 When an intentional bounded `.collect()`, sequential mutation, or other normally flagged pattern is correct, add a short inline reason at the call site.
 
