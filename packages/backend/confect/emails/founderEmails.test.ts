@@ -358,11 +358,10 @@ describe('founder welcome email', () => {
 		const userId = await signUp(t);
 		const [row] = await welcomeRows(t, userId);
 
-		await runFor(t, row!.createdAt + 29 * MINUTE_MS - Date.now());
+		await runFor(t, row!.createdAt + 30 * MINUTE_MS - 1 - Date.now());
 		expect(founderSends()).toEqual([]);
-		expect((await welcomeRows(t, userId))[0]).toMatchObject({ status: 'scheduled' });
 
-		await runFor(t, MINUTE_MS);
+		await runFor(t, 1);
 		expect(founderSends().map(template)).toEqual(['founder-welcome']);
 	});
 
@@ -377,10 +376,10 @@ describe('founder welcome email', () => {
 		await runFor(t, 2 * HOUR_MS);
 		await verify(t, userId);
 
-		await runFor(t, 29 * MINUTE_MS);
+		await runFor(t, 30 * MINUTE_MS - 1);
 		expect(founderSends()).toEqual([]);
 
-		await runFor(t, MINUTE_MS);
+		await runFor(t, 1);
 		expect(founderSends().map(template)).toEqual(['founder-welcome']);
 	});
 

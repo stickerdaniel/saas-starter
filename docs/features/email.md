@@ -7,7 +7,7 @@ The app sends the emails a product needs: verification and password reset, a not
 Three personal emails go out as one team member, the contact person set on the welcome email card in `/admin/settings`. They are plain text with optional links, bold and lists, and replies reach the contact person's inbox:
 
 - **Welcome**: to every new account 30 minutes after signup or email verification. On while a contact person is set.
-- **Feedback**: 48 hours later, only to people who never paid, as a reply in the welcome's thread when there is one.
+- **Feedback**: 48 hours after signup or email verification, only to people who never paid, as a reply in the welcome's thread when there is one.
 - **Cancellation**: about an hour after a customer on a plan in `ELIGIBLE_PLANS` ([`policy.ts`](../../packages/backend/confect/admin/customerNotifications/policy.ts)) schedules a cancellation, asking what was missing. It needs the [Autumn billing webhook](../setup/admin-notifications/customer-emails.md) (`AUTUMN_WEBHOOK_SECRET`) to report the cancellation within 3 hours, and asks only about cancellations made after it was switched on.
 
 Feedback and cancellation each have their own switch and template, which only the contact person can change. To stop all three for one user without touching their other mail, run:
