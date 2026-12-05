@@ -152,7 +152,7 @@ jobs:
             artifact: false
           - name: Current release tools
             os: ubuntu-latest
-            node: 24.22.3
+            node: 26.14.0
             artifact: true
             release_gate_test: required
     steps:
@@ -253,7 +253,7 @@ jobs:
     steps:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24.22.3
+          node-version: 26.14.0
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -332,7 +332,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24.22.3
+          node-version: 26.14.0
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -497,7 +497,7 @@ jobs:
     steps:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24.22.3
+          node-version: 26.14.0
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Require npm with trusted publishing support
