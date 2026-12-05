@@ -22,6 +22,8 @@ import { required } from '../packages/tooling/src/required';
 
 const checkout = resolve(import.meta.dirname, '..');
 afterEach(closeServers);
+// The pre-execution wait passes on the first matching sample and stops sampling after 10 s.
+const firstMatch = { E2E_REVISION_WAIT_MS: '10000', E2E_REVISION_STABLE_MS: '0' };
 
 describe('workflow compatibility', () => {
 	/** Evaluates only the expressions this test supplies; any other expression fails the test. */
@@ -109,7 +111,8 @@ describe('workflow compatibility', () => {
 			'public',
 			'public'
 		]);
-		const runAll = () => Promise.all(checks.map((entry) => runCli(entry.args, entry.env)));
+		const runAll = () =>
+			Promise.all(checks.map((entry) => runCli(entry.args, { ...entry.env, ...firstMatch })));
 
 		served = { ...backends, sourceSha: sha, buildUuid: current };
 		for (const result of await runAll()) expect(result.code, result.output).toBe(0);
@@ -148,7 +151,8 @@ describe('workflow compatibility', () => {
 				PUBLIC_CONVEX_SITE_URL: backends.convexSiteUrl,
 				E2E_EXPECTED_SHA: sha,
 				E2E_BUILD_UUID: current,
-				E2E_METADATA_POLICY: 'cf-build'
+				E2E_METADATA_POLICY: 'cf-build',
+				...firstMatch
 			});
 			return { ...result, reads };
 		};
