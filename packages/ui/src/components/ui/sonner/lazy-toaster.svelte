@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
+	import type { ComponentProps } from 'svelte';
 	import type SonnerToaster from './sonner.svelte';
 	import ToastFallback from './toast-fallback.svelte';
+
+	let props: ComponentProps<typeof SonnerToaster> = $props();
 
 	let Toaster: typeof SonnerToaster | null = $state(null);
 	let failed = $state(false);
@@ -25,7 +28,7 @@
 </script>
 
 {#if Toaster}
-	<Toaster />
+	<Toaster {...props} />
 {:else if failed}
 	<ToastFallback />
 {/if}
