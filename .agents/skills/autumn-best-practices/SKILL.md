@@ -56,6 +56,9 @@ This is Autumn's generic order. Metered gates here use `checkAndCountUsage`, whi
 ```typescript
 const outcome = await checkAndCountUsage({ customerId, featureId: 'ai_chat_messages' });
 if (outcome === 'denied') return { error: 'Limit reached' };
+const admitted =
+	outcome === 'counted' || (outcome === 'unavailable' && (await admitOutageTurn(customerId)));
+if (!admitted) return { error: 'Billing unavailable' };
 
 try {
 	return await doWork();
