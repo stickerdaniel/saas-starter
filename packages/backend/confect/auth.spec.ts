@@ -53,6 +53,17 @@ export default GroupSpec.make()
 			returns: () => Schema.Null
 		})
 	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'revokeSessionTokens',
+			args: () => ({
+				model: Schema.Literals(['oauthAccessToken', 'oauthRefreshToken']),
+				sessionIds: Schema.Array(Schema.String),
+				cursor: Schema.NullOr(Schema.String)
+			}),
+			returns: () => Schema.Null
+		})
+	)
 	.addFunction(FunctionSpec.convexInternalMutation<typeof onCreate>()('onCreate'))
 	.addFunction(FunctionSpec.convexInternalMutation<typeof onDelete>()('onDelete'))
 	.addFunction(FunctionSpec.convexInternalMutation<typeof onUpdate>()('onUpdate'));

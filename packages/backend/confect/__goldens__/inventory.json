@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "e2662ded2c0e43dd",
+	"digest": "8f55b6b6858ea231",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -150,6 +150,7 @@
 			"onCreate": ["internal", "mutation", "Convex", "Convex"],
 			"onDelete": ["internal", "mutation", "Convex", "Convex"],
 			"onUpdate": ["internal", "mutation", "Convex", "Convex"],
+			"revokeSessionTokens": ["internal", "mutation", "Convex", "Confect"],
 			"revokeSessions": ["internal", "mutation", "Convex", "Confect"]
 		},
 		"autumn": {

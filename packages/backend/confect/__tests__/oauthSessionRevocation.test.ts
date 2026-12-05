@@ -4,11 +4,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { components } from '../../convex/_generated/api';
+import { components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
+import { OAUTH_TOKEN_BATCH } from '../passwordCommit';
 
 const SITE_URL = 'https://oauth-revocation.test';
 const CONVEX_SITE_URL = 'https://oauth-revocation-backend.test';
@@ -41,6 +42,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 });
@@ -240,4 +242,60 @@ describe('OAuth tokens of ended sessions', () => {
 		const session = await t.fetch('/api/auth/get-session', { headers: { cookie: rotated } });
 		expect(((await session.json()) as { user: { email: string } } | null)?.user.email).toBe(EMAIL);
 	});
+
+	it('revokes tokens beyond one batch in scheduled pages and keeps offline grants', async () => {
+		vi.useFakeTimers();
+		const t = harness();
+		const userId = await createUser(t);
+		const now = Date.now();
+		const session = (await t.mutation(components.betterAuth.adapter.create, {
+			input: {
+				model: 'session',
+				data: {
+					userId,
+					token: 'ended-session',
+					expiresAt: now + HOUR,
+					createdAt: now - HOUR,
+					updatedAt: now - HOUR
+				}
+			}
+		})) as { _id: string };
+		const token = { clientId: 'client', userId, sessionId: session._id, expiresAt: now + HOUR };
+		await t.run(async (ctx) => {
+			for (let index = 0; index < OAUTH_TOKEN_BATCH + 2; index++) {
+				await ctx.runMutation(components.betterAuth.adapter.create, {
+					input: {
+						model: 'oauthAccessToken',
+						data: { ...token, token: `access-${index}`, scopes: ['mcp:read'] }
+					}
+				});
+			}
+		});
+		for (const scopes of [['mcp:read'], ['mcp:read', 'offline_access']]) {
+			await t.mutation(components.betterAuth.adapter.create, {
+				input: {
+					model: 'oauthRefreshToken',
+					data: { ...token, token: scopes.join(' '), scopes }
+				}
+			});
+		}
+		const unrevoked = async (model: 'oauthAccessToken' | 'oauthRefreshToken') =>
+			(
+				(
+					await t.query(components.betterAuth.adapter.findMany, {
+						model,
+						where: [{ field: 'revoked', operator: 'eq', value: null }],
+						paginationOpts: { cursor: null, numItems: 2 * OAUTH_TOKEN_BATCH }
+					})
+				).page as Array<{ token: string }>
+			).map((row) => row.token);
+
+		await t.mutation(internal.auth.revokeSessions, { userId, createdAtOrBefore: now });
+		expect(await unrevoked('oauthAccessToken')).toHaveLength(2);
+		expect(await unrevoked('oauthRefreshToken')).toEqual(['mcp:read offline_access']);
+
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(await unrevoked('oauthAccessToken')).toEqual([]);
+		expect(await unrevoked('oauthRefreshToken')).toEqual(['mcp:read offline_access']);
+	}, 30_000);
 });

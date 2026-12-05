@@ -194,6 +194,7 @@
 			"onCreate": ["internal", "mutation", "4a114ce21fdc770e", "74234e98afe7498f"],
 			"onDelete": ["internal", "mutation", "4a114ce21fdc770e", "74234e98afe7498f"],
 			"onUpdate": ["internal", "mutation", "c231f2075d06af1f", "74234e98afe7498f"],
+			"revokeSessionTokens": ["internal", "mutation", "decc704133b374cd", "bcde375ebd4cbacf"],
 			"revokeSessions": ["internal", "mutation", "e15662bae16c7f93", "bcde375ebd4cbacf"]
 		},
 		"autumn": {

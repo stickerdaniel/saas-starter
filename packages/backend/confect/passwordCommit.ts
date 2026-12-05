@@ -61,40 +61,42 @@ function assertPasswordNotTooLong(limits: PasswordLimits, password: string) {
 	}
 }
 
-const OAUTH_TOKEN_PAGE = 200;
+/**
+ * OAuth token rows one transaction reads per token table. A session with more
+ * unrevoked tokens has the rest revoked in scheduled pages of this size.
+ */
+export const OAUTH_TOKEN_BATCH = 500;
+
+export type TokenRevocation = {
+	model: 'oauthAccessToken' | 'oauthRefreshToken';
+	sessionIds: string[];
+	cursor: string | null;
+};
 
 /**
- * Marks the OAuth tokens of ended sessions revoked, as the OAuth provider's
- * session delete hook does: every access token, and every refresh token without
- * `offline_access`. The hook needs an endpoint context, which a mutation lacks,
- * and the provider's back-channel logout has no targets while
- * `disableJwtPlugin` is set.
+ * Marks one page of the OAuth tokens of ended sessions revoked, as the OAuth
+ * provider's session delete hook does: every access token, and every refresh
+ * token without `offline_access`. The hook needs an endpoint context, which a
+ * mutation lacks, and the provider's back-channel logout has no targets while
+ * `disableJwtPlugin` is set. Schedules the next page when more remain.
  */
-async function revokeSessionTokens(ctx: MutationCtx, sessionIds: readonly string[]) {
-	if (sessionIds.length === 0) return;
-	for (const model of ['oauthAccessToken', 'oauthRefreshToken'] as const) {
-		const tokenIds: string[] = [];
-		let cursor: string | null = null;
-		let isDone = false;
-		while (!isDone) {
-			const result: { page: unknown[]; continueCursor: string; isDone: boolean } =
-				await ctx.runQuery(components.betterAuth.adapter.findMany, {
-					model,
-					where: [
-						{ field: 'sessionId', operator: 'in', value: [...sessionIds] },
-						{ field: 'revoked', operator: 'eq', value: null }
-					],
-					paginationOpts: { cursor, numItems: OAUTH_TOKEN_PAGE }
-				});
-			for (const token of result.page as Array<{ _id: string; scopes: string[] }>) {
-				if (model === 'oauthAccessToken' || !token.scopes.includes('offline_access')) {
-					tokenIds.push(token._id);
-				}
-			}
-			cursor = result.continueCursor;
-			isDone = result.isDone;
+export async function revokeSessionTokenPage(ctx: MutationCtx, revocation: TokenRevocation) {
+	const { model, sessionIds, cursor } = revocation;
+	const result: { page: unknown[]; continueCursor: string; isDone: boolean } = await ctx.runQuery(
+		components.betterAuth.adapter.findMany,
+		{
+			model,
+			where: [
+				{ field: 'sessionId', operator: 'in', value: sessionIds },
+				{ field: 'revoked', operator: 'eq', value: null }
+			],
+			paginationOpts: { cursor, numItems: OAUTH_TOKEN_BATCH }
 		}
-		if (tokenIds.length === 0) continue;
+	);
+	const tokenIds = (result.page as Array<{ _id: string; scopes: string[] }>)
+		.filter((token) => model === 'oauthAccessToken' || !token.scopes.includes('offline_access'))
+		.map((token) => token._id);
+	if (tokenIds.length > 0) {
 		await ctx.runMutation(components.betterAuth.adapter.updateMany, {
 			input: {
 				model,
@@ -102,6 +104,13 @@ async function revokeSessionTokens(ctx: MutationCtx, sessionIds: readonly string
 				update: { revoked: Date.now() }
 			},
 			paginationOpts: { cursor: null, numItems: tokenIds.length }
+		});
+	}
+	if (!result.isDone) {
+		await ctx.scheduler.runAfter(0, internal.auth.revokeSessionTokens, {
+			model,
+			sessionIds,
+			cursor: result.continueCursor
 		});
 	}
 }
@@ -126,7 +135,11 @@ export async function revokeSessionBatch(ctx: MutationCtx, revocation: SessionRe
 		paginationOpts: { cursor: null, numItems: SESSION_REVOCATION_BATCH },
 		onDeleteHandle: await createFunctionHandle(internal.auth.onDelete)
 	});
-	await revokeSessionTokens(ctx, ids);
+	if (ids.length > 0) {
+		for (const model of ['oauthAccessToken', 'oauthRefreshToken'] as const) {
+			await revokeSessionTokenPage(ctx, { model, sessionIds: ids, cursor: null });
+		}
+	}
 	if (!isDone) await ctx.scheduler.runAfter(0, internal.auth.revokeSessions, revocation);
 }
 

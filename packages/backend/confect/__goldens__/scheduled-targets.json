@@ -13,6 +13,7 @@
 		"aiChat/titles:generateThreadTitle internal action",
 		"aiUsage/record:insert internal mutation",
 		"auth:issuePasswordReset internal action",
+		"auth:revokeSessionTokens internal mutation",
 		"auth:revokeSessions internal mutation",
 		"emails/founderEmailBilling:resolveFounderCancellationBilling internal action",
 		"emails/founderEmailBilling:resolveFounderFeedbackBilling internal action",
