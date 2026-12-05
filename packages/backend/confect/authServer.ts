@@ -681,9 +681,9 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				}
 				if (hookCtx.path === '/admin/impersonate-user') {
 					const body: unknown = hookCtx.body;
-					const userId =
-						typeof body === 'object' && body !== null && 'userId' in body ? body.userId : undefined;
-					if (typeof userId !== 'string') return;
+					if (typeof body !== 'object' || body === null || !('userId' in body)) return;
+					// The endpoint's body schema coerces userId with z.coerce.string().
+					const userId = String(body.userId);
 					if (isVisitor(await hookCtx.context.internalAdapter.findUserById(userId))) {
 						throw new APIError('FORBIDDEN', { message: 'visitors cannot be impersonated' });
 					}

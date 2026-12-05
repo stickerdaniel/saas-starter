@@ -343,9 +343,16 @@ describe('signing in from a visitor session', () => {
 		);
 
 		const asVisitor = await post(t, '/admin/impersonate-user', { userId: visitor.userId }, admin);
+		const asVisitorList = await post(
+			t,
+			'/admin/impersonate-user',
+			{ userId: [visitor.userId] },
+			admin
+		);
 		const asAccount = await post(t, '/admin/impersonate-user', { userId: accountId }, admin);
 
 		expect(asVisitor.status).toBe(403);
+		expect(asVisitorList.status).toBe(403);
 		expect(asAccount.status).toBe(200);
 	});
 
