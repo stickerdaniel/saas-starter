@@ -171,22 +171,16 @@ describe('audit log queries as an admin', () => {
 		).resolves.toEqual({ id: 'deleted-user', exists: false });
 	});
 
-	it('rejects an unreadable legacy cursor', async () => {
+	it('starts at the first page for a cursor from before indexed paging', async () => {
 		const t = harness();
 		const admin = await signIn(t, 'admin', 'admin@example.com');
 		await seedLogs(t, admin.userId);
+		const list = (cursor?: string) =>
+			admin.caller.query(api.admin.auditLog.queries.listAuditLogs, { numItems: 1, cursor });
 
-		const error = await admin.caller
-			.query(api.admin.auditLog.queries.listAuditLogs, { numItems: 2, cursor: 'not-a-cursor' })
-			.then(
-				() => undefined,
-				(reason: unknown) => reason
-			);
-
-		expect(error).toBeInstanceOf(Error);
-		expect(error).not.toBeInstanceOf(ConvexError);
-		expect(String(error)).toMatchInlineSnapshot(
-			`"Error: Unexpected token 'o', "not-a-cursor" is not valid JSON"`
-		);
+		const first = await list();
+		await expect(list('not-a-cursor')).resolves.toEqual(first);
+		expect(first.items).toHaveLength(1);
+		expect(first.isDone).toBe(false);
 	});
 });

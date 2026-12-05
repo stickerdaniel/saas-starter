@@ -71,21 +71,6 @@ test('resolves and consumes multi-page audit cursors on the real backend', async
 				expect(result.items.every((row) => !row.target.exists)).toBe(true);
 				expect(result.isDone).toBe(true);
 				expect(result.continueCursor).toBeNull();
-				if (count > 20) {
-					const cursor = await client.query(api.tests.getLegacyAuditLogCursor, {
-						secret,
-						fixtureId,
-						direction
-					});
-					const legacyPage = await client.query(api.admin.auditLog.queries.listAuditLogs, {
-						...filters,
-						numItems: 20,
-						cursor
-					});
-					expect(legacyPage.items.map((row) => row.id)).toEqual(
-						all.items.slice(20, 40).map((row) => row.id)
-					);
-				}
 			}
 			await clear();
 		}

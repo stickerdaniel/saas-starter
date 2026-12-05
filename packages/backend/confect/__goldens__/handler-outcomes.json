@@ -454,11 +454,6 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "Error Unauthorized: Invalid test secret"
 	},
-	"tests:getLegacyAuditLogCursor": {
-		"anonymous": "Error Unauthorized: Invalid test secret",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "Error Unauthorized: Invalid test secret"
-	},
 	"tests:getPasswordResetToken": {
 		"anonymous": "Error Unauthorized: Invalid test secret",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",

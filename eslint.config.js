@@ -85,7 +85,6 @@ const CONFECT_PUBLIC_FUNCTIONS = {
 			'deleteTestUser',
 			'findOwnedTestData',
 			'getAuthUserIdByEmail',
-			'getLegacyAuditLogCursor',
 			'getPasswordResetToken',
 			'getSupportThreadsByUserId',
 			'health',
