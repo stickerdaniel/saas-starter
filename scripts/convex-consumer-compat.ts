@@ -30,11 +30,23 @@
  * adapters are read as text, so a reference through a renamed import, bracket
  * notation, or a dynamically assembled value does not register. It reliably
  * catches the common case: a rename done in one commit across both sides.
- * Persisted scheduler targets in backend source use the TypeScript syntax tree
- * and follow local bindings. In the Confect directory, a `runAfter` or `runAt`
- * target that does not resolve to a function path fails the check. In the
- * functions directory, so does a target rooted in an `api` or `internal` import
- * from a module other than the generated api.
+ *
+ * Backend source keeps every function path it names. An action or HTTP action
+ * that is still running when Convex deploys resolves its next nested call
+ * against the new surface, so the path its old code names must stay published.
+ * The reading ignores which kind of function makes the call, so a path only an
+ * atomic query or mutation calls is kept too, and renaming it takes the same
+ * alias release. Backend source uses the TypeScript syntax tree and follows
+ * local bindings: a chain on the generated `api` or `internal`, or one that
+ * continues after an `.internal` or `.public` segment, keeps everything below
+ * it. A computed key on such a chain, destructuring of a visibility key that
+ * no const binding leads back to the generated api or refs, or a whole `api`,
+ * `internal` or visibility object used as a value outside a followed const
+ * fails the check.
+ * In the Confect directory, a `runAfter` or `runAt` target that does not
+ * resolve to a function path fails the check. In the functions directory, so
+ * does a target rooted in an `api` or `internal` import from a module other
+ * than the generated api.
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -55,8 +67,10 @@ import {
 	backendPaths,
 	brokenReferences,
 	consumerReferencesIn,
+	entryModules,
 	isConsumerSource,
 	isSchedulerModule,
+	protectedIdentifiersOf,
 	requiredReferences,
 	schedulerRoots,
 	workingTreeSources,
@@ -487,6 +501,8 @@ async function layoutOf(tree: RevisionTree): Promise<LayoutReading> {
 type Discovery = {
 	readonly layout: Layout;
 	readonly references: ConsumerReferences;
+	/** The modules Convex deploys from this revision. */
+	readonly modules: readonly string[];
 };
 
 async function discover(tree: RevisionTree): Promise<Discovery> {
@@ -503,7 +519,11 @@ async function discover(tree: RevisionTree): Promise<Discovery> {
 	console.log(
 		`convex-consumer-compat: ${tree.name} has the ${layout.kind} layout with its functions in ${layout.backend.convexRoot}: ${sources.length - schedulerModules} consumers, ${schedulerModules} scheduler modules.`
 	);
-	return { layout, references: consumerReferencesIn(sources, layout.backend) };
+	return {
+		layout,
+		references: consumerReferencesIn(sources, layout.backend),
+		modules: entryModules(sources, layout.backend)
+	};
 }
 
 /**
@@ -673,10 +693,31 @@ export async function main(): Promise<void> {
 		);
 		process.exit(1);
 	}
-	const protectedIdentifiers = new Set([
-		...baselineConsumers.references.map((ref) => ref.identifier),
-		...baselineConsumers.namespaces.map((ref) => `${ref.prefix}:*`)
-	]);
+	const unsupported = [
+		...head.references.unsupported.map((target) => ({ target, where: 'working tree' })),
+		...baselineConsumers.unsupported.map((target) => ({
+			target,
+			where: `at ${baseline.commit.slice(0, 8)}`
+		}))
+	];
+	if (unsupported.length > 0) {
+		console.error(
+			'convex-consumer-compat: backend source reaches function paths in a form this check cannot read.\n'
+		);
+		for (const { target, where } of unsupported) {
+			console.error(
+				`  ${target.file}:${target.line} ${target.form}: ${target.expression} (${where})`
+			);
+		}
+		console.error(
+			'\nA running action resolves each nested call by path, so every path backend\n' +
+				'source names must stay readable. Write the path as a member chain such as\n' +
+				'`internal.emails.send.welcome` or `refs.internal.emails.send.welcome`, or\n' +
+				'bind a part of it to a const first.'
+		);
+		process.exit(1);
+	}
+	const protectedIdentifiers = protectedIdentifiersOf(baselineConsumers, base.modules);
 	const promised = surfaceAt(baseline.commit, base.layout, protectedIdentifiers);
 	const required = requiredReferences(baselineConsumers, promised);
 	const available = await freshSurfaceOf(
@@ -715,8 +756,8 @@ export async function main(): Promise<void> {
 		'\nConvex deploys before the app build, stale browser tabs outlive both, and a\n' +
 			'platform rollback restores old app code against the new backend. Keep the old\n' +
 			'name published exactly as it was. An alias to the new implementation is\n' +
-			'enough. Remove it only after no supported client or pending scheduled job can\n' +
-			'call it. See\n' +
+			'enough. Remove it only after no supported client, running action or pending\n' +
+			'scheduled job can call it. See\n' +
 			'https://github.com/stickerdaniel/saas-starter/issues/789.'
 	);
 	process.exit(1);

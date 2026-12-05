@@ -55,7 +55,10 @@ export type ConsumerSource = { file: string; source: string };
 export type ConsumerReferences = {
 	references: Reference[];
 	namespaces: NamespaceReference[];
+	/** Function paths backend source names; each covers its exact function and everything below. */
+	chains: NamespaceReference[];
 	unresolved: UnresolvedTarget[];
+	unsupported: UnsupportedReference[];
 };
 
 /** `api.users.viewer` -> `users:viewer`. */
@@ -109,9 +112,19 @@ function unwrapExpression(expression: ts.Expression): ts.Expression {
 type TargetRoot =
 	| { kind: 'convex'; visibility: Visibility }
 	| { kind: 'confectRefs' }
-	| { kind: 'functionReference'; identifier: string };
+	| { kind: 'functionReference'; identifier: string }
+	| { kind: 'apiModule' }
+	| { kind: 'components' };
 type TargetPath = { root: TargetRoot; segments: readonly string[] };
 
+const PRIMITIVE_TYPES =
+	ts.TypeFlags.BooleanLike |
+	ts.TypeFlags.StringLike |
+	ts.TypeFlags.NumberLike |
+	ts.TypeFlags.BigIntLike |
+	ts.TypeFlags.Null |
+	ts.TypeFlags.Undefined |
+	ts.TypeFlags.Void;
 const SCHEDULING_METHODS: ReadonlySet<string> = new Set(['runAfter', 'runAt']);
 const RESOLUTION_DEPTH = 32;
 
@@ -120,6 +133,16 @@ function convexRoot(name: string): TargetPath | null {
 	if (name === 'internal')
 		return { root: { kind: 'convex', visibility: 'internal' }, segments: [] };
 	return null;
+}
+
+function generatedRoot(name: string): TargetPath | null {
+	return name === 'components' ? { root: { kind: 'components' }, segments: [] } : convexRoot(name);
+}
+
+function withMember({ root, segments }: TargetPath, member: string): TargetPath | null {
+	return root.kind === 'apiModule'
+		? generatedRoot(member)
+		: { root, segments: [...segments, member] };
 }
 
 function functionIdentifier(segments: readonly string[]): string | null {
@@ -138,6 +161,9 @@ function referencesOf({ root, segments }: TargetPath, file: string): Reference[]
 			const identifier = functionIdentifier(groupPath);
 			return identifier ? [{ identifier, visibility, file }] : null;
 		}
+		case 'apiModule':
+		case 'components':
+			return null;
 		case 'functionReference':
 			// makeFunctionReference does not encode visibility at runtime. Both candidates
 			// stay here; the baseline surface keeps only the one actually published.
@@ -211,9 +237,17 @@ function isTopLevelDeclaration(declaration: ts.VariableDeclaration): boolean {
 	);
 }
 
+function staticName(name: ts.PropertyName | ts.BindingName): string | undefined {
+	if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
+	if (ts.isComputedPropertyName(name)) {
+		const expression = unwrapExpression(name.expression);
+		return ts.isStringLiteralLike(expression) ? expression.text : undefined;
+	}
+	return undefined;
+}
+
 function bindingKey(element: ts.BindingElement): string | undefined {
-	const key = element.propertyName ?? element.name;
-	return ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined;
+	return staticName(element.propertyName ?? element.name);
 }
 
 function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend: BackendPaths) {
@@ -221,7 +255,11 @@ function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend:
 
 	const declarationOf = (identifier: ts.Identifier): ts.Declaration | undefined => {
 		checker ??= singleFileChecker(sourceFile);
-		const declarations = checker.getSymbolAtLocation(identifier)?.declarations ?? [];
+		const symbol =
+			ts.isShorthandPropertyAssignment(identifier.parent) && identifier.parent.name === identifier
+				? checker.getShorthandAssignmentValueSymbol(identifier.parent)
+				: checker.getSymbolAtLocation(identifier);
+		const declarations = symbol?.declarations ?? [];
 		return declarations.length === 1 ? declarations[0] : undefined;
 	};
 
@@ -236,7 +274,7 @@ function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend:
 				? { root: { kind: 'confectRefs' }, segments: [] }
 				: null;
 		}
-		return importsModule(file, specifier, backend.convexApiModule) ? convexRoot(name) : null;
+		return importsModule(file, specifier, backend.convexApiModule) ? generatedRoot(name) : null;
 	};
 
 	const bindingPath = (element: ts.BindingElement, depth: number): TargetPath | null => {
@@ -250,13 +288,20 @@ function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend:
 			: ts.isVariableDeclaration(owner) && isConstDeclaration(owner) && owner.initializer
 				? resolve(owner.initializer, depth + 1)
 				: null;
-		return base && { root: base.root, segments: [...base.segments, key] };
+		return base && withMember(base, key);
 	};
 
 	const declarationPath = (identifier: ts.Identifier, depth: number): TargetPath | null => {
 		const declaration = declarationOf(identifier);
 		if (!declaration) return null;
 		if (ts.isImportClause(declaration)) return importedPath(declaration.parent, 'default');
+		if (ts.isNamespaceImport(declaration)) {
+			const { moduleSpecifier } = declaration.parent.parent;
+			return ts.isStringLiteral(moduleSpecifier) &&
+				importsModule(file, moduleSpecifier.text, backend.convexApiModule)
+				? { root: { kind: 'apiModule' }, segments: [] }
+				: null;
+		}
 		if (ts.isImportSpecifier(declaration)) {
 			return importedPath(
 				declaration.parent.parent.parent,
@@ -282,7 +327,7 @@ function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend:
 			const member = memberName(current);
 			if (member === undefined) return null;
 			const base = resolve(current.expression, depth + 1);
-			return base && { root: base.root, segments: [...base.segments, member] };
+			return base && withMember(base, member);
 		}
 		if (ts.isIdentifier(current)) return declarationPath(current, depth + 1);
 		if (isMakeFunctionReferenceCall(current)) {
@@ -313,6 +358,15 @@ function scheduledCallResolver(sourceFile: ts.SourceFile, file: string, backend:
 	};
 
 	return {
+		resolvePath: (expression: ts.Expression): TargetPath | null => resolve(expression, 0),
+		bindingRoot: (element: ts.BindingElement): TargetRoot['kind'] | undefined =>
+			bindingPath(element, 0)?.root.kind,
+		isPrimitive: (expression: ts.Expression): boolean => {
+			checker ??= singleFileChecker(sourceFile);
+			const type = checker.getTypeAtLocation(expression);
+			const primitive = ({ flags }: ts.Type) => (flags & PRIMITIVE_TYPES) !== 0;
+			return type.isUnion() ? type.types.every(primitive) : primitive(type);
+		},
 		isSchedulingCallee: (callee: ts.Expression): boolean => {
 			const current = unwrapExpression(callee);
 			if (ts.isIdentifier(current)) {
@@ -380,6 +434,248 @@ export function scheduledIdentifiersIn(
 	return { references, unresolved, unverifiedApiImports };
 }
 
+export type UnsupportedReference = UnresolvedTarget & { form: UnsupportedForm };
+type UnsupportedForm = 'computed key' | 'destructuring' | 'namespace value';
+type BackendReferences = {
+	chains: NamespaceReference[];
+	unsupported: UnsupportedReference[];
+};
+
+// Segments that address a function path below any object: `refs.internal.*` and
+// `refs.public.*` stay readable after `refs` itself is handed to a helper.
+const VISIBILITY_SEGMENTS: ReadonlyMap<string, Visibility> = new Map([
+	['internal', 'internal'],
+	['public', 'public']
+]);
+const WRAPPERS = new Set([
+	ts.SyntaxKind.ParenthesizedExpression,
+	ts.SyntaxKind.AsExpression,
+	ts.SyntaxKind.TypeAssertionExpression,
+	ts.SyntaxKind.SatisfiesExpression,
+	ts.SyntaxKind.NonNullExpression
+]);
+
+type NamedPath = { visibility: Visibility; rest: string[] };
+type Chain = { root?: ts.Identifier; segments: string[]; computed?: ts.ElementAccessExpression };
+
+function chainOf(expression: ts.Expression): Chain {
+	const segments: string[] = [];
+	let current = unwrapExpression(expression);
+	while (ts.isPropertyAccessExpression(current) || ts.isElementAccessExpression(current)) {
+		if (
+			ts.isElementAccessExpression(current) &&
+			!ts.isStringLiteralLike(current.argumentExpression)
+		) {
+			const object = chainOf(current.expression);
+			return object.computed ? object : { ...object, computed: current };
+		}
+		segments.unshift(memberName(current)!);
+		current = unwrapExpression(current.expression);
+	}
+	return ts.isIdentifier(current) ? { root: current, segments } : { segments };
+}
+
+// The first segment that names a visibility, or a root identifier spelled like
+// the generated api, and the path after it.
+function visibilityPaths(chain: Chain): Array<NamedPath & { byName: boolean }> {
+	const names = chain.root ? [chain.root.text, ...chain.segments] : chain.segments;
+	const offset = chain.root ? 0 : 1;
+	const found: Array<NamedPath & { byName: boolean }> = [];
+	const index = names.findIndex((name, at) => at + offset > 0 && VISIBILITY_SEGMENTS.has(name));
+	if (index >= 0) {
+		const visibility = VISIBILITY_SEGMENTS.get(names[index]!)!;
+		found.push({ visibility, rest: names.slice(index + 1), byName: false });
+	}
+	const [root, ...rest] = names;
+	if (offset === 0 && (root === 'internal' || root === 'api')) {
+		found.push({ visibility: root === 'api' ? 'public' : 'internal', rest, byName: true });
+	}
+	return found;
+}
+
+// A resolved path as the visibility and segments it addresses. The generated
+// refs object itself addresses nothing until a visibility segment follows.
+function namedPath({ root, segments }: TargetPath): NamedPath | null {
+	if (root.kind === 'convex') return { visibility: root.visibility, rest: [...segments] };
+	if (root.kind === 'functionReference' || root.kind === 'apiModule') return null;
+	const [first, ...rest] = segments;
+	const visibility = VISIBILITY_SEGMENTS.get(first ?? '');
+	return visibility ? { visibility, rest } : null;
+}
+
+function functionReferencePaths({ root }: TargetPath): NamedPath[] {
+	if (root.kind !== 'functionReference') return [];
+	const rest = root.identifier.replace(':', '/').split('/');
+	return [
+		{ visibility: 'public', rest },
+		{ visibility: 'internal', rest }
+	];
+}
+
+const FUNCTION_ROOTS: ReadonlySet<TargetRoot['kind']> = new Set([
+	'convex',
+	'apiModule',
+	'confectRefs'
+]);
+
+function outermost(node: ts.Expression): ts.Expression {
+	let current: ts.Node = node;
+	while (WRAPPERS.has(current.parent.kind)) current = current.parent;
+	return current as ts.Expression;
+}
+
+function isReadAsValue(
+	node: ts.Identifier | ts.PropertyAccessExpression | ts.ElementAccessExpression
+) {
+	const outer = outermost(node);
+	const parent = outer.parent;
+	if (
+		(ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) &&
+		parent.expression === outer
+	) {
+		return false;
+	}
+	if (ts.isIdentifier(node)) {
+		if (ts.isShorthandPropertyAssignment(parent)) return true;
+		const named = parent as ts.Node & { name?: ts.Node; propertyName?: ts.Node };
+		if (named.name === node || named.propertyName === node) return false;
+		if (ts.isQualifiedName(parent)) return false;
+	}
+	for (let ancestor: ts.Node = parent; !ts.isSourceFile(ancestor); ancestor = ancestor.parent) {
+		if (
+			ts.isTypeNode(ancestor) ||
+			ts.isImportDeclaration(ancestor) ||
+			ts.isExportDeclaration(ancestor)
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function constInitializer(node: ts.Expression): boolean {
+	const outer = outermost(node);
+	return (
+		ts.isVariableDeclaration(outer.parent) &&
+		outer.parent.initializer === outer &&
+		isConstDeclaration(outer.parent)
+	);
+}
+
+/**
+ * Every function path that backend source names, whoever calls it. A
+ * running action or HTTP action resolves a nested call against the newly
+ * deployed surface, so each path the old code mentions stays published. The
+ * reading is conservative: a path an atomic query or mutation calls counts too,
+ * and a chain counts as a namespace for everything below it. A form the
+ * reading cannot see through is reported instead of dropped.
+ */
+export function backendReferencesIn(
+	source: string,
+	file: string,
+	backend: BackendPaths
+): BackendReferences {
+	const found: BackendReferences = { chains: [], unsupported: [] };
+	const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+	const { resolvePath, bindingRoot, isPrimitive } = scheduledCallResolver(
+		sourceFile,
+		file,
+		backend
+	);
+	const report = (node: ts.Node, form: UnsupportedForm) =>
+		found.unsupported.push({
+			file,
+			line: sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1,
+			expression: node.getText(sourceFile).replace(/\s+/g, ' '),
+			form
+		});
+	const addPath = (visibility: Visibility, segments: readonly string[]) => {
+		if (segments.length > 0) found.chains.push({ prefix: segments.join('/'), visibility, file });
+	};
+	const isFunctionRoot = (expression: ts.Expression): boolean => {
+		const path = resolvePath(expression);
+		if (path) return FUNCTION_ROOTS.has(path.root.kind);
+		return visibilityPaths(chainOf(expression)).some(({ byName }) => !byName);
+	};
+
+	const readExpression = (
+		node: ts.Identifier | ts.PropertyAccessExpression | ts.ElementAccessExpression
+	) => {
+		const chain = chainOf(node);
+		if (chain.computed) {
+			const object = chain.computed.expression;
+			if (isFunctionRoot(object)) report(chain.computed, 'computed key');
+			return;
+		}
+		const path = resolvePath(node);
+		if (path) {
+			const named = namedPath(path);
+			const bare = named?.rest.length === 0 || path.root.kind === 'apiModule';
+			if (bare && !constInitializer(node)) report(node, 'namespace value');
+			else if (named) addPath(named.visibility, named.rest);
+			return;
+		}
+		for (const named of visibilityPaths(chain)) {
+			if (named.rest.length === 0 && !named.byName && !isPrimitive(node))
+				report(node, 'namespace value');
+			else addPath(named.visibility, named.rest);
+		}
+	};
+
+	const visit = (node: ts.Node): void => {
+		if (
+			(ts.isIdentifier(node) ||
+				ts.isPropertyAccessExpression(node) ||
+				ts.isElementAccessExpression(node)) &&
+			isReadAsValue(node)
+		) {
+			readExpression(node);
+		}
+		if (ts.isCallExpression(node) && isMakeFunctionReferenceCall(node)) {
+			const path = resolvePath(node);
+			if (path)
+				for (const named of functionReferencePaths(path)) addPath(named.visibility, named.rest);
+		}
+		if (
+			ts.isBindingElement(node) &&
+			ts.isObjectBindingPattern(node.parent) &&
+			!node.dotDotDotToken
+		) {
+			const key = bindingKey(node);
+			const owner = node.parent.parent;
+			const source =
+				ts.isVariableDeclaration(owner) && owner.initializer
+					? resolvePath(owner.initializer)
+					: null;
+			const ownerRoot = ts.isBindingElement(owner) ? bindingRoot(owner) : source?.root.kind;
+			const fromRoot = ownerRoot !== undefined && FUNCTION_ROOTS.has(ownerRoot);
+			const followed = bindingRoot(node) !== undefined;
+			if (key === undefined ? fromRoot : VISIBILITY_SEGMENTS.has(key) && !followed) {
+				report(node, 'destructuring');
+			}
+		}
+		if (
+			ts.isBinaryExpression(node) &&
+			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			ts.isObjectLiteralExpression(node.left)
+		) {
+			const source = resolvePath(node.right);
+			const fromRoot = source !== null && FUNCTION_ROOTS.has(source.root.kind);
+			for (const property of node.left.properties) {
+				const key = property.name && staticName(property.name);
+				const visibility =
+					key !== undefined && VISIBILITY_SEGMENTS.has(key) && source?.root.kind !== 'components';
+				if (key === undefined ? fromRoot : visibility) {
+					report(property, 'destructuring');
+				}
+			}
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(sourceFile);
+	return found;
+}
+
 export function expandNamespaceReferences(
 	namespaces: NamespaceReference[],
 	surface: Surface
@@ -430,17 +726,59 @@ export function workingTreeScheduledTargets(
 	);
 }
 
+/**
+ * The modules Convex deploys from these sources, by the entry point rules of
+ * convex 1.51 (`bundler/index.js`, `entryPoints`): a JS or TS file outside
+ * `_generated` and outside a nested component directory, not `schema`, without
+ * a leading dot or `#`, a space, or a second dot in its name, and for `.ts` and
+ * `.tsx` with an import or export statement. `a/b.ts` is `a/b`.
+ */
+export function entryModules(sources: readonly ConsumerSource[], backend: BackendPaths): string[] {
+	const root = `${backend.convexRoot}/`;
+	const files = sources.map(({ file }) => file).filter((file) => file.startsWith(root));
+	const empty = new Set(
+		sources
+			.filter(
+				({ file, source }) => /\.tsx?$/.test(file) && !/^\s{0,100}(import|export)/m.test(source)
+			)
+			.map(({ file }) => file)
+	);
+	const components = files
+		.filter((file) => file.endsWith('/convex.config.ts') && file !== `${root}convex.config.ts`)
+		.map((file) => file.slice(0, -'convex.config.ts'.length));
+	return files.flatMap((file) => {
+		const relative = file.slice(root.length);
+		const base = relative.slice(relative.lastIndexOf('/') + 1);
+		const extension = ENTRY_EXTENSIONS.find((candidate) => base.endsWith(candidate));
+		const deployed =
+			extension !== undefined &&
+			!relative.startsWith('_generated/') &&
+			!/^[.#]/.test(base) &&
+			!/^schema\.[jt]s$/.test(base) &&
+			(base.match(/\./g) ?? []).length <= 1 &&
+			!relative.includes(' ') &&
+			!empty.has(file) &&
+			!components.some((directory) => file.startsWith(directory));
+		return deployed ? [relative.slice(0, -extension.length)] : [];
+	});
+}
+
 export function consumerReferencesIn(
 	sources: readonly ConsumerSource[],
 	backend: BackendPaths
 ): ConsumerReferences {
 	const references: Reference[] = [];
 	const namespaces: NamespaceReference[] = [];
+	const chains: NamespaceReference[] = [];
 	const unresolved: UnresolvedTarget[] = [];
+	const unsupported: UnsupportedReference[] = [];
 	for (const { file, source } of sources) {
 		if (isSchedulerModule(file, backend)) {
 			const scheduled = scheduledIdentifiersIn(source, file, backend);
+			const named = backendReferencesIn(source, file, backend);
 			references.push(...scheduled.references);
+			chains.push(...named.chains);
+			unsupported.push(...named.unsupported);
 			unresolved.push(
 				...(isBelow(file, backend.confectRoot)
 					? scheduled.unresolved
@@ -451,19 +789,41 @@ export function consumerReferencesIn(
 		references.push(...identifiersIn(source, file));
 		namespaces.push(...namespaceReferencesIn(source, file));
 	}
-	return { references, namespaces, unresolved };
+	return { references, namespaces, chains, unresolved, unsupported };
+}
+
+/**
+ * The identifiers the surface reader must account for when a branch of the
+ * generated api lost its type: each direct reference, every export of a
+ * namespace module, and for a backend chain the function it names and every
+ * export of each existing module at or below it.
+ */
+export function protectedIdentifiersOf(
+	consumers: Pick<ConsumerReferences, 'references' | 'namespaces' | 'chains'>,
+	modules: readonly string[]
+): Set<string> {
+	return new Set([
+		...consumers.references.map((ref) => ref.identifier),
+		...consumers.namespaces.map(({ prefix }) => `${prefix}:*`),
+		...consumers.chains.flatMap(({ prefix }) => [
+			...[functionIdentifier(prefix.split('/'))].filter((identifier) => identifier !== null),
+			...modules
+				.filter((module) => module === prefix || module.startsWith(`${prefix}/`))
+				.map((module) => `${module}:*`)
+		])
+	]);
 }
 
 // A reference only counts if the baseline actually delivered it the way the
 // consumer asked (public through `api.`, internal through `internal.`): one
 // that did not match was broken or noise already.
 export function requiredReferences(
-	consumers: Pick<ConsumerReferences, 'references' | 'namespaces'>,
+	consumers: Pick<ConsumerReferences, 'references' | 'namespaces' | 'chains'>,
 	promised: Surface
 ): Reference[] {
 	return [
 		...consumers.references,
-		...expandNamespaceReferences(consumers.namespaces, promised)
+		...expandNamespaceReferences([...consumers.namespaces, ...consumers.chains], promised)
 	].filter((ref) => promised.get(ref.identifier)?.visibility === ref.visibility);
 }
 
