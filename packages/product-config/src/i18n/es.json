@@ -122,7 +122,7 @@
 				"config_reply_to_placeholder": "ej. hola@tuempresa.com",
 				"config_subject_label": "Asunto del email",
 				"config_title_label": "Tu título",
-				"description": "Envía a los nuevos usuarios un email personal de bienvenida de un miembro del equipo en cuanto verifican su email, como texto sencillo con enlaces, negrita y listas opcionales.",
+				"description": "Envía a los nuevos usuarios un email personal de bienvenida de un miembro del equipo 30 minutos después de que se verifique su email, como texto sencillo con enlaces, negrita y listas opcionales.",
 				"edit_button": "Editar",
 				"editor_bold": "Negrita",
 				"editor_bulleted_list": "Lista con viñetas",

@@ -9,12 +9,12 @@ import {
 } from './helpers';
 
 /**
- * Config reads for the personal founder emails. `welcome` goes to every signup right
- * after signup or verification; `feedback` goes to signups who have never paid 48
- * hours later; `cancellation` asks a customer who scheduled a cancellation what was
- * missing an hour later. All three go out as one sender, the welcome's contact
- * person. Setting a contact switches the welcome on; feedback and cancellation each
- * have their own switch on top.
+ * Config reads for the personal founder emails. `welcome` goes to every signup 30
+ * minutes after signup or verification; `feedback` goes to signups who have never
+ * paid 48 hours after signup or verification; `cancellation` asks a customer who
+ * scheduled a cancellation what was missing an hour later. All three go out as one
+ * sender, the welcome's contact person. Setting a contact switches the welcome on;
+ * feedback and cancellation each have their own switch on top.
  *
  * This module registers no functions: the signup trigger in `auth.ts` reads it.
  */

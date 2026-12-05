@@ -74,6 +74,12 @@ export function getFounderFeedbackDelay(): number {
 	return BASE_DELAY + Math.floor(Math.random() * MAX_JITTER);
 }
 
+/**
+ * How long after verification (email/password) or signup (OAuth) the founder
+ * welcome waits, so it does not arrive seconds after the verification email.
+ */
+export const FOUNDER_WELCOME_DELAY_MS = 30 * 60 * 1000;
+
 /** The `founderEmailSends` dedupe key of the feedback email: one per account. */
 export const FOUNDER_FEEDBACK_DEDUPE_KEY = 'signup';
 

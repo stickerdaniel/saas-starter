@@ -25,6 +25,7 @@ import authConfig from './auth';
 import { requireEmailConfiguration, requireEnv, googleOAuth, githubOAuth } from './env';
 import {
 	FOUNDER_FEEDBACK_DEDUPE_KEY,
+	FOUNDER_WELCOME_DELAY_MS,
 	getFounderFeedbackDelay,
 	isTestEmail
 } from './emails/helpers';
@@ -209,7 +210,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 
 				if (!seededLocalAdmin && (await readAdminSetting(ctx.db, CONTACT_SETTING_KEY))) {
 					if (user.emailVerified) {
-						// OAuth signup: send right away
+						// OAuth signup: send 30 minutes after signup
 						const id = await ctx.db.insert('founderWelcomeEmails', {
 							userId: user._id,
 							signupEmail: user.email,
@@ -217,7 +218,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 							createdAt: Date.now()
 						});
 						const scheduledFnId = await ctx.scheduler.runAfter(
-							0,
+							FOUNDER_WELCOME_DELAY_MS,
 							internal.emails.send.sendFounderWelcomeEmail,
 							{ founderWelcomeId: id }
 						);
@@ -296,9 +297,9 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 
 					if (founderRow && founderRow.status === 'pending_verification') {
 						if (newUser.email === founderRow.signupEmail) {
-							// Sent on verification, whatever delay an older row stored
+							// Sent 30 minutes after verification, whatever delay an older row stored
 							const scheduledFnId = await ctx.scheduler.runAfter(
-								0,
+								FOUNDER_WELCOME_DELAY_MS,
 								internal.emails.send.sendFounderWelcomeEmail,
 								{ founderWelcomeId: founderRow._id }
 							);
