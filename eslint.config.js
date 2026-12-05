@@ -61,6 +61,8 @@ const CONFECT_PUBLIC_FUNCTIONS = {
 		'The support widget shows admin names and avatars to every visitor.',
 	'support/files:getAttachmentText':
 		'Anonymous visitors preview text attachments; the preview rate limit bounds each owner.',
+	'account/closure:closeAccount':
+		'Its first step, admit, requires an open admin session that is no impersonation before any billing read.',
 	'aiChat/files:getAttachmentText':
 		'Its first step, checkPreviewAccess, requires a session and spends a preview token before any fetch.',
 	'support/messages:getFileMetadataBatch':

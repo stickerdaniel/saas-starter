@@ -6,6 +6,9 @@ export const ADMIN_ERROR_CODES = {
 	userNotFound: 'ADMIN_USER_NOT_FOUND',
 	lastAdmin: 'ADMIN_LAST_ADMIN',
 	accountNotClosed: 'ADMIN_ACCOUNT_NOT_CLOSED',
+	accountAlreadyClosed: 'ADMIN_ACCOUNT_ALREADY_CLOSED',
+	cannotCloseOwnAccount: 'ADMIN_CANNOT_CLOSE_OWN_ACCOUNT',
+	impersonationNotAllowed: 'ADMIN_IMPERSONATION_NOT_ALLOWED',
 	seedAdminExists: 'ADMIN_ALREADY_EXISTS'
 } as const;
 

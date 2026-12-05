@@ -7,6 +7,7 @@ export const AuditLogActionSchema = Schema.Literals([
 	'unban_user',
 	'revoke_sessions',
 	'set_role',
+	'close_account',
 	'reopen_account'
 ]);
 
