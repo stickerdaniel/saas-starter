@@ -35,9 +35,9 @@
 	"packageOverrides": [
 		{
 			"name": "@ai-sdk/provider-utils",
-			"version": "5.0.72",
-			"sourceUrl": "https://github.com/vercel/ai/blob/9b603d36186b75e58d5479445a96c76f6e2d2700/LICENSE",
-			"noticeFiles": ["third-party-notices/ai-sdk-provider-utils-5.0.72.txt"]
+			"version": "5.0.88",
+			"sourceUrl": "https://github.com/vercel/ai/blob/e09573d2b8cf418dc03fe5f2a70ee4278ab2a864/LICENSE",
+			"noticeFiles": ["third-party-notices/ai-sdk-provider-utils-5.0.88.txt"]
 		},
 		{
 			"name": "@zxcvbn-ts/core",
