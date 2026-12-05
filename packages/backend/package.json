@@ -117,7 +117,7 @@
 		"@repo/emails": "workspace:*",
 		"@repo/product-config": "workspace:*",
 		"@repo/tooling": "workspace:*",
-		"@types/node": "26.6.6",
+		"@types/node": "26.6.11",
 		"bun-types": "1.4.5",
 		"convex": "1.51.0",
 		"convex-test": "0.0.73",
