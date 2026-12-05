@@ -73,11 +73,8 @@ vi.mock('#lib/components/customer-support/feedback-widget.svelte', async () => (
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
 import CustomerSupport from './customer-support.svelte';
 import { supportContext, type SupportContext } from './support-context.svelte.ts';
-import {
-	clearSupportUserId,
-	endFailedLegacyClaim,
-	supportUserId
-} from './support-user-id.svelte.ts';
+import { clearSupportUserId, supportUserId } from './support-user-id.svelte.ts';
+import { endFailedLegacyClaim } from './legacy-claim.svelte.ts';
 import en from '@repo/product-config/src/i18n/en.json';
 
 type UrlEntry = { support: '' | 'open'; thread: string };

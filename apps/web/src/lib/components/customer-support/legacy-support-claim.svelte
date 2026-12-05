@@ -6,11 +6,8 @@
 	import { ensureSession } from '#lib/auth/visitor-session.js';
 	import { api } from '@repo/backend/convex/_generated/api.js';
 	import type { SUPPORT_ERROR_CODES } from '@repo/backend/confect/support/errors.ts';
-	import {
-		clearSupportUserId,
-		endFailedLegacyClaim,
-		supportUserId
-	} from './support-user-id.svelte.ts';
+	import { clearSupportUserId, supportUserId } from './support-user-id.svelte.ts';
+	import { endFailedLegacyClaim } from './legacy-claim.svelte.ts';
 
 	const auth = useAuth();
 	const convexClient = useConvexClient();

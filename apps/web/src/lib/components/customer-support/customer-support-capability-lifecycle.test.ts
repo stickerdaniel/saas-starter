@@ -64,7 +64,9 @@ vi.mock('#lib/components/customer-support/support-user-id.svelte.ts', () => ({
 	supportUserId: state.supportUserId,
 	clearSupportUserId: () => {
 		state.supportUserId.current = null;
-	},
+	}
+}));
+vi.mock('#lib/components/customer-support/legacy-claim.svelte.ts', () => ({
 	awaitsLegacyClaim: () => false,
 	endFailedLegacyClaim: state.endFailedLegacyClaim
 }));

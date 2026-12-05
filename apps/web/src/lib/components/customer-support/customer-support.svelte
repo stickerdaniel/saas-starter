@@ -13,7 +13,7 @@
 	import { browser } from '$app/env';
 	import { ensureSession } from '#lib/auth/visitor-session.js';
 	import { useSupportUrlState } from './use-support-url-state.svelte.ts';
-	import { awaitsLegacyClaim } from './support-user-id.svelte.ts';
+	import { awaitsLegacyClaim } from './legacy-claim.svelte.ts';
 	import { getTranslate } from '@tolgee/svelte';
 	import { loadSentry } from '#lib/monitoring/sentry.js';
 	import { PUBLIC_SENTRY_DSN } from '$app/env/public';
