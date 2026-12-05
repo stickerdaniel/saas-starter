@@ -1,6 +1,7 @@
 import type { Document } from "@confect/server";
 import type schemaDefinition from "./schema";
 
+export type AccountActivityDoc = Document.Document<typeof schemaDefinition, "accountActivity">;
 export type AdminAuditLogsDoc = Document.Document<typeof schemaDefinition, "adminAuditLogs">;
 export type AdminNotificationPreferencesDoc = Document.Document<typeof schemaDefinition, "adminNotificationPreferences">;
 export type AdminProfilesDoc = Document.Document<typeof schemaDefinition, "adminProfiles">;
@@ -31,8 +32,10 @@ export type SupportMessageContextsDoc = Document.Document<typeof schemaDefinitio
 export type SupportNotificationReceiptsDoc = Document.Document<typeof schemaDefinition, "supportNotificationReceipts">;
 export type SupportRateLimitAlertsDoc = Document.Document<typeof schemaDefinition, "supportRateLimitAlerts">;
 export type SupportThreadsDoc = Document.Document<typeof schemaDefinition, "supportThreads">;
+export type VisitorCleanupDoc = Document.Document<typeof schemaDefinition, "visitorCleanup">;
 
 export interface Docs {
+  accountActivity: AccountActivityDoc;
   adminAuditLogs: AdminAuditLogsDoc;
   adminNotificationPreferences: AdminNotificationPreferencesDoc;
   adminProfiles: AdminProfilesDoc;
@@ -63,4 +66,5 @@ export interface Docs {
   supportNotificationReceipts: SupportNotificationReceiptsDoc;
   supportRateLimitAlerts: SupportRateLimitAlertsDoc;
   supportThreads: SupportThreadsDoc;
+  visitorCleanup: VisitorCleanupDoc;
 }

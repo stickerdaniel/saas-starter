@@ -10,6 +10,7 @@ import { ownerRow } from '../files/owners';
 import VisitorAccessImpl from '../middleware/VisitorAccess.impl';
 import { SupportOwner } from '../middleware/VisitorAccess.spec';
 import { isAnonymousUser } from '../utils/anonymousUser';
+import { requeueVisitor } from '../visitors/cleanup';
 import { supportAgent } from './agent';
 import { buildSupportSearchText } from './denormalization';
 import { SUPPORT_ERROR_CODES } from './errors';
@@ -128,6 +129,7 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 				const ctx = yield* MutationCtx;
 				const profile = yield* Effect.promise(() => getSupportOwnerProfile(ctx, accountId, false));
 				const moved = yield* moveOwnership(visitorId, { id: accountId, ...profile });
+				yield* Effect.promise(() => requeueVisitor(ctx, visitorId));
 				return { migratedCount: moved.migratedCount };
 			})
 		)

@@ -1,9 +1,10 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
+import { createFunctionHandle } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { describe, expect, it } from 'vitest';
-import { api, components } from '../../convex/_generated/api';
+import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { convexModules, preloadModules } from '../convexTest.modules';
@@ -44,7 +45,8 @@ async function signIn(t: Harness, role: 'user' | 'admin', email: string) {
 				createdAt: now,
 				updatedAt: now
 			}
-		}
+		},
+		onCreateHandle: await t.run(() => createFunctionHandle(internal.auth.onCreate))
 	})) as { _id: string };
 	return { userId, caller: t.withIdentity({ subject: userId, sessionId: session._id }) };
 }

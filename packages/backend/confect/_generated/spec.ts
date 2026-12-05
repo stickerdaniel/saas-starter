@@ -58,6 +58,7 @@ import support_readState from "../support/readState.spec";
 import support_threads from "../support/threads.spec";
 import tests from "../tests.spec";
 import users from "../users.spec";
+import visitors_cleanup from "../visitors/cleanup.spec";
 
 const spec: Spec.Spec<{
   readonly admin: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "admin", never, GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "auditLog", never, GroupSpec.NamedAt<typeof admin_auditLog_queries, "queries">>, "auditLog"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "customerNotifications", never, GroupSpec.NamedAt<typeof admin_customerNotifications_admission, "admission"> | GroupSpec.NamedAt<typeof admin_customerNotifications_cancel, "cancel"> | GroupSpec.NamedAt<typeof admin_customerNotifications_send, "send">>, "customerNotifications"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "founderWelcome", never, GroupSpec.NamedAt<typeof admin_founderWelcome_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_founderWelcome_queries, "queries">>, "founderWelcome"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "journey", never, GroupSpec.NamedAt<typeof admin_journey_erasure, "erasure"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "sources", never, GroupSpec.NamedAt<typeof admin_journey_sources_aiChat, "aiChat"> | GroupSpec.NamedAt<typeof admin_journey_sources_community, "community"> | GroupSpec.NamedAt<typeof admin_journey_sources_support, "support">>, "sources">>, "journey"> | GroupSpec.NamedAt<typeof admin_mutations, "mutations"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "notificationPreferences", never, GroupSpec.NamedAt<typeof admin_notificationPreferences_index, "index"> | GroupSpec.NamedAt<typeof admin_notificationPreferences_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_notificationPreferences_queries, "queries">>, "notificationPreferences"> | GroupSpec.NamedAt<typeof admin_queries, "queries"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "support", never, GroupSpec.NamedAt<typeof admin_support_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_support_notificationDelivery, "notificationDelivery"> | GroupSpec.NamedAt<typeof admin_support_notifications, "notifications"> | GroupSpec.NamedAt<typeof admin_support_queries, "queries">>, "support">>, "admin">;
@@ -76,6 +77,7 @@ const spec: Spec.Spec<{
   readonly support: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "support", never, GroupSpec.NamedAt<typeof support_files, "files"> | GroupSpec.NamedAt<typeof support_handoff, "handoff"> | GroupSpec.NamedAt<typeof support_messages, "messages"> | GroupSpec.NamedAt<typeof support_migration, "migration"> | GroupSpec.NamedAt<typeof support_promptStore, "promptStore"> | GroupSpec.NamedAt<typeof support_rateLimitAlerts, "rateLimitAlerts"> | GroupSpec.NamedAt<typeof support_readState, "readState"> | GroupSpec.NamedAt<typeof support_threads, "threads">>, "support">;
   readonly tests: GroupSpec.NamedAt<typeof tests, "tests">;
   readonly users: GroupSpec.NamedAt<typeof users, "users">;
+  readonly visitors: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "visitors", never, GroupSpec.NamedAt<typeof visitors_cleanup, "cleanup">>, "visitors">;
 }> = Spec.fromGroups({
   ["admin"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
     ["auditLog"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
@@ -164,6 +166,9 @@ const spec: Spec.Spec<{
   }),
   ["tests"]: tests,
   ["users"]: users,
+  ["visitors"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
+    ["cleanup"]: visitors_cleanup,
+  }),
 }) as typeof spec;
 
 export default spec;

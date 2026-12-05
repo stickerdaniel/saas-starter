@@ -406,7 +406,12 @@ export function createJourneyStore(
 				args: Record<string, unknown>,
 				options?: { transactionLimits?: Limits }
 			) {
-				const name = getFunctionName(ref as never);
+				let name: string;
+				try {
+					name = getFunctionName(ref as never);
+				} catch {
+					return userTouch(args);
+				}
 				childCalls.push({ name, args, limits: options?.transactionLimits });
 				const saved = snapshot();
 				try {
@@ -438,6 +443,29 @@ export function createJourneyStore(
 		if (where.operator === 'in') {
 			const page = (where.value as string[]).flatMap((id) => users.get(id) ?? []);
 			return { page, isDone: true, continueCursor: '' };
+		}
+		return users.get(where.value as string) ?? null;
+	}
+
+	/**
+	 * The only component mutation these paths make: one Better Auth user's
+	 * `updatedAt` by `_id`, which the profiles here do not keep.
+	 */
+	function userTouch(args: Record<string, unknown>) {
+		const input = args.input as {
+			model: string;
+			where?: Array<{ field: string; operator: string; value: unknown }>;
+			update: Record<string, unknown>;
+		};
+		const where = input.where?.[0];
+		const fields = Object.keys(input.update);
+		if (
+			input.model !== 'user' ||
+			where?.field !== '_id' ||
+			where.operator !== 'eq' ||
+			fields.some((field) => field !== 'updatedAt')
+		) {
+			throw new Error('Unmodelled component mutation');
 		}
 		return users.get(where.value as string) ?? null;
 	}

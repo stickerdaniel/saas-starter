@@ -34,6 +34,7 @@ import {
 	readFounderEmailActiveSince
 } from './emails/founderEmailConfig';
 import { startFounderEmailErasure } from './emails/founderEmailErasure';
+import { eraseAccountActivity, recordSessionActivity } from './admin/accountActivity';
 import { incrementCounter } from './admin/counters';
 import { DISABLED_ADMIN_PATHS } from './admin/adminHttpPaths';
 import {
@@ -255,6 +256,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 				}
 				await startJourneyErasure(ctx, user._id);
 				await startFounderEmailErasure(ctx, user._id);
+				await eraseAccountActivity(ctx, user._id);
 				await ctx.scheduler.runAfter(0, internal.oauth.cleanup.eraseUserGrants, {
 					userId: user._id
 				});
@@ -388,6 +390,7 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 			 * impersonation session, which also carries the acting admin.
 			 */
 			onCreate: async (ctx, session) => {
+				await recordSessionActivity(ctx, session);
 				if (session.impersonatedBy) {
 					// The start row carries no duration on purpose: the impersonate
 					// and stop_impersonation rows read as a pair, where the start
@@ -400,6 +403,9 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 						timestamp: Date.now()
 					});
 				}
+			},
+			onUpdate: async (ctx, session, oldSession) => {
+				if (session.updatedAt !== oldSession.updatedAt) await recordSessionActivity(ctx, session);
 			},
 			// Fires on explicit stop-impersonating and on cleanup of an expired
 			// impersonation session; both mean the impersonation ended.

@@ -13,7 +13,8 @@
  * - `.index('credentialID', ['credentialID'])` on `passkey`. The passkey plugin
  *   looks every sign-in up by `credentialID`; the generator emits indexes only
  *   for unique, sortable and reference fields, so it drops this one.
- * - `.index('updatedAt', ['updatedAt'])` on `session` for activity metrics.
+ * - `.index('isAnonymous_updatedAt', ['isAnonymous', 'updatedAt'])` on `user`, so
+ *   the visitor cleanup reaches stale visitors without reading accounts.
  * - `.index('value', ['value'])` on `verification` so E2E teardown can delete a
  *   user's password-reset tokens, which are keyed by `reset-password:<token>`
  *   and carry the user id in `value`. Without it that deletion is a table scan,
@@ -52,7 +53,8 @@ export const tables = {
 		.index('banned', ['banned'])
 		.index('banned_role', ['banned', 'role'])
 		.index('banned_emailVerified', ['banned', 'emailVerified'])
-		.index('banned_emailVerified_role', ['banned', 'emailVerified', 'role']),
+		.index('banned_emailVerified_role', ['banned', 'emailVerified', 'role'])
+		.index('isAnonymous_updatedAt', ['isAnonymous', 'updatedAt']),
 	session: defineTable({
 		expiresAt: v.number(),
 		token: v.string(),
@@ -66,8 +68,7 @@ export const tables = {
 		.index('expiresAt', ['expiresAt'])
 		.index('expiresAt_userId', ['expiresAt', 'userId'])
 		.index('token', ['token'])
-		.index('userId', ['userId'])
-		.index('updatedAt', ['updatedAt']),
+		.index('userId', ['userId']),
 	account: defineTable({
 		accountId: v.string(),
 		providerId: v.string(),

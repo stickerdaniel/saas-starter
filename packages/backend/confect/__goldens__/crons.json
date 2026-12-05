@@ -19,6 +19,11 @@
 		"function": "oauth/cleanup:deleteStaleClients",
 		"schedule": { "hours": 24, "type": "interval" }
 	},
+	"deleteStaleVisitors": {
+		"args": [{}],
+		"function": "visitors/cleanup:deleteStaleVisitors",
+		"schedule": { "hours": 1, "type": "interval" }
+	},
 	"deleteStaleWarmThreads": {
 		"args": [{}],
 		"function": "aiChat/threads:deleteStaleWarmThreads",
