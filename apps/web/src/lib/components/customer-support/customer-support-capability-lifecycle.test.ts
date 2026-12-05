@@ -29,7 +29,8 @@ const state = vi.hoisted(() => ({
 	auth: { isAuthenticated: false, isVisitor: false, isLoading: false },
 	session: null as { user: { id: string; isAnonymous?: boolean } } | null,
 	signInVisitor: vi.fn(async () => {}),
-	supportUserId: { current: null as string | null }
+	supportUserId: { current: null as string | null },
+	endFailedLegacyClaim: vi.fn()
 }));
 
 const snapdom = vi.hoisted(() => ({ snapdom: vi.fn() }));
@@ -63,7 +64,9 @@ vi.mock('#lib/components/customer-support/support-user-id.svelte.ts', () => ({
 	supportUserId: state.supportUserId,
 	clearSupportUserId: () => {
 		state.supportUserId.current = null;
-	}
+	},
+	awaitsLegacyClaim: () => false,
+	endFailedLegacyClaim: state.endFailedLegacyClaim
 }));
 vi.mock('#lib/components/customer-support/support-unread-state.svelte.ts', () => ({
 	useSupportUnreadState: () => ({ hasUnread: false, count: 0 })
@@ -146,6 +149,7 @@ beforeEach(() => {
 	state.auth.isAuthenticated = false;
 	state.auth.isVisitor = false;
 	state.signInVisitor.mockClear();
+	state.endFailedLegacyClaim.mockClear();
 	state.session = null;
 	state.supportUserId.current = null;
 	const onUpdate = vi.fn((reference, _args, onValue, onError) => {
@@ -278,6 +282,17 @@ describe('legacy support id', () => {
 		mountMigrationBootstrap();
 
 		await vi.waitFor(() => expect(state.supportUserId.current).toBeNull());
+	});
+
+	it('keeps a legacy id after a failed claim and stops waiting for it', async () => {
+		state.auth.isVisitor = true;
+		state.session = VISITOR;
+		state.supportUserId.current = 'anon_visitor';
+		vi.mocked(client.mutation).mockRejectedValue(new Error('offline'));
+		mountMigrationBootstrap();
+
+		await vi.waitFor(() => expect(state.endFailedLegacyClaim).toHaveBeenCalledOnce());
+		expect(state.supportUserId.current).toBe('anon_visitor');
 	});
 
 	it('claims the legacy threads for an account session, then forgets the id', async () => {

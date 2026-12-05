@@ -99,13 +99,29 @@ async function moveThreads(ctx: ConvexMutationCtx, fromId: string, to: NewOwner)
 	return { found: supportThreads.length, migratedCount };
 }
 
+const pendingMove = (ctx: ConvexMutationCtx, fromId: string) =>
+	ctx.db
+		.query('historyMoves')
+		.withIndex('by_fromId', (q) => q.eq('fromId', fromId))
+		.first();
+
+// A history that takes more than one batch belongs to its first destination
+// until the last batch moves.
+async function holdForBatches(ctx: ConvexMutationCtx, fromId: string, toId: string, more: boolean) {
+	const pending = await pendingMove(ctx, fromId);
+	if (more && !pending) await ctx.db.insert('historyMoves', { fromId, toId });
+	if (!more && pending) await ctx.db.delete('historyMoves', pending._id);
+}
+
 const moveOwnership = (fromId: string, to: NewOwner) =>
 	Effect.gen(function* () {
 		const ctx = yield* MutationCtx;
 		const files = yield* Effect.promise(() => moveFileOwners(ctx, fromId, to.id));
 		const moreNotes = yield* Effect.promise(() => moveNotes(ctx, fromId, to.id));
 		const threads = yield* Effect.promise(() => moveThreads(ctx, fromId, to));
-		if (files.more || moreNotes) {
+		const more = files.more || moreNotes;
+		yield* Effect.promise(() => holdForBatches(ctx, fromId, to.id, more));
+		if (more) {
 			yield* (yield* Scheduler).runAfter(
 				Duration.zero,
 				refs.internal.support.migration.moveHistory,
@@ -136,6 +152,11 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 					return yield* refuse(SUPPORT_ERROR_CODES.anonymousUserInvalid);
 				}
 				const { ownerId, isAnonymous } = owner.value;
+				const ctx = yield* MutationCtx;
+				const pending = yield* Effect.promise(() => pendingMove(ctx, legacyUserId));
+				if (pending && pending.toId !== ownerId) {
+					return yield* refuse(SUPPORT_ERROR_CODES.anonymousUserInvalid);
+				}
 				const profile = yield* ownerProfile(ownerId, isAnonymous);
 				const moved = yield* moveOwnership(legacyUserId, { id: ownerId, ...profile });
 				if (moved.found === 0 && moved.movedFiles === 0) {

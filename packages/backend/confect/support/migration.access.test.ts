@@ -239,9 +239,11 @@ describe('visitor link', () => {
 		await addOwners(t, owner.userId, ['file_late']);
 		const late = await seedThread(t, { userId: owner.userId });
 
-		vi.advanceTimersByTime(LATE_WRITE_WINDOW_MS - 1);
+		await vi.advanceTimersByTimeAsync(LATE_WRITE_WINDOW_MS - 1_000);
+		await t.finishInProgressScheduledFunctions();
 		expect(await ownedBy(t, owner.userId)).toEqual(['file_late']);
-		await runScheduled(t);
+		await vi.advanceTimersByTimeAsync(2_000);
+		await t.finishInProgressScheduledFunctions();
 
 		expect(await ownedBy(t, userId)).toEqual(['file_late']);
 		expect((await threads(t)).find((row) => row.threadId === late)).toMatchObject({
@@ -337,5 +339,22 @@ describe('legacy file owner claim', () => {
 
 		expect(await ownedBy(t, userId)).toEqual(fileIds);
 		expect(await ownedBy(t, 'anon_owner')).toEqual([]);
+	}, 30_000);
+
+	it('keeps a history that is still moving for its first claimant', async () => {
+		const t = harness();
+		const first = await visitor(t);
+		const second = await signIn(t);
+		const fileIds = fileIdsNumbered(MOVE_BATCH + 1);
+		await addOwners(t, 'anon_owner', fileIds);
+
+		await first.caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' });
+		expect(
+			await refusal(second.caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' }))
+		).toEqual(createSupportError(SUPPORT_ERROR_CODES.anonymousUserInvalid).data);
+		await runScheduled(t);
+
+		expect(await ownedBy(t, first.userId)).toEqual(fileIds);
+		expect(await ownedBy(t, second.userId)).toEqual([]);
 	}, 30_000);
 });

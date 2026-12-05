@@ -13,8 +13,7 @@
 	import { browser } from '$app/env';
 	import { ensureSession } from '#lib/auth/visitor-session.js';
 	import { useSupportUrlState } from './use-support-url-state.svelte.ts';
-	import { supportUserId } from './support-user-id.svelte.ts';
-	import { isAnonymousUser } from '@repo/backend/confect/utils/anonymousUser.ts';
+	import { awaitsLegacyClaim } from './support-user-id.svelte.ts';
 	import { getTranslate } from '@tolgee/svelte';
 	import { loadSentry } from '#lib/monitoring/sentry.js';
 	import { PUBLIC_SENTRY_DSN } from '$app/env/public';
@@ -184,7 +183,7 @@
 			!browser ||
 			!threadFromUrl ||
 			!userId ||
-			isAnonymousUser(supportUserId.current) ||
+			awaitsLegacyClaim() ||
 			(threadFromUrl === conversation.threadId && navigation.currentView !== 'overview')
 		) {
 			validating = null;
