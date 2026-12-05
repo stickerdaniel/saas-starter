@@ -13,7 +13,7 @@ export default {
 		schema: scopeSchema,
 		messages: {
 			leafImport:
-				"The Effect leaf modules ship as a closed set: the Daphne gateway image copies exactly these files. Import only `effect/<Module>` subpaths, 'convex/values', or another leaf module by relative path. `{{source}}` leaves that set."
+				"The Effect leaf modules form a closed set that other projects copy as one unit. Import only `effect/<Module>` subpaths, 'convex/values', or another leaf module by relative path. `{{source}}` leaves that set."
 		}
 	},
 	create(context) {

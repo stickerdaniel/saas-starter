@@ -32,6 +32,8 @@ export default [
 ];
 ```
 
+Add this object after the configs that parse `.ts` and `.svelte` files, such as typescript-eslint and eslint-plugin-svelte. Without them, ESLint lints only `.js`, `.mjs` and `.cjs` files.
+
 ## Options
 
 - `require-svelte-module-extension` takes `aliases`, a map from an import prefix to the directory it resolves to. Relative specifiers are always checked.
