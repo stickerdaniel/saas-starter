@@ -290,14 +290,21 @@ describe('OAuth tokens of ended sessions', () => {
 				}
 			});
 		});
-		for (const scopes of [['mcp:read'], ['mcp:read', 'offline_access']]) {
-			await t.mutation(components.betterAuth.adapter.create, {
-				input: {
-					model: 'oauthRefreshToken',
-					data: { ...token(ended[1]), token: scopes.join(' '), scopes }
-				}
-			});
-		}
+		const offline = Array.from({ length: OAUTH_TOKEN_BATCH }, (_, index) => `offline-${index}`);
+		await t.run(async (ctx) => {
+			for (const name of [...offline, 'session-bound']) {
+				await ctx.runMutation(components.betterAuth.adapter.create, {
+					input: {
+						model: 'oauthRefreshToken',
+						data: {
+							...token(ended[1]),
+							token: name,
+							scopes: name === 'session-bound' ? ['mcp:read'] : ['mcp:read', 'offline_access']
+						}
+					}
+				});
+			}
+		});
 		const unrevoked = async (model: 'oauthAccessToken' | 'oauthRefreshToken') =>
 			(
 				(
@@ -311,10 +318,10 @@ describe('OAuth tokens of ended sessions', () => {
 
 		await t.mutation(internal.auth.revokeSessions, { userId, createdAtOrBefore: now });
 		expect(await unrevoked('oauthAccessToken')).toHaveLength(3);
-		expect(await unrevoked('oauthRefreshToken')).toEqual(['mcp:read offline_access']);
+		expect(await unrevoked('oauthRefreshToken')).toContain('session-bound');
 
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		expect(await unrevoked('oauthAccessToken')).toEqual(['live-access']);
-		expect(await unrevoked('oauthRefreshToken')).toEqual(['mcp:read offline_access']);
+		expect((await unrevoked('oauthRefreshToken')).sort()).toEqual(offline.sort());
 	}, 30_000);
 });
