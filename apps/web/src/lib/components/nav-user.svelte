@@ -15,6 +15,7 @@
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import SignpostIcon from '@lucide/svelte/icons/signpost';
 	import UserXIcon from '@lucide/svelte/icons/user-x';
 	import { T, getTranslate } from '@tolgee/svelte';
 	import { localizedHref } from '#lib/utils/i18n.js';
@@ -35,9 +36,11 @@
 
 	interface Props {
 		user: { name: string; email: string; avatar: string };
+		onStartTour?: () => void;
 	}
 
-	let { user }: Props = $props();
+	let { user, onStartTour }: Props = $props();
+	let tourRequested = false;
 	const sidebar = useSidebar();
 
 	// Impersonation state comes from the live session, not a parent prop: while an
@@ -99,7 +102,13 @@
 
 <Sidebar.Menu>
 	<Sidebar.MenuItem>
-		<DropdownMenu.Root>
+		<DropdownMenu.Root
+			onOpenChangeComplete={(open) => {
+				if (open || !tourRequested) return;
+				tourRequested = false;
+				onStartTour?.();
+			}}
+		>
 			<DropdownMenu.Trigger id="user-menu-trigger">
 				{#snippet child({ props })}
 					<NavUserTrigger {...props}>
@@ -185,6 +194,12 @@
 						{/if}
 						<T keyName="app.user_menu.billing" />
 					</DropdownMenu.Item>
+					{#if onStartTour && impersonation.canSignOut}
+						<DropdownMenu.Item onSelect={() => (tourRequested = true)}>
+							<SignpostIcon />
+							<T keyName="app.user_menu.take_tour" />
+						</DropdownMenu.Item>
+					{/if}
 				</DropdownMenu.Group>
 				<DropdownMenu.Separator />
 				<!-- While impersonating, signing out would end the impersonated user's session

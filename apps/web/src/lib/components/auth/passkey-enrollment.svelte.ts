@@ -101,6 +101,8 @@ export class PasskeyEnrollment {
 	}
 }
 
+export type PasskeyOfferState = 'pending' | 'none' | 'offer';
+
 /**
  * The OAuth passkey offer of the app shell, with its form state. Both live at the shell's
  * lifetime because the sidebar remounts its content when it switches between the desktop rail
@@ -135,6 +137,11 @@ export class PasskeyNudgeClaim {
 
 	get offer() {
 		return this.#auth.isAuthenticated ? this.#offer : null;
+	}
+
+	get state(): PasskeyOfferState {
+		if (this.offer) return 'offer';
+		return pendingPasskeyNudge.current ? 'pending' : 'none';
 	}
 
 	async create() {
