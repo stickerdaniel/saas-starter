@@ -141,10 +141,10 @@ async function record(url: string, framesDir: string): Promise<number> {
 		});
 		const page = await context.newPage();
 		await page.clock.install({ time: 0 });
-		await page.goto(url, { waitUntil: 'load' });
 		// A running fake clock keeps ticking in real time between runFor calls, so slow
 		// screenshots would skip parts of the tour.
-		await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+		await page.clock.pauseAt(1);
+		await page.goto(url, { waitUntil: 'load' });
 		await page.evaluate(() => document.fonts.ready);
 		await waitForTour(page);
 		const clip = await heroClip(page);
