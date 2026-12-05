@@ -175,7 +175,7 @@
 					}
 				}
 			);
-			await autumn.refetch();
+			void autumn.refetch();
 		} catch (error) {
 			console.error('Failed to send message:', error);
 			haptic.trigger('error');

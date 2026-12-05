@@ -21,7 +21,10 @@ const page = vi.hoisted(() => ({
 	params: { lang: 'en' },
 	data: { lang: 'en' } as Record<string, unknown>
 }));
-const billing = vi.hoisted(() => ({ customer: null as unknown }));
+const billing = vi.hoisted(() => ({
+	customer: null as unknown,
+	refetch: (): Promise<void> => Promise.resolve()
+}));
 
 vi.mock('$app/state', () => ({ page }));
 vi.mock('$app/env', () => ({ browser: true, dev: true, building: false, version: 'test-build' }));
@@ -32,7 +35,7 @@ vi.mock('@stickerdaniel/convex-autumn-svelte/sveltekit', () => ({
 		get customer() {
 			return billing.customer;
 		},
-		refetch: vi.fn()
+		refetch: () => billing.refetch()
 	})
 }));
 vi.mock('#lib/components/billing/index.js', () => ({
@@ -123,6 +126,7 @@ const surfaces = [
 
 beforeEach(() => {
 	localStorage.clear();
+	billing.refetch = () => Promise.resolve();
 	Object.defineProperty(Element.prototype, 'animate', {
 		configurable: true,
 		value: vi.fn(() => ({ cancel: vi.fn(), finished: Promise.resolve() }))
@@ -175,5 +179,20 @@ describe.each(surfaces)('$name composer', ({ Page, path, send, expected, deplete
 		await sendFrom(button, 'hello');
 
 		expect(sent(send)).toEqual([]);
+	});
+});
+
+describe('community chat composer', () => {
+	it('sends again while the billing refresh after a send is pending', async () => {
+		const community = surfaces[1]!;
+		billing.customer = null;
+		billing.refetch = () => new Promise(() => {});
+		vi.mocked(client.mutation).mockResolvedValue(null);
+		await enter(community.Page as Component<{ data: Record<string, unknown> }>, community.path);
+
+		await sendFrom(community.button, 'hello');
+		await sendFrom(community.button, 'again');
+
+		expect(sent(community.send)).toEqual([{ body: 'hello' }, { body: 'again' }]);
 	});
 });
