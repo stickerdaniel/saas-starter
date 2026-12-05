@@ -66,7 +66,7 @@ async function hasValidSession(ctx: ConvexMutationCtx, userId: string): Promise<
 		sessions.page.some((row: unknown) =>
 			Option.match(decodeSession(row), {
 				onNone: () => true,
-				onSome: (session) => session.expiresAt > now
+				onSome: (session) => session.expiresAt >= now
 			})
 		)
 	);

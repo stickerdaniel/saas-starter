@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "8f55b6b6858ea231",
+	"digest": "3e2d7befe1f90f87",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -324,6 +324,7 @@
 			"setPassword": ["public", "mutation", "Convex", "Confect"],
 			"viewer": ["public", "query", "Convex", "Confect"],
 			"viewerAs": ["internal", "query", "Convex", "Confect"]
-		}
+		},
+		"visitors/cleanup": { "deleteStaleVisitors": ["internal", "mutation", "Convex", "Confect"] }
 	}
 }
