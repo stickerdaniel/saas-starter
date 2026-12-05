@@ -1,5 +1,15 @@
-import { checkAborted, createDeploymentExecution, requireCommand } from './execution';
+import path from 'node:path';
+import { parseGateArgs, runGate } from './cli';
+import {
+	checkAborted,
+	createDeploymentExecution,
+	requireCommand,
+	type DeploymentExecution
+} from './execution';
+import { WEB_ROOT } from './target';
 import { colors } from './utils';
+
+export const WEB_TOLGEE = path.join(WEB_ROOT, 'node_modules/.bin/tolgee');
 
 export interface TranslationStage {
 	readonly environment: 'production' | 'preview' | 'development';
@@ -9,7 +19,8 @@ export interface TranslationStage {
 /** Sync translations with Tolgee (optional, skipped without TOLGEE_API_KEY). */
 export async function syncTranslations(
 	stage: TranslationStage,
-	execution = createDeploymentExecution()
+	execution = createDeploymentExecution(),
+	tolgee = 'tolgee'
 ): Promise<void> {
 	checkAborted(execution.signal);
 	if (!execution.env.TOLGEE_API_KEY) {
@@ -28,7 +39,7 @@ export async function syncTranslations(
 		console.log(`Tagging ${stage.environment} keys...`);
 		requireCommand(
 			await execution.run({
-				command: 'tolgee',
+				command: tolgee,
 				args: ['tag', '--filter-extracted', ...tags],
 				output: 'inherit'
 			}),
@@ -39,22 +50,25 @@ export async function syncTranslations(
 	}
 	console.log('Pulling latest translations...');
 	requireCommand(
-		await execution.run({ command: 'tolgee', args: ['pull'], output: 'inherit' }),
+		await execution.run({ command: tolgee, args: ['pull'], output: 'inherit' }),
 		'Tolgee pull failed.'
 	);
 }
 
+export function translationEntry(
+	args: readonly string[],
+	execution: DeploymentExecution
+): Promise<void> {
+	const values = parseGateArgs(args, { preview: { type: 'boolean', default: false } });
+	return syncTranslations(
+		values.preview
+			? { environment: 'preview', isPreview: true }
+			: { environment: 'production', isPreview: false },
+		execution,
+		WEB_TOLGEE
+	);
+}
+
 if (import.meta.main) {
-	const { parseGateArgs, runGate } = await import('./cli');
-	await runGate(async (execution) => {
-		const values = parseGateArgs(process.argv.slice(2), {
-			preview: { type: 'boolean', default: false }
-		});
-		await syncTranslations(
-			values.preview
-				? { environment: 'preview', isPreview: true }
-				: { environment: 'production', isPreview: false },
-			execution
-		);
-	});
+	await runGate((execution) => translationEntry(process.argv.slice(2), execution));
 }
