@@ -15,6 +15,9 @@ binding = "ASSETS"
 # scripts/prerender-sync.test.ts.
 run_worker_first = ["/en", "/en/*", "/de", "/de/*", "/es", "/es/*", "/fr", "/fr/*"]
 
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [observability]
 enabled = true
 redact_query_string = true

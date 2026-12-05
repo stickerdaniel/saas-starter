@@ -11,7 +11,9 @@ declare global {
 		}
 		// interface PageData {}
 		// interface PageState {}
-		// interface Platform {}
+		interface Platform {
+			env?: { CF_VERSION_METADATA?: { id: string; tag: string; timestamp: string } };
+		}
 	}
 
 	/** The deploy recovery the inline script in src/app.html installs. */

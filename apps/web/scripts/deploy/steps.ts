@@ -476,6 +476,8 @@ export async function setPreviewEnv(
 	return previewSiteUrl;
 }
 
+const STATIC_E2E_CONFIG = 'static/.well-known/e2e-config.json';
+
 /**
  * Write E2E config for preview deployments. The source SHA and Workers build
  * UUID let CI reject a stale alias, including a rebuild of the same commit.
@@ -484,8 +486,9 @@ export function writeE2eConfig(
 	platform: PlatformContext,
 	buildEnv: Record<string, string | undefined>
 ): void {
-	const configDir = 'static/.well-known';
+	const configDir = 'src/lib/server/_generated';
 	const configPath = `${configDir}/e2e-config.json`;
+	fs.rmSync(STATIC_E2E_CONFIG, { force: true });
 	if (!platform.isPreview || !buildEnv.PUBLIC_CONVEX_URL) {
 		fs.rmSync(configPath, { force: true });
 		return;
