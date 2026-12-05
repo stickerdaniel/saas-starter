@@ -25,15 +25,18 @@
 		onLoadMoreThreads?: () => void;
 		/** Rendered at the top of the footer, above the footer links */
 		footerStart?: Snippet;
+		onStartTour?: () => () => void;
 	}
 
 	let {
+		ref = $bindable(null),
 		config,
 		user,
 		threadSubItems,
 		threadsHasMore = false,
 		onLoadMoreThreads,
 		footerStart,
+		onStartTour,
 		...restProps
 	}: Props = $props();
 
@@ -84,7 +87,7 @@
 	</span>
 {/snippet}
 
-<Sidebar.Root collapsible="offcanvas" {...restProps}>
+<Sidebar.Root bind:ref collapsible="offcanvas" {...restProps}>
 	<Sidebar.Header>
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
@@ -227,7 +230,7 @@
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton class="relative" onclick={() => haptic.trigger('light')}>
 								{#snippet child({ props })}
-									<a href={resolve(link.url)} {...props}>
+									<a href={resolve(link.url)} data-tour={link.tourAnchor} {...props}>
 										<link.icon />
 										<span class="min-w-0 truncate"><T keyName={link.translationKey} /></span>
 										{#if link.kbd}
@@ -242,7 +245,10 @@
 			</Sidebar.Menu>
 		{/if}
 		{#if user}
-			<NavUser user={{ name: user.name, email: user.email, avatar: user.image || '' }} />
+			<NavUser
+				user={{ name: user.name, email: user.email, avatar: user.image || '' }}
+				{onStartTour}
+			/>
 		{/if}
 	</Sidebar.Footer>
 </Sidebar.Root>

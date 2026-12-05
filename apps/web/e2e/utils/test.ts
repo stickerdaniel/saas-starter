@@ -29,7 +29,7 @@
 // its own user ("E2E Test User") and admin, so no two workers share a session,
 // an upload budget or a support history. The worker creates both on first use,
 // signs each in through the form and saves the browser state; every context then
-// starts signed in as the `signedInAs` account. A spec reads the credentials
+// starts signed in as the `signedInAs` account with the app tour completed. A spec reads the credentials
 // from `workerAccounts`, and an explicit `test.use({ storageState })` still
 // wins, so anonymous specs stay anonymous:
 //
@@ -50,6 +50,7 @@ import {
 } from '@playwright/test';
 import { createTestAccount, runnerSecrets, signInAsTestUser } from './auth';
 import { ownedRunId, ownTestEmail } from './owned-test-data';
+import { completeAppTour } from './tour';
 import {
 	appEntryName,
 	failedAppRequest,
@@ -157,6 +158,7 @@ async function saveSignedInState(browser: Browser, account: WorkerAccount, worke
 	try {
 		await collectInto(context, collector);
 		await signInAsTestUser(await context.newPage(), account);
+		await completeAppTour(context.request);
 		await context.storageState({ path: account.storageState });
 	} catch (error) {
 		if (!collector.appRequestFailures.length) throw error;

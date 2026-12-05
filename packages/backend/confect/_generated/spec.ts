@@ -58,6 +58,7 @@ import support_rateLimitAlerts from "../support/rateLimitAlerts.spec";
 import support_readState from "../support/readState.spec";
 import support_threads from "../support/threads.spec";
 import tests from "../tests.spec";
+import tours from "../tours.spec";
 import users from "../users.spec";
 import visitors_cleanup from "../visitors/cleanup.spec";
 
@@ -78,6 +79,7 @@ const spec: Spec.Spec<{
   readonly storage: GroupSpec.NamedAt<typeof storage, "storage">;
   readonly support: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "support", never, GroupSpec.NamedAt<typeof support_files, "files"> | GroupSpec.NamedAt<typeof support_handoff, "handoff"> | GroupSpec.NamedAt<typeof support_messages, "messages"> | GroupSpec.NamedAt<typeof support_migration, "migration"> | GroupSpec.NamedAt<typeof support_promptStore, "promptStore"> | GroupSpec.NamedAt<typeof support_rateLimitAlerts, "rateLimitAlerts"> | GroupSpec.NamedAt<typeof support_readState, "readState"> | GroupSpec.NamedAt<typeof support_threads, "threads">>, "support">;
   readonly tests: GroupSpec.NamedAt<typeof tests, "tests">;
+  readonly tours: GroupSpec.NamedAt<typeof tours, "tours">;
   readonly users: GroupSpec.NamedAt<typeof users, "users">;
   readonly visitors: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "visitors", never, GroupSpec.NamedAt<typeof visitors_cleanup, "cleanup">>, "visitors">;
 }> = Spec.fromGroups({
@@ -170,6 +172,7 @@ const spec: Spec.Spec<{
     ["threads"]: support_threads,
   }),
   ["tests"]: tests,
+  ["tours"]: tours,
   ["users"]: users,
   ["visitors"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
     ["cleanup"]: visitors_cleanup,

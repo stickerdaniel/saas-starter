@@ -54,6 +54,7 @@ import {
 } from './admin/notificationPreferences/helpers';
 import { startJourneyErasure } from './admin/journey/erasure';
 import { SUPPORTED_LANGUAGES } from '@repo/product-config/src/i18n/languages.ts';
+import { TOUR_IDS } from './schemas/productTours';
 import { isVisitor } from './utils/visitor';
 import { passwordCommit } from './passwordCommit';
 
@@ -258,6 +259,11 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 					.withIndex('by_userId', (q) => q.eq('userId', user._id))
 					.unique();
 				if (passkeyDismissal) await ctx.db.delete('passkeyNudgeDismissals', passkeyDismissal._id);
+				const tourRows = await ctx.db
+					.query('productTours')
+					.withIndex('by_userId_and_tourId', (q) => q.eq('userId', user._id))
+					.take(TOUR_IDS.length);
+				for (const row of tourRows) await ctx.db.delete('productTours', row._id);
 				await incrementCounter(ctx, 'totalUsers', -1);
 				if (user.role === 'admin') {
 					await incrementCounter(ctx, 'adminCount', -1);

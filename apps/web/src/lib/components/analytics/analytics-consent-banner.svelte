@@ -23,9 +23,13 @@
 		if (!preferences.decline()) toast.error($t('analytics.consent.decline_storage_failed'));
 	}
 
-	// Escape dismisses only a reopened banner; a first visit still needs a choice.
+	// Escape dismisses only a reopened banner; a first visit still needs a choice. The
+	// banner consumes the Escape it handles so later window listeners leave it alone.
 	function onkeydown(event: KeyboardEvent): void {
-		if (open && event.key === 'Escape') preferences.close();
+		if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
+		if (preferences.state.status === 'pending') return;
+		event.preventDefault();
+		preferences.close();
 	}
 
 	// Reopened by the visitor: move focus to the choice they asked for. A first visit

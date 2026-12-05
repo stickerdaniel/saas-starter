@@ -28,6 +28,7 @@ export type OauthGrantEpochsDoc = Document.Document<typeof schemaDefinition, "oa
 export type PasskeyNudgeDismissalsDoc = Document.Document<typeof schemaDefinition, "passkeyNudgeDismissals">;
 export type PendingAdminNotificationsDoc = Document.Document<typeof schemaDefinition, "pendingAdminNotifications">;
 export type PersonalEmailSuppressionsDoc = Document.Document<typeof schemaDefinition, "personalEmailSuppressions">;
+export type ProductToursDoc = Document.Document<typeof schemaDefinition, "productTours">;
 export type SupportAgentPromptsDoc = Document.Document<typeof schemaDefinition, "supportAgentPrompts">;
 export type SupportMessageContextsDoc = Document.Document<typeof schemaDefinition, "supportMessageContexts">;
 export type SupportNotificationReceiptsDoc = Document.Document<typeof schemaDefinition, "supportNotificationReceipts">;
@@ -63,6 +64,7 @@ export interface Docs {
   passkeyNudgeDismissals: PasskeyNudgeDismissalsDoc;
   pendingAdminNotifications: PendingAdminNotificationsDoc;
   personalEmailSuppressions: PersonalEmailSuppressionsDoc;
+  productTours: ProductToursDoc;
   supportAgentPrompts: SupportAgentPromptsDoc;
   supportMessageContexts: SupportMessageContextsDoc;
   supportNotificationReceipts: SupportNotificationReceiptsDoc;

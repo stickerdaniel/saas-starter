@@ -77,7 +77,7 @@
 					if (generation !== resolveGeneration || threadId) return;
 					const url = new URL(page.url.href);
 					url.searchParams.set('thread', result.threadId);
-					goto(resolve(url.pathname + url.search), { reset: false, replace: true });
+					return goto(resolve(url.pathname + url.search), { reset: false, replace: true });
 				})
 				.catch((err) => {
 					if (generation !== resolveGeneration) return;

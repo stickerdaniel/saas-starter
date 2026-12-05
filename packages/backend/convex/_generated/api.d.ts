@@ -69,6 +69,7 @@ import type * as support_rateLimitAlerts from "../support/rateLimitAlerts.js";
 import type * as support_readState from "../support/readState.js";
 import type * as support_threads from "../support/threads.js";
 import type * as tests from "../tests.js";
+import type * as tours from "../tours.js";
 import type * as users from "../users.js";
 import type * as visitors_cleanup from "../visitors/cleanup.js";
 
@@ -140,6 +141,7 @@ declare const fullApi: ApiFromModules<{
   "support/readState": typeof support_readState;
   "support/threads": typeof support_threads;
   tests: typeof tests;
+  tours: typeof tours;
   users: typeof users;
   "visitors/cleanup": typeof visitors_cleanup;
 }>;

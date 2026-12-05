@@ -365,6 +365,32 @@
 			"community_chat": "Chat communautaire",
 			"show_more": "Afficher plus"
 		},
+		"tour": {
+			"back": "Retour",
+			"done": "Terminé",
+			"next": "Suivant",
+			"progress": "Étape {step} sur {total} : {title}",
+			"save_failed": "La visite n’a pas pu être enregistrée, elle pourra donc recommencer la prochaine fois.",
+			"skip": "Passer",
+			"steps": {
+				"admin_panel": {
+					"body": "Le Panneau Admin regroupe les utilisateurs, le support et les paramètres.",
+					"title": "Gère l’app"
+				},
+				"ai_chat": {
+					"body": "Lance une conversation ici. Tes conversations précédentes restent listées en dessous.",
+					"title": "Pose tes questions à l’assistant IA"
+				},
+				"community_chat": {
+					"body": "Le chat communautaire est l’espace partagé par toutes les personnes qui utilisent l’app.",
+					"title": "Échange avec ta communauté"
+				},
+				"user_menu": {
+					"body": "Paramètres, facturation et déconnexion se trouvent dans ce menu. Tu peux relancer la visite ici à tout moment.",
+					"title": "Ton compte"
+				}
+			}
+		},
 		"user_menu": {
 			"billing": "Facturation",
 			"impersonation_stop_failed": "Échec de l'arrêt de l'usurpation",
@@ -373,6 +399,7 @@
 			"pro_badge": "Pro",
 			"settings": "Paramètres",
 			"stop_impersonating": "Arrêter l'usurpation",
+			"take_tour": "Faire la visite",
 			"upgrade_pro": "Passer à Pro"
 		}
 	},
