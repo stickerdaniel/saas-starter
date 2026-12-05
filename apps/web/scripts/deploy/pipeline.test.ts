@@ -264,8 +264,8 @@ describe('quota recovery through the real exact-attempt runner', () => {
 			'git ls-remote --heads origin',
 			'list-previews',
 			'delete:old-1',
-			'list-previews',
 			'wait:10000',
+			'list-previews',
 			'bunx convex deploy --preview-create current'
 		]);
 	});

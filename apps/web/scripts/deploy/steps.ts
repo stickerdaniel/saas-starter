@@ -227,7 +227,9 @@ async function branchPreview(
 			projectId,
 			execution
 		);
-		return previews.find((preview) => preview.previewIdentifier === identifier);
+		return previews.find(
+			(preview) => normalizeIdentifier(preview.previewIdentifier) === identifier
+		);
 	} catch (error) {
 		checkAborted(execution.signal);
 		console.warn(`Could not list the Convex previews: ${(error as Error).message}`);
@@ -392,13 +394,14 @@ export async function deployConvex(
 					timeoutMs: execution.timeoutMs
 				});
 				console.log(`[${attempt}/${MAX_RECOVERY_ATTEMPTS}] Pruned preview: ${applied.pruned}`);
-				// The retry repeats `--preview-create`, and a commit pushed during the
-				// rounds so far owns the preview.
-				if (platform.gitRef) {
-					await leavePreviewToNewerHead(platform.gitRef, execution);
-					await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
-				}
 				console.log(`Waiting ${POST_PRUNE_DELAY_MS / 1000}s for Convex quota propagation...`);
+			},
+			// The retry repeats `--preview-create`, so a commit pushed or a build that
+			// claimed the preview during the rounds so far owns it.
+			beforeRetry: async () => {
+				if (!platform.gitRef) return;
+				await leavePreviewToNewerHead(platform.gitRef, execution);
+				await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
 			}
 		}
 	);

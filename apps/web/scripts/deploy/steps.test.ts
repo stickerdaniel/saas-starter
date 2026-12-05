@@ -741,24 +741,31 @@ describe('concurrent preview builds of one branch', () => {
 		CONVEX_MANAGEMENT_TOKEN: 'management-secret',
 		CONVEX_PROJECT_ID: 'project'
 	};
-	const branchPreview = (name: string, createTime: number) => [
-		{ name, previewIdentifier: 'current', createTime, expiresAt: null, deploymentType: 'preview' }
-	];
+	const branchPreview = (name: string, createTime: number, previewIdentifier = 'current') => ({
+		name,
+		previewIdentifier,
+		createTime,
+		expiresAt: null,
+		deploymentType: 'preview'
+	});
 
 	it.each([
-		{ created: 'after', createTime: NOW + 1, deploys: [] },
+		{ created: 'after', branch: 'current', createTime: NOW + 1, deploys: [] },
+		{ created: 'after', branch: 'feature/login', createTime: NOW + 1, deploys: [] },
 		{
 			created: 'before',
+			branch: 'current',
 			createTime: NOW - 1,
 			deploys: ['bunx convex deploy --preview-create current']
 		}
 	])(
-		'a build leaves alone a preview of its branch created $created it started',
-		async ({ createTime, deploys: expected }) => {
-			const h = harness(managed);
-			h.list.mockResolvedValue(branchPreview('other-backend', createTime));
+		'a build of $branch leaves alone a preview of its branch created $created it started',
+		async ({ branch, createTime, deploys: expected }) => {
+			const branchEnv = { ...managed, WORKERS_CI_BRANCH: branch };
+			const h = harness(branchEnv);
+			h.list.mockResolvedValue([branchPreview('other-backend', createTime, branch)]);
 
-			const deployed = deployConvex(detectPlatform(managed), h.execution, h.options.recovery);
+			const deployed = deployConvex(detectPlatform(branchEnv), h.execution, h.options.recovery);
 			await (expected.length
 				? expect(deployed).resolves.toMatchObject({ name: 'preview-backend' })
 				: expect(deployed).rejects.toMatchObject({ code: 'superseded' }));
@@ -766,16 +773,19 @@ describe('concurrent preview builds of one branch', () => {
 		}
 	);
 
-	it('leaves the preview to a build that claimed it during quota recovery', async () => {
+	it('leaves the preview to a build that claimed it during the quota wait', async () => {
 		const h = harness(managed, (request) =>
 			request.args[1] === 'deploy' ? quotaFailure : defaultReply(request)
 		);
-		const claimed = (await h.list()).map((preview) =>
+		const previews = await h.list();
+		const claimed = previews.map((preview) =>
 			preview.previewIdentifier === 'current'
 				? { ...preview, name: 'other-backend', createTime: NOW + 1 }
 				: preview
 		);
-		h.list.mockImplementation(async () => (deploys(h.events).length ? claimed : []));
+		h.list.mockImplementation(async () =>
+			h.events.some((event) => event.startsWith('wait:')) ? claimed : previews
+		);
 
 		await expect(
 			deployConvex(detectPlatform(managed), h.execution, {
