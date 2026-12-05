@@ -215,6 +215,13 @@ function setupWorktree(
 		console.error(`${colors.red}Failed to install dependencies${colors.reset}`);
 		process.exit(1);
 	}
+	if (
+		existsSync(join('infra', 'package.json')) &&
+		!runCommandInherit('bun', ['install', '--frozen-lockfile'], 'infra')
+	) {
+		console.error(`${colors.red}Failed to install the deploy stack in infra/${colors.reset}`);
+		process.exit(1);
+	}
 	console.log(`${colors.green}Dependencies installed${colors.reset}`);
 	console.log('');
 

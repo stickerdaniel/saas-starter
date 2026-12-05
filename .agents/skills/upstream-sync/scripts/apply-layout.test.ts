@@ -1012,6 +1012,14 @@ describe('a test follows its subject', () => {
 		});
 	});
 
+	it('keeps the deploy stack at the root', () => {
+		expect(createMoveTable(BASE_RULES).place('infra/patches/a.patch')).toEqual({
+			to: 'infra/patches/a.patch',
+			owner: 'root',
+			rule: expect.objectContaining({ from: 'infra/' })
+		});
+	});
+
 	it('gives every mode of the command one placement of a followed test', () => {
 		const root = repository({
 			'package.json': '{}',

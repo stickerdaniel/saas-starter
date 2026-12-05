@@ -20,7 +20,13 @@ import {
 	resolveOptions,
 	type PromptAdapter
 } from './prompts.js';
-import { installSteps, runSetupAndInstall, setupArguments, verifyBun } from './process.js';
+import {
+	hasInfraPackage,
+	installSteps,
+	runSetupAndInstall,
+	setupArguments,
+	verifyBun
+} from './process.js';
 import {
 	createStagingTarget,
 	initialMarker,
@@ -249,7 +255,9 @@ export async function runCli(
 						? 'Setup left out the test suite. To install the dependencies, run these commands:'
 						: 'To install the dependencies, run these commands:',
 					navigation(staging),
-					...installSteps(version, options.withoutTests).map((args) => commandLine('bun', args))
+					...installSteps(version, options.withoutTests, hasInfraPackage(staging)).map((args) =>
+						commandLine('bun', args)
+					)
 				];
 				phase = 'install';
 				marker = await runtime.updateMarker(staging, marker!, 'incomplete', phase);

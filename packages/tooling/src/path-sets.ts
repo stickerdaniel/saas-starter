@@ -25,18 +25,22 @@ interface Suite {
 	readonly roots?: readonly string[];
 	readonly files?: readonly string[];
 	readonly kept?: readonly string[];
+	readonly keptRoots?: readonly string[];
 	readonly declarations?: RegExp;
 }
 
 const suiteFile = /\.(?:test|spec)\.[^/]+$|\.fixtures\.ts$/;
 const suiteDirectory = /(?:^|\/)(?:__fixtures__|__tests__|__snapshots__|test-fixtures)\//;
 
-function suiteRule({ roots = [], files = [], kept = [], declarations }: Suite) {
+const DEPLOY_STACK = 'infra/';
+
+function suiteRule({ roots = [], files = [], kept = [], keptRoots = [], declarations }: Suite) {
 	const suiteFiles = new Set(files);
 	const keptFiles = new Set(kept);
 	return (path: string): boolean =>
 		!declarations?.test(path) &&
 		!keptFiles.has(path) &&
+		!keptRoots.some((root) => path.startsWith(root)) &&
 		(suiteFiles.has(path) ||
 			roots.some((root) => path.startsWith(root)) ||
 			suiteFile.test(path) ||
@@ -76,6 +80,7 @@ const flatTests = suiteRule({
 		'src/lib/components/tables/test-fixtures/TableScrollHarness.svelte',
 		'src/lib/components/test-fixtures/StreamdownOverlayHarness.svelte'
 	],
+	keptRoots: [DEPLOY_STACK],
 	declarations: /^src\/lib\/confect\/.+\.spec\.ts$/
 });
 
@@ -96,7 +101,8 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 				'eslint/without-type-information.ts',
 				'scripts/check-reduced-export.ts',
 				'scripts/required-checks.ts'
-			]
+			],
+			keptRoots: [DEPLOY_STACK]
 		})
 	],
 	[

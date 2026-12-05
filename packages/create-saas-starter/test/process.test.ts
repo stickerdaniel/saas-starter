@@ -1,6 +1,15 @@
 import type { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, symlink } from 'node:fs/promises';
+import {
+	chmod,
+	copyFile,
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	symlink,
+	writeFile
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -319,6 +328,35 @@ describe('process contract', () => {
 			'run setup --slug=project --repo=owner/project --brand=Quoted " Project',
 			'setup-complete',
 			'install --frozen-lockfile'
+		]);
+	});
+
+	it('installs the deploy stack in infra/ after the project when the template has one', async () => {
+		const target = await mkdtemp(path.join(tmpdir(), 'creator-infra-'));
+		temporaryDirectories.push(target);
+		await mkdir(path.join(target, 'infra'));
+		await writeFile(path.join(target, 'infra', 'package.json'), '{}');
+		const events: string[] = [];
+		const run = vi.fn<typeof runProcess>(async (command, context) => {
+			events.push(
+				`${path.relative(target, context.cwd ?? target) || '.'}: ${command.args.join(' ')}`
+			);
+			return { code: 0, stdout: '', stderr: '' };
+		});
+		await runSetupAndInstall({
+			bun: '/bin/bun',
+			environment: { PATH: '/bin', HUSKY: '0' },
+			target,
+			options: options(),
+			version: 3,
+			signal: new AbortController().signal,
+			onSetupComplete: async () => {},
+			run
+		});
+		expect(events.slice(1)).toEqual([
+			'.: install',
+			'.: install --frozen-lockfile',
+			'.: install --frozen-lockfile --cwd infra'
 		]);
 	});
 

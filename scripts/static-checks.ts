@@ -644,9 +644,17 @@ export interface Route {
 
 /** The checks whose files the CheckLayout names per owner. */
 export type RoutedCheck =
-	'misspell' | 'eslint' | 'svelte-check' | 'cli-types' | 'skill-types' | 'script-types' | 'convex';
+	| 'misspell'
+	| 'eslint'
+	| 'svelte-check'
+	| 'cli-types'
+	| 'skill-types'
+	| 'script-types'
+	| 'infra-types'
+	| 'convex';
 
-export type TypeCheck = 'svelte-check' | 'cli-types' | 'skill-types' | 'script-types' | 'convex';
+export type TypeCheck =
+	'svelte-check' | 'cli-types' | 'skill-types' | 'script-types' | 'infra-types' | 'convex';
 
 export interface OwnerChecks {
 	/** The directory the owner's paths are relative to: its workspace root, or `''` for the repository root. */
@@ -902,6 +910,7 @@ export function routesOf<O extends Owner>(layout: CheckLayout<O>) {
 			'cli-types': routed('cli-types'),
 			'skill-types': routed('skill-types'),
 			'script-types': routed('script-types'),
+			'infra-types': routed('infra-types'),
 			convex: routed('convex')
 		}
 	} as const;
@@ -1110,6 +1119,7 @@ const TYPE_CHECKS: TypeCheck[] = [
 	'cli-types',
 	'skill-types',
 	'script-types',
+	'infra-types',
 	'convex'
 ];
 
@@ -2309,6 +2319,18 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 			} else {
 				console.log('No script TypeScript files to check');
 				ledger.ran('script-types', 0);
+			}
+		}
+		console.log('\n');
+
+		printHeader(step++, 'Deploy stack type checking');
+		{
+			const files = ledger.filesFor('infra-types');
+			if ((!scopedMode || files.length > 0) && (await runTypeCheck('infra-types', files))) {
+				ledger.ran('infra-types', 'project');
+			} else {
+				console.log('No deploy stack TypeScript files to check');
+				ledger.ran('infra-types', 0);
 			}
 		}
 		console.log('\n');

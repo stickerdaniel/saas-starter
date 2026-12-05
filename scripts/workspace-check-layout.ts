@@ -10,6 +10,8 @@ const CATALOGS = 'src/i18n/';
 const SCRIPTS: Route = { paths: [{ under: 'scripts/', name: /\.ts$/ }] };
 const ENGLISH_POLICY_BUNDLE = { file: 'scripts/english-policy/pr-metadata.bundle.mjs' };
 const SKILL_TYPES = '.agents/skills/tsconfig.json';
+const INFRA = 'infra/';
+const INFRA_TYPES = `${INFRA}tsconfig.json`;
 
 const ownCheck = (
 	runsIn: StarterWorkspace,
@@ -128,7 +130,12 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 			routes: {
 				misspell: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
 				eslint: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
-				'svelte-check': EVERY_PATH,
+				'svelte-check': { ...EVERY_PATH, except: [{ under: INFRA }] },
+				'infra-types': {
+					paths: [
+						{ under: INFRA, name: /(?:^|\/)(?:package\.json|bun\.lock|tsconfig\.json)$|\.ts$/ }
+					]
+				},
 				'skill-types': {
 					paths: [
 						{ file: SKILL_TYPES },
@@ -151,6 +158,9 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 		},
 		'cli-types': { 'create-saas-starter': CREATOR_TYPES, tooling: ownCheck('tooling') },
 		'skill-types': { root: { runsIn: 'root', config: SKILL_TYPES, args: ['run', 'check:skills'] } },
+		'infra-types': {
+			root: { runsIn: 'root', config: INFRA_TYPES, args: ['run', '--cwd', INFRA, 'check'] }
+		},
 		'script-types': {
 			web: { runsIn: 'web', config: 'scripts/tsconfig.json', args: ['run', 'check:scripts'] },
 			backend: ownCheck('backend', ['run', 'check:types']),
