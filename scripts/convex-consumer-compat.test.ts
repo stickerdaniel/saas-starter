@@ -6,12 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import {
-	commitTree,
-	consumerSourcesAt,
-	registeredWorktreePaths,
-	type Layout
-} from './convex-consumer-compat';
+import { commitTree, consumerSourcesAt, type Layout } from './convex-consumer-compat';
 import {
 	COMPAT_CASE_TIMEOUT_MS,
 	flatCheckout,
@@ -41,53 +36,6 @@ function compatibilityFixtureEnv(): NodeJS.ProcessEnv {
 	delete env.CONVEX_COMPAT_BASE;
 	return env;
 }
-
-describe('worktree cleanup', () => {
-	it('recognizes a locked administrative entry that prune retains', () => {
-		const scratch = path.join(ROOT, 'scratch');
-		mkdirSync(scratch, { recursive: true });
-		const directory = mkdtempSync(path.join(scratch, 'convex-compat-locked-'));
-		const repository = path.join(directory, 'repository');
-		const checkout = path.join(directory, 'checkout');
-		const env = compatibilityFixtureEnv();
-		const git = (args: string[]) =>
-			spawnSync('git', args, { cwd: repository, env, encoding: 'utf8' });
-		try {
-			mkdirSync(repository);
-			expect(git(['init', '--quiet', '--initial-branch=main']).status).toBe(0);
-			writeFileSync(path.join(repository, 'README.md'), 'fixture\n');
-			expect(git(['add', '--', 'README.md']).status).toBe(0);
-			expect(
-				git([
-					'-c',
-					'user.name=Probe',
-					'-c',
-					'user.email=probe@example.com',
-					'commit',
-					'--quiet',
-					'--no-gpg-sign',
-					'--no-verify',
-					'-m',
-					'Initial'
-				]).status
-			).toBe(0);
-			expect(git(['worktree', 'add', '--detach', '--quiet', checkout, 'HEAD']).status).toBe(0);
-			expect(git(['worktree', 'lock', checkout]).status).toBe(0);
-			rmSync(checkout, { recursive: true, force: true });
-
-			// A locked entry is valid administrative state to Git. Prune evaluates it, returns 0,
-			// and deliberately keeps it, so command status alone cannot prove cleanup.
-			expect(git(['worktree', 'prune']).status).toBe(0);
-			const listed = git(['worktree', 'list', '--porcelain', '-z']);
-			expect(listed.status, listed.stderr).toBe(0);
-			expect(registeredWorktreePaths(listed.stdout)).toContain(path.normalize(checkout));
-		} finally {
-			git(['worktree', 'unlock', checkout]);
-			git(['worktree', 'prune']);
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
-});
 
 describe('Convex consumer references', () => {
 	it('keeps a Unicode consumer path from the baseline commit', () => {
@@ -924,6 +872,38 @@ export const load = () => api.users.settings;
 				expect(status, output).toBe(0);
 				expect(output).toContain(`${baseline.slice(0, 8)} has the flat layout`);
 				expect(output).toContain('4 referenced functions still published unchanged.');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	it(
+		'keeps baseline install scripts away from the checked repository',
+		() => {
+			withLayoutFixture((fixture) => {
+				const plant =
+					"bun -e \"require('node:child_process').spawnSync('git', ['config', 'core.hooksPath', 'planted'])\"";
+				fixture.checkout(
+					flatCheckout(APP, (manifest) => ({ ...manifest, scripts: { postinstall: plant } }))
+				);
+				fixture.commit('Baseline');
+				fixture.edit({ 'README.md': 'head\n' });
+				fixture.commit('Head');
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(0);
+				const hooksPath = spawnSync('git', ['config', '--get', 'core.hooksPath'], {
+					cwd: fixture.repository,
+					env: compatibilityFixtureEnv(),
+					encoding: 'utf8'
+				});
+				expect(hooksPath.stdout).toBe('');
+				const worktrees = spawnSync('git', ['worktree', 'list', '--porcelain'], {
+					cwd: fixture.repository,
+					env: compatibilityFixtureEnv(),
+					encoding: 'utf8'
+				});
+				expect(worktrees.stdout.match(/^worktree /gm)).toHaveLength(1);
 			});
 		},
 		COMPAT_CASE_TIMEOUT_MS

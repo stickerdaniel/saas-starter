@@ -92,7 +92,7 @@ describe('Convex compatibility static-check entrypoint', { timeout: CHECKER_SPAW
 			expect(invocation.options.env?.GIT_ATTR_SOURCE).toBeUndefined();
 			// Configuration is not blanked here. The child needs it for the explicit baseline
 			// fetch and isolates verdict reads from external configuration for itself; a blank
-			// path cannot be undone. Repository-local materialization remains tracked in #863.
+			// path cannot be undone.
 			expect(invocation.options.env?.GIT_CONFIG_GLOBAL).toBe(overrides.GIT_CONFIG_GLOBAL);
 			expect(invocation.options.env?.GIT_CONFIG_NOSYSTEM).toBeUndefined();
 			expect(invocation.options.env?.CI).toBe('true');
