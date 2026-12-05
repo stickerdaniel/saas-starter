@@ -103,6 +103,8 @@ export interface CommandRetryOptions {
 	delay?: RetryDelayPolicy;
 	shouldRetry?: (result: CommandFailure, attempt: number) => boolean;
 	onFailedAttempt?: (failure: FailedCommandAttempt) => void | Promise<void>;
+	/** Runs after the delay, right before the given attempt; a throw ends the retries. */
+	beforeRetry?: (attempt: number) => void | Promise<void>;
 }
 
 export interface CommandRetryResult {
@@ -620,6 +622,7 @@ export async function runCommandWithRetry(
 				attempts: attempt
 			};
 		}
+		await options.beforeRetry?.(attempt + 1);
 	}
 
 	throw new Error('unreachable retry state');

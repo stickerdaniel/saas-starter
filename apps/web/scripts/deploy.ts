@@ -21,6 +21,7 @@ import { detectPlatform } from './deploy/platform';
 import {
 	buildSvelteKit,
 	computeBuildEnv,
+	confirmPreviewOwnership,
 	deployConvex,
 	prepareAiChatHistory,
 	resolveDeploymentSiteOrigin,
@@ -68,6 +69,7 @@ export async function main(
 	const buildEnv = computeBuildEnv(platform, deployment, execution.env, siteOrigin);
 	(options.writeConfig ?? writeE2eConfig)(platform, buildEnv);
 	await buildSvelteKit(buildEnv, execution);
+	await confirmPreviewOwnership(deployment, platform, execution, options.recovery);
 	checkAborted(execution.signal);
 	console.log(`${colors.green}Deployment complete!${colors.reset}`);
 }
