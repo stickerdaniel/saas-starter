@@ -1,5 +1,6 @@
 export const REQUIRED_CONTEXT = 'required';
 export const OWN_WORKFLOW = '.github/workflows/required-checks.yml';
+const SUPERSEDE_WORKFLOW = '.github/workflows/supersede-preview-e2e.yml';
 
 type Conclusion =
 	| 'success'
@@ -87,7 +88,11 @@ export function evaluate(head: HeadChecks): Verdict {
 	const waiting: string[] = [];
 
 	const runs = newest(
-		head.runs.filter((run) => run.path !== OWN_WORKFLOW),
+		head.runs.filter(
+			(run) =>
+				run.path !== OWN_WORKFLOW &&
+				!(run.path === SUPERSEDE_WORKFLOW && run.conclusion === 'cancelled')
+		),
 		(run) => run.path,
 		(a, b) => a.created_at > b.created_at
 	);
