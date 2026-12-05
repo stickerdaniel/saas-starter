@@ -199,9 +199,16 @@ export const lifecycleGuardedAdapter = (
 		return typeof actor !== 'string' || (await ownerOpen(actor, cache));
 	};
 
-	const widen = (owners: readonly string[], select: string[] | undefined) => {
-		if (!select) return { select, added: [] as string[] };
-		const added = owners.filter((field) => !select.includes(field));
+	const joinsUser = (join: Record<string, unknown> | undefined) => join?.user === true;
+
+	const widen = (
+		owners: readonly string[],
+		select: string[] | undefined,
+		join: Record<string, unknown> | undefined
+	) => {
+		if (!select?.length) return { select, added: [] as string[] };
+		const kept = joinsUser(join) ? [...select, 'userId'] : select;
+		const added = owners.filter((field) => !kept.includes(field));
 		return { select: [...select, ...added], added };
 	};
 
@@ -212,14 +219,12 @@ export const lifecycleGuardedAdapter = (
 		return copy;
 	};
 
-	const joinsUser = (join: Record<string, unknown> | undefined) => join?.user === true;
-
 	const guarded: Adapter = {
 		...adapter,
 		findOne: async <T>(input: Parameters<Adapter['findOne']>[0]) => {
 			const owners = OWNER_FIELDS[input.model];
 			if (!owners) return await adapter.findOne<T>(input);
-			const { select, added } = widen(owners, input.select);
+			const { select, added } = widen(owners, input.select, input.join);
 			const row = await adapter.findOne<Row>({ ...input, select });
 			if (row === null) return null;
 			const live = await isLive(
@@ -233,7 +238,7 @@ export const lifecycleGuardedAdapter = (
 		findMany: async <T>(input: Parameters<Adapter['findMany']>[0]) => {
 			const owners = OWNER_FIELDS[input.model];
 			if (!owners) return await adapter.findMany<T>(input);
-			const { select, added } = widen(owners, input.select);
+			const { select, added } = widen(owners, input.select, input.join);
 			const rows = await adapter.findMany<Row>({ ...input, select });
 			const cache = new Map<string, Promise<boolean>>();
 			const live = await Promise.all(

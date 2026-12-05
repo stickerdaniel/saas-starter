@@ -12,6 +12,7 @@ import { convexModules, preloadModules } from '../convexTest.modules';
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
 );
+const agentComponent = await preloadComponent.agent();
 const rateLimiterComponent = await preloadComponent.rateLimiter();
 
 export const SITE_URL = 'https://closure.test';
@@ -23,6 +24,7 @@ export const HOUR = 60 * 60 * 1000;
 export const harness = () => {
 	const t = convexTest(schema, convexModules);
 	t.registerComponent('betterAuth', authSchema, betterAuthModules);
+	agentComponent.register(t);
 	rateLimiterComponent.register(t);
 	return t;
 };

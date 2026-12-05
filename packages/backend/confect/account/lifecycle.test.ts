@@ -1,9 +1,11 @@
 // @vitest-environment node
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { APIError } from 'better-auth/api';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
-import { authContext } from '../authServer';
+import { authComponent, authContext } from '../authServer';
 import { autumn } from '../autumn';
 import { getSupportOwnerIdentity } from '../support/ownership';
 import {
@@ -48,6 +50,16 @@ const attempt = (t: Harness, write: (adapter: Adapter) => Promise<unknown>) =>
 	});
 
 const date = (offset = 0) => new Date(Date.now() + offset);
+
+/** Better Auth's own transaction scope, from the copy of `@better-auth/core` that `better-auth` loads. */
+const betterAuthContext = async () => {
+	const fromBetterAuth = createRequire(createRequire(import.meta.url).resolve('better-auth'));
+	return (await import(
+		pathToFileURL(fromBetterAuth.resolve('@better-auth/core/context')).href
+	)) as {
+		runWithTransaction: <R>(adapter: Adapter, fn: () => Promise<R>) => Promise<R>;
+	};
+};
 
 describe('write admission for a closed account', () => {
 	it('refuses a session insert', async () => {
@@ -362,6 +374,30 @@ describe('transaction scopes', () => {
 		expect(result.write).toMatchObject(ACCOUNT_CLOSED);
 		expect(await rawRows(t, 'session', 'userId', user.id)).toHaveLength(1);
 	});
+
+	it('guard reads and writes of Better Auth inside its transaction scope', async () => {
+		const t = harness();
+		const open = await createUser(t);
+		const closed = await createUser(t);
+		const openSession = await createSession(t, open.id);
+		const closedSession = await createSession(t, closed.id);
+		await closeAccount(t, closed.id);
+		const { runWithTransaction } = await betterAuthContext();
+		const result = await t.run(async (ctx) => {
+			const { adapter, internalAdapter } = await authContext(ctx);
+			return await runWithTransaction(adapter, async () => ({
+				openRead: (await internalAdapter.findSession(openSession.token))?.session.token,
+				closedRead: await internalAdapter.findSession(closedSession.token),
+				closedWrite: await internalAdapter
+					.createSession(closed.id)
+					.then(() => ({ written: true }), outcome)
+			}));
+		});
+		expect(result.openRead).toBe(openSession.token);
+		expect(result.closedRead).toBeNull();
+		expect(result.closedWrite).toMatchObject(ACCOUNT_CLOSED);
+		expect(await rawRows(t, 'session', 'userId', closed.id)).toHaveLength(1);
+	});
 });
 
 describe('read guard of the adapter', () => {
@@ -442,6 +478,50 @@ describe('read guard of the adapter', () => {
 			);
 		expect(await byToken(impersonation.token)).toBeNull();
 		expect(await byToken(own.token)).toMatchObject({ token: own.token });
+	});
+
+	it('returns the unguarded adapter’s shape for an open row and nothing for a closed one', async () => {
+		const t = harness();
+		const open = await createUser(t);
+		const closed = await createUser(t);
+		const openSession = await createSession(t, open.id);
+		const closedSession = await createSession(t, closed.id);
+		await closeAccount(t, closed.id);
+		type Shape = { select?: string[]; join?: { user: true } };
+		const shapes: Shape[] = [
+			{},
+			{ select: [] },
+			{ select: ['token'] },
+			{ join: { user: true } },
+			{ select: [], join: { user: true } },
+			{ select: ['token'], join: { user: true } }
+		];
+		const reads = await t.run(async (ctx) => {
+			const auth = await authContext(ctx);
+			const raw = authComponent.adapter(ctx)(auth.options);
+			const read = async (adapter: Adapter, token: string, { select, join }: Shape) => {
+				const query = () => ({
+					model: 'session',
+					where: [{ field: 'token', value: token }],
+					join,
+					select: select && [...select]
+				});
+				return { one: await adapter.findOne(query()), many: await adapter.findMany(query()) };
+			};
+			return await Promise.all(
+				shapes.map(async (shape) => ({
+					shape,
+					raw: await read(raw, openSession.token, shape),
+					open: await read(auth.adapter, openSession.token, shape),
+					closed: await read(auth.adapter, closedSession.token, shape)
+				}))
+			);
+		});
+		for (const { shape, raw, open, closed } of reads) {
+			expect(raw.one, JSON.stringify(shape)).not.toBeNull();
+			expect(open, JSON.stringify(shape)).toStrictEqual(raw);
+			expect(closed, JSON.stringify(shape)).toStrictEqual({ one: null, many: [] });
+		}
 	});
 });
 

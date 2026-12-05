@@ -105,6 +105,23 @@ describe('session resolution of a closed account', () => {
 		expect(await sessionRows(t, user.id)).toHaveLength(1);
 	});
 
+	it('resolves an impersonation session over HTTP only while the admin is open', async () => {
+		const t = harness();
+		const target = await createUser(t);
+		const admin = await createUser(t, { role: 'admin' });
+		const impersonation = await createSession(t, target.id, { impersonatedBy: admin.id });
+		const resolve = async () =>
+			await (
+				await t.fetch('/api/auth/get-session', {
+					headers: { authorization: `Bearer ${impersonation.token}` }
+				})
+			).json();
+		expect(await resolve()).toMatchObject({ user: { id: target.id } });
+		await closeAccount(t, admin.id);
+		expect(await resolve()).toBeNull();
+		expect(await sessionRows(t, target.id)).toHaveLength(1);
+	});
+
 	it('answers sign-out without error and leaves the retained row to cleanup', async () => {
 		const t = harness();
 		const user = await createUser(t, { password: PASSWORD });
@@ -446,19 +463,35 @@ const introspect = async (t: Harness, client: Client, token: string) => {
 	return ((await response.json()) as { active: boolean }).active;
 };
 
-const mcpStatus = async (t: Harness, accessToken: string) =>
-	(
-		await t.fetch('/mcp', {
-			method: 'POST',
-			headers: {
-				authorization: `Bearer ${accessToken}`,
-				'content-type': 'application/json',
-				accept: 'application/json, text/event-stream',
-				'mcp-protocol-version': '2025-06-18'
-			},
-			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+const MCP_REVISION = '2026-07-28';
+
+const mcpToolsList = async (t: Harness, accessToken: string) => {
+	const response = await t.fetch('/mcp', {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${accessToken}`,
+			'content-type': 'application/json',
+			accept: 'application/json, text/event-stream',
+			'mcp-protocol-version': MCP_REVISION,
+			'mcp-method': 'tools/list'
+		},
+		body: JSON.stringify({
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'tools/list',
+			params: {
+				_meta: {
+					'io.modelcontextprotocol/protocolVersion': MCP_REVISION,
+					'io.modelcontextprotocol/clientCapabilities': {}
+				}
+			}
 		})
-	).status;
+	});
+	return { status: response.status, listsTools: (await response.text()).includes('"tools":[') };
+};
+
+const MCP_TOOLS = { status: 200, listsTools: true };
+const MCP_REFUSED = { status: 401, listsTools: false };
 
 /**
  * An open user's offline grant whose session is gone: an `offline_access`
@@ -490,7 +523,7 @@ describe('OAuth authority of a closed account', () => {
 		const { user, client, tokens } = await offlineGrant(t);
 		expect(await introspect(t, client, tokens.access_token)).toBe(true);
 		expect(await introspect(t, client, tokens.refresh_token)).toBe(true);
-		expect(await mcpStatus(t, tokens.access_token)).not.toBe(401);
+		expect(await mcpToolsList(t, tokens.access_token)).toEqual(MCP_TOOLS);
 
 		await closeAccount(t, user.id);
 
@@ -505,7 +538,7 @@ describe('OAuth authority of a closed account', () => {
 		const t = harness();
 		const { user, tokens } = await offlineGrant(t);
 		await closeAccount(t, user.id);
-		expect(await mcpStatus(t, tokens.access_token)).toBe(401);
+		expect(await mcpToolsList(t, tokens.access_token)).toEqual(MCP_REFUSED);
 	});
 
 	it('answers revocation as for an unknown token and leaves the row to cleanup', async () => {
@@ -566,8 +599,50 @@ describe('OAuth authority of a closed account', () => {
 		const t = harness();
 		const { client, tokens } = await offlineGrant(t);
 		expect(await introspect(t, client, tokens.access_token)).toBe(true);
-		expect(await mcpStatus(t, tokens.access_token)).not.toBe(401);
+		expect(await mcpToolsList(t, tokens.access_token)).toEqual(MCP_TOOLS);
 		expect((await refresh(t, client, tokens.refresh_token)).status).toBe(200);
+	});
+
+	it('keeps a client credentials token active', async () => {
+		const t = harness();
+		const client = await register(t);
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'oauthClient',
+				where: [{ field: 'clientId', operator: 'eq', value: client.clientId }],
+				update: {
+					grantTypes: ['authorization_code', 'refresh_token', 'client_credentials'],
+					clientCredentialsScopes: ['mcp:read']
+				}
+			}
+		});
+		const issued = await tokenRequest(t, {
+			grant_type: 'client_credentials',
+			client_id: client.clientId,
+			client_secret: client.clientSecret,
+			scope: 'mcp:read',
+			resource: RESOURCE
+		});
+		expect(issued.status).toBe(200);
+		const [row] = await rawRows(t, 'oauthAccessToken', 'clientId', client.clientId);
+		expect(row?.userId ?? null).toBeNull();
+		expect(await introspect(t, client, issued.body.access_token)).toBe(true);
+	});
+
+	it('refuses to continue an authorization with a retained session', async () => {
+		const t = harness();
+		const user = await createUser(t, { password: PASSWORD });
+		const client = await register(t);
+		const cookie = await cookieSession(t, user.email);
+		const { oauthQuery } = await authorizationCode(t, client, cookie);
+		const resume = () =>
+			t.fetch(
+				'/api/auth/oauth2/continue',
+				post({ postLogin: true, oauth_query: oauthQuery }, cookie)
+			);
+		expect((await resume()).status).toBe(200);
+		await closeAccount(t, user.id);
+		expect(await answer(await resume())).toEqual({ status: 401, code: 'UNAUTHORIZED' });
 	});
 });
 
@@ -587,39 +662,110 @@ describe('account writes through a retained session', () => {
 		expect(outcome).toEqual({ rejection: 'UNAUTHORIZED' });
 		expect(await rawRows(t, 'account', 'userId', user.id)).toEqual([credential]);
 	});
+});
 
-	it('moves no visitor support data to a closed account', async () => {
-		const t = harness();
-		const user = await createUser(t);
-		const visitor = await t.mutation(components.betterAuth.adapter.create, {
-			input: {
-				model: 'user',
-				data: {
-					name: 'Visitor',
-					email: 'visitor@closure.test',
-					emailVerified: false,
-					isAnonymous: true,
-					createdAt: Date.now(),
-					updatedAt: Date.now()
+describe('visitor history and a closed account', () => {
+	const LATE_WRITE_WINDOW = 30 * 60 * 1000;
+	const DAY = 24 * HOUR;
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const createVisitor = async (t: Harness) =>
+		(
+			(await t.mutation(components.betterAuth.adapter.create, {
+				input: {
+					model: 'user',
+					data: {
+						name: 'Anonymous',
+						email: `${crypto.randomUUID()}@visitor.closure.test`,
+						emailVerified: false,
+						isAnonymous: true,
+						createdAt: Date.now(),
+						updatedAt: Date.now()
+					}
 				}
-			}
-		});
-		const visitorId = (visitor as { _id: string })._id;
-		await t.run((ctx) =>
-			ctx.db.insert('supportThreads', {
-				threadId: 'visitor-thread',
-				userId: visitorId,
+			})) as { _id: string }
+		)._id;
+
+	const recordHistory = (t: Harness, ownerId: string, fileId: string) =>
+		t.run(async (ctx) => {
+			const { _id: threadId } = await ctx.runMutation(components.agent.threads.createThread, {
+				userId: ownerId
+			});
+			await ctx.db.insert('supportThreads', {
+				threadId,
+				userId: ownerId,
 				status: 'open',
 				createdAt: Date.now(),
 				updatedAt: Date.now()
-			})
-		);
+			});
+			await ctx.db.insert('fileOwners', { fileId, ownerId });
+			return threadId;
+		});
+
+	const history = (t: Harness, ownerId: string) =>
+		t.run(async (ctx) => ({
+			files: (
+				await ctx.db
+					.query('fileOwners')
+					.withIndex('by_ownerId', (q) => q.eq('ownerId', ownerId))
+					.take(100)
+			)
+				.map((row) => row.fileId)
+				.sort(),
+			threads: (await ctx.db.query('supportThreads').take(100))
+				.filter((row) => row.userId === ownerId)
+				.map((row) => row.threadId)
+				.sort()
+		}));
+
+	it.each([
+		{ closed: false, migratedCount: 1 },
+		{ closed: true, migratedCount: 0 }
+	])(
+		'links a visitor history only to an open account (closed: $closed)',
+		async ({ closed, migratedCount }) => {
+			const t = harness();
+			const user = await createUser(t);
+			const visitorId = await createVisitor(t);
+			const threadId = await recordHistory(t, visitorId, 'file_1');
+			if (closed) await closeAccount(t, user.id);
+
+			expect(
+				await t.mutation(internal.support.migration.linkVisitor, { visitorId, accountId: user.id })
+			).toEqual({ migratedCount });
+
+			const moved = { files: ['file_1'], threads: [threadId] };
+			const none = { files: [], threads: [] };
+			expect(await history(t, user.id)).toEqual(closed ? none : moved);
+			expect(await history(t, visitorId)).toEqual(closed ? moved : none);
+		}
+	);
+
+	it('moves a late visitor upload to an account closed after the link and keeps it through visitor cleanup', async () => {
+		const t = harness();
+		const user = await createUser(t);
+		const visitorId = await createVisitor(t);
+		await t.mutation(internal.support.migration.linkVisitor, { visitorId, accountId: user.id });
+		const lateThread = await recordHistory(t, visitorId, 'file_late');
 		await closeAccount(t, user.id);
-		expect(
-			await t.mutation(internal.support.migration.linkVisitor, { visitorId, accountId: user.id })
-		).toEqual({ migratedCount: 0 });
-		const [thread] = await t.run((ctx) => ctx.db.query('supportThreads').take(100));
-		expect(thread?.userId).toBe(visitorId);
+
+		await vi.advanceTimersByTimeAsync(LATE_WRITE_WINDOW + 1_000);
+		await t.finishInProgressScheduledFunctions();
+		const late = { files: ['file_late'], threads: [lateThread] };
+		expect(await history(t, user.id)).toEqual(late);
+
+		vi.setSystemTime(Date.now() + 8 * DAY);
+		await t.mutation(internal.visitors.cleanup.deleteStaleVisitors, {});
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(await rawRows(t, 'user', '_id', visitorId)).toEqual([]);
+		expect(await history(t, user.id)).toEqual(late);
 	});
 });
 
