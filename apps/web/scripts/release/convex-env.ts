@@ -24,13 +24,22 @@ export async function validateConvexEnv(
 ): Promise<Record<string, string> | null> {
 	checkAborted(execution.signal);
 	console.log(`Checking required Convex environment variables (${profile})...`);
-	return validateConvexEnvironment(
+	const validated = await validateConvexEnvironment(
 		[...convexCli(target).selector],
 		profile,
 		onTarget(execution, target),
 		managed
 	);
+	if (validated === null && (managed || isKeyed(target)))
+		throw new DeploymentError(
+			'configuration',
+			`The deploy key cannot list the Convex environment, so the required ${profile} values stay unverified.`
+		);
+	return validated;
 }
+
+const isKeyed = (target: ConvexTarget): boolean =>
+	target.kind === 'hosted' && target.deployment.kind === 'keyed';
 
 export async function checkManagedEnv(
 	target: ConvexTarget,

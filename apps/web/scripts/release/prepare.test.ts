@@ -37,13 +37,26 @@ function storedEnv(change: Record<string, string | null>) {
 			: defaultReply(request);
 }
 
-function prepareProduction(change: Record<string, string | null>) {
+const PERMISSION_DENIED = (request: SpawnRequest): Reply =>
+	request.args[0] === 'convex' && request.args.includes('list')
+		? { exitCode: 1, stderr: 'deployment:env:view forbidden' }
+		: defaultReply(request);
+
+const MANAGED_PRODUCTION = [
+	'--validate-production',
+	'--key-deployment',
+	'--managed-site-url',
+	ORIGIN
+] as const;
+
+function prepareProduction(
+	change: Record<string, string | null>,
+	args: readonly string[] = MANAGED_PRODUCTION,
+	respond = storedEnv(change)
+) {
 	const env = { CONVEX_DEPLOY_KEY: RUN_KEY };
-	const h = commandHarness(env, storedEnv(change));
-	const options = prepareOptions(
-		['--validate-production', '--key-deployment', '--managed-site-url', ORIGIN],
-		env
-	);
+	const h = commandHarness(env, respond);
+	const options = prepareOptions(args, env);
 	const run = prepare(h.execution, {
 		...options,
 		confectPreflight: async () => ({ added: [], changed: [], removed: [] }),
@@ -83,6 +96,24 @@ describe('production validation before the push', () => {
 		expect(h.events).toEqual(['bunx convex env list --include-values']);
 	});
 
+	it.each([
+		['a keyed', MANAGED_PRODUCTION],
+		['the production', ['--validate-production', '--managed-site-url', ORIGIN]]
+	])('fails before the push when %s key cannot list the env', async (_target, args) => {
+		const { h, run } = prepareProduction({}, args, PERMISSION_DENIED);
+		await expect(run).rejects.toMatchObject({
+			code: 'configuration',
+			message: expect.stringContaining('cannot list the Convex environment')
+		});
+		expect(h.events).toEqual([expect.stringMatching(/^bunx convex env list --include-values/)]);
+	});
+
+	it('keeps the skip of the production validation without managed values', async () => {
+		const { h, run } = prepareProduction({}, ['--validate-production'], PERMISSION_DENIED);
+		await expect(run).resolves.toBeUndefined();
+		expect(h.events[0]).toBe('bunx convex env list --include-values --prod');
+	});
+
 	it('refuses the managed values without the production validation', () => {
 		expect(() => prepareOptions(['--managed-site-url', ORIGIN], {})).toThrow(
 			/only with --validate-production/
@@ -93,6 +124,20 @@ describe('production validation before the push', () => {
 		expect(() => prepareOptions(['--validate-production', '--key-deployment'], {})).toThrow(
 			/needs CONVEX_DEPLOY_KEY/
 		);
+	});
+});
+
+describe('keyed preview gate after the push', () => {
+	const env = { CONVEX_DEPLOY_KEY: RUN_KEY };
+	const args = ['--key-deployment', '--preview-site-url', ORIGIN];
+
+	it('fails when the key cannot list the env', async () => {
+		const h = commandHarness(env, PERMISSION_DENIED);
+		await expect(afterPush(h.execution, afterPushOptions(args, env))).rejects.toMatchObject({
+			code: 'configuration',
+			message: expect.stringContaining('cannot list the Convex environment')
+		});
+		expect(h.events.some((event) => event.includes('ensurePreviewAdmin'))).toBe(false);
 	});
 });
 
