@@ -98,7 +98,13 @@ export const SVELTE_KIT_SYNC_WAIT_MESSAGE =
 const CONFIG = {
 	ignorePaths: ['references/', 'scratch/'],
 	misspell: {
-		ignore: ['node_modules/', '.git/', '.svelte-kit/', 'references/']
+		ignore: [
+			'node_modules/',
+			'.git/',
+			'.svelte-kit/',
+			'references/',
+			'apps/web/third-party-notices/'
+		]
 	},
 	bannedPatterns: {
 		/** shadcn v1 and Tailwind v3 tokens and legacy class names */

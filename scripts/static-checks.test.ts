@@ -339,6 +339,18 @@ describe('route predicates', () => {
 		expect(ROUTES.eslint(otherBundle)).toBe(true);
 	});
 
+	it('checks verbatim license texts for neither spelling nor English', async () => {
+		const notice = 'apps/web/third-party-notices/example.txt';
+		const authored = 'apps/web/example.txt';
+		const text = 'Das Passwort muss sofort zurückgesetzt werden. Wich';
+		expect(spellcheckFiles([notice, authored])).toEqual([authored]);
+		const findings = await englishProseFindings(
+			englishProseFiles([notice, authored]),
+			async () => text
+		);
+		expect(findings).toMatchObject([{ label: authored, language: 'de' }]);
+	});
+
 	it.each(['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'svelte'])(
 		'routes .%s source files through prose and source checks',
 		(extension) => {

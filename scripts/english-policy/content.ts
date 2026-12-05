@@ -28,6 +28,7 @@ interface SourceComment {
 }
 
 const GENERATED_PR_METADATA_BUNDLE = 'scripts/english-policy/pr-metadata.bundle.mjs';
+const VERBATIM_LICENSE_TEXTS = 'apps/web/third-party-notices/';
 const LOCALE_LABELS = new Set(SUPPORTED_LANGUAGE_CODES.filter((code) => code !== 'en'));
 
 /** The catalog of a supported language code, or `undefined` for any other name. */
@@ -344,7 +345,13 @@ export function isJavaScriptSourceFile(file: string): boolean {
 /** Whether the policy reads `file`, given the locale catalog the file is, if any. */
 export function isEnglishPolicyFile(file: string, catalog: LocaleCatalog | undefined): boolean {
 	const identity = normalizePolicyIdentity(file);
-	if (identity === GENERATED_PR_METADATA_BUNDLE || catalog === 'target') return false;
+	if (
+		identity === GENERATED_PR_METADATA_BUNDLE ||
+		identity.startsWith(VERBATIM_LICENSE_TEXTS) ||
+		catalog === 'target'
+	) {
+		return false;
+	}
 	if (catalog === 'english') return true;
 	return /\.(?:md|markdown|txt|json|jsonc)$/iu.test(identity) || isJavaScriptSourceFile(identity);
 }
