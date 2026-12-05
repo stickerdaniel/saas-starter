@@ -20,12 +20,13 @@ const metadataFor = (resource: string) => ({
 	bearer_methods_supported: ['header']
 });
 
-const backend = (resource: string | null) =>
+const backend = (resource: string | null, status = 200) =>
 	vi.fn(async (input: RequestInfo | URL) => {
 		const url = input instanceof Request ? input.url : input.toString();
 		if (url !== `${CONVEX_SITE}/.well-known/oauth-protected-resource/mcp` || resource === null) {
 			return new Response('Not found', { status: 404 });
 		}
+		if (status !== 200) return new Response('Unavailable', { status });
 		return Response.json(metadataFor(resource), {
 			headers: { 'Cache-Control': 'public, max-age=15', 'Access-Control-Allow-Origin': '*' }
 		});
@@ -165,6 +166,21 @@ describe('MCP endpoint on the app origin', () => {
 				fetch: backend(`${CONVEX_SITE}/mcp`)
 			} as unknown as RequestEvent<never, never>)
 		).rejects.toMatchObject({ status: 404 });
+		expect(upstream).not.toHaveBeenCalled();
+	});
+
+	it('answers 502 without forwarding while the backend metadata fails', async () => {
+		const upstream = vi.fn();
+		vi.stubGlobal('fetch', upstream);
+		const request = new Request(`${APP}/mcp`, { method: 'POST', body: '{}' });
+
+		await expect(
+			postMcp({
+				request,
+				url: new URL(request.url),
+				fetch: backend(`${APP}/mcp`, 503)
+			} as unknown as RequestEvent<never, never>)
+		).rejects.toMatchObject({ status: 502 });
 		expect(upstream).not.toHaveBeenCalled();
 	});
 });

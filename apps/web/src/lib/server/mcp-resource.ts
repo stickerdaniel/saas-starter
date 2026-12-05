@@ -1,3 +1,5 @@
+import { error } from '@sveltejs/kit';
+
 const METADATA_PATH = '/.well-known/oauth-protected-resource/mcp';
 
 const FORWARDED_REQUEST_HEADERS = new Set([
@@ -32,7 +34,8 @@ export async function fetchMcpResource(
 	fetch: typeof globalThis.fetch
 ): Promise<McpResource | undefined> {
 	const response = await fetch(`${convexSiteUrl}${METADATA_PATH}`, { credentials: 'omit' });
-	if (!response.ok) return undefined;
+	if (response.status === 404) return undefined;
+	if (!response.ok) error(502);
 	const metadata: unknown = await response.json();
 	const resource =
 		typeof metadata === 'object' && metadata !== null && 'resource' in metadata
