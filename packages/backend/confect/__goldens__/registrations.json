@@ -373,7 +373,6 @@
 			"sampleAnonymousRateLimits": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"]
 		},
 		"support/readState": {
-			"hasUnreadAdminReply": ["public", "query", "5151b7eb8536aa97", "7cb541e84f226754"],
 			"markThreadRead": ["public", "mutation", "3ed5bff077c34133", "bcde375ebd4cbacf"],
 			"unreadAdminReplyCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408"]
 		},

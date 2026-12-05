@@ -186,7 +186,6 @@ export type ApiTypeGoldens = [
 	Expect<Equal<Golden<typeof internal.support.promptStore.savePrompt>, ['mutation', 'internal', { readonly systemPrompt: string; readonly locale?: string | undefined; readonly note?: string | undefined; }, string & { __tableName: 'supportAgentPrompts'; }]>>,
 	Expect<Equal<Golden<typeof internal.support.promptStore.setActive>, ['mutation', 'internal', { readonly id: import("convex/values").GenericId<'supportAgentPrompts'>; readonly active: boolean; }, null]>>,
 	Expect<Equal<Golden<typeof internal.support.rateLimitAlerts.sampleAnonymousRateLimits>, ['mutation', 'internal', {}, null]>>,
-	Expect<Equal<Golden<typeof api.support.readState.hasUnreadAdminReply>, ['query', 'public', {}, boolean]>>,
 	Expect<Equal<Golden<typeof api.support.readState.markThreadRead>, ['mutation', 'public', { readonly threadId: string; readonly readThroughMessageId: string; }, null]>>,
 	Expect<Equal<Golden<typeof api.support.readState.unreadAdminReplyCount>, ['query', 'public', {}, number]>>,
 	Expect<Equal<Golden<typeof internal.support.threads.backfillThreadMetadata>, ['mutation', 'internal', {}, { readonly updated: number; readonly total: number; }]>>,

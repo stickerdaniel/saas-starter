@@ -163,7 +163,6 @@ describe('support read state access', () => {
 		const t = harness();
 		await ownedThread(t);
 
-		await expect(t.query(readState.hasUnreadAdminReply, {})).resolves.toBe(false);
 		await expect(t.query(readState.unreadAdminReplyCount, {})).resolves.toBe(0);
 	});
 
@@ -174,9 +173,7 @@ describe('support read state access', () => {
 		const { userId, caller } = await signIn(t);
 		await seedThread(t, { threadId: 'thread_2', userId, unreadAdminReplyCount: 14 });
 
-		await expect(visitor.caller.query(readState.hasUnreadAdminReply, {})).resolves.toBe(true);
 		await expect(visitor.caller.query(readState.unreadAdminReplyCount, {})).resolves.toBe(2);
-		await expect(caller.query(readState.hasUnreadAdminReply, {})).resolves.toBe(true);
 		await expect(caller.query(readState.unreadAdminReplyCount, {})).resolves.toBe(10);
 		await expect(other.caller.query(readState.unreadAdminReplyCount, {})).resolves.toBe(0);
 	});

@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "1f94bdfe87fd0911",
+	"digest": "6d5f43880689d6e0",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -265,7 +265,6 @@
 			"sampleAnonymousRateLimits": ["internal", "mutation", "Convex", "Confect"]
 		},
 		"support/readState": {
-			"hasUnreadAdminReply": ["public", "query", "Convex", "Confect"],
 			"markThreadRead": ["public", "mutation", "Convex", "Confect"],
 			"unreadAdminReplyCount": ["public", "query", "Convex", "Confect"]
 		},

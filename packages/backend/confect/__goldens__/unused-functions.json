@@ -28,7 +28,6 @@
 	"support/migration:migrateAnonymousTickets",
 	"support/promptStore:savePrompt",
 	"support/promptStore:setActive",
-	"support/readState:hasUnreadAdminReply",
 	"support/threads:backfillThreadMetadata",
 	"support/threads:createThread",
 	"support/threads:updateThreadMetadata"
