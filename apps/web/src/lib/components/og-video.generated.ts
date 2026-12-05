@@ -7,7 +7,7 @@ import type { OgVideo } from './og-video';
 // The query string is the video's content hash. Link previews cache the video
 // under its URL, so an unchanged URL keeps serving the old clip.
 export const OG_VIDEO = {
-	url: '/og-video.mp4?v=71915d35',
+	url: '/og-video.mp4?v=69b4371d',
 	type: 'video/mp4',
 	width: 1200,
 	height: 630
