@@ -6,13 +6,6 @@ import { ThreadReadArgsSchema } from './schemas';
 
 export default GroupSpec.make()
 	.addFunction(
-		FunctionSpec.publicQuery({
-			name: 'hasUnreadAdminReply',
-			args: () => ({}),
-			returns: () => Schema.Boolean
-		}).middleware(VisitorAccess)
-	)
-	.addFunction(
 		FunctionSpec.publicMutation({
 			name: 'markThreadRead',
 			args: () => ThreadReadArgsSchema.fields,

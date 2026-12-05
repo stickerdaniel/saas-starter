@@ -5,13 +5,12 @@ vi.mock('../ownership', () => ({
 }));
 
 import { getSupportOwnerIdentity } from '../ownership';
-import { hasUnreadAdminReply, unreadAdminReplyCount } from '../../../convex/support/readState';
+import { unreadAdminReplyCount } from '../../../convex/support/readState';
 
 const getOwnerMock = getSupportOwnerIdentity as unknown as ReturnType<typeof vi.fn>;
 
 type Fn<A, R> = { _handler: (ctx: unknown, args: A) => Promise<R> };
 
-const unreadHandler = hasUnreadAdminReply as unknown as Fn<Record<string, never>, boolean>;
 const countHandler = unreadAdminReplyCount as unknown as Fn<Record<string, never>, number>;
 
 describe('support human-reply read state', () => {
@@ -19,27 +18,27 @@ describe('support human-reply read state', () => {
 		vi.clearAllMocks();
 	});
 
-	it('returns false without a session owner', async () => {
+	it('returns zero without a session owner', async () => {
 		getOwnerMock.mockResolvedValue(null);
 		const ctx = { db: { query: vi.fn() } };
 
-		await expect(unreadHandler._handler(ctx, {})).resolves.toBe(false);
+		await expect(countHandler._handler(ctx, {})).resolves.toBe(0);
 		expect(ctx.db.query).not.toHaveBeenCalled();
 	});
 
-	it('uses the owner and unread index for the launcher signal', async () => {
+	it('uses the owner and unread index for the launcher count', async () => {
 		getOwnerMock.mockResolvedValue({ ownerId: 'visitor_owner', isAnonymous: true });
-		const first = vi.fn().mockResolvedValue({ _id: 'support_1' });
+		const take = vi.fn().mockResolvedValue([{ _id: 'support_1' }]);
 		const withIndex = vi.fn((_name, configure) => {
 			const eq = vi.fn().mockReturnThis();
 			configure({ eq });
 			expect(eq).toHaveBeenNthCalledWith(1, 'userId', 'visitor_owner');
 			expect(eq).toHaveBeenNthCalledWith(2, 'hasUnreadAdminReply', true);
-			return { first };
+			return { take };
 		});
 		const ctx = { db: { query: vi.fn(() => ({ withIndex })) } };
 
-		await expect(unreadHandler._handler(ctx, {})).resolves.toBe(true);
+		await expect(countHandler._handler(ctx, {})).resolves.toBe(1);
 		expect(withIndex).toHaveBeenCalledWith('by_user_and_unread_admin_reply', expect.any(Function));
 	});
 

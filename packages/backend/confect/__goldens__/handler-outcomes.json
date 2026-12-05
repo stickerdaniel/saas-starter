@@ -349,11 +349,6 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"SUPPORT_ANONYMOUS_USER_INVALID\"}"
 	},
-	"support/readState:hasUnreadAdminReply": {
-		"anonymous": "ok",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ok"
-	},
 	"support/readState:markThreadRead": {
 		"anonymous": "ConvexError {\"code\":\"SUPPORT_THREAD_NOT_FOUND\"}",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",

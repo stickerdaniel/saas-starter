@@ -32,12 +32,6 @@ const readUnreadThreads = <A>(
 
 export default GroupImpl.make(databaseSchema, readState).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, readState, 'hasUnreadAdminReply', () =>
-			Effect.gen(function* () {
-				const unreadThread = yield* readUnreadThreads((threads) => threads.first(), null);
-				return unreadThread !== null;
-			})
-		),
 		FunctionImpl.make(
 			databaseSchema,
 			readState,
