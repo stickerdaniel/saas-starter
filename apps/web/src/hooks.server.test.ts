@@ -6,11 +6,21 @@ import { authPageURL } from '#lib/utils/url.js';
 import {
 	authPageRedirect,
 	handle,
+	httpsRedirect,
 	resolveBarePathLanguage,
 	shouldBypassLanguageRedirect,
 	shouldRenderPublicMarkdownNotFound,
 	verificationFailureRedirect
 } from './hooks.server';
+
+const runtime = vi.hoisted(() => ({ dev: true }));
+
+vi.mock('$app/env', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	get dev() {
+		return runtime.dev;
+	}
+}));
 
 async function runHandle(pathname: string, headers: Record<string, string>) {
 	const url = new URL(`https://example.com${pathname}`);
@@ -153,6 +163,51 @@ describe('a visitor session', () => {
 		);
 		expect(locals).toMatchObject({ token: undefined, visitorToken: VISITOR_JWT });
 		expect(response?.headers.get('cache-control')).toBe('private, no-cache');
+	});
+});
+
+describe('a plain-http request', () => {
+	async function handleHttp() {
+		const url = new URL('http://saas.example.com/en/pricing?plan=pro');
+		const event = {
+			url,
+			request: new Request(url),
+			route: { id: '/[[lang]]/(marketing)/pricing' },
+			params: { lang: 'en' },
+			locals: {},
+			cookies: { get: () => undefined, getAll: () => [] }
+		} as unknown as RequestEvent;
+		const resolve = vi.fn(async () => new Response('page'));
+		const { with_request_store } = await vi.importActual<{
+			with_request_store: <T>(store: { event: RequestEvent; state: object }, run: () => T) => T;
+		}>('@sveltejs/kit/internal/server');
+
+		const response = await with_request_store({ event, state: {} }, () =>
+			handle({ event, resolve })
+		);
+		return { response, resolve };
+	}
+
+	it('moves to https with its path and query kept in production', async () => {
+		runtime.dev = false;
+		const { response, resolve } = await handleHttp().finally(() => (runtime.dev = true));
+
+		expect(resolve).not.toHaveBeenCalled();
+		expect(response.status).toBe(308);
+		expect(response.headers.get('Location')).toBe('https://saas.example.com/en/pricing?plan=pro');
+		expect(response.headers.get('Strict-Transport-Security')).toContain('max-age=');
+	});
+
+	it('stays on http in dev', async () => {
+		const { resolve } = await handleHttp();
+		expect(resolve).toHaveBeenCalled();
+	});
+
+	it('leaves an https request and a loopback host alone', () => {
+		expect(httpsRedirect(new URL('https://saas.example.com/en'))).toBeNull();
+		for (const host of ['localhost:4173', '127.0.0.1:3000', '[::1]:3000', 'app.localhost']) {
+			expect(httpsRedirect(new URL(`http://${host}/en`)), host).toBeNull();
+		}
 	});
 });
 
