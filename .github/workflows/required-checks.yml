@@ -1,0 +1,66 @@
+name: Required Checks
+
+on:
+  workflow_run:
+    workflows:
+      - Actionlint
+      - Check Attribution
+      - create-saas-starter
+      - Delete Convex Preview
+      - E2E Tests (CF Preview)
+      - E2E Tests (Fork Preview)
+      - E2E Tests (Vercel Preview)
+      - Node Container
+      - PR Title
+      - Reduced Export
+      - Require English PR Metadata
+      - Require Regression Guard
+      - Static Checks
+      - Supersede Preview E2E
+      - Template Setup Windows
+      - Windows Process Lifecycle
+    types: [requested, in_progress, completed]
+  check_run:
+    types: [created, completed]
+  workflow_dispatch:
+    inputs:
+      sha:
+        required: true
+        type: string
+        description: Head commit of the open pull request to evaluate
+
+permissions: {}
+
+jobs:
+  evaluate:
+    name: Evaluate required checks
+    if: >-
+      github.event.check_run.app.slug != 'github-actions' &&
+      (github.event.workflow_run.event != 'check_run' ||
+      (github.event.action == 'completed' && github.event.workflow_run.conclusion != 'skipped'))
+    concurrency:
+      group: ${{ github.workflow }}-${{ inputs.sha || github.event.workflow_run.head_sha || github.event.check_run.head_sha }}${{ (github.event.workflow_run.event == 'check_run' || github.event.workflow_run.event == 'deployment_status' || github.event.workflow_run.event == 'workflow_dispatch') && format('-sweep-{0}-{1}', github.event.workflow_run.id, github.event.workflow_run.run_attempt) || '' }}
+      cancel-in-progress: false
+    runs-on: ${{ vars.CI_CONTROL_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/required-checks.ts
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Report the required status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+          SWEEP: ${{ (github.event.workflow_run.event == 'check_run' || github.event.workflow_run.event == 'deployment_status' || github.event.workflow_run.event == 'workflow_dispatch') }}
+          SWEEP_SINCE: ${{ github.event.workflow_run.run_started_at }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bun scripts/required-checks.ts

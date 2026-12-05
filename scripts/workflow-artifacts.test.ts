@@ -14,7 +14,6 @@ import {
 	isTruthy,
 	runsWhen,
 	toText,
-	type ConditionStatus,
 	type ExpressionContexts,
 	type ExpressionValue
 } from './github-expression';
@@ -300,7 +299,8 @@ describe('control runner selection', () => {
 		['require-regression-guard.yml', 'check'],
 		['check-attribution.yml', 'check-bot-coauthors'],
 		['static-checks.yml', 'unit-tests'],
-		['windows-process-lifecycle.yml', 'runner']
+		['windows-process-lifecycle.yml', 'runner'],
+		['required-checks.yml', 'evaluate']
 	] as const;
 
 	const runnerFor = (file: string, job: string, controlRunner: string) =>
@@ -648,6 +648,43 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 			expect(job.concurrency, `job ${id} may not cancel the newer head verdict`).toBeUndefined();
 		}
 	},
+	'required-checks.yml': (workflow) => {
+		const sweep = (head: string, runId: string, producer: number): ExpressionContexts => {
+			const contexts = checkRunEvent(workflow.name!, { pr: 1276, head, runId });
+			const github = contexts.github as Record<string, ExpressionValue>;
+			return {
+				...contexts,
+				github: {
+					...github,
+					event_name: 'workflow_run',
+					event: {
+						action: 'completed',
+						workflow_run: { id: producer, run_attempt: 1, head_sha: head, event: 'check_run' }
+					}
+				}
+			};
+		};
+		const [first, second, other, swept, sweptOther] = [
+			checkRunEvent(workflow.name!, { pr: 1276, head: NEWER_HEAD, runId: '1' }),
+			checkRunEvent(workflow.name!, { pr: 1276, head: NEWER_HEAD, runId: '2', attempt: 2 }),
+			checkRunEvent(workflow.name!, { pr: 1280, head: OLDER_HEAD, runId: '3' }),
+			sweep(NEWER_HEAD, '4', 47437829099),
+			sweep(NEWER_HEAD, '5', 47435923726)
+		].map((contexts) => resolveConcurrency(workflow.jobs.evaluate?.concurrency, contexts));
+		expect(
+			workflow.concurrency,
+			'a skipped run must not replace a pending evaluation'
+		).toBeUndefined();
+		expect(second!.group, 'runs for one commit share a group').toBe(first!.group);
+		expect(second!.cancel, 'an evaluation is never cancelled midway').toBe(false);
+		expect(second!.queue, 'a newer run replaces the pending one').toBeUndefined();
+		expect(other!.group, 'another commit runs independently').not.toBe(first!.group);
+		expect(swept!.group, 'a sweep never replaces an evaluation').not.toBe(first!.group);
+		expect(
+			sweptOther!.group,
+			'sweeps for different preview runs never replace each other'
+		).not.toBe(swept!.group);
+	},
 	// Runs only when a pull request closes and deletes its preview backend; a
 	// later run for the same pull request waits instead of cancelling a deletion.
 	'delete-convex-preview.yml': (workflow) => {
@@ -757,226 +794,23 @@ describe('pull request run supersession', () => {
 	});
 });
 
-interface CheckProducer {
-	workflow: string;
-	job: string;
-	// A check run carries the job's name; a status is posted by a step of the job.
-	reports: 'check-run' | 'status';
-	// A check run job that aggregates its needs names the step that fails it on a bad result.
-	verifier?: string;
-}
+const REQUIRED_STATUS = { context: 'required', workflow: 'required-checks.yml', job: 'evaluate' };
 
-const checkRun = (workflow: string, job: string, verifier?: string): CheckProducer => ({
-	workflow,
-	job,
-	reports: 'check-run',
-	verifier
-});
-const status = (workflow: string, job: string): CheckProducer => ({
-	workflow,
-	job,
-	reports: 'status'
-});
-
-interface RequiredCheck {
-	// Jobs that report the check; empty when an external app reports it, because
-	// branch protection binds each check to one app and a workflow posts as GitHub Actions.
-	producers: readonly CheckProducer[];
-}
-
-const fromActions = (...producers: CheckProducer[]): RequiredCheck => ({ producers });
-
-// Mirrors the required status checks of main, each mapped to the jobs that report
-// it. A fork with other required checks updates this map alongside its branch
-// protection.
-const REQUIRED_CHECKS: Record<string, RequiredCheck> = {
-	'Lint & Format': fromActions(checkRun('static-checks.yml', 'lint')),
-	'Type Check': fromActions(checkRun('static-checks.yml', 'typecheck')),
-	'Unit Tests': fromActions(
-		checkRun('static-checks.yml', 'unit-tests', 'Require every unit test shard to pass')
-	),
-	'Upstream Report Tests': fromActions(checkRun('static-checks.yml', 'upstream-report-tests')),
-	'Regression Guard Verdict': fromActions(checkRun('require-regression-guard.yml', 'check')),
-	'Windows Process Lifecycle': fromActions(
-		checkRun('windows-process-lifecycle.yml', 'lifecycle', 'Require a runner selection')
-	),
-	'PR Title': fromActions(checkRun('check-pr-title.yml', 'check')),
-	'English PR Metadata': fromActions(checkRun('require-english-pr.yml', 'english-metadata')),
-	'check-bot-coauthors': fromActions(checkRun('check-attribution.yml', 'check-bot-coauthors')),
-	'Workers Builds: saas-starter': { producers: [] },
-	'E2E Tests': fromActions(
-		status('e2e-preview-cf.yml', 'e2e-skipped'),
-		status('e2e-preview-cf.yml', 'e2e-build-failed'),
-		status('e2e-preview-cf.yml', 'aggregate'),
-		status('e2e-preview-vercel.yml', 'e2e-deploy-failed'),
-		status('e2e-preview-vercel.yml', 'aggregate'),
-		status('e2e-fork-preview.yml', 'aggregate')
-	)
-};
-
-function neededJobs(job: WorkflowJob): string[] {
-	return job.needs === undefined ? [] : typeof job.needs === 'string' ? [job.needs] : job.needs;
-}
-
-type NeedResult = 'success' | 'failure' | 'skipped' | 'cancelled';
-
-interface NeedsScenario {
-	label: string;
-	results: Record<string, NeedResult>;
-	runCancelled: boolean;
-}
-
-// Every need succeeding, each need alone failing, skipping or being cancelled
-// (as a timed-out job is) while the run continues, and the whole run cancelled.
-function needsScenarios(needs: string[]): NeedsScenario[] {
-	const succeeded = Object.fromEntries(
-		needs.map((need): [string, NeedResult] => [need, 'success'])
-	);
-	return [
-		{ label: 'every need succeeded', results: succeeded, runCancelled: false },
-		...needs.flatMap((need) =>
-			(['failure', 'skipped', 'cancelled'] as const).map((result) => ({
-				label: `${need} ended ${result}`,
-				results: { ...succeeded, [need]: result },
-				runCancelled: false
-			}))
-		),
-		{
-			label: 'the run was cancelled',
-			results: { ...succeeded, [needs[0]!]: 'cancelled' },
-			runCancelled: true
-		}
-	];
-}
-
-// A job's status functions read the results of its needs. A skipped need makes
-// success() false, which is why a job without a status function is skipped.
-// GitHub's failure() also sees failed ancestors further up; this models direct
-// needs only, which holds while an aggregate lists every job it verifies.
-function jobStatus(scenario: NeedsScenario): ConditionStatus {
-	const results = Object.values(scenario.results);
-	return {
-		success: !scenario.runCancelled && results.every((result) => result === 'success'),
-		failure: results.includes('failure'),
-		cancelled: scenario.runCancelled
-	};
-}
-
-// A step's status functions read the earlier steps of its job, taken as passed
-// here (one that fails already fails the job), and the run's cancellation.
-function stepStatus(scenario: NeedsScenario): ConditionStatus {
-	return { success: !scenario.runCancelled, failure: false, cancelled: scenario.runCancelled };
-}
-
-// Conditions that read another context throw, so a new reference extends this model.
-function withNeeds(scenario: NeedsScenario): ExpressionContexts {
-	const needs = Object.fromEntries(
-		Object.entries(scenario.results).map(([need, result]) => [need, { result, outputs: {} }])
-	);
-	return { needs, steps: {}, env: {} };
-}
-
-describe('required check producers', () => {
-	const producers = Object.entries(REQUIRED_CHECKS).flatMap(([context, check]) =>
-		check.producers.map(
-			(producer) => [context, `${producer.workflow} ${producer.job}`, producer] as const
-		)
-	);
-
-	it.each(producers)('%s is reported by %s', (context, _label, producer) => {
-		const job = parsedWorkflow(producer.workflow).jobs[producer.job];
-		expect(job, `${producer.workflow} has no job ${producer.job}`).toBeDefined();
-		if (producer.reports === 'check-run') expect(job!.name ?? producer.job).toBe(context);
+describe('required status producer', () => {
+	it(`${REQUIRED_STATUS.workflow} keeps the job ${REQUIRED_STATUS.job}`, () => {
+		expect(parsedWorkflow(REQUIRED_STATUS.workflow).jobs[REQUIRED_STATUS.job]).toBeDefined();
 	});
 
-	// GitHub counts a skipped job's check run as passing branch protection, so a
-	// check run job that aggregates its needs must run and verify whatever they
-	// ended. A status producer that is skipped posts nothing and leaves the check
-	// pending instead, so this rule covers check runs only.
-	const checkRunProducers = producers.filter(([, , producer]) => producer.reports === 'check-run');
-
-	it.each(checkRunProducers)(
-		'%s names its verifier when it has needs (%s)',
-		(_context, label, producer) => {
-			const job = parsedWorkflow(producer.workflow).jobs[producer.job]!;
-			if (neededJobs(job).length > 0) {
-				expect(
-					producer.verifier,
-					`${label} aggregates its needs and must name its verifier`
-				).toBeDefined();
-			}
-		}
-	);
-
-	const aggregators = checkRunProducers.filter(([, , producer]) => producer.verifier);
-
-	// A cancelled run may cancel the job as well: its check then reads cancelled,
-	// which never passes. Every other outcome must leave the job running.
-	it.each(aggregators)(
-		'%s still runs when a need does not succeed (%s)',
-		(_context, label, producer) => {
-			const job = parsedWorkflow(producer.workflow).jobs[producer.job]!;
-			const needs = neededJobs(job);
-			expect(needs, `${label} aggregates its needs`).not.toHaveLength(0);
-			for (const scenario of needsScenarios(needs).filter((each) => !each.runCancelled)) {
-				expect(
-					runsWhen(job.if, withNeeds(scenario), jobStatus(scenario)),
-					`${label} must run when ${scenario.label}`
-				).toBe(true);
-			}
-			expect(job['continue-on-error'], `${label} may not report success over a failure`).toBe(
-				undefined
-			);
-		}
-	);
-
-	// A cancelled run keeps an always() job alive but skips each step whose
-	// condition relies on the implicit success(), so wherever the job runs the
-	// verifier must run too.
-	it.each(aggregators)(
-		'%s runs its verifier in every outcome (%s)',
-		(_context, label, producer) => {
-			const job = parsedWorkflow(producer.workflow).jobs[producer.job]!;
-			const steps = job.steps ?? [];
-			const verifiers = steps.filter((step) => step.name === producer.verifier);
+	it(`${REQUIRED_STATUS.workflow} runs for every change`, () => {
+		for (const [event, filter] of Object.entries(
+			triggers(parsedWorkflow(REQUIRED_STATUS.workflow))
+		)) {
 			expect(
-				verifiers,
-				`${label} must keep exactly one step named ${producer.verifier}`
-			).toHaveLength(1);
-			const [verifier] = verifiers;
-			// The verifier and every step it relies on must run, or it fails for the wrong reason.
-			const required = steps.slice(0, steps.indexOf(verifier!) + 1);
-			const outcomes = needsScenarios(neededJobs(job)).filter((scenario) =>
-				runsWhen(job.if, withNeeds(scenario), jobStatus(scenario))
-			);
-			for (const scenario of outcomes) {
-				for (const step of required) {
-					expect(
-						runsWhen(step.if, withNeeds(scenario), stepStatus(scenario)),
-						`${label} must run step ${step.name ?? steps.indexOf(step)} when ${scenario.label}`
-					).toBe(true);
-				}
-			}
-			expect(verifier!['continue-on-error'], `${label} must fail when its verifier fails`).toBe(
-				undefined
-			);
+				filter.paths ?? filter['paths-ignore'],
+				`on.${event} must not filter paths: a workflow GitHub never starts leaves the required status pending`
+			).toBeUndefined();
 		}
-	);
-
-	// GitHub never starts a workflow whose path filter excludes every changed
-	// file, so its required check stays pending and blocks the merge. A producer
-	// that only matters for some paths decides inside the job and still reports.
-	it.each([...new Set(producers.map(([, , producer]) => producer.workflow))])(
-		'%s runs for every change',
-		(file) => {
-			for (const [event, filter] of Object.entries(triggers(parsedWorkflow(file)))) {
-				expect(
-					filter.paths ?? filter['paths-ignore'],
-					`${file}: on.${event} produces a required check and must not filter paths`
-				).toBeUndefined();
-			}
-		}
-	);
+	});
 });
 
 const SETTINGS = { sharedTestSettings, toolingTestSettings };

@@ -49,6 +49,7 @@ const flatTests = suiteRule({
 		'.github/workflows/e2e-preview-cf.yml',
 		'.github/workflows/e2e-preview-vercel.yml',
 		'.github/workflows/reduced-export.yml',
+		'.github/workflows/required-checks.yml',
 		'.github/workflows/supersede-preview-e2e.yml',
 		'.github/workflows/template-setup-windows.yml',
 		'.github/workflows/windows-process-lifecycle.yml',
@@ -60,6 +61,7 @@ const flatTests = suiteRule({
 		'scripts/docs-fixture.ts',
 		'scripts/docs-fixture.vite.config.ts',
 		'scripts/e2e-ci.ts',
+		'scripts/required-checks.ts',
 		'scripts/test-executable.ts',
 		'scripts/ui-properties.ts',
 		'src/lib/analytics/testing/sdk-harness.ts',
@@ -85,11 +87,13 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 				'.github/workflows/e2e-preview-cf.yml',
 				'.github/workflows/e2e-preview-vercel.yml',
 				'.github/workflows/reduced-export.yml',
+				'.github/workflows/required-checks.yml',
 				'.github/workflows/supersede-preview-e2e.yml',
 				'.github/workflows/template-setup-windows.yml',
 				'.github/workflows/windows-process-lifecycle.yml',
 				'eslint/without-type-information.ts',
-				'scripts/check-reduced-export.ts'
+				'scripts/check-reduced-export.ts',
+				'scripts/required-checks.ts'
 			]
 		})
 	],
