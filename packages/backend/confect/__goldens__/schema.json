@@ -18,7 +18,7 @@
 			}
 		},
 		"adminAuditLogs": {
-			"documentType": "3bb9b87b2102b185",
+			"documentType": "b4f2e974786818c7",
 			"indexes": {
 				"by_action": { "fields": ["action"] },
 				"by_admin": { "fields": ["adminUserId"] },

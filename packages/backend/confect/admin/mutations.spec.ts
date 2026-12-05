@@ -18,6 +18,21 @@ export default GroupSpec.make()
 	)
 	.addFunction(
 		FunctionSpec.publicMutation({
+			name: 'reopenAccount',
+			args: () => ({ userId: Schema.String }),
+			returns: () =>
+				Schema.Union([
+					Schema.Struct({ success: Schema.Literal(true) }),
+					Schema.Struct({
+						success: Schema.Literal(false),
+						code: Schema.Literals(['CLEANUP_PENDING', 'REOPEN_TOO_EARLY'])
+					})
+				]),
+			error: () => AdminRefusalCodec
+		}).middleware(RequireAdmin)
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
 			name: 'revokeUserSessions',
 			args: () => ({ userId: Schema.String }),
 			returns: () => Success,

@@ -94,7 +94,11 @@ const immediateSendCases = [
 	[
 		'sendVerificationEmail',
 		sendVerificationEmail,
-		{ email: 'user@example.com', verificationUrl: 'https://app.example.com/verify' }
+		{
+			email: 'user@example.com',
+			verificationUrl: 'https://app.example.com/verify',
+			userId: 'user_1'
+		}
 	],
 	[
 		'sendResetPasswordEmail',

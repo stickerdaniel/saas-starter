@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
 import { authComponent } from '../authServer';
+import { REOPEN_COOLDOWN_MS } from './closure';
 import {
 	HOUR,
 	PASSWORD,
@@ -806,5 +807,116 @@ describe('mailbox links of a closed account', () => {
 			emailVerified: before?.emailVerified
 		});
 		expect(await sessionRows(t, user.id)).toEqual([]);
+	});
+});
+
+describe('authority after a close and a reopen', () => {
+	async function closeAndReopen(t: Harness, user: { id: string }) {
+		vi.stubEnv('CAPABILITY_PROFILE', 'local');
+		vi.stubEnv('AUTUMN_SECRET_KEY', undefined);
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			const session = await createSession(t, user.id);
+			await expect(
+				t
+					.withIdentity({ subject: user.id, sessionId: session.id })
+					.action(internal.account.closure.close, {})
+			).resolves.toEqual({ ok: true });
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+		} finally {
+			vi.useRealTimers();
+		}
+		await closeAccount(t, user.id, Date.now() - REOPEN_COOLDOWN_MS);
+		const admin = await createUser(t, { role: 'admin' });
+		const adminSession = await createSession(t, admin.id);
+		await expect(
+			t
+				.withIdentity({ subject: admin.id, sessionId: adminSession.id })
+				.mutation(api.admin.mutations.reopenAccount, { userId: user.id })
+		).resolves.toEqual({ success: true });
+	}
+
+	it('refuses the grant from before the closure and lets the user sign in and connect anew', async () => {
+		const t = harness();
+		const { user, client, tokens } = await offlineGrant(t);
+		const cookie = await cookieSession(t, user.email);
+
+		await closeAndReopen(t, user);
+
+		expect(
+			await (await t.fetch('/api/auth/get-session', { headers: { cookie } })).json()
+		).toBeNull();
+		expect((await t.fetch('/api/auth/convex/token', { headers: { cookie } })).status).toBe(401);
+		const signedIn = await signIn(t, user.email);
+		expect(signedIn.status).toBe(200);
+		expect(((await signedIn.json()) as { user: { id: string } }).user.id).toBe(user.id);
+		expect(await mcpToolsList(t, tokens.access_token)).toEqual(MCP_REFUSED);
+		expect(await introspect(t, client, tokens.access_token)).toBe(false);
+		expect(await introspect(t, client, tokens.refresh_token)).toBe(false);
+		expect((await refresh(t, client, tokens.refresh_token)).status).toBe(400);
+		const fresh = await exchange(
+			t,
+			client,
+			await authorizationCode(t, client, await cookieSession(t, user.email))
+		);
+		expect(fresh.status).toBe(200);
+		expect(await mcpToolsList(t, fresh.body.access_token)).toEqual(MCP_TOOLS);
+	});
+
+	it('refuses tokens from before the closure when their rows return beside a current consent', async () => {
+		const t = harness();
+		const { user, client, tokens } = await offlineGrant(t);
+		const access = await rawRows(t, 'oauthAccessToken', 'userId', user.id);
+		const refreshTokens = await rawRows(t, 'oauthRefreshToken', 'userId', user.id);
+
+		await closeAndReopen(t, user);
+		const fresh = await exchange(
+			t,
+			client,
+			await authorizationCode(t, client, await cookieSession(t, user.email))
+		);
+		expect(fresh.status).toBe(200);
+		const [current] = await rawRows(t, 'oauthConsent', 'userId', user.id);
+		expect(current?.referenceId).toEqual(expect.any(String));
+		expect(access[0]?.referenceId).toEqual(expect.any(String));
+		expect(access.map((row) => row.referenceId)).not.toContain(current?.referenceId);
+		expect(refreshTokens[0]?.referenceId).toEqual(expect.any(String));
+		expect(refreshTokens.map((row) => row.referenceId)).not.toContain(current?.referenceId);
+		for (const [model, rows] of [
+			['oauthAccessToken', access],
+			['oauthRefreshToken', refreshTokens]
+		] as const) {
+			for (const { _id, _creationTime, ...row } of rows) await rawInsert(t, model, row);
+		}
+
+		expect(await mcpToolsList(t, tokens.access_token)).toEqual(MCP_REFUSED);
+		const refused = await refresh(t, client, tokens.refresh_token);
+		expect(refused).toMatchObject({
+			status: 400,
+			body: { error: 'invalid_grant', error_description: 'grant revoked' }
+		});
+		expect(await mcpToolsList(t, fresh.body.access_token)).toEqual(MCP_TOOLS);
+	});
+
+	it('answers a reset link from before the closure with INVALID_TOKEN', async () => {
+		const t = harness();
+		const user = await createUser(t, { password: PASSWORD });
+		const token = crypto.randomUUID();
+		const now = Date.now();
+		await rawInsert(t, 'verification', {
+			identifier: `reset-password:${token}`,
+			value: user.id,
+			expiresAt: now + HOUR,
+			createdAt: now,
+			updatedAt: now
+		});
+
+		await closeAndReopen(t, user);
+
+		const response = await t.fetch(
+			'/api/auth/reset-password',
+			post({ token, newPassword: 'Replaced-Correct-Horse-9' })
+		);
+		expect(await answer(response)).toEqual({ status: 400, code: 'INVALID_TOKEN' });
 	});
 });
