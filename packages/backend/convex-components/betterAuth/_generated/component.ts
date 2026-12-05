@@ -47,6 +47,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "banReason"
                     | "banExpires"
                     | "locale"
+                    | "pendingVisitorId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -560,6 +561,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   isAnonymous?: null | boolean;
                   locale?: null | string;
                   name: string;
+                  pendingVisitorId?: null | string;
                   role?: null | string;
                   updatedAt: number;
                   userId?: null | string;
@@ -785,6 +787,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "banReason"
                     | "banExpires"
                     | "locale"
+                    | "pendingVisitorId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -1312,6 +1315,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "banReason"
                     | "banExpires"
                     | "locale"
+                    | "pendingVisitorId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -1924,6 +1928,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   isAnonymous?: null | boolean;
                   locale?: null | string;
                   name?: string;
+                  pendingVisitorId?: null | string;
                   role?: null | string;
                   updatedAt?: number;
                   userId?: null | string;
@@ -1944,6 +1949,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "banReason"
                     | "banExpires"
                     | "locale"
+                    | "pendingVisitorId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -2626,6 +2632,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   isAnonymous?: null | boolean;
                   locale?: null | string;
                   name?: string;
+                  pendingVisitorId?: null | string;
                   role?: null | string;
                   updatedAt?: number;
                   userId?: null | string;
@@ -2646,6 +2653,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "banReason"
                     | "banExpires"
                     | "locale"
+                    | "pendingVisitorId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -3324,6 +3332,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   isAnonymous?: null | boolean;
                   locale?: null | string;
                   name?: string;
+                  pendingVisitorId?: null | string;
                   role?: null | string;
                   updatedAt?: number;
                   userId?: null | string;
@@ -3344,6 +3353,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "banReason"
                     | "banExpires"
                     | "locale"
+                    | "pendingVisitorId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:

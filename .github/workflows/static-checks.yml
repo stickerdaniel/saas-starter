@@ -138,6 +138,28 @@ jobs:
             git diff -- packages/backend/convex packages/backend/confect/_generated | head -c 20000 >&2 || true
             exit 1
           fi
+      - name: Check that the committed Convex component codegen is current
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          convex_version() {
+            git show "$1:packages/backend/package.json" | jq -r '.dependencies.convex // .devDependencies.convex // ""'
+            git show "$1:bun.lock" | grep -oE '"convex": \["convex@[^"]+"' || true
+          }
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null &&
+            git diff --quiet "$BASE_SHA" HEAD -- packages/backend/convex-components packages/backend/convex.json &&
+            [ "$(convex_version "$BASE_SHA")" = "$(convex_version HEAD)" ]; then
+            echo "packages/backend/convex-components and the Convex version are unchanged since $BASE_SHA."
+            exit 0
+          fi
+          bun packages/backend/scripts/component-codegen.ts
+          status="$(git status --porcelain=v1 --untracked-files=all -- packages/backend/convex-components)"
+          if [ -n "$status" ]; then
+            echo "packages/backend/convex-components differs from a fresh Convex codegen run. Run bun packages/backend/scripts/component-codegen.ts and commit the result." >&2
+            printf '%s\n' "$status" >&2
+            git diff -- packages/backend/convex-components | head -c 20000 >&2 || true
+            exit 1
+          fi
       # Unit Tests runs this too, but docs/deployment/previews.md tells forks to require only this job.
       - name: Check that the committed icons match apps/web/static/logo.svg
         run: |
