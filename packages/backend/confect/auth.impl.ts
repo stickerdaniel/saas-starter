@@ -6,7 +6,12 @@ import databaseSchema from './_generated/schema';
 import { ActionCtx, MutationCtx } from './_generated/services';
 import auth from './auth.spec';
 import { authContext, issuePasswordReset, onCreate, onDelete, onUpdate } from './authServer';
-import { commitPasswordChange, completePasswordReset, revokeSessionBatch } from './passwordCommit';
+import {
+	commitPasswordChange,
+	completePasswordReset,
+	revokeSessionBatch,
+	revokeSessionTokenPage
+} from './passwordCommit';
 import { githubOAuth, googleOAuth } from './env';
 
 export default GroupImpl.make(databaseSchema, auth).pipe(
@@ -60,6 +65,15 @@ export default GroupImpl.make(databaseSchema, auth).pipe(
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				yield* Effect.promise(() => revokeSessionBatch(ctx, revocation));
+				return null;
+			})
+		),
+		FunctionImpl.make(databaseSchema, auth, 'revokeSessionTokens', (revocation) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				yield* Effect.promise(() =>
+					revokeSessionTokenPage(ctx, { ...revocation, sessionIds: [...revocation.sessionIds] })
+				);
 				return null;
 			})
 		),
