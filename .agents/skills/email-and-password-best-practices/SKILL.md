@@ -56,10 +56,13 @@ Implement client-side validation for immediate user feedback and reduced server 
 
 ## Callback URLs
 
-Pass a same-origin relative path, not an absolute URL. Route an untrusted destination through `authPageURL`.
+Pass a root-relative path, not an absolute URL. `authPageURL(pagePath, destination)` validates the untrusted `destination`.
 
 ```ts
 const { data, error } = await authClient.signUp.email({
+	email,
+	password,
+	name,
 	callbackURL: authPageURL(localizedHref('/email-verified'), redirectTo)
 });
 ```

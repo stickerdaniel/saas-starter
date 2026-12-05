@@ -54,13 +54,13 @@ pip install autumn-py    # Python
 This is Autumn's generic order. Metered gates here use `checkAndCountUsage`, which checks and counts in one step. When the work fails, call `refundUsage` only if that check returned `counted`:
 
 ```typescript
-const outcome = await checkAndCountUsage({ customerId, featureId: 'api_calls' });
+const outcome = await checkAndCountUsage({ customerId, featureId: 'ai_chat_messages' });
 if (outcome === 'denied') return { error: 'Limit reached' };
 
 try {
 	return await doWork();
 } catch (error) {
-	if (outcome === 'counted') await refundUsage({ customerId, featureId: 'api_calls' });
+	if (outcome === 'counted') await refundUsage({ customerId, featureId: 'ai_chat_messages' });
 	throw error;
 }
 ```
