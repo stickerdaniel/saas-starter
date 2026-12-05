@@ -10,12 +10,7 @@
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
 	import { consentSignal, type AdmissionSignals } from './admission';
 	import { cardWidth, placeCard, PAD, type PlacementInput } from './placement';
-	import {
-		FOCUSABLE,
-		type AppTour,
-		type TourIdentity,
-		type TourRun
-	} from './tour-controller.svelte.ts';
+	import type { AppTour, TourIdentity, TourRun } from './tour-controller.svelte.ts';
 	import TourCard from './tour-card.svelte';
 
 	let {
@@ -29,6 +24,8 @@
 	} = $props();
 
 	const ANCHOR_LOSS_MS = 2000;
+	const TABBABLE =
+		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 	const sidebar = useSidebar();
 	const auth = useAuth();
@@ -186,7 +183,7 @@
 	}
 
 	function after(anchor: HTMLElement): HTMLElement | null {
-		for (const element of document.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+		for (const element of document.querySelectorAll<HTMLElement>(TABBABLE)) {
 			const follows = anchor.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING;
 			if (follows && !card?.contains(element) && element.checkVisibility()) return element;
 		}
@@ -195,7 +192,7 @@
 
 	function onCardKeydown(event: KeyboardEvent) {
 		if (event.key !== 'Tab' || tour.run?.surface !== 'desktop' || !card) return;
-		const controls = card.querySelectorAll<HTMLElement>(FOCUSABLE);
+		const controls = card.querySelectorAll<HTMLElement>(TABBABLE);
 		const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
 		const anchor = tour.anchor();
 		if (!anchor || document.activeElement !== edge) return;

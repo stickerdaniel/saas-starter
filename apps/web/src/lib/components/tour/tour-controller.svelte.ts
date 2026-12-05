@@ -46,8 +46,7 @@ export type TourRun = {
 type SheetHandlers = NonNullable<ComponentProps<typeof SidebarRoot>['mobileSheetContentProps']>;
 
 const ANCHOR_WAIT_MS = 2000;
-export const FOCUSABLE =
-	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
