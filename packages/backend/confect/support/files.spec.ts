@@ -19,7 +19,7 @@ export default GroupSpec.make()
 			name: 'checkPreviewAccess',
 			args: () => ({}),
 			returns: () => Schema.Null,
-			error: () => RateLimitedCodec
+			error: () => Schema.Union([RateLimitedCodec, SupportRefusalCodec])
 		}).middleware(VisitorAccess)
 	)
 	.addFunction(
@@ -27,6 +27,6 @@ export default GroupSpec.make()
 			name: 'getAttachmentText',
 			args: () => AttachmentTextArgsSchema.fields,
 			returns: () => AttachmentTextSchema,
-			error: () => RateLimitedCodec
+			error: () => Schema.Union([RateLimitedCodec, SupportRefusalCodec])
 		})
 	);

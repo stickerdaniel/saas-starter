@@ -487,9 +487,8 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				const isHumanOnly = wasHandedOff || !aiEnabled;
 
 				const limitName = owner.isAnonymous ? 'supportMessageAnon' : 'supportMessage';
-				const userKey = effectiveUserId || `anon:${args.threadId}`;
 				const rateLimitStatus = yield* Effect.promise(() =>
-					supportRateLimiter.limit(ctx, limitName, { key: userKey })
+					supportRateLimiter.limit(ctx, limitName, { key: effectiveUserId })
 				);
 				if (!rateLimitStatus.ok) {
 					return yield* Effect.fail(new RateLimited({ retryAfter: rateLimitStatus.retryAfter }));
