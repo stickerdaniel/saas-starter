@@ -56,11 +56,14 @@ Implement client-side validation for immediate user feedback and reduced server 
 
 ## Callback URLs
 
-Always use absolute URLs (including the origin) for callback URLs in sign-up and sign-in requests. This prevents Better Auth from needing to infer the origin, which can cause issues when your backend and frontend are on different domains.
+Pass a root-relative path, not an absolute URL. `authPageURL(pagePath, destination)` validates the untrusted `destination`.
 
 ```ts
 const { data, error } = await authClient.signUp.email({
-	callbackURL: 'https://example.com/callback' // absolute URL with origin
+	email,
+	password,
+	name,
+	callbackURL: authPageURL(localizedHref('/email-verified'), redirectTo)
 });
 ```
 

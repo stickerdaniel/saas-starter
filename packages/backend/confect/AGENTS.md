@@ -56,7 +56,7 @@ A hand-written provider payload, context double, or auth session is a claim abou
 - Scheduling from mutations is atomic; scheduled mutations execute exactly once with platform retries for internal failures.
 - Scheduling from actions is not atomic, and actions execute at most once.
 - `@convex-dev/resend` handles durable retry and idempotency; permanent send errors may be caught and reported.
-- `@useautumn/convex` returns `{ data: null, error }` for non-2xx and transport failures. Usage checks go through `autumnHttp.ts`: a definitive denial and a provider rejection (401, 403, 429, another 4xx, a success without a boolean `allowed`) refuse; an outage (timeout, transport failure, 202, 408, 5xx) admits a turn only within the account's outage allowance and the deployment budget in `rateLimit.ts`, and is never refunded.
+- `@useautumn/convex` returns `{ data: null, error }` for non-2xx and transport failures. Usage checks go through `autumnHttp.ts`: a definitive denial and a provider rejection (401, 403, 429, another 4xx, a success without a boolean `allowed`) refuse; an outage (timeout, transport failure, 202, 408, 5xx) admits a turn only within the account's outage allowance (an AI reply also within the deployment budget) and is never refunded.
 - Publish an Autumn action only when a first-party caller uses it, from the browser or through the SvelteKit server's Convex client. Usage is written from server code only (`checkAndCountUsage`, `refundUsage`).
 - Convex components own isolated storage namespaces. Access component files through component APIs, not application `ctx.storage`.
 
