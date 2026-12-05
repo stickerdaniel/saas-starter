@@ -66,9 +66,10 @@ function setup(loaded: Loaded, options: { signals?: AdmissionSignals; mobile?: b
 		setOpenMobile: bar.setOpenMobile
 	};
 	let signals = options.signals ?? member;
-	let identity: { userId: string; role: string | undefined } | null = {
+	let identity: { userId: string; role: string | undefined; session: string } | null = {
 		userId: 'ada',
-		role: 'user'
+		role: 'user',
+		session: 's1'
 	};
 	const disconnect = tour.connect({
 		sidebar: shellSidebar,
@@ -77,6 +78,7 @@ function setup(loaded: Loaded, options: { signals?: AdmissionSignals; mobile?: b
 			bar.value.openMobile ? document.querySelector('[data-slot="sidebar-inner"]') : null,
 		card: () => document.querySelector('[data-testid="tour-card"]')
 	});
+	tour.identityChanged('ada:s1');
 	return {
 		tour,
 		api,
@@ -130,7 +132,7 @@ describe('automatic start', () => {
 		const admin = setup(again, {
 			signals: { ...member, session: { userId: 'ada', role: 'admin', impersonated: false } }
 		});
-		admin.setIdentity({ userId: 'ada', role: 'admin' });
+		admin.setIdentity({ userId: 'ada', role: 'admin', session: 's1' });
 		await settle(admin.admit, () => admin.tour.run?.phase === 'showing');
 		expect(admin.tour.run?.steps.map((step) => step.anchor)).toEqual([
 			'[data-testid="sidebar-nav-community-chat"]',
@@ -200,7 +202,7 @@ describe('automatic start', () => {
 		expect(tour.run).toBeNull();
 	});
 
-	it('discards a late status that belongs to the previous account', async () => {
+	it('cancels a waiting admission when the account changes and ignores the late status', async () => {
 		const { tour, admit, api, setSignals, setIdentity } = setup(await freshDocument());
 		let answerAda: (value: TourOutcome | null) => void = () => {};
 		api.status.mockImplementation(
@@ -211,16 +213,16 @@ describe('automatic start', () => {
 		);
 		admit();
 		setSignals({ ...member, session: { userId: 'bea', role: 'user', impersonated: false } });
-		setIdentity({ userId: 'bea', role: 'user' });
-		tour.identityChanged('bea');
+		setIdentity({ userId: 'bea', role: 'user', session: 's2' });
+		tour.identityChanged('bea:s2');
 		admit();
 		answerAda(null);
 		await frames();
 		admit();
 		await frames();
-		expect(api.status.mock.calls.map(([userId]) => userId)).toEqual(['ada', 'bea']);
+		expect(api.status.mock.calls.map(([userId]) => userId)).toEqual(['ada']);
 		expect(tour.run).toBeNull();
-		expect(document.documentElement.dataset.tourAdmission).toBeUndefined();
+		expect(document.documentElement.dataset.tourAdmission).toBe('skipped-cancelled');
 	});
 
 	it('skips when a pointer goes down while the anchors become ready', async () => {
@@ -243,7 +245,7 @@ describe('automatic start', () => {
 		const admin = setup(loaded, {
 			signals: { ...member, session: { userId: 'ada', role: 'admin', impersonated: false } }
 		});
-		admin.setIdentity({ userId: 'ada', role: 'admin' });
+		admin.setIdentity({ userId: 'ada', role: 'admin', session: 's1' });
 		await settle(admin.admit, () => admin.tour.run?.phase === 'preparing');
 		vi.advanceTimersByTime(2500);
 		await vi.waitFor(() =>
@@ -367,7 +369,7 @@ describe('a running tour', () => {
 
 	it('aborts without a finish when the session changes', async () => {
 		const { tour, api } = await showing();
-		tour.identityChanged('bea');
+		tour.identityChanged('bea:s2');
 		expect(tour.run).toBeNull();
 		expect(api.finish).not.toHaveBeenCalled();
 	});
@@ -399,7 +401,7 @@ describe('finishing and restarting', () => {
 		expect(document.documentElement.dataset.tourAdmission).toBe('finished-before');
 		expect(next.tour.run).toBeNull();
 
-		next.tour.requestStart();
+		next.tour.requestStart()();
 		await vi.waitFor(() => expect(next.tour.run?.phase).toBe('showing'));
 		expect(next.tour.run?.trigger).toBe('menu');
 	});
@@ -408,7 +410,7 @@ describe('finishing and restarting', () => {
 		const { tour, api } = await showing();
 		api.finish.mockReturnValue(new Promise(() => {}));
 		tour.dismiss();
-		tour.requestStart();
+		tour.requestStart()();
 		await frames();
 		await frames();
 		expect(tour.run).toBeNull();
@@ -417,10 +419,165 @@ describe('finishing and restarting', () => {
 	it('restarts a live run from step one without an outcome', async () => {
 		const { tour, api } = await showing();
 		tour.next();
-		tour.requestStart();
+		tour.requestStart()();
 		await vi.waitFor(() => expect(tour.run?.trigger).toBe('menu'));
 		await vi.waitFor(() => expect(tour.run?.phase).toBe('showing'));
 		expect(tour.run?.index).toBe(0);
 		expect(api.finish).not.toHaveBeenCalled();
+	});
+});
+
+const marker = () => document.documentElement.dataset.tourAdmission;
+
+function focusedCard() {
+	const element = document.createElement('div');
+	element.dataset.testid = 'tour-card';
+	element.innerHTML = '<button>Next</button>';
+	document.body.append(element);
+	element.querySelector('button')!.focus();
+	return element;
+}
+
+describe('focus when a run ends without the user', () => {
+	it.each([
+		['a Sheet the user opened', true],
+		['a Sheet the tour opened', false]
+	])('lets a navigation close %s without restoring focus', async (_, openMobile) => {
+		const { tour } = await showing({ mobile: true, openMobile });
+		const link = document.querySelector<HTMLElement>('[data-testid="sidebar-nav-ai-chat"]')!;
+		link.focus();
+		tour.navigated(true);
+		const autoFocus = new Event('focus', { cancelable: true });
+		tour.sheetContentProps.onCloseAutoFocus?.(autoFocus);
+		expect(autoFocus.defaultPrevented).toBe(true);
+		expect(document.activeElement).toBe(link);
+	});
+
+	it.each([
+		['desktop to phone', false, { isMobile: true }],
+		['phone to desktop', true, { isMobile: false, openMobile: false }]
+	])(
+		'moves focus the card held to the sidebar toggle after a %s switch',
+		async (_, mobile, after) => {
+			const shell = await showing({ mobile });
+			const element = focusedCard();
+			shell.tour.cardFocus(true);
+			element.remove();
+			Object.assign(shell.bar.value, after);
+			shell.tour.lost();
+			await frames();
+			expect(document.activeElement).toBe(document.querySelector('[data-sidebar="trigger"]'));
+		}
+	);
+
+	it('leaves focus alone when the card did not hold it or the session ended the run', async () => {
+		const away = await showing();
+		away.tour.lost();
+		await frames();
+		expect(document.activeElement).toBe(document.body);
+
+		const ended = await showing();
+		const element = focusedCard();
+		ended.tour.cardFocus(true);
+		element.remove();
+		ended.tour.identityChanged('ada:s2');
+		await frames();
+		expect(document.activeElement).toBe(document.body);
+	});
+});
+
+describe('account and session changes', () => {
+	it('drops a menu request when the account changes before the menu closes', async () => {
+		const { tour, setIdentity } = setup(await freshDocument());
+		const start = tour.requestStart();
+		setIdentity({ userId: 'bea', role: 'user', session: 's2' });
+		tour.identityChanged('bea:s2');
+		start();
+		await frames();
+		await frames();
+		expect(tour.run).toBeNull();
+	});
+
+	it('ends a live run without an outcome when the same account gets a new session', async () => {
+		const { tour, api } = await showing();
+		tour.identityChanged('ada:s2');
+		expect(tour.run).toBeNull();
+		expect(api.finish).not.toHaveBeenCalled();
+	});
+
+	it('releases a pending finish of the previous account and drops its failure', async () => {
+		const { tour, api, setIdentity } = await showing();
+		let reject: (error: Error) => void = () => {};
+		api.finish.mockReturnValue(new Promise((_, fail) => (reject = fail)));
+		tour.dismiss();
+		setIdentity({ userId: 'bea', role: 'user', session: 's2' });
+		tour.identityChanged('bea:s2');
+		tour.requestStart()();
+		await vi.waitFor(() => expect(tour.run?.phase).toBe('showing'));
+		expect(tour.run?.userId).toBe('bea');
+		reject(new Error('offline'));
+		await frames();
+		expect(api.finishFailed).not.toHaveBeenCalled();
+	});
+});
+
+describe('a waiting admission', () => {
+	it('is cancelled for the document when the user leaves the page', async () => {
+		const loaded = await freshDocument();
+		const left = setup(loaded);
+		left.api.status.mockReturnValue(new Promise(() => {}));
+		left.admit();
+		left.tour.navigated(true);
+		expect(marker()).toBe('skipped-cancelled');
+
+		const again = setup(loaded);
+		again.admit();
+		await frames();
+		again.admit();
+		expect(again.api.status).not.toHaveBeenCalled();
+		expect(again.tour.run).toBeNull();
+	});
+
+	it('is cancelled when the shell unmounts', async () => {
+		const { admit, api, disconnect } = setup(await freshDocument());
+		api.status.mockReturnValue(new Promise(() => {}));
+		admit();
+		disconnect();
+		expect(marker()).toBe('skipped-cancelled');
+	});
+
+	it('skips on input while the status read never answers', async () => {
+		const { admit, api } = setup(await freshDocument());
+		api.status.mockReturnValue(new Promise(() => {}));
+		admit();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+		expect(marker()).toBe('skipped-input');
+	});
+});
+
+describe('Escape on a desktop', () => {
+	const escape = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+
+	it('leaves Escape to reopened consent preferences and keeps the run', async () => {
+		const { tour, api } = await showing();
+		const event = escape();
+		tour.desktopEscape(event, { enabled: true, status: 'denied', bannerOpen: true });
+		expect(event.defaultPrevented).toBe(false);
+		expect(tour.run?.phase).toBe('showing');
+		expect(api.finish).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['no banner', { enabled: true, status: 'denied', bannerOpen: false }],
+		[
+			'a first-visit banner that ignores Escape',
+			{ enabled: true, status: 'pending', bannerOpen: true }
+		]
+	] as const)('dismisses the run under %s', async (_, consent) => {
+		const { tour, api } = await showing();
+		const event = escape();
+		tour.desktopEscape(event, consent);
+		expect(event.defaultPrevented).toBe(true);
+		expect(api.finish).toHaveBeenCalledExactlyOnceWith('ada', 'dismissed');
 	});
 });

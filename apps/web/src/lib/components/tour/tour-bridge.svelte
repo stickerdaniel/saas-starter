@@ -10,7 +10,12 @@
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
 	import { consentSignal, type AdmissionSignals } from './admission';
 	import { cardWidth, placeCard, PAD, type PlacementInput } from './placement';
-	import type { AppTour, TourRun } from './tour-controller.svelte.ts';
+	import {
+		FOCUSABLE,
+		type AppTour,
+		type TourIdentity,
+		type TourRun
+	} from './tour-controller.svelte.ts';
 	import TourCard from './tour-card.svelte';
 
 	let {
@@ -35,10 +40,16 @@
 		sidebar.isMobile && sidebarElement?.dataset.mobile === 'true' ? sidebarElement : null
 	);
 
-	const identity = $derived.by(() => {
+	const identityKey = $derived.by(() => {
 		const data = session.current.data;
-		if (!data || isVisitor(data.user) || data.session.impersonatedBy) return null;
-		return { userId: data.user.id, role: data.user.role ?? undefined };
+		return data ? `${data.user.id}:${data.session.id}` : null;
+	});
+
+	const identity = $derived.by((): TourIdentity | null => {
+		const { data, isPending } = session.current;
+		if (isPending || !data || auth.isLoading || !auth.isAuthenticated) return null;
+		if (isVisitor(data.user) || data.session.impersonatedBy) return null;
+		return { userId: data.user.id, role: data.user.role ?? undefined, session: data.session.id };
 	});
 
 	const signals = $derived.by((): AdmissionSignals => {
@@ -75,12 +86,12 @@
 	);
 
 	$effect(() => {
-		tour.admit(() => signals);
+		const key = identityKey;
+		untrack(() => tour.identityChanged(key));
 	});
 
 	$effect(() => {
-		const userId = identity?.userId ?? null;
-		untrack(() => tour.identityChanged(userId));
+		tour.admit(() => signals);
 	});
 
 	$effect(() => {
@@ -90,7 +101,7 @@
 			run.surface === 'mobile'
 				? !sidebar.isMobile || !sidebar.openMobile
 				: sidebar.isMobile || !sidebar.open;
-		if (lost) untrack(() => tour.abort());
+		if (lost) untrack(() => tour.lost());
 	});
 
 	$effect(() => {
@@ -119,7 +130,7 @@
 		const place = () => {
 			const live = tour.anchor();
 			if (!live) {
-				lossTimer ??= setTimeout(() => tour.abort(), ANCHOR_LOSS_MS);
+				lossTimer ??= setTimeout(() => tour.lost(), ANCHOR_LOSS_MS);
 				return;
 			}
 			clearTimeout(lossTimer);
@@ -174,15 +185,28 @@
 		};
 	}
 
-	function onWindowKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || event.defaultPrevented) return;
-		if (tour.run?.phase !== 'showing' || tour.run.surface !== 'desktop') return;
+	function after(anchor: HTMLElement): HTMLElement | null {
+		for (const element of document.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+			const follows = anchor.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING;
+			if (follows && !card?.contains(element) && element.checkVisibility()) return element;
+		}
+		return null;
+	}
+
+	function onCardKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Tab' || tour.run?.surface !== 'desktop' || !card) return;
+		const controls = card.querySelectorAll<HTMLElement>(FOCUSABLE);
+		const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
+		const anchor = tour.anchor();
+		if (!anchor || document.activeElement !== edge) return;
+		const target = event.shiftKey ? anchor : after(anchor);
+		if (!target) return;
 		event.preventDefault();
-		tour.dismiss();
+		target.focus();
 	}
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydown={(event) => tour.desktopEscape(event, preferences.state)} />
 
 {#if target && tour.run}
 	<Portal to={target}>
@@ -193,6 +217,8 @@
 			onskip={() => tour.dismiss()}
 			onback={() => tour.back()}
 			onnext={() => tour.next()}
+			onfocuschange={(inside) => tour.cardFocus(inside)}
+			onkeydown={onCardKeydown}
 		/>
 	</Portal>
 {/if}

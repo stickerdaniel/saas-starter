@@ -65,9 +65,11 @@ afterEach(async () => {
 
 const sheet = () => document.querySelector('[data-mobile="true"]');
 
-function navigate(from: string, to: string) {
+function navigate(from: string | null, to: string) {
 	const url = (path: string) => ({ url: new URL(path, 'https://app.test') });
-	for (const listener of navigation.listeners) listener({ from: url(from), to: url(to) });
+	for (const listener of navigation.listeners) {
+		listener({ from: from === null ? null : url(from), to: url(to) });
+	}
 	flushSync();
 }
 
@@ -105,6 +107,19 @@ describe('authenticated layout on a phone', () => {
 	it('keeps the sheet a tour holds through a same-path navigation', async () => {
 		await openSheet(true);
 		navigate('/en/app/ai-chat', '/en/app/ai-chat?thread=t1');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(sheet()?.getAttribute('data-state')).toBe('open');
+	});
+
+	it('closes an unheld sheet on the first navigation of the page', async () => {
+		await openSheet(false);
+		navigate(null, '/en/app/community-chat');
+		await vi.waitFor(() => expect(sheet()).toBeNull());
+	});
+
+	it('keeps a held sheet through the first navigation of the page', async () => {
+		await openSheet(true);
+		navigate(null, '/en/app/community-chat');
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(sheet()?.getAttribute('data-state')).toBe('open');
 	});

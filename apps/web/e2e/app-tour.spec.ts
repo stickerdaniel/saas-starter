@@ -24,6 +24,17 @@ const sheet = (page: Page) => page.locator('[data-mobile="true"][data-sidebar="s
 const admission = (page: Page) =>
 	page.evaluate(() => document.documentElement.dataset.tourAdmission ?? null);
 
+/** Waits for the shell to settle admission and declines a consent banner that held it back. */
+async function settleConsent(page: Page) {
+	await expect(page.locator('html[data-tour-admission]')).toBeAttached({ timeout: 30_000 });
+	if ((await admission(page)) !== 'skipped-consent') return;
+	await page
+		.getByTestId('analytics-consent-banner')
+		.getByRole('button', { name: 'Decline' })
+		.click();
+	await expect(page.getByTestId('analytics-consent-banner')).toBeHidden();
+}
+
 async function freshAccount(page: Page, role: AccountRole = 'user'): Promise<TestAccount> {
 	const email = `tour-${role}-${crypto.randomUUID()}@e2e.example.com`;
 	ownTestEmail(email, 'userEmails');
@@ -33,9 +44,8 @@ async function freshAccount(page: Page, role: AccountRole = 'user'): Promise<Tes
 	const viewport = page.viewportSize();
 	await page.setViewportSize(DESKTOP);
 	await signInAsTestUser(page, account);
+	await settleConsent(page);
 	if (viewport) await page.setViewportSize(viewport);
-	const banner = page.getByTestId('analytics-consent-banner');
-	if (await banner.isVisible()) await banner.getByRole('button', { name: 'Decline' }).click();
 	return account;
 }
 
@@ -58,6 +68,9 @@ async function focusIn(page: Page) {
 				.querySelector('[data-mobile="true"][data-sidebar="sidebar"]')
 				?.contains(active),
 			main: !!document.getElementById('main-content')?.contains(active),
+			app: [...document.querySelectorAll('#main-content, [data-slot="sidebar-inner"]')].some(
+				(part) => part.contains(active)
+			),
 			tag: active?.tagName.toLowerCase() ?? null,
 			trigger: active?.getAttribute('data-sidebar') === 'trigger'
 		};
@@ -81,6 +94,7 @@ async function signInElsewhere(browser: Browser, account: TestAccount) {
 	);
 	const page = await context.newPage();
 	await signInAsTestUser(page, account);
+	await settleConsent(page);
 	await openFresh(page, '/en/app/community-chat');
 	return { context, page };
 }
@@ -106,11 +120,11 @@ test.describe('app tour on a desktop', () => {
 
 		await card(page).getByRole('button', { name: 'Next' }).focus();
 		await page.keyboard.press('Tab');
-		expect(await focusIn(page)).toMatchObject({ card: false });
+		expect(await focusIn(page)).toMatchObject({ card: false, app: true });
 		await expect(card(page)).toBeVisible();
 		await card(page).getByRole('button', { name: 'Skip' }).focus();
 		await page.keyboard.press('Shift+Tab');
-		expect(await focusIn(page)).toMatchObject({ card: false });
+		expect(await focusIn(page)).toMatchObject({ card: false, app: true });
 
 		await card(page).getByRole('button', { name: 'Next' }).click();
 		await card(page).getByRole('button', { name: 'Next' }).click();
@@ -221,6 +235,15 @@ test.describe('app tour on a phone', () => {
 		expect(seen.every((focus) => focus.sheet)).toBe(true);
 		expect(seen.some((focus) => !focus.card)).toBe(true);
 		expect(seen.some((focus, i) => i > 0 && focus.card && !seen[i - 1]!.card)).toBe(true);
+		await card(page).getByRole('button', { name: 'Skip' }).focus();
+		const back = [];
+		for (let i = 0; i < 12; i++) {
+			await page.keyboard.press('Shift+Tab');
+			back.push(await focusIn(page));
+		}
+		expect(back.every((focus) => focus.sheet)).toBe(true);
+		expect(back.some((focus) => !focus.card)).toBe(true);
+		expect(back.some((focus, i) => i > 0 && focus.card && !back[i - 1]!.card)).toBe(true);
 		await page
 			.locator('#main-content')
 			.getByRole('button')
@@ -228,11 +251,18 @@ test.describe('app tour on a phone', () => {
 			.evaluate((el: HTMLElement) => el.focus());
 		await expect.poll(async () => (await focusIn(page)).sheet).toBe(true);
 
-		await page.mouse.click(MOBILE.width - 20, MOBILE.height - 40);
+		const backdrop = { x: MOBILE.width - 20, y: MOBILE.height - 40 };
+		expect(
+			await page.evaluate(
+				({ x, y }) => document.elementFromPoint(x, y)?.getAttribute('data-slot'),
+				backdrop
+			)
+		).toBe('sheet-overlay');
+		await page.mouse.click(backdrop.x, backdrop.y);
 		await expect(sheet(page)).toBeVisible();
 		await expect(card(page).getByRole('heading')).toHaveText('Your account');
 
-		await sheet(page).locator('#user-menu-trigger').click();
+		await sheet(page).locator('#user-menu-trigger').click({ timeout: 5_000 });
 		await expect(page.getByRole('menu')).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('menu')).toBeHidden();

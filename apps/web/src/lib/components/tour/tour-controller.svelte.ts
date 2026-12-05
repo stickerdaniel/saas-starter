@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'svelte';
+import type { AnalyticsState } from '#lib/analytics/controller.js';
 import type { Root as SidebarRoot, useSidebar } from '@repo/ui/src/components/ui/sidebar/index.ts';
 import { documentReloading } from '#lib/hooks/document-reload.js';
 import {
@@ -10,7 +11,7 @@ import {
 } from './admission';
 import { stepsFor, type Tour, type TourOutcome, type TourStep } from './tours';
 
-export type TourIdentity = { userId: string; role: string | undefined };
+export type TourIdentity = { userId: string; role: string | undefined; session: string };
 
 export type TourShell = {
 	sidebar: Pick<
@@ -45,7 +46,8 @@ export type TourRun = {
 type SheetHandlers = NonNullable<ComponentProps<typeof SidebarRoot>['mobileSheetContentProps']>;
 
 const ANCHOR_WAIT_MS = 2000;
-const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export const FOCUSABLE =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -98,13 +100,18 @@ function clearHighlight(): void {
 
 export class AppTour {
 	run = $state<TourRun | null>(null);
-	#finishing = $state(false);
+	#finishing: number | null = null;
 	#shell: TourShell | null = null;
 	#runs = 0;
 	#requests = 0;
+	#generation = 0;
+	#identity: string | null = null;
+	#statusRequests = 0;
 	#closeFocus: HTMLElement | null | undefined;
-	#status: { userId: string; value: StatusSignal } | null = $state(null);
+	#cardFocused = false;
+	#status: { userId: string; request: number; value: StatusSignal } | null = $state(null);
 	#autoPending = false;
+	#readmit: (() => void) | null = null;
 
 	constructor(
 		readonly tour: Tour,
@@ -139,26 +146,28 @@ export class AppTour {
 
 	connect(shell: TourShell): () => void {
 		this.#shell = shell;
+		const input = () => this.#readmit?.();
+		window.addEventListener('keydown', input, { capture: true });
+		window.addEventListener('pointerdown', input, { capture: true });
 		return () => {
-			this.#requests++;
+			window.removeEventListener('keydown', input, { capture: true });
+			window.removeEventListener('pointerdown', input, { capture: true });
+			this.#readmit = null;
+			this.#supersede();
 			this.abort();
-			if (this.#autoPending) documentAdmission.settle({ kind: 'skipped', reason: 'cancelled' });
 			this.#shell = null;
 		};
 	}
 
 	admit(signals: () => AdmissionSignals): void {
+		this.#readmit = () => this.admit(signals);
 		if (documentAdmission.settled || this.#autoPending) return;
 		const current = signals();
 		const session = current.session;
 		if (session !== 'pending' && !session.impersonated && this.#status?.userId !== session.userId) {
 			this.#requestStatus(session.userId);
 		}
-		const status =
-			session !== 'pending' && this.#status?.userId === session.userId
-				? this.#status.value
-				: 'pending';
-		const verdict = admit(current, status, documentAdmission.inputSeen);
+		const verdict = admit(current, this.#statusOf(current), documentAdmission.inputSeen);
 		if (verdict === 'waiting') return;
 		if (verdict !== 'eligible') {
 			documentAdmission.settle(verdict);
@@ -166,55 +175,80 @@ export class AppTour {
 		}
 		if (session === 'pending') return;
 		this.#autoPending = true;
-		void this.#start('auto', session, () => admit(signals(), status, documentAdmission.inputSeen))
+		const generation = this.#generation;
+		void this.#start('auto', session, () => {
+			const now = signals();
+			if (generation !== this.#generation) return 'waiting';
+			return admit(now, this.#statusOf(now), documentAdmission.inputSeen);
+		})
 			.then((started) => {
-				if (!this.#autoPending) return;
+				if (!this.#autoPending || generation !== this.#generation) return;
 				documentAdmission.settle(
 					started === true ? { kind: 'started' } : { kind: 'skipped', reason: started }
 				);
 			})
 			.finally(() => {
-				this.#autoPending = false;
+				if (generation === this.#generation) this.#autoPending = false;
 			});
 	}
 
+	#statusOf({ session }: AdmissionSignals): StatusSignal {
+		return session !== 'pending' && this.#status?.userId === session.userId
+			? this.#status.value
+			: 'pending';
+	}
+
 	#requestStatus(userId: string): void {
-		this.#status = { userId, value: 'pending' };
-		this.backend.status(userId).then(
-			(value) => {
-				if (this.#status?.userId === userId) this.#status = { userId, value };
-			},
-			() => {
-				if (this.#status?.userId === userId) this.#status = { userId, value: 'refused' };
-			}
-		);
+		const request = ++this.#statusRequests;
+		this.#status = { userId, request, value: 'pending' };
+		const answer = (value: StatusSignal) => {
+			if (this.#status?.request === request) this.#status = { userId, request, value };
+		};
+		this.backend.status(userId).then(answer, () => answer('refused'));
 	}
 
-	identityChanged(userId: string | null): void {
-		if (this.#status && this.#status.userId !== userId) this.#status = null;
-		if (this.run && this.run.userId !== userId) {
-			this.#requests++;
-			this.abort();
+	#cancelAdmission(): void {
+		if (!documentAdmission.settled && (this.#autoPending || this.#status)) {
+			documentAdmission.settle({ kind: 'skipped', reason: 'cancelled' });
 		}
+		this.#autoPending = false;
 	}
 
-	requestStart(): void {
+	#supersede(): void {
+		this.#cancelAdmission();
+		this.#generation++;
+		this.#requests++;
+		this.#status = null;
+		this.#finishing = null;
+	}
+
+	identityChanged(key: string | null): void {
+		const previous = this.#identity;
+		this.#identity = key;
+		if (previous === null || previous === key) return;
+		this.#supersede();
+		this.abort();
+	}
+
+	requestStart(): () => void {
 		const request = ++this.#requests;
-		requestAnimationFrame(() => {
-			if (request !== this.#requests) return;
-			const identity = this.#shell?.identity();
-			if (!identity || this.#finishing) return;
-			if (this.#autoPending) {
-				this.#autoPending = false;
+		const identity = this.#shell?.identity() ?? null;
+		return () =>
+			requestAnimationFrame(() => {
+				if (!identity || request !== this.#requests || this.#finishing !== null) return;
 				documentAdmission.settle({ kind: 'skipped', reason: 'cancelled' });
-			}
-			void this.#start('menu', identity);
-		});
+				this.#autoPending = false;
+				void this.#start('menu', identity);
+			});
+	}
+
+	cardFocus(inside: boolean): void {
+		this.#cardFocused = inside;
 	}
 
 	async #start(
 		trigger: TourRun['trigger'],
-		identity: TourIdentity,
+		identity: Pick<TourIdentity, 'userId' | 'role'>,
 		recheck?: () => ReturnType<typeof admit>
 	): Promise<true | SkipReason> {
 		const shell = this.#shell;
@@ -222,6 +256,7 @@ export class AppTour {
 		const surface: Surface = shell.sidebar.isMobile ? 'mobile' : 'desktop';
 		if (surface === 'desktop' && !shell.sidebar.open) return 'collapsed';
 		this.abort();
+		this.#closeFocus = undefined;
 		const id = ++this.#runs;
 		const openedSheet = surface === 'mobile' && !shell.sidebar.openMobile;
 		const active = document.activeElement;
@@ -285,9 +320,21 @@ export class AppTour {
 		else this.abort();
 	}
 
+	desktopEscape(event: KeyboardEvent, consent: AnalyticsState): void {
+		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		if (consent.enabled && consent.bannerOpen && consent.status !== 'pending') return;
+		if (this.run?.phase !== 'showing' || this.run.surface !== 'desktop') return;
+		event.preventDefault();
+		this.dismiss();
+	}
+
 	navigated(pathnameChanged: boolean): void {
-		if (!this.run || !pathnameChanged) return;
-		if (this.run.phase === 'showing' && !documentReloading()) this.#end('dismissed', false);
+		if (!pathnameChanged) return;
+		this.#cancelAdmission();
+		const run = this.run;
+		if (!run) return;
+		if (run.surface === 'mobile' && this.#shell?.sidebar.openMobile) this.#closeFocus = null;
+		if (run.phase === 'showing' && !documentReloading()) this.#end('dismissed', false);
 		else this.abort();
 	}
 
@@ -295,22 +342,30 @@ export class AppTour {
 		const run = this.run;
 		if (!run) return;
 		const shell = this.#shell;
-		const card = shell?.card();
-		const focusInCard = !!card && card.contains(document.activeElement);
 		this.#leave(run);
-		if (!shell) return;
-		if (run.openedSheet && shell.sidebar.openMobile) shell.sidebar.setOpenMobile(false);
-		if (focusInCard) {
+		if (shell && run.openedSheet && shell.sidebar.openMobile) shell.sidebar.setOpenMobile(false);
+	}
+
+	lost(): void {
+		const shell = this.#shell;
+		const hadFocus = this.#cardFocused;
+		if (!this.run || !shell) return;
+		this.abort();
+		if (!hadFocus) return;
+		requestAnimationFrame(() => {
+			const active = document.activeElement;
+			if (active && active !== document.body) return;
 			const target =
 				shell.sidebar.isMobile && shell.sidebar.openMobile
 					? (shell.sheet()?.querySelector<HTMLElement>('#user-menu-trigger') ?? null)
 					: document.querySelector<HTMLElement>('[data-sidebar="trigger"]');
-			requestAnimationFrame(() => target?.focus());
-		}
+			if (focusable(target, null)) target.focus();
+		});
 	}
 
 	#leave(run: TourRun): void {
 		if (this.run?.id === run.id) this.run = null;
+		this.#cardFocused = false;
 		clearHighlight();
 	}
 
@@ -340,15 +395,18 @@ export class AppTour {
 	}
 
 	#finish(userId: string, outcome: TourOutcome): void {
-		this.#finishing = true;
+		const generation = this.#generation;
+		this.#finishing = generation;
 		this.backend
 			.finish(userId, outcome)
 			.then(
 				() => {},
-				() => this.backend.finishFailed()
+				() => {
+					if (generation === this.#generation) this.backend.finishFailed();
+				}
 			)
 			.finally(() => {
-				this.#finishing = false;
+				if (this.#finishing === generation) this.#finishing = null;
 			});
 	}
 }

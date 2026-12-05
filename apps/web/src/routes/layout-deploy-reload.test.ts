@@ -74,6 +74,7 @@ vi.mock(
 	() => import('./test-fixtures/UploadsProbe.svelte')
 );
 
+import { documentReloading } from '#lib/hooks/document-reload.js';
 import { provided } from './test-fixtures/UploadsProbe.svelte';
 import RootLayout from './+layout.svelte';
 
@@ -161,6 +162,7 @@ describe('navigation after a deploy', () => {
 			state.updated.current = true;
 			navigate('https://example.com/en', 'https://example.com/en/pricing', type);
 			expect(documentLoads).toEqual(['https://example.com/en/pricing']);
+			expect(documentReloading()).toBe(true);
 		}
 	);
 

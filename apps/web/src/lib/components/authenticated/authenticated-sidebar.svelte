@@ -25,7 +25,7 @@
 		onLoadMoreThreads?: () => void;
 		/** Rendered at the top of the footer, above the footer links */
 		footerStart?: Snippet;
-		onStartTour?: () => void;
+		onStartTour?: () => () => void;
 	}
 
 	let {

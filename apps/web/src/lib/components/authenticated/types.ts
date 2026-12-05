@@ -76,6 +76,6 @@ export type ShellTourBridge = { sidebarElement: HTMLElement | null; passkey: Pas
 export type ShellTour = {
 	holdsMobileSheet(): boolean;
 	sheetContentProps: ComponentProps<typeof SidebarRoot>['mobileSheetContentProps'];
-	requestStart(): void;
+	requestStart(): () => void;
 	bridge: Snippet<[ShellTourBridge]>;
 };

@@ -17,7 +17,7 @@
 	tour={{
 		holdsMobileSheet: () => holds,
 		sheetContentProps: {},
-		requestStart: () => {},
+		requestStart: () => () => {},
 		bridge
 	}}
 />

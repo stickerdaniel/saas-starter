@@ -11,7 +11,9 @@
 		index,
 		onskip,
 		onback,
-		onnext
+		onnext,
+		onfocuschange,
+		onkeydown
 	}: {
 		ref?: HTMLElement | null;
 		steps: TourStep[];
@@ -19,6 +21,8 @@
 		onskip: () => void;
 		onback: () => void;
 		onnext: () => void;
+		onfocuschange: (inside: boolean) => void;
+		onkeydown: (event: KeyboardEvent) => void;
 	} = $props();
 
 	const { t } = getTranslate();
@@ -30,10 +34,18 @@
 <div
 	bind:this={ref}
 	role="dialog"
+	tabindex="-1"
 	aria-modal="false"
 	aria-labelledby="{id}-title"
 	aria-describedby="{id}-body"
 	data-testid="tour-card"
+	{onkeydown}
+	onfocusin={() => onfocuschange(true)}
+	onfocusout={(event) => {
+		if (event.relatedTarget instanceof Node && !ref?.contains(event.relatedTarget)) {
+			onfocuschange(false);
+		}
+	}}
 	class="invisible fixed top-(--tour-top) left-(--tour-left) z-50 w-(--tour-width) rounded-xl bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 before:absolute before:size-2.5 before:rotate-45 before:bg-popover data-placement:visible data-[placement=above]:before:-bottom-1.25 data-[placement=above]:before:left-(--tour-arrow) data-[placement=below]:before:-top-1.25 data-[placement=below]:before:left-(--tour-arrow) data-[placement=right]:before:top-(--tour-arrow) data-[placement=right]:before:-left-1.25"
 >
 	<div class="flex max-h-(--tour-max-height) flex-col gap-3 overflow-y-auto p-3.5">

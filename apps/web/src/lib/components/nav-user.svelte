@@ -36,11 +36,11 @@
 
 	interface Props {
 		user: { name: string; email: string; avatar: string };
-		onStartTour?: () => void;
+		onStartTour?: () => () => void;
 	}
 
 	let { user, onStartTour }: Props = $props();
-	let tourRequested = false;
+	let startTour: (() => void) | null = null;
 	const sidebar = useSidebar();
 
 	// Impersonation state comes from the live session, not a parent prop: while an
@@ -104,9 +104,10 @@
 	<Sidebar.MenuItem>
 		<DropdownMenu.Root
 			onOpenChangeComplete={(open) => {
-				if (open || !tourRequested) return;
-				tourRequested = false;
-				onStartTour?.();
+				if (open || !startTour) return;
+				const start = startTour;
+				startTour = null;
+				start();
 			}}
 		>
 			<DropdownMenu.Trigger id="user-menu-trigger">
@@ -195,7 +196,7 @@
 						<T keyName="app.user_menu.billing" />
 					</DropdownMenu.Item>
 					{#if onStartTour && impersonation.canSignOut}
-						<DropdownMenu.Item onSelect={() => (tourRequested = true)}>
+						<DropdownMenu.Item onSelect={() => (startTour = onStartTour())}>
 							<SignpostIcon />
 							<T keyName="app.user_menu.take_tour" />
 						</DropdownMenu.Item>
