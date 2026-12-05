@@ -20,11 +20,14 @@ const { resolveSourceEnv } =
 		) => Effect.Effect<Record<string, unknown>>;
 	};
 
-const RUNTIME = { API_URL: 'https://runtime.example', SECRET: Redacted.make('runtime-secret') };
+const RUNTIME = {
+	G6_FIXTURE_API_URL: 'https://runtime.example',
+	G6_FIXTURE_SECRET: Redacted.make('runtime-secret')
+};
 
 async function buildThroughProvider(buildEnv?: Record<string, string | Redacted.Redacted<string>>) {
 	const rootDir = await makeKitProject();
-	const probe = await envProbe(['API_URL', 'SECRET', 'TOKEN']);
+	const probe = await envProbe(['G6_FIXTURE_API_URL', 'G6_FIXTURE_SECRET', 'G6_FIXTURE_TOKEN']);
 	const props = await svelteKitWorkerProps({
 		name: 'kit-fixture',
 		rootDir,
@@ -44,22 +47,28 @@ async function buildThroughProvider(buildEnv?: Record<string, string | Redacted.
 describe('G6 WorkerProvider builds the source with buildEnv', () => {
 	it('builds with the literals of env without buildEnv', async () => {
 		const { child, metadata } = await buildThroughProvider();
-		expect(child).toMatchObject({ API_URL: 'https://runtime.example', SECRET: 'runtime-secret' });
+		expect(child).toMatchObject({
+			G6_FIXTURE_API_URL: 'https://runtime.example',
+			G6_FIXTURE_SECRET: 'runtime-secret'
+		});
 		expect(metadata).toHaveLength(1);
 		expect(metadata[0]).not.toHaveProperty('buildEnv');
 	}, 120_000);
 
 	it('builds with buildEnv in place of the literals of env and hashes it', async () => {
 		const { child, metadata } = await buildThroughProvider({
-			API_URL: 'https://build.example',
-			TOKEN: Redacted.make('build-token')
+			G6_FIXTURE_API_URL: 'https://build.example',
+			G6_FIXTURE_TOKEN: Redacted.make('build-token')
 		});
-		expect(child).toMatchObject({ API_URL: 'https://build.example', TOKEN: 'build-token' });
-		expect(child).not.toHaveProperty('SECRET');
+		expect(child).toMatchObject({
+			G6_FIXTURE_API_URL: 'https://build.example',
+			G6_FIXTURE_TOKEN: 'build-token'
+		});
+		expect(child).not.toHaveProperty('G6_FIXTURE_SECRET');
 		expect(metadata).toHaveLength(1);
 		expect(metadata[0]?.buildEnv).toEqual({
-			API_URL: 'https://build.example',
-			TOKEN: 'build-token'
+			G6_FIXTURE_API_URL: 'https://build.example',
+			G6_FIXTURE_TOKEN: 'build-token'
 		});
 	}, 120_000);
 });
