@@ -104,7 +104,7 @@
 		"@repo/ui": "workspace:*",
 		"@resvg/resvg-js": "2.6.2",
 		"@sentry/core": "11.15.0",
-		"@sveltejs/adapter-auto": "8.0.1",
+		"@sveltejs/adapter-auto": "9.0.0",
 		"@sveltejs/adapter-cloudflare": "8.0.2",
 		"@sveltejs/adapter-node": "6.0.5",
 		"@sveltejs/adapter-vercel": "7.0.5",

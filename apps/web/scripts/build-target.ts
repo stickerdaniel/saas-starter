@@ -1,14 +1,16 @@
 type BuildEnv = Partial<Record<string, string>>;
 
 /**
- * The adapter a build uses. Workers Builds sets WORKERS_CI, which adapter-auto does not
- * recognize, so it selects adapter-cloudflare directly. NODE_ADAPTER=1 opts into
- * adapter-node for self-hosted (Coolify/Nixpacks) builds. Everything else goes through
- * adapter-auto, which picks Vercel (VERCEL) before Cloudflare Pages (CF_PAGES).
+ * The adapter a build uses. Workers Builds sets WORKERS_CI and selects the pinned
+ * adapter-cloudflare directly. NODE_ADAPTER=1 opts into adapter-node for self-hosted
+ * (Coolify/Nixpacks) builds. Pages sets CF_PAGES, which adapter-auto 9 does not recognize, so
+ * a Pages build without VERCEL also selects adapter-cloudflare. VERCEL and every other host go
+ * through adapter-auto.
  */
 export function buildAdapter(env: BuildEnv = process.env): 'cloudflare' | 'node' | 'auto' {
 	if (env.WORKERS_CI) return 'cloudflare';
 	if (env.NODE_ADAPTER === '1') return 'node';
+	if (env.CF_PAGES && !env.VERCEL) return 'cloudflare';
 	return 'auto';
 }
 
@@ -18,6 +20,5 @@ export function buildAdapter(env: BuildEnv = process.env): 'cloudflare' | 'node'
  * resolved manifest in the server bundle instead.
  */
 export function isCloudflareBuild(env: BuildEnv = process.env): boolean {
-	const adapter = buildAdapter(env);
-	return adapter === 'cloudflare' || (adapter === 'auto' && !env.VERCEL && !!env.CF_PAGES);
+	return buildAdapter(env) === 'cloudflare';
 }

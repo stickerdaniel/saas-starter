@@ -17,7 +17,7 @@ import { buildAdapter, isCloudflareBuild } from './build-target';
 describe('varlock Cloudflare env delivery', () => {
 	it.each([
 		[{ WORKERS_CI: '1' }, 'cloudflare', true],
-		[{ CF_PAGES: '1' }, 'auto', true],
+		[{ CF_PAGES: '1' }, 'cloudflare', true],
 		[{ WORKERS_CI: '1', NODE_ADAPTER: '1' }, 'cloudflare', true],
 		[{ CF_PAGES: '1', NODE_ADAPTER: '1' }, 'node', false],
 		[{ CF_PAGES: '1', VERCEL: '1' }, 'auto', false],
