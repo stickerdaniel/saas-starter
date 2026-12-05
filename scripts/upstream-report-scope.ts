@@ -49,7 +49,7 @@ export const UPSTREAM_REPORT_TEST_INPUTS = [
 	'packages/tooling/src/vitest-settings.ts',
 	'tsconfig.tooling.json',
 	// The job itself, which one test also reads, and the selection it runs.
-	'.github/workflows/static-checks.yml',
+	'.github/workflows/unit-tests.yml',
 	'scripts/upstream-report-scope.ts',
 	// Line endings of every input on checkout, which an attributes file in any ancestor
 	// directory can change without changing the input itself.

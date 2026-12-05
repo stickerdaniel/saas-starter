@@ -25,6 +25,8 @@ For a fork, run `gh repo fork stickerdaniel/saas-starter --clone --fork-name my-
 git rm -r --ignore-unmatch packages/create-saas-starter .github/workflows/create-saas-starter.yml 'scripts/create-saas-starter*.test.ts'
 ```
 
+A project created with `--without-tests` records the omitted `tests` path set in `.upstream-sync.json`. The upstream-sync skill lists an upstream commit that changes only test files as `(omitted-only)`. Leave test files out when you port any upstream commit.
+
 An ordinary merge cannot connect an existing content copy to this history, because it has no common base to work from. To switch models, create a branch from `upstream/main` and replay your product changes onto it.
 
 ## Send fixes back upstream

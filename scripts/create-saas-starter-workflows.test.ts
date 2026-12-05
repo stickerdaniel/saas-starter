@@ -247,6 +247,7 @@ const READ_FROM_THE_CHECKOUT = {
 	'scripts/create-saas-starter-workflows.test.ts': [
 		'.github/workflows/create-saas-starter.yml',
 		'.github/workflows/static-checks.yml',
+		'.github/workflows/unit-tests.yml',
 		'.github/workflows/windows-process-lifecycle.yml',
 		'.github/workflows/template-setup-windows.yml',
 		'package.json',
@@ -669,8 +670,12 @@ describe('creator workflows', () => {
 		);
 	});
 
-	it('installs the frozen locks before static and Windows checks', () => {
-		const { jobs } = parseYaml(read('.github/workflows/static-checks.yml')) as ReleaseWorkflow;
+	it('installs the frozen locks before static, unit and Windows checks', () => {
+		const jobs = Object.fromEntries(
+			['static-checks.yml', 'unit-tests.yml'].flatMap((file) =>
+				Object.entries((parseYaml(read(`.github/workflows/${file}`)) as ReleaseWorkflow).jobs)
+			)
+		);
 		const windowsLifecycle = read('.github/workflows/windows-process-lifecycle.yml');
 		// Each job's first Bun command must install the frozen lock, so no check runs on a stale or rewritten one.
 		// Jobs that read nothing postinstall generates may skip the install scripts.

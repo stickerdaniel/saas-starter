@@ -1,0 +1,224 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Main pushes and PRs supersede older checks. A rerun keeps a group of its own,
+# so rerunning an older run cannot cancel the current head's checks.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+env:
+  BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
+
+jobs:
+  unit-test-shards:
+    name: Unit Tests (${{ matrix.workspace }} ${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.count }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      # One Vitest run executes its projects one after another, so each project gets its own
+      # jobs. Every project in vite.config.ts needs one complete 1..count set here, which
+      # scripts/workflow-artifacts.test.ts checks. An app shard spends most of its time on
+      # jsdom setup, imports and transforms, which shrink with fewer files per shard. Vitest
+      # places files by a hash of their path; scripts/vitest-sequencer.ts deals the 15 heavy
+      # tooling suites (18 to 38 s each) in snake order instead, one or two per tooling shard.
+      matrix:
+        include:
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 1, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 2, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 3, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 4, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 5, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 6, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 7, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 8, count: 8 }
+          - { workspace: apps/web, script: 'test:files', project: tooling, shard: 1, count: 2 }
+          - { workspace: apps/web, script: 'test:files', project: tooling, shard: 2, count: 2 }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 1,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 2,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 3,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 4,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 5,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: backend,
+              shard: 6,
+              count: 6
+            }
+          - {
+              workspace: packages/backend,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - { workspace: packages/ui, script: 'test:files', project: ui, shard: 1, count: 1 }
+          - {
+              workspace: packages/emails,
+              script: 'test:files',
+              project: emails,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/emails,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/tooling,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/tooling,
+              script: 'test:files',
+              project: tooling-jsdom,
+              shard: 1,
+              count: 1
+            }
+          - {
+              workspace: packages/eslint-plugin,
+              script: 'test:files',
+              project: tooling,
+              shard: 1,
+              count: 1
+            }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 1, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 2, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 3, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 4, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 5, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 6, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 7, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 8, count: 8 }
+    env:
+      PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
+      PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd ${{ matrix.workspace }} ${{ matrix.script }} --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.count }}
+
+  unit-tests:
+    name: Unit Tests
+    needs: unit-test-shards
+    if: always()
+    runs-on: ${{ vars.CI_CONTROL_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 2
+    steps:
+      # A cancelled run keeps this always() job alive but skips steps that rely on
+      # the implicit success(), so the shard check must run in every outcome.
+      - name: Require every unit test shard to pass
+        if: always()
+        env:
+          SHARD_RESULT: ${{ needs.unit-test-shards.result }}
+        run: |
+          if [ "$SHARD_RESULT" != 'success' ]; then
+            echo "::error::Every unit test shard must pass; result was $SHARD_RESULT."
+            exit 1
+          fi
+
+  upstream-report-tests:
+    name: Upstream Report Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The selection compares the event's base and head commits, which needs only contents.
+    permissions:
+      contents: read
+    steps:
+      # A pull request checks out only the suite's inputs, as listed in
+      # scripts/upstream-report-scope.ts, so a test that reads any other path fails here rather
+      # than being skipped when that path changes. Non-cone mode leaves out root files the list
+      # does not name, and the blobless clone leaves their objects out of the repository.
+      - if: github.event_name == 'pull_request' && vars.CI_FULL_SUITE != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.agents/skills/upstream-report/
+            /package.json
+            /bun.lock
+            /bunfig.toml
+            /.npmrc
+            /patches/
+            /packages/eslint-plugin/package.json
+            /packages/tooling/package.json
+            /packages/tooling/src/vitest-settings.ts
+            /tsconfig.tooling.json
+            /.github/workflows/unit-tests.yml
+            /scripts/upstream-report-scope.ts
+            **/.gitattributes
+      # Every other run reads the full tree, so a test that tolerates a missing undeclared input
+      # still sees it there.
+      - if: github.event_name != 'pull_request' || vars.CI_FULL_SUITE == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      # The check is required, so the job always reports and only runs the suite when a
+      # pull request changes one of its inputs. A missing selection runs it.
+      - name: Select the upstream report tests
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL_SUITE: ${{ vars.CI_FULL_SUITE }}
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bun scripts/upstream-report-scope.ts
+      # The tests read no generated file. Without lazy fetching, reading an object outside a
+      # sparse checkout fails instead of downloading it; the checkout itself still needs to
+      # fetch. A full checkout is no partial clone, so there it changes nothing.
+      - if: steps.scope.outputs.run != 'false'
+        env:
+          GIT_NO_LAZY_FETCH: '1'
+        run: bun install --frozen-lockfile --ignore-scripts
+      - if: steps.scope.outputs.run != 'false' && hashFiles('.agents/skills/upstream-report/scripts/*.test.ts') != ''
+        env:
+          GIT_NO_LAZY_FETCH: '1'
+        run: bun run test:upstream-report
