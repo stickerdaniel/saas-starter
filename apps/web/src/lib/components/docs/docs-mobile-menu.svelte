@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { getTranslate } from '@tolgee/svelte';
 	import { Popover as PopoverPrimitive } from 'bits-ui';
 	import * as Popover from '@repo/ui/src/components/ui/popover/index.ts';
 	import type { DocsNavSection } from '#lib/docs/navigation.js';
@@ -22,6 +23,8 @@
 		currentSlug: string;
 		lang: string;
 	} = $props();
+
+	const { t } = getTranslate();
 </script>
 
 <Popover.Root bind:open>
@@ -38,6 +41,7 @@
 			alignOffset={-16}
 			sideOffset={14}
 			preventScroll
+			aria-label={$t('docs.menu')}
 			class="docs-mobile-menu z-50 no-scrollbar overflow-y-auto bg-background text-foreground outline-hidden"
 		>
 			<DocsMobileLinks {links} {sections} {currentSlug} {lang} onnavigate={() => (open = false)} />

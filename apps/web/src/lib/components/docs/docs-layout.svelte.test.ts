@@ -234,6 +234,7 @@ describe('the docs layout', () => {
 				nav.textContent?.includes('Menu')
 			);
 		await vi.waitFor(() => expect(menu()).toBeDefined());
+		expect(menu()!.closest('[role="dialog"]')?.getAttribute('aria-label')).toBe('Menu');
 		const link = [...menu()!.querySelectorAll('a')].find(
 			(a) => a.textContent?.trim() === 'Code page'
 		)!;
