@@ -244,6 +244,19 @@ describe('OAuth tokens of ended sessions', () => {
 		expect(((await session.json()) as { user: { email: string } } | null)?.user.email).toBe(EMAIL);
 	});
 
+	it('refuse a refresh once the session is gone, before a page revokes them', async () => {
+		const t = harness();
+		const userId = await createUser(t);
+		const { clientId, tokens } = await connect(t, await signIn(t));
+
+		await t.mutation(components.betterAuth.adapter.deleteMany, {
+			input: { model: 'session', where: [{ field: 'userId', operator: 'eq', value: userId }] },
+			paginationOpts: { cursor: null, numItems: 10 }
+		});
+
+		expect(await refresh(t, clientId, tokens.refresh_token)).toMatchObject(rejected);
+	});
+
 	it('revokes tokens beyond one batch in scheduled pages and keeps offline grants', async () => {
 		vi.useFakeTimers();
 		const t = harness();
