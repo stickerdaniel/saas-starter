@@ -134,7 +134,11 @@ describe('MCP endpoint on the app origin', () => {
 			body: '{"jsonrpc":"2.0","id":1,"method":"server/discover"}'
 		});
 
-		const response = await postMcp({ request } as unknown as RequestEvent<never, never>);
+		const response = await postMcp({
+			request,
+			url: new URL(request.url),
+			fetch: backend(`${APP}/mcp`)
+		} as unknown as RequestEvent<never, never>);
 
 		expect(response.status).toBe(401);
 		expect(response.headers.get('WWW-Authenticate')).toBe('Bearer resource_metadata="x"');
@@ -147,5 +151,20 @@ describe('MCP endpoint on the app origin', () => {
 			cookie: null,
 			body: '{"jsonrpc":"2.0","id":1,"method":"server/discover"}'
 		});
+	});
+
+	it('answers 404 while the backend names its own origin as the resource', async () => {
+		const upstream = vi.fn();
+		vi.stubGlobal('fetch', upstream);
+		const request = new Request(`${APP}/mcp`, { method: 'POST', body: '{}' });
+
+		await expect(
+			postMcp({
+				request,
+				url: new URL(request.url),
+				fetch: backend(`${CONVEX_SITE}/mcp`)
+			} as unknown as RequestEvent<never, never>)
+		).rejects.toMatchObject({ status: 404 });
+		expect(upstream).not.toHaveBeenCalled();
 	});
 });

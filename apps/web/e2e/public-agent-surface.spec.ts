@@ -119,7 +119,8 @@ test.describe('public agent surface', () => {
 	});
 
 	// Agents find the MCP server from the site itself: the server card names the endpoint,
-	// and the app origin either hosts its protected resource metadata or serves none.
+	// whose challenge names metadata for that same endpoint. The app origin serves /mcp and
+	// its metadata only while it is the endpoint.
 	// Cheaper layers rejected because: the card, the metadata and the 401 come through the
 	// deployed adapter from the deployment's own backend, whose MCP_PUBLIC_ORIGIN decides
 	// where the resource lives.
@@ -133,20 +134,26 @@ test.describe('public agent surface', () => {
 		const endpoint = new URL(remotes[0]!.url);
 		expect(endpoint.pathname).toBe('/mcp');
 
-		const metadata = await request.get('/.well-known/oauth-protected-resource/mcp');
-		if (endpoint.origin === origin) {
-			expect(metadata.status()).toBe(200);
-			expect(await metadata.json()).toMatchObject({ resource: endpoint.href });
-		} else {
-			expect(metadata.status()).toBe(404);
-		}
-
-		const call = await request.post('/mcp', {
+		const call = await request.post(endpoint.href, {
 			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
 			data: { jsonrpc: '2.0', id: 1, method: 'server/discover' }
 		});
 		expect(call.status()).toBe(401);
-		expect(call.headers()['www-authenticate']).toMatch(/^Bearer resource_metadata="/);
+		const metadataUrl = /resource_metadata="([^"]+)"/.exec(
+			call.headers()['www-authenticate'] ?? ''
+		);
+		expect(metadataUrl).not.toBeNull();
+		const named = await request.get(metadataUrl![1]!);
+		expect(await named.json()).toMatchObject({ resource: endpoint.href });
+
+		const here = endpoint.origin === origin;
+		const metadata = await request.get('/.well-known/oauth-protected-resource/mcp');
+		expect(metadata.status()).toBe(here ? 200 : 404);
+		const appCall = await request.post('/mcp', {
+			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+			data: { jsonrpc: '2.0', id: 1, method: 'server/discover' }
+		});
+		expect(appCall.status()).toBe(here ? 401 : 404);
 
 		const llms = await (await request.get('/llms.txt')).text();
 		expect(llms).toContain(`(${origin}/.well-known/mcp/server-card.json)`);

@@ -107,7 +107,7 @@ A `POST` that passes the origin check and the bearer check with a body over 1,04
 ## Configuration
 
 - `MCP_PUBLIC_ORIGIN` (Convex backend, optional): the origin of the endpoint when Convex HTTP actions are served under a custom domain. It changes the resource URL in the protected resource metadata, the metadata URL in the 401 challenge, the resource new clients are linked to at registration, and the URL the Apps tab shows. The endpoint accepts tokens for both the Convex site URL and this origin.
-- The app's own origin: set `MCP_PUBLIC_ORIGIN` to the origin of `SITE_URL`. The app forwards `/mcp` to the Convex endpoint without the caller's cookies, and serves the protected resource metadata at both paths. While the metadata names another origin, the app answers both metadata paths with 404.
+- The app's own origin: set `MCP_PUBLIC_ORIGIN` to the origin of `SITE_URL`. The app forwards `/mcp` to the Convex endpoint without the caller's cookies, and serves the protected resource metadata at both paths. While the metadata names another origin, the app answers `/mcp` and both metadata paths with 404. A client registered for the Convex URL registers again before it uses the app URL.
 - Browser origins: a request without an `Origin` header proceeds, a request from the app's own origin gets CORS headers on every response, an internal error (HTTP 500) included, and any other origin gets HTTP 403. Add further origins to `ALLOWED_BROWSER_ORIGINS` in [`packages/backend/confect/oauth/resource.ts`](../../packages/backend/confect/oauth/resource.ts).
 - `post_community_message` runs the same code as the community chat, so it needs [billing](billing.md) configured. Without it the tool returns `Tool execution failed due to an internal server error.`
 

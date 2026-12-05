@@ -31,7 +31,7 @@ export async function fetchMcpResource(
 	convexSiteUrl: string,
 	fetch: typeof globalThis.fetch
 ): Promise<McpResource | undefined> {
-	const response = await fetch(`${convexSiteUrl}${METADATA_PATH}`);
+	const response = await fetch(`${convexSiteUrl}${METADATA_PATH}`, { credentials: 'omit' });
 	if (!response.ok) return undefined;
 	const metadata: unknown = await response.json();
 	const resource =
@@ -40,6 +40,15 @@ export async function fetchMcpResource(
 			: undefined;
 	if (typeof resource !== 'string' || !URL.canParse(resource)) return undefined;
 	return { url: new URL(resource), metadata, headers: response.headers };
+}
+
+export async function mcpResourceAt(
+	origin: string,
+	convexSiteUrl: string,
+	fetch: typeof globalThis.fetch
+): Promise<McpResource | undefined> {
+	const resource = await fetchMcpResource(convexSiteUrl, fetch);
+	return resource?.url.origin === origin ? resource : undefined;
 }
 
 export async function forwardToMcpEndpoint(
