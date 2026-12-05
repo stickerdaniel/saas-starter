@@ -625,8 +625,8 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 	},
 	// deployment_status names no pull request or current head, so a workflow group
 	// cannot tell a late older deployment from the newest one and would let it
-	// cancel the newer run. Only the browser tests queue per preview backend; the
-	// verdict writers post only for the newest deployment of the commit.
+	// cancel the newer run. The browser tests queue per preview backend. The two
+	// verdict writers queue per commit and post only for its newest deployment.
 	'e2e-preview-vercel.yml': (workflow) => {
 		expect(workflow.concurrency, 'no workflow group may cancel a newer deployment').toBeUndefined();
 		expectQueuedPerKey(
@@ -635,6 +635,18 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 			deploymentStatusJob(workflow.name!, 'backend-a', '2'),
 			deploymentStatusJob(workflow.name!, 'backend-b', '3')
 		);
+		const [failed, aggregate] = [
+			['e2e-deploy-failed', 'backend-a', '1'],
+			['aggregate', 'backend-b', '2']
+		].map(([job, backend, runId]) =>
+			resolveConcurrency(
+				workflow.jobs[job!]?.concurrency,
+				deploymentStatusJob(workflow.name!, backend!, runId!)
+			)
+		);
+		expect(failed, 'the verdict writers of one commit queue in one group').toEqual(aggregate);
+		expect(failed).toMatchObject({ cancel: false, queue: 'max' });
+		expect(failed!.group).toContain(NEWER_HEAD);
 	},
 	// The verdict reads the PR body of its triggering event, and `edited` and
 	// `synchronize` runs can enter concurrency out of order. Any group would let a
