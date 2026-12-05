@@ -78,6 +78,9 @@ interface Hold {
 	released: PromiseWithResolvers<void>;
 }
 
+/** Every build of the model reaches each effect within milliseconds. */
+const HOLD_DEADLINE_MS = 2_000;
+
 function asyncChild(reply: Promise<Reply>): SpawnedCommand {
 	const stream = async function* (pick: (reply: Reply) => string | undefined) {
 		yield pick(await reply) ?? '';
@@ -101,7 +104,8 @@ function commitOf(env: NodeJS.ProcessEnv): string | null {
  * real guard for `--cmd` between its claim and its push. A test holds a build
  * at any remote effect: a held write or delete applies when released, a read
  * held `before` reads when released, a read held `after` returns what it read
- * before the hold.
+ * before the hold. A hold that its build does not reach rejects `reached` when
+ * the build ends or after HOLD_DEADLINE_MS.
  */
 export function previewModel(origin: string | null) {
 	const state = {
@@ -117,6 +121,17 @@ export function previewModel(origin: string | null) {
 	const counts = new Map<string, number>();
 	const effects: Array<{ build: string; effect: Effect }> = [];
 
+	function miss(entry: Hold, reason: string) {
+		const reached = effects
+			.filter(({ build }) => build === entry.build)
+			.map(({ effect }) => effect);
+		entry.reached.reject(
+			new Error(
+				`Build ${entry.build} missed hold ${entry.effect} #${entry.occurrence} (${entry.phase}) ${reason}; it reached [${reached.join(', ')}].`
+			)
+		);
+	}
+
 	function hold(
 		build: string,
 		effect: Effect,
@@ -131,6 +146,12 @@ export function previewModel(origin: string | null) {
 			released: Promise.withResolvers()
 		};
 		holds.push(entry);
+		const deadline = setTimeout(
+			() => miss(entry, `within ${HOLD_DEADLINE_MS} ms`),
+			HOLD_DEADLINE_MS
+		);
+		const settled = () => clearTimeout(deadline);
+		entry.reached.promise.then(settled, settled);
 		return { reached: entry.reached.promise, release: () => entry.released.resolve() };
 	}
 
@@ -307,7 +328,7 @@ export function previewModel(origin: string | null) {
 		});
 
 		/** deployConvex, the preview setup and the final check, as `deploy.ts` runs them. */
-		async function run(): Promise<ConvexDeployment> {
+		async function runBuild(): Promise<ConvexDeployment> {
 			const platform = detectPlatform(env);
 			const deployment = await deployConvex(platform, execution, { management });
 			await setupPreviewEnv(deployment, platform, execution);
@@ -323,7 +344,16 @@ export function previewModel(origin: string | null) {
 			management,
 			execution,
 			abort: () => controller.abort(),
-			run,
+			run: () => {
+				const running = runBuild();
+				const ended = () => {
+					for (const entry of holds.filter(({ build }) => build === label)) {
+						miss(entry, 'before it ended');
+					}
+				};
+				running.then(ended, ended);
+				return running;
+			},
 			removed: () => vi.mocked(management.remove).mock.calls.map(([, name]) => name),
 			deploys: () => events.filter((event) => event.startsWith('bun x convex deploy'))
 		};
