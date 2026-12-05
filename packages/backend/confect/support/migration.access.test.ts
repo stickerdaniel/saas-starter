@@ -252,6 +252,22 @@ describe('visitor link', () => {
 		});
 	});
 
+	it('keeps a visitor history that is still moving for the first account', async () => {
+		const t = harness();
+		const owner = await visitor(t);
+		const first = await signIn(t, 'ada@example.com');
+		const second = await signIn(t, 'eve@example.com');
+		const fileIds = fileIdsNumbered(MOVE_BATCH + 1);
+		await addOwners(t, owner.userId, fileIds);
+
+		await t.mutation(linkVisitor, { visitorId: owner.userId, accountId: first.userId });
+		await t.mutation(linkVisitor, { visitorId: owner.userId, accountId: second.userId });
+		await runScheduled(t);
+
+		expect(await ownedBy(t, first.userId)).toEqual(fileIds);
+		expect(await ownedBy(t, second.userId)).toEqual([]);
+	}, 30_000);
+
 	it('takes the admin notes along from the legacy id through the visitor to the account', async () => {
 		const t = harness();
 		const owner = await visitor(t);
