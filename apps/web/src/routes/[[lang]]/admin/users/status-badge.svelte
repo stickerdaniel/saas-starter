@@ -3,15 +3,20 @@
 	import { Badge } from '@repo/ui/src/components/ui/badge/index.ts';
 
 	interface Props {
+		closedAt?: number | null;
 		banned: boolean;
 		emailVerified?: boolean;
 		testId?: string;
 	}
 
-	let { banned, emailVerified, testId }: Props = $props();
+	let { closedAt, banned, emailVerified, testId }: Props = $props();
 </script>
 
-{#if banned}
+{#if typeof closedAt === 'number'}
+	<Badge variant="secondary" data-testid={testId}>
+		<T keyName="admin.users.closed" />
+	</Badge>
+{:else if banned}
 	<Badge variant="destructive" data-testid={testId}>
 		<T keyName="admin.users.banned" />
 	</Badge>

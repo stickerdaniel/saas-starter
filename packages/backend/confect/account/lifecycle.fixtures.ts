@@ -40,7 +40,13 @@ let users = 0;
 
 export async function createUser(
 	t: Harness,
-	options: { email?: string; password?: string; emailVerified?: boolean; role?: string } = {}
+	options: {
+		email?: string;
+		password?: string;
+		emailVerified?: boolean;
+		role?: string;
+		isAnonymous?: boolean;
+	} = {}
 ) {
 	const now = Date.now();
 	const email = options.email ?? `user-${++users}@closure.test`;
@@ -52,6 +58,7 @@ export async function createUser(
 				email,
 				emailVerified: options.emailVerified ?? true,
 				role: options.role ?? 'user',
+				...(options.isAnonymous ? { isAnonymous: true } : {}),
 				createdAt: now,
 				updatedAt: now
 			}

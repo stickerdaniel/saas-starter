@@ -8,7 +8,10 @@
 			"impersonate": "Usurper",
 			"revoke_sessions": "Révoquer les Sessions",
 			"set_role": "Changer le Rôle",
-			"unban": "Débannir l'Utilisateur"
+			"unban": "Débannir l'Utilisateur",
+			"close_account": "Fermer le compte",
+			"reopen_account": "Rouvrir le compte",
+			"reopen_available_at": "Disponible à partir de {time}"
 		},
 		"audit_log": {
 			"action": {
@@ -17,7 +20,9 @@
 				"revoke_sessions": "Révoquer les sessions",
 				"set_role": "Définir le rôle",
 				"stop_impersonation": "Arrêter l'usurpation",
-				"unban_user": "Réintégrer l'utilisateur"
+				"unban_user": "Réintégrer l'utilisateur",
+				"close_account": "Fermer le compte",
+				"reopen_account": "Rouvrir le compte"
 			},
 			"column": {
 				"action": "Action",
@@ -62,7 +67,21 @@
 			"set_role_description": "Tu veux vraiment changer le rôle de {email} en {role} ?",
 			"set_role_title": "Changer le Rôle de l'Utilisateur",
 			"unban_description": "Tu veux vraiment débannir {email} ? L'accès à l'app sera rétabli.",
-			"unban_title": "Débannir l'Utilisateur"
+			"unban_title": "Débannir l'Utilisateur",
+			"close_title": "Fermer ce compte ?",
+			"close_signed_out": "{name} est déconnecté sur tous ses appareils.",
+			"close_apps": "Les apps connectées perdent l'accès.",
+			"close_data": "Le profil, les fichiers et l'historique du support restent enregistrés.",
+			"close_reopen": "Tu peux rouvrir le compte au plus tôt {minutes} minutes après sa fermeture.",
+			"close_confirm": "Fermer le compte",
+			"subscription_title": "{name} a un abonnement actif",
+			"subscription_description": "Résilie l'abonnement avant de fermer le compte.",
+			"dismiss": "Fermer",
+			"reopen_title": "Rouvrir ce compte ?",
+			"reopen_description": "{name} garde le même mot de passe, les mêmes passkeys et les comptes associés. Un bannissement actif reste en place.",
+			"reopen_confirm": "Rouvrir le compte",
+			"close_paid_time": "Le temps payé restant d'un abonnement résilié est perdu.",
+			"reopen_banned": "{name} reste banni et ne pourra se reconnecter qu'après la levée du bannissement."
 		},
 		"metrics": {
 			"active_sessions": "Actifs (24h)",
@@ -309,7 +328,9 @@
 				"status_failed": "Échec de la mise à jour du statut : {message}",
 				"status_updated": "Statut mis à jour",
 				"unban_failed": "Échec du débannissement : {message}",
-				"unbanned": "Utilisateur débanni"
+				"unbanned": "Utilisateur débanni",
+				"closed": "Compte fermé",
+				"reopened": "Compte rouvert"
 			},
 			"unnamed": "Sans nom",
 			"unverified": "Non vérifié",
@@ -319,8 +340,19 @@
 				"cannot_change_own_role": "Tu ne peux pas modifier ton propre rôle.",
 				"user_not_found": "L’utilisateur n’existe plus.",
 				"last_admin": "Le dernier administrateur ne peut pas être rétrogradé.",
-				"unknown": "L’action administrateur n’a pas pu être effectuée."
-			}
+				"unknown": "L’action administrateur n’a pas pu être effectuée.",
+				"close_rate_limited": "Trop de fermetures. Réessaie plus tard.",
+				"billing_unavailable": "La facturation n'a pas pu être vérifiée. Réessaie.",
+				"cleanup_pending": "Le nettoyage est encore en cours. Réessaie dans quelques minutes.",
+				"reopen_too_early": "Tu peux rouvrir ce compte à partir de {time}.",
+				"cannot_close_own_account": "Tu ne peux pas fermer ton propre compte.",
+				"account_already_closed": "Ce compte est déjà fermé.",
+				"account_not_closed": "Ce compte n'est pas fermé.",
+				"impersonation_not_allowed": "Arrête l'usurpation d'identité avant de fermer un compte.",
+				"signed_out": "Ta session est terminée. Reconnecte-toi.",
+				"reopen_not_yet": "Ce compte ne peut pas encore être rouvert. Réessaie plus tard."
+			},
+			"closed": "Fermé"
 		}
 	},
 	"ai_chat": {
@@ -465,7 +497,8 @@
 			"signup_disabled": "L'inscription est désactivée",
 			"signup_failed": "Impossible de créer le compte",
 			"too_many_attempts": "Trop de tentatives. Réessaie plus tard.",
-			"user_already_exists": "Un compte avec cet e-mail existe déjà"
+			"user_already_exists": "Un compte avec cet e-mail existe déjà",
+			"account_closed": "Ce compte est fermé. Contacte le support pour le rouvrir."
 		},
 		"reset_password": {
 			"back_to_signin": "Retour à la connexion",

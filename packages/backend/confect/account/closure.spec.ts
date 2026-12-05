@@ -1,48 +1,45 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
-import { UnauthenticatedCodec } from '../errorCodecs';
-import RequireUser from '../middleware/RequireUser.spec';
+import { AdminAccessRequiredCodec, AdminRefusalCodec, UnauthenticatedCodec } from '../errorCodecs';
+import RequireAdmin from '../middleware/RequireAdmin.spec';
 
-const CloseRefusal = Schema.Literals([
-	'IMPERSONATION_NOT_ALLOWED',
-	'SESSION_NOT_FRESH',
-	'RATE_LIMITED',
-	'LAST_ADMIN'
-]);
-
-const Refused = Schema.Struct({ ok: Schema.Literal(false), code: CloseRefusal });
+const Admitted = Schema.Struct({ ok: Schema.Literal(true) });
 
 export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'admit',
-			args: () => ({}),
-			returns: () =>
-				Schema.Union([Schema.Struct({ ok: Schema.Literal(true), userId: Schema.String }), Refused])
-		}).middleware(RequireUser)
-	)
-	.addFunction(
-		FunctionSpec.internalAction({
-			name: 'close',
-			args: () => ({}),
+			args: () => ({ userId: Schema.String }),
 			returns: () =>
 				Schema.Union([
-					Schema.Struct({ ok: Schema.Literal(true) }),
-					Refused,
+					Admitted,
+					Schema.Struct({ ok: Schema.Literal(false), code: Schema.Literal('RATE_LIMITED') })
+				]),
+			error: () => AdminRefusalCodec
+		}).middleware(RequireAdmin)
+	)
+	.addFunction(
+		FunctionSpec.publicAction({
+			name: 'closeAccount',
+			args: () => ({ userId: Schema.String }),
+			returns: () =>
+				Schema.Union([
+					Schema.Struct({ success: Schema.Literal(true) }),
 					Schema.Struct({
-						ok: Schema.Literal(false),
-						code: Schema.Literals(['ACTIVE_SUBSCRIPTION', 'BILLING_UNAVAILABLE'])
+						success: Schema.Literal(false),
+						code: Schema.Literals(['RATE_LIMITED', 'ACTIVE_SUBSCRIPTION', 'BILLING_UNAVAILABLE'])
 					})
 				]),
-			error: () => UnauthenticatedCodec
+			error: () => Schema.Union([AdminRefusalCodec, AdminAccessRequiredCodec, UnauthenticatedCodec])
 		})
 	)
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'commit',
-			args: () => ({}),
-			returns: () => Schema.Union([Schema.Struct({ ok: Schema.Literal(true) }), Refused])
-		}).middleware(RequireUser)
+			args: () => ({ userId: Schema.String }),
+			returns: () => Admitted,
+			error: () => AdminRefusalCodec
+		}).middleware(RequireAdmin)
 	)
 	.addFunction(
 		FunctionSpec.internalMutation({

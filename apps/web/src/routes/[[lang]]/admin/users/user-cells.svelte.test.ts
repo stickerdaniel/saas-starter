@@ -80,7 +80,8 @@ describe('users table badges', () => {
 	it.each([
 		['banned', { banned: true, emailVerified: true }, en.admin.users.banned],
 		['verified', { banned: false, emailVerified: true }, en.admin.users.verified],
-		['unverified', { banned: false, emailVerified: false }, en.admin.users.unverified]
+		['unverified', { banned: false, emailVerified: false }, en.admin.users.unverified],
+		['closed', { closedAt: 1, banned: true, emailVerified: true }, en.admin.users.closed]
 	])('labels a %s account', (_state, flags, label) => {
 		render(StatusBadge, { ...flags, testId: 'admin-users-status-badge' });
 
