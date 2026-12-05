@@ -83,7 +83,7 @@ function preferencesCtx(emails: string[], dormant: string[] = [], updatedAt = 0)
 	};
 	const signups = () => Object.fromEntries(rows.map((row) => [row.email, row.notifyNewSignups]));
 	const versions = () => rows.map((row) => row.updatedAt);
-	return { ctx: { db }, rows, patch, signups, versions };
+	return { ctx: { db, runQuery: async () => null }, rows, patch, signups, versions };
 }
 
 const emails = ['a@x.test', 'b@x.test', 'c@x.test'];

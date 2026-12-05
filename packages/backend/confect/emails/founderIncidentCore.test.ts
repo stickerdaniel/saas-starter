@@ -140,11 +140,18 @@ describe('queueFounderIncidentEmail', () => {
 
 	it.each([
 		['user_deleted', { user: null }],
+		[
+			'account_closed',
+			{ user: { email: 'affected@example.com', emailVerified: true, closedAt: 1 } }
+		],
 		['not_verified', { user: { email: 'affected@example.com', emailVerified: false } }],
 		['test_email', { user: { email: 'run@e2e.example.com', emailVerified: true } }],
 		['founder_not_configured', { contact: null }]
 	] as const)('records the terminal %s exclusion without enqueueing', async (reason, options) => {
-		const sendEmail = vi.spyOn(resend, 'sendEmail');
+		vi.stubEnv('RESEND_API_KEY', 're_test');
+		vi.stubEnv('AUTH_EMAIL', 'founder@example.com');
+		vi.stubEnv('EMAIL_ASSET_URL', 'https://assets.example.com');
+		const sendEmail = vi.spyOn(resend, 'sendEmail').mockResolvedValue('email_1' as never);
 		const { ctx, handler, rows } = setup(options);
 
 		expect(

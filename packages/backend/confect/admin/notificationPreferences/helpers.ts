@@ -9,7 +9,9 @@
  * incrementCounter in admin/counters.ts.
  */
 
+import { components } from '../../../convex/_generated/api';
 import type { MutationCtx } from '../../../convex/_generated/server';
+import { isClosed } from '../../account/lifecycle';
 
 export const PREVIEW_ADMIN_EMAIL = 'admin@preview.dev';
 
@@ -56,6 +58,13 @@ export async function syncAdminPreferences(
 	ctx: MutationCtx,
 	args: { userId: string; email: string }
 ): Promise<void> {
+	const user = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+		model: 'user',
+		where: [{ field: '_id', operator: 'eq', value: args.userId }],
+		select: ['closedAt']
+	});
+	if (user !== null && isClosed(user))
+		return await deactivateAdminPreferencesHelper(ctx, args.userId);
 	const now = Date.now();
 	const email = normalizeNotificationEmail(args.email);
 	const receivesAdminNotifications = !isPreviewAdminEmail(email);

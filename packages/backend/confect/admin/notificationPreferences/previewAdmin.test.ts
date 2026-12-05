@@ -283,5 +283,5 @@ describe('preview admin notification preferences', () => {
 });
 
 function dbContext(db: ReturnType<typeof createPreferenceStore>['db']): MutationCtx {
-	return { db } as unknown as MutationCtx;
+	return { db, runQuery: async () => null } as unknown as MutationCtx;
 }

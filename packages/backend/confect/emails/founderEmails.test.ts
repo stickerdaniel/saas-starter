@@ -291,6 +291,16 @@ async function suppress(t: Harness, userId: string, suppressed = true) {
 	});
 }
 
+async function closeAccount(t: Harness, userId: string) {
+	await t.mutation(components.betterAuth.adapter.updateOne, {
+		input: {
+			model: 'user',
+			where: [{ field: '_id', operator: 'eq', value: userId }],
+			update: { closedAt: Date.now() }
+		}
+	});
+}
+
 async function suppressionRows(t: Harness, userId: string) {
 	return await t.run(async (ctx) =>
 		// eslint-disable-next-line @convex-dev/no-collect-in-query -- Test: one user's opt-out rows in a convex-test backend
@@ -408,6 +418,21 @@ describe('founder welcome email', () => {
 			status: 'skipped',
 			skippedReason: 'suppressed'
 		});
+	});
+
+	it('skips an account closed before the welcome is due', async () => {
+		const t = harness();
+		await contactWith(t);
+		const userId = await signUp(t);
+		await closeAccount(t, userId);
+		await drainScheduled(t);
+
+		expect(founderSends()).toEqual([]);
+		expect((await welcomeRows(t, userId))[0]).toMatchObject({
+			status: 'skipped',
+			skippedReason: 'account_closed'
+		});
+		expect(await suppressionRows(t, userId)).toEqual([]);
 	});
 
 	it('stays off once the contact person steps down', async () => {
@@ -648,6 +673,21 @@ describe('founder feedback email', () => {
 			status: 'skipped',
 			skippedReason: 'suppressed'
 		});
+	});
+
+	it('skips an account closed before the feedback email is due', async () => {
+		const t = harness();
+		await contactWith(t, 'feedback');
+		const userId = await signUp(t);
+		await closeAccount(t, userId);
+		await drainScheduled(t);
+
+		expect(founderSends()).toEqual([]);
+		expect((await sendRows(t, userId, 'feedback'))[0]).toMatchObject({
+			status: 'skipped',
+			skippedReason: 'account_closed'
+		});
+		expect(await suppressionRows(t, userId)).toEqual([]);
 	});
 
 	it('skips a row whose email was switched off before it was due', async () => {
@@ -963,6 +1003,22 @@ describe('founder cancellation email', () => {
 		});
 
 		expect(autumnCustomer).not.toHaveBeenCalled();
+	});
+
+	it('skips a customer who closed the account before the send', async () => {
+		const t = harness();
+		await enableBeforeCancellation(t);
+		const userId = await payingCustomer(t);
+		await observe(t, userId);
+		await closeAccount(t, userId);
+		await drainScheduled(t);
+
+		expect(founderSends()).toEqual([]);
+		expect((await sendRows(t, userId, 'cancellation'))[0]).toMatchObject({
+			status: 'skipped',
+			skippedReason: 'account_closed'
+		});
+		expect(await suppressionRows(t, userId)).toEqual([]);
 	});
 
 	it('skips a customer whose address changed before the send', async () => {

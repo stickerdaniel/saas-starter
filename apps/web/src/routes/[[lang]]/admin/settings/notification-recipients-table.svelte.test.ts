@@ -161,7 +161,10 @@ function createServer(initialRows: NotificationRecipient[]) {
 				rows = rows.map((row) => (row.email === id ? { ...row, ...value } : row));
 			}
 		};
-		return syncAdminPreferences({ db } as unknown as MutationCtx, { userId, email });
+		return syncAdminPreferences({ db, runQuery: async () => null } as unknown as MutationCtx, {
+			userId,
+			email
+		});
 	}
 
 	/** With `known`, the transition answers only the subscriptions the server had already seen. */

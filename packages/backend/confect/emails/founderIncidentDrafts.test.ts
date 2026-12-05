@@ -382,33 +382,36 @@ describe('founder incident drafts with real components', () => {
 		expect(await h.queue(preview.approvalDigest)).toEqual({ status: 'enqueued' });
 	});
 
-	it.each(['user_deleted', 'not_verified', 'test_email', 'founder_not_configured'] as const)(
-		'skips %s after preview without ledger consumption or freeze',
-		async (reason) => {
-			const h = await setup();
-			await h.save();
-			const preview = await h.ready();
-			if (reason === 'founder_not_configured')
-				await h.t.run((ctx) => ctx.db.delete('adminSettings', h.contactSetting));
-			else
-				await inComponent(h.t, 'betterAuth', authSchema, async (ctx) => {
-					if (reason === 'user_deleted') await ctx.db.delete('user', h.userId);
-					else
-						await ctx.db.patch(
-							'user',
-							h.userId,
-							reason === 'not_verified'
-								? { emailVerified: false }
-								: { email: 'run@e2e.example.com' }
-						);
-				});
-			expect(await h.preview()).toEqual({ status: 'skipped', reason });
-			expect(await h.queue(preview.approvalDigest)).toEqual({ status: 'skipped', reason });
-			expect(await h.queue('unapproved')).toEqual({ status: 'skipped', reason });
-			await expectNoEnqueue(h.t);
-			expect(await h.save([{ ...templates[0]!, text: 'Revised' }], 1)).toEqual({ revision: 2 });
-		}
-	);
+	it.each([
+		'user_deleted',
+		'account_closed',
+		'not_verified',
+		'test_email',
+		'founder_not_configured'
+	] as const)('skips %s after preview without ledger consumption or freeze', async (reason) => {
+		const h = await setup();
+		await h.save();
+		const preview = await h.ready();
+		if (reason === 'founder_not_configured')
+			await h.t.run((ctx) => ctx.db.delete('adminSettings', h.contactSetting));
+		else
+			await inComponent(h.t, 'betterAuth', authSchema, async (ctx) => {
+				if (reason === 'user_deleted') await ctx.db.delete('user', h.userId);
+				else if (reason === 'account_closed')
+					await ctx.db.patch('user', h.userId, { closedAt: Date.now() });
+				else
+					await ctx.db.patch(
+						'user',
+						h.userId,
+						reason === 'not_verified' ? { emailVerified: false } : { email: 'run@e2e.example.com' }
+					);
+			});
+		expect(await h.preview()).toEqual({ status: 'skipped', reason });
+		expect(await h.queue(preview.approvalDigest)).toEqual({ status: 'skipped', reason });
+		expect(await h.queue('unapproved')).toEqual({ status: 'skipped', reason });
+		await expectNoEnqueue(h.t);
+		expect(await h.save([{ ...templates[0]!, text: 'Revised' }], 1)).toEqual({ revision: 2 });
+	});
 
 	it('keeps ordinary administrators eligible', async () => {
 		const h = await setup();

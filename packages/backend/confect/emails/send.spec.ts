@@ -69,7 +69,8 @@ export default GroupSpec.make()
 			args: () => ({
 				email: Schema.String,
 				verificationUrl: Schema.String,
-				expiryMinutes: Schema.optional(Schema.Number)
+				expiryMinutes: Schema.optional(Schema.Number),
+				userId: Schema.optional(Schema.String)
 			}),
 			returns: () => Schema.Null
 		})
