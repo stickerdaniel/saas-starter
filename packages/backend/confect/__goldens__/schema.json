@@ -1,11 +1,11 @@
 {
 	"counts": {
-		"indexes": 59,
+		"indexes": 60,
 		"searchIndexes": 1,
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
 		"stagedVectorIndexes": 0,
-		"tables": 32,
+		"tables": 33,
 		"vectorIndexes": 0
 	},
 	"schemaValidation": true,
@@ -111,6 +111,10 @@
 		"founderWelcomeEmails": {
 			"documentType": "4148cf9a96690326",
 			"indexes": { "by_user": { "fields": ["userId"] } }
+		},
+		"historyMoves": {
+			"documentType": "b2088f8c4eb31a95",
+			"indexes": { "by_fromId": { "fields": ["fromId"] } }
 		},
 		"internalUserNotes": {
 			"documentType": "23d50dffdf348754",
