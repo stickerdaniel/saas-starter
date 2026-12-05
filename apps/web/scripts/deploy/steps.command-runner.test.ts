@@ -18,6 +18,7 @@ import {
 	SITE
 } from './__fixtures__/execution';
 import { createDeploymentExecution } from '../release/execution';
+import { prepare } from '../release/prepare';
 import { buildSvelteKit } from './steps';
 
 beforeEach(() => {
@@ -179,6 +180,20 @@ describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (sto
 			expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Deployment complete!'));
 		}
 	);
+	it('rejects preparation aborted during the Confect preflight', async () => {
+		const controller = new AbortController();
+		const h = harness(previewEnv, defaultReply, { signal: controller.signal });
+		await expect(
+			prepare(h.execution, {
+				production: null,
+				exists: () => true,
+				confectPreflight: async () => {
+					controller.abort();
+					return { added: [], changed: [], removed: [] };
+				}
+			})
+		).rejects.toMatchObject({ code: 'aborted' });
+	});
 	it('does no work for an already-aborted parent', async () => {
 		const h = harness(previewEnv, defaultReply, { signal: AbortSignal.abort() });
 		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'aborted' });

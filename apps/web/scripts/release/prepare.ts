@@ -55,9 +55,11 @@ export async function prepare(
 			'configuration',
 			`The backend imports generated files that do not exist: ${missing.join(', ')}.`
 		);
+	checkAborted(execution.signal);
 	await (options.confectPreflight ?? confectPreflight)(BACKEND_ROOT, {
 		signal: execution.signal
 	});
+	checkAborted(execution.signal);
 }
 
 export function prepareOptions(args: readonly string[], env: NodeJS.ProcessEnv): PrepareOptions {
