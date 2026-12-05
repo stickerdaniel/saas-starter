@@ -90,6 +90,7 @@ export async function deploy(
 			'deploy',
 			'--stage',
 			stage.name,
+			'--yes',
 			...(adopt ? ['--adopt'] : [])
 		],
 		{ cwd: INFRA_ROOT, env: { ...env, ...stackInputEnv({ sha, runKey: key }) } }

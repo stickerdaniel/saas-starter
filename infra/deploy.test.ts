@@ -44,7 +44,7 @@ describe('deploy entry', () => {
 		expect(runs).toHaveLength(2);
 		for (const run of runs)
 			expect(run.env).toMatchObject({ DO_NOT_TRACK: '1', CI: 'true', VERCEL: '' });
-		expect(alchemy()?.command.slice(1)).toEqual(['deploy', '--stage', 'pr-7']);
+		expect(alchemy()?.command.slice(1)).toEqual(['deploy', '--stage', 'pr-7', '--yes']);
 	});
 
 	it.each([
@@ -93,7 +93,7 @@ describe('deploy entry', () => {
 	it('passes --adopt only on request', async () => {
 		const { deps, alchemy } = entry({});
 		await deploy(['--stage', 'prod', '--adopt'], deps, sameOrigin);
-		expect(alchemy()?.command.slice(1)).toEqual(['deploy', '--stage', 'prod', '--adopt']);
+		expect(alchemy()?.command.slice(1)).toEqual(['deploy', '--stage', 'prod', '--yes', '--adopt']);
 	});
 });
 
