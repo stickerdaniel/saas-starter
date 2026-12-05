@@ -33,13 +33,13 @@ afterEach(async () => {
 });
 
 describe('Node.js version gate', () => {
-	it.each(['21.9.0', '22.16.1'])('refuses Node.js %s', (version) => {
+	it.each(['21.9.0', '22.21.9', '22.22.1'])('refuses Node.js %s', (version) => {
 		expect(() => assertSupportedNodeVersion(version)).toThrow(
-			'Node.js 22.17.0 or newer is required.'
+			'Node.js 22.22.2 or newer is required.'
 		);
 	});
 
-	it.each(['22.17.0', '24.21.0'])('accepts Node.js %s', (version) => {
+	it.each(['22.22.2', '22.23.0', '24.21.0'])('accepts Node.js %s', (version) => {
 		expect(() => assertSupportedNodeVersion(version)).not.toThrow();
 	});
 });
