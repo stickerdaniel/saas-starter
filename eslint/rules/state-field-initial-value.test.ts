@@ -25,7 +25,11 @@ function reportedFields(code: string, filename = 'example.svelte.ts') {
 			],
 			{ filename }
 		)
-		.map(({ line, message }) => ({ line, field: /^Create `([^`]+)`/.exec(message)?.[1] }));
+		.map(({ line, message }) => ({
+			line,
+			field: /^Create `([^`]+)`/.exec(message)?.[1],
+			rune: /= (\$state(?:\.raw)?)\(value\)/.exec(message)?.[1]
+		}));
 }
 
 describe('state-field-initial-value', () => {
@@ -42,9 +46,20 @@ describe('state-field-initial-value', () => {
 	}
 }`)
 		).toEqual([
-			{ line: 5, field: '#id' },
-			{ line: 7, field: 'items' }
+			{ line: 5, field: '#id', rune: '$state' },
+			{ line: 7, field: 'items', rune: '$state.raw' }
 		]);
+	});
+
+	it('reports a write through a string key', () => {
+		expect(
+			reportedFields(`export class Thread {
+	'id' = $state('');
+	constructor(id: string) {
+		this['id'] = id;
+	}
+}`)
+		).toEqual([{ line: 4, field: 'id', rune: '$state' }]);
 	});
 
 	it('accepts a field created with its value in the constructor', () => {
@@ -98,6 +113,6 @@ describe('state-field-initial-value', () => {
 </script>`,
 				'Toggle.svelte'
 			)
-		).toEqual([{ line: 5, field: 'open' }]);
+		).toEqual([{ line: 5, field: 'open', rune: '$state' }]);
 	});
 });
