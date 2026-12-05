@@ -32,9 +32,10 @@ describe('SvelteKit source build in the child process', () => {
 
 	it('G3: minify: true minifies the Worker bundle', async () => {
 		const root = await makeKitProject();
-		expect(serverCode(await buildKitProject(root, { minify: true }))).not.toContain(
-			'requestedPathnameMarker'
-		);
+		const out = await buildKitProject(root, { minify: true });
+		expect(String(out.bundle?.files[0]?.content)).toMatch(/export\s*\{[^}]*\bas default\b/);
+		expect(serverCode(out)).toMatch(/export\s*\{[^}]*\bas GET\b/);
+		expect(serverCode(out)).not.toContain('requestedPathnameMarker');
 	}, 120_000);
 
 	it('G7: the built Worker entry sets no-store on an assets error', async () => {

@@ -21,7 +21,9 @@ const finishedEntry = async (minify?: boolean) => {
 			serverModules?: ReadonlyArray<{ content: unknown }>;
 		}>
 	);
-	return String(output.serverModules?.[0]?.content);
+	const content = output.serverModules?.[0]?.content;
+	expect(typeof content).toBe('string');
+	return content as string;
 };
 
 describe('G3 makeCloudflareTarget finishing pass', () => {
@@ -30,6 +32,9 @@ describe('G3 makeCloudflareTarget finishing pass', () => {
 	});
 
 	it('minifies the Worker bundle with minify: true', async () => {
-		expect(await finishedEntry(true)).not.toContain('requestedPathname');
+		const entry = await finishedEntry(true);
+		expect(entry).toMatch(/export\s*\{[^}]*as default/);
+		expect(entry).toContain('fetch(');
+		expect(entry).not.toContain('requestedPathname');
 	});
 });

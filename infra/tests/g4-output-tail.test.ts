@@ -14,15 +14,17 @@ import { type FakeConvex, fakeConvex } from './fake-convex.ts';
 
 const DOCUMENT = 'Document failed the schema: { email: "ada@example.com" }';
 
-const appWithFailingCli = async () => {
+const appWithFailingCli = async (lines: readonly string[] = [DOCUMENT, 'line 1', 'line 2']) => {
 	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'alchemy-convex-cli-'));
 	const cli = path.join(rootDir, 'node_modules/.bin/convex');
 	await fs.mkdir(path.dirname(cli), { recursive: true });
-	await fs.writeFile(cli, `#!/bin/sh\necho '${DOCUMENT}'\necho 'line 1'\necho 'line 2'\nexit 1\n`, {
-		mode: 0o755
-	});
+	const echoes = lines.map((line) => `echo '${line}'`).join('\n');
+	await fs.writeFile(cli, `#!/bin/sh\n${echoes}\nexit 1\n`, { mode: 0o755 });
 	return rootDir;
 };
+
+const numbered = (from: number, to: number) =>
+	Array.from({ length: to - from + 1 }, (_, index) => `line ${from + index}`);
 
 let convex: FakeConvex | undefined;
 afterEach(() => {
@@ -62,9 +64,12 @@ const failedPush = (rootDir: string, outputTail?: number) => {
 
 describe('G4 Convex.Functions outputTail', () => {
 	it('keeps the last 20 lines by default', async () => {
-		const failed = await failedPush(await appWithFailingCli());
+		const lines = [...numbered(1, 5), DOCUMENT, ...numbered(7, 25)];
+		const failed = await failedPush(await appWithFailingCli(lines));
 		expect(failed).toMatchObject({ _tag: 'CodePushFailed', exitCode: 1 });
+		expect(failed.outputTail).toBe(lines.slice(-20).join('\n'));
 		expect(failed.message).toContain('ada@example.com');
+		expect(failed.message).not.toContain('line 5\n');
 	});
 
 	it('keeps the given number of lines', async () => {
