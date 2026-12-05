@@ -96,7 +96,7 @@ async function signIn(t: Harness, password = PASSWORD) {
 		.join('; ');
 }
 
-type Tokens = { access_token: string; refresh_token?: string; scope: string };
+type Tokens = { access_token: string; refresh_token: string; scope: string };
 
 async function tokenRequest(t: Harness, fields: Record<string, string>) {
 	const response = await t.fetch('/api/auth/oauth2/token', form(fields));
@@ -151,12 +151,13 @@ async function connect(t: Harness, cookie: string) {
 	expect(granted.status).toBe(200);
 	const narrowed = await tokenRequest(t, {
 		grant_type: 'refresh_token',
-		refresh_token: granted.body.refresh_token ?? '',
+		refresh_token: granted.body.refresh_token,
 		client_id: clientId,
 		scope: 'mcp:read mcp:write',
 		resource: RESOURCE
 	});
 	expect(narrowed.status).toBe(200);
+	expect(narrowed.body.refresh_token).toEqual(expect.any(String));
 	return { clientId, tokens: narrowed.body };
 }
 
@@ -174,15 +175,15 @@ const mcpStatus = async (t: Harness, accessToken: string) =>
 		})
 	).status;
 
-const refreshStatus = async (t: Harness, clientId: string, refreshToken: string) =>
-	(
-		await tokenRequest(t, {
-			grant_type: 'refresh_token',
-			refresh_token: refreshToken,
-			client_id: clientId,
-			resource: RESOURCE
-		})
-	).status;
+const refresh = (t: Harness, clientId: string, refreshToken: string) =>
+	tokenRequest(t, {
+		grant_type: 'refresh_token',
+		refresh_token: refreshToken,
+		client_id: clientId,
+		resource: RESOURCE
+	});
+
+const rejected = { status: 400, body: { error: 'invalid_grant' } };
 
 async function resetPassword(t: Harness, userId: string) {
 	const now = Date.now();
@@ -215,7 +216,7 @@ describe('OAuth tokens of ended sessions', () => {
 		await resetPassword(t, userId);
 
 		expect(await mcpStatus(t, tokens.access_token)).toBe(401);
-		expect(await refreshStatus(t, clientId, tokens.refresh_token ?? '')).not.toBe(200);
+		expect(await refresh(t, clientId, tokens.refresh_token)).toMatchObject(rejected);
 	});
 
 	it('stop working on the other device after a change that ends other sessions', async () => {
@@ -234,7 +235,7 @@ describe('OAuth tokens of ended sessions', () => {
 		expect(change.status).toBe(200);
 
 		expect(await mcpStatus(t, other.tokens.access_token)).toBe(401);
-		expect(await refreshStatus(t, other.clientId, other.tokens.refresh_token ?? '')).not.toBe(200);
+		expect(await refresh(t, other.clientId, other.tokens.refresh_token)).toMatchObject(rejected);
 		const rotated = change.headers
 			.getSetCookie()
 			.map((header) => header.split(';')[0])
@@ -248,34 +249,52 @@ describe('OAuth tokens of ended sessions', () => {
 		const t = harness();
 		const userId = await createUser(t);
 		const now = Date.now();
-		const session = (await t.mutation(components.betterAuth.adapter.create, {
-			input: {
-				model: 'session',
-				data: {
-					userId,
-					token: 'ended-session',
-					expiresAt: now + HOUR,
-					createdAt: now - HOUR,
-					updatedAt: now - HOUR
-				}
-			}
-		})) as { _id: string };
-		const token = { clientId: 'client', userId, sessionId: session._id, expiresAt: now + HOUR };
+		const createSession = async (name: string, createdAt: number) =>
+			(
+				(await t.mutation(components.betterAuth.adapter.create, {
+					input: {
+						model: 'session',
+						data: { userId, token: name, expiresAt: now + HOUR, createdAt, updatedAt: createdAt }
+					}
+				})) as { _id: string }
+			)._id;
+		const ended = [
+			await createSession('ended-a', now - HOUR),
+			await createSession('ended-b', now - HOUR),
+			await createSession('ended-c', now - HOUR)
+		];
+		const live = await createSession('live', now + HOUR);
+		const token = (sessionId: string) => ({
+			clientId: 'client',
+			userId,
+			sessionId,
+			expiresAt: now + HOUR
+		});
 		await t.run(async (ctx) => {
 			for (let index = 0; index < OAUTH_TOKEN_BATCH + 2; index++) {
 				await ctx.runMutation(components.betterAuth.adapter.create, {
 					input: {
 						model: 'oauthAccessToken',
-						data: { ...token, token: `access-${index}`, scopes: ['mcp:read'] }
+						data: {
+							...token(ended[index % ended.length]),
+							token: `access-${index}`,
+							scopes: ['mcp:read']
+						}
 					}
 				});
 			}
+			await ctx.runMutation(components.betterAuth.adapter.create, {
+				input: {
+					model: 'oauthAccessToken',
+					data: { ...token(live), token: 'live-access', scopes: ['mcp:read'] }
+				}
+			});
 		});
 		for (const scopes of [['mcp:read'], ['mcp:read', 'offline_access']]) {
 			await t.mutation(components.betterAuth.adapter.create, {
 				input: {
 					model: 'oauthRefreshToken',
-					data: { ...token, token: scopes.join(' '), scopes }
+					data: { ...token(ended[1]), token: scopes.join(' '), scopes }
 				}
 			});
 		}
@@ -291,11 +310,11 @@ describe('OAuth tokens of ended sessions', () => {
 			).map((row) => row.token);
 
 		await t.mutation(internal.auth.revokeSessions, { userId, createdAtOrBefore: now });
-		expect(await unrevoked('oauthAccessToken')).toHaveLength(2);
+		expect(await unrevoked('oauthAccessToken')).toHaveLength(3);
 		expect(await unrevoked('oauthRefreshToken')).toEqual(['mcp:read offline_access']);
 
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
-		expect(await unrevoked('oauthAccessToken')).toEqual([]);
+		expect(await unrevoked('oauthAccessToken')).toEqual(['live-access']);
 		expect(await unrevoked('oauthRefreshToken')).toEqual(['mcp:read offline_access']);
 	}, 30_000);
 });
