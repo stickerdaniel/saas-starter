@@ -86,12 +86,22 @@ describe('logFailureRecord', () => {
 		);
 		// Reading the stack fixes its text; the engine formats it on first access.
 		expect(error.stack).toContain(EMAIL);
-		error.message = `wrapped: ${error.message}`;
+		const original = error.message;
 
-		logFailureRecord('error', 'server.recovered_failure', { label: '[test] Lookup failed' }, error);
+		for (const changed of [`wrapped: ${original}`, '']) {
+			error.message = changed;
+			logFailureRecord(
+				'error',
+				'server.recovered_failure',
+				{ label: '[test] Lookup failed' },
+				error
+			);
+		}
 
 		expect(written()).not.toContain(EMAIL);
-		expect(JSON.parse(written()).error.frames).toEqual([]);
+		for (const [line] of errorSpy.mock.calls) {
+			expect(JSON.parse(String(line)).error.frames).toEqual([]);
+		}
 	});
 
 	it('keeps a source-mapped route frame', () => {

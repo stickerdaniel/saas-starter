@@ -199,7 +199,9 @@ function frameOf(line: string): string | undefined {
 // input. Frames are read only after it, and a stack that does not start with
 // it, because the name or message changed since it was captured, gives none.
 function framesOf(stack: unknown, header: string): string[] {
-	if (typeof stack !== 'string' || !stack.startsWith(header)) return [];
+	if (typeof stack !== 'string' || !(stack === header || stack.startsWith(`${header}\n`))) {
+		return [];
+	}
 	const body = stack.slice(header.length);
 	const frames: string[] = [];
 	for (const line of body.slice(0, MAX_STACK_CHARS).split('\n')) {
