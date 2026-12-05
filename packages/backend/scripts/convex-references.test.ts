@@ -19,6 +19,7 @@ import {
 	brokenReferences,
 	consumerReferencesIn,
 	expandNamespaceReferences,
+	generatedApiModules,
 	identifiersIn,
 	namespaceReferencesIn,
 	protectedIdentifiersOf,
@@ -213,6 +214,10 @@ describe('Convex consumer references', () => {
 
 describe('function paths that backend source names', () => {
 	const module = 'src/lib/convex/reports.ts';
+	const SURFACE_ANY = path.join(ROOT, 'scripts/__fixtures__/convex-surface-any');
+	const surfaceAnyModules = generatedApiModules(
+		readFileSync(path.join(SURFACE_ANY, '_generated/api.d.ts'), 'utf8')
+	);
 	const helper = 'src/lib/confect/mcp/endpoint.ts';
 	const read = (source: string, file = module) => {
 		const found = backendReferencesIn(source, file, FLAT);
@@ -389,6 +394,8 @@ describe('function paths that backend source names', () => {
 				const {
 					aggregate: { [key]: picked }
 				} = components;
+				let ref;
+				({ ['public']: ref } = components.aggregate);
 				return row.public;
 			};
 		`;
@@ -433,27 +440,19 @@ describe('function paths that backend source names', () => {
 			FLAT
 		);
 		expect(
-			surfaceOf(
-				path.join(ROOT, 'scripts/__fixtures__/convex-surface-any'),
-				protectedIdentifiersOf(consumers)
-			).get('broken:adapted')
+			surfaceOf(SURFACE_ANY, protectedIdentifiersOf(consumers, surfaceAnyModules)).get(
+				'broken:adapted'
+			)
 		).toEqual({ kind: 'query', visibility: 'public' });
 	});
 
 	it('protects every export of an existing module a backend chain passes on', () => {
 		const consumers = consumerReferencesIn(
-			[
-				{ file: 'src/lib/convex/broken.ts', source: 'export const keep = 1;' },
-				{ file: module, source: "import { api } from './_generated/api'; register(api.broken);" }
-			],
+			[{ file: module, source: "import { api } from './_generated/api'; register(api.broken);" }],
 			FLAT
 		);
-		expect(consumers.modules).toEqual(['broken', 'reports']);
 		expect(() =>
-			surfaceOf(
-				path.join(ROOT, 'scripts/__fixtures__/convex-surface-any'),
-				protectedIdentifiersOf(consumers)
-			)
+			surfaceOf(SURFACE_ANY, protectedIdentifiersOf(consumers, surfaceAnyModules))
 		).toThrow(/broken:erased/);
 	});
 
@@ -497,7 +496,6 @@ describe('scheduled targets under src/lib/confect', () => {
 				{ prefix: 'support/threads/touch', visibility: 'internal', file: helper },
 				{ prefix: 'support/threads/sweepEmptyThread', visibility: 'internal', file: helper }
 			],
-			modules: [],
 			unresolved: [],
 			unsupported: []
 		});
@@ -780,7 +778,10 @@ describe('Confect scheduled targets against the generated surface', () => {
 					notificationsImpl(names)
 				);
 				confectCodegen(root, 'local');
-				return freshSurfaceOf(path.join(root, 'src/lib/convex'), protectedIdentifiersOf(consumers));
+				return freshSurfaceOf(
+					path.join(root, 'src/lib/convex'),
+					protectedIdentifiersOf(consumers, [])
+				);
 			};
 
 			const promised = await surfaceWith([

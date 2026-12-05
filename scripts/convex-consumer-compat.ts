@@ -67,6 +67,7 @@ import {
 	backendPaths,
 	brokenReferences,
 	consumerReferencesIn,
+	generatedApiModules,
 	isConsumerSource,
 	isSchedulerModule,
 	protectedIdentifiersOf,
@@ -500,7 +501,25 @@ async function layoutOf(tree: RevisionTree): Promise<LayoutReading> {
 type Discovery = {
 	readonly layout: Layout;
 	readonly references: ConsumerReferences;
+	/** The modules the generated api of this revision declares. */
+	readonly modules: readonly string[];
 };
+
+// A revision without a committed generated api falls back to every entry file
+// in its functions directory, which can only add protection.
+function modulesOf(
+	tree: RevisionTree,
+	backend: BackendPaths,
+	sources: readonly ConsumerSource[]
+): string[] {
+	const declaration = `${backend.convexApiModule}.d.ts`;
+	if (tree.isFile(declaration)) return generatedApiModules(tree.read(declaration));
+	return sources.flatMap(({ file }) => {
+		if (!file.startsWith(`${backend.convexRoot}/`)) return [];
+		const relative = file.slice(backend.convexRoot.length + 1);
+		return relative.startsWith('_generated/') ? [] : [relative.replace(/\.[^./]+$/, '')];
+	});
+}
 
 async function discover(tree: RevisionTree): Promise<Discovery> {
 	const reading = await layoutOf(tree);
@@ -516,7 +535,11 @@ async function discover(tree: RevisionTree): Promise<Discovery> {
 	console.log(
 		`convex-consumer-compat: ${tree.name} has the ${layout.kind} layout with its functions in ${layout.backend.convexRoot}: ${sources.length - schedulerModules} consumers, ${schedulerModules} scheduler modules.`
 	);
-	return { layout, references: consumerReferencesIn(sources, layout.backend) };
+	return {
+		layout,
+		references: consumerReferencesIn(sources, layout.backend),
+		modules: modulesOf(tree, layout.backend, sources)
+	};
 }
 
 /**
@@ -710,7 +733,7 @@ export async function main(): Promise<void> {
 		);
 		process.exit(1);
 	}
-	const protectedIdentifiers = protectedIdentifiersOf(baselineConsumers);
+	const protectedIdentifiers = protectedIdentifiersOf(baselineConsumers, base.modules);
 	const promised = surfaceAt(baseline.commit, base.layout, protectedIdentifiers);
 	const required = requiredReferences(baselineConsumers, promised);
 	const available = await freshSurfaceOf(

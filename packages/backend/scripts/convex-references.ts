@@ -57,8 +57,6 @@ export type ConsumerReferences = {
 	namespaces: NamespaceReference[];
 	/** Function paths backend source names; each covers its exact function and everything below. */
 	chains: NamespaceReference[];
-	/** Every module in the functions directory, as the generated api names it. */
-	modules: string[];
 	unresolved: UnresolvedTarget[];
 	unsupported: UnsupportedReference[];
 };
@@ -665,7 +663,9 @@ export function backendReferencesIn(
 			const fromRoot = source !== null && FUNCTION_ROOTS.has(source.root.kind);
 			for (const property of node.left.properties) {
 				const key = property.name && staticName(property.name);
-				if (key === undefined ? fromRoot : VISIBILITY_SEGMENTS.has(key)) {
+				const visibility =
+					key !== undefined && VISIBILITY_SEGMENTS.has(key) && source?.root.kind !== 'components';
+				if (key === undefined ? fromRoot : visibility) {
 					report(property, 'destructuring');
 				}
 			}
@@ -726,12 +726,20 @@ export function workingTreeScheduledTargets(
 	);
 }
 
-function moduleOf(file: string, backend: BackendPaths): string | undefined {
-	if (!isBelow(file, backend.convexRoot)) return undefined;
-	const relative = file.slice(backend.convexRoot.length + 1);
-	if (relative.startsWith('_generated/')) return undefined;
-	const extension = ENTRY_EXTENSIONS.find((candidate) => relative.endsWith(candidate));
-	return extension ? relative.slice(0, -extension.length) : undefined;
+/**
+ * The modules the generated api declares, named as the surface reader names
+ * them: `import type * as a_b from "../a/b.js"` is `a/b`.
+ */
+export function generatedApiModules(declaration: string): string[] {
+	const sourceFile = ts.createSourceFile('api.d.ts', declaration, ts.ScriptTarget.Latest);
+	return sourceFile.statements.flatMap((statement) =>
+		ts.isImportDeclaration(statement) &&
+		statement.importClause?.namedBindings &&
+		ts.isNamespaceImport(statement.importClause.namedBindings) &&
+		ts.isStringLiteral(statement.moduleSpecifier)
+			? [statement.moduleSpecifier.text.replace(/^\.\.\//, '').replace(/\.[^.]+$/, '')]
+			: []
+	);
 }
 
 export function consumerReferencesIn(
@@ -743,10 +751,7 @@ export function consumerReferencesIn(
 	const chains: NamespaceReference[] = [];
 	const unresolved: UnresolvedTarget[] = [];
 	const unsupported: UnsupportedReference[] = [];
-	const modules: string[] = [];
 	for (const { file, source } of sources) {
-		const module = moduleOf(file, backend);
-		if (module) modules.push(module);
 		if (isSchedulerModule(file, backend)) {
 			const scheduled = scheduledIdentifiersIn(source, file, backend);
 			const named = backendReferencesIn(source, file, backend);
@@ -763,7 +768,7 @@ export function consumerReferencesIn(
 		references.push(...identifiersIn(source, file));
 		namespaces.push(...namespaceReferencesIn(source, file));
 	}
-	return { references, namespaces, chains, modules, unresolved, unsupported };
+	return { references, namespaces, chains, unresolved, unsupported };
 }
 
 /**
@@ -773,14 +778,15 @@ export function consumerReferencesIn(
  * export of each existing module at or below it.
  */
 export function protectedIdentifiersOf(
-	consumers: Pick<ConsumerReferences, 'references' | 'namespaces' | 'chains' | 'modules'>
+	consumers: Pick<ConsumerReferences, 'references' | 'namespaces' | 'chains'>,
+	modules: readonly string[]
 ): Set<string> {
 	return new Set([
 		...consumers.references.map((ref) => ref.identifier),
 		...consumers.namespaces.map(({ prefix }) => `${prefix}:*`),
 		...consumers.chains.flatMap(({ prefix }) => [
 			...[functionIdentifier(prefix.split('/'))].filter((identifier) => identifier !== null),
-			...consumers.modules
+			...modules
 				.filter((module) => module === prefix || module.startsWith(`${prefix}/`))
 				.map((module) => `${module}:*`)
 		])
