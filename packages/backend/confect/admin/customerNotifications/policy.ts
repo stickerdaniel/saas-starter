@@ -14,6 +14,12 @@ export const ELIGIBLE_PLANS = { pro: 'month' } as const satisfies Record<string,
 export type EligiblePlans = Readonly<Record<string, BillingInterval>>;
 
 /**
+ * The Autumn plans that cost nothing. Every other product, known or not,
+ * counts as paid when a closure checks for a running subscription.
+ */
+export const FREE_PLANS = ['free'] as const;
+
+/**
  * The new-customer email. `postPaymentMs` delays the send after the first
  * payment, and the journey window grows by the same amount, so the email can
  * also show what the customer did right after paying.

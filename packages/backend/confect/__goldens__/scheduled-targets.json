@@ -1,5 +1,6 @@
 {
 	"targets": [
+		"account/closure:continueCleanup internal mutation",
 		"admin/customerNotifications/send:sendCancellation internal mutation",
 		"admin/customerNotifications/send:sendNewCustomer internal mutation",
 		"admin/journey/erasure:continueErasure internal mutation",

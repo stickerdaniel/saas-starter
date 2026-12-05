@@ -1,4 +1,5 @@
 import { GroupSpec, Spec } from "@confect/core";
+import account_closure from "../account/closure.spec";
 import admin_auditLog_queries from "../admin/auditLog/queries.spec";
 import admin_customerNotifications_admission from "../admin/customerNotifications/admission.spec";
 import admin_customerNotifications_cancel from "../admin/customerNotifications/cancel.spec";
@@ -61,6 +62,7 @@ import users from "../users.spec";
 import visitors_cleanup from "../visitors/cleanup.spec";
 
 const spec: Spec.Spec<{
+  readonly account: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "account", never, GroupSpec.NamedAt<typeof account_closure, "closure">>, "account">;
   readonly admin: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "admin", never, GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "auditLog", never, GroupSpec.NamedAt<typeof admin_auditLog_queries, "queries">>, "auditLog"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "customerNotifications", never, GroupSpec.NamedAt<typeof admin_customerNotifications_admission, "admission"> | GroupSpec.NamedAt<typeof admin_customerNotifications_cancel, "cancel"> | GroupSpec.NamedAt<typeof admin_customerNotifications_send, "send">>, "customerNotifications"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "founderWelcome", never, GroupSpec.NamedAt<typeof admin_founderWelcome_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_founderWelcome_queries, "queries">>, "founderWelcome"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "journey", never, GroupSpec.NamedAt<typeof admin_journey_erasure, "erasure"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "sources", never, GroupSpec.NamedAt<typeof admin_journey_sources_aiChat, "aiChat"> | GroupSpec.NamedAt<typeof admin_journey_sources_community, "community"> | GroupSpec.NamedAt<typeof admin_journey_sources_support, "support">>, "sources">>, "journey"> | GroupSpec.NamedAt<typeof admin_mutations, "mutations"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "notificationPreferences", never, GroupSpec.NamedAt<typeof admin_notificationPreferences_index, "index"> | GroupSpec.NamedAt<typeof admin_notificationPreferences_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_notificationPreferences_queries, "queries">>, "notificationPreferences"> | GroupSpec.NamedAt<typeof admin_queries, "queries"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "support", never, GroupSpec.NamedAt<typeof admin_support_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_support_notificationDelivery, "notificationDelivery"> | GroupSpec.NamedAt<typeof admin_support_notifications, "notifications"> | GroupSpec.NamedAt<typeof admin_support_queries, "queries">>, "support">>, "admin">;
   readonly aiChat: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "aiChat", never, GroupSpec.NamedAt<typeof aiChat_activityMigration, "activityMigration"> | GroupSpec.NamedAt<typeof aiChat_files, "files"> | GroupSpec.NamedAt<typeof aiChat_messages, "messages"> | GroupSpec.NamedAt<typeof aiChat_threads, "threads"> | GroupSpec.NamedAt<typeof aiChat_titles, "titles">>, "aiChat">;
   readonly aiUsage: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "aiUsage", never, GroupSpec.NamedAt<typeof aiUsage_record, "record">>, "aiUsage">;
@@ -79,6 +81,9 @@ const spec: Spec.Spec<{
   readonly users: GroupSpec.NamedAt<typeof users, "users">;
   readonly visitors: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "visitors", never, GroupSpec.NamedAt<typeof visitors_cleanup, "cleanup">>, "visitors">;
 }> = Spec.fromGroups({
+  ["account"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
+    ["closure"]: account_closure,
+  }),
   ["admin"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
     ["auditLog"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
       ["queries"]: admin_auditLog_queries,

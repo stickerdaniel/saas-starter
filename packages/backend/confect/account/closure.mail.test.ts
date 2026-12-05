@@ -201,14 +201,16 @@ describe('account mail to a closed account', () => {
 		expect(sent).toHaveLength(1);
 	});
 
-	it('enqueues a verification mail for a caller from an earlier deploy without userId', async () => {
+	it('refuses a verification send without userId', async () => {
 		const t = harness();
 		const user = await createUser(t, { emailVerified: false });
-		await t.mutation(internal.emails.send.sendVerificationEmail, {
-			email: user.email,
-			verificationUrl: `${SITE_URL}/verify`
-		});
-		expect(sent.map((mail) => mail.to)).toEqual([user.email]);
+		await expect(
+			t.mutation(internal.emails.send.sendVerificationEmail, {
+				email: user.email,
+				verificationUrl: `${SITE_URL}/verify`
+			} as never)
+		).rejects.toThrow(/Missing required field `userId`/);
+		expect(sent).toEqual([]);
 	});
 
 	it.each([{ closed: false }, { closed: true }])(
