@@ -14,6 +14,13 @@ import {
 
 export default GroupSpec.make()
 	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'admitOutageTurn',
+			args: () => ({ userId: Schema.String }),
+			returns: () => Schema.Boolean
+		})
+	)
+	.addFunction(
 		FunctionSpec.internalAction({
 			name: 'createAIResponse',
 			args: () => AIResponseArgsSchema.fields,

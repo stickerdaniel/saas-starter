@@ -44,6 +44,13 @@ export default GroupSpec.make()
 	)
 	.addFunction(
 		FunctionSpec.internalMutation({
+			name: 'admitOutageMessage',
+			args: MessageIdArgs,
+			returns: () => Schema.Null
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
 			name: 'markMessageSettled',
 			args: MessageIdArgs,
 			returns: () => Schema.Null

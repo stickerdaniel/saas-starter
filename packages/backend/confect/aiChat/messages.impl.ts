@@ -152,6 +152,15 @@ async function refundCounted(args: ReplyArgs, usageCounted: boolean) {
 	}
 }
 
+async function admitOutageTurn(ctx: ConvexMutationCtx, userId: string) {
+	const budget = await aiChatRateLimiter.check(ctx, 'aiChatOutageBudget');
+	if (!budget.ok) return false;
+	const allowance = await aiChatRateLimiter.limit(ctx, 'aiChatOutageAllowance', { key: userId });
+	if (!allowance.ok) return false;
+	await aiChatRateLimiter.limit(ctx, 'aiChatOutageBudget', { throws: true });
+	return true;
+}
+
 async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<TurnStart> {
 	const ready = aiReady(() => {
 		requireBillingConfiguration();
@@ -164,16 +173,22 @@ async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<TurnSta
 
 	let usageCounted = false;
 	if (args.userId) {
-		const outcome = await checkAndCountUsage({
-			customerId: args.userId,
-			featureId: 'ai_chat_messages'
-		});
+		const { userId } = args;
+		const outcome = await checkAndCountUsage({ customerId: userId, featureId: 'ai_chat_messages' });
 		if (outcome === 'denied') {
-			console.warn(`[createAIResponse] AI chat limit reached for user ${args.userId}`);
+			console.warn(`[createAIResponse] AI chat limit reached for user ${userId}`);
 			await saveTerminalNotice(ctx, args, {
 				content: "You've reached your message limit, so this reply couldn't be generated.",
 				notice: AI_CHAT_LIMIT_NOTICE
 			});
+			return { kind: 'settled' };
+		}
+		const admitted =
+			outcome === 'counted' ||
+			(outcome === 'unavailable' &&
+				(await ctx.runMutation(internal.aiChat.messages.admitOutageTurn, { userId })));
+		if (!admitted) {
+			await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
 			return { kind: 'settled' };
 		}
 		usageCounted = outcome === 'counted';
@@ -230,6 +245,12 @@ async function storeReplyPreview(ctx: ConvexActionCtx, args: ReplyArgs, text: st
 
 export default GroupImpl.make(databaseSchema, messages).pipe(
 	Layer.provide([
+		FunctionImpl.make(databaseSchema, messages, 'admitOutageTurn', ({ userId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				return yield* Effect.promise(() => admitOutageTurn(ctx, userId));
+			})
+		),
 		FunctionImpl.make(databaseSchema, messages, 'createAIResponse', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* ActionCtx;

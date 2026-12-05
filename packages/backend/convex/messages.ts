@@ -1,5 +1,6 @@
 import registeredFunctions from "../confect/_generated/registeredFunctions/messages";
 
+export const admitOutageMessage = registeredFunctions.admitOutageMessage;
 export const enforceAndTrackMessageUsage = registeredFunctions.enforceAndTrackMessageUsage;
 export const list = registeredFunctions.list;
 export const listAs = registeredFunctions.listAs;

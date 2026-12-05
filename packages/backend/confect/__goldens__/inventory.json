@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "34ea120b4870501a",
+	"digest": "e2662ded2c0e43dd",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -123,6 +123,7 @@
 			"saveUploadedFile": ["public", "action", "Convex", "Confect"]
 		},
 		"aiChat/messages": {
+			"admitOutageTurn": ["internal", "mutation", "Convex", "Confect"],
 			"createAIResponse": ["internal", "action", "Convex", "Confect"],
 			"getFileMetadataBatch": ["public", "query", "Convex", "Confect"],
 			"listMessages": ["public", "query", "Convex", "Confect"],
@@ -205,6 +206,7 @@
 		"files/vacuum": { "deleteUnusedFiles": ["internal", "mutation", "Convex", "Confect"] },
 		"localDev": { "ensureSeededAdmin": ["internal", "mutation", "Convex", "Confect"] },
 		"messages": {
+			"admitOutageMessage": ["internal", "mutation", "Convex", "Confect"],
 			"enforceAndTrackMessageUsage": ["internal", "action", "Convex", "Confect"],
 			"list": ["public", "query", "Convex", "Confect"],
 			"listAs": ["internal", "query", "Convex", "Confect"],

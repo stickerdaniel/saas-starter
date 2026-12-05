@@ -70,6 +70,7 @@ vi.mock('../../../convex/_generated/api', () => ({
 				updateThreadMetadata: 'internal.aiChat.threads.updateThreadMetadata'
 			},
 			messages: {
+				admitOutageTurn: 'internal.aiChat.messages.admitOutageTurn',
 				createAIResponse: 'internal.aiChat.messages.createAIResponse'
 			}
 		}
@@ -256,14 +257,36 @@ describe('createAIResponse', () => {
 		expect(checkAndCountUsageMock).not.toHaveBeenCalled();
 	});
 
-	it('does not refund a failed generation that was never counted (outage)', async () => {
+	it('does not refund a failed generation admitted during an outage', async () => {
 		checkAndCountUsageMock.mockResolvedValue('unavailable');
+		runMutation.mockImplementation(async (reference: string) =>
+			reference === 'internal.aiChat.messages.admitOutageTurn' ? true : null
+		);
 		streamTextMock.mockRejectedValue(new Error('model exploded'));
 
 		await expect(handler._handler(ctx, args)).rejects.toThrow('model exploded');
 
-		// Fail-open path: generation ran uncounted, so there is nothing to credit back
+		expect(runMutation).toHaveBeenCalledWith('internal.aiChat.messages.admitOutageTurn', {
+			userId: 'user_1'
+		});
 		expect(refundUsageMock).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['a provider rejection', 'rejected', true],
+		['an outage turn the allowance refuses', 'unavailable', false]
+	])('saves the unavailable notice and generates nothing for %s', async (_, outcome, grant) => {
+		checkAndCountUsageMock.mockResolvedValue(outcome);
+		runMutation.mockResolvedValue(grant);
+
+		await expect(handler._handler(ctx, args)).resolves.toBeNull();
+
+		expect(streamTextMock).not.toHaveBeenCalled();
+		expect(refundUsageMock).not.toHaveBeenCalled();
+		expect(saveMessagesMock.mock.calls[0][2]).toMatchObject({
+			messages: [{ role: 'assistant', content: expect.stringContaining('AI is unavailable') }]
+		});
+		expect(saveMessagesMock.mock.calls[0][2]).not.toHaveProperty('metadata');
 	});
 
 	it('does not refund when only denormalization fails after a delivered response', async () => {

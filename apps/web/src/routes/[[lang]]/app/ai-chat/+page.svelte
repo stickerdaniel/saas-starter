@@ -34,7 +34,9 @@
 	const isPro = $derived(autumn.customer?.products?.some((p) => p.id === 'pro') ?? false);
 	const aiChatFeature = $derived(autumn.customer?.features?.ai_chat_messages);
 	const remainingMessages = $derived(aiChatFeature?.balance ?? 0);
-	const hasMessagesAvailable = $derived(aiChatUsable && remainingMessages > 0);
+	const hasMessagesAvailable = $derived(
+		aiChatUsable && (autumn.customer === null || remainingMessages > 0)
+	);
 	const totalMessages = $derived(
 		aiChatFeature?.included_usage === 'inf'
 			? Infinity

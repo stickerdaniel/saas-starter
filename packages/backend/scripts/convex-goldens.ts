@@ -282,7 +282,10 @@ export async function apiTypeFixture(root = process.cwd()): Promise<string> {
 	const withoutInstallPaths = (type: string): string => {
 		const structural = type.replace(
 			/import\("([^"]*\/node_modules\/[^"]*)"\)\.(\w+)/g,
-			(_, modulePath: string, name: string) => installedAlias(modulePath, name)
+			(_, modulePath: string, name: string) => {
+				const packageName = /\/node_modules\/((?:@[^/]+\/)?[^/]+)$/.exec(modulePath)?.[1];
+				return packageName ? `import("${packageName}").${name}` : installedAlias(modulePath, name);
+			}
 		);
 		return structural === type ? type : withoutInstallPaths(structural);
 	};

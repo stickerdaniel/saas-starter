@@ -11,7 +11,7 @@ import { checkAndCountUsage } from '../autumn';
 import { MAX_MESSAGE_LENGTH } from '../constants';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
-import { appRateLimiter } from '../rateLimit';
+import { appRateLimiter, BILLING_OUTAGE_LIMITS } from '../rateLimit';
 
 vi.mock('../autumn', () => ({ checkAndCountUsage: vi.fn() }));
 
@@ -149,14 +149,60 @@ describe('enforceAndTrackMessageUsage', () => {
 		expect(await messages(t)).toEqual([]);
 	});
 
-	it('keeps the message uncounted when Autumn is unavailable', async () => {
+	it('removes the message when Autumn rejects the check', async () => {
 		const t = harness();
 		const { userId } = await signIn(t, 'Name of owner');
 		const messageId = await insertMessage(t, userId, 'hello');
 
-		await expect(enforce(t, userId, messageId, 'unavailable')).resolves.toBeNull();
+		await enforce(t, userId, messageId, 'rejected');
 
-		expect(await messages(t)).toEqual([expect.objectContaining({ body: 'hello' })]);
+		expect(await messages(t)).toEqual([]);
+	});
+
+	it('keeps outage posts up to the account allowance and removes the next one', async () => {
+		const t = harness();
+		const { userId } = await signIn(t, 'Name of owner');
+		const { userId: otherId } = await signIn(t, 'Other');
+		const allowance = BILLING_OUTAGE_LIMITS.communityPostsPerAccount;
+
+		for (let i = 0; i <= allowance; i++) {
+			await enforce(t, userId, await insertMessage(t, userId, `post ${i}`), 'unavailable');
+		}
+		await enforce(t, otherId, await insertMessage(t, otherId, 'other'), 'unavailable');
+
+		const kept = await messages(t);
+		expect(kept.map(({ body }) => body)).toEqual([
+			...Array.from({ length: allowance }, (_, i) => `post ${i}`),
+			'other'
+		]);
+		expect(kept.every(({ quotaSettledAt }) => quotaSettledAt !== undefined)).toBe(true);
+	});
+});
+
+describe('outage allowance', () => {
+	it('is not taken for a post that is already settled or gone', async () => {
+		const t = harness();
+		const { userId } = await signIn(t, 'Name of owner');
+		const allowance = BILLING_OUTAGE_LIMITS.communityPostsPerAccount;
+		const settled = await insertMessage(t, userId, 'settled');
+		await settle(t, settled);
+		const gone = await insertMessage(t, userId, 'gone');
+		await t.mutation(internal.messages.removeMessage, { messageId: gone });
+
+		for (let i = 0; i < allowance; i++) {
+			await enforce(t, userId, settled, 'unavailable');
+			await enforce(t, userId, gone, 'unavailable');
+		}
+		for (let i = 0; i < allowance; i++) {
+			await enforce(t, userId, await insertMessage(t, userId, `post ${i}`), 'unavailable');
+		}
+
+		const kept = await messages(t);
+		expect(kept.map(({ body }) => body)).toEqual([
+			'settled',
+			...Array.from({ length: allowance }, (_, i) => `post ${i}`)
+		]);
+		expect(kept.every(({ quotaSettledAt }) => quotaSettledAt !== undefined)).toBe(true);
 	});
 });
 
@@ -278,12 +324,12 @@ describe('community message settlement', () => {
 		]);
 	});
 
-	it('deletes a denied message and records nothing', async () => {
+	it.each(['denied', 'rejected'])('deletes a %s message and records nothing', async (outcome) => {
 		const t = harness();
 		const { userId } = await signIn(t, 'owner');
 		const messageId = await insertMessage(t, userId, 'hello');
 
-		await enforce(t, userId, messageId, 'denied');
+		await enforce(t, userId, messageId, outcome);
 
 		expect(await messages(t)).toEqual([]);
 		expect(await communityCapture(t)).toEqual([]);

@@ -57,7 +57,7 @@
 	const isPro = $derived(autumn.customer?.products?.some((p) => p.id === 'pro') ?? false);
 	const messagesFeature = $derived(autumn.customer?.features?.messages);
 	const hasMessagesAvailable = $derived(
-		billingUsable && (isPro || (messagesFeature?.balance ?? 0) > 0)
+		billingUsable && (isPro || autumn.customer === null || (messagesFeature?.balance ?? 0) > 0)
 	);
 	const remainingMessages = $derived(messagesFeature?.balance ?? 0);
 	const totalMessages = $derived(
@@ -175,7 +175,7 @@
 					}
 				}
 			);
-			await autumn.refetch();
+			void autumn.refetch();
 		} catch (error) {
 			console.error('Failed to send message:', error);
 			haptic.trigger('error');
