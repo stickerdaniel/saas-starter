@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           npm pkg delete private
-          npm version "$VERSION" --no-git-tag-version --ignore-scripts
+          npm version "$VERSION" --no-git-tag-version --no-workspaces-update --allow-same-version --ignore-scripts
       - name: Check the tarball contents
         run: |
           set -euo pipefail
