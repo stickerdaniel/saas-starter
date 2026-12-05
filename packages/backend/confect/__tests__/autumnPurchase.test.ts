@@ -341,14 +341,26 @@ describe('without a session', () => {
 		expect(provider).not.toHaveBeenCalled();
 	});
 
+	type Caller = Awaited<ReturnType<typeof signInAs>>['caller'];
 	it.each([
-		['checkout', api.autumn.checkout, { productId: 'pro', successUrl: SUCCESS_URL }],
-		['attach', api.autumn.attach, { productId: 'pro', successUrl: SUCCESS_URL }],
-		['billingPortal', api.autumn.billingPortal, { returnUrl: `${SITE}/app` }]
-	])('%s refuses a visitor session before a provider request', async (_name, action, args) => {
+		[
+			'checkout',
+			(caller: Caller) =>
+				caller.action(api.autumn.checkout, { productId: 'pro', successUrl: SUCCESS_URL })
+		],
+		[
+			'attach',
+			(caller: Caller) =>
+				caller.action(api.autumn.attach, { productId: 'pro', successUrl: SUCCESS_URL })
+		],
+		[
+			'billingPortal',
+			(caller: Caller) => caller.action(api.autumn.billingPortal, { returnUrl: `${SITE}/app` })
+		]
+	])('%s refuses a visitor session before a provider request', async (_name, send) => {
 		const { caller } = await signInAs(harness(), 'visitor');
 
-		await expect(caller.action(action, args)).rejects.toThrow('No customer identifier found');
+		await expect(send(caller)).rejects.toThrow('No customer identifier found');
 		expect(provider).not.toHaveBeenCalled();
 	});
 

@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "b46bbadc339d7397",
+	"digest": "34ea120b4870501a",
 	"groups": {
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],
@@ -152,9 +152,9 @@
 			"revokeSessions": ["internal", "mutation", "Convex", "Confect"]
 		},
 		"autumn": {
-			"attach": ["public", "action", "Convex", "Convex"],
-			"billingPortal": ["public", "action", "Convex", "Convex"],
-			"checkout": ["public", "action", "Convex", "Convex"],
+			"attach": ["public", "action", "Convex", "Confect"],
+			"billingPortal": ["public", "action", "Convex", "Confect"],
+			"checkout": ["public", "action", "Convex", "Confect"],
 			"createCustomer": ["public", "action", "Convex", "Convex"]
 		},
 		"capabilities": { "getUsability": ["public", "query", "Convex", "Confect"] },
