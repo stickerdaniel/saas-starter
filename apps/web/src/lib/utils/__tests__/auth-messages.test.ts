@@ -51,7 +51,8 @@ describe('getAuthErrorKey', () => {
 			['SESSION_NOT_FRESH', 'auth.messages.session_not_fresh'],
 			['PASSWORD_TOO_WEAK', 'auth.messages.password_too_weak'],
 			['CREDENTIAL_ACCOUNT_UNUSABLE', 'auth.messages.credential_account_unusable'],
-			['IMPERSONATION_NOT_ALLOWED', 'auth.messages.impersonation_not_allowed']
+			['IMPERSONATION_NOT_ALLOWED', 'auth.messages.impersonation_not_allowed'],
+			['ACCOUNT_CLOSED', 'auth.messages.account_closed']
 		])('maps %s to its own message', (code, key) => {
 			expect(getAuthErrorKey({ code })).toBe(key);
 		});
@@ -223,6 +224,10 @@ describe('getOAuthCallbackErrorKey', () => {
 	// address first, so this code cannot share the generic failure message.
 	it('gives account_not_linked a message that names the way out', () => {
 		expect(getOAuthCallbackErrorKey('account_not_linked')).toBe('auth.messages.account_not_linked');
+	});
+
+	it.each(['account_closed', 'ACCOUNT_CLOSED'])('tells a closed account so for %s', (code) => {
+		expect(getOAuthCallbackErrorKey(code)).toBe('auth.messages.account_closed');
 	});
 
 	it('matches the code case-insensitively', () => {
