@@ -13,7 +13,7 @@ A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http:
 
 `✓` required | `○` optional | `·` auto-set by tooling
 
-**Convex backend** (`.env.convex.local` for local, [dashboard](https://dashboard.convex.dev) or `bunx convex env set KEY value` in `packages/backend` for cloud, with `--prod` for production):
+**Convex backend** (`.env.convex.local` for local, [dashboard](https://dashboard.convex.dev) or `bunx convex env set KEY value` for cloud, run in the workspace whose `.env.local` holds `CONVEX_DEPLOYMENT`, with `--prod` for production):
 
 | Variable                 |                                           | Local | Preview | Prod |
 | ------------------------ | ----------------------------------------- | :---: | :-----: | :--: |
