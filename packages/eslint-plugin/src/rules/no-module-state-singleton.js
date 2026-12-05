@@ -6,7 +6,7 @@
  *
  * Why: a module-scope class instance is created once per server process and
  * shared by every SSR request. Any `$state` it holds leaks between users
- * (#500). The sanctioned pattern is a module-scope `Context` definition whose
+ * (https://github.com/stickerdaniel/saas-starter/issues/500). The sanctioned pattern is a module-scope `Context` definition whose
  * instance is created and `set()` inside a layout/component, so each request
  * tree gets its own state.
  *

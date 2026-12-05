@@ -10,7 +10,7 @@
  * WCAG-acceptable.
  *
  * Why: fly/slide move content, which prefers-reduced-motion users opted out
- * of (#475). The repo's two sanctioned styles both gate through `svelte/motion`:
+ * of (https://github.com/stickerdaniel/saas-starter/issues/475). The repo's two sanctioned styles both gate through `svelte/motion`:
  * `duration: skipTransition ? 0 : 200` (sliding-header.svelte) and
  * `y: prefersReducedMotion.current ? 0 : 8` (ChatInput.svelte).
  *
