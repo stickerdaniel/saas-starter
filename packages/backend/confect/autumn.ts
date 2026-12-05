@@ -34,10 +34,7 @@ export const autumn = new GuardedAutumn(components.autumn, {
 type AutumnApi = ReturnType<Autumn['api']>;
 const autumnApi: AutumnApi = autumn.api();
 
-export const attach: AutumnApi['attach'] = autumnApi.attach;
-export const checkout: AutumnApi['checkout'] = autumnApi.checkout;
 export const createCustomer: AutumnApi['createCustomer'] = autumnApi.createCustomer;
-export const billingPortal: AutumnApi['billingPortal'] = autumnApi.billingPortal;
 
 /**
  * Get direct Autumn SDK for use in internalActions/scheduled functions

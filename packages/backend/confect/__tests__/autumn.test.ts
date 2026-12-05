@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { PUBLISHED_ACTION_NAMES, autumnSdkConstruction, check } = vi.hoisted(() => ({
-	PUBLISHED_ACTION_NAMES: ['attach', 'billingPortal', 'checkout', 'createCustomer'] as const,
+	PUBLISHED_ACTION_NAMES: ['createCustomer'] as const,
 	autumnSdkConstruction: vi.fn(),
 	check: vi.fn()
 }));
@@ -84,14 +84,12 @@ describe('published Autumn actions', () => {
 		vi.clearAllMocks();
 	});
 
-	it('keeps the complete published action surface guarded', async () => {
+	it('keeps the library-created action guarded', async () => {
 		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_local_e2e_dummy');
 
-		for (const name of PUBLISHED_ACTION_NAMES) {
-			await expect(registeredAction(autumnModule[name])._handler({}, {})).rejects.toThrow(
-				'[capability] billing is misconfigured'
-			);
-		}
+		await expect(registeredAction(autumnModule.createCustomer)._handler({}, {})).rejects.toThrow(
+			'[capability] billing is misconfigured'
+		);
 
 		expect(autumnSdkConstruction).not.toHaveBeenCalled();
 	});
@@ -99,7 +97,7 @@ describe('published Autumn actions', () => {
 	it('constructs autumn-js only after a ready action reaches getAuthParams', async () => {
 		setReadyBilling();
 
-		await registeredAction(autumnModule.checkout)._handler({}, {});
+		await registeredAction(autumnModule.createCustomer)._handler({}, {});
 
 		expect(autumnSdkConstruction).toHaveBeenCalledTimes(1);
 		expect(autumnSdkConstruction).toHaveBeenCalledWith('configured-autumn-key');

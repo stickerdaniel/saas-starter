@@ -196,9 +196,9 @@
 			"revokeSessions": ["internal", "mutation", "e15662bae16c7f93", "bcde375ebd4cbacf"]
 		},
 		"autumn": {
-			"attach": ["public", "action", "4fb167449bcc5936", "74234e98afe7498f"],
-			"billingPortal": ["public", "action", "b59d01022c4862cc", "74234e98afe7498f"],
-			"checkout": ["public", "action", "a2e50074da83709f", "74234e98afe7498f"],
+			"attach": ["public", "action", "806dde732cd8106a", "7eef91ad560b5bb9"],
+			"billingPortal": ["public", "action", "b59d01022c4862cc", "7eef91ad560b5bb9"],
+			"checkout": ["public", "action", "806dde732cd8106a", "7eef91ad560b5bb9"],
 			"createCustomer": ["public", "action", "c8e09f23e7d414b7", "74234e98afe7498f"]
 		},
 		"capabilities": { "getUsability": ["public", "query", "5151b7eb8536aa97", "d88eb7e302105a77"] },
