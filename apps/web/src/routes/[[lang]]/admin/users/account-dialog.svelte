@@ -21,16 +21,19 @@
 	import DatabaseIcon from '@lucide/svelte/icons/database';
 	import ClockIcon from '@lucide/svelte/icons/clock';
 	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
-	import { formatReopenTime } from './account-outcomes';
+	import { formatReopenTime, isBanActive } from './account-outcomes';
+	import { reopenAvailableAt } from '@repo/backend/confect/account/reopenCooldown.ts';
 
 	type Props = {
 		open: boolean;
 		dialog: AccountDialogState | null;
+		/** The target's row as the users list holds it now, which can be newer than the dialog's. */
+		liveUser: AdminUserData | undefined;
 		lang: string;
 		onConfirm: () => void;
 	};
 
-	let { open = $bindable(), dialog, lang, onConfirm }: Props = $props();
+	let { open = $bindable(), dialog, liveUser, lang, onConfirm }: Props = $props();
 
 	const { t } = getTranslate();
 
@@ -41,10 +44,10 @@
 		const refusal = dialog?.refusal;
 		if (!refusal || refusal.kind === 'subscription') return undefined;
 		if (refusal.kind === 'message') return $t(refusal.key);
-		const closedAt = dialog?.user.closedAt;
-		return typeof closedAt === 'number'
+		const closedAt = liveUser?.closedAt;
+		return typeof closedAt === 'number' && reopenAvailableAt(closedAt) > Date.now()
 			? $t('admin.users.errors.reopen_too_early', { time: formatReopenTime(closedAt, lang) })
-			: $t('admin.users.errors.unknown');
+			: $t('admin.users.errors.reopen_not_yet');
 	});
 
 	function blockWhilePending(event: Event) {
@@ -104,13 +107,22 @@
 							{$t('admin.dialog.close_data')}
 						</li>
 						<li class="flex gap-2.5">
+							<CreditCardIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+							{$t('admin.dialog.close_paid_time')}
+						</li>
+						<li class="flex gap-2.5">
 							<ClockIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 							{$t('admin.dialog.close_reopen', { minutes: REOPEN_COOLDOWN_MS / 60_000 })}
 						</li>
 					</ul>
 				{:else}
 					<AlertDialog.Description>
-						{$t('admin.dialog.reopen_description', { name })}
+						{$t(
+							isBanActive(dialog.user, Date.now())
+								? 'admin.dialog.reopen_banned'
+								: 'admin.dialog.reopen_description',
+							{ name }
+						)}
 					</AlertDialog.Description>
 				{/if}
 				{#if refusalText}

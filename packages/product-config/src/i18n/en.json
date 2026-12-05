@@ -79,7 +79,9 @@
 			"dismiss": "Close",
 			"reopen_title": "Reopen this account?",
 			"reopen_description": "{name} can sign in again with the same password, passkeys and linked accounts.",
-			"reopen_confirm": "Reopen account"
+			"reopen_confirm": "Reopen account",
+			"close_paid_time": "Paid time left on a cancelled subscription is lost.",
+			"reopen_banned": "{name} stays banned and can sign in again only after the ban is lifted."
 		},
 		"metrics": {
 			"active_sessions": "Active (24h)",
@@ -347,7 +349,8 @@
 				"account_already_closed": "This account is already closed.",
 				"account_not_closed": "This account is not closed.",
 				"impersonation_not_allowed": "Stop impersonating before you close an account.",
-				"signed_out": "Your session has ended. Sign in again."
+				"signed_out": "Your session has ended. Sign in again.",
+				"reopen_not_yet": "This account cannot be reopened yet. Try again later."
 			},
 			"closed": "Closed"
 		}

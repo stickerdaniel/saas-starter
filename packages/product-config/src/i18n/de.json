@@ -79,7 +79,9 @@
 			"dismiss": "Schließen",
 			"reopen_title": "Dieses Konto wieder öffnen?",
 			"reopen_description": "{name} kann sich wieder mit demselben Passwort, denselben Passkeys und den verknüpften Konten anmelden.",
-			"reopen_confirm": "Konto wieder öffnen"
+			"reopen_confirm": "Konto wieder öffnen",
+			"close_paid_time": "Bezahlte Restlaufzeit eines gekündigten Abos verfällt.",
+			"reopen_banned": "{name} bleibt gesperrt und kann sich erst nach Aufhebung der Sperre wieder anmelden."
 		},
 		"metrics": {
 			"active_sessions": "Aktiv (24h)",
@@ -347,7 +349,8 @@
 				"account_already_closed": "Dieses Konto ist bereits geschlossen.",
 				"account_not_closed": "Dieses Konto ist nicht geschlossen.",
 				"impersonation_not_allowed": "Beende die Identitätsübernahme, bevor du ein Konto schließt.",
-				"signed_out": "Deine Sitzung ist beendet. Melde dich erneut an."
+				"signed_out": "Deine Sitzung ist beendet. Melde dich erneut an.",
+				"reopen_not_yet": "Dieses Konto kann noch nicht wieder geöffnet werden. Versuche es später erneut."
 			},
 			"closed": "Geschlossen"
 		}

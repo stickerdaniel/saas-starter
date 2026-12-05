@@ -439,6 +439,9 @@
 <AccountDialog
 	bind:open={accountDialogOpen}
 	dialog={accountDialog}
+	liveUser={accountDialog
+		? usersTable.rows.find((row) => row.id === accountDialog?.user.id)
+		: undefined}
 	lang={data.lang ?? 'en'}
 	onConfirm={submitAccountDialog}
 />

@@ -79,7 +79,9 @@
 			"dismiss": "Fermer",
 			"reopen_title": "Rouvrir ce compte ?",
 			"reopen_description": "{name} peut se reconnecter avec le même mot de passe, les mêmes passkeys et les comptes associés.",
-			"reopen_confirm": "Rouvrir le compte"
+			"reopen_confirm": "Rouvrir le compte",
+			"close_paid_time": "Le temps payé restant d'un abonnement résilié est perdu.",
+			"reopen_banned": "{name} reste banni et ne pourra se reconnecter qu'après la levée du bannissement."
 		},
 		"metrics": {
 			"active_sessions": "Actifs (24h)",
@@ -347,7 +349,8 @@
 				"account_already_closed": "Ce compte est déjà fermé.",
 				"account_not_closed": "Ce compte n'est pas fermé.",
 				"impersonation_not_allowed": "Arrête l'usurpation d'identité avant de fermer un compte.",
-				"signed_out": "Ta session est terminée. Reconnecte-toi."
+				"signed_out": "Ta session est terminée. Reconnecte-toi.",
+				"reopen_not_yet": "Ce compte ne peut pas encore être rouvert. Réessaie plus tard."
 			},
 			"closed": "Fermé"
 		}

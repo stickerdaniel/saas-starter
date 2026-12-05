@@ -65,3 +65,9 @@ export const formatReopenTime = (closedAt: number, lang: string) =>
 		hour: 'numeric',
 		minute: '2-digit'
 	}).format(reopenAvailableAt(closedAt));
+
+/** Better Auth refuses sign-in while a ban has no end or ends later. */
+export const isBanActive = (
+	user: { banned?: boolean | null; banExpires?: number | null },
+	now: number
+) => user.banned === true && (user.banExpires == null || user.banExpires > now);

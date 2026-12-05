@@ -11,6 +11,7 @@ import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { raiseEpoch } from '../oauth/grants';
+import { appRateLimiter } from '../rateLimit';
 import { deleteTestUser } from '../tests';
 import { continueCleanup, otherOpenAdminExists } from './closure';
 import { REOPEN_COOLDOWN_MS } from './reopenCooldown';
@@ -371,6 +372,12 @@ const auditRows = (t: Harness, action: 'close_account' | 'reopen_account') =>
 		(await ctx.db.query('adminAuditLogs').take(ROWS)).filter((row) => row.action === action)
 	);
 
+/** Closures the admin may still start; an uncharged admin has the full bucket of 5. */
+const tokensLeft = (t: Harness, adminId: string) =>
+	t.run(
+		async (ctx) => (await appRateLimiter.getValue(ctx, 'closeAccount', { key: adminId })).value
+	);
+
 const BILLING_KEY = 'am_sk_test_closure';
 
 /** Billing answers per customer: listed customers get their products, the rest 404. */
@@ -430,6 +437,8 @@ describe('closing an account', () => {
 		const messages = await agentMessages(t, threads);
 
 		await expect(closeAs(caller, user.id)).resolves.toEqual({ success: true });
+		expect(await scheduled(t)).toContain('account/closure:continueCleanup');
+		expect((await authority(t, user.id)).sessions).toBe(3);
 		await drain(t);
 
 		const stored = await closedAt(t, user.id);
@@ -481,6 +490,8 @@ describe('who may close an account', () => {
 	it('refuses callers who are no live open admin, before any billing read', async () => {
 		const t = harness();
 		billingByCustomer({});
+		const calls: string[] = [];
+		hooks.push(async (_ctx, account) => void calls.push(account.userId));
 		const target = await createUser(t);
 		const user = await createUser(t);
 		const closedAdmin = await createUser(t, { role: 'admin' });
@@ -500,7 +511,12 @@ describe('who may close an account', () => {
 		expect(await refusal(closeAs(closedCaller, target.id))).toBe('Unauthenticated');
 
 		expect(network).not.toHaveBeenCalled();
+		for (const caller of [user, expiredAdmin, closedAdmin]) {
+			expect(await tokensLeft(t, caller.id)).toBe(5);
+		}
 		expect(await closedAt(t, target.id)).toBeNull();
+		expect(await epoch(t, target.id)).toBe(0);
+		expect(calls).toEqual([]);
 		expect(await auditRows(t, 'close_account')).toEqual([]);
 	});
 
@@ -527,6 +543,7 @@ describe('who may close an account', () => {
 		).toEqual({ code: 'ADMIN_CANNOT_CLOSE_OWN_ACCOUNT' });
 
 		expect(network).not.toHaveBeenCalled();
+		expect(await tokensLeft(t, admin.id)).toBe(5);
 		expect(await closedAt(t, admin.id)).toBeNull();
 		expect(await epoch(t, admin.id)).toBe(0);
 	});
@@ -536,7 +553,7 @@ describe('who may close an account', () => {
 		billingByCustomer({});
 		const calls: string[] = [];
 		hooks.push(async (_ctx, account) => void calls.push(account.userId));
-		const { caller } = await actingAdmin(t);
+		const { admin, caller } = await actingAdmin(t);
 		const missing = await createUser(t);
 		await inAuth(t, (ctx) => ctx.db.delete('user', missing.id as never));
 		const visitor = await createUser(t, { isAnonymous: true });
@@ -550,6 +567,7 @@ describe('who may close an account', () => {
 		});
 
 		expect(network).not.toHaveBeenCalled();
+		expect(await tokensLeft(t, admin.id)).toBe(5);
 		expect(calls).toEqual([]);
 		expect(await closedAt(t, visitor.id)).toBeNull();
 		expect(await epoch(t, closed.id)).toBe(0);
@@ -559,6 +577,8 @@ describe('who may close an account', () => {
 	it('refuses at commit a target deleted during the billing read', async () => {
 		const t = harness();
 		const { started, release } = heldBilling();
+		const calls: string[] = [];
+		hooks.push(async (_ctx, account) => void calls.push(account.userId));
 		const target = await createUser(t);
 		const { caller } = await actingAdmin(t);
 
@@ -568,6 +588,7 @@ describe('who may close an account', () => {
 		release();
 
 		expect(await pending).toEqual({ code: 'ADMIN_USER_NOT_FOUND' });
+		expect(calls).toEqual([]);
 		expect(await epoch(t, target.id)).toBe(0);
 		expect(await auditRows(t, 'close_account')).toEqual([]);
 		expect(await scheduled(t)).toEqual([]);
@@ -664,6 +685,33 @@ describe('closure rate limit', () => {
 		});
 		expect(network).toHaveBeenCalledTimes(5);
 		await expect(closeAs(second.caller, targets[5]!.id)).resolves.toEqual({ success: true });
+	});
+
+	it('reports an invalid target before an exhausted bucket', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		const t = harness();
+		billingByCustomer({});
+		const { admin, caller } = await actingAdmin(t);
+		const closed = await createUser(t);
+		await closeAccount(t, closed.id);
+		const missing = await createUser(t);
+		await inAuth(t, (ctx) => ctx.db.delete('user', missing.id as never));
+		for (let i = 0; i < 5; i++) {
+			const target = await createUser(t);
+			await expect(closeAs(caller, target.id)).resolves.toEqual({ success: true });
+		}
+
+		expect(await refusal(closeAs(caller, admin.id))).toEqual({
+			code: 'ADMIN_CANNOT_CLOSE_OWN_ACCOUNT'
+		});
+		expect(await refusal(closeAs(caller, missing.id))).toEqual({ code: 'ADMIN_USER_NOT_FOUND' });
+		expect(await refusal(closeAs(caller, closed.id))).toEqual({
+			code: 'ADMIN_ACCOUNT_ALREADY_CLOSED'
+		});
+		await expect(closeAs(caller, (await createUser(t)).id)).resolves.toEqual({
+			success: false,
+			code: 'RATE_LIMITED'
+		});
 	});
 
 	it('charges an action that billing refuses and one that commits', async () => {

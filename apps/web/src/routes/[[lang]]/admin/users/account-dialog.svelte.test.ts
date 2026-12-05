@@ -38,7 +38,8 @@ const mocks = vi.hoisted(() => ({
 	action: vi.fn(),
 	mutation: vi.fn(),
 	toast: { success: vi.fn(), error: vi.fn() },
-	onAction: undefined as ((event: ActionEvent) => void) | undefined
+	onAction: undefined as ((event: ActionEvent) => void) | undefined,
+	rows: [] as AdminUserData[]
 }));
 
 vi.mock('convex-svelte', () => ({
@@ -54,7 +55,9 @@ vi.mock('./user-actions-context', () => ({
 }));
 vi.mock('#lib/tables/convex/create-convex-cursor-table.svelte.ts', () => ({
 	createConvexCursorTable: () => ({
-		rows: [],
+		get rows() {
+			return mocks.rows;
+		},
 		currentUrlState: { search: '' },
 		filters: { role: 'all', status: 'all', provider: 'all' },
 		pageIndex: 0,
@@ -70,7 +73,7 @@ vi.mock('#lib/tables/convex/create-convex-cursor-table.svelte.ts', () => ({
 import { useDictionary } from '../support/test-fixtures/translation';
 import UsersPage from './+page.svelte';
 
-const CLOSED_AT = Date.UTC(2026, 11, 5, 14, 2);
+const CLOSED_AT = Date.now();
 
 const target: AdminUserData = {
 	id: 'user_target',
@@ -94,6 +97,7 @@ beforeEach(() => {
 	mocks.mutation.mockReset();
 	mocks.toast.error.mockReset();
 	mocks.toast.success.mockReset();
+	mocks.rows = [];
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	component = mount(UsersPage, {
 		target: document.body,
@@ -127,14 +131,23 @@ const call = (mock: typeof mocks.action) => {
 	return [getFunctionName(reference), args];
 };
 
-const reopenTime = new Intl.DateTimeFormat('en', {
-	month: 'short',
-	day: 'numeric',
-	hour: 'numeric',
-	minute: '2-digit'
-}).format(CLOSED_AT + REOPEN_COOLDOWN_MS);
+const reopenTime = (closedAt: number) =>
+	new Intl.DateTimeFormat('en', {
+		month: 'short',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit'
+	}).format(closedAt + REOPEN_COOLDOWN_MS);
+const dialogText = () => byTestId('admin-account-dialog')?.textContent ?? '';
 
 describe('closing an account from the users page', () => {
+	it('tells the admin that paid time left on a cancelled subscription is lost', () => {
+		mocks.onAction!({ type: 'openCloseDialog', user: target });
+		flushSync();
+
+		expect(dialogText()).toContain(en.admin.dialog.close_paid_time);
+	});
+
 	it('closes the dialog with a toast only after the action reports success', async () => {
 		mocks.action.mockResolvedValue({ success: true });
 		await confirm({ type: 'openCloseDialog', user: target });
@@ -213,16 +226,61 @@ describe('reopening an account from the users page', () => {
 		expect(isOpen()).toBe(false);
 	});
 
-	it.each([
-		[{ success: false, code: 'CLEANUP_PENDING' }, en.admin.users.errors.cleanup_pending],
-		[{ success: false, code: 'REOPEN_TOO_EARLY' }, `You can reopen this account at ${reopenTime}.`]
-	])('keeps the dialog open on the returned refusal %o', async (result, message) => {
-		mocks.mutation.mockResolvedValue(result);
+	it('promises sign-in only to an account without an active ban', () => {
+		mocks.onAction!({ type: 'openReopenDialog', user: closedTarget });
+		flushSync();
+		expect(dialogText()).toContain(
+			'Alex Morgan can sign in again with the same password, passkeys and linked accounts.'
+		);
+
+		mocks.onAction!({
+			type: 'openReopenDialog',
+			user: { ...closedTarget, banned: true, banExpires: Date.now() + 60_000 }
+		});
+		flushSync();
+		expect(dialogText()).toContain(
+			'Alex Morgan stays banned and can sign in again only after the ban is lifted.'
+		);
+		expect(dialogText()).not.toContain('can sign in again with the same password');
+	});
+
+	it('keeps the dialog open while cleanup runs', async () => {
+		mocks.mutation.mockResolvedValue({ success: false, code: 'CLEANUP_PENDING' });
 		await confirm({ type: 'openReopenDialog', user: closedTarget });
 
 		expect(isOpen()).toBe(true);
-		expect(errorText()).toBe(message);
+		expect(errorText()).toBe(en.admin.users.errors.cleanup_pending);
 		expect(mocks.toast.success).not.toHaveBeenCalled();
+	});
+
+	it('names the reopen time of the closure the list shows now, not the one it opened on', async () => {
+		const reclosedAt = CLOSED_AT + 10 * 60_000;
+		mocks.rows = [closedTarget];
+		mocks.mutation.mockResolvedValue({ success: false, code: 'REOPEN_TOO_EARLY' });
+		mocks.onAction!({ type: 'openReopenDialog', user: closedTarget });
+		flushSync();
+		mocks.rows = [{ ...closedTarget, closedAt: reclosedAt }];
+
+		byTestId('admin-account-dialog-confirm')!.click();
+		await settle();
+		flushSync();
+
+		expect(isOpen()).toBe(true);
+		expect(errorText()).toBe(`You can reopen this account at ${reopenTime(reclosedAt)}.`);
+	});
+
+	it.each([
+		['no longer holds the account', []],
+		[
+			'shows a reopen time that has passed',
+			[{ ...closedTarget, closedAt: CLOSED_AT - 2 * 3_600_000 }]
+		]
+	])('names no time when the list %s', async (_case, rows) => {
+		mocks.rows = rows;
+		mocks.mutation.mockResolvedValue({ success: false, code: 'REOPEN_TOO_EARLY' });
+		await confirm({ type: 'openReopenDialog', user: closedTarget });
+
+		expect(errorText()).toBe(en.admin.users.errors.reopen_not_yet);
 	});
 
 	it.each([
