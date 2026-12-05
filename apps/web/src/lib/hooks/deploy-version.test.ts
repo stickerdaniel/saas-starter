@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { ConvexError } from 'convex/values';
+import type { BaseConvexClient } from 'convex/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VERSION_CHECK_INTERVAL_MS, checkVersionOnConvexServerErrors } from './deploy-version';
+
+type Transition = Parameters<Parameters<BaseConvexClient['addOnTransitionHandler']>[0]>[0];
 
 const serverError = () =>
 	new Error(
@@ -15,14 +18,42 @@ function rejectUnhandled(reason: unknown): void {
 let detach: (() => void) | undefined;
 afterEach(() => detach?.());
 
-function watchErrors(start = 0) {
-	let time = start;
+function watchErrors() {
+	let time = 0;
+	const handlers = new Set<(transition: Transition) => void>();
+	const convex: Pick<BaseConvexClient, 'addOnTransitionHandler'> = {
+		addOnTransitionHandler: (handler) => {
+			handlers.add(handler);
+			return () => handlers.delete(handler);
+		}
+	};
 	const check = vi.fn(async () => false);
-	detach = checkVersionOnConvexServerErrors(window, check, () => time);
+	detach = checkVersionOnConvexServerErrors(window, convex, check, () => time);
 	return {
 		check,
 		advance: (ms: number) => {
 			time += ms;
+		},
+		failQuery: (errorData?: string) => {
+			const transition = {
+				queries: [
+					{
+						token: 'support/readState:unreadAdminReplyCount',
+						modification: {
+							kind: 'Updated',
+							result: {
+								success: false,
+								errorMessage: '[Request ID: 1a2b3c] Server Error',
+								errorData,
+								logLines: []
+							}
+						}
+					}
+				],
+				reflectedMutations: [],
+				timestamp: 0
+			} as unknown as Transition;
+			for (const handler of handlers) handler(transition);
 		}
 	};
 }
@@ -34,6 +65,22 @@ describe('checkVersionOnConvexServerErrors', () => {
 		rejectUnhandled(serverError());
 
 		expect(check).toHaveBeenCalledOnce();
+	});
+
+	it('checks the version when a subscribed query fails on the server', () => {
+		const { check, failQuery } = watchErrors();
+
+		failQuery();
+
+		expect(check).toHaveBeenCalledOnce();
+	});
+
+	it('ignores a query refused with application data', () => {
+		const { check, failQuery } = watchErrors();
+
+		failQuery('not_found');
+
+		expect(check).not.toHaveBeenCalled();
 	});
 
 	it('checks for an uncaught subscription error', () => {

@@ -32,7 +32,7 @@
 		deployReloadTarget
 	} from '#lib/hooks/active-uploads.svelte.ts';
 	import UploadGuardNotice from '#lib/components/upload-guard-notice.svelte';
-	import { checkVersionOnConvexServerErrors } from '#lib/hooks/deploy-version.ts';
+	import DeployVersionWatch from '#lib/components/deploy-version-watch.svelte';
 	import CheckoutProvider from '#lib/components/billing/checkout-provider.svelte';
 	import { setGlobalSearchContext } from '#lib/components/global-search/context.svelte.ts';
 	import GlobalSearchShell from '#lib/components/global-search/global-search-shell.svelte';
@@ -71,7 +71,10 @@
 	// app.html reloads after a failed chunk import, which would discard a file in
 	// flight just the same. Attached here rather than in an effect, so it is in
 	// place before any child can claim.
-	if (browser) onDestroy(window.__deployRecovery.hold(() => activeUploads.holdDeployReload()));
+	if (browser)
+		onDestroy(
+			window.__deployRecovery.hold(() => activeUploads.holdDeployReload() || updated.current)
+		);
 
 	// One owner for every impersonation control, so the bar, the user menu and
 	// the marketing header cannot start two exits at once.
@@ -131,8 +134,6 @@
 			uploads: activeUploads
 		})
 	);
-
-	$effect(() => checkVersionOnConvexServerErrors(window, () => updated.check()));
 
 	onNavigate(fadePageNavigation);
 
@@ -254,6 +255,7 @@
 				<InvestigationBar />
 			</div>
 			<UploadGuardNotice />
+			<DeployVersionWatch />
 			<AnalyticsRoot />
 			<GlobalSearchShell />
 			<CheckoutProvider>
