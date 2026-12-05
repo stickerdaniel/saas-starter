@@ -2,10 +2,12 @@ name: Supersede Preview E2E
 
 # Two events delete the Convex preview that an "E2E Tests (CF Preview)" run of
 # the branch is still testing:
-# - A push starts a Workers build that runs `convex deploy --preview-create`
-#   before it builds the app. The build's check run, which also cancels the
-#   older run, arrives one to two minutes later, after the older run has failed
-#   against the missing backend and published its verdict.
+# - A push starts a Workers build of the new commit, which deletes the older
+#   commit's branch preview before it claims a new one and builds the app.
+#   Builds of one generation (commit and site URL) share the preview instead.
+#   A successful build's check run, which also cancels the older run, arrives
+#   one to two minutes later, after the older run has failed against the
+#   missing backend and published its verdict.
 # - Closing the pull request runs delete-convex-preview.yml, which deletes the
 #   preview within seconds. No check run follows to cancel the E2E run.
 # On either event this run joins the E2E run's concurrency group and cancels

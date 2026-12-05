@@ -1,4 +1,6 @@
 import {
+	abortableSleep,
+	isAbortError,
 	runCommand,
 	runCommandWithRetry,
 	type CommandFailure,
@@ -26,6 +28,13 @@ export class DeploymentError extends Error {
 	) {
 		super(message);
 		this.name = 'DeploymentError';
+	}
+}
+
+/** A management request that the provider answered with a non-success status. */
+export class RequestStatusError extends DeploymentError {
+	constructor(readonly status: number) {
+		super('request_failed', `Management request failed (HTTP ${status}).`);
 	}
 }
 
@@ -99,7 +108,17 @@ export function createDeploymentExecution(
 		run: (spec: CommandSpec) =>
 			runCommand(specWithControls(spec), { ...options.runner, baseEnv: env }),
 		retry: (spec: CommandSpec, retry: CommandRetryOptions) =>
-			runCommandWithRetry(specWithControls(spec), retry, { ...options.runner, baseEnv: env })
+			runCommandWithRetry(specWithControls(spec), retry, { ...options.runner, baseEnv: env }),
+		/** Waits on the runner's clock and ends as `aborted` when the signal fires. */
+		sleep: async (ms: number) => {
+			try {
+				await (options.runner?.sleep ?? abortableSleep)(ms, signal);
+			} catch (error) {
+				if (isAbortError(error)) throw new DeploymentError('aborted', 'Deployment aborted.');
+				throw error;
+			}
+			checkAborted(signal);
+		}
 	};
 }
 
@@ -128,10 +147,7 @@ export async function requestJson(
 		const response = await fetch(url, { ...init, signal: controller.signal });
 		if (!response.ok) {
 			await response.body?.cancel();
-			throw new DeploymentError(
-				'request_failed',
-				`Management request failed (HTTP ${response.status}).`
-			);
+			throw new RequestStatusError(response.status);
 		}
 		const body: unknown =
 			responseType === 'json' ? await response.json() : await response.body?.cancel();

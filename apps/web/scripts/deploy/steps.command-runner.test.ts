@@ -8,6 +8,7 @@ import type {
 	SpawnRequest
 } from '../process/command-runner';
 import {
+	cliRequest,
 	defaultReply,
 	harness,
 	previewEnv,
@@ -41,8 +42,7 @@ const platform = {
 	deployUrl: SITE,
 	gitRef: 'current',
 	isPreview: true,
-	siteUrl: SITE,
-	siteUrlIsBranchAlias: false
+	siteUrl: SITE
 } as const;
 
 describe('deployment calls use the reviewed runner', () => {
@@ -115,7 +115,7 @@ const stages: Array<[string, boolean, (request: SpawnRequest) => boolean]> = [
 	['SITE_URL update', true, (r) => r.args[2] === 'set'],
 	['verification', true, (r) => r.args[2] === 'list'],
 	['seeding', true, (r) => r.args[1] === 'run'],
-	['build', true, (r) => r.command === 'bun']
+	['build', true, (r) => r.command === 'bun' && r.args[0] === 'run']
 ];
 
 describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (stop) => {
@@ -134,7 +134,7 @@ describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (sto
 				release: vi.fn()
 			};
 			const spawn = vi.fn((request: SpawnRequest) =>
-				matches(request) ? child : settledChild(defaultReply(request))
+				matches(cliRequest(request)) ? child : settledChild(defaultReply(request))
 			);
 			const timers = new Set<() => void>();
 			const createTimer: CommandRunnerDependencies['createTimer'] = (callback) => {
@@ -160,7 +160,9 @@ describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (sto
 				confectPreflight: async () => ({ added: [], changed: [], removed: [] })
 			});
 			const rejected = expect(pending).rejects.toMatchObject({ code: stop });
-			await vi.waitFor(() => expect(spawn.mock.calls.some(([r]) => matches(r))).toBe(true));
+			await vi.waitFor(() =>
+				expect(spawn.mock.calls.some(([r]) => matches(cliRequest(r)))).toBe(true)
+			);
 			const callsAtStop = spawn.mock.calls.length;
 			if (stop === 'aborted') controller.abort();
 			else for (const timer of timers) timer();
