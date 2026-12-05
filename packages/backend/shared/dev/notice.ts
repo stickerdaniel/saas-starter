@@ -51,7 +51,7 @@ export type DevNoticeOptions = {
 	missing: readonly string[];
 	/** Runtime scope — drives the fix command we suggest. */
 	scope: DevFeatureScope;
-	/** Reference doc or example file to point developers at. */
+	/** Reference doc or schema to point developers at. */
 	docs?: string;
 };
 
@@ -64,7 +64,7 @@ export function devNotice(opts: DevNoticeOptions): void {
 	seen.add(dedupeKey);
 
 	const fixes = opts.missing.map((key) => fixHintFor(opts.scope, key)).join('\n  ');
-	const docs = opts.docs ?? (opts.scope === 'convex' ? '.env.convex.example' : '.env.schema');
+	const docs = opts.docs ?? (opts.scope === 'convex' ? '.env-convex.schema' : '.env.schema');
 
 	console.warn(
 		`[dev] ${opts.feature} disabled. Missing: ${opts.missing.join(', ')}.\n` +

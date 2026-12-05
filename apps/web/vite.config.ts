@@ -147,7 +147,7 @@ function printOptionalFeatureBanner(opts: {
 		lines.push(`    ${row.status}  ${row.name.padEnd(nameWidth)}  ${row.hint}`);
 	}
 	lines.push('');
-	lines.push('  Reference: .env.convex.example, .env.schema');
+	lines.push('  Reference: .env-convex.schema, .env.schema');
 	lines.push('');
 	console.warn(lines.join('\n'));
 }
