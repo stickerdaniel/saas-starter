@@ -296,10 +296,12 @@ describe('required-checks workflow', () => {
 				expect(trigger?.paths ?? trigger?.['paths-ignore']).toBeUndefined();
 	});
 
-	it('re-evaluates when any other workflow completes', () => {
+	it('re-evaluates when any other commit-triggered workflow completes', () => {
 		const others = files
 			.filter((file) => `.github/workflows/${file}` !== OWN_WORKFLOW)
-			.map((file) => read(file).name);
+			.map(read)
+			.filter((workflow) => Object.keys(workflow.on).some((event) => event !== 'workflow_dispatch'))
+			.map((workflow) => workflow.name);
 		expect(read(path.basename(OWN_WORKFLOW)).on.workflow_run?.workflows).toEqual(
 			expect.arrayContaining(others)
 		);
