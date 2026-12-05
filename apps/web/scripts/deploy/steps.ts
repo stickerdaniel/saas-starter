@@ -326,8 +326,8 @@ export async function deployConvex(
 			);
 		}
 		if (platform.gitRef) {
-			await leavePreviewToNewerHead(platform.gitRef, execution);
 			await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
+			await leavePreviewToNewerHead(platform.gitRef, execution);
 			args.push('--preview-create', platform.gitRef);
 		}
 	}
@@ -397,8 +397,8 @@ export async function deployConvex(
 			// claimed the preview during the rounds so far owns it.
 			beforeRetry: async () => {
 				if (!platform.gitRef) return;
-				await leavePreviewToNewerHead(platform.gitRef, execution);
 				await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
+				await leavePreviewToNewerHead(platform.gitRef, execution);
 			}
 		}
 	);

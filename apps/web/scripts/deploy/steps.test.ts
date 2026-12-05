@@ -787,6 +787,24 @@ describe('concurrent preview builds of one branch', () => {
 		}
 	);
 
+	it('leaves the preview to a commit pushed while it listed the previews', async () => {
+		let pushed = false;
+		const h = harness(managed, (request) =>
+			request.command === 'git'
+				? { stdout: `${pushed ? newer : head}\trefs/heads/current\n` }
+				: defaultReply(request)
+		);
+		h.list.mockImplementation(async () => {
+			pushed = true;
+			return [];
+		});
+
+		await expect(
+			deployConvex(detectPlatform(managed), h.execution, h.options.recovery)
+		).rejects.toMatchObject({ code: 'superseded' });
+		expect(deploys(h.events)).toEqual([]);
+	});
+
 	it('leaves the preview to a build that claimed it during the quota wait', async () => {
 		const h = harness(managed, (request) =>
 			request.args[1] === 'deploy' ? quotaFailure : defaultReply(request)
