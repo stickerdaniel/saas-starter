@@ -8,7 +8,8 @@ import {
 	findLinkedStylesheets,
 	findPrerenderedDocsFiles,
 	findPrerenderedNegotiatedMarketingPages,
-	findPrerenderOriginPlaceholders
+	findPrerenderOriginPlaceholders,
+	findUnreferencedClientScripts
 } from './check-build-output';
 
 function outputTree(files: Record<string, string>, check: (root: string) => void): void {
@@ -23,6 +24,30 @@ function outputTree(files: Record<string, string>, check: (root: string) => void
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 }
+
+describe('findUnreferencedClientScripts', () => {
+	it('reports client scripts that only build records and unloaded scripts name', () => {
+		outputTree(
+			{
+				'server/manifest.js': 'imports: ["_app/immutable/entry/start.js"]',
+				'client/_app/immutable/entry/start.js': 'import("../chunks/loaded.js")',
+				'client/_app/immutable/chunks/loaded.js': 'export const loaded = 1;',
+				'client/_app/immutable/chunks/sdk.js': 'import "./sdk-part.js";',
+				'client/_app/immutable/chunks/sdk-part.js': 'export const part = 1;',
+				'client/.vite/manifest.json': '{"sdk":{"file":"_app/immutable/chunks/sdk.js"}}',
+				'server/.vite/manifest.json': '{"sdk":{"file":"_app/immutable/chunks/sdk.js"}}',
+				'client-module-graph.json': '{"chunks":[{"fileName":"_app/immutable/chunks/sdk.js"}]}',
+				'client/stats.html': '<script>const data = ["sdk.js"];</script>'
+			},
+			(root) => {
+				expect(findUnreferencedClientScripts(root).sort()).toEqual([
+					path.join(root, 'client/_app/immutable/chunks/sdk-part.js'),
+					path.join(root, 'client/_app/immutable/chunks/sdk.js')
+				]);
+			}
+		);
+	});
+});
 
 describe('findPrerenderOriginPlaceholders', () => {
 	it('reports placeholder origins only in public text artifacts', () => {

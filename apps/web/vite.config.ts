@@ -534,9 +534,13 @@ export default defineConfig(async ({ command, mode }) => {
 		// to keep live Tolgee off. A define rather than an env var: varlock re-injects
 		// the parent's resolved env into this process, which empties a schema-declared
 		// flag that dev-test.ts adds for its child.
-		...(isTestMode && {
-			define: { 'import.meta.env.VITE_LOCAL_E2E_RUNTIME': JSON.stringify('1') }
-		}),
+		define: {
+			// `$app/env/public` is a module of its own, and the bundler folds its empty
+			// PUBLIC_SENTRY_DSN only after it has split the SDK's dynamic import into a
+			// chunk. A literal here drops that import before the split.
+			__SENTRY_BUNDLED__: JSON.stringify(command !== 'build' || !!loadedEnv.PUBLIC_SENTRY_DSN),
+			...(isTestMode && { 'import.meta.env.VITE_LOCAL_E2E_RUNTIME': JSON.stringify('1') })
+		},
 		test: {
 			...sharedTestSettings,
 			// Vitest reads the sequencer only from the root config, for every project.

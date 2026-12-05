@@ -86,10 +86,9 @@ let requestHandle: Handle | null = null;
  * Lazily load the Sentry SDK, initializing it in the browser.
  *
  * Mirrors the PostHog loader in `#lib/analytics/posthog.ts`: the SDK is only
- * referenced via `import type` plus a dynamic import behind the
- * `PUBLIC_SENTRY_DSN` gate, so when the DSN is unset the static build-time
- * replacement of the env var lets the whole SDK be dead-code-eliminated from
- * both the client and server bundles.
+ * referenced via `import type` plus a dynamic import behind the gate. A build
+ * without `PUBLIC_SENTRY_DSN` replaces `__SENTRY_BUNDLED__` with `false`, so
+ * the bundler drops the import before it splits chunks and emits no SDK.
  *
  * The server SDK is initialized by `loadSentryHandle` instead, because its
  * Cloudflare Workers build has no `init`.
@@ -98,7 +97,7 @@ let requestHandle: Handle | null = null;
  * `init` runs once, and later calls resolve to the same module namespace.
  */
 export async function loadSentry(): Promise<SentryModule | null> {
-	if (!PUBLIC_SENTRY_DSN) {
+	if (!__SENTRY_BUNDLED__ || !PUBLIC_SENTRY_DSN) {
 		devNotice({
 			feature: 'Error monitoring (Sentry)',
 			missing: ['PUBLIC_SENTRY_DSN'],
