@@ -119,14 +119,10 @@
 	);
 	const userEmail = $derived(initialThread?.userEmail || thread?.user?.email);
 	const userImage = $derived(initialThread?.userImage || thread?.user?.image);
-	const targetUserId = $derived(initialThread?.userId || thread?.user?.id);
-	const canImpersonateTarget = $derived(
-		canImpersonate && canImpersonateUser(targetUserId, viewerId)
-	);
-	// A message route opens the customer's own page, so it needs the account the
-	// details lookup resolved. The list keeps the ticket's owner id even after
-	// that account is gone, and then the route stays a plain link.
-	const routeTargetUserId = $derived(
+	// Impersonation needs the account the details lookup resolved. The list keeps
+	// the ticket's owner id for a visitor and for an account that is gone, and
+	// neither has an account to sign in as.
+	const targetUserId = $derived(
 		canImpersonate && canImpersonateUser(thread?.user?.id, viewerId) ? thread?.user?.id : undefined
 	);
 	let impersonating = $state(false);
@@ -149,12 +145,11 @@
 
 	/** Sign in as the customer, at `route` when the admin picked a page they reported from. */
 	async function impersonateThreadStarter(route?: string) {
-		const userId = route ? routeTargetUserId : targetUserId;
-		if (!userId || impersonating) return;
+		if (!targetUserId || impersonating) return;
 
 		haptic.trigger('light');
 		impersonating = true;
-		const outcome = await impersonateUser(userId, activeUploads, route);
+		const outcome = await impersonateUser(targetUserId, activeUploads, route);
 		if (!outcome.started) {
 			toast.error($t('admin.users.toast.impersonate_failed', { message: $t(outcome.messageKey) }));
 			impersonating = false;
@@ -231,7 +226,7 @@
 				showClose={false}
 			>
 				{#snippet actions()}
-					{#if canImpersonateTarget}
+					{#if targetUserId}
 						<Button
 							variant="ghost"
 							size="icon"
@@ -296,7 +291,7 @@
 					{/if}
 				</div>
 
-				{#if canImpersonateTarget}
+				{#if targetUserId}
 					<Button
 						variant="outline"
 						size="sm"
@@ -346,7 +341,7 @@
 					{@const build = messageBuilds.get(message.id)}
 					{#if route || build}
 						<div class="flex max-w-17/20 min-w-0 items-center gap-2.5 md:max-w-3/4">
-							{#if route && routeTargetUserId}
+							{#if route && targetUserId}
 								<!-- The page belongs to the customer's account, so it only shows what
 								     they saw when opened as them. -->
 								<Tooltip.Root>

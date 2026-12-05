@@ -6,10 +6,19 @@ describe('isEmailAddress', () => {
 		expect(isEmailAddress(email)).toBe(true);
 	});
 
-	it.each(['a@b', 'a@b.c', 'a..b@c.com', 'ä@b.com', 'a@ä.com', ' a@b.co', '', 42, null])(
-		'refuses %j',
-		(email) => {
-			expect(isEmailAddress(email)).toBe(false);
-		}
-	);
+	it.each([
+		'0f9c@anonymous.placeholder.invalid',
+		'a@B.INVALID',
+		'a@b',
+		'a@b.c',
+		'a..b@c.com',
+		'ä@b.com',
+		'a@ä.com',
+		' a@b.co',
+		'',
+		42,
+		null
+	])('refuses %j', (email) => {
+		expect(isEmailAddress(email)).toBe(false);
+	});
 });

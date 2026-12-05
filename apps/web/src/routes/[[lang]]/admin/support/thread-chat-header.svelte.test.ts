@@ -61,3 +61,20 @@ it.each([
 	const avatars = [...document.querySelectorAll('[data-slot="avatar-fallback"]')];
 	expect(avatars.map((node) => node.textContent?.trim())).toEqual(['AL']);
 });
+
+it('offers no impersonation before the details name an account', async () => {
+	media.lg = true;
+	const props = {
+		...contentProps,
+		initialThread: { ...contentProps.initialThread, userId: 'visitor-1' },
+		canImpersonate: true,
+		viewerId: 'admin-1'
+	};
+	component = mount(ChatTestProvider<typeof props>, {
+		target: document.body,
+		props: { client, content: ThreadChat, contentProps: props }
+	});
+	await tick();
+
+	expect(document.querySelector('[data-testid="admin-support-impersonate"]')).toBeNull();
+});
