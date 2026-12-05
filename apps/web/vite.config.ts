@@ -342,18 +342,25 @@ export default defineConfig(async ({ command, mode }) => {
 
 	// Sentry source map upload and auto-instrumentation
 	if (loadedEnv.PUBLIC_SENTRY_DSN) {
-		plugins.push(
-			...(await sentrySvelteKit({
-				autoUploadSourceMaps: !!(
-					loadedEnv.SENTRY_AUTH_TOKEN &&
-					loadedEnv.SENTRY_ORG &&
-					loadedEnv.SENTRY_PROJECT
-				),
-				// Uploaded source maps carry the release the runtime init reports
-				// (`version` from $app/env). Forwarded only while uploads are on.
-				release: { name: buildVersion }
-			}))
-		);
+		const sentryPlugins = await sentrySvelteKit({
+			autoUploadSourceMaps: !!(
+				loadedEnv.SENTRY_AUTH_TOKEN &&
+				loadedEnv.SENTRY_ORG &&
+				loadedEnv.SENTRY_PROJECT
+			),
+			// Uploaded source maps carry the release the runtime init reports
+			// (`version` from $app/env). Forwarded only while uploads are on.
+			release: { name: buildVersion }
+		});
+		// The wrapper of universal loads imports `@sentry/sveltekit` statically, which puts the
+		// browser SDK into the initial JS of every page. In the browser, loadSentry() in
+		// src/lib/monitoring/sentry.ts loads the SDK. The server keeps the load spans.
+		const loadWrapper = sentryPlugins.find(({ name }) => name === 'sentry-auto-instrumentation');
+		if (!loadWrapper) {
+			throw new Error('@sentry/sveltekit has no sentry-auto-instrumentation plugin to scope.');
+		}
+		loadWrapper.applyToEnvironment = (environment) => environment.config.consumer === 'server';
+		plugins.push(...sentryPlugins);
 	}
 
 	// Kit writes the resolved env into <outDir>/generated/dev/env. Vitest and the dev:test stack

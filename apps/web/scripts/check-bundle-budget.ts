@@ -19,6 +19,7 @@ interface ClosureSize {
 export interface RouteMeasure extends ClosureSize {
 	id: string;
 	initialEffectModules: string[];
+	initialSentryModules: string[];
 	markdownParserModules: string[];
 }
 
@@ -54,6 +55,7 @@ export const SUPPORT_WIDGET: LazyChunk = {
 
 const NODE_FACADE = /client-optimized\/nodes\/(\d+)\.js$/;
 const EFFECT_MODULE = /(?:^|\/)node_modules\/(?:effect|@effect\/[^/]+)\//;
+const SENTRY_MODULE = /(?:^|\/)node_modules\/@sentry\//;
 const MARKDOWN_PARSER_MODULE = /(?:^|\/)node_modules\/(?:marked|svelte-streamdown)\//;
 const BUILD_TIME_MARKDOWN_ROUTES = new Set(
 	['about', 'contact', 'impressum', 'privacy', 'terms'].map(
@@ -144,6 +146,7 @@ export function measureRoutes(
 			initial: sum(initial),
 			lazy: sum(lazy),
 			initialEffectModules: modules(initial, EFFECT_MODULE),
+			initialSentryModules: modules(initial, SENTRY_MODULE),
 			markdownParserModules: modules(new Set([...initial, ...lazy]), MARKDOWN_PARSER_MODULE)
 		};
 	});
@@ -165,13 +168,19 @@ export function checkBudget(
 ) {
 	const compareSizes = sameConfiguration(unsetPublicEnv, budget.unsetPublicEnv);
 	const routeFailures = measures.flatMap(
-		({ id, initial, lazy, initialEffectModules, markdownParserModules }) => {
+		({ id, initial, lazy, initialEffectModules, initialSentryModules, markdownParserModules }) => {
 			const found: string[] = [];
 			const marketing = isMarketingRoute(id);
 			if (marketing && initialEffectModules.length > 0) {
 				const listed = initialEffectModules.slice(0, 5).join(', ');
 				found.push(
 					`${id}: the initial closure of a (marketing) route holds ${initialEffectModules.length} Effect modules (${listed}). Keep Effect out of marketing pages and every layout above them; load it lazily.`
+				);
+			}
+			if (initialSentryModules.length > 0) {
+				const listed = initialSentryModules.slice(0, 5).join(', ');
+				found.push(
+					`${id}: the initial closure holds ${initialSentryModules.length} Sentry SDK modules (${listed}). Load the browser SDK only through the dynamic import in loadSentry() of src/lib/monitoring/sentry.ts, and keep Sentry's wrapper of universal loads out of the client build.`
 				);
 			}
 			if (BUILD_TIME_MARKDOWN_ROUTES.has(id) && markdownParserModules.length > 0) {
