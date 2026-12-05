@@ -46,8 +46,23 @@ function consoleLines(): string[] {
 		);
 }
 
-const SAFE_LINE =
-	/^\[server\] Request failed diagnostic=[0-9a-f]{16} status=500 method=POST route=\/\[\[lang\]\]\/app\/\[id\]$/;
+const FAILED_REQUEST = {
+	event: 'server.request_failed',
+	diagnosticId: expect.stringMatching(/^[0-9a-f]{16}$/),
+	status: 500,
+	method: 'POST',
+	route: '/[[lang]]/app/[id]',
+	error: {
+		name: 'Error',
+		message: '[redacted]',
+		frames: expect.arrayContaining([expect.stringContaining('hooks.server.handle-error.test.ts')]),
+		cause: { name: 'Error', message: '[redacted]' }
+	}
+};
+
+function record(line: string | undefined): Record<string, unknown> {
+	return JSON.parse(line ?? 'null') as Record<string, unknown>;
+}
 
 function failingEvent(routeId: string | null): RequestEvent {
 	const url = new URL(
@@ -104,7 +119,7 @@ describe('handleError without Sentry', () => {
 		runtime.loadSentry.mockReset().mockResolvedValue(null);
 	});
 
-	it('logs a thrown error as one safe line', async () => {
+	it('logs the shape of a thrown error as one record', async () => {
 		const handleError = await loadHandleError();
 
 		const result = await handleError(thrownError());
@@ -113,7 +128,7 @@ describe('handleError without Sentry', () => {
 		expect(result).toBeUndefined();
 		const lines = consoleLines();
 		expect(lines).toHaveLength(1);
-		expect(lines[0]).toMatch(SAFE_LINE);
+		expect(record(lines[0])).toMatchObject(FAILED_REQUEST);
 		expectNoSentinel(lines);
 	});
 
@@ -129,7 +144,13 @@ describe('handleError without Sentry', () => {
 
 		const lines = consoleLines();
 		expect(lines).toHaveLength(1);
-		expect(lines[0]).toContain('status=400');
+		expect(record(lines[0])).toEqual({
+			event: 'server.request_failed',
+			diagnosticId: expect.stringMatching(/^[0-9a-f]{16}$/),
+			status: 400,
+			method: 'POST',
+			route: '/[[lang]]/app/[id]'
+		});
 		expectNoSentinel(lines);
 	});
 
@@ -188,7 +209,7 @@ describe('handleError with Sentry', () => {
 
 	// This SDK has no projection: its beforeSend stands in for the one in
 	// src/lib/monitoring/sentry.ts, so the event still holds the raw error.
-	it('logs the safe line, then reports the error once under the same diagnostic id', async () => {
+	it('logs the record, then reports the error once under the same diagnostic id', async () => {
 		const handleError = await loadHandleError();
 
 		const result = await handleError(thrownError());
@@ -200,10 +221,10 @@ describe('handleError with Sentry', () => {
 		]);
 		const lines = consoleLines();
 		expect(lines).toHaveLength(1);
-		expect(lines[0]).toMatch(SAFE_LINE);
+		expect(record(lines[0])).toMatchObject(FAILED_REQUEST);
 		expectNoSentinel(lines);
 		expect(events[0]?.contexts?.correlation).toEqual({
-			diagnosticId: lines[0]?.match(/ diagnostic=([0-9a-f]{16}) /)?.[1]
+			diagnosticId: record(lines[0]).diagnosticId
 		});
 	});
 

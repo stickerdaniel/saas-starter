@@ -32,7 +32,7 @@ import {
 	shouldUsePublicAuthSnapshot
 } from '#lib/server/auth-route.js';
 import { loadSentry, loadSentryHandle } from '#lib/monitoring/sentry.js';
-import { logSafeDiagnostic } from '#lib/monitoring/safe-diagnostic.js';
+import { logFailureRecord } from '#lib/server/failure-record.js';
 import {
 	FAILED_LINK_PARAM,
 	FAILED_RESET_LINK,
@@ -534,21 +534,26 @@ export const handle = sequence(
 
 // Exporting handleError replaces SvelteKit's console report, and Sentry's own
 // handler copies that report: both print the error's stack, whose message and
-// request path can carry user input. Outside dev, the console gets one line of
-// fixed fields instead, and the line's diagnostic id is returned so the Sentry
-// event names it too. Like SvelteKit, it stays silent for app and framework
-// errors such as a 404.
+// request path can carry user input. Outside dev, the console gets a
+// `server.request_failed` record of the failure's shape instead, and the
+// record's diagnostic id is returned so the Sentry event names it too. Like
+// SvelteKit, it stays silent for app and framework errors such as a 404.
 function logServerError(input: Parameters<HandleServerError>[0]): string | undefined {
 	if (input.kind === 'app' || input.kind === 'framework') return undefined;
 	if (dev && input.kind === 'unknown') {
 		console.error(input.error);
 		return undefined;
 	}
-	return logSafeDiagnostic('error', '[server] Request failed', {
-		status: input.kind === 'unknown' ? 500 : input.error.status,
-		method: input.event.request.method,
-		route: input.event.route.id
-	});
+	return logFailureRecord(
+		'error',
+		'server.request_failed',
+		{
+			status: input.kind === 'unknown' ? 500 : input.error.status,
+			method: input.event.request.method,
+			route: input.event.route.id
+		},
+		input.kind === 'unknown' ? input.error : undefined
+	);
 }
 
 type SentryModule = NonNullable<Awaited<ReturnType<typeof loadSentry>>>;

@@ -56,6 +56,10 @@ function backendFailure() {
 	});
 }
 
+function record(line: string | undefined): Record<string, unknown> {
+	return JSON.parse(line ?? 'null') as Record<string, unknown>;
+}
+
 function expectNoSentinel(output: string[]) {
 	for (const sentinel of [MESSAGE_SENTINEL, CAUSE_SENTINEL]) {
 		expect(output.join('\n')).not.toContain(sentinel);
@@ -73,16 +77,26 @@ afterEach(() => {
 });
 
 describe('reportRecoveredFailure', () => {
-	it('logs one safe line and hands the error to Sentry under its diagnostic id', () => {
+	it('logs the shape of the error and hands it to Sentry under its diagnostic id', () => {
 		const error = backendFailure();
 
 		reportRecoveredFailure('[test] Lookup failed', error, { route: '/[[lang]]/app' });
 
 		expect(lines()).toHaveLength(1);
-		const diagnosticId = lines('error')[0]?.match(
-			/^\[test\] Lookup failed diagnostic=([0-9a-f]{16}) route=\/\[\[lang\]\]\/app$/
-		)?.[1];
-		expect(diagnosticId).toBeDefined();
+		const logged = record(lines('error')[0]);
+		expect(logged).toMatchObject({
+			event: 'server.recovered_failure',
+			diagnosticId: expect.stringMatching(/^[0-9a-f]{16}$/),
+			label: '[test] Lookup failed',
+			route: '/[[lang]]/app',
+			error: {
+				name: 'Error',
+				message: '[redacted]',
+				frames: expect.arrayContaining([expect.stringContaining('recovered-failure.test.ts')]),
+				cause: { name: 'Error', message: '[redacted]' }
+			}
+		});
+		const diagnosticId = logged.diagnosticId;
 		expectNoSentinel(lines());
 		expect(runtime.sentry?.captureException).toHaveBeenCalledWith(error, {
 			mechanism: { type: 'recovered_failure', handled: true },
@@ -108,7 +122,12 @@ describe('reportRecoveredFailure', () => {
 
 		expect(lines('error')).toEqual([]);
 		expect(lines('warn')).toHaveLength(1);
-		expect(lines('warn')[0]).toContain(` code=${code}`);
+		expect(record(lines('warn')[0])).toEqual({
+			event: 'server.recovered_failure',
+			diagnosticId: expect.stringMatching(/^[0-9a-f]{16}$/),
+			label: '[test] Lookup refused',
+			code
+		});
 		expect(runtime.sentry?.captureException).not.toHaveBeenCalled();
 	});
 

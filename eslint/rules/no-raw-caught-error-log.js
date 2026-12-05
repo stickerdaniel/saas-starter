@@ -11,7 +11,8 @@
  * Why: the server console ends up in a log store. A caught error's message, its
  * cause chain and a request path printed beside it can carry user input,
  * provider responses or a password-reset token. `reportRecoveredFailure` writes
- * one line of fixed fields and hands the full error to Sentry; a rethrown error
+ * a JSON record of the error's type, causes, stack frames and engine wording,
+ * without its message, and hands the full error to Sentry; a rethrown error
  * reaches `handleError`, which does the same.
  *
  * The rule follows bindings, not names, so a shadowed `error` or a local
