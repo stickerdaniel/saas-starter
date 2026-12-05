@@ -13,7 +13,7 @@ if (BROWSER) {
 }
 
 export class UseHaptic {
-	#debug = $state(false);
+	#debug: boolean;
 	#isActive = $state(false);
 	#engine: WebHaptics | null = null;
 	#reducedMotion: MediaQuery | null = null;
@@ -22,7 +22,7 @@ export class UseHaptic {
 	#resetTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(options?: { debug?: boolean }) {
-		this.#debug = options?.debug ?? false;
+		this.#debug = $state(options?.debug ?? false);
 		if (BROWSER) {
 			this.#reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
 		}

@@ -71,9 +71,9 @@ export interface ChatCoreOptions {
 
 /** Stream processing lives in StreamCacheManager. */
 export class ChatCore implements ChatSessionPort {
-	#conversation = $state.raw(new ChatConversation());
+	#conversation: ChatConversation;
 	/** True while a new conversation starts, so suggestions show at once */
-	isNewConversation = $state(false);
+	isNewConversation: boolean;
 
 	isLoading = $state(false);
 	#op = $state.raw<ChatSendOp>(ChatSendOp.Idle());
@@ -99,8 +99,8 @@ export class ChatCore implements ChatSessionPort {
 	readonly #ownership = new SendOwnership();
 
 	constructor(options: ChatCoreOptions) {
-		this.#conversation = new ChatConversation(options.threadId ?? null);
-		this.isNewConversation = this.threadId === null;
+		this.#conversation = $state.raw(new ChatConversation(options.threadId ?? null));
+		this.isNewConversation = $state(this.threadId === null);
 		this.api = options.api;
 		this.config = { ...DEFAULT_CHAT_CONFIG, ...options.config };
 	}

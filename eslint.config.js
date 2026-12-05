@@ -36,6 +36,7 @@ import convexEffectQuerySafetyRule from './eslint/rules/convex-effect-query-safe
 import confectDefinitionImportsRule from './eslint/rules/confect-definition-imports.js';
 import noSourceTextReadRule from './eslint/rules/no-source-text-read.js';
 import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';
+import stateFieldInitialValueRule from './eslint/rules/state-field-initial-value.js';
 import { enforcedShadcnConfig } from './eslint/shadcn-policy.js';
 import { WORKSPACE_ALIASES, workspaceOf } from './eslint/workspace-aliases.js';
 import {
@@ -246,7 +247,8 @@ const localPlugin = {
 		'convex-effect-query-safety': convexEffectQuerySafetyRule,
 		'confect-definition-imports': confectDefinitionImportsRule,
 		'no-source-text-read': noSourceTextReadRule,
-		'require-session-store-cleanup': requireSessionStoreCleanupRule
+		'require-session-store-cleanup': requireSessionStoreCleanupRule,
+		'state-field-initial-value': stateFieldInitialValueRule
 	}
 };
 
@@ -928,6 +930,17 @@ export default defineConfig(
 		},
 		rules: {
 			'local/no-module-state-singleton': 'error'
+		}
+	},
+	{
+		// A constructor write to a `$state(placeholder)` field reaches an effect teardown in the
+		// constructing flush as the placeholder. See eslint/rules/state-field-initial-value.js.
+		files: ['**/*.svelte.ts', '**/*.svelte'],
+		plugins: {
+			local: localPlugin
+		},
+		rules: {
+			'local/state-field-initial-value': 'error'
 		}
 	},
 	{
