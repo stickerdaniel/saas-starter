@@ -1,17 +1,20 @@
 /**
- * Record the hero's desk computer as the link-preview video, src/lib/assets/og-video.mp4,
- * which the /og-video.mp4 route serves with byte ranges.
+ * Record the link preview of the landing page: the video src/lib/assets/og-video.mp4,
+ * which the /og-video.mp4 route serves with byte ranges, and its poster, static/og-image.png.
  *
- * The script loads the running app's landing page in dark mode at 1200x630, takes
- * over the page clock and steps it one frame at a time, so the recording is the
- * real component, free of dropped frames and the same on every machine. It keeps
- * one full tour of the figure, from one power-on to the next, which makes the
- * clip loop without a seam. It then encodes H.264 with ffmpeg and stamps the
- * file's content hash into og-video.generated.ts, because link-preview caches key
- * on the video URL.
+ * The script loads the running app's landing page in dark mode at 1200x630 and lays
+ * the hero's headline and desk computer out as a close-up card. It takes over the page
+ * clock and steps it one frame at a time, so the recording is the real component,
+ * free of dropped frames and the same on every machine. It keeps one full tour of the
+ * figure, from one power-on to the next, which makes the clip loop without a seam.
+ * It encodes H.264 with ffmpeg and stamps the content hashes into the generated URL
+ * modules, because link-preview caches key on the URL. og-video.generated.ts also
+ * records a hash of the preview's sources; scripts/og-video.test.ts fails once the
+ * hero or the figure changes without a new recording.
  *
  * Requires ffmpeg with libx264 on PATH and Playwright's Chromium
- * (`bunx playwright install chromium`). The output is committed.
+ * (`bunx playwright install chromium`). Record against a server that runs the
+ * current code. The output is committed.
  *
  * Usage: bun run record:og-video <landing page URL>
  *   e.g. bun run record:og-video http://localhost:5173/en
@@ -22,23 +25,46 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Page } from '@playwright/test';
+import { hashImage, renderModule as renderImageModule } from './generate-og-image-url';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const VIDEO_PATH = join(ROOT, 'src/lib/assets/og-video.mp4');
 const MODULE_PATH = join(ROOT, 'src/lib/components/og-video.generated.ts');
+const IMAGE_PATH = join(ROOT, 'static/og-image.png');
+const IMAGE_MODULE_PATH = join(ROOT, 'src/lib/components/og-image-url.generated.ts');
+const MESSAGES_PATH = join(ROOT, '../../packages/product-config/src/i18n/en.json');
+const FIGURE_DIR = join(ROOT, 'src/lib/components/desk-computer');
+const FIGURE_SOURCES = ['DeskComputer.svelte', 'desk-computer.svg', 'desk-computer.ts'];
 
 export const OG_VIDEO_SIZE = { width: 1200, height: 630 } as const;
 const FPS = 30;
 // Starts the clip once the screen has lit up again, so its first frame shows the prompt.
 const START_AFTER_POWER_ON_MS = 600;
 const MAX_TOUR_MS = 60_000;
-// Taller than the clip, so the hero lays out as on a desktop screen and the clip can centre it.
-const VIEWPORT_HEIGHT = 900;
+// The poster shows the first command fully typed, shortly after its last key.
+const POSTER_COMMAND = '> bun create saas-starter';
+const POSTER_AFTER_MS = 400;
 
 export const hashVideo = (bytes: Buffer): string =>
 	createHash('sha256').update(bytes).digest('hex').slice(0, 8);
 
-export const renderModule = (hash: string): string => `// GENERATED FILE — do not edit manually.
+const heroTagline = (): string =>
+	(JSON.parse(readFileSync(MESSAGES_PATH, 'utf8')) as { hero: { tagline: string } }).hero.tagline;
+
+/** Hash of everything the preview shows: the hero headline, the figure and this layout. */
+export function hashPreviewSources(): string {
+	const hash = createHash('sha256').update(heroTagline());
+	for (const file of FIGURE_SOURCES) hash.update(readFileSync(join(FIGURE_DIR, file)));
+	return hash
+		.update(readFileSync(import.meta.filename))
+		.digest('hex')
+		.slice(0, 8);
+}
+
+export const renderModule = (
+	hash: string,
+	sources: string
+): string => `// GENERATED FILE — do not edit manually.
 // Run \`bun run record:og-video <landing page URL>\` to record src/lib/assets/og-video.mp4 again.
 // Source: scripts/record-og-video.ts
 
@@ -52,6 +78,9 @@ export const OG_VIDEO = {
 	width: ${OG_VIDEO_SIZE.width},
 	height: ${OG_VIDEO_SIZE.height}
 } as const satisfies OgVideo;
+
+// Hash of the hero headline, the desk computer and the recording layout this clip shows.
+export const OG_PREVIEW_SOURCES = '${sources}';
 `;
 
 // The figure draws its typing rhythm from Math.random. Seeding it where the recorded
@@ -66,12 +95,23 @@ function seedRandom() {
 	};
 }
 
-// Overlays such as the navigation, consent banner and chat bar are page chrome, not hero.
-function hideOverlays() {
-	for (const element of document.querySelectorAll<HTMLElement>('body *')) {
-		const { position } = getComputedStyle(element);
-		if (position === 'fixed' || position === 'sticky') element.style.visibility = 'hidden';
-	}
+// Lays the hero's headline and desk computer out as a close-up card on top of the page.
+function composeCard() {
+	const headline = document.querySelector('h1');
+	const figure = document.querySelector<HTMLElement>('.desk-computer');
+	if (!headline || !figure) throw new Error('The landing page has no h1 or desk computer.');
+	const stage = document.createElement('div');
+	stage.style.cssText =
+		'position:fixed;inset:0;z-index:2147483647;overflow:hidden;background:var(--background)';
+	const title = document.createElement('div');
+	const { fontFamily, fontWeight } = getComputedStyle(headline);
+	title.textContent = headline.innerText;
+	title.style.cssText = `position:absolute;left:150px;top:96px;white-space:pre-line;font:${fontWeight} 40px/1.08 ${fontFamily};letter-spacing:-0.02em;color:var(--foreground)`;
+	figure.style.cssText =
+		'position:absolute;width:1500px;left:-60px;top:-330px;margin:0;transform:none;translate:none';
+	stage.append(figure, title);
+	document.body.append(stage);
+	return headline.innerText;
 }
 
 // CSS animations and transitions run on the compositor's clock, not the page's fake one,
@@ -96,26 +136,6 @@ const poweredOn = (page: Page) =>
 		return (rocker as SVGElement).style.display !== 'none';
 	});
 
-// Centres the hero's headline and figure vertically in the clip, without reaching past
-// the figure's section into the next one.
-async function heroClip(page: Page) {
-	const box = async (selector: string) => {
-		const found = await page.locator(selector).first().boundingBox();
-		if (!found) throw new Error(`The landing page has no visible ${selector}.`);
-		return found;
-	};
-	const [headline, figure, section] = await Promise.all([
-		box('h1'),
-		box('.desk-computer'),
-		box('section:has(.desk-computer)')
-	]);
-	const top = Math.min(headline.y, figure.y);
-	const bottom = Math.max(headline.y + headline.height, figure.y + figure.height);
-	const centred = (top + bottom - OG_VIDEO_SIZE.height) / 2;
-	const lowest = section.y + section.height - OG_VIDEO_SIZE.height;
-	return { x: 0, y: Math.round(Math.max(0, Math.min(centred, lowest))), ...OG_VIDEO_SIZE };
-}
-
 const settle = () => new Promise((done) => setTimeout(done, 20));
 
 async function waitForTour(page: Page) {
@@ -130,11 +150,11 @@ async function waitForTour(page: Page) {
 	throw new Error('The desk computer did not start its tour. Is the URL the landing page?');
 }
 
-async function record(url: string, framesDir: string): Promise<number> {
+async function record(url: string, framesDir: string): Promise<{ frames: number; poster: Buffer }> {
 	const browser = await chromium.launch();
 	try {
 		const context = await browser.newContext({
-			viewport: { width: OG_VIDEO_SIZE.width, height: VIEWPORT_HEIGHT },
+			viewport: OG_VIDEO_SIZE,
 			deviceScaleFactor: 1,
 			colorScheme: 'dark',
 			reducedMotion: 'no-preference'
@@ -147,7 +167,12 @@ async function record(url: string, framesDir: string): Promise<number> {
 		await page.goto(url, { waitUntil: 'load' });
 		await page.evaluate(() => document.fonts.ready);
 		await waitForTour(page);
-		const clip = await heroClip(page);
+		const headline = await page.evaluate(composeCard);
+		if (headline.replace(/\s+/g, ' ') !== heroTagline().replace(/\s+/g, ' ')) {
+			throw new Error(
+				`The page shows "${headline}", not hero.tagline. Record a server running this code.`
+			);
+		}
 
 		const frameMs = 1000 / FPS;
 		let elapsed = 0;
@@ -167,11 +192,18 @@ async function record(url: string, framesDir: string): Promise<number> {
 		await nextPowerOn();
 		await page.evaluate(seedRandom);
 		const frames: Buffer[] = [];
+		let posterFrame: number | undefined;
+		let typedAt: number | undefined;
 		let sawPowerOff = false;
 		for (;;) {
-			await page.evaluate(hideOverlays);
 			await page.evaluate(seekAnimations, frameMs);
-			frames.push(await page.screenshot({ type: 'png', clip }));
+			frames.push(await page.screenshot({ type: 'png' }));
+			const line = await page.locator('.desk-computer text').textContent();
+			if (typedAt === undefined && line === POSTER_COMMAND) typedAt = frames.length - 1;
+			if (typedAt !== undefined && posterFrame === undefined) {
+				if ((frames.length - 1 - typedAt) * frameMs >= POSTER_AFTER_MS)
+					posterFrame = frames.length - 1;
+			}
 			await step();
 			const on = await poweredOn(page);
 			if (!on) sawPowerOff = true;
@@ -183,7 +215,8 @@ async function record(url: string, framesDir: string): Promise<number> {
 		ordered.forEach((frame, index) =>
 			writeFileSync(join(framesDir, `${String(index).padStart(5, '0')}.png`), frame)
 		);
-		return ordered.length;
+		if (posterFrame === undefined) throw new Error(`The tour never typed "${POSTER_COMMAND}".`);
+		return { frames: ordered.length, poster: frames[posterFrame]! };
 	} finally {
 		await browser.close();
 	}
@@ -225,12 +258,14 @@ if (import.meta.main) {
 	if (!url) throw new Error('Usage: bun run record:og-video <landing page URL>');
 	const framesDir = mkdtempSync(join(tmpdir(), 'og-video-'));
 	try {
-		const count = await record(url, framesDir);
+		const { frames, poster } = await record(url, framesDir);
 		encode(framesDir);
 		const hash = hashVideo(readFileSync(VIDEO_PATH));
-		writeFileSync(MODULE_PATH, renderModule(hash));
+		writeFileSync(MODULE_PATH, renderModule(hash, hashPreviewSources()));
+		writeFileSync(IMAGE_PATH, poster);
+		writeFileSync(IMAGE_MODULE_PATH, renderImageModule(hashImage(poster)));
 		console.log(
-			`Wrote src/lib/assets/og-video.mp4 (${count} frames at ${FPS} fps), /og-video.mp4?v=${hash}`
+			`Wrote src/lib/assets/og-video.mp4 (${frames} frames at ${FPS} fps), /og-video.mp4?v=${hash}, and static/og-image.png`
 		);
 	} finally {
 		rmSync(framesDir, { recursive: true, force: true });
