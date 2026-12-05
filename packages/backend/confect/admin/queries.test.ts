@@ -7,7 +7,7 @@ vi.mock('../authServer', () => ({
 import type { QueryCtx } from '../../convex/_generated/server';
 import type { AdminUserData } from './types';
 import { listUsers, resolveUsersLastPage } from '../../convex/admin/queries';
-import { countUsersWithFilters, getRecentDashboardMetrics } from './queries';
+import { countRecentSignups, countUsersWithFilters } from './queries';
 
 type Fn<A, R> = { _handler: (ctx: unknown, args: A) => Promise<R> };
 type ListUsersArgs = {
@@ -85,58 +85,24 @@ describe('admin query helpers', () => {
 		});
 	});
 
-	it('deduplicates active users and stops signup reads at the recency cutoff', async () => {
-		const oneDayAgo = 10_000;
+	it('stops signup reads at the recency cutoff', async () => {
 		const sevenDaysAgo = 5_000;
-		const runQuery = vi.fn(
-			async (
-				_reference: unknown,
-				args: {
-					model: string;
-					paginationOpts: { cursor: string | null };
-					where?: Array<{ field: string; value: unknown }>;
-				}
-			) => {
-				const ids = args.where?.find((condition) => condition.field === '_id')?.value;
-				if (Array.isArray(ids)) {
-					return { page: ids.map((_id) => ({ _id })), continueCursor: '', isDone: true };
-				}
-				if (args.model === 'session') {
-					if (!args.paginationOpts.cursor) {
-						return {
-							page: [{ userId: 'user-a' }, { userId: 'user-b' }],
-							continueCursor: 'sessions-next',
-							isDone: false
-						};
-					}
-					return { page: [{ userId: 'user-a' }], continueCursor: '', isDone: true };
-				}
-
-				return {
-					page: [
-						{ _id: 'new', createdAt: 6_000 },
-						{ _id: 'old', createdAt: 4_000 }
-					],
-					continueCursor: 'users-next',
-					isDone: false
-				};
-			}
-		);
+		const runQuery = vi.fn(async () => ({
+			page: [
+				{ _id: 'new', createdAt: 6_000 },
+				{ _id: 'old', createdAt: 4_000 }
+			],
+			continueCursor: 'users-next',
+			isDone: false
+		}));
 		const ctx = { runQuery } as unknown as QueryCtx;
 
-		await expect(getRecentDashboardMetrics(ctx, oneDayAgo, sevenDaysAgo)).resolves.toEqual({
-			activeIn24h: 2,
-			recentSignups: 1
-		});
-
-		const signupCalls = runQuery.mock.calls.filter(
-			([, args]) => args.model === 'user' && !args.where?.some(({ field }) => field === '_id')
-		);
-		expect(signupCalls).toHaveLength(1);
-		expect(signupCalls[0]?.[1]).toMatchObject({
-			sortBy: { field: 'createdAt', direction: 'desc' },
-			select: ['id', 'createdAt']
-		});
+		await expect(countRecentSignups(ctx, sevenDaysAgo)).resolves.toBe(1);
+		expect(runQuery).toHaveBeenCalledTimes(1);
+		expect(runQuery.mock.calls[0]).toMatchObject([
+			expect.anything(),
+			{ sortBy: { field: 'createdAt', direction: 'desc' }, select: ['id', 'createdAt'] }
+		]);
 	});
 });
 

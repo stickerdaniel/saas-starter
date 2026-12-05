@@ -42,6 +42,16 @@ export default CronJobs.make()
 			{}
 		)
 	)
+	// Delete visitors past their retention that own no support history. An idle
+	// run is one indexed read.
+	.add(
+		CronJob.make(
+			'deleteStaleVisitors',
+			Duration.hours(1),
+			refs.internal.visitors.cleanup.deleteStaleVisitors,
+			{}
+		)
+	)
 	.add(
 		CronJob.make(
 			'deleteStaleOAuthClients',

@@ -1,5 +1,6 @@
 import { DatabaseSchema as $DatabaseSchema } from "@confect/server";
 
+import accountActivity from "./tables/accountActivity";
 import adminAuditLogs from "./tables/adminAuditLogs";
 import adminNotificationPreferences from "./tables/adminNotificationPreferences";
 import adminProfiles from "./tables/adminProfiles";
@@ -30,8 +31,10 @@ import supportMessageContexts from "./tables/supportMessageContexts";
 import supportNotificationReceipts from "./tables/supportNotificationReceipts";
 import supportRateLimitAlerts from "./tables/supportRateLimitAlerts";
 import supportThreads from "./tables/supportThreads";
+import visitorCleanup from "./tables/visitorCleanup";
 
 const databaseSchema: $DatabaseSchema.DatabaseSchema<{
+  readonly accountActivity: typeof accountActivity;
   readonly adminAuditLogs: typeof adminAuditLogs;
   readonly adminNotificationPreferences: typeof adminNotificationPreferences;
   readonly adminProfiles: typeof adminProfiles;
@@ -62,7 +65,9 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   readonly supportNotificationReceipts: typeof supportNotificationReceipts;
   readonly supportRateLimitAlerts: typeof supportRateLimitAlerts;
   readonly supportThreads: typeof supportThreads;
+  readonly visitorCleanup: typeof visitorCleanup;
 }> = $DatabaseSchema.make({
+  accountActivity,
   adminAuditLogs,
   adminNotificationPreferences,
   adminProfiles,
@@ -93,6 +98,7 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   supportNotificationReceipts,
   supportRateLimitAlerts,
   supportThreads,
+  visitorCleanup,
 });
 
 export default databaseSchema;

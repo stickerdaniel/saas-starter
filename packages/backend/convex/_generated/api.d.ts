@@ -69,6 +69,7 @@ import type * as support_readState from "../support/readState.js";
 import type * as support_threads from "../support/threads.js";
 import type * as tests from "../tests.js";
 import type * as users from "../users.js";
+import type * as visitors_cleanup from "../visitors/cleanup.js";
 
 import type {
   ApiFromModules,
@@ -138,6 +139,7 @@ declare const fullApi: ApiFromModules<{
   "support/threads": typeof support_threads;
   tests: typeof tests;
   users: typeof users;
+  "visitors/cleanup": typeof visitors_cleanup;
 }>;
 
 /**

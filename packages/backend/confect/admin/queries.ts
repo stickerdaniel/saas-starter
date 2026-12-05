@@ -3,6 +3,7 @@ import { components } from '../../convex/_generated/api';
 import type { AdminUserData, BetterAuthUser } from './types';
 import type { ListUsersArgsSchema, UserCountArgsSchema, UsersLastPageArgsSchema } from './schemas';
 import { parseBetterAuthUsers } from './types';
+import { countActiveAccounts } from './accountActivity';
 import { getCounters } from './counters';
 import { resolveOffsetLastPage, sliceOffsetPage } from './pagination';
 import {
@@ -185,73 +186,26 @@ export async function countUsersWithFilters(
 	return count;
 }
 
-export async function getRecentDashboardMetrics(
-	ctx: QueryCtx,
-	oneDayAgo: number,
-	sevenDaysAgo: number
-): Promise<{ activeIn24h: number; recentSignups: number }> {
-	const activeUsers = new Set<string>();
+export async function countRecentSignups(ctx: QueryCtx, sevenDaysAgo: number): Promise<number> {
 	let recentSignups = 0;
-
-	await Promise.all([
-		(async () => {
-			let cursor: string | null = null;
-			for (let page = 0; page < 500; page++) {
-				const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
-					model: 'session',
-					paginationOpts: { cursor, numItems: 1000 },
-					where: [{ field: 'updatedAt', operator: 'gt', value: oneDayAgo }],
-					select: ['userId']
-				})) as AdapterFindManyResult;
-				for (const row of result.page as Array<{ userId?: string }>) {
-					if (row.userId) activeUsers.add(row.userId);
-				}
-				if (result.isDone || !result.continueCursor) break;
-				cursor = result.continueCursor;
-			}
-		})(),
-		(async () => {
-			let cursor: string | null = null;
-			for (let page = 0; page < 500; page++) {
-				const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
-					model: 'user',
-					paginationOpts: { cursor, numItems: 1000 },
-					sortBy: { field: 'createdAt', direction: 'desc' },
-					where: accountUsersWhere([]),
-					select: ['id', 'createdAt']
-				})) as AdapterFindManyResult;
-
-				let reachedCutoff = false;
-				for (const row of result.page as Array<{ createdAt?: number }>) {
-					if ((row.createdAt ?? 0) <= sevenDaysAgo) {
-						reachedCutoff = true;
-						break;
-					}
-					recentSignups += 1;
-				}
-				if (reachedCutoff || result.isDone || !result.continueCursor) break;
-				cursor = result.continueCursor;
-			}
-		})()
-	]);
-
-	return { activeIn24h: await countAccountUsers(ctx, [...activeUsers]), recentSignups };
-}
-
-async function countAccountUsers(ctx: QueryCtx, userIds: string[]): Promise<number> {
-	const CHUNK_SIZE = 200;
-	let count = 0;
-	for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
-		const chunk = userIds.slice(i, i + CHUNK_SIZE);
+	let cursor: string | null = null;
+	for (let page = 0; page < 500; page++) {
 		const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
 			model: 'user',
-			paginationOpts: { cursor: null, numItems: chunk.length },
-			where: accountUsersWhere([{ field: '_id', operator: 'in', value: chunk }]),
-			select: ['_id']
+			paginationOpts: { cursor, numItems: 1000 },
+			sortBy: { field: 'createdAt', direction: 'desc' },
+			where: accountUsersWhere([]),
+			select: ['id', 'createdAt']
 		})) as AdapterFindManyResult;
-		count += result.page.length;
+
+		for (const row of result.page as Array<{ createdAt?: number }>) {
+			if ((row.createdAt ?? 0) <= sevenDaysAgo) return recentSignups;
+			recentSignups += 1;
+		}
+		if (result.isDone || !result.continueCursor) break;
+		cursor = result.continueCursor;
 	}
-	return count;
+	return recentSignups;
 }
 
 export async function readUsersPage(ctx: QueryCtx, args: typeof ListUsersArgsSchema.Type) {
@@ -415,16 +369,17 @@ export async function findUsersLastPage(
 export async function readDashboardMetrics(ctx: QueryCtx, now: number) {
 	const oneDayAgo = now - 24 * 60 * 60 * 1000;
 	const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
-	const [counters, recent] = await Promise.all([
+	const [counters, activeIn24h, recentSignups] = await Promise.all([
 		getCounters(ctx),
-		getRecentDashboardMetrics(ctx, oneDayAgo, sevenDaysAgo)
+		countActiveAccounts(ctx, oneDayAgo),
+		countRecentSignups(ctx, sevenDaysAgo)
 	]);
 
 	return {
 		totalUsers: counters.totalUsers,
 		adminCount: counters.adminCount,
 		bannedCount: counters.bannedCount,
-		activeIn24h: recent.activeIn24h,
-		recentSignups: recent.recentSignups
+		activeIn24h,
+		recentSignups
 	};
 }

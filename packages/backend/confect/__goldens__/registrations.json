@@ -462,6 +462,9 @@
 			"setPassword": ["public", "mutation", "726ecaac6da85351", "923165779003134c"],
 			"viewer": ["public", "query", "5151b7eb8536aa97", "ccd3bebf962749d5"],
 			"viewerAs": ["internal", "query", "3b83ee450a3cde21", "ccd3bebf962749d5"]
+		},
+		"visitors/cleanup": {
+			"deleteStaleVisitors": ["internal", "mutation", "5151b7eb8536aa97", "b838ecd4cd3da1c7"]
 		}
 	}
 }

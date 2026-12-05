@@ -5,11 +5,18 @@
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
 		"stagedVectorIndexes": 0,
-		"tables": 30,
+		"tables": 32,
 		"vectorIndexes": 0
 	},
 	"schemaValidation": true,
 	"tables": {
+		"accountActivity": {
+			"documentType": "fd08a328c20b7b03",
+			"indexes": {
+				"by_lastActiveAt": { "fields": ["lastActiveAt"] },
+				"by_userId": { "fields": ["userId"] }
+			}
+		},
 		"adminAuditLogs": {
 			"documentType": "3bb9b87b2102b185",
 			"indexes": {
@@ -185,6 +192,7 @@
 					"searchField": "searchText"
 				}
 			}
-		}
+		},
+		"visitorCleanup": { "documentType": "e1af20fb835ac0fb" }
 	}
 }

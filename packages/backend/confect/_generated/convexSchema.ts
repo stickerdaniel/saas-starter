@@ -1,6 +1,7 @@
 import { defineSchema as $defineSchema } from "convex/server";
 import { Table as $Table } from "@confect/server";
 
+import accountActivity from "./tables/accountActivity";
 import adminAuditLogs from "./tables/adminAuditLogs";
 import adminNotificationPreferences from "./tables/adminNotificationPreferences";
 import adminProfiles from "./tables/adminProfiles";
@@ -31,8 +32,10 @@ import supportMessageContexts from "./tables/supportMessageContexts";
 import supportNotificationReceipts from "./tables/supportNotificationReceipts";
 import supportRateLimitAlerts from "./tables/supportRateLimitAlerts";
 import supportThreads from "./tables/supportThreads";
+import visitorCleanup from "./tables/visitorCleanup";
 
 export default $defineSchema({
+  accountActivity: $Table.tableDefinition(accountActivity),
   adminAuditLogs: $Table.tableDefinition(adminAuditLogs),
   adminNotificationPreferences: $Table.tableDefinition(adminNotificationPreferences),
   adminProfiles: $Table.tableDefinition(adminProfiles),
@@ -63,4 +66,5 @@ export default $defineSchema({
   supportNotificationReceipts: $Table.tableDefinition(supportNotificationReceipts),
   supportRateLimitAlerts: $Table.tableDefinition(supportRateLimitAlerts),
   supportThreads: $Table.tableDefinition(supportThreads),
+  visitorCleanup: $Table.tableDefinition(visitorCleanup),
 });

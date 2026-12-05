@@ -78,7 +78,8 @@ async function signIn(t: Harness, kind: Kind, role?: string) {
 					createdAt: now,
 					updatedAt: now
 				}
-			}
+			},
+			onCreateHandle: await t.run(() => createFunctionHandle(internal.auth.onCreate))
 		})
 	);
 	return { userId, caller: t.withIdentity({ subject: userId, sessionId }) };
