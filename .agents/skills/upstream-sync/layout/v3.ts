@@ -544,9 +544,9 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'scripts/__fixtures__/convex-surface-broken/',
 		'packages/backend/scripts/__fixtures__/convex-surface-broken/'
 	),
+	{ from: '.env.convex.example', to: null, owner: 'backend' },
 	...files('backend', '', 'packages/backend/', [
 		'.env-convex.schema',
-		'.env.convex.example',
 		'autumn.config.ts',
 		'convex.json'
 	]),

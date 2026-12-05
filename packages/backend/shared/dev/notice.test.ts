@@ -33,7 +33,7 @@ describe('devNotice', () => {
 		);
 		expect(message).toMatch(/bunx convex env set AUTH_GITHUB_ID <value>/);
 		expect(message).toMatch(/bunx convex env set AUTH_GITHUB_SECRET <value>/);
-		expect(message).toMatch(/See: \.env\.convex\.example/);
+		expect(message).toMatch(/See: \.env-convex\.schema/);
 	});
 
 	it('logs a vite-public feature with the .env.local fix hint', () => {

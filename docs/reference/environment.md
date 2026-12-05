@@ -13,7 +13,7 @@ A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http:
 
 `✓` required | `○` optional | `·` auto-set by tooling
 
-**Convex backend** (`.env.convex.local` for local, [dashboard](https://dashboard.convex.dev) for cloud):
+**Convex backend** (`.env.convex.local` for local, [dashboard](https://dashboard.convex.dev) or `bunx convex env set KEY value` for cloud, run in the workspace whose `.env.local` holds `CONVEX_DEPLOYMENT`, with `--prod` for production):
 
 | Variable                 |                                           | Local | Preview | Prod |
 | ------------------------ | ----------------------------------------- | :---: | :-----: | :--: |
@@ -32,11 +32,12 @@ A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http:
 | `RESEND_WEBHOOK_SECRET`  | Resend webhook signing secret             |   ○   |    ○    |  ○   |
 | `AUTUMN_WEBHOOK_SECRET`  | Autumn webhook signing secret             |   ○   |    ○    |  ○   |
 | `ADMIN_TIME_ZONE`        | Time zone of admin customer emails        |   ○   |    ○    |  ○   |
-| `SUPPORT_EMAIL`          | Support contact email                     |   ○   |    ○    |  ○   |
 | `MCP_PUBLIC_ORIGIN`      | Public origin of the MCP endpoint         |   ○   |    ○    |  ○   |
 | `PREVIEW_ADMIN_PASSWORD` | Password for auto-seeded preview admin    |       |    ✓    |      |
 
 Set `PREVIEW_ADMIN_PASSWORD` once as a preview default (`bunx convex env default set --type preview PREVIEW_ADMIN_PASSWORD '<password>'`), new preview deployments inherit it automatically. The other preview values are set per deployment by `apps/web/scripts/deploy.ts`.
+
+A self-hosted Convex backend reads `ISOLATE_MAX_USER_HEAP_SIZE` and `ISOLATE_MAX_HEAP_EXTRA_SIZE` from its process environment, not from `convex env`. Set both to `134217728` (128 MiB) on the backend container. With the defaults of 64 MiB working heap and 32 MiB carry-over allowance, Better Auth's bundle leaves little heap, and the backend restarts the isolate with `TooMuchMemoryCarryOver` ([convex-backend#312](https://github.com/get-convex/convex-backend/issues/312)). `bun run dev` sets both for the local backend.
 
 **Hosting platform** (CF Workers build settings or Vercel project settings):
 

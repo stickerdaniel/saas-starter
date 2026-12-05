@@ -21,7 +21,7 @@ export type DevFeature = {
 	scope: DevFeatureScope;
 	/** Env var names that gate the feature (must all be set to enable it). */
 	missing: readonly string[];
-	/** Reference doc / example file to point developers at. */
+	/** Reference doc or schema to point developers at. */
 	docs?: string;
 };
 
@@ -438,31 +438,31 @@ export const DEV_FEATURES = [
 		name: 'Email delivery (Resend)',
 		scope: 'convex',
 		missing: ['RESEND_API_KEY', 'AUTH_EMAIL', 'EMAIL_ASSET_URL'],
-		docs: '.env.convex.example'
+		docs: '.env-convex.schema'
 	},
 	{
 		name: 'Email webhook signature verification (Resend)',
 		scope: 'convex',
 		missing: ['RESEND_WEBHOOK_SECRET'],
-		docs: '.env.convex.example'
+		docs: '.env-convex.schema'
 	},
 	{
 		name: 'Google sign-in',
 		scope: 'convex',
 		missing: ['AUTH_GOOGLE_ID', 'AUTH_GOOGLE_SECRET'],
-		docs: '.env.convex.example'
+		docs: '.env-convex.schema'
 	},
 	{
 		name: 'GitHub sign-in',
 		scope: 'convex',
 		missing: ['AUTH_GITHUB_ID', 'AUTH_GITHUB_SECRET'],
-		docs: '.env.convex.example'
+		docs: '.env-convex.schema'
 	},
 	{
 		name: 'Billing (Autumn)',
 		scope: 'convex',
 		missing: ['AUTUMN_SECRET_KEY'],
-		docs: '.env.convex.example'
+		docs: '.env-convex.schema'
 	},
 	{
 		name: 'Product analytics (PostHog)',

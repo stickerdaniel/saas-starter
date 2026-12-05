@@ -54,7 +54,7 @@ const ANALYSIS_PLACEHOLDERS: Partial<Record<string, string>> = {
 export type RequireEnvOptions = {
 	/** Human-readable feature name this env var gates (e.g., "billing & checkout"). */
 	feature?: string;
-	/** Reference doc or example file path. Defaults to `.env.convex.example`. */
+	/** Reference doc or schema path. Defaults to `.env-convex.schema`. */
 	docs?: string;
 };
 
@@ -76,7 +76,7 @@ export function requireEnv<K extends RequiredKeys>(name: K, opts?: RequireEnvOpt
 	if (placeholder) return placeholder;
 
 	const feature = opts?.feature ? ` (needed for: ${opts.feature})` : '';
-	const docs = opts?.docs ?? '.env.convex.example';
+	const docs = opts?.docs ?? '.env-convex.schema';
 
 	throw new Error(
 		`[env] Missing ${name}${feature}\n` +
