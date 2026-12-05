@@ -1,4 +1,4 @@
-import { REDACTED, engineMessage, frameLocation } from '#lib/diagnostics/sentry-projection.js';
+import { REDACTED, engineMessage, frameLocation } from '#lib/diagnostics/engine-message.js';
 import { redactText } from '#lib/diagnostics/redact.js';
 
 export type FailureShape = {
