@@ -13,11 +13,11 @@ import { MutationCtx, Scheduler } from '../_generated/services';
 import cleanup from './cleanup.spec';
 
 /**
- * A visitor without support history is deleted once its row is this old. Its
- * session dies with it, and the browser starts a fresh visitor on its next
- * support visit, which loses nothing because the old one owned nothing.
+ * A visitor without support history is deleted once its row is this old, the
+ * default Better Auth session lifetime. A visitor who returns later gets a fresh
+ * visitor and loses nothing, because the old one owned nothing.
  */
-export const VISITOR_RETENTION = Duration.hours(24);
+export const VISITOR_RETENTION = Duration.days(7);
 
 const PAGE_SIZE = 100;
 

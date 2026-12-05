@@ -13,6 +13,7 @@ const betterAuthModules = await preloadModules(
 );
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 const harness = () => {
 	const t = convexTest(schema, convexModules);
@@ -48,7 +49,7 @@ async function createUser(t: Harness, isAnonymous: boolean, ageMs: number) {
 			data: {
 				userId,
 				token: crypto.randomUUID(),
-				expiresAt: Date.now() + 7 * 24 * HOUR,
+				expiresAt: Date.now() + 7 * DAY,
 				createdAt: at,
 				updatedAt: at
 			}
@@ -105,11 +106,11 @@ afterEach(() => {
 describe('deleteStaleVisitors', () => {
 	it('deletes stale visitors without support history and their sessions', async () => {
 		const t = harness();
-		await createUser(t, true, 25 * HOUR);
-		const warmOnly = await createUser(t, true, 25 * HOUR);
+		await createUser(t, true, 8 * DAY);
+		const warmOnly = await createUser(t, true, 8 * DAY);
 		await addThread(t, warmOnly, true);
-		const young = await createUser(t, true, 23 * HOUR);
-		const account = await createUser(t, false, 30 * 24 * HOUR);
+		const young = await createUser(t, true, 6 * DAY);
+		const account = await createUser(t, false, 30 * DAY);
 
 		await expect(run(t)).resolves.toEqual({ deleted: 2, kept: 0 });
 
@@ -119,14 +120,14 @@ describe('deleteStaleVisitors', () => {
 
 	it('keeps a stale visitor that owns a used thread, a file or a note', async () => {
 		const t = harness();
-		const withThread = await createUser(t, true, 25 * HOUR);
+		const withThread = await createUser(t, true, 8 * DAY);
 		await addThread(t, withThread);
-		const withUsedAndWarm = await createUser(t, true, 25 * HOUR);
+		const withUsedAndWarm = await createUser(t, true, 8 * DAY);
 		await addThread(t, withUsedAndWarm, false);
 		await addThread(t, withUsedAndWarm, true);
-		const withFile = await createUser(t, true, 25 * HOUR);
+		const withFile = await createUser(t, true, 8 * DAY);
 		await t.run((ctx) => ctx.db.insert('fileOwners', { fileId: 'file', ownerId: withFile }));
-		const withNote = await createUser(t, true, 25 * HOUR);
+		const withNote = await createUser(t, true, 8 * DAY);
 		await t.run((ctx) =>
 			ctx.db.insert('internalUserNotes', {
 				userId: withNote,
@@ -142,19 +143,37 @@ describe('deleteStaleVisitors', () => {
 
 	it('deletes a visitor that turns stale after an earlier run', async () => {
 		const t = harness();
-		await createUser(t, true, 25 * HOUR);
+		await createUser(t, true, 8 * DAY);
 		const later = await createUser(t, true, 2 * HOUR);
 		await run(t);
 		expect(await userIds(t)).toEqual([later]);
 
-		vi.setSystemTime(Date.now() + 23 * HOUR);
+		vi.setSystemTime(Date.now() + 7 * DAY);
 		await expect(run(t)).resolves.toEqual({ deleted: 1, kept: 0 });
 		expect(await userIds(t)).toEqual([]);
 	});
 
+	it('deletes a kept visitor once sign-in moved its history to an account', async () => {
+		const t = harness();
+		const visitor = await createUser(t, true, 8 * DAY);
+		await t.run((ctx) => ctx.db.insert('fileOwners', { fileId: 'file', ownerId: visitor }));
+		const account = await createUser(t, false, 8 * DAY);
+		await createUser(t, true, 7 * DAY + HOUR);
+		await expect(run(t)).resolves.toEqual({ deleted: 1, kept: 1 });
+
+		await t.mutation(internal.support.migration.linkVisitor, {
+			visitorId: visitor,
+			accountId: account
+		});
+		vi.setSystemTime(Date.now() + 7 * DAY + HOUR);
+
+		await expect(run(t)).resolves.toEqual({ deleted: 1, kept: 0 });
+		expect(await userIds(t)).toEqual([account]);
+	});
+
 	it('continues past one page in later transactions', async () => {
 		const t = harness();
-		for (let i = 0; i < 101; i++) await createUser(t, true, 25 * HOUR);
+		for (let i = 0; i < 101; i++) await createUser(t, true, 8 * DAY);
 
 		await run(t);
 
