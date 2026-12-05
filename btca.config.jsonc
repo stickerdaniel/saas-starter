@@ -728,6 +728,12 @@
 			"url": "https://github.com/antithesishq/bombadil",
 			"branch": "main",
 			"specialNotes": "bun run test:properties runs the 0.8.0 CLI on e2e/properties/; read the source at the tag v0.8.0, because main has moved past the pinned release."
+		},
+		{
+			"type": "git",
+			"name": "jsdom",
+			"url": "https://github.com/jsdom/jsdom",
+			"branch": "main"
 		}
 	]
 }
