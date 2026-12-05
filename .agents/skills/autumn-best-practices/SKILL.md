@@ -49,15 +49,17 @@ pip install autumn-py    # Python
 
 ## Billing Patterns
 
-### Check → Work → Track
+### Check and Count → Work → Refund
 
-This is Autumn's generic order. Metered gates here use `checkAndCountUsage`, which checks and counts in one step. When the work fails, call `refundUsage` only if that check returned `counted`:
+Metered gates here use `checkAndCountUsage`:
 
 ```typescript
 const outcome = await checkAndCountUsage({ customerId, featureId: 'ai_chat_messages' });
 if (outcome === 'denied') return { error: 'Limit reached' };
 const admitted =
-	outcome === 'counted' || (outcome === 'unavailable' && (await admitOutageTurn(customerId)));
+	outcome === 'counted' ||
+	(outcome === 'unavailable' &&
+		(await ctx.runMutation(internal.aiChat.messages.admitOutageTurn, { userId: customerId })));
 if (!admitted) return { error: 'Billing unavailable' };
 
 try {
