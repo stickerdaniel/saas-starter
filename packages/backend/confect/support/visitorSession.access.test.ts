@@ -326,6 +326,29 @@ describe('signing in from a visitor session', () => {
 		);
 	});
 
+	it('refuses an admin who impersonates a visitor and lets them impersonate an account', async () => {
+		const t = harness();
+		const adminId = await account(t, 'admin@example.com');
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'user',
+				where: [{ field: '_id', operator: 'eq', value: adminId }],
+				update: { role: 'admin' }
+			}
+		});
+		const { userId: accountId } = await session(t, false);
+		const visitor = await visitorSession(t);
+		const admin = cookieOf(
+			await post(t, '/sign-in/email', { email: 'admin@example.com', password: PASSWORD })
+		);
+
+		const asVisitor = await post(t, '/admin/impersonate-user', { userId: visitor.userId }, admin);
+		const asAccount = await post(t, '/admin/impersonate-user', { userId: accountId }, admin);
+
+		expect(asVisitor.status).toBe(403);
+		expect(asAccount.status).toBe(200);
+	});
+
 	it('refuses a visitor session over an account session', async () => {
 		const t = harness();
 		await account(t, 'ada@example.com');
