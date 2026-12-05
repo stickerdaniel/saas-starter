@@ -133,7 +133,7 @@ export function harness(
 			deploymentType: 'preview'
 		},
 		{
-			name: 'current',
+			name: 'preview-backend',
 			previewIdentifier: 'current',
 			createTime: NOW - 1000,
 			expiresAt: null,
@@ -155,7 +155,7 @@ export function harness(
 	const options = {
 		writeConfig,
 		confectPreflight,
-		recovery: { management: { list, remove }, now: () => NOW }
+		recovery: { management: { list, remove }, now: () => NOW, startedAt: NOW }
 	};
 	return { execution, events, spawn, sleep, writeConfig, confectPreflight, list, remove, options };
 }

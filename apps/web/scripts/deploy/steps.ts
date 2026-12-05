@@ -16,6 +16,7 @@ import {
 	normalizeIdentifier,
 	planPreviewPrune,
 	previewManagement,
+	type Preview,
 	type PruneDeps
 } from './prune-previews';
 import { colors, stripAnsi } from './utils';
@@ -201,12 +202,78 @@ async function fetchLiveBranches(execution: DeploymentExecution): Promise<Set<st
 export interface PreviewRecovery {
 	management?: PruneDeps;
 	now?: () => number;
+	/** When this build started; a branch preview created later belongs to another build. */
+	startedAt?: number;
 	protectedBranches?: ReadonlySet<string>;
 	protectedDeployments?: ReadonlySet<string>;
 	currentDeployment?: string | null;
 }
 
 const MAX_PREVIEW_REJOINS = 2;
+
+/** The branch's preview, or undefined when the management API is unavailable or lists none. */
+async function branchPreview(
+	branch: string,
+	execution: DeploymentExecution,
+	recovery: PreviewRecovery
+): Promise<Preview | undefined> {
+	const token = execution.env.CONVEX_MANAGEMENT_TOKEN;
+	const projectId = execution.env.CONVEX_PROJECT_ID;
+	if (!token || !projectId) return undefined;
+	const identifier = normalizeIdentifier(branch);
+	try {
+		const previews = await (recovery.management ?? previewManagement).list(
+			token,
+			projectId,
+			execution
+		);
+		return previews.find((preview) => preview.previewIdentifier === identifier);
+	} catch (error) {
+		checkAborted(execution.signal);
+		console.warn(`Could not list the Convex previews: ${(error as Error).message}`);
+		return undefined;
+	}
+}
+
+/**
+ * `--preview-create` deletes the branch's preview. A preview created after this
+ * build started belongs to a build of this branch that claimed it in the
+ * meantime, so this build stops instead of deleting it.
+ */
+async function leavePreviewToLaterClaim(
+	branch: string,
+	execution: DeploymentExecution,
+	recovery: PreviewRecovery
+): Promise<void> {
+	const startedAt = recovery.startedAt ?? performance.timeOrigin;
+	const preview = await branchPreview(branch, execution, recovery);
+	if (preview && preview.createTime > startedAt) {
+		throw new DeploymentError(
+			'superseded',
+			`Another build of ${branch} created its Convex preview ${preview.name} after this build started; this build leaves that preview to it.`
+		);
+	}
+}
+
+/**
+ * Fails a preview build whose Convex preview another build of the branch
+ * replaced, so its frontend never ships against a deleted backend.
+ */
+export async function confirmPreviewOwnership(
+	deployment: ConvexDeployment,
+	platform: PlatformContext,
+	execution = createDeploymentExecution(),
+	recovery: PreviewRecovery = {}
+): Promise<void> {
+	if (!platform.isPreview || !platform.gitRef || !deployment.name) return;
+	const preview = await branchPreview(platform.gitRef, execution, recovery);
+	if (preview && preview.name !== deployment.name) {
+		throw new DeploymentError(
+			'superseded',
+			`Another build replaced Convex preview ${deployment.name} of ${platform.gitRef} with ${preview.name}; this build's frontend would use the deleted one.`
+		);
+	}
+}
 
 /** Stops a build once origin names another commit as the head of `branch`. */
 async function leavePreviewToNewerHead(
@@ -261,6 +328,7 @@ export async function deployConvex(
 		}
 		if (platform.gitRef) {
 			await leavePreviewToNewerHead(platform.gitRef, execution);
+			await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
 			args.push('--preview-create', platform.gitRef);
 		}
 	}
@@ -326,7 +394,10 @@ export async function deployConvex(
 				console.log(`[${attempt}/${MAX_RECOVERY_ATTEMPTS}] Pruned preview: ${applied.pruned}`);
 				// The retry repeats `--preview-create`, and a commit pushed during the
 				// rounds so far owns the preview.
-				if (platform.gitRef) await leavePreviewToNewerHead(platform.gitRef, execution);
+				if (platform.gitRef) {
+					await leavePreviewToNewerHead(platform.gitRef, execution);
+					await leavePreviewToLaterClaim(platform.gitRef, execution, recovery);
+				}
 				console.log(`Waiting ${POST_PRUNE_DELAY_MS / 1000}s for Convex quota propagation...`);
 			}
 		}

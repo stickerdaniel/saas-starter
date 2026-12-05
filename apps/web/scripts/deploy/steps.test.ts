@@ -19,6 +19,7 @@ import {
 import {
 	defaultReply,
 	harness,
+	NOW,
 	previewEnv,
 	productionEnv,
 	quotaFailure
@@ -733,6 +734,57 @@ describe('concurrent preview builds of one branch', () => {
 			deployConvex(detectPlatform(quotaWorkers), h.execution, h.options.recovery)
 		).rejects.toMatchObject({ code: 'superseded' });
 		expect(deploys(h.events)).toEqual(['bunx convex deploy --preview-create current']);
+	});
+
+	const managed = {
+		...env,
+		CONVEX_MANAGEMENT_TOKEN: 'management-secret',
+		CONVEX_PROJECT_ID: 'project'
+	};
+	const branchPreview = (name: string, createTime: number) => [
+		{ name, previewIdentifier: 'current', createTime, expiresAt: null, deploymentType: 'preview' }
+	];
+
+	it.each([
+		{ created: 'after', createTime: NOW + 1, deploys: [] },
+		{
+			created: 'before',
+			createTime: NOW - 1,
+			deploys: ['bunx convex deploy --preview-create current']
+		}
+	])(
+		'a build leaves alone a preview of its branch created $created it started',
+		async ({ createTime, deploys: expected }) => {
+			const h = harness(managed);
+			h.list.mockResolvedValue(branchPreview('other-backend', createTime));
+
+			const deployed = deployConvex(detectPlatform(managed), h.execution, h.options.recovery);
+			await (expected.length
+				? expect(deployed).resolves.toMatchObject({ name: 'preview-backend' })
+				: expect(deployed).rejects.toMatchObject({ code: 'superseded' }));
+			expect(deploys(h.events)).toEqual(expected);
+		}
+	);
+
+	it('leaves the preview to a build that claimed it during quota recovery', async () => {
+		const h = harness(managed, (request) =>
+			request.args[1] === 'deploy' ? quotaFailure : defaultReply(request)
+		);
+		const claimed = (await h.list()).map((preview) =>
+			preview.previewIdentifier === 'current'
+				? { ...preview, name: 'other-backend', createTime: NOW + 1 }
+				: preview
+		);
+		h.list.mockImplementation(async () => (deploys(h.events).length ? claimed : []));
+
+		await expect(
+			deployConvex(detectPlatform(managed), h.execution, {
+				...h.options.recovery,
+				now: () => NOW + 60_000
+			})
+		).rejects.toMatchObject({ code: 'superseded' });
+		expect(deploys(h.events)).toEqual(['bunx convex deploy --preview-create current']);
+		expect(h.remove.mock.calls.map(([, name]) => name)).toEqual(['old-1']);
 	});
 
 	it('creates the preview when git cannot name the branch head', async () => {

@@ -6,6 +6,7 @@ import { main, runDeploymentCli } from '../deploy';
 import {
 	defaultReply,
 	harness,
+	NOW,
 	previewEnv,
 	productionEnv,
 	quotaEnv,
@@ -258,14 +259,31 @@ describe('quota recovery through the real exact-attempt runner', () => {
 			expect.objectContaining({ timeoutMs: 900_000 })
 		);
 		const first = h.events.indexOf('bunx convex deploy --preview-create current');
-		expect(h.events.slice(first, first + 6)).toEqual([
+		expect(h.events.slice(first, first + 7)).toEqual([
 			'bunx convex deploy --preview-create current',
 			'git ls-remote --heads origin',
 			'list-previews',
 			'delete:old-1',
+			'list-previews',
 			'wait:10000',
 			'bunx convex deploy --preview-create current'
 		]);
+	});
+	it('fails a build whose preview another build replaced while it built', async () => {
+		const h = harness(quotaEnv);
+		const replacement = {
+			name: 'replacement',
+			previewIdentifier: 'current',
+			createTime: NOW + 1,
+			expiresAt: null,
+			deploymentType: 'preview'
+		};
+		h.list.mockImplementation(async () =>
+			h.events.includes('bun run build') ? [replacement] : []
+		);
+
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'superseded' });
+		expect(h.events).toContain('bun run build');
 	});
 	it('exhausts exactly four total deployments and three individual deletions/delays', async () => {
 		const h = harness(quotaEnv, (request) =>
@@ -275,7 +293,7 @@ describe('quota recovery through the real exact-attempt runner', () => {
 		expect(
 			h.events.filter((event) => event === 'bunx convex deploy --preview-create current')
 		).toHaveLength(4);
-		expect(h.list).toHaveBeenCalledTimes(3);
+		expect(h.list).toHaveBeenCalledTimes(7);
 		expect(h.remove.mock.calls.map(([, name]) => name)).toEqual(['old-1', 'old-2', 'old-3']);
 		expect(h.sleep).toHaveBeenCalledTimes(3);
 		expect(h.events.filter((event) => event === 'git ls-remote --heads origin')).toHaveLength(3);
@@ -329,7 +347,7 @@ describe('quota recovery through the real exact-attempt runner', () => {
 			);
 			await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'prune_blocked' });
 			expect(h.remove).not.toHaveBeenCalled();
-			expect(h.list).not.toHaveBeenCalled();
+			expect(h.list).toHaveBeenCalledTimes(1);
 		}
 	);
 	it('never deletes when every candidate is live or explicitly protected', async () => {
@@ -356,7 +374,7 @@ describe('quota recovery through the real exact-attempt runner', () => {
 			);
 			h[operation].mockRejectedValue(new DeploymentError('request_failed', 'management failed'));
 			await expect(main(h.execution, h.options)).rejects.toThrow('management failed');
-			expect(h[operation]).toHaveBeenCalledTimes(1);
+			expect(h[operation]).toHaveBeenCalledTimes({ list: 2, remove: 1 }[operation]);
 			expect(h.sleep).not.toHaveBeenCalled();
 			expect(h.events.filter((event) => event.startsWith('bunx convex deploy'))).toHaveLength(1);
 		}
