@@ -34,7 +34,17 @@ const IMAGE_PATH = join(ROOT, 'static/og-image.png');
 const IMAGE_MODULE_PATH = join(ROOT, 'src/lib/components/og-image-url.generated.ts');
 const MESSAGES_PATH = join(ROOT, '../../packages/product-config/src/i18n/en.json');
 const FIGURE_DIR = join(ROOT, 'src/lib/components/desk-computer');
-const FIGURE_SOURCES = ['DeskComputer.svelte', 'desk-computer.svg', 'desk-computer.ts'];
+const FIGURE_SVG = join(FIGURE_DIR, 'desk-computer.svg');
+// Everything that changes what the card shows: the figure, its theme colours, the
+// headline font and this recorder's layout. hero.tagline joins them in hashPreviewSources.
+const PREVIEW_SOURCES = [
+	join(FIGURE_DIR, 'DeskComputer.svelte'),
+	FIGURE_SVG,
+	join(FIGURE_DIR, 'desk-computer.ts'),
+	join(ROOT, '../../packages/ui/src/components/ui/tokens.css'),
+	join(ROOT, 'scripts/marketing-fonts.ts'),
+	import.meta.filename
+];
 
 export const OG_VIDEO_SIZE = { width: 1200, height: 630 } as const;
 const FPS = 30;
@@ -42,7 +52,6 @@ const FPS = 30;
 const START_AFTER_POWER_ON_MS = 600;
 const MAX_TOUR_MS = 60_000;
 // The poster shows the first command fully typed, shortly after its last key.
-const POSTER_COMMAND = '> bun create saas-starter';
 const POSTER_AFTER_MS = 400;
 
 export const hashVideo = (bytes: Buffer): string =>
@@ -51,14 +60,11 @@ export const hashVideo = (bytes: Buffer): string =>
 const heroTagline = (): string =>
 	(JSON.parse(readFileSync(MESSAGES_PATH, 'utf8')) as { hero: { tagline: string } }).hero.tagline;
 
-/** Hash of everything the preview shows: the hero headline, the figure and this layout. */
+/** Hash of everything the preview shows: the hero headline, the figure, theme, font and layout. */
 export function hashPreviewSources(): string {
 	const hash = createHash('sha256').update(heroTagline());
-	for (const file of FIGURE_SOURCES) hash.update(readFileSync(join(FIGURE_DIR, file)));
-	return hash
-		.update(readFileSync(import.meta.filename))
-		.digest('hex')
-		.slice(0, 8);
+	for (const file of PREVIEW_SOURCES) hash.update(readFileSync(file));
+	return hash.digest('hex').slice(0, 8);
 }
 
 export const renderModule = (
@@ -79,7 +85,7 @@ export const OG_VIDEO = {
 	height: ${OG_VIDEO_SIZE.height}
 } as const satisfies OgVideo;
 
-// Hash of the hero headline, the desk computer and the recording layout this clip shows.
+// Hash of the hero headline, desk computer, theme, font and recording layout this clip shows.
 export const OG_PREVIEW_SOURCES = '${sources}';
 `;
 
@@ -106,12 +112,21 @@ function composeCard() {
 	const title = document.createElement('div');
 	const { fontFamily, fontWeight } = getComputedStyle(headline);
 	title.textContent = headline.innerText;
-	title.style.cssText = `position:absolute;left:150px;top:96px;white-space:pre-line;font:${fontWeight} 40px/1.08 ${fontFamily};letter-spacing:-0.02em;color:var(--foreground)`;
+	title.style.cssText = `position:absolute;left:150px;top:96px;max-width:360px;white-space:pre-line;font:${fontWeight} 40px/1.08 ${fontFamily};letter-spacing:-0.02em;color:var(--foreground)`;
 	figure.style.cssText =
 		'position:absolute;width:1500px;left:-60px;top:-330px;margin:0;transform:none;translate:none';
 	stage.append(figure, title);
 	document.body.append(stage);
 	return headline.innerText;
+}
+
+// The server-rendered figure, before its animation touches it, matches the local SVG
+// only when the server runs this code.
+function servesFigure(svg: string) {
+	const local = document.createElement('div');
+	local.innerHTML = svg;
+	const served = document.querySelector('.desk-computer svg');
+	return !!served && !!local.firstElementChild?.isEqualNode(served);
 }
 
 // CSS animations and transitions run on the compositor's clock, not the page's fake one,
@@ -159,19 +174,21 @@ async function record(url: string, framesDir: string): Promise<{ frames: number;
 			colorScheme: 'dark',
 			reducedMotion: 'no-preference'
 		});
-		const page = await context.newPage();
-		await page.clock.install({ time: 0 });
 		// A running fake clock keeps ticking in real time between runFor calls, so slow
 		// screenshots would skip parts of the tour.
-		await page.clock.pauseAt(1);
+		await context.clock.install({ time: 0 });
+		await context.clock.pauseAt(1);
+		const page = await context.newPage();
 		await page.goto(url, { waitUntil: 'load' });
 		await page.evaluate(() => document.fonts.ready);
+		const stale = 'Record a server that runs this checkout.';
+		if (!(await page.evaluate(servesFigure, readFileSync(FIGURE_SVG, 'utf8')))) {
+			throw new Error(`The page serves another desk computer than desk-computer.svg. ${stale}`);
+		}
 		await waitForTour(page);
 		const headline = await page.evaluate(composeCard);
-		if (headline.replace(/\s+/g, ' ') !== heroTagline().replace(/\s+/g, ' ')) {
-			throw new Error(
-				`The page shows "${headline}", not hero.tagline. Record a server running this code.`
-			);
+		if (headline !== heroTagline()) {
+			throw new Error(`The page shows "${headline}", not hero.tagline. ${stale}`);
 		}
 
 		const frameMs = 1000 / FPS;
@@ -192,18 +209,12 @@ async function record(url: string, framesDir: string): Promise<{ frames: number;
 		await nextPowerOn();
 		await page.evaluate(seedRandom);
 		const frames: Buffer[] = [];
-		let posterFrame: number | undefined;
-		let typedAt: number | undefined;
+		const lines: string[] = [];
 		let sawPowerOff = false;
 		for (;;) {
 			await page.evaluate(seekAnimations, frameMs);
 			frames.push(await page.screenshot({ type: 'png' }));
-			const line = await page.locator('.desk-computer text').textContent();
-			if (typedAt === undefined && line === POSTER_COMMAND) typedAt = frames.length - 1;
-			if (typedAt !== undefined && posterFrame === undefined) {
-				if ((frames.length - 1 - typedAt) * frameMs >= POSTER_AFTER_MS)
-					posterFrame = frames.length - 1;
-			}
+			lines.push((await page.locator('.desk-computer text').textContent()) ?? '');
 			await step();
 			const on = await poweredOn(page);
 			if (!on) sawPowerOff = true;
@@ -215,11 +226,20 @@ async function record(url: string, framesDir: string): Promise<{ frames: number;
 		ordered.forEach((frame, index) =>
 			writeFileSync(join(framesDir, `${String(index).padStart(5, '0')}.png`), frame)
 		);
-		if (posterFrame === undefined) throw new Error(`The tour never typed "${POSTER_COMMAND}".`);
-		return { frames: ordered.length, poster: frames[posterFrame]! };
+		return { frames: ordered.length, poster: frames[posterFrame(lines, frameMs)]! };
 	} finally {
 		await browser.close();
 	}
+}
+
+// The first command is complete in the frame before its first erased character.
+function posterFrame(lines: readonly string[], frameMs: number): number {
+	const erased = lines.findIndex(
+		(line, index) => index > 0 && line.length < lines[index - 1]!.length
+	);
+	if (erased < 0) throw new Error('The tour never erased its first command.');
+	const typed = lines.indexOf(lines[erased - 1]!);
+	return Math.min(typed + Math.round(POSTER_AFTER_MS / frameMs), erased - 1);
 }
 
 function encode(framesDir: string) {
