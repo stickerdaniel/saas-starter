@@ -24,10 +24,8 @@ vi.mock('./build-document', () => ({
 		return deployed.document;
 	}
 }));
-vi.mock('cloudflare:workers', () => ({
-	get env() {
-		return deployed.env;
-	}
+vi.mock('./worker-env', () => ({
+	workerEnv: async () => deployed.env
 }));
 
 const served = async () => {

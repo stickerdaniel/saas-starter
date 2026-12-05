@@ -538,13 +538,16 @@ export default defineConfig(async ({ command, mode }) => {
 			alias: [
 				{ find: /^tailwind-variants$/, replacement: 'tailwind-variants/lite' },
 				...(buildAdapter() === 'cloudflare'
-					? []
-					: [
+					? [
 							{
-								find: /^cloudflare:workers$/,
-								replacement: path.join(import.meta.dirname, 'src/lib/server/no-worker-env.ts')
+								find: /^#lib\/server\/worker-env\.js$/,
+								replacement: path.join(
+									import.meta.dirname,
+									'src/lib/server/worker-env.cloudflare.ts'
+								)
 							}
-						])
+						]
+					: [])
 			]
 		},
 		// Local E2E renders the checked-in translations only; the root layout reads this
