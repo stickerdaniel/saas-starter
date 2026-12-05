@@ -6,9 +6,8 @@
  *
  * Why: Playwright Test fills every option a spec omits from the project's
  * `use` block, including `storageState`, so a context opened from the `browser`
- * fixture in `chromium` or `chromium-admin` is already signed in. The
- * read-receipt spec's "anonymous customer" was the admin; the bootstrap migrated
- * the seeded ticket onto that account and later runs saw two unread messages.
+ * fixture in a project with a signed-in `storageState` is already signed in.
+ * An "anonymous" actor in such a spec acts as that signed-in user.
  *
  * `request.newContext()` and `playwright.request.newContext()` build an
  * APIRequestContext, not a browser one, and are ignored. A spread or a variable
@@ -48,7 +47,7 @@ export default {
 		schema: [],
 		messages: {
 			missingStorageState:
-				"A context from the browser fixture inherits the project's signed-in storageState. Name the session in the object literal: storageState: { cookies: [], origins: [] } for a signed-out actor, or the auth file for a signed-in one."
+				"A context from the browser fixture inherits the project's storageState, if the project sets one. Name the session in the object literal: storageState: { cookies: [], origins: [] } for a signed-out actor, or the auth file for a signed-in one."
 		}
 	},
 	create(context) {
