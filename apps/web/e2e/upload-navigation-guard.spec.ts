@@ -173,9 +173,9 @@ test.describe('Upload navigation guard', () => {
 		expect(page.url()).toBe(urlBeforeClick);
 	});
 
-	// Cheaper layers rejected because: the version poll, the Convex unload warning,
-	// the browser's leave check, Vite's preload error and the reload itself only
-	// meet in a built app in a real browser.
+	// Cheaper layers rejected because: the version endpoint, the Convex unload
+	// warning, the browser's leave check and the reload itself only meet in a
+	// built app in a real browser.
 	test.describe('when a new deploy is detected in an idle tab', () => {
 		test.beforeEach(async ({ page }) => {
 			test.skip(await servedByDevServer(page), 'The dev server never reports a new version');
@@ -212,35 +212,6 @@ test.describe('Upload navigation guard', () => {
 
 			expect(page.url()).toBe(threadUrl);
 			await expect(page.locator('textarea')).toHaveValue(draft, { timeout: 10000 });
-		});
-
-		test('a chunk missing after the deploy leaves the page to the reload offer', async ({
-			page
-		}) => {
-			await page.addInitScript(() => {
-				window.requestIdleCallback = () => 0;
-			});
-			await page.reload();
-			await waitForAuthenticated(page);
-			await expect(page.locator('textarea')).toBeVisible({ timeout: 10000 });
-			await page.route('**/*', (route) =>
-				route.request().resourceType() === 'script' ? route.abort('failed') : route.fallback()
-			);
-			await page.evaluate(() => {
-				(window as Window & { __reloadSentinel?: boolean }).__reloadSentinel = true;
-			});
-
-			await announceDeploy(page);
-
-			await expect(page.getByTestId('toast-fallback')).toContainText(/new version is available/i, {
-				timeout: 10000
-			});
-			expect(await page.evaluate(() => sessionStorage.getItem('sk:preload-reloaded'))).toBeNull();
-			expect(
-				await page.evaluate(
-					() => (window as Window & { __reloadSentinel?: boolean }).__reloadSentinel
-				)
-			).toBe(true);
 		});
 	});
 
