@@ -17,6 +17,42 @@ export default GroupSpec.make()
 			returns: () => Schema.Null
 		})
 	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'completePasswordReset',
+			args: () => ({ identifier: Schema.String, passwordHash: Schema.String }),
+			returns: () => Schema.NullOr(Schema.Literals(['INVALID_TOKEN', 'USER_NOT_FOUND']))
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'commitPasswordChange',
+			args: () => ({
+				sessionToken: Schema.String,
+				verifiedHash: Schema.String,
+				passwordHash: Schema.String,
+				rotateSession: Schema.NullOr(
+					Schema.Struct({ ipAddress: Schema.String, userAgent: Schema.String })
+				)
+			}),
+			returns: () =>
+				Schema.Union([
+					Schema.Struct({ rejection: Schema.Literals(['UNAUTHORIZED', 'INVALID_PASSWORD']) }),
+					Schema.Struct({ token: Schema.NullOr(Schema.String) })
+				])
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'revokeSessions',
+			args: () => ({
+				userId: Schema.String,
+				createdAtOrBefore: Schema.Number,
+				keepToken: Schema.optional(Schema.String)
+			}),
+			returns: () => Schema.Null
+		})
+	)
 	.addFunction(FunctionSpec.convexInternalMutation<typeof onCreate>()('onCreate'))
 	.addFunction(FunctionSpec.convexInternalMutation<typeof onDelete>()('onDelete'))
 	.addFunction(FunctionSpec.convexInternalMutation<typeof onUpdate>()('onUpdate'));
