@@ -172,14 +172,17 @@ export const passwordCommit = (ctx: GenericCtx<DataModel>) =>
 					if (!verification || verification.expiresAt < new Date()) {
 						throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES.INVALID_TOKEN);
 					}
-					if (!(await internalAdapter.findUserById(verification.value))) {
-						throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES.USER_NOT_FOUND);
-					}
+					const user = await internalAdapter.findUserById(verification.value);
+					if (!user) throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES.USER_NOT_FOUND);
 					const rejection = await runPasswordReset(ctx, {
 						identifier,
 						passwordHash: await password.hash(newPassword)
 					});
 					if (rejection) throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES[rejection]);
+					await endpointCtx.context.options.emailAndPassword?.onPasswordReset?.(
+						{ user },
+						endpointCtx.request
+					);
 					return endpointCtx.json({ status: true });
 				}
 			),

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
-import { createAuthOptions } from '../authServer';
+import { createAuth, createAuthOptions } from '../authServer';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
 import { SESSION_REVOCATION_BATCH } from '../passwordCommit';
@@ -232,6 +232,40 @@ describe('password reset', () => {
 
 		expect((await reset(t, { token: TOKEN, newPassword: NEW_PASSWORD })).status).toBe(200);
 		expect((await signIn(t, NEW_PASSWORD)).status).toBe(200);
+	});
+
+	it('calls onPasswordReset with the user and the request after the commit', async () => {
+		const t = harness();
+		const userId = await createUser(t, 'old-hash');
+		await createResetToken(t, userId);
+		const calls: Array<{ userId: string; email: string; password?: string; request: unknown }> = [];
+
+		await t.run(async (ctx) => {
+			const options = createAuth(ctx).options;
+			const auth = betterAuth({
+				...options,
+				emailAndPassword: {
+					...options.emailAndPassword,
+					onPasswordReset: async ({ user }, request) => {
+						calls.push({
+							userId: user.id,
+							email: user.email,
+							password: (await passwords(t))[0],
+							request
+						});
+					}
+				}
+			});
+			const request = new Request(
+				`${SITE_URL}/api/auth/reset-password`,
+				post('/reset-password', { token: TOKEN, newPassword: NEW_PASSWORD })
+			);
+			expect((await auth.handler(request)).status).toBe(200);
+			expect(calls).toEqual([
+				{ userId, email: EMAIL, password: expect.any(String), request: expect.any(Request) }
+			]);
+		});
+		expect(calls[0]?.password).not.toBe('old-hash');
 	});
 
 	it.each([

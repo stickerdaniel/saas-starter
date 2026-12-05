@@ -410,3 +410,68 @@ test.describe('Reset Password', () => {
 		}
 	});
 });
+
+test.describe('Change Password', () => {
+	/**
+	 * Cheaper layers rejected because the password change commits through a Convex
+	 * mutation that only a deployed backend runs within its transaction limits, and
+	 * the revoked session is observable only through the deployed session endpoint.
+	 * No page opens, so the spec stays request-only.
+	 */
+	test('a change with revokeOtherSessions ends the other device and keeps the caller', async ({
+		playwright
+	}) => {
+		const client = getConvexClient();
+		const siteUrl = resolveSiteUrl();
+		const bypass = getPreviewBypass();
+		const email = `test-change-revoke-${Date.now()}@e2e.example.com`;
+		const password = 'OldPassword123!';
+		const newPassword = 'NewPassword456!';
+		const device = () =>
+			playwright.request.newContext({
+				baseURL: siteUrl,
+				extraHTTPHeaders: { Origin: siteUrl, ...bypass.headers }
+			});
+		const caller = await device();
+		const other = await device();
+		const fresh = await device();
+		const signIn = (context: typeof caller, secret: string) =>
+			context.post('/api/auth/sign-in/email', { data: { email, password: secret } });
+		const sessionEmail = async (context: typeof caller) => {
+			const response = await context.get('/api/auth/get-session');
+			expect(response.status()).toBe(200);
+			const body = (await response.json()) as { user: { email: string } } | null;
+			return body?.user.email ?? null;
+		};
+
+		try {
+			ownTestEmail(email, 'userEmails');
+			const signUp = await caller.post('/api/auth/sign-up/email', {
+				data: { email, password, name: 'E2E Change Revoke' }
+			});
+			expect(signUp.ok()).toBeTruthy();
+			const verifyResult = await client.mutation(api.tests.verifyTestUserEmail, {
+				email,
+				secret: testSecret
+			});
+			expect(verifyResult.success).toBeTruthy();
+			expect((await signIn(caller, password)).ok()).toBeTruthy();
+			expect((await signIn(other, password)).ok()).toBeTruthy();
+			expect(await sessionEmail(other)).toBe(email);
+
+			const change = await caller.post('/api/auth/change-password', {
+				data: { currentPassword: password, newPassword, revokeOtherSessions: true }
+			});
+			expect(change.status()).toBe(200);
+
+			expect(await sessionEmail(other)).toBeNull();
+			expect(await sessionEmail(caller)).toBe(email);
+			expect((await signIn(fresh, newPassword)).ok()).toBeTruthy();
+		} finally {
+			await Promise.all([caller.dispose(), other.dispose(), fresh.dispose()]);
+			await client
+				.mutation(api.tests.deleteTestUser, { email, secret: testSecret })
+				.catch(() => {});
+		}
+	});
+});
