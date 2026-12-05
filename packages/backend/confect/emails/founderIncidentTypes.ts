@@ -4,6 +4,7 @@ import type { SupportedLocale } from '../i18n/translations';
 
 export const FounderIncidentSkipReasonSchema = Schema.Literals([
 	'user_deleted',
+	'account_closed',
 	'not_verified',
 	'test_email',
 	'founder_not_configured'

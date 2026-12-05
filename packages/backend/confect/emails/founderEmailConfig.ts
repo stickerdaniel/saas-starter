@@ -1,4 +1,5 @@
 import { components } from '../../convex/_generated/api';
+import { isClosed } from '../account/lifecycle';
 import type { QueryCtx } from '../../convex/_generated/server';
 import type { SwitchableFounderEmailSchema } from '../admin/founderWelcome/schemas';
 import {
@@ -72,6 +73,7 @@ export async function readAuthUser(ctx: QueryCtx, userId: string) {
 		email: string;
 		emailVerified?: boolean;
 		role?: string | null;
+		closedAt?: number | null;
 	} | null;
 }
 
@@ -181,7 +183,12 @@ export async function readFounderEmailConfig(
  * `suppressed` is the per-user opt-out in `personalEmailSuppressions`.
  */
 export type FounderRecipientSkipReason =
-	'user_deleted' | 'not_verified' | 'email_changed' | 'test_email' | 'suppressed';
+	| 'user_deleted'
+	| 'account_closed'
+	| 'not_verified'
+	| 'email_changed'
+	| 'test_email'
+	| 'suppressed';
 
 /**
  * The recipient checks all three founder emails share. `recipientEmail` is the
@@ -196,6 +203,7 @@ export async function checkFounderRecipient(
 > {
 	const user = await readAuthUser(ctx, args.userId);
 	if (!user) return { ok: false, reason: 'user_deleted' };
+	if (isClosed(user)) return { ok: false, reason: 'account_closed' };
 	if (!user.emailVerified) return { ok: false, reason: 'not_verified' };
 	if (user.email !== args.recipientEmail) return { ok: false, reason: 'email_changed' };
 	if (shouldSkipTestEmail(args.logContext, user.email)) return { ok: false, reason: 'test_email' };

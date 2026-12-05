@@ -115,7 +115,8 @@ type RawModel =
 	| 'oauthConsent'
 	| 'oauthAccessToken'
 	| 'oauthRefreshToken'
-	| 'user';
+	| 'user'
+	| 'verification';
 
 export const rawRows = async (t: Harness, model: RawModel, field: string, value: string) =>
 	(

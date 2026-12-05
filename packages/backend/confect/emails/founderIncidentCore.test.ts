@@ -140,6 +140,10 @@ describe('queueFounderIncidentEmail', () => {
 
 	it.each([
 		['user_deleted', { user: null }],
+		[
+			'account_closed',
+			{ user: { email: 'affected@example.com', emailVerified: true, closedAt: 1 } }
+		],
 		['not_verified', { user: { email: 'affected@example.com', emailVerified: false } }],
 		['test_email', { user: { email: 'run@e2e.example.com', emailVerified: true } }],
 		['founder_not_configured', { contact: null }]

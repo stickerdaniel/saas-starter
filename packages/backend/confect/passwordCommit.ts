@@ -14,6 +14,7 @@ import { createFunctionHandle } from 'convex/server';
 import { components, internal } from '../convex/_generated/api';
 import type { DataModel } from '../convex/_generated/dataModel';
 import type { MutationCtx } from '../convex/_generated/server';
+import { isClosed } from './account/lifecycle';
 
 type InternalAdapter = AuthContext['internalAdapter'];
 
@@ -152,6 +153,15 @@ export async function completePasswordReset(
 	internalAdapter: InternalAdapter,
 	{ identifier, passwordHash }: { identifier: string; passwordHash: string }
 ): Promise<ResetRejection | null> {
+	const presented = await internalAdapter.findVerificationValue(identifier);
+	const holder =
+		presented &&
+		(await ctx.runQuery(components.betterAuth.adapter.findOne, {
+			model: 'user',
+			where: [{ field: '_id', operator: 'eq', value: presented.value }],
+			select: ['closedAt']
+		}));
+	if (holder && isClosed(holder)) return 'INVALID_TOKEN';
 	const verification = await internalAdapter.consumeVerificationValue(identifier);
 	if (!verification) return 'INVALID_TOKEN';
 	const userId = verification.value;

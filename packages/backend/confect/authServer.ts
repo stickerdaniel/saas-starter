@@ -23,6 +23,7 @@ import {
 	admitOwnedRow,
 	admitSession,
 	assertIdentityUnchangedWhileClosed,
+	isClosed,
 	lifecycleGuardedAdapter,
 	resolveCaller
 } from './account/lifecycle';
@@ -715,7 +716,8 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				await mutationCtx.runMutation(internal.emails.send.sendVerificationEmail, {
 					email,
 					verificationUrl: url,
-					expiryMinutes: VERIFICATION_EXPIRY_MINUTES
+					expiryMinutes: VERIFICATION_EXPIRY_MINUTES,
+					userId: user.id
 				});
 			},
 			expiresIn: VERIFICATION_EXPIRY_MINUTES * 60,
@@ -885,6 +887,12 @@ export const issuePasswordReset = async (
 	ctx: GenericActionCtx<DataModel>,
 	request: PasswordResetRequest
 ): Promise<void> => {
+	const holder = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+		model: 'user',
+		where: [{ field: 'email', operator: 'eq', value: request.email.toLowerCase() }],
+		select: ['closedAt']
+	});
+	if (holder !== null && isClosed(holder)) return;
 	try {
 		await betterAuth({
 			...createAuthOptions(ctx),

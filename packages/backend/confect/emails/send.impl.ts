@@ -12,7 +12,8 @@ import { requireEnv } from '../env';
 import { t } from '../i18n/translations';
 import { shouldSendNotification } from '../support/notificationPreferences';
 import { withPasswordLinkPurpose } from '../utils/passwordLinkPurpose';
-import { checkFounderRecipient } from './founderEmailConfig';
+import { isClosed } from '../account/lifecycle';
+import { checkFounderRecipient, readAuthUser } from './founderEmailConfig';
 import { renderFounderEmail, renderFounderTemplate } from './founderTemplate';
 import { buildSupportDeepLink, shouldSkipTestEmail } from './helpers';
 import { assertResendApiKey, resend } from './resend';
@@ -27,6 +28,11 @@ import {
 } from './templates';
 
 type SignupOutcome = 'sent' | 'unavailable' | 'failed';
+
+const isClosedAccount = async (ctx: ConvexMutationCtx, userId: string) => {
+	const user = await readAuthUser(ctx, userId);
+	return user !== null && isClosed(user);
+};
 
 const skipWelcome = (
 	ctx: ConvexMutationCtx,
@@ -55,6 +61,7 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 					if (!supportThread || !shouldSendNotification(email, supportThread.notificationSentAt)) {
 						return null;
 					}
+					if (yield* Effect.promise(() => isClosedAccount(ctx, supportThread.userId))) return null;
 
 					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 					const siteUrl = requireEnv('SITE_URL', { feature: 'email deep links' });
@@ -292,6 +299,7 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 					yield* Effect.sync(() => assertResendApiKey());
 
 					const ctx = yield* MutationCtx;
+					if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
 					const hasPassword = yield* Effect.promise(() => hasUsablePassword(ctx, userId));
 					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 					const link = withPasswordLinkPurpose(resetUrl, hasPassword ? 'reset' : 'set');
@@ -324,12 +332,13 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 			databaseSchema,
 			send,
 			'sendVerificationEmail',
-			({ email, verificationUrl, expiryMinutes }) =>
+			({ email, verificationUrl, expiryMinutes, userId }) =>
 				Effect.gen(function* () {
 					if (shouldSkipTestEmail('sendVerificationEmail', email)) return null;
 					yield* Effect.sync(() => assertResendApiKey());
 
 					const ctx = yield* MutationCtx;
+					if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
 					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 					const { html, text } = renderVerificationEmail(
 						verificationUrl,

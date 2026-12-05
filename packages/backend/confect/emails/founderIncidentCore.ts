@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { components, internal } from '../../convex/_generated/api';
 import type { MutationCtx, QueryCtx } from '../../convex/_generated/server';
 import type { FounderWelcomeConfig } from '../admin/founderWelcome/queries';
+import { isClosed } from '../account/lifecycle';
 import { FounderIncidentRefusal } from '../errorCodecs';
 import { getValidLocale, type SupportedLocale } from '../i18n/translations';
 import { FOUNDER_INCIDENT_REFUSALS } from './founderIncidentErrors';
@@ -76,12 +77,14 @@ export const prepareFounderIncidentEmail = (
 		);
 		if (!user) return skipped('user_deleted');
 
-		const { email, emailVerified, locale, name } = user as {
+		const { email, emailVerified, locale, name, closedAt } = user as {
 			email: string;
 			emailVerified?: boolean;
 			locale?: string | null;
 			name?: string;
+			closedAt?: number | null;
 		};
+		if (isClosed({ closedAt })) return skipped('account_closed');
 		if (!emailVerified) return skipped('not_verified');
 		if (isTestEmail(email)) return skipped('test_email');
 

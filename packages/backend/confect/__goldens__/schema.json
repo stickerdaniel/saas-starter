@@ -102,7 +102,7 @@
 			"indexes": { "by_incident": { "fields": ["incident"] } }
 		},
 		"founderIncidentEmails": {
-			"documentType": "4ac317cb46d0802d",
+			"documentType": "7305f40e2be81099",
 			"indexes": {
 				"by_email_id": { "fields": ["emailId"] },
 				"by_incident_and_user": { "fields": ["incident", "userId"] }
