@@ -24,7 +24,7 @@
 			"description": "The release-gate entry of the create-saas-starter matrix runs the Node of the publishing jobs, and no built-in manager reads a matrix value. The entries at the generated-project floor stay unmanaged.",
 			"managerFilePatterns": ["/^\\.github/workflows/create-saas-starter\\.yml$/"],
 			"matchStrings": [
-				"- name: Current release tools\\n\\s+os: \\S+\\n\\s+node: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+				"- name: Current release tools\\n(?:\\s+[a-z-]+: [^\\n]*\\n)*?\\s+node: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
 			],
 			"depNameTemplate": "node",
 			"packageNameTemplate": "actions/node-versions",
