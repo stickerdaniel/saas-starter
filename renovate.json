@@ -18,6 +18,21 @@
 		"updateNotScheduled": true,
 		"schedule": ["at any time"]
 	},
+	"customManagers": [
+		{
+			"customType": "regex",
+			"description": "The release-gate entry of the create-saas-starter matrix runs the Node of the publishing jobs, and no built-in manager reads a matrix value. The entries at the generated-project floor stay unmanaged.",
+			"managerFilePatterns": ["/^\\.github/workflows/create-saas-starter\\.yml$/"],
+			"matchStrings": [
+				"- name: Current release tools\\n\\s+os: \\S+\\n\\s+node: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+			],
+			"depNameTemplate": "node",
+			"packageNameTemplate": "actions/node-versions",
+			"datasourceTemplate": "github-releases",
+			"versioningTemplate": "node",
+			"extractVersionTemplate": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$"
+		}
+	],
 	"packageRules": [
 		{
 			"description": "Direct dependencies and overrides are pinned because Renovate's Bun manager does not read the versions actually installed in bun.lock. A version range can allow a fixed release while the lockfile still contains a vulnerable one. Pinning helps only for packages declared in the manifest, so exclusively transitive lockfile entries remain absent. Different purl spellings for scoped packages can also prevent OSV matching. The GitHub feed remains active as another source, although its coverage of these cases is unproven. bun audit reads the lockfile and supplements the check for transitive packages.",
@@ -295,6 +310,13 @@
 			],
 			"groupName": "ai version pinning",
 			"groupSlug": "pin-ai"
+		},
+		{
+			"description": "The release tools, the release-gate matrix entry and the Node image move together: the release gate test requires the matrix entry and the publishing jobs to run one Node version.",
+			"matchManagers": ["dockerfile", "github-actions", "custom.regex"],
+			"matchDepNames": ["node"],
+			"groupName": "node",
+			"groupSlug": "node"
 		},
 		{
 			"description": "Bun refuses a release younger than three days, and Renovate can raise a pin, a replacement, a bump or a rollback before that age. The body of such a pull request names the way to install the release. The rule is for manifests under the root bun.lock, because an install of another lockfile does not read the root bunfig.toml.",
