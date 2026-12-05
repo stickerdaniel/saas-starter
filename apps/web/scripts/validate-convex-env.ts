@@ -24,14 +24,14 @@ import {
 	type CapabilityProfile
 } from '@repo/backend/shared/dev/features.ts';
 import type { CommandResult } from './process/command-runner';
-import { reportCliFailure, withCliSignals } from './deploy/cli';
-import { stripAnsi } from './deploy/utils';
+import { reportCliFailure, withCliSignals } from './release/cli';
+import { stripAnsi } from './release/utils';
 import {
 	createDeploymentExecution,
 	DeploymentError,
 	requireCommand,
 	throwIfStopped
-} from './deploy/execution';
+} from './release/execution';
 
 export function getRequiredVarNames(
 	content = fs.readFileSync(

@@ -11,17 +11,17 @@
  */
 import { randomUUID } from 'node:crypto';
 import { spawnInCallerGroup } from '../process/command-runner';
-import { buildCommit, readBranchHead, type HeadRead } from './branch-head';
+import { buildCommit, readBranchHead, type HeadRead } from '../release/branch-head';
 import {
 	commandError,
 	createDeploymentExecution,
 	DeploymentError,
 	throwIfStopped,
 	type DeploymentExecution
-} from './execution';
+} from '../release/execution';
 import { detectPlatform } from './platform';
 import type { PreviewPushState } from './prune-previews';
-import { stripAnsi } from './utils';
+import { stripAnsi } from '../release/utils';
 
 export const GENERATION_ENV = 'DEPLOY_PREVIEW_GENERATION';
 export const MARKER = 'PREVIEW_GENERATION';

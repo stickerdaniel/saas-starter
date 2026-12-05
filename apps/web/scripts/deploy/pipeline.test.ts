@@ -20,8 +20,8 @@ import {
 } from './__fixtures__/execution';
 import { cliOutput } from './__fixtures__/preview-model';
 import { settledChild as settled } from './__fixtures__/execution';
-import { withCliSignals } from './cli';
-import { DeploymentError } from './execution';
+import { withCliSignals } from '../release/cli';
+import { DeploymentError } from '../release/execution';
 
 beforeEach(() => {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -261,6 +261,50 @@ describe('deployment pipeline', () => {
 		).rejects.toThrow('fixture');
 		expect(process.listenerCount('SIGINT')).toBe(before.int);
 		expect(process.listenerCount('SIGTERM')).toBe(before.term);
+	});
+});
+
+describe('release gates around the push', () => {
+	const push = 'bun x convex deploy';
+
+	it('runs every preparation step before the push', async () => {
+		const h = harness();
+		await main(h.execution, h.options);
+		const pushedAt = h.events.indexOf(push);
+		expect(pushedAt).toBeGreaterThan(-1);
+		expect(h.events.indexOf('bunx convex env list --prod')).toBeLessThan(pushedAt);
+		expect(h.events.indexOf('codegen')).toBeLessThan(pushedAt);
+		expect(h.events.indexOf('codegen')).toBeGreaterThan(-1);
+	});
+
+	it('fails before the push when a generated input is missing', async () => {
+		const h = harness();
+		await expect(
+			main(h.execution, {
+				...h.options,
+				generatedInputs: ['@repo/emails/src/generated/missing-template.ts']
+			})
+		).rejects.toMatchObject({
+			code: 'configuration',
+			message: expect.stringContaining('@repo/emails/src/generated/missing-template.ts')
+		});
+		expect(h.events).toContain('codegen');
+		expect(h.events.some((event) => event.startsWith(push))).toBe(false);
+	});
+
+	it('stops before the build when a gate after the push fails', async () => {
+		const h = harness(previewEnv, (request) =>
+			request.args[1] === 'env' && request.args[2] === 'list'
+				? { stdout: `SITE_URL=${SITE}\nCAPABILITY_PROFILE=preview\n` }
+				: defaultReply(request)
+		);
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({
+			code: 'configuration',
+			message: expect.stringContaining('Missing required Convex environment variables')
+		});
+		expect(deploys(h.events)).toHaveLength(1);
+		expect(h.events).not.toContain('bun run build');
+		expect(h.writeConfig).not.toHaveBeenCalled();
 	});
 });
 

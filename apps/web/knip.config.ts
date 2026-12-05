@@ -24,6 +24,7 @@ export default {
 		// Scripts and test infrastructure
 		'scripts/*.ts',
 		'scripts/deploy/delete-preview.ts',
+		'scripts/release/{prepare,after-push}.ts',
 		...e2eFiles,
 		'src/lib/server/test-fixtures/*.ts',
 		// The unit harness that tests import: every project keeps it, with or without tests.

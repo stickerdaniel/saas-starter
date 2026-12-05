@@ -13,9 +13,9 @@
  * Set as the non-production deploy command in CF Workers Builds dashboard.
  */
 
-import { buildCommit, readBranchHead } from './deploy/branch-head';
-import { reportCliFailure, withCliSignals } from './deploy/cli';
-import { createDeploymentExecution, DeploymentError, requireCommand } from './deploy/execution';
+import { buildCommit, readBranchHead } from './release/branch-head';
+import { reportCliFailure, withCliSignals } from './release/cli';
+import { createDeploymentExecution, DeploymentError, requireCommand } from './release/execution';
 import { sanitizeBranchAlias } from './deploy/platform';
 
 export async function main(execution = createDeploymentExecution()): Promise<void> {

@@ -1,8 +1,7 @@
 import fs from 'fs';
-import { normalizeSiteOrigin } from '../../src/lib/config/origin';
-import { validateConvexEnvironment } from '../validate-convex-env';
 import { required } from '@repo/tooling/src/required.ts';
-import { readBranchHead } from './branch-head';
+import { readBranchHead } from '../release/branch-head';
+import { resolveDeploymentSiteOrigin } from '../release/origin';
 import {
 	checkAborted,
 	createDeploymentExecution,
@@ -11,7 +10,7 @@ import {
 	requireCommand,
 	throwIfStopped,
 	type DeploymentExecution
-} from './execution';
+} from '../release/execution';
 import type { PlatformContext } from './platform';
 import {
 	buildGeneration,
@@ -31,7 +30,7 @@ import {
 	previewManagement,
 	type PreviewManagement
 } from './prune-previews';
-import { colors, stripAnsi } from './utils';
+import { colors, stripAnsi } from '../release/utils';
 
 export interface ConvexDeployment {
 	/** Full URL subdomain including region (e.g., "curious-lark-703.eu-west-1") */
@@ -40,62 +39,6 @@ export interface ConvexDeployment {
 	name: string | null;
 	/** The preview generation the final check expects on the preview. */
 	generation?: Generation;
-}
-
-export async function prepareAiChatHistory(
-	deployment: ConvexDeployment,
-	execution = createDeploymentExecution()
-): Promise<void> {
-	if (!deployment.name)
-		throw new DeploymentError(
-			'configuration',
-			'AI history migration requires the deployed Convex target.'
-		);
-	for (let attempt = 0; attempt < 40; attempt++) {
-		checkAborted(execution.signal);
-		const result = await execution.run({
-			command: 'bunx',
-			args: [
-				'convex',
-				'run',
-				'--deployment-name',
-				deployment.name,
-				`aiChat/activityMigration:${attempt === 0 ? 'start' : 'status'}`
-			],
-			output: 'capture'
-		});
-		requireCommand(result, 'AI history migration preflight failed.');
-		let progress: { version?: number; status?: string; processed?: number } | null;
-		try {
-			progress = JSON.parse(stripAnsi(result.stdout));
-		} catch {
-			throw new DeploymentError(
-				'configuration',
-				'AI history migration returned unreadable progress.'
-			);
-		}
-		if (
-			progress?.version !== 1 ||
-			!['running', 'complete'].includes(progress.status ?? '') ||
-			typeof progress.processed !== 'number' ||
-			!Number.isInteger(progress.processed) ||
-			progress.processed < 0
-		) {
-			throw new DeploymentError(
-				'configuration',
-				'AI history migration returned incompatible progress.'
-			);
-		}
-		if (progress.status === 'complete') {
-			console.log(`AI history activity migration complete (${progress.processed} rows)`);
-			return;
-		}
-		await new Promise((resolve) => setTimeout(resolve, 1000));
-	}
-	throw new DeploymentError(
-		'configuration',
-		'AI history migration has not completed; retry this deployment after it finishes.'
-	);
 }
 
 function convexDeployEnvironment(
@@ -120,44 +63,6 @@ function convexDeployEnvironment(
 	return deployEnv;
 }
 
-/** Sync translations with Tolgee (optional, skipped without TOLGEE_API_KEY). */
-export async function syncTranslations(
-	platform: PlatformContext,
-	execution = createDeploymentExecution()
-): Promise<void> {
-	checkAborted(execution.signal);
-	if (!execution.env.TOLGEE_API_KEY) {
-		console.log(
-			`${colors.yellow}TOLGEE_API_KEY not set, skipping Tolgee sync (using committed translations)${colors.reset}`
-		);
-		return;
-	}
-	const tags =
-		platform.environment === 'production'
-			? ['--tag', 'production', '--untag', 'preview']
-			: platform.isPreview
-				? ['--tag', 'preview']
-				: null;
-	if (tags) {
-		console.log(`Tagging ${platform.environment} keys...`);
-		requireCommand(
-			await execution.run({
-				command: 'tolgee',
-				args: ['tag', '--filter-extracted', ...tags],
-				output: 'inherit'
-			}),
-			'Tolgee tagging failed.'
-		);
-	} else {
-		console.log(`${colors.yellow}Unknown environment, skipping tagging${colors.reset}`);
-	}
-	console.log('Pulling latest translations...');
-	requireCommand(
-		await execution.run({ command: 'tolgee', args: ['pull'], output: 'inherit' }),
-		'Tolgee pull failed.'
-	);
-}
-
 /** Production owns its capability profile before pre-deployment validation. */
 export async function setProductionCapabilityProfile(
 	platform: PlatformContext,
@@ -173,26 +78,6 @@ export async function setProductionCapabilityProfile(
 		}),
 		'Failed to set the production capability profile.'
 	);
-}
-
-/** Validate in-process: no nested CLI/runner process group or second logging boundary. */
-export async function validateConvexEnv(
-	platform: PlatformContext,
-	deployment?: ConvexDeployment,
-	execution = createDeploymentExecution()
-): Promise<void> {
-	checkAborted(execution.signal);
-	if (platform.environment === 'production') {
-		console.log('Checking required Convex environment variables (production)...');
-		await validateConvexEnvironment(['--prod'], 'production', execution);
-	} else if (platform.isPreview && deployment?.name) {
-		console.log('Checking required Convex environment variables (preview)...');
-		await validateConvexEnvironment(['--deployment-name', deployment.name], 'preview', execution);
-	} else if (!platform.isPreview) {
-		console.log(
-			`${colors.yellow}Unknown environment: ${platform.environment}, skipping env var check${colors.reset}`
-		);
-	}
 }
 
 const MAX_RECOVERY_ATTEMPTS = 3;
@@ -527,12 +412,12 @@ export async function confirmPreviewOwnership(
 	}
 }
 
-/** Set SITE_URL, verify it, validate required values, then seed the preview admin. */
-export async function setupPreviewEnv(
+/** Set the preview capability profile and SITE_URL; the gates after the push check them. */
+export async function setPreviewEnv(
 	deployment: ConvexDeployment,
 	platform: PlatformContext,
 	execution = createDeploymentExecution()
-): Promise<void> {
+): Promise<string> {
 	checkAborted(execution.signal);
 	if (!deployment.name)
 		throw new DeploymentError(
@@ -588,46 +473,7 @@ export async function setupPreviewEnv(
 	);
 	requireCommand(setResult, 'Failed to set SITE_URL for preview after all attempts.');
 	console.log(`${colors.green}SITE_URL set successfully${colors.reset}`);
-	console.log('Verifying SITE_URL was set correctly...');
-	const listResult = await execution.run({
-		command: 'bunx',
-		args: ['convex', 'env', 'list', '--deployment-name', deployment.name],
-		output: 'capture'
-	});
-	throwIfStopped(listResult);
-	if (listResult.ok) {
-		const actualSiteUrl = listResult.stdout.match(/^SITE_URL=(.+)$/m)?.[1];
-		if (actualSiteUrl) {
-			if (actualSiteUrl !== previewSiteUrl)
-				throw new DeploymentError('configuration', 'SITE_URL mismatch in preview environment.');
-			console.log(`${colors.green}SITE_URL verified: ${previewSiteUrl}${colors.reset}`);
-		} else {
-			console.warn(
-				`${colors.yellow}Warning: Could not find SITE_URL in env list output${colors.reset}`
-			);
-		}
-	} else {
-		console.warn(
-			`${colors.yellow}Warning: Could not verify SITE_URL (env list failed)${colors.reset}`
-		);
-	}
-	await validateConvexEnv(platform, deployment, execution);
-	// Runtime preview defaults remain the sole source of the admin password.
-	console.log('Seeding preview admin user...');
-	const seedResult = await execution.run({
-		command: 'bunx',
-		args: ['convex', 'run', '--deployment-name', deployment.name, 'previewDev:ensurePreviewAdmin']
-	});
-	throwIfStopped(seedResult);
-	if (seedResult.ok) {
-		console.log(`${colors.green}=== Preview Admin Seeded ===${colors.reset}`);
-		console.log('  Email:    admin@preview.dev');
-		console.log('  Password: (PREVIEW_ADMIN_PASSWORD)');
-	} else {
-		console.warn(
-			`${colors.yellow}Warning: Preview admin seeding failed (non-blocking). Set PREVIEW_ADMIN_PASSWORD as a Convex preview default env var (bunx convex env default set --type preview).${colors.reset}`
-		);
-	}
+	return previewSiteUrl;
 }
 
 /**
@@ -658,42 +504,6 @@ export function writeE2eConfig(
 	if (!fs.existsSync(configDir)) fs.mkdirSync(configDir, { recursive: true });
 	fs.writeFileSync(configPath, JSON.stringify(e2eConfig, null, 2));
 	console.log(`${colors.green}E2E config written to ${configPath}${colors.reset}`);
-}
-
-/** Resolve the canonical origin before deployment mutates any remote service. */
-export function resolveDeploymentSiteOrigin(
-	platform: PlatformContext,
-	env: NodeJS.ProcessEnv = process.env
-): string {
-	if (platform.isPreview) {
-		if (!platform.siteUrl) {
-			throw new DeploymentError(
-				'configuration',
-				'Preview builds require a platform preview URL for canonical metadata.'
-			);
-		}
-		return normalizeSiteOrigin(platform.siteUrl);
-	}
-
-	const publicSiteUrl = env.PUBLIC_SITE_URL ? normalizeSiteOrigin(env.PUBLIC_SITE_URL) : undefined;
-	const siteUrl = env.SITE_URL ? normalizeSiteOrigin(env.SITE_URL) : undefined;
-	if (publicSiteUrl && siteUrl && publicSiteUrl !== siteUrl) {
-		throw new DeploymentError(
-			'configuration',
-			`PUBLIC_SITE_URL (${publicSiteUrl}) conflicts with SITE_URL (${siteUrl}).`
-		);
-	}
-	const origin =
-		publicSiteUrl ??
-		siteUrl ??
-		(platform.siteUrl ? normalizeSiteOrigin(platform.siteUrl) : undefined);
-	if (!origin) {
-		throw new DeploymentError(
-			'configuration',
-			'Production builds require PUBLIC_SITE_URL, SITE_URL, or a platform URL.'
-		);
-	}
-	return origin;
 }
 
 /** Compute build environment without changing the invocation's runtime environment. */

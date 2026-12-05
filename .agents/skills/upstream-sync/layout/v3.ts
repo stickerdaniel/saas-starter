@@ -508,6 +508,7 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 	directory('web', 'scripts/desk-computer/', 'apps/web/scripts/desk-computer/'),
 	directory('web', 'scripts/model-eval/', 'apps/web/scripts/model-eval/'),
 	directory('web', 'scripts/process/', 'apps/web/scripts/process/'),
+	directory('web', 'scripts/release/', 'apps/web/scripts/release/'),
 	directory('web', 'scripts/third-party-licenses/', 'apps/web/scripts/third-party-licenses/'),
 	...files('web', '', 'apps/web/', [
 		'.env.schema',

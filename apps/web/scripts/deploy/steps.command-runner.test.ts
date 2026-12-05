@@ -14,10 +14,11 @@ import {
 	previewEnv,
 	productionEnv,
 	settledChild,
+	setupPreviewEnv,
 	SITE
 } from './__fixtures__/execution';
-import { createDeploymentExecution } from './execution';
-import { buildSvelteKit, setupPreviewEnv } from './steps';
+import { createDeploymentExecution } from '../release/execution';
+import { buildSvelteKit } from './steps';
 
 beforeEach(() => {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
