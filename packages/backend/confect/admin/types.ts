@@ -23,6 +23,7 @@ export interface BetterAuthUser {
 	banned?: boolean | null;
 	banReason?: string | null;
 	banExpires?: number | null;
+	closedAt?: number | null;
 	createdAt?: number;
 	updatedAt?: number;
 }
@@ -53,6 +54,7 @@ export const betterAuthUserSchema = val.object({
 	banned: val.optional(val.nullable(val.boolean())),
 	banReason: val.optional(val.nullable(val.string())),
 	banExpires: val.optional(val.nullable(val.number())),
+	closedAt: val.optional(val.nullable(val.number())),
 	createdAt: val.optional(val.number()),
 	updatedAt: val.optional(val.number())
 });

@@ -226,7 +226,8 @@ describe('setPassword', { timeout: 30_000 }, () => {
 			stale.caller.mutation(api.users.setPassword, { newPassword: STRONG_PASSWORD })
 		).resolves.toEqual({ ok: false, code: 'SESSION_NOT_FRESH' });
 
-		const impersonated = await signIn(t, 'target@example.com', { impersonatedBy: 'admin_1' });
+		const admin = await signIn(t, 'admin@example.com');
+		const impersonated = await signIn(t, 'target@example.com', { impersonatedBy: admin.userId });
 		await expect(
 			impersonated.caller.mutation(api.users.setPassword, { newPassword: STRONG_PASSWORD })
 		).resolves.toEqual({ ok: false, code: 'IMPERSONATION_NOT_ALLOWED' });

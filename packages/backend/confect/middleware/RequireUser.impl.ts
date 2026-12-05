@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import type { DataModel } from '../../convex/_generated/dataModel';
 import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
+import { isClosed } from '../account/lifecycle';
 import { authComponent } from '../authServer';
 import { Unauthenticated } from '../../shared/effect/errors';
 import { isVisitor } from '../utils/visitor';
@@ -19,7 +20,7 @@ export const signedInUser = (ctx: GenericCtx<DataModel>) =>
 export const actingUser = (userId: string) => (ctx: GenericCtx<DataModel>) =>
 	Effect.promise(() => authComponent.getAnyUserById(ctx, userId)).pipe(
 		Effect.flatMap((user) =>
-			user && user.banned !== true && !isVisitor(user)
+			user && user.banned !== true && !isClosed(user) && !isVisitor(user)
 				? Effect.succeed(user)
 				: Effect.fail(new Unauthenticated())
 		)

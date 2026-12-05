@@ -453,8 +453,8 @@
 			"getPasskeyNudgeDismissal": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408"],
 			"hasPassword": ["public", "query", "5151b7eb8536aa97", "7cb541e84f226754"],
 			"setPassword": ["public", "mutation", "726ecaac6da85351", "923165779003134c"],
-			"viewer": ["public", "query", "5151b7eb8536aa97", "ccd3bebf962749d5"],
-			"viewerAs": ["internal", "query", "3b83ee450a3cde21", "ccd3bebf962749d5"]
+			"viewer": ["public", "query", "5151b7eb8536aa97", "6baf81d4ce1ebfc8"],
+			"viewerAs": ["internal", "query", "3b83ee450a3cde21", "6baf81d4ce1ebfc8"]
 		},
 		"visitors/cleanup": {
 			"deleteStaleVisitors": ["internal", "mutation", "5151b7eb8536aa97", "b838ecd4cd3da1c7"]
