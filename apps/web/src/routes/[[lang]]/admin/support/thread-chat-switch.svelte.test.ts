@@ -80,8 +80,22 @@ vi.mock('./thread-list.svelte', () => ({
 }));
 vi.mock('./thread-details.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/chat/ui/ChatMessages.svelte', () => ({ default: () => {} }));
+vi.mock('#lib/media/process-image.js', () => ({
+	processImage: async (source: Blob) => ({
+		blob: source,
+		mimeType: source.type,
+		width: 1,
+		height: 1,
+		passthrough: true
+	})
+}));
 const transfers = vi.hoisted(
-	() => [] as Array<{ signal: AbortSignal; settle: (result: AttachmentUploadResult) => void }>
+	() =>
+		[] as Array<{
+			signal: AbortSignal;
+			settle: (result: AttachmentUploadResult) => void;
+			fail: (error: Error) => void;
+		}>
 );
 vi.mock('#lib/chat/core/file-uploader.js', async (importOriginal) => ({
 	...(await importOriginal<typeof FileUploader>()),
@@ -94,13 +108,15 @@ vi.mock('#lib/chat/core/file-uploader.js', async (importOriginal) => ({
 		signal: AbortSignal
 	) => {
 		const transfer = Promise.withResolvers<AttachmentUploadResult>();
-		transfers.push({ signal, settle: transfer.resolve });
+		transfers.push({ signal, settle: transfer.resolve, fail: transfer.reject });
 		return transfer.promise;
 	}
 }));
 
 import { api } from '@repo/backend/convex/_generated/api.js';
 import { ChatAttachmentStore } from '#lib/chat/core/chat-attachment-store.svelte.ts';
+import { ChatConversation } from '#lib/chat/core/chat-session-port.svelte.ts';
+import { chatComposerFor } from '#lib/chat/ui/chat-composer.svelte.ts';
 import { clearPersistedChatState } from '#lib/chat/core/chat-persisted-state.ts';
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
 import { page } from './test-fixtures/page-state.svelte.ts';
@@ -423,3 +439,64 @@ it.each(layouts)(
 		);
 	}
 );
+
+function heldIn(threadId: string) {
+	return chatComposerFor('admin-support', { storeFiles: true }).attachmentsOf(
+		new ChatConversation(threadId)
+	);
+}
+
+function localCopies(threadId: string) {
+	return heldIn(threadId).flatMap((attachment) =>
+		attachment.type === 'file' && (attachment.file || attachment.preview?.startsWith('blob:'))
+			? [attachment.name]
+			: []
+	);
+}
+
+it('keeps only the stored reference of an upload that finishes in a thread the admin left', async () => {
+	const activeUploads = await mountPage(layouts[1]!, 'thread-a');
+	await startUpload();
+	await openThread('thread-b');
+	expect(localCopies('thread-a')).toEqual(['notes.txt']);
+
+	transfers[0]!.settle({ fileId: 'file-notes', url: 'https://files.example/notes.txt' });
+	await vi.waitFor(() => expect(activeUploads.any).toBe(false));
+
+	expect(localCopies('thread-a')).toEqual([]);
+	expect(heldIn('thread-a')).toMatchObject([
+		{ name: 'notes.txt', url: 'https://files.example/notes.txt' }
+	]);
+	await openThread('thread-a');
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'notes.txt', uploading: false }]));
+});
+
+it('revokes the local preview of a finished image when the admin leaves its thread', async () => {
+	const activeUploads = await mountPage(layouts[1]!, 'thread-a');
+	pick(new File([new Uint8Array([71, 73, 70])], 'photo.gif', { type: 'image/gif' }));
+	await vi.waitFor(() => expect(transfers).toHaveLength(1));
+	transfers[0]!.settle({ fileId: 'file-photo', url: PIXEL });
+	await vi.waitFor(() => expect(activeUploads.any).toBe(false));
+	await vi.waitFor(() => expect(chips()).toMatchObject([{ uploading: false }]));
+	expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+	await openThread('thread-b');
+
+	expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/attachment');
+	expect(localCopies('thread-a')).toEqual([]);
+});
+
+it('retries a failed upload of a thread the admin left after the return', async () => {
+	const activeUploads = await mountPage(layouts[1]!, 'thread-a');
+	await startUpload();
+	await openThread('thread-b');
+
+	transfers[0]!.fail(new Error('network down'));
+	await vi.waitFor(() => expect(activeUploads.any).toBe(false));
+	await openThread('thread-a');
+	await vi.waitFor(() => expect(chips()).toHaveLength(1));
+	document.querySelector<HTMLElement>('[data-testid="attachment-chip"]')!.click();
+
+	await vi.waitFor(() => expect(transfers).toHaveLength(2));
+	await vi.waitFor(() => expect(chips()).toEqual([{ name: 'notes.txt', uploading: true }]));
+});

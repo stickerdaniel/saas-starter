@@ -135,7 +135,8 @@ export class ChatComposer implements PersistedChatHolder {
 		this.drafts = options.surface ? new ChatDraftManager(options.surface) : undefined;
 		this.files = new ComposerAttachmentCoordinator(
 			options.storeFiles ? options.surface : undefined,
-			(key) => this.returning.delete(key)
+			(key) => this.returning.delete(key),
+			(key) => this.isShown(key)
 		);
 		this.saveWhileTyping = (options.saveDrafts ?? 'while-typing') === 'while-typing';
 	}
@@ -222,6 +223,7 @@ export class ChatComposer implements PersistedChatHolder {
 			if (previous) {
 				this.mayReturn(keyOf(previous), view);
 				this.leave(previous, !this.saveWhileTyping);
+				if (!this.isShown(keyOf(previous))) this.files.keepStoredReferences(keyOf(previous));
 			}
 			this.show(next, view);
 			return previous !== null && previous.threadId !== null;
@@ -479,13 +481,22 @@ export class ChatComposer implements PersistedChatHolder {
 		this.syncRegistration();
 	}
 
-	/** Let go of every conversation no view shows or last left, unless the files are kept. */
+	/**
+	 * Let go of every conversation no view shows or last left, unless the files
+	 * are kept. A kept conversation keeps only the stored reference of a
+	 * finished upload.
+	 */
 	private letGoOfUnshown(): void {
-		if (this.keepers > 0) return;
 		for (const key of this.files.keys()) {
 			if (this.isShown(key)) continue;
-			if (typeof key !== 'string' && this.refusedWithoutId.has(key)) continue;
-			if (this.returning.has(key)) continue;
+			if (
+				this.keepers > 0 ||
+				this.returning.has(key) ||
+				(typeof key !== 'string' && this.refusedWithoutId.has(key))
+			) {
+				this.files.keepStoredReferences(key);
+				continue;
+			}
 			this.files.dispose(key);
 			if (typeof key !== 'string') this.forgetIdle(key);
 		}

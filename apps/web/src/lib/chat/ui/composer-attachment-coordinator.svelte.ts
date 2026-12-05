@@ -140,6 +140,20 @@ function transferKeyOf(attachment: Attachment): string | undefined {
 	return 'key' in attachment ? attachment.key : undefined;
 }
 
+function hasBlobPreview(attachment: Attachment): boolean {
+	return 'preview' in attachment && attachment.preview?.startsWith('blob:') === true;
+}
+
+/** A finished upload that still holds its source bytes or a local preview beside its stored reference. */
+function holdsLocalCopy(attachment: Attachment): boolean {
+	if (!isStoredAttachment(attachment)) return false;
+	if (attachment.type === 'file')
+		return attachment.file !== undefined || hasBlobPreview(attachment);
+	if (attachment.type === 'screenshot')
+		return attachment.blob !== undefined || hasBlobPreview(attachment);
+	return false;
+}
+
 type ReleaseResult = NonNullable<CustomUploadConfig['release']>;
 
 /** Who takes a result back, and the file ids it took back already. */
@@ -161,6 +175,7 @@ type ResultOwner = {
 export class ComposerAttachmentCoordinator {
 	private readonly store?: ChatAttachmentStore;
 	private readonly onEmptied: (key: ConversationKey) => void;
+	private readonly isShown: (key: ConversationKey) => boolean;
 
 	/** The attachments of each conversation, shown or set aside. */
 	private readonly lists = new SvelteMap<ConversationKey, Attachment[]>();
@@ -180,10 +195,16 @@ export class ComposerAttachmentCoordinator {
 	/**
 	 * @param surface names the attachment store; without one, files live only in memory.
 	 * @param onEmptied hears about every key whose last attachment left, whatever removed it.
+	 * @param isShown tells whether a view shows a key, so an upload finishing off screen keeps only its stored reference.
 	 */
-	constructor(surface?: string, onEmptied: (key: ConversationKey) => void = () => {}) {
+	constructor(
+		surface?: string,
+		onEmptied: (key: ConversationKey) => void = () => {},
+		isShown: (key: ConversationKey) => boolean = () => true
+	) {
 		this.store = surface ? new ChatAttachmentStore(surface) : undefined;
 		this.onEmptied = onEmptied;
+		this.isShown = isShown;
 	}
 
 	/** Whether refused files of a conversation no view shows go to storage. */
@@ -262,6 +283,38 @@ export class ComposerAttachmentCoordinator {
 		this.deleteList(key);
 		this.write([['', this.strangersUnderEmptyKey(added)]]);
 		this.releaseAbandoned(discarded);
+	}
+
+	/**
+	 * Keep only the stored reference of each finished upload of a conversation
+	 * no view shows: drop its source bytes and revoke its local preview. Running
+	 * and failed uploads keep their payload for the transfer and a retry.
+	 */
+	keepStoredReferences(key: ConversationKey): void {
+		const list = this.lists.get(key);
+		if (!list?.some(holdsLocalCopy)) return;
+		this.lists.set(
+			key,
+			list.map((attachment) => {
+				if (!holdsLocalCopy(attachment)) return attachment;
+				revokeAttachmentPreview(attachment);
+				if (attachment.type === 'file') {
+					const { file: _file, preview, ...reference } = attachment;
+					return this.copy(attachment, {
+						...reference,
+						...(hasBlobPreview(attachment) ? {} : { preview })
+					});
+				}
+				if (attachment.type === 'screenshot') {
+					const { blob: _blob, preview, ...reference } = attachment;
+					return this.copy(attachment, {
+						...reference,
+						...(hasBlobPreview(attachment) ? {} : { preview })
+					});
+				}
+				return attachment;
+			})
+		);
 	}
 
 	/** Let go of an entry nobody shows any more, leaving its storage as it is. */
@@ -697,7 +750,14 @@ export class ComposerAttachmentCoordinator {
 				if (this.transfers.get(payload.key) !== transfer) return;
 				if (snapshot.phase === 'preprocessing') return;
 				this.applyTransferSnapshot(snapshot);
-				if (snapshot.phase === 'success') this.transfers.delete(payload.key);
+				if (snapshot.phase !== 'success') return;
+				this.transfers.delete(payload.key);
+				for (const [entry, list] of this.lists) {
+					if (this.isShown(entry)) continue;
+					if (list.some((held) => transferKeyOf(held) === payload.key)) {
+						this.keepStoredReferences(entry);
+					}
+				}
 			},
 			onActivityChange: (active) => {
 				if (active) registry?.claim(transfer);
