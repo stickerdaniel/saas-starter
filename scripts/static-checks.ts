@@ -332,7 +332,8 @@ function isMissingPathError(error: unknown): boolean {
  * inode comparison would hide it. A directory at the removed path, or a file in place of one
  * of its parent directories, holds none of the removed bytes once the final index tracks that
  * replacement; an unstaged replacement still counts, because checks would read files the
- * commit omits.
+ * commit omits. Windows reports a path below a file as ENOENT rather than ENOTDIR, so both
+ * codes look for the replaced parent.
  */
 function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boolean {
 	const parts = file.split('/');
@@ -340,11 +341,18 @@ function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boole
 	try {
 		stats = lstatSync(path.join(REPO_ROOT, file));
 	} catch (error) {
-		if (isMissingPathError(error)) return false;
-		if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') {
-			return !parts.some((_, depth) => indexPaths.has(parts.slice(0, depth).join('/')));
+		if (!isMissingPathError(error) && (error as NodeJS.ErrnoException).code !== 'ENOTDIR') {
+			throw error;
 		}
-		throw error;
+		const replacedParent = parts
+			.slice(1)
+			.map((_, depth) => parts.slice(0, depth + 1).join('/'))
+			.find(
+				(ancestor) =>
+					lstatSync(path.join(REPO_ROOT, ancestor), { throwIfNoEntry: false })?.isDirectory() ===
+					false
+			);
+		return replacedParent !== undefined && !indexPaths.has(replacedParent);
 	}
 	if (stats.isDirectory()) {
 		return ![...indexPaths].some((indexed) => indexed.startsWith(`${file}/`));
