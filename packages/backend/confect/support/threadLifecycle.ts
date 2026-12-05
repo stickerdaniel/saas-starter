@@ -4,7 +4,8 @@ import { components } from '../../convex/_generated/api';
 import { buildSupportMessageDenormalization, buildSupportSearchText } from './denormalization';
 import type { SupportLatestThreadMessage } from './denormalization';
 import { supportAgent } from './agent';
-import { ANONYMOUS_GLOBAL_RATE_LIMIT_KEY, supportRateLimiter } from './rateLimit';
+import type { SupportOwnerIdentity } from './ownership';
+import { limitSupportOwner } from './ownerRateLimit';
 import { createRateLimitError } from './types';
 import { normalizeSupportPageRoute } from '../../shared/shared/support-page-route';
 import { ensureCaptureStart } from '../admin/journey/capture';
@@ -12,16 +13,10 @@ import { isVisitor } from '../utils/visitor';
 
 export async function limitSupportThreadCreate(
 	ctx: MutationCtx,
-	owner: { ownerId: string; isAnonymous: boolean }
+	owner: SupportOwnerIdentity
 ): Promise<void> {
-	const limitName = owner.isAnonymous ? 'supportThreadCreateAnon' : 'supportThreadCreate';
-	const key = owner.isAnonymous ? ANONYMOUS_GLOBAL_RATE_LIMIT_KEY : owner.ownerId;
-	const status = await supportRateLimiter.limit(ctx, limitName, { key });
-	if (!status.ok) {
-		// Anonymous callers share a global bucket, so exhaustion is high demand,
-		// not the visitor's own message rate.
-		throw createRateLimitError(status.retryAfter);
-	}
+	const status = await limitSupportOwner(ctx, owner, 'supportThreadCreateAnon');
+	if (!status.ok) throw createRateLimitError(status.retryAfter);
 }
 
 export async function getLatestCompletedThreadMessage(

@@ -2,9 +2,8 @@ import { RateLimiter, MINUTE, HOUR } from '@convex-dev/rate-limiter';
 import { components } from '../../convex/_generated/api';
 
 /**
- * Key of the shared bucket every anonymous caller draws from. Anonymous IDs
- * are client-generated and spoofable, so a per-ID key would be trivially
- * bypassed. The saturation alert (rateLimitAlerts.ts) samples this key.
+ * Key of the shared bucket every visitor draws from in addition to its own.
+ * The saturation alert (rateLimitAlerts.ts) samples this key.
  */
 export const ANONYMOUS_GLOBAL_RATE_LIMIT_KEY = 'anonymous-global';
 
@@ -16,17 +15,12 @@ const NEW_VISITOR_RATE = {
 } as const;
 
 /**
- * Rate limiter for customer support agent
- *
- * Prevents abuse of the AI support agent by limiting:
- * - Per-user message frequency (authenticated vs anonymous)
- * - Per-user file upload frequency (authenticated vs anonymous)
- * - Global LLM calls for cost protection
- *
- * Rate limit keying strategy:
- * - Authenticated users: keyed by server-verified user ID
- * - Anonymous messages: keyed by anonymous user ID (fallback: thread ID)
- * - Anonymous uploads: shared global bucket (client IDs are spoofable)
+ * Rate limits of the support agent. Every key is a server-verified Better Auth
+ * user ID, a visitor's included, or ANONYMOUS_GLOBAL_RATE_LIMIT_KEY. Thread
+ * creation, uploads and previews take a visitor's token from a bucket under
+ * its own ID and from the shared *Anon bucket (ownerRateLimit.ts). Messages
+ * use supportMessageAnon per visitor, and globalLLM caps model calls for
+ * everyone.
  */
 export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 	// Authenticated user message limit
@@ -38,7 +32,7 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 5
 	},
 
-	// Anonymous user message limit (stricter to prevent abuse)
+	// Visitor message limit, keyed per visitor (stricter to prevent abuse)
 	// Token bucket: 3-message burst, then 1 every 20s sustained
 	supportMessageAnon: {
 		kind: 'token bucket',
@@ -47,7 +41,7 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 3
 	},
 
-	// Authenticated user file upload limit
+	// File uploads per account, keyed by user ID
 	// Token bucket: 10-file burst for batch uploads, sustained 10/hour
 	supportFileUpload: {
 		kind: 'token bucket',
@@ -56,9 +50,15 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 10
 	},
 
-	// Anonymous file upload limit — GLOBAL shared bucket (not per-user)
-	// Anonymous IDs are client-generated and spoofable, so all anonymous
-	// uploads share one bucket keyed ANONYMOUS_GLOBAL_RATE_LIMIT_KEY in files.ts
+	// File uploads per visitor, keyed by user ID, below the account limit
+	supportFileUploadVisitor: {
+		kind: 'token bucket',
+		rate: 5,
+		period: HOUR,
+		capacity: 3
+	},
+
+	// File uploads of all visitors together, keyed ANONYMOUS_GLOBAL_RATE_LIMIT_KEY
 	// Token bucket: 10-file burst, sustained 20/hour
 	supportFileUploadAnon: {
 		kind: 'token bucket',
@@ -67,7 +67,7 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 10
 	},
 
-	// Authenticated text-attachment preview reads (getAttachmentText)
+	// Text-attachment preview reads (getAttachmentText) per account
 	// Generous: previews are cheap and the file URL is already public.
 	supportFilePreview: {
 		kind: 'token bucket',
@@ -76,7 +76,15 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 30
 	},
 
-	// Anonymous preview reads — GLOBAL shared bucket (spoofable client IDs)
+	// Preview reads per visitor, keyed by user ID, below the account limit
+	supportFilePreviewVisitor: {
+		kind: 'token bucket',
+		rate: 30,
+		period: HOUR,
+		capacity: 10
+	},
+
+	// Preview reads of all visitors together, keyed ANONYMOUS_GLOBAL_RATE_LIMIT_KEY
 	supportFilePreviewAnon: {
 		kind: 'token bucket',
 		rate: 120,
@@ -94,7 +102,7 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 		shards: 5
 	},
 
-	// Authenticated thread creation (createThread + getOrCreateWarmThread)
+	// Thread creation (createThread + getOrCreateWarmThread) per account or visitor
 	// Token bucket: 5-thread burst, sustained 10/hour
 	supportThreadCreate: {
 		kind: 'token bucket',
@@ -103,7 +111,7 @@ export const supportRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 5
 	},
 
-	// Anonymous thread creation — GLOBAL shared bucket (spoofable client IDs).
+	// Thread creation of all visitors together, keyed ANONYMOUS_GLOBAL_RATE_LIMIT_KEY.
 	// Sized for legitimate traffic: the marketing-page chatbar creates a warm
 	// thread on the first keystroke of every NEW anonymous visitor, so this
 	// gates the anon support entry point, not a rare secondary action. Thread

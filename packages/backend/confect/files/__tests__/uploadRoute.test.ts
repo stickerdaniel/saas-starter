@@ -89,6 +89,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const SITE_ORIGIN = 'https://example.test';
 const CONVEX_SITE_URL = 'https://site.test';
 const UPLOAD_BURST = 10;
+const VISITOR_UPLOAD_BURST = 3;
 const CHUNK_BYTES = 64 * 1024;
 const PNG_BYTES = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const ascii = (text: string) => new TextEncoder().encode(text);
@@ -245,8 +246,9 @@ const signInVisitor = (t: Harness) => signIn(t, `${crypto.randomUUID()}@anonymou
 
 async function asCaller(t: Harness, purpose: UploadPurpose) {
 	const headers: Record<string, string> = {};
-	const { caller } = purpose === 'support' ? await signInVisitor(t) : await signIn(t);
-	return { caller, headers };
+	const visitor = purpose === 'support';
+	const { caller } = visitor ? await signInVisitor(t) : await signIn(t);
+	return { caller, headers, burst: visitor ? VISITOR_UPLOAD_BURST : UPLOAD_BURST };
 }
 
 function streamed(totalBytes: number) {
@@ -363,8 +365,8 @@ describe.each(Object.keys(PURPOSES) as UploadPurpose[])('POST /uploads/%s', (pur
 
 	it('answers 429 with the retry delay once the upload bucket is empty', async () => {
 		const t = harness();
-		const { caller, headers } = await asCaller(t, purpose);
-		for (let i = 0; i < UPLOAD_BURST; i++) {
+		const { caller, headers, burst } = await asCaller(t, purpose);
+		for (let i = 0; i < burst; i++) {
 			expect((await post(caller, purpose, profile.accepted(), { headers })).status).toBe(200);
 		}
 		const before = await stored(t);

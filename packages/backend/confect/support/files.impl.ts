@@ -13,53 +13,37 @@ import { fetchAttachmentText } from '../files/attachmentText';
 import VisitorAccessImpl from '../middleware/VisitorAccess.impl';
 import { SupportOwner } from '../middleware/VisitorAccess.spec';
 import files from './files.spec';
-import { ANONYMOUS_GLOBAL_RATE_LIMIT_KEY, supportRateLimiter } from './rateLimit';
+import { limitSupportOwner } from './ownerRateLimit';
 
-type OwnerBuckets = {
-	readonly anonymous: 'supportFileUploadAnon' | 'supportFilePreviewAnon';
-	readonly signedIn: 'supportFileUpload' | 'supportFilePreview';
-};
-
-const limitOwner = (ctx: ConvexMutationCtx, buckets: OwnerBuckets) =>
+const limitOwner = (
+	ctx: ConvexMutationCtx,
+	bucket: 'supportFileUploadAnon' | 'supportFilePreviewAnon'
+) =>
 	Effect.gen(function* () {
 		const owner = yield* SupportOwner;
-		const shared = { name: buckets.anonymous, key: ANONYMOUS_GLOBAL_RATE_LIMIT_KEY };
-		const { name, key } = Option.match(owner, {
-			onNone: () => shared,
-			onSome: (identity) =>
-				identity.isAnonymous ? shared : { name: buckets.signedIn, key: identity.ownerId }
-		});
-		const status = yield* Effect.promise(() => supportRateLimiter.limit(ctx, name, { key }));
+		if (Option.isNone(owner)) {
+			return yield* Effect.fail(
+				new SupportRefusal({ refusal: { code: SUPPORT_ERROR_CODES.authenticationRequired } })
+			);
+		}
+		const status = yield* Effect.promise(() => limitSupportOwner(ctx, owner.value, bucket));
 		if (!status.ok) return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
+		return owner.value;
 	});
 
 export default GroupImpl.make(databaseSchema, files).pipe(
 	Layer.provide([
 		FunctionImpl.make(databaseSchema, files, 'authorizeUpload', () =>
 			Effect.gen(function* () {
-				const owner = yield* SupportOwner;
-				if (Option.isNone(owner)) {
-					return yield* Effect.fail(
-						new SupportRefusal({
-							refusal: { code: SUPPORT_ERROR_CODES.authenticationRequired }
-						})
-					);
-				}
 				const ctx = yield* MutationCtx;
-				yield* limitOwner(ctx, {
-					anonymous: 'supportFileUploadAnon',
-					signedIn: 'supportFileUpload'
-				});
-				return owner.value.ownerId;
+				const owner = yield* limitOwner(ctx, 'supportFileUploadAnon');
+				return owner.ownerId;
 			})
 		),
 		FunctionImpl.make(databaseSchema, files, 'checkPreviewAccess', () =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
-				yield* limitOwner(ctx, {
-					anonymous: 'supportFilePreviewAnon',
-					signedIn: 'supportFilePreview'
-				});
+				yield* limitOwner(ctx, 'supportFilePreviewAnon');
 				return null;
 			})
 		),

@@ -320,7 +320,7 @@
 		"user": "ok"
 	},
 	"support/files:getAttachmentText": {
-		"anonymous": "ConvexError {\"code\":\"FILE_FETCH_FAILED\"}",
+		"anonymous": "ConvexError {\"code\":\"SUPPORT_AUTHENTICATION_REQUIRED\"}",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"FILE_FETCH_FAILED\"}"
 	},
