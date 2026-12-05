@@ -42,11 +42,17 @@ export function json(response: ServerResponse, body: unknown, status = 200) {
 }
 
 const root = resolve(import.meta.dirname, '..');
-export function runCli(args: string[], env: Record<string, string>, bunArgs: string[] = []) {
+export function runCli(
+	args: string[],
+	env: Record<string, string>,
+	bunArgs: string[] = [],
+	signal?: AbortSignal
+) {
 	const inherited = ['PATH', 'Path', 'HOME', 'USERPROFILE', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR'];
 	return new Promise<{ code: number | null; output: string }>((done) => {
 		const child = spawn('bun', ['--no-env-file', ...bunArgs, 'scripts/e2e-ci.ts', ...args], {
 			cwd: root,
+			signal,
 			env: {
 				...Object.fromEntries(
 					inherited.flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : []))
@@ -57,6 +63,7 @@ export function runCli(args: string[], env: Record<string, string>, bunArgs: str
 		let output = '';
 		child.stdout.on('data', (chunk) => (output += chunk));
 		child.stderr.on('data', (chunk) => (output += chunk));
+		child.on('error', () => {});
 		child.on('close', (code) => done({ code, output }));
 	});
 }

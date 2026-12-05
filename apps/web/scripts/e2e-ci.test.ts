@@ -655,7 +655,9 @@ describe('preview metadata policies', () => {
 				[['ok', 502], 0]
 			] as const) {
 				const { fetcher, sample } = preview([...answers]);
-				expect(await settle(waitForBuild(sample, expected, waitMs), 30_000)).toBe('passed');
+				expect(
+					await settle(waitForBuild(sample, expected, { waitMs: waitMs, stableMs: 0 }), 30_000)
+				).toBe('passed');
 				expect(fetcher).toHaveBeenCalledTimes(3);
 			}
 		});
@@ -664,12 +666,14 @@ describe('preview metadata policies', () => {
 			vi.useFakeTimers();
 			vi.spyOn(console, 'log').mockImplementation(() => {});
 			const down = preview(['stall', 'stall', 'stall', 'stall']);
-			const check = waitForBuild(down.sample, expected, 10_000);
+			const check = waitForBuild(down.sample, expected, { waitMs: 10_000, stableMs: 0 });
 			expect(await settle(check, 61_999)).toBe('pending');
 			expect(await settle(check, 1)).toBe('timed out after 20000ms');
 			expect(down.fetcher).toHaveBeenCalledTimes(3);
 			const failing = preview([503, 503, 503, 503]);
-			expect(await settle(waitForBuild(failing.sample, expected, 0), 2_000)).toBe('HTTP 503');
+			expect(
+				await settle(waitForBuild(failing.sample, expected, { waitMs: 0, stableMs: 0 }), 2_000)
+			).toBe('HTTP 503');
 			expect(failing.fetcher).toHaveBeenCalledTimes(3);
 		});
 
@@ -681,8 +685,40 @@ describe('preview metadata policies', () => {
 				['accepted', 'previous'],
 				['accepted', 'accepted']
 			]);
-			expect(await settle(waitForBuild(sample, expected, 10_000))).toBe('passed');
+			expect(await settle(waitForBuild(sample, expected, { waitMs: 10_000, stableMs: 0 }))).toBe(
+				'passed'
+			);
 			expect(sample).toHaveBeenCalledTimes(3);
+		});
+
+		it('passes only after the accepted build answered every sample of the stable window', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			const sample = alias([
+				['accepted', 'accepted'],
+				['accepted', 'accepted'],
+				['accepted', 'accepted'],
+				['previous', 'previous'],
+				['accepted', 'accepted']
+			]);
+			const check = waitForBuild(sample, expected, { waitMs: 10_000, stableMs: 2_000 });
+			expect(await settle(check, 3_999)).toBe('pending');
+			expect(await settle(check, 1)).toBe('passed');
+			expect(sample).toHaveBeenCalledTimes(9);
+		});
+
+		it('fails when the alias still mixes builds at the deadline', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			const sample = alias(
+				Array.from({ length: 40 }, (_, index): [Build, Build] =>
+					index % 3 === 2 ? ['accepted', 'previous'] : ['accepted', 'accepted']
+				)
+			);
+			const message = await settle(
+				waitForBuild(sample, expected, { waitMs: 5_000, stableMs: 2_000 })
+			);
+			expect(message).toContain(`served build "${old}" of "${previous}", expected ${current}`);
 		});
 
 		it('fails at once when the accepted build names other backends', async () => {
@@ -694,7 +730,7 @@ describe('preview metadata policies', () => {
 						{ ...builds.accepted.config, convexUrl: builds.previous.config.convexUrl }
 					] as const
 			);
-			expect(await settle(waitForBuild(sample, expected, 10_000))).toBe(
+			expect(await settle(waitForBuild(sample, expected, { waitMs: 10_000, stableMs: 0 }))).toBe(
 				'Preview backend discovery changed'
 			);
 			expect(sample).toHaveBeenCalledTimes(1);
@@ -707,12 +743,14 @@ describe('preview metadata policies', () => {
 				...Array.from({ length: 19 }, (): [Build, Build] => ['accepted', 'rebuilt']),
 				['accepted', 'previous']
 			]);
-			const message = await settle(waitForBuild(sample, expected, 10_000));
+			const message = await settle(waitForBuild(sample, expected, { waitMs: 10_000, stableMs: 0 }));
 			expect(message).toContain(`served build "${old}" of "${previous}", expected ${current}`);
 			expect(message).not.toContain(uuid('d'));
 			expect(sample).toHaveBeenCalledTimes(20);
 			const after = alias([['accepted', 'previous']]);
-			expect(await settle(waitForBuild(after, expected, 0))).toContain('Preview build changed');
+			expect(await settle(waitForBuild(after, expected, { waitMs: 0, stableMs: 0 }))).toContain(
+				'Preview build changed'
+			);
 			expect(after).toHaveBeenCalledTimes(1);
 		});
 
@@ -726,7 +764,7 @@ describe('preview metadata policies', () => {
 				['accepted', 'rebuilt'],
 				['accepted', 'accepted']
 			]);
-			const message = await settle(waitForBuild(sample, expected, 600));
+			const message = await settle(waitForBuild(sample, expected, { waitMs: 600, stableMs: 0 }));
 			expect(message).toContain('Preview build changed');
 			expect(message).toContain(uuid('d'));
 			expect(sample).toHaveBeenCalledTimes(1);
@@ -865,7 +903,7 @@ describe('workflow compatibility', () => {
 		const version = '/_app/version.json';
 		const discovery = '/.well-known/e2e-config.json';
 		for (const [policy, args, file, reads] of [
-			['cf-build', ['--wait-for-revision'], version, [version, version, discovery]],
+			['cf-build', [], version, [version, version, discovery]],
 			['generic', [], discovery, [version, discovery, discovery]]
 		] as const) {
 			failing = file;
@@ -880,5 +918,38 @@ describe('workflow compatibility', () => {
 			expect(result.code, result.output).toBe(0);
 			expect(site.paths.splice(0)).toEqual(reads);
 		}
+	}, 30_000);
+
+	it('keeps sampling a matching alias before execution', async ({ signal }) => {
+		const site = await serve((request, response) =>
+			json(
+				response,
+				request.url === '/_app/version.json'
+					? { version: sha }
+					: { ...backends, sourceSha: sha, buildUuid: current, generatedAt: 'now' }
+			)
+		);
+		const stop = new AbortController();
+		const env = {
+			E2E_METADATA_POLICY: 'cf-build',
+			E2E_EXPECTED_SHA: sha,
+			E2E_BUILD_UUID: current,
+			PUBLIC_SITE_URL: site.origin,
+			PUBLIC_CONVEX_URL: backends.convexUrl,
+			PUBLIC_CONVEX_SITE_URL: backends.convexSiteUrl
+		};
+		let exited = false;
+		const run = runCli(
+			['check-policy', '--wait-for-revision'],
+			env,
+			[],
+			AbortSignal.any([stop.signal, signal])
+		).then((result) => ((exited = true), result));
+		while (!exited && site.paths.length < 8)
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		const state = exited ? (await run).output : 'sampling';
+		stop.abort();
+		await run;
+		expect(state).toBe('sampling');
 	}, 30_000);
 });

@@ -423,21 +423,57 @@ export async function readMetadata(read: (path: string) => Promise<unknown>) {
 	return [await file('/_app/version.json'), await file('/.well-known/e2e-config.json')] as const;
 }
 
-/** Sample the alias until it serves the accepted build. A build identity mismatch with more than 500 ms left gets a 500 ms wait. Another sample starts only if that wait ends before the deadline. Any other failure is final. */
+export type BuildWait = { waitMs: number; stableMs: number };
+
+/**
+ * Before execution. For about a minute after its Workers build check
+ * completes, the alias still answers some requests from the previous version,
+ * so a single matching sample does not prove the switch. Each sample opens new
+ * connections, so one reused connection cannot hide another edge's answer.
+ */
+const REVISION_SETTLE: BuildWait = { waitMs: 240_000, stableMs: 60_000 };
+
+/** `E2E_REVISION_WAIT_MS` and `E2E_REVISION_STABLE_MS` replace the defaults, for tests of the action steps. */
+function revisionSettle(env: NodeJS.ProcessEnv): BuildWait {
+	const read = (name: string, fallback: number) => {
+		const value = env[name];
+		if (value === undefined) return fallback;
+		if (!/^\d{1,7}$/.test(value)) throw new Error(`${name} must be a whole number of milliseconds`);
+		return Number(value);
+	};
+	return {
+		waitMs: read('E2E_REVISION_WAIT_MS', REVISION_SETTLE.waitMs),
+		stableMs: read('E2E_REVISION_STABLE_MS', REVISION_SETTLE.stableMs)
+	};
+}
+
+/**
+ * Sample the alias until every sample for `stableMs` served the accepted build;
+ * with `stableMs` 0 the first matching sample passes. A 500 ms pause
+ * separates samples. A build identity mismatch restarts the stable window and is final
+ * once no further sample can start before the `waitMs` deadline. Any other
+ * failure is final.
+ */
 export async function waitForBuild(
 	sample: () => Promise<readonly [unknown, unknown]>,
 	expected: Parameters<typeof assertBuildMetadata>[2],
-	waitMs: number
+	{ waitMs, stableMs }: BuildWait
 ) {
 	const sampleMs = 500;
 	const deadline = Date.now() + waitMs;
+	const pause = () => new Promise((resolve) => setTimeout(resolve, sampleMs));
+	let stableSince: number | undefined;
 	for (;;) {
 		try {
-			return assertBuildMetadata(...(await sample()), expected);
+			assertBuildMetadata(...(await sample()), expected);
+			stableSince ??= Date.now();
+			if (Date.now() - stableSince >= stableMs) return;
+			await pause();
 		} catch (error) {
 			if (!(error instanceof RevisionMismatch) || deadline - Date.now() <= sampleMs) throw error;
+			stableSince = undefined;
 			console.log(`${error.message}; sampling again in ${sampleMs}ms`);
-			await new Promise((resolve) => setTimeout(resolve, sampleMs));
+			await pause();
 			if (Date.now() >= deadline) throw error;
 		}
 	}
@@ -506,8 +542,10 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 	const [command, option] = process.argv.slice(2);
 	const mode =
 		command === 'check-policy' ? metadataCheckMode(process.env.E2E_METADATA_POLICY) : command;
-	const revisionWaitMs =
-		command === 'check-policy' && option === '--wait-for-revision' ? 10_000 : 0;
+	const buildWait =
+		command === 'check-policy' && option === '--wait-for-revision'
+			? revisionSettle(process.env)
+			: { waitMs: 0, stableMs: 0 };
 	const selectBuild = (buildUuid?: string) =>
 		resolveBuild({
 			sha: process.env.E2E_EXPECTED_SHA!,
@@ -526,7 +564,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 			try {
 				return await fetchJson(
 					new URL(path, process.env.PUBLIC_SITE_URL),
-					{ headers, redirect: 'error' },
+					{ headers, redirect: 'error', keepalive: false },
 					20_000
 				);
 			} catch (error) {
@@ -579,7 +617,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 		await waitForBuild(
 			metadata,
 			{ ...expectedTarget(), buildUuid: process.env.E2E_BUILD_UUID ?? '' },
-			revisionWaitMs
+			buildWait
 		);
 		console.log(`Preview still serves build ${process.env.E2E_BUILD_UUID}`);
 	} else if (mode === 'reconcile') {
