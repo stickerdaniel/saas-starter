@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
+import { raiseEpoch } from '../oauth/grants';
 import { deleteTestUser } from '../tests';
 import { REOPEN_COOLDOWN_MS, continueCleanup, otherOpenAdminExists } from './closure';
 import type { AccountClosureHook } from './closureHooks';
@@ -362,6 +363,7 @@ describe('closing an account', () => {
 			expiresAt: Date.now() + HOUR,
 			createdAt: Date.now()
 		});
+		await t.run((ctx) => raiseEpoch(ctx.db, other.id));
 		const caller = await signedIn(t, user.id);
 		const apps = await appRows(t);
 		const auth = await authRows(t);
@@ -372,6 +374,7 @@ describe('closing an account', () => {
 
 		expect(await closedAt(t, user.id)).toEqual(expect.any(Number));
 		expect(await epoch(t, user.id)).toBe(1);
+		expect(await epoch(t, other.id)).toBe(1);
 		expect(await authority(t, user.id)).toEqual(NONE);
 		expect(await appRows(t)).toEqual(apps);
 		expect(await authRows(t)).toEqual(afterClosure(auth, user.id));
@@ -732,6 +735,7 @@ describe('cleanup after a closure', () => {
 		const user = await createUser(t);
 		await seedAuthority(t, user.id);
 		const [doc] = await rawRows(t, model, field, user.id);
+		await closeAccount(t, user.id);
 		const state = async () => ({
 			app: await appRows(t),
 			epochs: await t.run((ctx) => ctx.db.query('oauthGrantEpochs').take(ROWS)),
@@ -983,7 +987,7 @@ describe('deleting a closed account', () => {
 		const t = harness();
 		const user = await createUser(t, { password: PASSWORD });
 		const now = Date.now();
-		await t.run(async (ctx) => {
+		const { messageId, threadId } = await t.run(async (ctx) => {
 			await ctx.db.insert('passkeyNudgeDismissals', { userId: user.id, deferredUntil: now });
 			await ctx.db.insert('accountActivity', { userId: user.id, lastActiveAt: now });
 			await ctx.db.insert('oauthConnectionUses', {
@@ -998,12 +1002,29 @@ describe('deleting a closed account', () => {
 				status: 'sent',
 				createdAt: now
 			});
+			if (!closed) await raiseEpoch(ctx.db, user.id);
+			return {
+				messageId: await ctx.db.insert('messages', {
+					userId: user.id,
+					body: 'Hello',
+					quotaSettledAt: now
+				}),
+				threadId: await ctx.db.insert('supportThreads', {
+					threadId: 'thread',
+					userId: user.id,
+					status: 'open',
+					firstUserMessageAt: now,
+					createdAt: now,
+					updatedAt: now
+				})
+			};
 		});
 		await signedIn(t, user.id);
 		if (closed) {
 			await expect(close(await signedIn(t, user.id))).resolves.toEqual({ ok: true });
 			await drain(t);
 		}
+		expect(await epoch(t, user.id)).toBe(1);
 
 		const result = await t.run((ctx) => deleteTestUser(ctx, { email: user.email, secret: '' }));
 		await drain(t);
@@ -1016,21 +1037,40 @@ describe('deleting a closed account', () => {
 				).length
 			])
 		);
+		const journey = await t.run(async (ctx) => {
+			const message = await ctx.db.get('messages', messageId);
+			const thread = await ctx.db.get('supportThreads', threadId);
+			return {
+				message: message ? (message.quotaSettledAt ?? 'cleared') : 'deleted',
+				thread: thread ? (thread.firstUserMessageAt ?? 'cleared') : 'deleted'
+			};
+		});
 		return {
-			result: { ...result, sessionsDeleted: undefined },
+			result: { ...result, deletedEmail: undefined, sessionsDeleted: undefined },
 			accounts: await rawRows(t, 'account', 'userId', user.id),
 			user: await rawRows(t, 'user', '_id', user.id),
+			epoch: await epoch(t, user.id),
+			journey,
 			owned
 		};
 	};
 
 	it('erases a closed account like an open one', async () => {
 		const open = await deleted(false);
-		expect(open.accounts).toEqual([]);
-		expect(open.user).toEqual([]);
-		expect(await deleted(true)).toEqual({
-			...open,
-			result: { ...open.result, deletedEmail: expect.any(String) }
+		expect(open).toMatchObject({
+			accounts: [],
+			user: [],
+			epoch: 0,
+			journey: { message: 'cleared', thread: 'cleared' }
 		});
+		expect(open.owned).toMatchObject({
+			accountActivity: 0,
+			founderWelcomeEmails: 0,
+			oauthConnectionUses: 0,
+			passkeyNudgeDismissals: 0,
+			messages: 1,
+			supportThreads: 1
+		});
+		expect(await deleted(true)).toEqual(open);
 	});
 });

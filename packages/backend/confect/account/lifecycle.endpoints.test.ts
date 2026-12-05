@@ -880,6 +880,8 @@ describe('authority after a close and a reopen', () => {
 		expect(current?.referenceId).toEqual(expect.any(String));
 		expect(access[0]?.referenceId).toEqual(expect.any(String));
 		expect(access.map((row) => row.referenceId)).not.toContain(current?.referenceId);
+		expect(refreshTokens[0]?.referenceId).toEqual(expect.any(String));
+		expect(refreshTokens.map((row) => row.referenceId)).not.toContain(current?.referenceId);
 		for (const [model, rows] of [
 			['oauthAccessToken', access],
 			['oauthRefreshToken', refreshTokens]
@@ -889,7 +891,10 @@ describe('authority after a close and a reopen', () => {
 
 		expect(await mcpToolsList(t, tokens.access_token)).toEqual(MCP_REFUSED);
 		const refused = await refresh(t, client, tokens.refresh_token);
-		expect(refused.status).toBe(400);
+		expect(refused).toMatchObject({
+			status: 400,
+			body: { error: 'invalid_grant', error_description: 'grant revoked' }
+		});
 		expect(await mcpToolsList(t, fresh.body.access_token)).toEqual(MCP_TOOLS);
 	});
 
