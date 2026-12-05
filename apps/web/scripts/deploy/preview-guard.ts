@@ -77,7 +77,7 @@ export async function readMarker(
 		timeoutMs
 	});
 	throwIfStopped(result);
-	const value = result.stdout.replace(/\r?\n$/, '');
+	const value = result.stdout.replace(/\n$/, '');
 	const stderr = stripAnsi(result.stderr);
 	if (!result.ok) {
 		if (/\bDeploymentNotFound\b/.test(`${value}\n${stderr}`)) return { kind: 'deleted' };
