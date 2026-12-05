@@ -3,6 +3,7 @@ import { getFunctionName } from 'convex/server';
 import type { ConvexClient } from 'convex/browser';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
+import type * as WebStorage from '#lib/storage/web-storage.ts';
 
 const VISITOR = vi.hoisted(() => ({ id: 'visitor_1', isAnonymous: true }));
 
@@ -10,6 +11,13 @@ vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
 );
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
+// Vitest resolves the server createSubscriber, so runed's PersistedState never
+// tells an effect that the stored id changed. Without usable storage, the
+// support id lives in reactive memory.
+vi.mock('#lib/storage/web-storage.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof WebStorage>()),
+	usable: () => false
+}));
 // A support send reports the build its tab runs.
 vi.mock('$app/env', () => ({ browser: true, version: 'test-build' }));
 
@@ -65,6 +73,8 @@ vi.mock('#lib/components/customer-support/feedback-widget.svelte', async () => (
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
 import CustomerSupport from './customer-support.svelte';
 import { supportContext, type SupportContext } from './support-context.svelte.ts';
+import { clearSupportUserId, supportUserId } from './support-user-id.svelte.ts';
+import { endFailedLegacyClaim } from './legacy-claim.svelte.ts';
 import en from '@repo/product-config/src/i18n/en.json';
 
 type UrlEntry = { support: '' | 'open'; thread: string };
@@ -146,6 +156,7 @@ afterEach(async () => {
 	if (component) await unmount(component);
 	component = undefined;
 	document.body.replaceChildren();
+	clearSupportUserId();
 	vi.restoreAllMocks();
 });
 
@@ -218,6 +229,38 @@ describe('customer support URL history', () => {
 		expect(conversation.isHandedOff).toBe(false);
 		expect(conversation.assignedAdmin).toBeUndefined();
 		expect(conversation.notificationEmail).toBeNull();
+	});
+});
+
+describe('reply link before the legacy claim', () => {
+	it('opens the linked thread once the claim moves it', async () => {
+		supportUserId.current = 'anon_legacy';
+		history = new BrowserHistory({ support: 'open', thread: 'thread_legacy' });
+		vi.mocked(client.query).mockImplementation(async () => {
+			if (supportUserId.current) throw new Error('Thread belongs to the legacy id');
+			return {};
+		});
+		const support = mountSupport();
+		await vi.waitFor(() => expect(support.conversation.userId).toBeTruthy());
+		await tick();
+
+		clearSupportUserId();
+
+		await vi.waitFor(() => expect(support.conversation.threadId).toBe('thread_legacy'));
+		expect(history.current.thread).toBe('thread_legacy');
+		expect(support.navigation.currentView).toBe('chat');
+	});
+
+	it('opens a linked thread the session owns after the claim fails', async () => {
+		supportUserId.current = 'anon_failed';
+		history = new BrowserHistory({ support: 'open', thread: 'thread_owned' });
+		const support = mountSupport();
+		await vi.waitFor(() => expect(support.conversation.userId).toBeTruthy());
+
+		endFailedLegacyClaim();
+
+		await vi.waitFor(() => expect(support.conversation.threadId).toBe('thread_owned'));
+		expect(supportUserId.current).toBe('anon_failed');
 	});
 });
 

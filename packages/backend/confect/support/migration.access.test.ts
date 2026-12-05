@@ -68,7 +68,18 @@ const agentOwner = (t: Harness, threadId: string) =>
 const { claimLegacyThreads } = api.support.migration;
 const { linkVisitor } = internal.support.migration;
 
-const MAX_MOVED_FILE_OWNERS = 1_000;
+const MOVE_BATCH = 1_000;
+const LATE_WRITE_WINDOW_MS = 30 * 60 * 1000;
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+const runScheduled = (t: Harness) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
 const addOwners = (t: Harness, ownerId: string, fileIds: readonly string[]) =>
 	t.run(async (ctx) => {
@@ -161,6 +172,23 @@ describe('legacy thread claim access', () => {
 		expect(await agentOwner(t, ticket)).toBe(userId);
 		expect(await agentOwner(t, foreign)).toBe('anon_other');
 	});
+
+	it('moves the legacy threads to a signed-in account with its profile', async () => {
+		const t = harness();
+		const { userId, caller } = await signIn(t);
+		const ticket = await seedThread(t, { title: 'Billing' });
+
+		await expect(
+			caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' })
+		).resolves.toEqual({ migratedCount: 1 });
+
+		expect((await threads(t)).find((row) => row.threadId === ticket)).toMatchObject({
+			userId,
+			userName: 'Ada',
+			userEmail: 'ada@example.com'
+		});
+		expect(await agentOwner(t, ticket)).toBe(userId);
+	});
 });
 
 describe('visitor link', () => {
@@ -203,6 +231,43 @@ describe('visitor link', () => {
 		expect(await ownedBy(t, owner.userId)).toEqual([]);
 	});
 
+	it('moves a file and a thread the visitor records after the link', async () => {
+		const t = harness();
+		const owner = await visitor(t);
+		const { userId } = await signIn(t);
+		await t.mutation(linkVisitor, { visitorId: owner.userId, accountId: userId });
+		await addOwners(t, owner.userId, ['file_late']);
+		const late = await seedThread(t, { userId: owner.userId });
+
+		await vi.advanceTimersByTimeAsync(LATE_WRITE_WINDOW_MS - 1_000);
+		await t.finishInProgressScheduledFunctions();
+		expect(await ownedBy(t, owner.userId)).toEqual(['file_late']);
+		await vi.advanceTimersByTimeAsync(2_000);
+		await t.finishInProgressScheduledFunctions();
+
+		expect(await ownedBy(t, userId)).toEqual(['file_late']);
+		expect((await threads(t)).find((row) => row.threadId === late)).toMatchObject({
+			userId,
+			userEmail: 'ada@example.com'
+		});
+	});
+
+	it('keeps a visitor history that is still moving for the first account', async () => {
+		const t = harness();
+		const owner = await visitor(t);
+		const first = await signIn(t, 'ada@example.com');
+		const second = await signIn(t, 'eve@example.com');
+		const fileIds = fileIdsNumbered(MOVE_BATCH + 1);
+		await addOwners(t, owner.userId, fileIds);
+
+		await t.mutation(linkVisitor, { visitorId: owner.userId, accountId: first.userId });
+		await t.mutation(linkVisitor, { visitorId: owner.userId, accountId: second.userId });
+		await runScheduled(t);
+
+		expect(await ownedBy(t, first.userId)).toEqual(fileIds);
+		expect(await ownedBy(t, second.userId)).toEqual([]);
+	}, 30_000);
+
 	it('takes the admin notes along from the legacy id through the visitor to the account', async () => {
 		const t = harness();
 		const owner = await visitor(t);
@@ -236,14 +301,6 @@ describe('visitor link', () => {
 });
 
 describe('legacy file owner claim', () => {
-	beforeEach(() => {
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-	});
-
-	afterEach(() => {
-		vi.useRealTimers();
-	});
-
 	it('moves every owner row with the threads, so the visitor sends an old draft file', async () => {
 		const t = harness();
 		const { userId, caller } = await visitor(t);
@@ -283,32 +340,37 @@ describe('legacy file owner claim', () => {
 		expect(await ownedBy(t, 'anon_owner')).toEqual([]);
 	});
 
-	it('moves exactly the threshold of owner rows', async () => {
-		const t = harness();
-		const { userId, caller } = await visitor(t);
-		const fileIds = fileIdsNumbered(MAX_MOVED_FILE_OWNERS);
-		await addOwners(t, 'anon_owner', fileIds);
-
-		await caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' });
-
-		expect(await ownedBy(t, userId)).toEqual(fileIds);
-	}, 30_000);
-
-	it('refuses the whole claim above the threshold and moves nothing', async () => {
+	it('moves the threads and every owner row past one batch', async () => {
 		const t = harness();
 		const { userId, caller } = await visitor(t);
 		const ticket = await seedThread(t);
-		const fileIds = fileIdsNumbered(MAX_MOVED_FILE_OWNERS + 1);
+		const fileIds = fileIdsNumbered(MOVE_BATCH + 1);
 		await addOwners(t, 'anon_owner', fileIds);
-		const before = await threads(t);
 
+		await expect(
+			caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' })
+		).resolves.toEqual({ migratedCount: 1 });
+		expect(await agentOwner(t, ticket)).toBe(userId);
+		await runScheduled(t);
+
+		expect(await ownedBy(t, userId)).toEqual(fileIds);
+		expect(await ownedBy(t, 'anon_owner')).toEqual([]);
+	}, 30_000);
+
+	it('keeps a history that is still moving for its first claimant', async () => {
+		const t = harness();
+		const first = await visitor(t);
+		const second = await signIn(t);
+		const fileIds = fileIdsNumbered(MOVE_BATCH + 1);
+		await addOwners(t, 'anon_owner', fileIds);
+
+		await first.caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' });
 		expect(
-			await refusal(caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' }))
-		).toEqual({ code: SUPPORT_ERROR_CODES.migrationTooManyFiles });
+			await refusal(second.caller.mutation(claimLegacyThreads, { legacyUserId: 'anon_owner' }))
+		).toEqual(createSupportError(SUPPORT_ERROR_CODES.anonymousUserInvalid).data);
+		await runScheduled(t);
 
-		expect(await threads(t)).toEqual(before);
-		expect(await agentOwner(t, ticket)).toBe('anon_owner');
-		expect(await ownedBy(t, 'anon_owner')).toEqual(fileIds);
-		expect(await ownedBy(t, userId)).toEqual([]);
+		expect(await ownedBy(t, first.userId)).toEqual(fileIds);
+		expect(await ownedBy(t, second.userId)).toEqual([]);
 	}, 30_000);
 });

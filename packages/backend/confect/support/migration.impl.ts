@@ -1,10 +1,12 @@
 import { FunctionImpl, GroupImpl } from '@confect/server';
+import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
+import refs from '../_generated/refs';
 import databaseSchema from '../_generated/schema';
-import { MutationCtx } from '../_generated/services';
+import { MutationCtx, Scheduler } from '../_generated/services';
 import { SupportRefusal, type SupportRefusalCode } from '../errorCodecs';
 import { ownerRow } from '../files/owners';
 import VisitorAccessImpl from '../middleware/VisitorAccess.impl';
@@ -19,7 +21,11 @@ import { getSupportOwnerProfile } from './threadLifecycle';
 
 type NewOwner = { id: string; userName?: string; userEmail?: string };
 
-const MAX_MOVED_ROWS = 1_000;
+const MOVE_BATCH = 1_000;
+
+// A visitor token lives 15 minutes, and an upload that started with one records
+// its owner when the request ends.
+const LATE_WRITE_WINDOW = Duration.minutes(30);
 
 const refuse = (code: SupportRefusalCode) => Effect.fail(new SupportRefusal({ refusal: { code } }));
 
@@ -27,24 +33,26 @@ async function moveFileOwners(ctx: ConvexMutationCtx, fromId: string, toId: stri
 	const rows = await ctx.db
 		.query('fileOwners')
 		.withIndex('by_ownerId', (q) => q.eq('ownerId', fromId))
-		.take(MAX_MOVED_ROWS + 1);
-	if (rows.length > MAX_MOVED_ROWS) return null;
-	for (const row of rows) {
+		.take(MOVE_BATCH + 1);
+	for (const row of rows.slice(0, MOVE_BATCH)) {
 		if (await ownerRow(ctx, row.fileId, toId)) {
 			await ctx.db.delete('fileOwners', row._id);
 		} else {
 			await ctx.db.patch('fileOwners', row._id, { ownerId: toId });
 		}
 	}
-	return rows.length;
+	return { moved: Math.min(rows.length, MOVE_BATCH), more: rows.length > MOVE_BATCH };
 }
 
 async function moveNotes(ctx: ConvexMutationCtx, fromId: string, toId: string) {
 	const notes = await ctx.db
 		.query('internalUserNotes')
 		.withIndex('by_user', (q) => q.eq('userId', fromId))
-		.take(MAX_MOVED_ROWS);
-	for (const note of notes) await ctx.db.patch('internalUserNotes', note._id, { userId: toId });
+		.take(MOVE_BATCH + 1);
+	for (const note of notes.slice(0, MOVE_BATCH)) {
+		await ctx.db.patch('internalUserNotes', note._id, { userId: toId });
+	}
+	return notes.length > MOVE_BATCH;
 }
 
 async function moveThreads(ctx: ConvexMutationCtx, fromId: string, to: NewOwner) {
@@ -91,14 +99,46 @@ async function moveThreads(ctx: ConvexMutationCtx, fromId: string, to: NewOwner)
 	return { found: supportThreads.length, migratedCount };
 }
 
+const pendingMove = (ctx: ConvexMutationCtx, fromId: string) =>
+	ctx.db
+		.query('historyMoves')
+		.withIndex('by_fromId', (q) => q.eq('fromId', fromId))
+		.first();
+
+// A history that takes more than one batch belongs to its first destination
+// until the last batch moves.
 const moveOwnership = (fromId: string, to: NewOwner) =>
 	Effect.gen(function* () {
 		const ctx = yield* MutationCtx;
-		const movedFiles = yield* Effect.promise(() => moveFileOwners(ctx, fromId, to.id));
-		if (movedFiles === null) return yield* refuse(SUPPORT_ERROR_CODES.migrationTooManyFiles);
-		yield* Effect.promise(() => moveNotes(ctx, fromId, to.id));
+		const pending = yield* Effect.promise(() => pendingMove(ctx, fromId));
+		if (pending && pending.toId !== to.id) return { movedFiles: 0, found: 0, migratedCount: 0 };
+		const files = yield* Effect.promise(() => moveFileOwners(ctx, fromId, to.id));
+		const moreNotes = yield* Effect.promise(() => moveNotes(ctx, fromId, to.id));
 		const threads = yield* Effect.promise(() => moveThreads(ctx, fromId, to));
-		return { movedFiles, ...threads };
+		const more = files.more || moreNotes;
+		if (more && !pending) {
+			yield* Effect.promise(() => ctx.db.insert('historyMoves', { fromId, toId: to.id }));
+		}
+		if (!more && pending) {
+			yield* Effect.promise(() => ctx.db.delete('historyMoves', pending._id));
+		}
+		if (more) {
+			yield* (yield* Scheduler).runAfter(
+				Duration.zero,
+				refs.internal.support.migration.moveHistory,
+				{
+					fromId,
+					toId: to.id
+				}
+			);
+		}
+		return { movedFiles: files.moved, ...threads };
+	});
+
+const ownerProfile = (ownerId: string, isVisitor: boolean) =>
+	Effect.gen(function* () {
+		const ctx = yield* MutationCtx;
+		return yield* Effect.promise(() => getSupportOwnerProfile(ctx, ownerId, isVisitor));
 	});
 
 export default GroupImpl.make(databaseSchema, migration).pipe(
@@ -106,13 +146,15 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 		FunctionImpl.make(databaseSchema, migration, 'claimLegacyThreads', ({ legacyUserId }) =>
 			Effect.gen(function* () {
 				const owner = yield* SupportOwner;
-				if (Option.isNone(owner) || !owner.value.isAnonymous) {
+				if (Option.isNone(owner)) {
 					return yield* refuse(SUPPORT_ERROR_CODES.authenticationRequired);
 				}
 				if (!isAnonymousUser(legacyUserId)) {
 					return yield* refuse(SUPPORT_ERROR_CODES.anonymousUserInvalid);
 				}
-				const moved = yield* moveOwnership(legacyUserId, { id: owner.value.ownerId });
+				const { ownerId, isAnonymous } = owner.value;
+				const profile = yield* ownerProfile(ownerId, isAnonymous);
+				const moved = yield* moveOwnership(legacyUserId, { id: ownerId, ...profile });
 				if (moved.found === 0 && moved.movedFiles === 0) {
 					return yield* refuse(SUPPORT_ERROR_CODES.anonymousUserInvalid);
 				}
@@ -127,10 +169,22 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 		FunctionImpl.make(databaseSchema, migration, 'linkVisitor', ({ visitorId, accountId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
-				const profile = yield* Effect.promise(() => getSupportOwnerProfile(ctx, accountId, false));
+				const profile = yield* ownerProfile(accountId, false);
 				const moved = yield* moveOwnership(visitorId, { id: accountId, ...profile });
 				yield* Effect.promise(() => requeueVisitor(ctx, visitorId));
+				yield* (yield* Scheduler).runAfter(
+					LATE_WRITE_WINDOW,
+					refs.internal.support.migration.moveHistory,
+					{ fromId: visitorId, toId: accountId }
+				);
 				return { migratedCount: moved.migratedCount };
+			})
+		),
+		FunctionImpl.make(databaseSchema, migration, 'moveHistory', ({ fromId, toId }) =>
+			Effect.gen(function* () {
+				const profile = yield* ownerProfile(toId, false);
+				yield* moveOwnership(fromId, { id: toId, ...profile });
+				return null;
 			})
 		)
 	]),

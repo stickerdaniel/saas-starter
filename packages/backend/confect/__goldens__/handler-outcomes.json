@@ -342,7 +342,7 @@
 	"support/migration:claimLegacyThreads": {
 		"anonymous": "ConvexError {\"code\":\"SUPPORT_AUTHENTICATION_REQUIRED\"}",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"SUPPORT_AUTHENTICATION_REQUIRED\"}"
+		"user": "ConvexError {\"code\":\"SUPPORT_ANONYMOUS_USER_INVALID\"}"
 	},
 	"support/migration:migrateAnonymousTickets": {
 		"anonymous": "ConvexError {\"code\":\"SUPPORT_ANONYMOUS_USER_INVALID\"}",

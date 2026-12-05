@@ -13,6 +13,7 @@
 	import { browser } from '$app/env';
 	import { ensureSession } from '#lib/auth/visitor-session.js';
 	import { useSupportUrlState } from './use-support-url-state.svelte.ts';
+	import { awaitsLegacyClaim } from './legacy-claim.svelte.ts';
 	import { getTranslate } from '@tolgee/svelte';
 	import { loadSentry } from '#lib/monitoring/sentry.js';
 	import { PUBLIC_SENTRY_DSN } from '$app/env/public';
@@ -172,7 +173,8 @@
 
 	// The URL thread syncs only after validation as a support thread. A matching
 	// id is settled only while its conversation is on screen: going back to the
-	// list keeps the id, so a later Forward to it must reopen it here.
+	// list keeps the id, so a later Forward to it must reopen it here. A reply
+	// link can name a thread that a pending legacy claim has yet to move.
 	$effect(() => {
 		const threadFromUrl = urlState.thread;
 		const userId = conversation.userId;
@@ -181,6 +183,7 @@
 			!browser ||
 			!threadFromUrl ||
 			!userId ||
+			awaitsLegacyClaim() ||
 			(threadFromUrl === conversation.threadId && navigation.currentView !== 'overview')
 		) {
 			validating = null;

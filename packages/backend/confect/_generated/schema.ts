@@ -18,6 +18,7 @@ import founderEmailSends from "./tables/founderEmailSends";
 import founderIncidentDrafts from "./tables/founderIncidentDrafts";
 import founderIncidentEmails from "./tables/founderIncidentEmails";
 import founderWelcomeEmails from "./tables/founderWelcomeEmails";
+import historyMoves from "./tables/historyMoves";
 import internalUserNotes from "./tables/internalUserNotes";
 import journeyCaptureStarts from "./tables/journeyCaptureStarts";
 import messages from "./tables/messages";
@@ -52,6 +53,7 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   readonly founderIncidentDrafts: typeof founderIncidentDrafts;
   readonly founderIncidentEmails: typeof founderIncidentEmails;
   readonly founderWelcomeEmails: typeof founderWelcomeEmails;
+  readonly historyMoves: typeof historyMoves;
   readonly internalUserNotes: typeof internalUserNotes;
   readonly journeyCaptureStarts: typeof journeyCaptureStarts;
   readonly messages: typeof messages;
@@ -85,6 +87,7 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   founderIncidentDrafts,
   founderIncidentEmails,
   founderWelcomeEmails,
+  historyMoves,
   internalUserNotes,
   journeyCaptureStarts,
   messages,

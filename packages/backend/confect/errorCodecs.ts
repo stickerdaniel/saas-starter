@@ -210,8 +210,7 @@ const SupportCodeRefusalWire = Schema.Struct({
 		SUPPORT_ERROR_CODES.threadForbidden,
 		SUPPORT_ERROR_CODES.anonymousUserInvalid,
 		SUPPORT_ERROR_CODES.notificationEmailInvalid,
-		SUPPORT_ERROR_CODES.attachmentUnavailable,
-		SUPPORT_ERROR_CODES.migrationTooManyFiles
+		SUPPORT_ERROR_CODES.attachmentUnavailable
 	])
 });
 

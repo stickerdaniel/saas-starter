@@ -138,7 +138,7 @@ describe('support identity', () => {
 		expect((await threadRows(t))[0]?.userId).toBe(first.userId);
 	});
 
-	it('moves the legacy threads of a presented id to one visitor session, once', async () => {
+	it('moves the legacy threads of a presented id to one session, once', async () => {
 		const t = harness();
 		const legacyUserId = `anon_${crypto.randomUUID()}`;
 		const threadId = await seedLegacyThread(t, legacyUserId);
@@ -146,19 +146,16 @@ describe('support identity', () => {
 		const second = await session(t, true);
 		const account = await session(t, false);
 
-		expect(
-			await failure(
-				account.caller.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })
-			)
-		).toEqual({ code: SUPPORT_ERROR_CODES.authenticationRequired });
 		await expect(
 			first.caller.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })
 		).resolves.toEqual({ migratedCount: 1 });
-		expect(
-			await failure(
-				second.caller.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })
-			)
-		).toEqual({ code: SUPPORT_ERROR_CODES.anonymousUserInvalid });
+		for (const later of [second, account]) {
+			expect(
+				await failure(
+					later.caller.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })
+				)
+			).toEqual({ code: SUPPORT_ERROR_CODES.anonymousUserInvalid });
+		}
 
 		await expect(
 			first.caller.query(api.support.threads.getThread, { threadId })

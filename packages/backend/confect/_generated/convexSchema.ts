@@ -19,6 +19,7 @@ import founderEmailSends from "./tables/founderEmailSends";
 import founderIncidentDrafts from "./tables/founderIncidentDrafts";
 import founderIncidentEmails from "./tables/founderIncidentEmails";
 import founderWelcomeEmails from "./tables/founderWelcomeEmails";
+import historyMoves from "./tables/historyMoves";
 import internalUserNotes from "./tables/internalUserNotes";
 import journeyCaptureStarts from "./tables/journeyCaptureStarts";
 import messages from "./tables/messages";
@@ -53,6 +54,7 @@ export default $defineSchema({
   founderIncidentDrafts: $Table.tableDefinition(founderIncidentDrafts),
   founderIncidentEmails: $Table.tableDefinition(founderIncidentEmails),
   founderWelcomeEmails: $Table.tableDefinition(founderWelcomeEmails),
+  historyMoves: $Table.tableDefinition(historyMoves),
   internalUserNotes: $Table.tableDefinition(internalUserNotes),
   journeyCaptureStarts: $Table.tableDefinition(journeyCaptureStarts),
   messages: $Table.tableDefinition(messages),

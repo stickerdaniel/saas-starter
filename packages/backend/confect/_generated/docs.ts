@@ -19,6 +19,7 @@ export type FounderEmailSendsDoc = Document.Document<typeof schemaDefinition, "f
 export type FounderIncidentDraftsDoc = Document.Document<typeof schemaDefinition, "founderIncidentDrafts">;
 export type FounderIncidentEmailsDoc = Document.Document<typeof schemaDefinition, "founderIncidentEmails">;
 export type FounderWelcomeEmailsDoc = Document.Document<typeof schemaDefinition, "founderWelcomeEmails">;
+export type HistoryMovesDoc = Document.Document<typeof schemaDefinition, "historyMoves">;
 export type InternalUserNotesDoc = Document.Document<typeof schemaDefinition, "internalUserNotes">;
 export type JourneyCaptureStartsDoc = Document.Document<typeof schemaDefinition, "journeyCaptureStarts">;
 export type MessagesDoc = Document.Document<typeof schemaDefinition, "messages">;
@@ -53,6 +54,7 @@ export interface Docs {
   founderIncidentDrafts: FounderIncidentDraftsDoc;
   founderIncidentEmails: FounderIncidentEmailsDoc;
   founderWelcomeEmails: FounderWelcomeEmailsDoc;
+  historyMoves: HistoryMovesDoc;
   internalUserNotes: InternalUserNotesDoc;
   journeyCaptureStarts: JourneyCaptureStartsDoc;
   messages: MessagesDoc;
