@@ -33,6 +33,10 @@ vi.mock('#lib/monitoring/sentry.js', () => ({
 	loadSentryHandle: async () => null
 }));
 
+// Vitest collects a file without a timeout. Each test's fresh import of the
+// hooks then reuses these transformed modules instead of loading them cold.
+await import('./hooks.server');
+
 const LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 let consoleSpies: MockInstance[] = [];
 
