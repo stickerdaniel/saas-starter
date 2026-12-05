@@ -1,5 +1,5 @@
 import { newDiagnosticId, recordLines } from '#lib/diagnostics/describe-error.js';
-import { failureShape } from '#lib/diagnostics/sentry-projection.js';
+import { failureShape } from './failure-shape.js';
 
 /**
  * The part size for a log line. Docker's journald driver splits a message
