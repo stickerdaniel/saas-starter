@@ -77,7 +77,9 @@ function setup(loaded: Loaded, options: { signals?: AdmissionSignals; mobile?: b
 		sidebar: shellSidebar,
 		identity: () => identity,
 		sheet: () =>
-			bar.value.openMobile ? document.querySelector('[data-slot="sidebar-inner"]') : null,
+			bar.value.isMobile && bar.value.openMobile
+				? document.querySelector('[data-slot="sidebar-inner"]')
+				: null,
 		card: () => document.querySelector('[data-testid="tour-card"]')
 	});
 	connected.push(disconnect);
@@ -466,6 +468,17 @@ describe('focus when a run ends without the user', () => {
 		expect(autoFocus.defaultPrevented).toBe(true);
 	});
 
+	it('keeps the next ordinary Sheet close after a resize ended the run', async () => {
+		const { tour, bar } = await showing({ mobile: true });
+		bar.value.isMobile = false;
+		tour.lost();
+		bar.value.isMobile = true;
+		bar.value.openMobile = true;
+		const autoFocus = new Event('focus', { cancelable: true });
+		tour.sheetContentProps.onCloseAutoFocus?.(autoFocus);
+		expect(autoFocus.defaultPrevented).toBe(false);
+	});
+
 	it.each([
 		['desktop to phone', false, { isMobile: true }],
 		['phone to desktop', true, { isMobile: false, openMobile: false }]
@@ -500,6 +513,16 @@ describe('focus when a run ends without the user', () => {
 });
 
 describe('account and session changes', () => {
+	it('drops a menu request when the user moves to another page before the menu closes', async () => {
+		const { tour } = setup(await freshDocument());
+		const start = tour.requestStart();
+		tour.navigated(true);
+		start();
+		await frames();
+		await frames();
+		expect(tour.run).toBeNull();
+	});
+
 	it('drops a menu request when the account changes before the menu closes', async () => {
 		const { tour, setIdentity } = setup(await freshDocument());
 		const start = tour.requestStart();

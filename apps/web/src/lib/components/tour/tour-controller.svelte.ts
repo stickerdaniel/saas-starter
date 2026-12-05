@@ -330,6 +330,7 @@ export class AppTour {
 	navigated(pathnameChanged: boolean): void {
 		if (!pathnameChanged) return;
 		this.#cancelAdmission();
+		this.#requests++;
 		const run = this.run;
 		if (!run) return;
 		if (run.surface === 'mobile' && this.#shell?.sidebar.openMobile) this.#closeFocus = null;
@@ -343,7 +344,7 @@ export class AppTour {
 		const shell = this.#shell;
 		this.#leave(run);
 		if (shell && run.openedSheet && shell.sidebar.openMobile) {
-			this.#closeFocus = null;
+			if (shell.sheet()) this.#closeFocus = null;
 			shell.sidebar.setOpenMobile(false);
 		}
 	}
