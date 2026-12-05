@@ -19,7 +19,7 @@ import {
 	brokenReferences,
 	consumerReferencesIn,
 	expandNamespaceReferences,
-	generatedApiModules,
+	entryModules,
 	identifiersIn,
 	namespaceReferencesIn,
 	protectedIdentifiersOf,
@@ -215,8 +215,16 @@ describe('Convex consumer references', () => {
 describe('function paths that backend source names', () => {
 	const module = 'src/lib/convex/reports.ts';
 	const SURFACE_ANY = path.join(ROOT, 'scripts/__fixtures__/convex-surface-any');
-	const surfaceAnyModules = generatedApiModules(
-		readFileSync(path.join(SURFACE_ANY, '_generated/api.d.ts'), 'utf8')
+	const surfaceAnyModules = entryModules(
+		[
+			'src/lib/convex/broken.ts',
+			'src/lib/convex/broken/adapted/schema.ts',
+			'src/lib/convex/broken/adapted/helper.test.ts',
+			'src/lib/convex/aggregate/convex.config.ts',
+			'src/lib/convex/aggregate/public.ts',
+			'src/lib/convex/_generated/api.js'
+		].map((file) => ({ file, source: '' })),
+		FLAT
 	);
 	const helper = 'src/lib/confect/mcp/endpoint.ts';
 	const read = (source: string, file = module) => {
@@ -444,6 +452,10 @@ describe('function paths that backend source names', () => {
 				'broken:adapted'
 			)
 		).toEqual({ kind: 'query', visibility: 'public' });
+	});
+
+	it('names only the modules Convex deploys', () => {
+		expect(surfaceAnyModules).toEqual(['broken']);
 	});
 
 	it('protects every export of an existing module a backend chain passes on', () => {

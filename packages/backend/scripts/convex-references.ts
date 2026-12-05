@@ -727,19 +727,31 @@ export function workingTreeScheduledTargets(
 }
 
 /**
- * The modules the generated api declares, named as the surface reader names
- * them: `import type * as a_b from "../a/b.js"` is `a/b`.
+ * The modules Convex deploys from these sources, by the entry point rules of
+ * convex 1.51 (`bundler/index.js`, `entryPoints`): a JS or TS file outside
+ * `_generated` and outside a nested component directory, not `schema`, without
+ * a leading dot or `#`, a space, or a second dot in its name. `a/b.ts` is `a/b`.
  */
-export function generatedApiModules(declaration: string): string[] {
-	const sourceFile = ts.createSourceFile('api.d.ts', declaration, ts.ScriptTarget.Latest);
-	return sourceFile.statements.flatMap((statement) =>
-		ts.isImportDeclaration(statement) &&
-		statement.importClause?.namedBindings &&
-		ts.isNamespaceImport(statement.importClause.namedBindings) &&
-		ts.isStringLiteral(statement.moduleSpecifier)
-			? [statement.moduleSpecifier.text.replace(/^\.\.\//, '').replace(/\.[^.]+$/, '')]
-			: []
-	);
+export function entryModules(sources: readonly ConsumerSource[], backend: BackendPaths): string[] {
+	const root = `${backend.convexRoot}/`;
+	const files = sources.map(({ file }) => file).filter((file) => file.startsWith(root));
+	const components = files
+		.filter((file) => file.endsWith('/convex.config.ts') && file !== `${root}convex.config.ts`)
+		.map((file) => file.slice(0, -'convex.config.ts'.length));
+	return files.flatMap((file) => {
+		const relative = file.slice(root.length);
+		const base = relative.slice(relative.lastIndexOf('/') + 1);
+		const extension = ENTRY_EXTENSIONS.find((candidate) => base.endsWith(candidate));
+		const deployed =
+			extension !== undefined &&
+			!relative.startsWith('_generated/') &&
+			!/^[.#]/.test(base) &&
+			!/^schema\.[jt]s$/.test(base) &&
+			(base.match(/\./g) ?? []).length <= 1 &&
+			!relative.includes(' ') &&
+			!components.some((directory) => file.startsWith(directory));
+		return deployed ? [relative.slice(0, -extension.length)] : [];
+	});
 }
 
 export function consumerReferencesIn(
