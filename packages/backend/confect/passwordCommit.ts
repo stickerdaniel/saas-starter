@@ -61,12 +61,58 @@ function assertPasswordNotTooLong(limits: PasswordLimits, password: string) {
 	}
 }
 
+const OAUTH_TOKEN_PAGE = 200;
+
 /**
- * Deletes up to one batch of a user's sessions created at or before the cutoff
- * and schedules the next batch in the same transaction when more remain.
+ * Marks the OAuth tokens of ended sessions revoked, as the OAuth provider's
+ * session delete hook does: every access token, and every refresh token without
+ * `offline_access`. The hook needs an endpoint context, which a mutation lacks,
+ * and the provider's back-channel logout has no targets while
+ * `disableJwtPlugin` is set.
+ */
+async function revokeSessionTokens(ctx: MutationCtx, sessionIds: readonly string[]) {
+	if (sessionIds.length === 0) return;
+	for (const model of ['oauthAccessToken', 'oauthRefreshToken'] as const) {
+		const tokenIds: string[] = [];
+		let cursor: string | null = null;
+		let isDone = false;
+		while (!isDone) {
+			const result: { page: unknown[]; continueCursor: string; isDone: boolean } =
+				await ctx.runQuery(components.betterAuth.adapter.findMany, {
+					model,
+					where: [
+						{ field: 'sessionId', operator: 'in', value: [...sessionIds] },
+						{ field: 'revoked', operator: 'eq', value: null }
+					],
+					paginationOpts: { cursor, numItems: OAUTH_TOKEN_PAGE }
+				});
+			for (const token of result.page as Array<{ _id: string; scopes: string[] }>) {
+				if (model === 'oauthAccessToken' || !token.scopes.includes('offline_access')) {
+					tokenIds.push(token._id);
+				}
+			}
+			cursor = result.continueCursor;
+			isDone = result.isDone;
+		}
+		if (tokenIds.length === 0) continue;
+		await ctx.runMutation(components.betterAuth.adapter.updateMany, {
+			input: {
+				model,
+				where: [{ field: '_id', operator: 'in', value: tokenIds }],
+				update: { revoked: Date.now() }
+			},
+			paginationOpts: { cursor: null, numItems: tokenIds.length }
+		});
+	}
+}
+
+/**
+ * Deletes up to one batch of a user's sessions created at or before the cutoff,
+ * revokes their OAuth tokens, and schedules the next batch in the same
+ * transaction when more remain.
  */
 export async function revokeSessionBatch(ctx: MutationCtx, revocation: SessionRevocation) {
-	const { isDone } = await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+	const { ids, isDone } = await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
 		input: {
 			model: 'session',
 			where: [
@@ -80,6 +126,7 @@ export async function revokeSessionBatch(ctx: MutationCtx, revocation: SessionRe
 		paginationOpts: { cursor: null, numItems: SESSION_REVOCATION_BATCH },
 		onDeleteHandle: await createFunctionHandle(internal.auth.onDelete)
 	});
+	await revokeSessionTokens(ctx, ids);
 	if (!isDone) await ctx.scheduler.runAfter(0, internal.auth.revokeSessions, revocation);
 }
 
