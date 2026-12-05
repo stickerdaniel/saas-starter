@@ -15,6 +15,7 @@
 		matchPublicMarketingRoute
 	} from '#lib/marketing/public-routes.js';
 	import { OG_IMAGE_URL } from './og-image-url.generated';
+	import type { OgVideo } from './og-video';
 
 	interface Props {
 		/** Page title (without site name suffix) */
@@ -23,7 +24,7 @@
 		description?: string;
 		/** Custom canonical URL (optional, defaults to current page) */
 		canonicalUrl?: string;
-		/** Open Graph type (defaults to "website") */
+		/** Open Graph type (defaults to "video.other" with a video, else "website") */
 		ogType?: string;
 		/** OG/Twitter image path relative to static/ (e.g. "/og-image.png").
 		 * Will be converted to an absolute URL using the current origin.
@@ -36,6 +37,8 @@
 		imageHeight?: number;
 		/** Localized alt text for the OG/Twitter image */
 		imageAlt?: string;
+		/** Link-preview video for clients that play og:video; og:image stays the poster and fallback */
+		video?: OgVideo;
 		/** Mark the page as noindex/nofollow and drop canonical/hreflang/og:url
 		 * (private routes: auth, app, admin) */
 		noindex?: boolean;
@@ -49,11 +52,12 @@
 		title,
 		description,
 		canonicalUrl,
-		ogType = 'website',
+		ogType,
 		image = OG_IMAGE_URL,
 		imageWidth,
 		imageHeight,
 		imageAlt,
+		video,
 		noindex = false,
 		siteStructuredData = false,
 		languages = SUPPORTED_LANGUAGES.map((language) => language.code)
@@ -145,14 +149,19 @@
 		{/if}
 	{/if}
 
-	<!-- Open Graph type & image -->
-	<meta property="og:type" content={ogType} />
+	<!-- Open Graph image -->
 	<meta property="og:site_name" content={LEGAL_CONFIG.brandName} />
 	{#if absoluteImageUrl}
 		<meta property="og:image" content={absoluteImageUrl} />
 		{#if ogImageWidth}<meta property="og:image:width" content={String(ogImageWidth)} />{/if}
 		{#if ogImageHeight}<meta property="og:image:height" content={String(ogImageHeight)} />{/if}
 		{#if imageAlt}<meta property="og:image:alt" content={imageAlt} />{/if}
+	{/if}
+	{#if video}
+		<meta property="og:video" content="{origin}{video.url}" />
+		<meta property="og:video:type" content={video.type} />
+		<meta property="og:video:width" content={String(video.width)} />
+		<meta property="og:video:height" content={String(video.height)} />
 	{/if}
 
 	<!-- Twitter card -->
@@ -161,6 +170,9 @@
 		<meta name="twitter:image" content={absoluteImageUrl} />
 		{#if imageAlt}<meta name="twitter:image:alt" content={imageAlt} />{/if}
 	{/if}
+	<!-- Discord takes the last layout tag, so og:type follows twitter:card: a video page
+	     gets Discord's player while X keeps the large image card. -->
+	<meta property="og:type" content={ogType ?? (video ? 'video.other' : 'website')} />
 
 	{#if !noindex}
 		<!-- Hreflang tags for each language -->

@@ -5,4 +5,4 @@
 // The query string is the image's content hash. Social platforms cache the
 // preview image under its URL, so an unchanged URL keeps serving the old card
 // everywhere the link was already shared.
-export const OG_IMAGE_URL = '/og-image.png?v=e0769f93';
+export const OG_IMAGE_URL = '/og-image.png?v=b35ff13c';

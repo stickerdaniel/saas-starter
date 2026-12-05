@@ -102,6 +102,33 @@ test.describe('public agent surface', () => {
 		expect((await request.get('/en/missing.md')).status()).toBe(404);
 	});
 
+	test('the localized home links an MP4 preview video served with byte ranges', async ({
+		request
+	}) => {
+		const html = await (await request.get('/en', { headers: { Accept: 'text/html' } })).text();
+		const meta = (property: string) =>
+			html.match(new RegExp(`<meta property="${property}" content="([^"]+)"`))?.[1];
+
+		const videoUrl = meta('og:video');
+		expect(videoUrl).toMatch(/^https?:\/\/[^/]+\/og-video\.mp4\?v=[0-9a-f]{8}$/);
+		expect(meta('og:video:type')).toBe('video/mp4');
+		expect(meta('og:image')).toBeTruthy();
+
+		// The tag may name the production origin, so the asset is read from the tested deployment.
+		const { pathname, search } = new URL(videoUrl!);
+		const video = await request.get(pathname + search);
+		expect(video.status()).toBe(200);
+		expect(video.headers()['content-type']).toBe('video/mp4');
+		const bytes = await video.body();
+		expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
+
+		// Apple's link previews probe with this range and drop the video on a 200.
+		const probe = await request.get(pathname + search, { headers: { Range: 'bytes=0-1' } });
+		expect(probe.status()).toBe(206);
+		expect(probe.headers()['content-range']).toBe(`bytes 0-1/${bytes.length}`);
+		expect((await probe.body()).length).toBe(2);
+	});
+
 	test('root discovery files are reachable without redirects', async ({ request }) => {
 		const expectations = [
 			{ path: '/llms.txt', contentType: 'text/plain; charset=utf-8' },
