@@ -1,9 +1,35 @@
 {
 	"name": "eslint-plugin-saas-starter",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
+	"description": "ESLint rules for Effect, Svelte 5 runes, SvelteKit SSR and Playwright from the saas-starter template",
+	"keywords": [
+		"eslint",
+		"eslintplugin",
+		"eslint-plugin",
+		"effect",
+		"svelte",
+		"sveltekit",
+		"playwright"
+	],
+	"homepage": "https://github.com/stickerdaniel/saas-starter/tree/main/packages/eslint-plugin#readme",
+	"bugs": "https://github.com/stickerdaniel/saas-starter/issues",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/stickerdaniel/saas-starter.git",
+		"directory": "packages/eslint-plugin"
+	},
 	"license": "MIT",
 	"type": "module",
+	"files": [
+		"src",
+		"!src/**/*.test.ts",
+		"!src/rules/effect-rule-harness.ts"
+	],
+	"publishConfig": {
+		"access": "public",
+		"provenance": true
+	},
 	"exports": {
 		".": "./src/index.js",
 		"./control-character-policy": "./src/control-character-policy.js",

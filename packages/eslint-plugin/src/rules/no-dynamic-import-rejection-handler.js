@@ -8,7 +8,8 @@
  * `__vitePreload(() => import(x), deps)` and moves a `.then(...)` sitting
  * directly on the import into that factory. Its rejection handler then settles
  * the failed chunk load before the wrapper sees it, so `vite:preloadError`
- * never fires and the stale-deploy reload in `src/app.html` is lost (#1026).
+ * never fires and a stale-deploy reload that listens for it is lost
+ * (https://github.com/stickerdaniel/saas-starter/issues/1026).
  * Handlers chained after that first call, `.catch(...)` included, and an
  * optional `?.then` or `.then?.()` stay outside the wrapper and still let the
  * event fire, so they are not flagged.
@@ -27,13 +28,12 @@ export default {
 	meta: {
 		type: 'problem',
 		docs: {
-			description:
-				'Disallow a rejection handler in a .then() called directly on a dynamic import() (#1026)'
+			description: 'Disallow a rejection handler in a .then() called directly on a dynamic import()'
 		},
 		schema: [],
 		messages: {
 			rejectionHandlerOnImport:
-				'Load the module with try { const module = await import(...); } catch (error) { ... } instead. Vite moves a .then() on import() inside its __vitePreload wrapper, so this rejection handler swallows the failed chunk load and vite:preloadError never triggers the stale-deploy reload (#1026).'
+				'Load the module with try { const module = await import(...); } catch (error) { ... } instead. Vite moves a .then() on import() inside its __vitePreload wrapper, so this rejection handler swallows the failed chunk load and vite:preloadError never reaches a stale-deploy reload.'
 		}
 	},
 	create(context) {
