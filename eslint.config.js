@@ -61,12 +61,8 @@ const CONFECT_PUBLIC_FUNCTIONS = {
 		'The support widget shows admin names and avatars to every visitor.',
 	'support/files:getAttachmentText':
 		'Anonymous visitors preview text attachments; the preview rate limit bounds each owner.',
-	'support/files:saveUploadedFile':
-		'It refuses every call before any effect; uploads arrive through POST /uploads/support.',
 	'aiChat/files:getAttachmentText':
 		'Its first step, checkPreviewAccess, requires a session and spends a preview token before any fetch.',
-	'aiChat/files:saveUploadedFile':
-		'It refuses every call before any effect; uploads arrive through POST /uploads/aiChat.',
 	'support/messages:getFileMetadataBatch':
 		'Returns only image dimensions for storage URLs the caller already holds.',
 	...Object.fromEntries(

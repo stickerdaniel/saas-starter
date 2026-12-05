@@ -10,7 +10,7 @@ import {
 	type GenericDataModel,
 	type GenericMutationCtx
 } from 'convex/server';
-import { ConvexError, v } from 'convex/values';
+import { v } from 'convex/values';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
@@ -22,7 +22,6 @@ import { allowedMimeTypes, UPLOAD_PROFILES } from '../../../shared/uploads/profi
 import databaseSchema from '../../_generated/schema';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
-import type { Id } from '../../../convex/_generated/dataModel';
 import { authComponent } from '../../authServer';
 import { UPLOAD_BODY_DEADLINE_MS, type UploadPurpose } from '../uploadRoute';
 
@@ -263,15 +262,6 @@ function streamed(totalBytes: number) {
 		}
 	});
 	return { stream, pulled: () => pulled };
-}
-
-async function failure(call: Promise<unknown>) {
-	const error = await call.then(
-		() => undefined,
-		(reason: unknown) => reason
-	);
-	if (!(error instanceof ConvexError)) throw new Error(`Expected a ConvexError, got ${error}`);
-	return error.data;
 }
 
 beforeEach(() => {
@@ -825,55 +815,5 @@ describe('upload route CORS', () => {
 		expect(upload.status).toBe(200);
 		expect(upload.headers.get('Access-Control-Allow-Origin')).toBe(SITE_ORIGIN);
 		expect(upload.headers.get('Vary')).toBe('Origin');
-	});
-});
-
-describe('the presigned upload functions', () => {
-	type PendingUpload = { uploadToken: string; storageId: Id<'_storage'> };
-
-	const calls: ReadonlyArray<
-		readonly [string, (caller: Caller, pending: PendingUpload) => Promise<unknown>]
-	> = [
-		[
-			'aiChat.files.generateUploadUrl',
-			(caller) => caller.mutation(api.aiChat.files.generateUploadUrl, {})
-		],
-		[
-			'support.files.generateUploadUrl',
-			(caller) => caller.mutation(api.support.files.generateUploadUrl, {})
-		],
-		['storage.generateUploadUrl', (caller) => caller.mutation(api.storage.generateUploadUrl, {})],
-		[
-			'aiChat.files.saveUploadedFile',
-			(caller, pending) =>
-				caller.action(api.aiChat.files.saveUploadedFile, { ...pending, mimeType: 'text/plain' })
-		],
-		[
-			'support.files.saveUploadedFile',
-			(caller, pending) =>
-				caller.action(api.support.files.saveUploadedFile, { ...pending, mimeType: 'text/plain' })
-		],
-		[
-			'storage.updateProfileImage',
-			(caller, pending) => caller.mutation(api.storage.updateProfileImage, pending)
-		]
-	];
-
-	it.each(calls)('%s refuses a signed-in caller and registers nothing', async (_name, call) => {
-		const t = harness();
-		const { caller } = await signIn(t);
-		const { uploadToken } = await t.mutation(
-			components.convexFilesControl.upload.generateUploadUrl,
-			{ provider: 'convex' }
-		);
-		const storageId = await t.run(async (ctx) => await ctx.storage.store(new Blob(['note'])));
-		const before = await stored(t);
-
-		await expect(failure(call(caller, { uploadToken, storageId }))).resolves.toEqual({
-			code: 'FILE_STORAGE_UNAVAILABLE'
-		});
-
-		expect(await stored(t)).toEqual(before);
-		expect((await grants(t)).page).toEqual([]);
 	});
 });

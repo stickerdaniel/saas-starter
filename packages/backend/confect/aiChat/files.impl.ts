@@ -8,7 +8,6 @@ import { MutationCtx, MutationRunner } from '../_generated/services';
 import { FileRefusal } from '../errorCodecs';
 import { fetchAttachmentText } from '../files/attachmentText';
 import { FILE_ERROR_CODES } from '../files/errors';
-import { presignedUploadRefusal } from '../files/upload';
 import RequireUserImpl from '../middleware/RequireUser.impl';
 import { CurrentUser } from '../middleware/RequireUser.spec';
 import files from './files.spec';
@@ -53,11 +52,6 @@ export default GroupImpl.make(databaseSchema, files).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, files, 'generateUploadUrl', () =>
-			Effect.gen(function* () {
-				return yield* presignedUploadRefusal;
-			})
-		),
 		FunctionImpl.make(databaseSchema, files, 'getAttachmentText', ({ url, locale }) =>
 			Effect.gen(function* () {
 				const mutations = yield* MutationRunner;
@@ -65,11 +59,6 @@ export default GroupImpl.make(databaseSchema, files).pipe(
 					.runMutation(refs.internal.aiChat.files.checkPreviewAccess, {})
 					.pipe(Effect.catchTag('SchemaError', Effect.die));
 				return yield* Effect.promise(() => fetchAttachmentText(url, locale));
-			})
-		),
-		FunctionImpl.make(databaseSchema, files, 'saveUploadedFile', () =>
-			Effect.gen(function* () {
-				return yield* presignedUploadRefusal;
 			})
 		)
 	]),

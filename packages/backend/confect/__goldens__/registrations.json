@@ -158,9 +158,7 @@
 		"aiChat/files": {
 			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f"],
 			"checkPreviewAccess": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
-			"generateUploadUrl": ["public", "mutation", "5151b7eb8536aa97", "71537c1f87837b16"],
-			"getAttachmentText": ["public", "action", "14ef1120ab5b3177", "413e85261d58b45c"],
-			"saveUploadedFile": ["public", "action", "78a23a8f6c874a82", "6195014416e89a68"]
+			"getAttachmentText": ["public", "action", "14ef1120ab5b3177", "413e85261d58b45c"]
 		},
 		"aiChat/messages": {
 			"admitOutageTurn": ["internal", "mutation", "3b83ee450a3cde21", "7cb541e84f226754"],
@@ -341,16 +339,12 @@
 		},
 		"storage": {
 			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f"],
-			"finalizeProfileImage": ["internal", "mutation", "7d592e379ed43500", "00404e686415370f"],
-			"generateUploadUrl": ["public", "mutation", "5151b7eb8536aa97", "71537c1f87837b16"],
-			"updateProfileImage": ["public", "mutation", "7d592e379ed43500", "00404e686415370f"]
+			"finalizeProfileImage": ["internal", "mutation", "7d592e379ed43500", "00404e686415370f"]
 		},
 		"support/files": {
 			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f"],
 			"checkPreviewAccess": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
-			"generateUploadUrl": ["public", "mutation", "5151b7eb8536aa97", "71537c1f87837b16"],
-			"getAttachmentText": ["public", "action", "14ef1120ab5b3177", "413e85261d58b45c"],
-			"saveUploadedFile": ["public", "action", "78a23a8f6c874a82", "6195014416e89a68"]
+			"getAttachmentText": ["public", "action", "14ef1120ab5b3177", "413e85261d58b45c"]
 		},
 		"support/handoff": {
 			"internalSetHandoff": ["internal", "mutation", "82244c7e5465b09c", "bcde375ebd4cbacf"],

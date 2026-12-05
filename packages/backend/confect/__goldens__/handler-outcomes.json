@@ -219,20 +219,10 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"ADMIN_ACCESS_REQUIRED\"}"
 	},
-	"aiChat/files:generateUploadUrl": {
-		"anonymous": "ConvexError \"Unauthenticated\"",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}"
-	},
 	"aiChat/files:getAttachmentText": {
 		"anonymous": "ConvexError \"Unauthenticated\"",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"FILE_FETCH_FAILED\"}"
-	},
-	"aiChat/files:saveUploadedFile": {
-		"anonymous": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}"
 	},
 	"aiChat/messages:getFileMetadataBatch": {
 		"anonymous": "ConvexError \"Unauthenticated\"",
@@ -329,30 +319,10 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ok"
 	},
-	"storage:generateUploadUrl": {
-		"anonymous": "ConvexError \"Unauthenticated\"",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}"
-	},
-	"storage:updateProfileImage": {
-		"anonymous": "ConvexError \"Unauthenticated\"",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}"
-	},
-	"support/files:generateUploadUrl": {
-		"anonymous": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}"
-	},
 	"support/files:getAttachmentText": {
 		"anonymous": "ConvexError {\"code\":\"FILE_FETCH_FAILED\"}",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"FILE_FETCH_FAILED\"}"
-	},
-	"support/files:saveUploadedFile": {
-		"anonymous": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"FILE_STORAGE_UNAVAILABLE\"}"
 	},
 	"support/messages:getFileMetadataBatch": {
 		"anonymous": "ok",

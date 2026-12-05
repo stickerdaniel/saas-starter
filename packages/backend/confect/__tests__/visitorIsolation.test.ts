@@ -95,7 +95,10 @@ async function failure(call: Promise<unknown>) {
 }
 
 const ACCOUNT_ONLY: Array<{ group: string; call: (caller: Caller) => Promise<unknown> }> = [
-	{ group: 'aiChat/files', call: (c) => c.mutation(api.aiChat.files.generateUploadUrl, {}) },
+	{
+		group: 'aiChat/files',
+		call: (c) => c.action(api.aiChat.files.getAttachmentText, { url: 'https://example.test/a.txt' })
+	},
 	{
 		group: 'aiChat/messages',
 		call: (c) => c.query(api.aiChat.messages.getFileMetadataBatch, { urls: [] })
@@ -103,7 +106,6 @@ const ACCOUNT_ONLY: Array<{ group: string; call: (caller: Caller) => Promise<unk
 	{ group: 'aiChat/threads', call: (c) => c.query(api.aiChat.threads.getWarmThread, {}) },
 	{ group: 'messages', call: (c) => c.query(api.messages.list, {}) },
 	{ group: 'oauth/connections', call: (c) => c.query(api.oauth.connections.endpoint, {}) },
-	{ group: 'storage', call: (c) => c.mutation(api.storage.generateUploadUrl, {}) },
 	{ group: 'users', call: (c) => c.query(api.users.viewer, {}) },
 	{ group: 'admin/queries', call: (c) => c.query(api.admin.queries.getDashboardMetrics, {}) }
 ];
