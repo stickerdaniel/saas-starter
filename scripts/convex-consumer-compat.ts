@@ -40,12 +40,10 @@
 import { execFileSync, spawn } from 'node:child_process';
 import {
 	copyFileSync,
-	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
 	rmSync,
 	statSync
 } from 'node:fs';
@@ -78,7 +76,6 @@ import { isolatedGitEnv, sanitizedGitEnv } from '../packages/tooling/src/git-con
 function git(
 	args: string[],
 	cwd = process.cwd(),
-	hooksPath?: string,
 	env = isolatedGitEnv(),
 	extraConfiguration: string[] = []
 ): string {
@@ -86,7 +83,6 @@ function git(
 	// without printing git's `fatal:` above this script's own explanation. The exact
 	// checkout remains usable when its owner differs from the process uid.
 	const configuration = ['-c', `safe.directory=${realpathSync(cwd)}`, ...extraConfiguration];
-	if (hooksPath) configuration.unshift('-c', `core.hooksPath=${hooksPath}`);
 	return execFileSync('git', [...configuration, ...args], {
 		cwd,
 		encoding: 'utf8',
@@ -103,10 +99,10 @@ function git(
  * CA settings; measured, a baseline reachable only through an insteadOf rule went unfetched
  * and the check certified the trunk instead. A partial clone can also lazy-fetch during
  * isolated verdict reads; that path fails closed when it needs external transport config and
- * remains part of the materialization boundary tracked in #863.
+ * stays isolated.
  */
 function gitFetch(args: string[]): string {
-	return git(args, process.cwd(), undefined, sanitizedGitEnv());
+	return git(args, process.cwd(), sanitizedGitEnv());
 }
 
 type Baseline = { commit: string } | { root: true } | { unavailable: string } | null;
@@ -510,20 +506,6 @@ async function discover(tree: RevisionTree): Promise<Discovery> {
 	return { layout, references: consumerReferencesIn(sources, layout.backend) };
 }
 
-/** Paths registered by `git worktree list --porcelain -z`. */
-export function registeredWorktreePaths(porcelain: string): string[] {
-	return porcelain
-		.split('\0')
-		.filter((record) => record.startsWith('worktree '))
-		.map((record) => path.normalize(record.slice('worktree '.length)));
-}
-
-function worktreeRegistrationExists(directory: string): boolean {
-	return registeredWorktreePaths(git(['worktree', 'list', '--porcelain', '-z'])).includes(
-		directory
-	);
-}
-
 /**
  * Deletes `directory`, a temporary root outside the repository, from a detached child, so
  * the verdict does not wait for it. It is outside the repository, so a late or failed
@@ -582,45 +564,37 @@ function surfaceAt(
 ): Surface {
 	const tempRoot = mkdtempSync(path.join(tmpdir(), 'convex-compat-'));
 	const dir = path.join(tempRoot, 'baseline');
-	const hooks = path.join(tempRoot, 'hooks');
-	let worktreeAdded = false;
-	let registeredDir: string | undefined;
-	let cleanupFailure: string | undefined;
-	const rememberCleanupFailure = (message: string): void => {
-		console.error(message);
-		cleanupFailure ??= message;
-	};
-	let surface: Surface;
 	try {
-		mkdirSync(hooks);
-		// A linked worktree of this repository, not a clone of it. A clone has to reach the
-		// baseline commit through a transport, and measured with git 2.55.0 that loses two
-		// things this check depends on: a shared clone of a shallow repository writes no
-		// `objects/info/alternates`, so a commit only `FETCH_HEAD` reaches disappears, and a
-		// shared clone of a partial one borrows the incomplete object store without inheriting
-		// `remote.origin.promisor`, so a missing blob can never be fetched. Both fail a
-		// baseline the surrounding repository resolved. The empty hook directory suppresses
-		// checkout hooks, and the child commands below ignore global and system
-		// configuration. A linked worktree still shares repository-local mechanisms:
-		// attributes, filters, fsmonitor and install scripts can rewrite its files or shared Git
-		// state. Fixing that requires separating materialization from execution, tracked in
-		// #863; a partial guard here does not close it.
-		//
-		// `core.sparseCheckout` is turned off for this one command because a linked worktree
-		// inherits it from the shared repository. Measured with git 2.55.0: a checkout whose
-		// sparse patterns exclude a directory produces a baseline missing every file under it,
-		// and a function deleted from there reads as one that was never published.
-		git(['worktree', 'add', '--detach', '--quiet', dir, commit], process.cwd(), hooks, undefined, [
-			'-c',
-			'core.sparseCheckout=false'
-		]);
-		worktreeAdded = true;
-		registeredDir = realpathSync(dir);
+		// A plain export, not a linked worktree or a clone. A linked worktree's `.git` file
+		// points at this repository's Git directory, so a baseline install script could rewrite
+		// its configuration or refs. A clone has to reach the baseline commit through a
+		// transport, and measured with git 2.55.0 that loses a commit only `FETCH_HEAD` reaches
+		// in a shallow repository and the promisor remote of a partial one. A private index
+		// reads the source object store and writes only below the temporary root.
+		// `core.sparseCheckout` is off because sparse patterns would drop files from the export,
+		// and `GIT_ATTR_SOURCE` applies the baseline's attributes instead of the working tree's.
+		const exportEnv = {
+			...isolatedGitEnv(),
+			GIT_ATTR_SOURCE: commit,
+			GIT_INDEX_FILE: path.join(tempRoot, 'index')
+		};
+		const exportConfiguration = ['-c', 'core.sparseCheckout=false'];
+		git(['read-tree', commit], process.cwd(), exportEnv, exportConfiguration);
+		git(
+			['checkout-index', '--all', `--prefix=${dir.split(path.sep).join('/')}/`],
+			process.cwd(),
+			exportEnv,
+			exportConfiguration
+		);
 		// The install resolves the baseline lockfile, which may name a Git dependency, so it
 		// gets the transport-capable environment for the same reason the baseline fetch does.
-		// Baseline package scripts execute here and can change the checkout or its shared Git
-		// directory; #863 owns the isolated materialization this function still needs.
-		const childEnv = { ...sanitizedGitEnv(), HUSKY: '0' };
+		// The ceiling keeps Git discovery from walking out of the export into a repository
+		// that happens to contain the temporary directory.
+		const childEnv = {
+			...sanitizedGitEnv(),
+			GIT_CEILING_DIRECTORIES: tempRoot,
+			HUSKY: '0'
+		};
 		try {
 			execFileSync(process.execPath, ['install', '--frozen-lockfile'], {
 				cwd: dir,
@@ -652,76 +626,10 @@ function surfaceAt(
 				}
 			}
 		);
-		surface = new Map(JSON.parse(serialized) as Array<[string, Registration]>);
+		return new Map(JSON.parse(serialized) as Array<[string, Registration]>);
 	} finally {
-		if (worktreeAdded) {
-			// Moved aside first, so Git drops only the administrative entry and the install inside
-			// is deleted with the temporary root below, after the verdict. Measured 2026-11-03 on
-			// a 24-core host at load 70: removing its 84,000 files took 29 s whichever way they
-			// were deleted, as long as the install itself. A failed move leaves the checkout for
-			// the removal below to delete in place.
-			try {
-				renameSync(dir, path.join(tempRoot, 'discarded'));
-			} catch {
-				// Removed in place below.
-			}
-			try {
-				git(['worktree', 'remove', '--force', dir], process.cwd(), hooks);
-			} catch {
-				// Guarded, because an unguarded throw here escapes the `finally`, replaces the
-				// install or surface diagnostic that led here, and skips both the prune below
-				// and the temporary-root removal. Windows returns EPERM for a locked dependency
-				// file, which is exactly when the Git removal has already failed.
-				try {
-					rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-				} catch (error) {
-					// Recorded, not merely logged. `git worktree prune` returns 0 while the checkout
-					// directory still exists, because the registration is still valid, so leaving
-					// this to the prune below would end the run successfully with the checkout and
-					// its administrative entry both retained.
-					rememberCleanupFailure(
-						`convex-consumer-compat: could not remove the baseline checkout ${dir}: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					);
-				}
-				try {
-					git(['worktree', 'prune'], process.cwd(), hooks);
-				} catch (error) {
-					// Everything else this function leaves behind lives in the system temporary
-					// directory, but an unpruned entry is state inside the repository being
-					// checked, and a later `git worktree` there reads it. Reported here so it
-					// survives a primary failure, and raised below when there is none.
-					rememberCleanupFailure(
-						`convex-consumer-compat: could not prune the administrative worktree entry for ${dir}: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					);
-				}
-			}
-			// `git worktree prune` returning 0 only means it evaluated every entry. A locked
-			// registration is intentionally retained and still returns 0, so the command status
-			// cannot prove cleanup. Ask the registry itself before a successful verdict leaves.
-			if (registeredDir) {
-				try {
-					if (worktreeRegistrationExists(registeredDir)) {
-						rememberCleanupFailure(
-							`convex-consumer-compat: left an administrative worktree entry for ${registeredDir}`
-						);
-					}
-				} catch (error) {
-					rememberCleanupFailure(
-						`convex-consumer-compat: could not verify worktree cleanup for ${registeredDir}: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					);
-				}
-			}
-		}
 		removeAfterExit(tempRoot);
 	}
-	if (cleanupFailure) throw new Error(cleanupFailure);
-	return surface;
 }
 
 export async function main(): Promise<void> {

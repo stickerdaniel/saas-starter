@@ -1678,7 +1678,7 @@ async function runFormatter(
  * rewrite becomes unreachable once that configuration is removed, so the checker keeps it
  * for the explicit fetch. Isolation belongs to the child, which applies it per call. Partial-clone lazy
  * reads remain isolated and can fail closed when they need external transport
- * configuration; see #863 and `isolatedGitEnv()` in `convex-consumer-compat.ts`.
+ * configuration; see `isolatedGitEnv()` in `convex-consumer-compat.ts`.
  */
 export function compatibilityInvocation(
 	ciMode = false,
