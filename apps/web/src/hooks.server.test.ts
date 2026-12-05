@@ -80,6 +80,7 @@ describe('hooks.server', () => {
 		expect(shouldBypassLanguageRedirect('/sitemap.xml')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/sitemap.xml/')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/api/auth/session')).toBe(true);
+		expect(shouldBypassLanguageRedirect('/mcp')).toBe(true);
 		expect(shouldBypassLanguageRedirect('/en/pricing')).toBe(false);
 	});
 });

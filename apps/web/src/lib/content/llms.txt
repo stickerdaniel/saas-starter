@@ -25,9 +25,13 @@ For setup, architecture, deployment, customization, contribution, or code-level 
 
 The page links above point at Markdown. Each file names its HTML page in its `canonical` field, and `Accept: text/markdown` on that HTML URL returns the same Markdown.
 
+## MCP server
+
+Users connect an MCP client to their {{BRAND_NAME}} account through the remote MCP server that the [server card]({{MCP_SERVER_CARD_URL}}) names. The server speaks MCP revision {{MCP_PROTOCOL_VERSION}} over Streamable HTTP. The client signs the user in through OAuth 2.1 with dynamic client registration, and the user grants `mcp:read` for the read-only tools or `mcp:read mcp:write` for every tool. A request without a token gets HTTP 401 with a challenge that names the protected resource metadata.
+
 ## Access limits
 
 - Google and GitHub OAuth sign end users into the web application. They do not provide delegated access for agents, SDKs, or third-party API clients.
-- This template has no supported public integration API, OpenAPI contract, MCP server, or agent action endpoint by default.
-- Treat application, Better Auth, Convex, and admin endpoints as internal unless a fork publishes separate API documentation.
+- This template has no public REST API and no OpenAPI contract. Its agent interface is the MCP server above, whose tools act only as the user who granted access.
+- Treat application, Better Auth, Convex, and admin endpoints as internal unless a fork publishes separate API documentation. The OAuth endpoints that the authorization server metadata names are the exception.
 - Markdown content is English-only, even when requested on localized route variants.

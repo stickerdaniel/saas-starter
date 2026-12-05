@@ -118,6 +118,48 @@ test.describe('public agent surface', () => {
 		}
 	});
 
+	// Agents find the MCP server from the site itself: the server card names the endpoint,
+	// and the app origin either hosts its protected resource metadata or serves none.
+	// Cheaper layers rejected because: the card, the metadata and the 401 come through the
+	// deployed adapter from the deployment's own backend, whose MCP_PUBLIC_ORIGIN decides
+	// where the resource lives.
+	test('the MCP server is discoverable from the site origin', async ({ request, baseURL }) => {
+		const origin = new URL(baseURL!).origin;
+		const card = await request.get('/.well-known/mcp/server-card.json');
+		expect(card.status()).toBe(200);
+		const { remotes } = (await card.json()) as { remotes: Array<{ type: string; url: string }> };
+		expect(remotes).toHaveLength(1);
+		expect(remotes[0]!.type).toBe('streamable-http');
+		const endpoint = new URL(remotes[0]!.url);
+		expect(endpoint.pathname).toBe('/mcp');
+
+		const metadata = await request.get('/.well-known/oauth-protected-resource/mcp');
+		if (endpoint.origin === origin) {
+			expect(metadata.status()).toBe(200);
+			expect(await metadata.json()).toMatchObject({ resource: endpoint.href });
+		} else {
+			expect(metadata.status()).toBe(404);
+		}
+
+		const call = await request.post('/mcp', {
+			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+			data: { jsonrpc: '2.0', id: 1, method: 'server/discover' }
+		});
+		expect(call.status()).toBe(401);
+		expect(call.headers()['www-authenticate']).toMatch(/^Bearer resource_metadata="/);
+
+		const llms = await (await request.get('/llms.txt')).text();
+		expect(llms).toContain(`(${origin}/.well-known/mcp/server-card.json)`);
+	});
+
+	test('the home page links the docs exactly when they are published', async ({ request }) => {
+		const docs = await request.get('/en/docs', { headers: { Accept: 'text/html' } });
+		const html = await (await request.get('/en', { headers: { Accept: 'text/html' } })).text();
+		const docsLink = /<a [^>]*href="[^"]*\/en\/docs"/;
+		if (docs.status() === 200) expect(html).toMatch(docsLink);
+		else expect(html).not.toMatch(docsLink);
+	});
+
 	test('marketing HTML revalidates, markdown variant stays private', async ({ request }) => {
 		test.skip(!isCloudflarePreview, 'the cache policy is asserted against the deployed Worker');
 		const html = await request.get('/en/privacy', {

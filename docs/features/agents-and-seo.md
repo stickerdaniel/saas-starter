@@ -2,7 +2,7 @@
 
 ## AI agents
 
-When an AI agent asks a marketing page for `Accept: text/markdown`, it gets a structured markdown version with YAML frontmatter instead of HTML. An unknown public markdown URL returns a short markdown 404 with recovery links. `/llms.txt` lists the public pages, the developer resources, and the integrations the template does not expose by default, so an agent knows what it can and cannot do with your product.
+When an AI agent asks a marketing page for `Accept: text/markdown`, it gets a structured markdown version with YAML frontmatter instead of HTML. An unknown public markdown URL returns a short markdown 404 with recovery links. `/llms.txt` lists the public pages, the developer resources, the [MCP server](mcp.md), and what the template does not expose, so an agent knows what it can and cannot do with your product. `/.well-known/mcp/server-card.json` names the MCP endpoint, and the footer links the docs while the catalog publishes them.
 
 The markdown variant sets `Vary: Accept` and stays private because CF Edge and most shared caches do not key on `Vary`.
 

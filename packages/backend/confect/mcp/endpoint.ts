@@ -28,9 +28,14 @@ import {
 	USE_RECORD_INTERVAL
 } from '../oauth/resource';
 import { McpAccess, McpPrincipal, scopeAccess } from './access';
-import { AppToolkit, AppToolkitLive, MCP_SERVER } from './toolkit';
+import { MCP_SERVER } from '../../shared/mcp/server';
+import { AppToolkit, AppToolkitLive } from './toolkit';
 
 export const MCP_PATH = '/mcp';
+
+const PROTOCOL = McpProtocol.v2026_07_28 satisfies McpProtocol.ProtocolAdapter<
+	typeof MCP_SERVER.protocolVersion
+>;
 
 export const MAX_BODY_BYTES = 1_048_576;
 
@@ -266,7 +271,7 @@ export const mcpRoutes = (functions: Functions, options: McpRoutesOptions = {}) 
 				name: MCP_SERVER.name,
 				version: MCP_SERVER.version,
 				path: MCP_PATH,
-				protocols: [McpProtocol.v2026_07_28],
+				protocols: [PROTOCOL],
 				allowedOrigins: [...allowedBrowserOrigins()],
 				registrations: McpServer.toolkit(AppToolkit).pipe(
 					Layer.provide(accessVisibility.layer),
