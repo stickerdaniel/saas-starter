@@ -18,6 +18,8 @@ const ROUTES: PageRoute[] = [
 ];
 const UNSET = ['PUBLIC_SENTRY_DSN'];
 const EFFECT_MODULE = 'node_modules/effect/dist/Effect.js';
+const SENTRY_MODULE =
+	'../../node_modules/.bun/@sentry+core@11.15.0/node_modules/@sentry/core/build/esm/index.js';
 const PARSER_MODULE = 'node_modules/svelte-streamdown/node_modules/marked/lib/marked.esm.js';
 const PRIVACY = '/[[lang]]/(marketing)/privacy';
 
@@ -53,7 +55,8 @@ const baseGraph = (overrides: Record<string, Partial<GraphChunk>> = {}): ModuleG
 		}),
 		chunk('_app/immutable/chunks/widget-deps.js'),
 		chunk('_app/immutable/chunks/effect.js', { modules: [EFFECT_MODULE] }),
-		chunk('_app/immutable/chunks/parser.js', { modules: [PARSER_MODULE] })
+		chunk('_app/immutable/chunks/parser.js', { modules: [PARSER_MODULE] }),
+		chunk('_app/immutable/chunks/sentry.js', { modules: [SENTRY_MODULE] })
 	];
 	return {
 		unsetPublicEnv: UNSET,
@@ -87,9 +90,17 @@ describe('measureRoutes', () => {
 				initial: 7 * SIZE,
 				lazy: 2 * SIZE,
 				initialEffectModules: [],
+				initialSentryModules: [],
 				markdownParserModules: []
 			},
-			{ id: APP, initial: 8 * SIZE, lazy: 0, initialEffectModules: [], markdownParserModules: [] }
+			{
+				id: APP,
+				initial: 8 * SIZE,
+				lazy: 0,
+				initialEffectModules: [],
+				initialSentryModules: [],
+				markdownParserModules: []
+			}
 		]);
 	});
 
@@ -156,6 +167,47 @@ describe('checkBudget', () => {
 		const { failures } = checkBudget(measure(graph), {
 			...unchanged,
 			routes: { ...unchanged.routes, [MARKETING]: { initial: 7 * SIZE, lazy: 3 * SIZE } }
+		});
+
+		expect(failures).toEqual([]);
+	});
+
+	it('fails every route whose initial closure reaches the Sentry SDK through the root layout', () => {
+		const graph = baseGraph({
+			'_app/immutable/nodes/0.js': {
+				imports: ['_app/immutable/chunks/shell.js', '_app/immutable/chunks/sentry.js']
+			}
+		});
+
+		const { failures } = checkBudget(measure(graph), {
+			...unchanged,
+			routes: {
+				[MARKETING]: { initial: 8 * SIZE, lazy: 2 * SIZE },
+				[APP]: { initial: 9 * SIZE, lazy: 0 }
+			}
+		});
+
+		expect(failures).toEqual([
+			expect.stringContaining(`${MARKETING}: the initial closure holds 1 Sentry SDK modules`),
+			expect.stringContaining(`${APP}: the initial closure holds 1 Sentry SDK modules`)
+		]);
+		expect(failures[0]).toContain(SENTRY_MODULE);
+	});
+
+	it('allows the Sentry SDK behind a dynamic import', () => {
+		const graph = baseGraph({
+			'_app/immutable/nodes/0.js': {
+				imports: ['_app/immutable/chunks/shell.js'],
+				dynamicImports: ['_app/immutable/chunks/sentry.js']
+			}
+		});
+
+		const { failures } = checkBudget(measure(graph), {
+			...unchanged,
+			routes: {
+				[MARKETING]: { initial: 7 * SIZE, lazy: 3 * SIZE },
+				[APP]: { initial: 8 * SIZE, lazy: SIZE }
+			}
 		});
 
 		expect(failures).toEqual([]);
@@ -297,6 +349,7 @@ describe('support widget', () => {
 			initial: 8 * SIZE,
 			lazy: 2 * SIZE,
 			initialEffectModules: [],
+			initialSentryModules: [],
 			markdownParserModules: []
 		});
 		expect(lazyChunks).toEqual([{ name: SUPPORT_WIDGET.name, lazy: 3 * SIZE }]);
