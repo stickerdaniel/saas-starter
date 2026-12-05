@@ -23,52 +23,54 @@ export interface WorkerBuild {
 
 export async function reconcileUntilUpload(news: WorkerProps): Promise<WorkerBuild> {
 	const requests: string[] = [];
-	const api = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		fetch(request) {
-			const { pathname } = new URL(request.url);
-			requests.push(`${request.method} ${pathname}`);
-			return request.method === 'GET' && pathname.endsWith('/settings')
-				? answer(404, SCRIPT_NOT_FOUND)
-				: answer(400, UPLOAD_REFUSED);
-		}
-	});
-	const digest = crypto.subtle.digest.bind(crypto.subtle);
 	const hashed: string[] = [];
-	const spy = spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm, data) => {
-		hashed.push(new TextDecoder().decode(data as ArrayBuffer));
-		return digest(algorithm, data);
-	});
-	const services = Layer.mergeAll(
-		Layer.succeed(Stack, {
-			name: 'fixture',
-			stage: 'test',
-			resources: {},
-			bindings: {},
-			actions: {}
-		}),
-		Layer.succeed(
-			CloudflareEnvironment,
-			Effect.succeed({
-				type: 'apiToken' as const,
-				apiToken: Redacted.make('fake-api-token'),
-				accountId: 'fake-account',
-				source: { type: 'env' as const }
-			})
-		),
-		Layer.succeed(
-			Credentials,
-			Effect.succeed({
-				type: 'apiToken' as const,
-				apiToken: Redacted.make('fake-api-token'),
-				apiBaseUrl: `http://127.0.0.1:${api.port}/client/v4`
-			})
-		),
-		FetchHttpClient.layer,
-		NodeServices.layer
-	);
+	let api: ReturnType<typeof Bun.serve> | undefined;
+	let spy: ReturnType<typeof spyOn> | undefined;
 	try {
+		api = Bun.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			fetch(request) {
+				const { pathname } = new URL(request.url);
+				requests.push(`${request.method} ${pathname}`);
+				return request.method === 'GET' && pathname.endsWith('/settings')
+					? answer(404, SCRIPT_NOT_FOUND)
+					: answer(400, UPLOAD_REFUSED);
+			}
+		});
+		const digest = crypto.subtle.digest.bind(crypto.subtle);
+		spy = spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm, data) => {
+			hashed.push(new TextDecoder().decode(data as ArrayBuffer));
+			return digest(algorithm, data);
+		});
+		const services = Layer.mergeAll(
+			Layer.succeed(Stack, {
+				name: 'fixture',
+				stage: 'test',
+				resources: {},
+				bindings: {},
+				actions: {}
+			}),
+			Layer.succeed(
+				CloudflareEnvironment,
+				Effect.succeed({
+					type: 'apiToken' as const,
+					apiToken: Redacted.make('fake-api-token'),
+					accountId: 'fake-account',
+					source: { type: 'env' as const }
+				})
+			),
+			Layer.succeed(
+				Credentials,
+				Effect.succeed({
+					type: 'apiToken' as const,
+					apiToken: Redacted.make('fake-api-token'),
+					apiBaseUrl: `http://127.0.0.1:${api.port}/client/v4`
+				})
+			),
+			FetchHttpClient.layer,
+			NodeServices.layer
+		);
 		const failure = await Effect.runPromise(
 			Effect.gen(function* () {
 				const provider = yield* Provider.Provider<Worker>('Cloudflare.Worker');
@@ -90,8 +92,8 @@ export async function reconcileUntilUpload(news: WorkerProps): Promise<WorkerBui
 		if (!String((failure as { message?: string }).message).includes(UPLOAD_REFUSED.message))
 			throw new Error(`The Worker failed before its upload: ${JSON.stringify(failure)}`);
 	} finally {
-		spy.mockRestore();
-		api.stop(true);
+		spy?.mockRestore();
+		api?.stop(true);
 	}
 	return {
 		requests,

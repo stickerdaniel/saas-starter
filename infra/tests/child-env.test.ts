@@ -1,11 +1,10 @@
-import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { NodeServices } from '@effect/platform-node';
 import { CommandExecutorLive } from 'alchemy/Command/Command';
 import { type Exec, ExecProvider } from 'alchemy/Command/Exec';
 import * as Provider from 'alchemy/Provider';
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
@@ -13,6 +12,7 @@ import { buildEnvFor } from '../app.ts';
 import { gateEnv } from '../credentials.ts';
 import { deploy, type EntryDeps } from '../deploy.ts';
 import { makeKitProject, svelteKitWorkerProps } from './kit-build.ts';
+import { envProbe, removeTempDirs } from './temp-dirs.ts';
 import { reconcileUntilUpload } from './worker-build.ts';
 
 const SHA = 'c'.repeat(40);
@@ -40,6 +40,15 @@ const CREDENTIALS = [
 ];
 const RUNTIME_ONLY = ['CONVEX_INTERNAL_URL', 'AUTH_E2E_TEST_SECRET'];
 const PROVIDER_CREDENTIALS = ['CLOUDFLARE_API_TOKEN', 'CONVEX_ACCESS_TOKEN'];
+const PROBED = [
+	...CREDENTIALS,
+	...RUNTIME_ONLY,
+	'SENTRY_AUTH_TOKEN',
+	'CLOUDFLARE_BUILD',
+	'PUBLIC_CONVEX_URL'
+];
+
+afterAll(removeTempDirs);
 
 const sentinel = (name: string) => `${name.toLowerCase()}-sentinel`;
 const PARENT = Object.fromEntries(
@@ -93,20 +102,6 @@ async function asDeployProcess<T>(env: NodeJS.ProcessEnv, run: () => Promise<T>)
 	}
 }
 
-async function envDump() {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'child-env-'));
-	const script = path.join(dir, 'dump-env.cjs');
-	const output = path.join(dir, 'env.json');
-	await fs.writeFile(
-		script,
-		"require('fs').writeFileSync(process.argv[2], JSON.stringify(process.env));\n"
-	);
-	return {
-		command: `${process.execPath} ${script} ${output}`,
-		read: async () => JSON.parse(await fs.readFile(output, 'utf8')) as Record<string, string>
-	};
-}
-
 const runGate = (command: string, env: Record<string, unknown>) =>
 	Effect.runPromise(
 		Effect.gen(function* () {
@@ -134,7 +129,7 @@ describe('credentials of the deploy process', () => {
 
 	it('reach no gate that the installed Command.Exec starts, which gets its run key alone', async () => {
 		const { alchemy } = await entryRuns();
-		const dump = await envDump();
+		const dump = await envProbe(PROBED);
 		await asDeployProcess(alchemy.env, () =>
 			runGate(dump.command, gateEnv(Redacted.make(RUN_KEY)))
 		);
@@ -145,7 +140,7 @@ describe('credentials of the deploy process', () => {
 
 	it('reach no build child, which keeps its Sentry upload and gets no runtime-only value', async () => {
 		const { alchemy } = await entryRuns();
-		const dump = await envDump();
+		const dump = await envProbe(PROBED);
 		const rootDir = await makeKitProject();
 		const input = {
 			build: 'production',

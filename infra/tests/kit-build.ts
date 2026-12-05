@@ -7,6 +7,7 @@ import { NodeServices } from '@effect/platform-node';
 import { Artifacts, createArtifactStore, makeScopedArtifacts } from 'alchemy/Artifacts';
 import { Stack, type StackSpec } from 'alchemy/Stack';
 import * as Effect from 'effect/Effect';
+import { tempDir } from './temp-dirs.ts';
 
 const WEB_NODE_MODULES = path.resolve(import.meta.dir, '../../apps/web/node_modules');
 const FIXTURES = path.resolve(import.meta.dir, '../.kit-fixtures');
@@ -14,8 +15,7 @@ const FIXTURES = path.resolve(import.meta.dir, '../.kit-fixtures');
 export type KitBuildOptions = Pick<Cloudflare.Website.SvelteKitProps, 'afterBuild' | 'minify'>;
 
 export async function makeKitProject(): Promise<string> {
-	await fs.mkdir(FIXTURES, { recursive: true });
-	const root = await fs.mkdtemp(path.join(FIXTURES, 'kit-'));
+	const root = await tempDir('kit-', FIXTURES);
 	const files: Record<string, string> = {
 		'package.json': JSON.stringify({ name: 'kit-fixture', private: true, type: 'module' }),
 		'src/app.html':

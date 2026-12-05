@@ -1,7 +1,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { buildKitProject, makeKitProject } from './kit-build.ts';
+import { removeTempDirs } from './temp-dirs.ts';
+
+afterAll(removeTempDirs);
 
 const serverCode = (out: Awaited<ReturnType<typeof buildKitProject>>) =>
 	(out.bundle?.files ?? []).map((file) => String(file.content)).join('\n');

@@ -1,21 +1,23 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Functions } from '@alchemy.run/convex/Functions';
 import { FunctionsProvider } from '@alchemy.run/convex/Functions';
 import { NodeServices } from '@effect/platform-node';
 import * as Provider from 'alchemy/Provider';
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import { type FakeConvex, fakeConvex } from './fake-convex.ts';
+import { removeTempDirs, tempDir } from './temp-dirs.ts';
+
+afterAll(removeTempDirs);
 
 const DOCUMENT = 'Document failed the schema: { email: "ada@example.com" }';
 
 const appWithFailingCli = async (lines: readonly string[] = [DOCUMENT, 'line 1', 'line 2']) => {
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'alchemy-convex-cli-'));
+	const rootDir = await tempDir('alchemy-convex-cli-');
 	const cli = path.join(rootDir, 'node_modules/.bin/convex');
 	await fs.mkdir(path.dirname(cli), { recursive: true });
 	const echoes = lines.map((line) => `echo '${line}'`).join('\n');

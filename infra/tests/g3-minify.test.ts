@@ -1,13 +1,15 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { makeCloudflareTarget } from '@alchemy.run/frontend-frameworks/sveltekit/cloudflare';
 import { NodeServices } from '@effect/platform-node';
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
 import * as Effect from 'effect/Effect';
+import { removeTempDirs, tempDir } from './temp-dirs.ts';
+
+afterAll(removeTempDirs);
 
 const finishedEntry = async (minify?: boolean) => {
-	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'alchemy-g3-'));
+	const root = await tempDir('alchemy-g3-');
 	await fs.writeFile(
 		path.join(root, 'entry.js'),
 		`export default {\n  fetch(request) {\n    const requestedPathname = new URL(request.url).pathname;\n    return new Response(requestedPathname);\n  },\n};\n`

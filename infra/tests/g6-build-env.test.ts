@@ -1,19 +1,34 @@
-import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
+import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import { makeKitProject, svelteKitWorkerProps } from './kit-build.ts';
+import { envProbe, removeTempDirs } from './temp-dirs.ts';
 import { reconcileUntilUpload } from './worker-build.ts';
+
+afterAll(removeTempDirs);
+
+type SourceEnvProps = {
+	readonly env: Record<string, unknown>;
+	readonly buildEnv?: Record<string, unknown>;
+};
+
+const { resolveSourceEnv } =
+	(await import('@alchemy.run/cloudflare/Workers/BuildEnv')) as unknown as {
+		resolveSourceEnv: (
+			props: SourceEnvProps,
+			selfUrl: string | undefined
+		) => Effect.Effect<Record<string, unknown>>;
+	};
 
 const RUNTIME = { API_URL: 'https://runtime.example', SECRET: Redacted.make('runtime-secret') };
 
 async function buildThroughProvider(buildEnv?: Record<string, string | Redacted.Redacted<string>>) {
 	const rootDir = await makeKitProject();
-	const dump = path.join(rootDir, 'build-env.json');
+	const probe = await envProbe(['API_URL', 'SECRET', 'TOKEN']);
 	const props = await svelteKitWorkerProps({
 		name: 'kit-fixture',
 		rootDir,
-		afterBuild: `node -e "require('fs').writeFileSync('${dump}', JSON.stringify(process.env))"`
+		afterBuild: probe.command
 	});
 	const { metadataHashInputs } = await reconcileUntilUpload({
 		...props,
@@ -21,7 +36,7 @@ async function buildThroughProvider(buildEnv?: Record<string, string | Redacted.
 		...(buildEnv && { buildEnv })
 	});
 	return {
-		child: JSON.parse(await fs.readFile(dump, 'utf8')) as Record<string, string>,
+		child: await probe.read(),
 		metadata: metadataHashInputs.map((input) => input.metadata)
 	};
 }
@@ -47,4 +62,26 @@ describe('G6 WorkerProvider builds the source with buildEnv', () => {
 			TOKEN: 'build-token'
 		});
 	}, 120_000);
+});
+
+describe('G6 resolveSourceEnv keeps the bindings of env', () => {
+	const kv = { type: 'kv_namespace' };
+	const env = { API_URL: 'https://runtime.example', SECRET: Redacted.make('runtime'), KV: kv };
+
+	it('without buildEnv', async () => {
+		expect(await Effect.runPromise(resolveSourceEnv({ env }, undefined))).toEqual({
+			API_URL: 'https://runtime.example',
+			SECRET: 'runtime',
+			KV: kv
+		});
+	});
+
+	it('with buildEnv in place of the literals', async () => {
+		const buildEnv = { API_URL: 'https://build.example', TOKEN: Redacted.make('build') };
+		expect(await Effect.runPromise(resolveSourceEnv({ env, buildEnv }, undefined))).toEqual({
+			API_URL: 'https://build.example',
+			TOKEN: 'build',
+			KV: kv
+		});
+	});
 });
