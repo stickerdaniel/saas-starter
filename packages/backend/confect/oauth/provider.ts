@@ -1,9 +1,9 @@
 import type { GenericCtx } from '@convex-dev/better-auth';
 import { getOAuthProviderApi, oauthProvider } from '@better-auth/oauth-provider';
 import type { BetterAuthPlugin } from 'better-auth';
-import { createAuthEndpoint, isAPIError } from 'better-auth/api';
+import { APIError, createAuthEndpoint, isAPIError } from 'better-auth/api';
 import * as Schema from 'effect/Schema';
-import { internal } from '../../convex/_generated/api';
+import { components, internal } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
 import { currentEpoch } from './grants';
 import { CONSENT_PAGE_PATH, mcpAudiences, mcpResourceUrl, OAUTH_SCOPES } from './resource';
@@ -12,6 +12,25 @@ const readEpoch = (ctx: GenericCtx<DataModel>, userId: string): Promise<number> 
 	'db' in ctx
 		? currentEpoch(ctx.db, userId)
 		: ctx.runQuery(internal.oauth.connections.epoch, { userId });
+
+const IMPERSONATION_GRANT_REFUSED = {
+	code: 'IMPERSONATION_GRANT_REFUSED',
+	message: 'An impersonation session cannot authorize an OAuth client'
+};
+
+const assertCodeSessionIsOwn = async (ctx: GenericCtx<DataModel>, sessionId: string) => {
+	const session = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+		model: 'session',
+		where: [{ field: '_id', operator: 'eq', value: sessionId }],
+		select: ['impersonatedBy']
+	});
+	if (session === null || session.impersonatedBy) {
+		throw new APIError('BAD_REQUEST', {
+			error: 'invalid_grant',
+			error_description: 'the session of this code cannot grant access'
+		});
+	}
+};
 
 export const oauthProviderOptions = (ctx: GenericCtx<DataModel>) => ({
 	loginPage: '/signin',
@@ -27,11 +46,27 @@ export const oauthProviderOptions = (ctx: GenericCtx<DataModel>) => ({
 	postLogin: {
 		page: CONSENT_PAGE_PATH,
 		shouldRedirect: () => false,
-		consentReferenceId: async ({ user }: { user: { id: string } }) =>
-			String(await readEpoch(ctx, user.id))
+		consentReferenceId: async ({
+			user,
+			session
+		}: {
+			user: { id: string };
+			session: Record<string, unknown>;
+		}) => {
+			if (session.impersonatedBy) throw new APIError('FORBIDDEN', IMPERSONATION_GRANT_REFUSED);
+			return String(await readEpoch(ctx, user.id));
+		}
 	},
 	customAccessTokenClaims: ({ referenceId }: { referenceId?: string }) =>
-		referenceId === undefined ? {} : { grant: referenceId }
+		referenceId === undefined ? {} : { grant: referenceId },
+	customTokenResponseFields: async ({
+		verificationValue
+	}: {
+		verificationValue?: { sessionId: string };
+	}) => {
+		if (verificationValue) await assertCodeSessionIsOwn(ctx, verificationValue.sessionId);
+		return {};
+	}
 });
 
 export const createOAuthProvider = (ctx: GenericCtx<DataModel>) =>
