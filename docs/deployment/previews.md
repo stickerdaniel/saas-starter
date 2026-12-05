@@ -44,7 +44,7 @@ The platforms do not support the following cases, and the protocol accepts them:
 - During rollout or rollback, a build with the earlier script replaces a preview with `--preview-create`.
 - Platform expiry, pull request close, the quota prune of another build and manual changes delete previews outside the protocol.
 
-On Workers Builds, a failed build of the head SHA does not select the branch's E2E concurrency group, so it cannot cancel the run of a successful build. It still writes failure statuses for `E2E Tests` and `Lighthouse`.
+On Workers Builds, a failed build of the head SHA does not select the branch's E2E concurrency group. While its own group key differs from the branch name, it cannot cancel the run of a successful build. It still writes failure statuses for `E2E Tests` and `Lighthouse`.
 
 ## Preview cleanup
 

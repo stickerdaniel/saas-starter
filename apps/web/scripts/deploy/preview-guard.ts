@@ -40,7 +40,7 @@ export interface Generation {
 }
 
 export function parseGeneration(value: string): Generation | null {
-	if (!/^\S+ \S+$/.test(value)) return null;
+	if (!/^[\x21-\x7e]+ [\x21-\x7e]+$/.test(value)) return null;
 	const [commit, siteUrl] = value.split(' ') as [string, string];
 	if (!COMMIT.test(commit)) return null;
 	if (!URL.canParse(siteUrl) || new URL(siteUrl).protocol !== 'https:') return null;
@@ -77,7 +77,7 @@ export async function readMarker(
 		timeoutMs
 	});
 	throwIfStopped(result);
-	const value = stripAnsi(result.stdout).replace(/\r?\n$/, '');
+	const value = result.stdout.replace(/\r?\n$/, '');
 	const stderr = stripAnsi(result.stderr);
 	if (!result.ok) {
 		if (/\bDeploymentNotFound\b/.test(`${value}\n${stderr}`)) return { kind: 'deleted' };

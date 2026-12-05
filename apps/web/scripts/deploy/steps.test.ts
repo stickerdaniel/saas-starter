@@ -838,7 +838,10 @@ describe('concurrent preview builds of one branch', () => {
 			`${NEW} ${ALIAS} `,
 			` ${NEW} ${ALIAS}`,
 			`${NEW}\t${ALIAS}`,
-			`${NEW} ${ALIAS}\n${NEW} ${ALIAS}`
+			`${NEW} ${ALIAS}\n${NEW} ${ALIAS}`,
+			`\u001b[31m${'c'.repeat(40)}\u001b[0m ${ALIAS}`,
+			`${'c'.repeat(40)} \u0001${ALIAS}`,
+			`${'c'.repeat(40)} ${ALIAS}\u0001`
 		])('ends the build on the malformed marker %j', async (marker) => {
 			const m = previewModel(NEW);
 			m.create(marker, OLD);

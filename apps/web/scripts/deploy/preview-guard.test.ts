@@ -12,7 +12,11 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDeploymentExecution } from './execution';
+import { detectPlatform } from './platform';
+import type { PreviewManagement } from './prune-previews';
+import { deployConvex } from './steps';
 
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const guardModule = fileURLToPath(new URL('./preview-guard.ts', import.meta.url));
@@ -25,18 +29,38 @@ const BUN = execFileSync('sh', ['-c', 'command -v bun'], { encoding: 'utf8' }).t
 const WORKERS_BUNX = '#!/usr/bin/env bash\nbun x $@\n';
 
 /**
- * A stand-in for `bun x convex env get|set` that keeps the marker in a file.
- * With STUB_HOLD, `env set` hands the write to a grandchild that announces
- * itself and writes only after a delay.
+ * A stand-in for `bun x convex` that keeps the marker in a file. With STUB_HOLD,
+ * `env set` hands the write to a grandchild that announces itself and writes
+ * only after a delay. `deploy` prints a push collision, then runs STUB_GUARD
+ * through a shell in its own process group, as the CLI runs `--cmd`. Every
+ * other `bun` call goes to REAL_BUN.
  */
 const STUB = `#!/usr/bin/env node
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-if (process.argv[2] !== 'x') process.exit(9);
+if (process.argv[2] !== 'x') {
+	const real = spawnSync(process.env.REAL_BUN, process.argv.slice(2), { stdio: 'inherit' });
+	process.exit(real.status ?? 1);
+}
 const args = process.argv.slice(3);
 const marker = path.join(process.env.STUB_STATE, 'marker');
 const name = args[args.indexOf('--deployment-name') + 1];
+if (args[1] === 'dashboard') {
+	process.stderr.write('✖ PreviewNotFound: Preview deployment ' + args.at(-1) + ' not found\\n');
+	process.exit(1);
+}
+if (args[1] === 'deploy') {
+	fs.appendFileSync(path.join(process.env.STUB_STATE, 'deploys'), process.pid + '\\n');
+	process.stderr.write('Schema was overwritten by another push.\\n');
+	const guard = spawnSync('sh', ['-c', process.env.STUB_GUARD], {
+		stdio: 'inherit',
+		env: { ...process.env, CONVEX_URL: 'https://preview-1.eu-west-1.convex.cloud' }
+	});
+	if (guard.status !== 0) process.exit(1);
+	process.stderr.write('✔ Deployed Convex functions to https://preview-1.eu-west-1.convex.cloud\\n');
+	process.exit(0);
+}
 if (args[1] === 'env' && args[2] === 'get') {
 	if (fs.existsSync(marker)) process.stdout.write(fs.readFileSync(marker, 'utf8') + '\\n');
 	else process.stderr.write('✖ Environment variable "PREVIEW_GENERATION" not found (on preview deployment ' + name + ')\\n');
@@ -130,6 +154,15 @@ function startGuard(
 	};
 }
 
+/** Processes of the group that still run; a zombie has done its last effect. */
+function liveInGroup(pgid: number): string[] {
+	return execFileSync('ps', ['-A', '-o', 'pid=,pgid=,stat='], { encoding: 'utf8' })
+		.split('\n')
+		.map((line) => line.trim().split(/\s+/))
+		.filter(([, group, stat]) => Number(group) === pgid && stat && !stat.startsWith('Z'))
+		.map(([pid]) => pid!);
+}
+
 function groupAlive(pgid: number): boolean {
 	try {
 		process.kill(-pgid, 0);
@@ -200,6 +233,45 @@ describe.skipIf(process.platform === 'win32')('the preview guard entry', () => {
 			await delay(4_000);
 			expect(existsSync(markerFile())).toBe(false);
 			expect(groupAlive(guard.pid)).toBe(false);
+		}
+	);
+	it(
+		'ends the deploy without another execution when the guard deadline ends its group',
+		{ timeout: 30_000 },
+		async () => {
+			const commit = git('rev-parse', 'HEAD');
+			const env = {
+				PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+				HOME: root,
+				GIT_DIR: path.join(origin, '.git'),
+				WORKERS_CI: '1',
+				WORKERS_CI_BRANCH: 'feature/x',
+				WORKERS_CI_COMMIT_SHA: commit,
+				WORKERS_NAME: 'app',
+				WORKERS_SUBDOMAIN: 'team',
+				CONVEX_PREVIEW_DEPLOY_KEY: KEY,
+				STUB_STATE: state,
+				STUB_HOLD: '1',
+				REAL_BUN: BUN,
+				STUB_GUARD: `"${BUN}" -e 'const { main } = await import(${JSON.stringify(guardModule)}); process.exitCode = await main({ commandMs: 1000, headReadMs: 30000 });'`
+			};
+			const management = {
+				list: vi.fn(),
+				remove: vi.fn(),
+				read: vi.fn()
+			} as unknown as PreviewManagement;
+			const deploy = deployConvex(detectPlatform(env), createDeploymentExecution({ env }), {
+				management
+			});
+			await expect(deploy).rejects.toMatchObject({ code: 'command_failed' });
+			const deploys = readFileSync(path.join(state, 'deploys'), 'utf8').trim().split('\n');
+			expect(deploys).toHaveLength(1);
+			expect(existsSync(path.join(state, 'grandchild'))).toBe(true);
+			expect(management.list).not.toHaveBeenCalled();
+			expect(management.remove).not.toHaveBeenCalled();
+			await delay(4_000);
+			expect(existsSync(markerFile())).toBe(false);
+			expect(liveInGroup(Number(deploys[0]))).toEqual([]);
 		}
 	);
 });
