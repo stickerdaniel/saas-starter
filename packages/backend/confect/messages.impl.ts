@@ -30,38 +30,58 @@ const MessageAuthor = Schema.Struct({
 
 const authorOf = Schema.decodeUnknownOption(MessageAuthor);
 
-const listMessages = Effect.gen(function* () {
-	const ctx = yield* QueryCtx;
-	const recent = yield* Effect.promise(() => ctx.db.query('messages').order('desc').take(100));
-	const chronological = recent.reverse();
-	const authorIds = [...new Set(chronological.map((message) => message.userId))];
-	const authors = new Map<string, { name: string; image?: string }>();
-	if (authorIds.length > 0) {
-		const result = yield* Effect.promise(() =>
-			ctx.runQuery(components.betterAuth.adapter.findMany, {
-				model: 'user',
-				paginationOpts: { cursor: null, numItems: authorIds.length },
-				where: [{ field: '_id', operator: 'in', value: authorIds }]
-			})
+const LISTED_MESSAGES = 100;
+
+const listMessages = (viewerId: string) =>
+	Effect.gen(function* () {
+		const ctx = yield* QueryCtx;
+		const [published, ownPending] = yield* Effect.promise(() =>
+			Promise.all([
+				ctx.db
+					.query('messages')
+					.withIndex('by_quotaPending', (q) => q.eq('quotaPending', undefined))
+					.order('desc')
+					.take(LISTED_MESSAGES),
+				ctx.db
+					.query('messages')
+					.withIndex('by_userId_and_quotaPending', (q) =>
+						q.eq('userId', viewerId).eq('quotaPending', true)
+					)
+					.order('desc')
+					.take(LISTED_MESSAGES)
+			])
 		);
-		for (const { _id, name, email, image } of result.page.flatMap((record: unknown) =>
-			Option.toArray(authorOf(record))
-		)) {
-			authors.set(_id, { name: name ?? email ?? 'Anonymous', image: image ?? undefined });
+		const chronological = [...published, ...ownPending]
+			.sort((a, b) => a._creationTime - b._creationTime || (a._id < b._id ? -1 : 1))
+			.slice(-LISTED_MESSAGES);
+		const authorIds = [...new Set(chronological.map((message) => message.userId))];
+		const authors = new Map<string, { name: string; image?: string }>();
+		if (authorIds.length > 0) {
+			const result = yield* Effect.promise(() =>
+				ctx.runQuery(components.betterAuth.adapter.findMany, {
+					model: 'user',
+					paginationOpts: { cursor: null, numItems: authorIds.length },
+					where: [{ field: '_id', operator: 'in', value: authorIds }]
+				})
+			);
+			for (const { _id, name, email, image } of result.page.flatMap((record: unknown) =>
+				Option.toArray(authorOf(record))
+			)) {
+				authors.set(_id, { name: name ?? email ?? 'Anonymous', image: image ?? undefined });
+			}
 		}
-	}
-	return chronological.map((message) => {
-		const author = authors.get(message.userId);
-		return {
-			_id: message._id,
-			_creationTime: message._creationTime,
-			userId: message.userId,
-			body: message.body,
-			author: author?.name ?? 'Anonymous',
-			authorImage: author?.image
-		};
+		return chronological.map((message) => {
+			const author = authors.get(message.userId);
+			return {
+				_id: message._id,
+				_creationTime: message._creationTime,
+				userId: message.userId,
+				body: message.body,
+				author: author?.name ?? 'Anonymous',
+				authorImage: author?.image
+			};
+		});
 	});
-});
 
 const sendMessage = (body: string) =>
 	Effect.gen(function* () {
@@ -75,7 +95,9 @@ const sendMessage = (body: string) =>
 			appRateLimiter.limit(ctx, 'communityMessage', { key: userId })
 		);
 		if (!status.ok) return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
-		const messageId = yield* Effect.promise(() => ctx.db.insert('messages', { body, userId }));
+		const messageId = yield* Effect.promise(() =>
+			ctx.db.insert('messages', { body, userId, quotaPending: true })
+		);
 		yield* (yield* Scheduler).runAfter(
 			Duration.zero,
 			refs.internal.messages.enforceAndTrackMessageUsage,
@@ -98,7 +120,10 @@ const unsettledMessageOfLiveAuthor = (ctx: ConvexMutationCtx, messageId: Id<'mes
 
 const settleMessage = (ctx: ConvexMutationCtx, messageId: Id<'messages'>) =>
 	Effect.promise(async () => {
-		await ctx.db.patch('messages', messageId, { quotaSettledAt: Date.now() });
+		await ctx.db.patch('messages', messageId, {
+			quotaSettledAt: Date.now(),
+			quotaPending: undefined
+		});
 		await ensureCaptureStart(ctx, 'community');
 	});
 
@@ -142,13 +167,14 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 		),
 		FunctionImpl.make(databaseSchema, messages, 'list', () =>
 			Effect.gen(function* () {
-				return yield* listMessages;
+				const { _id } = yield* CurrentUser;
+				return yield* listMessages(_id);
 			})
 		),
 		FunctionImpl.make(databaseSchema, messages, 'listAs', ({ userId }) =>
 			Effect.gen(function* () {
-				yield* QueryCtx.use(actingUser(userId));
-				return yield* listMessages;
+				const { _id } = yield* QueryCtx.use(actingUser(userId));
+				return yield* listMessages(_id);
 			})
 		),
 		FunctionImpl.make(databaseSchema, messages, 'markMessageSettled', ({ messageId }) =>
