@@ -14,6 +14,7 @@ export default {
 
 		// Kit loads this registry by convention. Nothing imports it.
 		'src/env.ts',
+		'src/lib/server/no-worker-env.ts',
 
 		// The jsrepo CLI loads its config by file name.
 		'jsrepo.config.ts',
