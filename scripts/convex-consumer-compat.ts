@@ -39,8 +39,10 @@
  * alias release. Backend source uses the TypeScript syntax tree and follows
  * local bindings: a chain on the generated `api` or `internal`, or one that
  * continues after an `.internal` or `.public` segment, keeps everything below
- * it. A computed key on such a chain, destructuring of a visibility, or a whole
- * `api`, `internal` or visibility object used as a value fails the check.
+ * it. A computed key on such a chain, destructuring of a visibility key that
+ * no const binding leads back to the generated api or refs, or a whole `api`,
+ * `internal` or visibility object used as a value outside a followed const
+ * fails the check.
  * In the Confect directory, a `runAfter` or `runAt` target that does not
  * resolve to a function path fails the check. In the functions directory, so
  * does a target rooted in an `api` or `internal` import from a module other
@@ -67,6 +69,7 @@ import {
 	consumerReferencesIn,
 	isConsumerSource,
 	isSchedulerModule,
+	protectedIdentifiersOf,
 	requiredReferences,
 	schedulerRoots,
 	workingTreeSources,
@@ -707,10 +710,7 @@ export async function main(): Promise<void> {
 		);
 		process.exit(1);
 	}
-	const protectedIdentifiers = new Set([
-		...baselineConsumers.references.map((ref) => ref.identifier),
-		...baselineConsumers.namespaces.map((ref) => `${ref.prefix}:*`)
-	]);
+	const protectedIdentifiers = protectedIdentifiersOf(baselineConsumers);
 	const promised = surfaceAt(baseline.commit, base.layout, protectedIdentifiers);
 	const required = requiredReferences(baselineConsumers, promised);
 	const available = await freshSurfaceOf(
@@ -749,8 +749,8 @@ export async function main(): Promise<void> {
 		'\nConvex deploys before the app build, stale browser tabs outlive both, and a\n' +
 			'platform rollback restores old app code against the new backend. Keep the old\n' +
 			'name published exactly as it was. An alias to the new implementation is\n' +
-			'enough. Remove it only after no supported client or pending scheduled job can\n' +
-			'call it. See\n' +
+			'enough. Remove it only after no supported client, running action or pending\n' +
+			'scheduled job can call it. See\n' +
 			'https://github.com/stickerdaniel/saas-starter/issues/789.'
 	);
 	process.exit(1);

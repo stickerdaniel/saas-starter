@@ -21,10 +21,11 @@ import {
 	expandNamespaceReferences,
 	identifiersIn,
 	namespaceReferencesIn,
+	protectedIdentifiersOf,
 	requiredReferences,
 	scheduledIdentifiersIn
 } from './convex-references';
-import { freshSurfaceOf, type Surface } from './convex-surface';
+import { freshSurfaceOf, surfaceOf, type Surface } from './convex-surface';
 
 const file = 'src/example.ts';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -192,6 +193,7 @@ describe('Convex consumer references', () => {
 		`;
 		expect(consumerReferencesIn([{ file, source }], FLAT)).toMatchObject({
 			references: [],
+			chains: [{ prefix: 'jobs/deliver', visibility: 'internal', file }],
 			unresolved: [{ file, expression: 'internal.jobs.deliver' }]
 		});
 	});
@@ -215,9 +217,7 @@ describe('function paths that backend source names', () => {
 	const read = (source: string, file = module) => {
 		const found = backendReferencesIn(source, file, FLAT);
 		return {
-			paths: [
-				...new Set(found.namespaces.map(({ visibility, prefix }) => `${visibility} ${prefix}`))
-			],
+			paths: [...new Set(found.chains.map(({ visibility, prefix }) => `${visibility} ${prefix}`))],
 			unsupported: found.unsupported.map(({ form, expression }) => `${form}: ${expression}`)
 		};
 	};
@@ -362,6 +362,71 @@ describe('function paths that backend source names', () => {
 		]);
 	});
 
+	it('prefers a visibility segment to a root spelled like the generated api', () => {
+		const source = `
+			import * as generated from './_generated/api';
+			const { internal: fns } = generated;
+			export const verify = (ctx, api) => {
+				ctx.runQuery(api.internal.oauth.access.verify, {});
+				ctx.runQuery(fns.oauth.access.revoke, {});
+			};
+		`;
+		expect(read(source)).toEqual({
+			paths: ['internal oauth/access/verify', 'internal oauth/access/revoke'],
+			unsupported: []
+		});
+	});
+
+	it('leaves component paths and primitive fields alone', () => {
+		const source = `
+			import { components } from './_generated/api';
+			export const count = (ctx, key, row: { public: boolean }) => {
+				ctx.runQuery(components.aggregate.public[key], {});
+				return row.public;
+			};
+		`;
+		expect(read(source)).toEqual({ paths: [], unsupported: [] });
+	});
+
+	it('reports a visibility object it cannot follow and every destructured key it cannot read', () => {
+		const source = `
+			import { internal } from './_generated/api';
+			import refs from '../confect/_generated/refs';
+			export const verify = (ctx, functions, group, module, key, { 'internal': quoted }) => {
+				const fns = functions.internal;
+				ctx.runQuery(internal[group][module].verify, {});
+				const { [key]: picked } = internal;
+				let assigned;
+				({ internal: assigned } = refs);
+			};
+		`;
+		expect(read(source).unsupported).toEqual([
+			"destructuring: 'internal': quoted",
+			'namespace value: functions.internal',
+			'computed key: internal[group]',
+			'destructuring: [key]: picked',
+			'destructuring: internal: assigned'
+		]);
+	});
+
+	it('recovers a function a backend chain names behind an adapter assertion', () => {
+		const consumers = consumerReferencesIn(
+			[
+				{
+					file: module,
+					source: "import { api } from './_generated/api'; ctx.runQuery(api.broken.adapted, {});"
+				}
+			],
+			FLAT
+		);
+		expect(
+			surfaceOf(
+				path.join(ROOT, 'scripts/__fixtures__/convex-surface-any'),
+				protectedIdentifiersOf(consumers)
+			).get('broken:adapted')
+		).toEqual({ kind: 'query', visibility: 'public' });
+	});
+
 	it('reports a computed key after a visibility segment of a passed object', () => {
 		expect(
 			read(
@@ -397,7 +462,8 @@ describe('scheduled targets under src/lib/confect', () => {
 			references: [
 				{ identifier: 'support/threads:sweepEmptyThread', visibility: 'internal', file: helper }
 			],
-			namespaces: [
+			namespaces: [],
+			chains: [
 				{ prefix: 'support/threads/touch', visibility: 'internal', file: helper },
 				{ prefix: 'support/threads/sweepEmptyThread', visibility: 'internal', file: helper }
 			],
@@ -683,13 +749,7 @@ describe('Confect scheduled targets against the generated surface', () => {
 					notificationsImpl(names)
 				);
 				confectCodegen(root, 'local');
-				return freshSurfaceOf(
-					path.join(root, 'src/lib/convex'),
-					new Set([
-						...consumers.references.map((ref) => ref.identifier),
-						...consumers.namespaces.map((ref) => `${ref.prefix}:*`)
-					])
-				);
+				return freshSurfaceOf(path.join(root, 'src/lib/convex'), protectedIdentifiersOf(consumers));
 			};
 
 			const promised = await surfaceWith([
