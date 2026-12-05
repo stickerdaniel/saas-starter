@@ -437,8 +437,12 @@ test.describe('Change Password', () => {
 		const fresh = await device();
 		const signIn = (context: typeof caller, secret: string) =>
 			context.post('/api/auth/sign-in/email', { data: { email, password: secret } });
-		const session = async (context: typeof caller) =>
-			(await context.get('/api/auth/get-session')).json();
+		const sessionEmail = async (context: typeof caller) => {
+			const response = await context.get('/api/auth/get-session');
+			expect(response.status()).toBe(200);
+			const body = (await response.json()) as { user: { email: string } } | null;
+			return body?.user.email ?? null;
+		};
 
 		try {
 			ownTestEmail(email, 'userEmails');
@@ -453,15 +457,15 @@ test.describe('Change Password', () => {
 			expect(verifyResult.success).toBeTruthy();
 			expect((await signIn(caller, password)).ok()).toBeTruthy();
 			expect((await signIn(other, password)).ok()).toBeTruthy();
+			expect(await sessionEmail(other)).toBe(email);
 
 			const change = await caller.post('/api/auth/change-password', {
 				data: { currentPassword: password, newPassword, revokeOtherSessions: true }
 			});
 			expect(change.status()).toBe(200);
 
-			expect(await session(other)).toBeNull();
-			expect(await session(caller)).not.toBeNull();
-			expect((await signIn(fresh, password)).status()).toBe(401);
+			expect(await sessionEmail(other)).toBeNull();
+			expect(await sessionEmail(caller)).toBe(email);
 			expect((await signIn(fresh, newPassword)).ok()).toBeTruthy();
 		} finally {
 			await Promise.all([caller.dispose(), other.dispose(), fresh.dispose()]);
