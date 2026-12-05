@@ -9,6 +9,7 @@ describe('isEmailAddress', () => {
 	it.each([
 		'0f9c@anonymous.placeholder.invalid',
 		'a@B.INVALID',
+		'teſt@example.com',
 		'a@b',
 		'a@b.c',
 		'a..b@c.com',

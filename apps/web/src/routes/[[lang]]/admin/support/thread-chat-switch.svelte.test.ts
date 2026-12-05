@@ -3,7 +3,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
 import type * as ConvexSvelte from 'convex-svelte';
 import { ConvexClient } from 'convex/browser';
-import { getFunctionName } from 'convex/server';
+import { getFunctionName, type FunctionReference } from 'convex/server';
 import type * as FileUploader from '#lib/chat/core/file-uploader.js';
 import type { AttachmentUploadResult } from '#lib/chat/core/file-uploader.js';
 
@@ -46,6 +46,14 @@ const threads = [
 ];
 vi.mock('convex-svelte', async (importOriginal) => ({
 	...(await importOriginal<typeof ConvexSvelte>()),
+	// The thread details name each thread's account, the only impersonation target.
+	useQuery: (query: FunctionReference<'query'>, args: () => { threadId?: string }) => ({
+		get data() {
+			if (getFunctionName(query) !== 'admin/support/queries:getThreadForAdmin') return undefined;
+			const thread = threads.find(({ _id }) => _id === args().threadId);
+			return thread && { _id: thread._id, userId: thread.userId, user: { id: thread.userId } };
+		}
+	}),
 	usePaginatedQuery: () => ({
 		results: threads,
 		status: 'Exhausted',
