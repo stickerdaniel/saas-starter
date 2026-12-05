@@ -47,16 +47,15 @@ const hasOverrideUrl = !!process.env.E2E_OVERRIDE_SITE_URL;
 const bypass = getPreviewBypass();
 
 // A spec that reads data other specs write without an owner filter belongs here:
-// the global recipient list, the deployment-wide OAuth registration limit, and
-// the unfiltered users list with its native cursor. These run in chromium-serial
-// after every writing project has finished, and no other project lists them.
+// the global recipient list, the deployment-wide OAuth registration limit that
+// one test uses up, and the unfiltered users list with its native cursor. These
+// run in chromium-serial after every writing project has finished, and no other
+// project lists them.
 const serialSpecs = [
 	'**/users-native-cursor-reload.spec.ts',
 	'**/admin-settings.spec.ts',
 	'**/admin-settings-table.spec.ts',
-	'**/oauth-authorization.spec.ts',
-	'**/oauth-connections.spec.ts',
-	'**/mcp-endpoint.spec.ts'
+	'**/oauth-registration-limit.spec.ts'
 ];
 type E2EProject = Project<PlaywrightTestOptions, PlaywrightWorkerOptions & WorkerAccountOptions>;
 
