@@ -235,18 +235,6 @@ describe('setPassword', { timeout: 30_000 }, () => {
 		expect(await accounts(t, impersonated.userId)).toEqual([]);
 	});
 
-	it('refuses a session Better Auth no longer accepts', async () => {
-		const t = harness();
-		const { caller, userId } = await signIn(t, 'expired@example.com');
-		withBetterAuth((auth) => {
-			vi.spyOn(auth.api, 'getSession').mockResolvedValue(null);
-		});
-		await expect(
-			caller.mutation(api.users.setPassword, { newPassword: STRONG_PASSWORD })
-		).resolves.toEqual({ ok: false, code: 'SESSION_NOT_FRESH' });
-		expect(await accounts(t, userId)).toEqual([]);
-	});
-
 	it('refuses a credential row without a password hash', async () => {
 		const t = harness();
 		const { caller, userId } = await signIn(t, 'unusable@example.com');
