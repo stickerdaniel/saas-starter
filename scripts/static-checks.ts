@@ -329,15 +329,21 @@ function isMissingPathError(error: unknown): boolean {
  * alone is not enough: on a case-insensitive filesystem the old spelling of a case-only rename
  * resolves to the new file. The directory listing holds the stored name, which also keeps a
  * recreated hard link to a surviving file visible where an inode comparison would hide it.
+ * Git tracks no directories, so a directory at the removed path, or a file where one of its
+ * parent directories stood, holds none of the removed bytes.
  */
 function removedPathOnDisk(file: string): boolean {
 	const absolute = path.join(REPO_ROOT, file);
+	let stats;
 	try {
-		lstatSync(absolute);
+		stats = lstatSync(absolute);
 	} catch (error) {
-		if (isMissingPathError(error)) return false;
+		if (isMissingPathError(error) || (error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+			return false;
+		}
 		throw error;
 	}
+	if (stats.isDirectory()) return false;
 	return readdirSync(path.dirname(absolute)).includes(path.basename(absolute));
 }
 
