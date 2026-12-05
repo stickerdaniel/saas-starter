@@ -643,6 +643,11 @@ describe('marketing markdown helpers', () => {
 		expect(llms).toContain('Accept: text/markdown');
 		expect(llms).toContain('- [Home](https://example.com/en/index.md): ');
 		expect(llms).toContain('- [Pricing](https://example.com/en/pricing.md): ');
+		expect(llms).toContain(
+			'the [server card](https://example.com/.well-known/mcp/server-card.json) names'
+		);
+		expect(llms).toContain('MCP revision 2026-07-28');
+		expect(llms).not.toContain('MCP server, or agent action endpoint');
 	});
 
 	it('lists the docs and the developer guide in llms.txt only while docs are published', async () => {

@@ -118,6 +118,55 @@ test.describe('public agent surface', () => {
 		}
 	});
 
+	// Agents find the MCP server from the site itself: the server card names the endpoint,
+	// whose challenge names metadata for that same endpoint. The app origin serves /mcp and
+	// its metadata only while it is the endpoint.
+	// Cheaper layers rejected because: the card, the metadata and the 401 come through the
+	// deployed adapter from the deployment's own backend, whose MCP_PUBLIC_ORIGIN decides
+	// where the resource lives.
+	test('the MCP server is discoverable from the site origin', async ({ request, baseURL }) => {
+		const origin = new URL(baseURL!).origin;
+		const card = await request.get('/.well-known/mcp/server-card.json');
+		expect(card.status()).toBe(200);
+		const { remotes } = (await card.json()) as { remotes: Array<{ type: string; url: string }> };
+		expect(remotes).toHaveLength(1);
+		expect(remotes[0]!.type).toBe('streamable-http');
+		const endpoint = new URL(remotes[0]!.url);
+		expect(endpoint.pathname).toBe('/mcp');
+
+		const call = await request.post(endpoint.href, {
+			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+			data: { jsonrpc: '2.0', id: 1, method: 'server/discover' }
+		});
+		expect(call.status()).toBe(401);
+		const metadataUrl = /resource_metadata="([^"]+)"/.exec(
+			call.headers()['www-authenticate'] ?? ''
+		);
+		expect(metadataUrl).not.toBeNull();
+		const named = await request.get(metadataUrl![1]!);
+		expect(await named.json()).toMatchObject({ resource: endpoint.href });
+
+		const here = endpoint.origin === origin;
+		const metadata = await request.get('/.well-known/oauth-protected-resource/mcp');
+		expect(metadata.status()).toBe(here ? 200 : 404);
+		const appCall = await request.post('/mcp', {
+			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+			data: { jsonrpc: '2.0', id: 1, method: 'server/discover' }
+		});
+		expect(appCall.status()).toBe(here ? 401 : 404);
+
+		const llms = await (await request.get('/llms.txt')).text();
+		expect(llms).toContain(`(${origin}/.well-known/mcp/server-card.json)`);
+	});
+
+	test('the home page links the docs exactly when they are published', async ({ request }) => {
+		const docs = await request.get('/en/docs', { headers: { Accept: 'text/html' } });
+		const html = await (await request.get('/en', { headers: { Accept: 'text/html' } })).text();
+		const docsLink = /<a [^>]*href="[^"]*\/en\/docs"/;
+		if (docs.status() === 200) expect(html).toMatch(docsLink);
+		else expect(html).not.toMatch(docsLink);
+	});
+
 	test('marketing HTML revalidates, markdown variant stays private', async ({ request }) => {
 		test.skip(!isCloudflarePreview, 'the cache policy is asserted against the deployed Worker');
 		const html = await request.get('/en/privacy', {

@@ -44,6 +44,7 @@
 		"./shared/dev/features.ts": "./shared/dev/features.ts",
 		"./shared/dev/notice.ts": "./shared/dev/notice.ts",
 		"./shared/mcp/capabilities.ts": "./shared/mcp/capabilities.ts",
+		"./shared/mcp/server.ts": "./shared/mcp/server.ts",
 		"./shared/schemas/password.ts": "./shared/schemas/password.ts",
 		"./shared/shared/support-page-route.ts": "./shared/shared/support-page-route.ts",
 		"./shared/uploads/profiles.ts": "./shared/uploads/profiles.ts",

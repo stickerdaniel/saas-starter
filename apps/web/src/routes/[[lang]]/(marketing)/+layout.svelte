@@ -3,12 +3,14 @@
 	import MarketingFooter from '#lib/components/marketing/marketing-footer.svelte';
 	import MarketingHeader from '#lib/components/marketing/marketing-header.svelte';
 	import type { Snippet } from 'svelte';
+	import type { LayoutData } from './$types';
 
 	interface Props {
+		data: LayoutData;
 		children?: Snippet;
 	}
 
-	let { children }: Props = $props();
+	let { data, children }: Props = $props();
 </script>
 
 <SupportTicketMigrationBootstrap />
@@ -17,5 +19,5 @@
 	<main id="main-content" class="flex-1">
 		{@render children?.()}
 	</main>
-	<MarketingFooter />
+	<MarketingFooter docsPublished={data.docsPublished} />
 </div>

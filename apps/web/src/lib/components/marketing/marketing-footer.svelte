@@ -6,6 +6,8 @@
 	import { LEGAL_CONFIG } from '@repo/product-config/src/config/legal.ts';
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
 
+	let { docsPublished }: { docsPublished: boolean } = $props();
+
 	const preferences = analyticsPreferencesContext.get();
 	const privacyPath = preferences.config.enabled ? '/privacy?preferences' : '/privacy';
 </script>
@@ -28,6 +30,11 @@
 				<nav
 					class="flex flex-col items-end gap-0 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-2"
 				>
+					{#if docsPublished}
+						<Button variant="ghost-muted" size="footer" href={resolve(localizedHref('/docs'))}>
+							<T keyName="footer.docs" />
+						</Button>
+					{/if}
 					<Button variant="ghost-muted" size="footer" href={resolve(localizedHref('/about'))}>
 						<T keyName="footer.about" />
 					</Button>

@@ -73,7 +73,7 @@ export function shouldBypassLanguageRedirect(pathname: string): boolean {
 	}
 
 	const normalizedPath = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname;
-	return ['/llms.txt', '/robots.txt', '/sitemap.xml'].includes(normalizedPath);
+	return ['/llms.txt', '/mcp', '/robots.txt', '/sitemap.xml'].includes(normalizedPath);
 }
 
 /**

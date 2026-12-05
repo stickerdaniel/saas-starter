@@ -26,6 +26,7 @@ import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } from '@repo/product-config/src/
 import { LEGAL_CONFIG } from '@repo/product-config/src/config/legal.ts';
 import llmsTemplate from '#lib/content/llms.txt?raw';
 import { renderAuthoredTemplate } from '@repo/backend/shared/content/authored-template.ts';
+import { MCP_SERVER, MCP_SERVER_CARD_PATH } from '@repo/backend/shared/mcp/server.ts';
 import { isIsoCalendarDate } from '#lib/content/legal-metadata.js';
 import {
 	getRepositoryDocumentUrl,
@@ -244,6 +245,8 @@ export function renderLlmsTxt(origin: string, docs: readonly DocsDiscoveryEntry[
 		BRAND_NAME: encodeMarkdownLiteral(LEGAL_CONFIG.brandName),
 		CANONICAL_PAGES: canonicalPages,
 		DEVELOPER_GUIDE: renderDeveloperGuide(docs),
+		MCP_PROTOCOL_VERSION: MCP_SERVER.protocolVersion,
+		MCP_SERVER_CARD_URL: `${baseOrigin}${MCP_SERVER_CARD_PATH}`,
 		REPOSITORY_URL: getRepositoryUrl()
 	});
 }
