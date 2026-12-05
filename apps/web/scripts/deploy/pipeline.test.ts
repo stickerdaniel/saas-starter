@@ -663,7 +663,7 @@ describe('the preview deploy key', () => {
 	])('rejects $name before any Convex command', async ({ key }) => {
 		const h = harness({ ...previewEnv, CONVEX_PREVIEW_DEPLOY_KEY: key });
 		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'configuration' });
-		expect(h.events.filter((event) => event.startsWith('bunx convex'))).toEqual([]);
+		expect(h.events.filter((event) => /^(bunx|bun x) convex /.test(event))).toEqual([]);
 	});
 
 	it('keeps a preview build without a branch on the plain deploy', async () => {
