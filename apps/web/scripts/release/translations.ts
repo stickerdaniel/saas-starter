@@ -43,3 +43,18 @@ export async function syncTranslations(
 		'Tolgee pull failed.'
 	);
 }
+
+if (import.meta.main) {
+	const { parseGateArgs, runGate } = await import('./cli');
+	await runGate(async (execution) => {
+		const values = parseGateArgs(process.argv.slice(2), {
+			preview: { type: 'boolean', default: false }
+		});
+		await syncTranslations(
+			values.preview
+				? { environment: 'preview', isPreview: true }
+				: { environment: 'production', isPreview: false },
+			execution
+		);
+	});
+}

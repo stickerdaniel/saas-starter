@@ -4,7 +4,9 @@ import { DeploymentError, type DeploymentExecution } from './execution';
 export const WEB_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 export type HostedDeployment =
-	{ readonly kind: 'production' } | { readonly kind: 'named'; readonly name: string };
+	| { readonly kind: 'production' }
+	| { readonly kind: 'named'; readonly name: string }
+	| { readonly kind: 'keyed' };
 
 export type ConvexTarget =
 	| {
@@ -19,15 +21,23 @@ export interface ConvexCli {
 	readonly selector: readonly string[];
 }
 
+function hostedSelector(deployment: HostedDeployment): readonly string[] {
+	switch (deployment.kind) {
+		case 'production':
+			return ['--prod'];
+		case 'named':
+			return ['--deployment-name', deployment.name];
+		case 'keyed':
+			return [];
+	}
+}
+
 export function convexCli(target: ConvexTarget): ConvexCli {
 	switch (target.kind) {
 		case 'hosted':
 			return {
 				env: target.deployKey === null ? {} : { CONVEX_DEPLOY_KEY: target.deployKey },
-				selector:
-					target.deployment.kind === 'production'
-						? ['--prod']
-						: ['--deployment-name', target.deployment.name]
+				selector: hostedSelector(target.deployment)
 			};
 		case 'selfHosted':
 			return {
@@ -44,7 +54,13 @@ export function convexCli(target: ConvexTarget): ConvexCli {
 }
 
 export function hostedTarget(env: NodeJS.ProcessEnv, deployment: HostedDeployment): ConvexTarget {
-	return { kind: 'hosted', deployKey: env.CONVEX_DEPLOY_KEY || null, deployment };
+	const deployKey = env.CONVEX_DEPLOY_KEY || null;
+	if (deployment.kind === 'keyed' && !deployKey)
+		throw new DeploymentError(
+			'configuration',
+			'--key-deployment needs CONVEX_DEPLOY_KEY to name the deployment.'
+		);
+	return { kind: 'hosted', deployKey, deployment };
 }
 
 export function deployedTarget(env: NodeJS.ProcessEnv, name: string | null): ConvexTarget {
@@ -58,11 +74,17 @@ export function deployedTarget(env: NodeJS.ProcessEnv, name: string | null): Con
 
 export function selectedDeployment(
 	production: boolean,
-	name: string | undefined
+	name: string | undefined,
+	keyed = false
 ): HostedDeployment | null {
-	if (production && name)
-		throw new DeploymentError('configuration', 'Pass --prod or --deployment-name, not both.');
-	return production ? { kind: 'production' } : name ? { kind: 'named', name } : null;
+	if ([production, !!name, keyed].filter(Boolean).length > 1)
+		throw new DeploymentError(
+			'configuration',
+			'Pass one of --prod, --deployment-name and --key-deployment.'
+		);
+	if (production) return { kind: 'production' };
+	if (name) return { kind: 'named', name };
+	return keyed ? { kind: 'keyed' } : null;
 }
 
 export function selfHostedTarget(env: NodeJS.ProcessEnv): ConvexTarget | null {
@@ -85,13 +107,13 @@ export function targetFromEnvironment(
 	if (selfHosted && deployment)
 		throw new DeploymentError(
 			'configuration',
-			'Pass --prod or --deployment-name only without CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY.'
+			'Pass --prod, --deployment-name or --key-deployment only without CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY.'
 		);
 	if (selfHosted) return selfHosted;
 	if (!deployment)
 		throw new DeploymentError(
 			'configuration',
-			'A hosted target needs --prod or --deployment-name.'
+			'A hosted target needs --prod, --deployment-name or --key-deployment.'
 		);
 	return hostedTarget(env, deployment);
 }
