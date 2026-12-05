@@ -84,11 +84,9 @@ describe('SEOHead link-preview video', () => {
 			([, content]) => content
 		);
 
-	it('advertises the video as an absolute HTTPS MP4 next to the og:image fallback', () => {
+	it('advertises the video as an absolute MP4 URL next to the og:image fallback', () => {
 		const html = head({ url: '/clip.mp4?v=1', type: 'video/mp4', width: 1200, height: 630 });
 		expect(meta(html, 'og:video')).toEqual(['https://example.com/clip.mp4?v=1']);
-		expect(meta(html, 'og:video:url')).toEqual(['https://example.com/clip.mp4?v=1']);
-		expect(meta(html, 'og:video:secure_url')).toEqual(['https://example.com/clip.mp4?v=1']);
 		expect(meta(html, 'og:video:type')).toEqual(['video/mp4']);
 		expect(meta(html, 'og:video:width')).toEqual(['1200']);
 		expect(meta(html, 'og:video:height')).toEqual(['630']);

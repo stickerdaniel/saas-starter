@@ -159,12 +159,7 @@
 		{#if imageAlt}<meta property="og:image:alt" content={imageAlt} />{/if}
 	{/if}
 	{#if video}
-		{@const videoUrl = `${origin}${video.url}`}
-		<meta property="og:video" content={videoUrl} />
-		<meta property="og:video:url" content={videoUrl} />
-		{#if videoUrl.startsWith('https:')}
-			<meta property="og:video:secure_url" content={videoUrl} />
-		{/if}
+		<meta property="og:video" content="{origin}{video.url}" />
 		<meta property="og:video:type" content={video.type} />
 		<meta property="og:video:width" content={String(video.width)} />
 		<meta property="og:video:height" content={String(video.height)} />
