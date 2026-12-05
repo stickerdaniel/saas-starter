@@ -251,9 +251,12 @@ export class ActiveUploads {
 	 */
 	heldReloadCount = $state(0);
 
-	/** Whether app.html has to keep the page after a failed chunk import. */
-	holdDeployReload(): boolean {
-		if (!this.any) return false;
+	/**
+	 * Whether app.html has to keep the page after a failed chunk import: for a
+	 * file in flight, or once a deploy is detected and the reload is offered.
+	 */
+	holdDeployReload(deployDetected = false): boolean {
+		if (!this.any && !deployDetected) return false;
 		this.heldReloadCount++;
 		return true;
 	}

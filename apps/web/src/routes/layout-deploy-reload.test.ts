@@ -175,6 +175,7 @@ describe('navigation after a deploy', () => {
 		state.updated.current = true;
 
 		expect(chunkFailureHold?.()).toBe(true);
+		expect(provided.uploads!.heldReloadCount).toBe(1);
 	});
 
 	it('keeps the document while a file is uploading', () => {

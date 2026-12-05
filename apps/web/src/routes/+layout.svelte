@@ -72,9 +72,7 @@
 	// flight just the same. Attached here rather than in an effect, so it is in
 	// place before any child can claim.
 	if (browser)
-		onDestroy(
-			window.__deployRecovery.hold(() => activeUploads.holdDeployReload() || updated.current)
-		);
+		onDestroy(window.__deployRecovery.hold(() => activeUploads.holdDeployReload(updated.current)));
 
 	// One owner for every impersonation control, so the bar, the user menu and
 	// the marketing header cannot start two exits at once.
