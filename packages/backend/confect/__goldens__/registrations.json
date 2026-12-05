@@ -290,7 +290,7 @@
 				"bcde375ebd4cbacf"
 			],
 			"sendResetPasswordEmail": ["internal", "mutation", "04201227d7ffff59", "bcde375ebd4cbacf"],
-			"sendVerificationEmail": ["internal", "mutation", "c3bcf9db80bf806b", "bcde375ebd4cbacf"]
+			"sendVerificationEmail": ["internal", "mutation", "291132ce0a493b1b", "bcde375ebd4cbacf"]
 		},
 		"files/cleanup": {
 			"cleanupExpiredFiles": ["internal", "mutation", "f14bd0a6d604268b", "44e3478819658fcf"]

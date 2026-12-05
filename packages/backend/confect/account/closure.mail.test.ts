@@ -207,6 +207,16 @@ describe('account mail to a closed account', () => {
 		expect(sent).toHaveLength(1);
 	});
 
+	it('enqueues a verification mail for a caller from an earlier deploy without userId', async () => {
+		const t = harness();
+		const user = await createUser(t, { emailVerified: false });
+		await t.mutation(internal.emails.send.sendVerificationEmail, {
+			email: user.email,
+			verificationUrl: `${SITE_URL}/verify`
+		});
+		expect(sent.map((mail) => mail.to)).toEqual([user.email]);
+	});
+
 	it.each([{ closed: false }, { closed: true }])(
 		'stores an admin reply and mails it only to an open account (%o)',
 		async ({ closed }) => {

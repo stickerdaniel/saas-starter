@@ -70,7 +70,7 @@ export default GroupSpec.make()
 				email: Schema.String,
 				verificationUrl: Schema.String,
 				expiryMinutes: Schema.optional(Schema.Number),
-				userId: Schema.String
+				userId: Schema.optional(Schema.String)
 			}),
 			returns: () => Schema.Null
 		})

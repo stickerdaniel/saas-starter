@@ -97,8 +97,7 @@ describe('authentication email capability failures', () => {
 				{},
 				{
 					email: credentials.email,
-					verificationUrl: 'https://example.test/verify',
-					userId: 'user_1'
+					verificationUrl: 'https://example.test/verify'
 				}
 			)
 		).rejects.toBeInstanceOf(CapabilityConfigurationError);

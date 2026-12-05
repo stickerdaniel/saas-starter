@@ -338,7 +338,8 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 					yield* Effect.sync(() => assertResendApiKey());
 
 					const ctx = yield* MutationCtx;
-					if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
+					if (userId !== undefined && (yield* Effect.promise(() => isClosedAccount(ctx, userId))))
+						return null;
 					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 					const { html, text } = renderVerificationEmail(
 						verificationUrl,
