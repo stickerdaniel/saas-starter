@@ -1,4 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import { DeploymentError, type DeploymentExecution } from './execution';
+
+export const WEB_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 export type HostedDeployment =
 	{ readonly kind: 'production' } | { readonly kind: 'named'; readonly name: string };
@@ -29,7 +32,9 @@ export function convexCli(target: ConvexTarget): ConvexCli {
 		case 'selfHosted':
 			return {
 				env: {
-					CONVEX_DEPLOY_KEY: undefined,
+					CONVEX_DEPLOY_KEY: '',
+					CONVEX_DEPLOYMENT_TOKEN: '',
+					CONVEX_DEPLOYMENT: '',
 					CONVEX_SELF_HOSTED_URL: target.url,
 					CONVEX_SELF_HOSTED_ADMIN_KEY: target.adminKey
 				},
@@ -60,26 +65,35 @@ export function selectedDeployment(
 	return production ? { kind: 'production' } : name ? { kind: 'named', name } : null;
 }
 
-export function targetFromEnvironment(
-	env: NodeJS.ProcessEnv,
-	deployment: HostedDeployment | null
-): ConvexTarget {
+export function selfHostedTarget(env: NodeJS.ProcessEnv): ConvexTarget | null {
 	const url = env.CONVEX_SELF_HOSTED_URL;
 	const adminKey = env.CONVEX_SELF_HOSTED_ADMIN_KEY;
-	if (!url && !adminKey) {
-		if (!deployment)
-			throw new DeploymentError(
-				'configuration',
-				'A hosted target needs --prod or --deployment-name.'
-			);
-		return hostedTarget(env, deployment);
-	}
+	if (!url && !adminKey) return null;
 	if (!url || !adminKey)
 		throw new DeploymentError(
 			'configuration',
 			'A self-hosted target needs both CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY.'
 		);
 	return { kind: 'selfHosted', url, adminKey };
+}
+
+export function targetFromEnvironment(
+	env: NodeJS.ProcessEnv,
+	deployment: HostedDeployment | null
+): ConvexTarget {
+	const selfHosted = selfHostedTarget(env);
+	if (selfHosted && deployment)
+		throw new DeploymentError(
+			'configuration',
+			'Pass --prod or --deployment-name only without CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY.'
+		);
+	if (selfHosted) return selfHosted;
+	if (!deployment)
+		throw new DeploymentError(
+			'configuration',
+			'A hosted target needs --prod or --deployment-name.'
+		);
+	return hostedTarget(env, deployment);
 }
 
 export function onTarget(
@@ -89,7 +103,8 @@ export function onTarget(
 	const { env } = convexCli(target);
 	return {
 		...execution,
-		run: (spec) => execution.run({ ...spec, env: { ...env, ...spec.env } }),
-		retry: (spec, retry) => execution.retry({ ...spec, env: { ...env, ...spec.env } }, retry)
+		run: (spec) => execution.run({ ...spec, cwd: WEB_ROOT, env: { ...env, ...spec.env } }),
+		retry: (spec, retry) =>
+			execution.retry({ ...spec, cwd: WEB_ROOT, env: { ...env, ...spec.env } }, retry)
 	};
 }

@@ -112,11 +112,12 @@ describe('deployment calls use the reviewed runner', () => {
 const stages: Array<[string, boolean, (request: SpawnRequest) => boolean]> = [
 	['translation', false, (r) => r.command === 'tolgee'],
 	['production validation', false, (r) => r.args.includes('--prod')],
+	['email generation', false, (r) => r.args.includes('build:emails')],
 	['deployment', true, (r) => r.args[1] === 'deploy'],
 	['SITE_URL update', true, (r) => r.args[2] === 'set'],
 	['verification', true, (r) => r.args[2] === 'list'],
 	['seeding', true, (r) => r.args[1] === 'run'],
-	['build', true, (r) => r.command === 'bun' && r.args[0] === 'run']
+	['build', true, (r) => r.command === 'bun' && r.args.join(' ') === 'run build']
 ];
 
 describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (stop) => {

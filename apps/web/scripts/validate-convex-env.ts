@@ -75,7 +75,7 @@ export async function validateRequiredConvexEnv(
 	const required = getRequiredVarNames();
 	const result = await execution.run({
 		command: 'bunx',
-		args: ['convex', 'env', 'list', ...deploymentArgs],
+		args: ['convex', 'env', 'list', '--include-values', ...deploymentArgs],
 		output: 'capture'
 	});
 	throwIfStopped(result);

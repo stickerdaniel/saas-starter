@@ -122,6 +122,9 @@ describe('computeBuildEnv', () => {
 describe('preview E2E metadata', () => {
 	afterEach(() => vi.restoreAllMocks());
 
+	const DOCUMENT = 'src/lib/server/_generated/e2e-config.json';
+	const RETIRED = 'static/.well-known/e2e-config.json';
+
 	function written(env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
 		vi.spyOn(fs, 'existsSync').mockReturnValue(true);
 		vi.spyOn(fs, 'rmSync').mockImplementation(() => {});
@@ -130,7 +133,8 @@ describe('preview E2E metadata', () => {
 		const platform = detectPlatform(env);
 		if (platform.isPreview) writeE2eConfig(platform, computeBuildEnv(platform, deployment, env));
 		else writeE2eConfig(platform, { ...env, PUBLIC_CONVEX_URL: 'https://prod.convex.cloud' });
-		const call = write.mock.calls.find(([path]) => String(path).endsWith('e2e-config.json'));
+		expect(write.mock.calls.map(([path]) => path)).toEqual(platform.isPreview ? [DOCUMENT] : []);
+		const call = write.mock.calls[0];
 		return call && JSON.parse(String(call[1]));
 	}
 
@@ -171,18 +175,20 @@ describe('preview E2E metadata', () => {
 		expect(written({ WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' })).toBeUndefined();
 	});
 
-	it('removes a document a preview build left in the checkout from a production build', () => {
+	it('removes the documents a preview build left in the checkout from a production build', () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-config-'));
-		const leftover = path.join(root, 'static/.well-known/e2e-config.json');
-		fs.mkdirSync(path.dirname(leftover), { recursive: true });
-		fs.writeFileSync(leftover, JSON.stringify({ sourceSha: 'a'.repeat(40) }));
+		const leftovers = [RETIRED, DOCUMENT].map((file) => path.join(root, file));
+		for (const leftover of leftovers) {
+			fs.mkdirSync(path.dirname(leftover), { recursive: true });
+			fs.writeFileSync(leftover, JSON.stringify({ sourceSha: 'a'.repeat(40) }));
+		}
 		const cwd = process.cwd();
 		process.chdir(root);
 		try {
 			writeE2eConfig(detectPlatform({ WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' }), {
 				PUBLIC_CONVEX_URL: 'https://prod.convex.cloud'
 			});
-			expect(fs.existsSync(leftover)).toBe(false);
+			expect(leftovers.filter((leftover) => fs.existsSync(leftover))).toEqual([]);
 		} finally {
 			process.chdir(cwd);
 			fs.rmSync(root, { recursive: true, force: true });
@@ -207,7 +213,7 @@ describe('deployment capability profile ownership', () => {
 			['convex', 'env', 'set', 'CAPABILITY_PROFILE', 'production', '--prod']
 		]);
 		expect(validation.spawn.mock.calls.map(([request]) => request.args)).toEqual([
-			['convex', 'env', 'list', '--prod']
+			['convex', 'env', 'list', '--include-values', '--prod']
 		]);
 	});
 
@@ -245,7 +251,14 @@ describe('deployment capability profile ownership', () => {
 		const reads = commands.slice(2, -1);
 		expect(reads.length).toBeGreaterThan(0);
 		for (const read of reads) {
-			expect(read).toEqual(['convex', 'env', 'list', '--deployment-name', deployment.name]);
+			expect(read).toEqual([
+				'convex',
+				'env',
+				'list',
+				'--include-values',
+				'--deployment-name',
+				deployment.name
+			]);
 		}
 		expect(commands.at(-1)).toEqual([
 			'convex',
@@ -969,7 +982,7 @@ describe('concurrent preview builds of one branch', () => {
 			);
 			await main(h.execution, h.options);
 			const build = h.spawn.mock.calls.find(
-				([request]) => request.command === 'bun' && request.args[0] === 'run'
+				([request]) => request.command === 'bun' && request.args.join(' ') === 'run build'
 			);
 			expect(build?.[0].env).toMatchObject({
 				PUBLIC_CONVEX_URL: 'https://preview-backend.eu-west-1.convex.cloud',

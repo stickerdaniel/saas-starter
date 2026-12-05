@@ -40,7 +40,7 @@ export async function main(
 	options: {
 		recovery?: PreviewRecovery;
 		writeConfig?: typeof writeE2eConfig;
-	} & Pick<PrepareOptions, 'confectPreflight' | 'generatedInputs'> = {}
+	} & Pick<PrepareOptions, 'confectPreflight' | 'exists'> = {}
 ): Promise<void> {
 	checkAborted(execution.signal);
 	const platform = detectPlatform(execution.env);
@@ -59,7 +59,7 @@ export async function main(
 				? hostedTarget(execution.env, { kind: 'production' })
 				: null,
 		confectPreflight: options.confectPreflight,
-		generatedInputs: options.generatedInputs
+		exists: options.exists
 	});
 	const deployment = await deployConvex(platform, execution, options.recovery);
 	const previewSiteUrl = platform.isPreview

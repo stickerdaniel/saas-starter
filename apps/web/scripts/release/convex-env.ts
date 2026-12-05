@@ -37,7 +37,7 @@ export async function checkPreviewEnv(
 	console.log('Verifying SITE_URL was set correctly...');
 	const listResult = await run.run({
 		command: 'bunx',
-		args: ['convex', 'env', 'list', ...selector],
+		args: ['convex', 'env', 'list', '--include-values', ...selector],
 		output: 'capture'
 	});
 	throwIfStopped(listResult);
