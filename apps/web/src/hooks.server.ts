@@ -1,6 +1,6 @@
 import { sequence, type Handle, type HandleServerError } from '@sveltejs/kit/hooks';
 import { redirect } from '@sveltejs/kit';
-import { dev } from '$app/env';
+import { building, dev } from '$app/env';
 import { PUBLIC_SENTRY_DSN } from '$app/env/public';
 import {
 	isSupportedLanguage,
@@ -97,6 +97,31 @@ export function resolveBarePathLanguage(
 	}
 	return DEFAULT_LANGUAGE;
 }
+
+const LOOPBACK_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$|\.localhost$/;
+
+/**
+ * The https address of a plain-http request, or null. A browser that loads the
+ * app over http has no secure context, so `crypto.randomUUID` is undefined in
+ * the client. The adapter sets the scheme of `event.url`: Workers pass the
+ * visitor's, and adapter-node takes it from `ORIGIN` or `PROTOCOL_HEADER`, so a
+ * Node proxy that terminates TLS owns its own http redirect. Loopback hosts
+ * stay on http so a local production build still serves.
+ */
+export function httpsRedirect(url: URL): string | null {
+	if (url.protocol !== 'http:' || LOOPBACK_HOST.test(url.hostname)) return null;
+	const target = new URL(url);
+	target.protocol = 'https:';
+	target.port = '';
+	return target.href;
+}
+
+const handleHttps: Handle = async function handleHttps({ event, resolve }) {
+	const target = dev || building ? null : httpsRedirect(event.url);
+	return target
+		? new Response(null, { status: 308, headers: { Location: target } })
+		: resolve(event);
+};
 
 const handleDevOnlyRoutes: Handle = async function handleDevOnlyRoutes({ event, resolve }) {
 	if (!dev && isShadcnDemoRoute(event.url.pathname)) {
@@ -493,6 +518,7 @@ export const handle = sequence(
 	// 404s can return without calling resolve(), so a trailing security hook
 	// would never see them.
 	handleSecurityHeaders,
+	handleHttps,
 	handleDevOnlyRoutes,
 	handleAuth,
 	handleSidebarState,
