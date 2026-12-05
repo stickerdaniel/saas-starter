@@ -16,7 +16,7 @@ describe('og-video', () => {
 		expect(
 			OG_PREVIEW_SOURCES,
 			'hero.tagline, the desk computer or the recording layout changed after the last recording. ' +
-				'Run `bun run --filter @repo/web record:og-video <URL of a server running this code>` ' +
+				'Start `bun run dev` from this checkout, run `bun run --filter @repo/web record:og-video <its /en URL>` ' +
 				'and commit the new og-video.mp4, og-image.png and generated modules.'
 		).toBe(hashPreviewSources());
 	});

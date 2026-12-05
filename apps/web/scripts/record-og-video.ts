@@ -5,7 +5,8 @@
  * The script loads the running app's landing page in dark mode at 1200x630 and lays
  * the hero's headline and desk computer out as a close-up card. It takes over the page
  * clock and steps it one frame at a time, so the recording is the real component,
- * free of dropped frames and the same on every machine. It keeps one full tour of the
+ * free of dropped frames. Two recordings can differ in tour length by a few frames,
+ * which changes the video hash and nothing else. It keeps one full tour of the
  * figure, from one power-on to the next, which makes the clip loop without a seam.
  * It encodes H.264 with ffmpeg and stamps the content hashes into the generated URL
  * modules, because link-preview caches key on the URL. og-video.generated.ts also
@@ -13,11 +14,11 @@
  * hero or the figure changes without a new recording.
  *
  * Requires ffmpeg with libx264 on PATH and Playwright's Chromium
- * (`bunx playwright install chromium`). Record against a server that runs the
- * current code. The output is committed.
+ * (`bunx playwright install chromium`). Record against `bun run dev` of this
+ * checkout. The output is committed.
  *
  * Usage: bun run record:og-video <landing page URL>
- *   e.g. bun run record:og-video http://localhost:5173/en
+ *   e.g. the /en page that `bun run dev` prints
  */
 
 import { createHash } from 'node:crypto';
@@ -56,6 +57,13 @@ const POSTER_AFTER_MS = 400;
 
 export const hashVideo = (bytes: Buffer): string =>
 	createHash('sha256').update(bytes).digest('hex').slice(0, 8);
+
+// The rendered headline collapses spaces the way CSS does and keeps its line breaks.
+const visibleText = (text: string) =>
+	text
+		.replace(/[ \t]+/g, ' ')
+		.replace(/ ?\n ?/g, '\n')
+		.trim();
 
 const heroTagline = (): string =>
 	(JSON.parse(readFileSync(MESSAGES_PATH, 'utf8')) as { hero: { tagline: string } }).hero.tagline;
@@ -187,7 +195,7 @@ async function record(url: string, framesDir: string): Promise<{ frames: number;
 		}
 		await waitForTour(page);
 		const headline = await page.evaluate(composeCard);
-		if (headline !== heroTagline()) {
+		if (visibleText(headline) !== visibleText(heroTagline())) {
 			throw new Error(`The page shows "${headline}", not hero.tagline. ${stale}`);
 		}
 
