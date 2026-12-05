@@ -27,7 +27,13 @@ export default GroupSpec.make()
 		FunctionSpec.internalMutation({
 			name: 'linkVisitor',
 			args: () => VisitorLinkArgsSchema.fields,
-			returns: () => MigratedSchema,
-			error: () => SupportRefusalCodec
+			returns: () => MigratedSchema
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'moveHistory',
+			args: () => ({ fromId: Schema.String, toId: Schema.String }),
+			returns: () => Schema.Null
 		})
 	);

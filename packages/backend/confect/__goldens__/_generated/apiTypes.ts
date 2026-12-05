@@ -181,6 +181,7 @@ export type ApiTypeGoldens = [
 	Expect<Equal<Golden<typeof api.support.messages.sendMessage>, ['mutation', 'public', { readonly threadId: string; readonly prompt: string; readonly pageUrl?: string | undefined; readonly appVersion?: string | undefined; readonly fileIds?: string[] | undefined; }, { readonly messageId: string; }]>>,
 	Expect<Equal<Golden<typeof api.support.migration.claimLegacyThreads>, ['mutation', 'public', { readonly legacyUserId: string; }, { readonly migratedCount: number; }]>>,
 	Expect<Equal<Golden<typeof internal.support.migration.linkVisitor>, ['mutation', 'internal', { readonly visitorId: string; readonly accountId: string; }, { readonly migratedCount: number; }]>>,
+	Expect<Equal<Golden<typeof internal.support.migration.moveHistory>, ['mutation', 'internal', { readonly fromId: string; readonly toId: string; }, null]>>,
 	Expect<Equal<Golden<typeof api.support.migration.migrateAnonymousTickets>, ['mutation', 'public', { readonly anonymousUserId: string; }, { readonly migratedCount: number; }]>>,
 	Expect<Equal<Golden<typeof internal.support.promptStore.getActive>, ['query', 'internal', { readonly locale?: string | undefined; }, string | null]>>,
 	Expect<Equal<Golden<typeof internal.support.promptStore.savePrompt>, ['mutation', 'internal', { readonly systemPrompt: string; readonly locale?: string | undefined; readonly note?: string | undefined; }, string & { __tableName: 'supportAgentPrompts'; }]>>,

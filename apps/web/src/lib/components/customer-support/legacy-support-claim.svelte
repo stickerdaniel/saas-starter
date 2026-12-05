@@ -23,7 +23,7 @@
 
 	$effect(function claimLegacyThreadsEffect() {
 		const legacyUserId = supportUserId.current;
-		if (claiming || !auth.isVisitor || !legacyUserId) return;
+		if (claiming || !(auth.isVisitor || auth.isAuthenticated) || !legacyUserId) return;
 		claiming = true;
 		convexClient
 			.mutation(api.support.migration.claimLegacyThreads, { legacyUserId })

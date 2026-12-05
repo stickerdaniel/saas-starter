@@ -280,17 +280,18 @@ describe('legacy support id', () => {
 		await vi.waitFor(() => expect(state.supportUserId.current).toBeNull());
 	});
 
-	it('leaves a legacy id alone under an account session', async () => {
+	it('claims the legacy threads for an account session, then forgets the id', async () => {
 		state.auth.isAuthenticated = true;
 		state.session = { user: { id: 'user-1' } };
 		state.supportUserId.current = 'anon_visitor';
+		vi.mocked(client.mutation).mockResolvedValue({ migratedCount: 1 });
 		mountMigrationBootstrap();
-		await vi.dynamicImportSettled();
-		await tick();
 
+		await vi.waitFor(() => expect(state.supportUserId.current).toBeNull());
+		expect(mutations()).toEqual([
+			['support/migration:claimLegacyThreads', { legacyUserId: 'anon_visitor' }]
+		]);
 		expect(state.signInVisitor).not.toHaveBeenCalled();
-		expect(mutations()).toEqual([]);
-		expect(state.supportUserId.current).toBe('anon_visitor');
 	});
 });
 

@@ -10,6 +10,9 @@ vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
 );
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
+// Vitest resolves the server createSubscriber, so runed's PersistedState never
+// tells an effect that the stored id changed.
+vi.mock('./support-user-id.svelte.ts', () => import('./test-fixtures/support-user-id.svelte.ts'));
 // A support send reports the build its tab runs.
 vi.mock('$app/env', () => ({ browser: true, version: 'test-build' }));
 
@@ -65,6 +68,7 @@ vi.mock('#lib/components/customer-support/feedback-widget.svelte', async () => (
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
 import CustomerSupport from './customer-support.svelte';
 import { supportContext, type SupportContext } from './support-context.svelte.ts';
+import { clearSupportUserId, supportUserId } from './support-user-id.svelte.ts';
 import en from '@repo/product-config/src/i18n/en.json';
 
 type UrlEntry = { support: '' | 'open'; thread: string };
@@ -146,6 +150,7 @@ afterEach(async () => {
 	if (component) await unmount(component);
 	component = undefined;
 	document.body.replaceChildren();
+	clearSupportUserId();
 	vi.restoreAllMocks();
 });
 
@@ -218,6 +223,26 @@ describe('customer support URL history', () => {
 		expect(conversation.isHandedOff).toBe(false);
 		expect(conversation.assignedAdmin).toBeUndefined();
 		expect(conversation.notificationEmail).toBeNull();
+	});
+});
+
+describe('reply link before the legacy claim', () => {
+	it('opens the linked thread once the claim moves it', async () => {
+		supportUserId.current = 'anon_legacy';
+		history = new BrowserHistory({ support: 'open', thread: 'thread_legacy' });
+		vi.mocked(client.query).mockImplementation(async () => {
+			if (supportUserId.current) throw new Error('Thread belongs to the legacy id');
+			return {};
+		});
+		const support = mountSupport();
+		await vi.waitFor(() => expect(support.conversation.userId).toBeTruthy());
+		await tick();
+
+		clearSupportUserId();
+
+		await vi.waitFor(() => expect(support.conversation.threadId).toBe('thread_legacy'));
+		expect(history.current.thread).toBe('thread_legacy');
+		expect(support.navigation.currentView).toBe('chat');
 	});
 });
 

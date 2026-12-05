@@ -31,6 +31,7 @@
 		"oauth/cleanup:eraseUserGrants internal mutation",
 		"support/messages:createAIResponse internal action",
 		"support/messages:ensureSupportTurnSettled internal mutation",
+		"support/migration:moveHistory internal mutation",
 		"support/threads:sweepEmptyThread internal mutation",
 		"support/threads:syncUserProfile internal mutation",
 		"visitors/cleanup:deleteStaleVisitors internal mutation"

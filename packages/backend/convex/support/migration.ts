@@ -3,3 +3,4 @@ import registeredFunctions from "../../confect/_generated/registeredFunctions/su
 export const claimLegacyThreads = registeredFunctions.claimLegacyThreads;
 export const linkVisitor = registeredFunctions.linkVisitor;
 export const migrateAnonymousTickets = registeredFunctions.migrateAnonymousTickets;
+export const moveHistory = registeredFunctions.moveHistory;
