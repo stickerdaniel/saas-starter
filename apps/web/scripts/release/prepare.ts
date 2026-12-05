@@ -37,16 +37,16 @@ export async function prepare(
 ): Promise<void> {
 	checkAborted(execution.signal);
 	if (options.production) await validateConvexEnv(options.production, 'production', execution);
-	await (options.confectPreflight ?? confectPreflight)(BACKEND_ROOT, {
-		signal: execution.signal
-	});
 	checkAborted(execution.signal);
 	const emails = await execution.run({
 		command: 'bun',
 		args: ['run', '--filter', '@repo/emails', 'build:emails'],
 		cwd: WEB_ROOT
 	});
-	requireCommand(emails, 'Failed to generate the email templates.');
+	requireCommand(
+		emails,
+		'Failed to generate the email templates. Run `bun run --filter @repo/emails build:emails` to see the template errors.'
+	);
 	const missing = GENERATED_INPUTS.filter(
 		(specifier) => !generated(specifier, options.exists ?? existsSync)
 	);
@@ -55,6 +55,9 @@ export async function prepare(
 			'configuration',
 			`The backend imports generated files that do not exist: ${missing.join(', ')}.`
 		);
+	await (options.confectPreflight ?? confectPreflight)(BACKEND_ROOT, {
+		signal: execution.signal
+	});
 }
 
 export function prepareOptions(args: readonly string[], env: NodeJS.ProcessEnv): PrepareOptions {

@@ -537,7 +537,7 @@ export default defineConfig(async ({ command, mode }) => {
 		resolve: {
 			alias: [
 				{ find: /^tailwind-variants$/, replacement: 'tailwind-variants/lite' },
-				...(buildAdapter() === 'cloudflare'
+				...(cloudflareBuild
 					? [
 							{
 								find: /^#lib\/server\/worker-env\.js$/,

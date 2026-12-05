@@ -70,8 +70,8 @@ describe('deployment pipeline', () => {
 			'tolgee pull',
 			'bunx convex env set CAPABILITY_PROFILE production --prod',
 			'bunx convex env list --include-values --prod',
-			'codegen',
 			EMAILS,
+			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
 			'config',
@@ -97,8 +97,8 @@ describe('deployment pipeline', () => {
 		expect(h.events).toEqual([
 			'tolgee tag --filter-extracted --tag preview',
 			'tolgee pull',
-			'codegen',
 			EMAILS,
+			'codegen',
 			'bunx convex dashboard --no-open --preview-name current',
 			'git ls-remote origin refs/heads/current',
 			DEPLOY,
@@ -161,8 +161,8 @@ describe('deployment pipeline', () => {
 		await main(development.execution, development.options);
 		expect(development.events).toEqual([
 			'tolgee pull',
-			'codegen',
 			EMAILS,
+			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
 			'config',
@@ -173,8 +173,8 @@ describe('deployment pipeline', () => {
 		expect(unknown.events).toEqual([
 			'bunx convex env set CAPABILITY_PROFILE production --prod',
 			'bunx convex env list --include-values --prod',
-			'codegen',
 			EMAILS,
+			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
 			'config',
@@ -191,8 +191,8 @@ describe('deployment pipeline', () => {
 		expect(h.events).toEqual([
 			'tolgee tag --filter-extracted --tag preview',
 			'tolgee pull',
-			'codegen',
-			EMAILS
+			EMAILS,
+			'codegen'
 		]);
 		expect(console.error).not.toHaveBeenCalled();
 	});
@@ -277,7 +277,7 @@ describe('release gates around the push', () => {
 		const h = harness();
 		await main(h.execution, h.options);
 		const pushedAt = h.events.indexOf(push);
-		const preparation = ['bunx convex env list --include-values --prod', 'codegen', EMAILS];
+		const preparation = ['bunx convex env list --include-values --prod', EMAILS, 'codegen'];
 		expect(pushedAt).toBeGreaterThan(-1);
 		for (const step of preparation) {
 			expect(h.events).toContain(step);
@@ -302,7 +302,8 @@ describe('release gates around the push', () => {
 		await expect(
 			main(h.execution, {
 				...h.options,
-				exists: (path) => !path.endsWith('/packages/emails/src/generated/index.ts')
+				exists: (path) =>
+					!path.replaceAll('\\', '/').endsWith('/packages/emails/src/generated/index.ts')
 			})
 		).rejects.toMatchObject({
 			code: 'configuration',
