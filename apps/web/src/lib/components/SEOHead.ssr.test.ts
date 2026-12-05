@@ -93,7 +93,15 @@ describe('SEOHead link-preview video', () => {
 		expect(meta(html, 'og:image')).toHaveLength(1);
 	});
 
-	it('renders no video tags for a page without a video', () => {
-		expect(head()).not.toContain('og:video');
+	it('lets the video layout win in Discord, which reads the last of og:type and twitter:card', () => {
+		const html = head({ url: '/clip.mp4?v=1', type: 'video/mp4', width: 1200, height: 630 });
+		expect(meta(html, 'og:type')).toEqual(['video.other']);
+		expect(html.indexOf('property="og:type"')).toBeGreaterThan(html.indexOf('name="twitter:card"'));
+	});
+
+	it('renders no video tags and a website type for a page without a video', () => {
+		const html = head();
+		expect(html).not.toContain('og:video');
+		expect(meta(html, 'og:type')).toEqual(['website']);
 	});
 });

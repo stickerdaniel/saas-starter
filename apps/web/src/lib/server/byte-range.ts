@@ -13,7 +13,7 @@ export function byteRangeResponse(
 ): Response {
 	const size = bytes.byteLength;
 	const base = { ...headers, 'Accept-Ranges': 'bytes' };
-	const match = range?.trim().match(/^bytes=(\d*)-(\d*)$/);
+	const match = range?.trim().match(/^bytes=(\d*)-(\d*)$/i);
 	if (!match || (match[1] === '' && match[2] === '')) {
 		return new Response(bytes, { headers: base });
 	}

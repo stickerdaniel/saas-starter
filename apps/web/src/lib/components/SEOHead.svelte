@@ -24,7 +24,7 @@
 		description?: string;
 		/** Custom canonical URL (optional, defaults to current page) */
 		canonicalUrl?: string;
-		/** Open Graph type (defaults to "website") */
+		/** Open Graph type (defaults to "video.other" with a video, else "website") */
 		ogType?: string;
 		/** OG/Twitter image path relative to static/ (e.g. "/og-image.png").
 		 * Will be converted to an absolute URL using the current origin.
@@ -52,7 +52,7 @@
 		title,
 		description,
 		canonicalUrl,
-		ogType = 'website',
+		ogType,
 		image = OG_IMAGE_URL,
 		imageWidth,
 		imageHeight,
@@ -149,8 +149,7 @@
 		{/if}
 	{/if}
 
-	<!-- Open Graph type & image -->
-	<meta property="og:type" content={ogType} />
+	<!-- Open Graph image -->
 	<meta property="og:site_name" content={LEGAL_CONFIG.brandName} />
 	{#if absoluteImageUrl}
 		<meta property="og:image" content={absoluteImageUrl} />
@@ -171,6 +170,9 @@
 		<meta name="twitter:image" content={absoluteImageUrl} />
 		{#if imageAlt}<meta name="twitter:image:alt" content={imageAlt} />{/if}
 	{/if}
+	<!-- Discord takes the last layout tag, so og:type follows twitter:card: a video page
+	     gets Discord's player while X keeps the large image card. -->
+	<meta property="og:type" content={ogType ?? (video ? 'video.other' : 'website')} />
 
 	{#if !noindex}
 		<!-- Hreflang tags for each language -->

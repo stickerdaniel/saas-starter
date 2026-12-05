@@ -10,7 +10,8 @@
  * file's content hash into og-video.generated.ts, because link-preview caches key
  * on the video URL.
  *
- * Requires ffmpeg with libx264 on PATH. The output is committed.
+ * Requires ffmpeg with libx264 on PATH and Playwright's Chromium
+ * (`bunx playwright install chromium`). The output is committed.
  *
  * Usage: bun run record:og-video <landing page URL>
  *   e.g. bun run record:og-video http://localhost:5173/en
@@ -141,6 +142,9 @@ async function record(url: string, framesDir: string): Promise<number> {
 		const page = await context.newPage();
 		await page.clock.install({ time: 0 });
 		await page.goto(url, { waitUntil: 'load' });
+		// A running fake clock keeps ticking in real time between runFor calls, so slow
+		// screenshots would skip parts of the tour.
+		await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
 		await page.evaluate(() => document.fonts.ready);
 		await waitForTour(page);
 		const clip = await heroClip(page);

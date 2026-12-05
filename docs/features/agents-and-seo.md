@@ -12,7 +12,7 @@ Every page outputs OpenGraph tags and Twitter Cards. Indexable pages also get a 
 
 The social card is `apps/web/static/og-image.png` (1200x630). Replace it with your own and run `bun run --filter @repo/web generate:og-image-url`: the meta tags carry the image's content hash, which is what makes social platforms fetch the new card instead of the cached one for links that were already shared.
 
-The landing page also links a loop of the hero's desk computer as `og:video`. Apple Messages and Discord play it; every other client keeps showing `og:image`. The `/og-video.mp4` route serves `apps/web/src/lib/assets/og-video.mp4` with byte ranges, because Apple's link previews drop a video whose server answers `Range: bytes=0-1` with a 200, and static assets on Cloudflare Workers do. Record your own from the running app with `bun run --filter @repo/web record:og-video <landing page URL>`; it needs ffmpeg with libx264. Pages without the `video` prop on `SEOHead` render no video tags.
+The landing page also links a loop of the hero's desk computer as `og:video`. Apple Messages and Discord play it; other clients fall back to `og:image`. The `/og-video.mp4` route serves `apps/web/src/lib/assets/og-video.mp4` with byte ranges, because Apple's link previews drop a video whose server answers `Range: bytes=0-1` with a 200, and static assets on Cloudflare Workers do. Record your own from the running app with `bun run --filter @repo/web record:og-video <landing page URL>`; it needs ffmpeg with libx264 and Playwright's Chromium. Pages without the `video` prop on `SEOHead` render no video tags.
 
 ## Where to start in the code
 

@@ -18,7 +18,8 @@ describe('byteRangeResponse', () => {
 	it.each([
 		['bytes=8-', 'bytes 8-9/10', [8, 9]],
 		['bytes=-3', 'bytes 7-9/10', [7, 8, 9]],
-		['bytes=5-99', 'bytes 5-9/10', [5, 6, 7, 8, 9]]
+		['bytes=5-99', 'bytes 5-9/10', [5, 6, 7, 8, 9]],
+		['Bytes=0-0', 'bytes 0-0/10', [0]]
 	])('serves %s as %s', async (range, contentRange, bytes) => {
 		const response = serve(range);
 		expect(response.status).toBe(206);
