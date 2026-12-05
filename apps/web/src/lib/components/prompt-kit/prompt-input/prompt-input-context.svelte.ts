@@ -10,21 +10,21 @@ export type PromptInputSchema = {
 };
 
 export class PromptInputClass {
-	isLoading = $state(false);
-	value = $state('');
-	maxHeight = $state<number | string>(240);
-	onSubmit = $state<(() => void) | undefined>(undefined);
-	disabled = $state(false);
+	isLoading: boolean;
+	value: string;
+	maxHeight: number | string;
+	onSubmit: (() => void) | undefined;
+	disabled: boolean;
 	textareaRef = $state<HTMLTextAreaElement | null>(null);
-	onValueChange = $state<((value: string) => void) | undefined>(undefined);
+	onValueChange: ((value: string) => void) | undefined;
 
 	constructor(props: PromptInputSchema) {
-		this.isLoading = props.isLoading ?? false;
-		this.value = props.value ?? '';
-		this.maxHeight = props.maxHeight ?? 240;
-		this.onSubmit = props.onSubmit;
-		this.disabled = props.disabled ?? false;
-		this.onValueChange = props.onValueChange;
+		this.isLoading = $state(props.isLoading ?? false);
+		this.value = $state(props.value ?? '');
+		this.maxHeight = $state(props.maxHeight ?? 240);
+		this.onSubmit = $state(props.onSubmit);
+		this.disabled = $state(props.disabled ?? false);
+		this.onValueChange = $state(props.onValueChange);
 	}
 
 	setValue(newValue: string) {
