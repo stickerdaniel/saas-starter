@@ -18,6 +18,7 @@ on:
       - Static Checks
       - Supersede Preview E2E
       - Template Setup Windows
+      - Tests
       - Windows Process Lifecycle
     types: [requested, in_progress, completed]
   check_run:

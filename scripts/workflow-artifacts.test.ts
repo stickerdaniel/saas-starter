@@ -298,7 +298,7 @@ describe('control runner selection', () => {
 		['require-english-pr.yml', 'english-metadata'],
 		['require-regression-guard.yml', 'check'],
 		['check-attribution.yml', 'check-bot-coauthors'],
-		['static-checks.yml', 'unit-tests'],
+		['unit-tests.yml', 'unit-tests'],
 		['windows-process-lifecycle.yml', 'runner'],
 		['required-checks.yml', 'evaluate']
 	] as const;
@@ -983,7 +983,7 @@ const UNIT_WORKSPACES = [
 
 describe.skipIf(process.platform === 'win32')('required Unit Tests check', () => {
 	const workflow = parseYaml(
-		fs.readFileSync(path.join(WORKFLOWS_DIR, 'static-checks.yml'), 'utf-8')
+		fs.readFileSync(path.join(WORKFLOWS_DIR, 'unit-tests.yml'), 'utf-8')
 	) as {
 		jobs: Record<
 			string,

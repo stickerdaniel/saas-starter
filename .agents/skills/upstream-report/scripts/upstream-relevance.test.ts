@@ -255,7 +255,7 @@ describe('integration test routing', () => {
 			scripts: Record<string, string>;
 		};
 		const detectorConfig = readFileSync(resolve(import.meta.dirname, 'vitest.config.ts'), 'utf8');
-		const workflow = readFileSync(resolve(root, '.github/workflows/static-checks.yml'), 'utf8');
+		const workflow = readFileSync(resolve(root, '.github/workflows/unit-tests.yml'), 'utf8');
 		const integrationPath =
 			'.agents/skills/upstream-report/scripts/upstream-relevance.integration.test.ts';
 

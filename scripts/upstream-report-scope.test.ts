@@ -22,7 +22,7 @@ interface Step {
 
 const steps =
 	(
-		parseYaml(readFileSync(path.join(ROOT, '.github/workflows/static-checks.yml'), 'utf8')) as {
+		parseYaml(readFileSync(path.join(ROOT, '.github/workflows/unit-tests.yml'), 'utf8')) as {
 			jobs: Record<string, { steps?: Step[] } | undefined>;
 		}
 	).jobs['upstream-report-tests']?.steps ?? [];
@@ -128,7 +128,7 @@ describe('upstream report test selection', () => {
 	it.each([
 		'.agents/skills/upstream-report/SKILL.md',
 		'bun.lock',
-		'.github/workflows/static-checks.yml'
+		'.github/workflows/unit-tests.yml'
 	])('runs when a pull request changes %s', (file) => {
 		expect(pullRequest([entry('README.md'), entry(file)]).run).toBe(true);
 	});

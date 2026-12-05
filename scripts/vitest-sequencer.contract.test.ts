@@ -90,7 +90,7 @@ const isHeavy = (spec: TestSpecification) => HEAVY_TOOLING_SUITES.includes(relat
 const isTooling = (spec: TestSpecification) => spec.project.name === toolingTestSettings.name;
 
 const matrix = (
-	parseYaml(fs.readFileSync(path.join(ROOT, '.github/workflows/static-checks.yml'), 'utf-8')) as {
+	parseYaml(fs.readFileSync(path.join(ROOT, '.github/workflows/unit-tests.yml'), 'utf-8')) as {
 		jobs: Record<string, { strategy?: { matrix?: { include?: Array<{ count: number }> } } }>;
 	}
 ).jobs['unit-test-shards']?.strategy?.matrix?.include;

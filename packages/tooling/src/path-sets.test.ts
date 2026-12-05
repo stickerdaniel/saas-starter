@@ -26,6 +26,7 @@ describe('the tests set', () => {
 			'.github/workflows/reduced-export.yml': true,
 			'.github/workflows/windows-process-lifecycle.yml': true,
 			'.github/workflows/static-checks.yml': false,
+			'.github/workflows/unit-tests.yml': true,
 			'eslint/without-type-information.ts': true,
 			'packages/create-saas-starter/test/target.test.ts': true,
 			'scripts/check-reduced-export.ts': true,

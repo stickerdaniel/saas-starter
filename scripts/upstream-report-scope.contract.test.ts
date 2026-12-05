@@ -15,7 +15,7 @@ const SCRIPT = path.join(ROOT, 'scripts/upstream-report-scope.ts');
 
 const steps =
 	(
-		parseYaml(readFileSync(path.join(ROOT, '.github/workflows/static-checks.yml'), 'utf8')) as {
+		parseYaml(readFileSync(path.join(ROOT, '.github/workflows/unit-tests.yml'), 'utf8')) as {
 			jobs: Record<string, { steps?: Array<{ id?: string; run?: string }> } | undefined>;
 		}
 	).jobs['upstream-report-tests']?.steps ?? [];

@@ -55,6 +55,7 @@ on:
       - apps/web/knip.config.ts
       - packages/tooling/src/windows-job-runner.ps1
       - .github/workflows/static-checks.yml
+      - .github/workflows/unit-tests.yml
       - .github/workflows/windows-process-lifecycle.yml
       - .github/workflows/template-setup-windows.yml
       - .github/workflows/create-saas-starter.yml
@@ -111,6 +112,7 @@ on:
       - apps/web/knip.config.ts
       - packages/tooling/src/windows-job-runner.ps1
       - .github/workflows/static-checks.yml
+      - .github/workflows/unit-tests.yml
       - .github/workflows/windows-process-lifecycle.yml
       - .github/workflows/template-setup-windows.yml
       - .github/workflows/create-saas-starter.yml
