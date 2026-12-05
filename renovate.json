@@ -175,6 +175,12 @@
 			"enabled": false
 		},
 		{
+			"description": "Disable @convex-dev/eslint-plugin major updates until the CI bun lint build supports no-time-or-random-in-queries. The 6.x rule throws without a TypeScript node map for the Program node (#1805).",
+			"matchPackageNames": ["@convex-dev/eslint-plugin"],
+			"matchUpdateTypes": ["major"],
+			"enabled": false
+		},
+		{
 			"description": "Disable autumn-js major updates until @useautumn/convex ships an autumn-js 1.x compatible release (#666)",
 			"matchUpdateTypes": ["major"],
 			"enabled": false,
