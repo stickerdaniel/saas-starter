@@ -750,20 +750,34 @@ describe('concurrent preview builds of one branch', () => {
 	});
 
 	it.each([
-		{ created: 'after', branch: 'current', createTime: NOW + 1, deploys: [] },
-		{ created: 'after', branch: 'feature/login', createTime: NOW + 1, deploys: [] },
+		{ branch: 'current', preview: 'current', created: 'after', createTime: NOW + 1, deploys: [] },
 		{
-			created: 'before',
+			branch: 'feature/login',
+			preview: 'feature/login',
+			created: 'after',
+			createTime: NOW + 1,
+			deploys: []
+		},
+		{
 			branch: 'current',
+			preview: 'current',
+			created: 'before',
 			createTime: NOW - 1,
 			deploys: ['bunx convex deploy --preview-create current']
+		},
+		{
+			branch: 'feature/login',
+			preview: 'feature-login',
+			created: 'after',
+			createTime: NOW + 1,
+			deploys: ['bunx convex deploy --preview-create feature/login']
 		}
 	])(
-		'a build of $branch leaves alone a preview of its branch created $created it started',
-		async ({ branch, createTime, deploys: expected }) => {
+		'a build of $branch next to preview $preview created $created its start deploys $deploys',
+		async ({ branch, preview, createTime, deploys: expected }) => {
 			const branchEnv = { ...managed, WORKERS_CI_BRANCH: branch };
 			const h = harness(branchEnv);
-			h.list.mockResolvedValue([branchPreview('other-backend', createTime, branch)]);
+			h.list.mockResolvedValue([branchPreview('other-backend', createTime, preview)]);
 
 			const deployed = deployConvex(detectPlatform(branchEnv), h.execution, h.options.recovery);
 			await (expected.length

@@ -220,16 +220,13 @@ async function branchPreview(
 	const token = execution.env.CONVEX_MANAGEMENT_TOKEN;
 	const projectId = execution.env.CONVEX_PROJECT_ID;
 	if (!token || !projectId) return undefined;
-	const identifier = normalizeIdentifier(branch);
 	try {
 		const previews = await (recovery.management ?? previewManagement).list(
 			token,
 			projectId,
 			execution
 		);
-		return previews.find(
-			(preview) => normalizeIdentifier(preview.previewIdentifier) === identifier
-		);
+		return previews.find((preview) => preview.previewIdentifier === branch);
 	} catch (error) {
 		checkAborted(execution.signal);
 		console.warn(`Could not list the Convex previews: ${(error as Error).message}`);
