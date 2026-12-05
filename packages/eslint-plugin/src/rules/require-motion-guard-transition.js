@@ -10,9 +10,8 @@
  * WCAG-acceptable.
  *
  * Why: fly/slide move content, which prefers-reduced-motion users opted out
- * of (https://github.com/stickerdaniel/saas-starter/issues/475). Two common
- * guards are `duration: skipTransition ? 0 : 200` and
- * `y: prefersReducedMotion.current ? 0 : 8` with `svelte/motion`.
+ * of (https://github.com/stickerdaniel/saas-starter/issues/475). Read
+ * `prefersReducedMotion` from `svelte/motion` in a param value.
  *
  * ❌ <div in:fly></div>
  * ❌ <div in:fly={{ y: 10, duration: 200 }}></div>
