@@ -16,4 +16,11 @@ describe('Codex MCP config', () => {
 		});
 		expect(() => renderCodexConfig(withEnv)).toThrow('has env');
 	});
+
+	it('rejects a variable reference that Codex would pass through literally', () => {
+		const withVariable = JSON.stringify({
+			mcpServers: { tool: { type: 'stdio', command: 'bunx', args: ['--config', '${CONFIG:-a}'] } }
+		});
+		expect(() => renderCodexConfig(withVariable)).toThrow('without expanding it');
+	});
 });

@@ -26,6 +26,10 @@ function serverTable(name: string, server: unknown): string {
 	const fail = (reason: string) => {
 		throw new Error(`.mcp.json server "${name}" ${reason}`);
 	};
+	const literal = (value: string) =>
+		value.includes('${')
+			? fail(`has ${value}; Codex passes \${...} through without expanding it`)
+			: JSON.stringify(value);
 	if (!isRecord(server)) return fail('is not an object');
 	const { type } = server;
 	if (!isTransport(type)) return fail(`has type ${JSON.stringify(type)}; use "stdio" or "http"`);
@@ -37,16 +41,15 @@ function serverTable(name: string, server: unknown): string {
 	const lines = [`[mcp_servers.${tomlKey(name)}]`];
 	if (type === 'http') {
 		if (typeof server.url !== 'string') return fail('needs a string url');
-		lines.push(`url = ${JSON.stringify(server.url)}`);
+		lines.push(`url = ${literal(server.url)}`);
 	} else {
 		const { command, args = [] } = server;
 		if (typeof command !== 'string') return fail('needs a string command');
 		if (!Array.isArray(args) || !args.every((arg) => typeof arg === 'string')) {
 			return fail('needs args as an array of strings');
 		}
-		lines.push(`command = ${JSON.stringify(command)}`);
-		if (args.length > 0)
-			lines.push(`args = [${args.map((arg) => JSON.stringify(arg)).join(', ')}]`);
+		lines.push(`command = ${literal(command)}`);
+		if (args.length > 0) lines.push(`args = [${args.map(literal).join(', ')}]`);
 	}
 	return lines.join('\n');
 }
