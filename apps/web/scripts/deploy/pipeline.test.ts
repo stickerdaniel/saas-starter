@@ -3,16 +3,22 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main, runDeploymentCli } from '../deploy';
+import type { SpawnedCommand, SpawnRequest } from '../process/command-runner';
 import {
+	COMMIT,
 	defaultReply,
+	GENERATION,
 	harness,
-	NOW,
+	PREVIEW_DEPLOY_KEY,
 	previewEnv,
 	productionEnv,
 	quotaEnv,
 	quotaFailure,
-	SITE
+	SITE,
+	type Reply
 } from './__fixtures__/execution';
+import { cliOutput } from './__fixtures__/preview-model';
+import { settledChild as settled } from './__fixtures__/execution';
 import { withCliSignals } from './cli';
 import { DeploymentError } from './execution';
 
@@ -31,6 +37,11 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
+
+const DEPLOY =
+	'bunx convex deploy --preview-name current --cmd-url-env-var-name CONVEX_URL --cmd bun scripts/deploy/preview-guard.ts';
+const deploys = (events: string[]) =>
+	events.filter((event) => event.startsWith('bunx convex deploy'));
 
 describe('deployment pipeline', () => {
 	it('gives the Confect preflight the directory of the backend sources', async () => {
@@ -84,7 +95,9 @@ describe('deployment pipeline', () => {
 			'tolgee tag --filter-extracted --tag preview',
 			'tolgee pull',
 			'codegen',
-			'bunx convex deploy --preview-create current',
+			'bunx convex dashboard --no-open --preview-name current',
+			'git ls-remote origin refs/heads/current',
+			DEPLOY,
 			'bunx convex env set --deployment-name preview-backend CAPABILITY_PROFILE preview',
 			`bunx convex env set --deployment-name preview-backend SITE_URL ${SITE}`,
 			'bunx convex env list --deployment-name preview-backend',
@@ -92,12 +105,13 @@ describe('deployment pipeline', () => {
 			'bunx convex run --deployment-name preview-backend previewDev:ensurePreviewAdmin',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
 			'config',
-			'bun run build'
+			'bun run build',
+			'bunx convex env get PREVIEW_GENERATION --deployment-name preview-backend'
 		]);
 		const requests = h.spawn.mock.calls.map(([request]) => request);
-		const build = requests.at(-1);
+		const build = requests.find((request) => request.command === 'bun');
 		expect(build?.env).toMatchObject({
-			CONVEX_DEPLOY_KEY: 'preview-key',
+			CONVEX_DEPLOY_KEY: PREVIEW_DEPLOY_KEY,
 			SITE_URL: SITE,
 			PUBLIC_SITE_URL: SITE
 		});
@@ -105,7 +119,7 @@ describe('deployment pipeline', () => {
 		expect(
 			requests
 				.filter((request) => request.args[0] === 'convex')
-				.every((request) => request.env.CONVEX_DEPLOY_KEY === 'preview-key')
+				.every((request) => request.env.CONVEX_DEPLOY_KEY === PREVIEW_DEPLOY_KEY)
 		).toBe(true);
 		expect(process.env.CONVEX_DEPLOY_KEY).toBe(hostKey);
 		expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('runtime-secret');
@@ -119,7 +133,7 @@ describe('deployment pipeline', () => {
 		const buildEnvOf = async (env: NodeJS.ProcessEnv) => {
 			const h = harness(env);
 			await main(h.execution, h.options);
-			return h.spawn.mock.calls.at(-1)?.[0].env;
+			return h.spawn.mock.calls.find(([request]) => request.command === 'bun')?.[0].env;
 		};
 
 		expect(await buildEnvOf({ ...previewEnv, ...posthog })).toMatchObject({
@@ -258,42 +272,40 @@ describe('quota recovery through the real exact-attempt runner', () => {
 			'old-1',
 			expect.objectContaining({ timeoutMs: 900_000 })
 		);
-		const first = h.events.indexOf('bunx convex deploy --preview-create current');
-		expect(h.events.slice(first, first + 7)).toEqual([
-			'bunx convex deploy --preview-create current',
+		const first = h.events.indexOf(DEPLOY);
+		expect(h.events.slice(first, first + 9)).toEqual([
+			DEPLOY,
+			'git ls-remote origin refs/heads/current',
 			'git ls-remote --heads origin',
 			'list-previews',
 			'delete:old-1',
 			'wait:10000',
-			'list-previews',
-			'bunx convex deploy --preview-create current'
+			'bunx convex dashboard --no-open --preview-name current',
+			'git ls-remote origin refs/heads/current',
+			DEPLOY
 		]);
 	});
-	it('fails a build whose preview another build replaced while it built', async () => {
-		const h = harness(quotaEnv);
-		const replacement = {
-			name: 'replacement',
-			previewIdentifier: 'current',
-			createTime: NOW + 1,
-			expiresAt: null,
-			deploymentType: 'preview'
-		};
-		h.list.mockImplementation(async () =>
-			h.events.includes('bun run build') ? [replacement] : []
+	it('leaves the preview to a commit pushed before the prune', async () => {
+		let reads = 0;
+		const h = harness(quotaEnv, (request) =>
+			request.args.at(-1) === 'refs/heads/current'
+				? { stdout: `${++reads === 1 ? COMMIT : 'b'.repeat(40)}\trefs/heads/current\n` }
+				: request.args[1] === 'deploy'
+					? quotaFailure
+					: defaultReply(request)
 		);
-
 		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'superseded' });
-		expect(h.events).toContain('bun run build');
+		expect(deploys(h.events)).toHaveLength(1);
+		expect(h.list).not.toHaveBeenCalled();
+		expect(h.remove).not.toHaveBeenCalled();
 	});
 	it('exhausts exactly four total deployments and three individual deletions/delays', async () => {
 		const h = harness(quotaEnv, (request) =>
 			request.args[1] === 'deploy' ? quotaFailure : defaultReply(request)
 		);
 		await expect(main(h.execution, h.options)).rejects.toThrow('Convex deployment failed');
-		expect(
-			h.events.filter((event) => event === 'bunx convex deploy --preview-create current')
-		).toHaveLength(4);
-		expect(h.list).toHaveBeenCalledTimes(7);
+		expect(deploys(h.events)).toHaveLength(4);
+		expect(h.list).toHaveBeenCalledTimes(3);
 		expect(h.remove.mock.calls.map(([, name]) => name)).toEqual(['old-1', 'old-2', 'old-3']);
 		expect(h.sleep).toHaveBeenCalledTimes(3);
 		expect(h.events.filter((event) => event === 'git ls-remote --heads origin')).toHaveLength(3);
@@ -347,7 +359,7 @@ describe('quota recovery through the real exact-attempt runner', () => {
 			);
 			await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'prune_blocked' });
 			expect(h.remove).not.toHaveBeenCalled();
-			expect(h.list).toHaveBeenCalledTimes(1);
+			expect(h.list).not.toHaveBeenCalled();
 		}
 	);
 	it('never deletes when every candidate is live or explicitly protected', async () => {
@@ -374,7 +386,7 @@ describe('quota recovery through the real exact-attempt runner', () => {
 			);
 			h[operation].mockRejectedValue(new DeploymentError('request_failed', 'management failed'));
 			await expect(main(h.execution, h.options)).rejects.toThrow('management failed');
-			expect(h[operation]).toHaveBeenCalledTimes({ list: 2, remove: 1 }[operation]);
+			expect(h[operation]).toHaveBeenCalledTimes(1);
 			expect(h.sleep).not.toHaveBeenCalled();
 			expect(h.events.filter((event) => event.startsWith('bunx convex deploy'))).toHaveLength(1);
 		}
@@ -411,5 +423,235 @@ describe('quota recovery through the real exact-attempt runner', () => {
 		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'aborted' });
 		expect(h.remove).toHaveBeenCalledTimes(1);
 		expect(h.events.filter((event) => event.startsWith('bunx convex deploy'))).toHaveLength(1);
+	});
+});
+
+const isDeploy = (request: SpawnRequest) => request.args[1] === 'deploy';
+const isMarkerRead = (request: SpawnRequest) =>
+	request.args[2] === 'get' && request.args.includes('PREVIEW_GENERATION');
+const deployed = defaultReply({
+	command: 'bunx',
+	args: ['convex', 'deploy'],
+	env: {},
+	output: 'capture'
+});
+const GUARD_FAILED = cliOutput.cmdFailed('bun scripts/deploy/preview-guard.ts');
+const refusal = {
+	exitCode: 1,
+	stderr: `preview-guard: refused (another build marked the preview)\n${GUARD_FAILED}`
+};
+
+/** Deploy replies in order; the last one repeats. */
+function deploySequence(replies: Reply[], env: NodeJS.ProcessEnv = quotaEnv) {
+	let index = 0;
+	return harness(env, (request) =>
+		isDeploy(request) ? replies[Math.min(index++, replies.length - 1)]! : defaultReply(request)
+	);
+}
+
+/** A deploy child that prints its output and runs until the runner stops it. */
+function runningChild(output: string): SpawnedCommand {
+	const exit = Promise.withResolvers<{ exitCode: null; signal: NodeJS.Signals }>();
+	return {
+		stdout: (async function* () {
+			yield '';
+		})(),
+		stderr: (async function* () {
+			yield output;
+			await exit.promise;
+		})(),
+		exited: exit.promise,
+		kill: (signal) => {
+			exit.resolve({ exitCode: null, signal });
+			return true;
+		},
+		release: () => {}
+	};
+}
+
+describe('the final check after the frontend build', () => {
+	async function finish(reply: (count: number) => Reply, signal?: AbortSignal) {
+		let reads = 0;
+		const h = harness(
+			previewEnv,
+			(request) => (isMarkerRead(request) ? reply(++reads) : defaultReply(request)),
+			{ signal }
+		);
+		const saved = process.exitCode ?? 0;
+		process.exitCode = 0;
+		try {
+			await runDeploymentCli(h.execution, h.options);
+			return { exitCode: process.exitCode, reads, events: h.events };
+		} finally {
+			process.exitCode = saved;
+		}
+	}
+	const reported = () => vi.mocked(console.error).mock.calls.flat().join('\n');
+
+	it('passes on the marker of the build generation', async () => {
+		const result = await finish(() => cliOutput.value(GENERATION));
+		expect(result.exitCode).toBe(0);
+		expect(result.events.at(-1)).toBe(
+			'bunx convex env get PREVIEW_GENERATION --deployment-name preview-backend'
+		);
+	});
+
+	it.each([
+		{ name: 'a deleted deployment', reply: cliOutput.deploymentNotFound('preview-backend') },
+		{ name: 'a foreign marker', reply: cliOutput.value(`${'b'.repeat(40)} ${SITE}`) },
+		{ name: 'an absent marker', reply: cliOutput.markerAbsent('preview-backend') }
+	])('fails as superseded on $name', async ({ reply }) => {
+		const result = await finish(() => reply);
+		expect(result.exitCode).toBe(1);
+		expect(reported()).toMatch(/^\[superseded\]/);
+	});
+
+	it('fails after three failed reads', async () => {
+		const result = await finish(() => ({ exitCode: 1, stderr: 'network down' }));
+		expect(result).toMatchObject({ exitCode: 1, reads: 3 });
+		expect(reported()).toMatch(/^\[command_failed\]/);
+	});
+
+	it('keeps an abort an abort', async () => {
+		const controller = new AbortController();
+		const result = await finish(() => {
+			controller.abort();
+			return { exitCode: 1 };
+		}, controller.signal);
+		expect(result).toMatchObject({ exitCode: 1, reads: 1 });
+		expect(reported()).toMatch(/^\[aborted\]/);
+	});
+});
+
+describe('deploy executions', () => {
+	it.each([
+		'Environment variables have changed during push',
+		'Schema was overwritten by another push.',
+		'Schema or environment variables changed during push'
+	])('starts a new attempt after the push collision "%s"', async (message) => {
+		const h = deploySequence([{ exitCode: 1, stderr: `✖ ${message}` }, deployed], previewEnv);
+		await main(h.execution, h.options);
+		expect(deploys(h.events)).toHaveLength(2);
+	});
+
+	it('runs four executions and at most three prunes over mixed failures', async () => {
+		const h = deploySequence([
+			quotaFailure,
+			{ exitCode: 1, stderr: '✖ Schema was overwritten by another push.' },
+			refusal,
+			quotaFailure
+		]);
+		await expect(main(h.execution, h.options)).rejects.toThrow('Convex deployment failed');
+		expect(deploys(h.events)).toHaveLength(4);
+		expect(h.remove).toHaveBeenCalledTimes(1);
+		expect(h.sleep).toHaveBeenCalledTimes(1);
+	});
+
+	it('ends the build when retriable failures continue', async () => {
+		const h = deploySequence([refusal, refusal, refusal, refusal, refusal, deployed]);
+		await expect(main(h.execution, h.options)).rejects.toThrow('Convex deployment failed');
+		expect(deploys(h.events)).toHaveLength(4);
+	});
+
+	it('starts a new attempt after a guard refusal', async () => {
+		const h = deploySequence([refusal, deployed], previewEnv);
+		await main(h.execution, h.options);
+		expect(deploys(h.events)).toHaveLength(2);
+	});
+
+	it('ends the build on a guard failure without the refusal line', async () => {
+		const h = deploySequence(
+			[
+				{
+					exitCode: 1,
+					stderr: `[command_failed] Could not read PREVIEW_GENERATION.\n${GUARD_FAILED}`
+				}
+			],
+			previewEnv
+		);
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'command_failed' });
+		expect(deploys(h.events)).toHaveLength(1);
+	});
+
+	it('ends the build on a signal, whatever the output holds', async () => {
+		const h = deploySequence([
+			{
+				signal: 'SIGKILL',
+				stderr: `${quotaFailure.stderr}\n${refusal.stderr}\n✖ Schema was overwritten by another push.`
+			}
+		]);
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'command_failed' });
+		expect(deploys(h.events)).toHaveLength(1);
+		expect(h.list).not.toHaveBeenCalled();
+		expect(h.remove).not.toHaveBeenCalled();
+		expect(h.sleep).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ kind: 'aborted', controls: (controller: AbortController) => ({ signal: controller.signal }) },
+		{ kind: 'timed_out', controls: () => ({ timeoutMs: 50 }) }
+	])(
+		'keeps an execution that is $kind with the refusal line stopped',
+		async ({ kind, controls }) => {
+			const controller = new AbortController();
+			const h = harness(quotaEnv, defaultReply, controls(controller), {
+				spawn: (request) => {
+					h.events.push([request.command, ...request.args].join(' '));
+					if (!isDeploy(request)) return settled(defaultReply(request));
+					setTimeout(() => controller.abort(), 10);
+					return runningChild(`${quotaFailure.stderr}\n${refusal.stderr}`);
+				}
+			});
+			await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: kind });
+			expect(deploys(h.events)).toHaveLength(1);
+			expect(h.remove).not.toHaveBeenCalled();
+		}
+	);
+
+	it('starts no attempt after a spawn failure', async () => {
+		const h = harness(
+			quotaEnv,
+			defaultReply,
+			{},
+			{
+				spawn: (request) => {
+					h.events.push([request.command, ...request.args].join(' '));
+					if (isDeploy(request))
+						throw Object.assign(new Error('spawn bunx ENOENT'), { code: 'ENOENT' });
+					return settled(defaultReply(request));
+				}
+			}
+		);
+		await expect(main(h.execution, h.options)).rejects.toThrow('Convex deployment failed');
+		expect(deploys(h.events)).toHaveLength(1);
+	});
+});
+
+describe('the preview deploy key', () => {
+	it.each([
+		{ name: 'a missing key', key: undefined },
+		{ name: 'a production key', key: 'prod:backend-1|token' },
+		{ name: 'a development key', key: 'dev:backend-1|token' },
+		{ name: 'a preview key with two fields', key: 'preview:team|token' },
+		{ name: 'a preview key without a token', key: 'preview:team:project|' }
+	])('rejects $name before any Convex command', async ({ key }) => {
+		const h = harness({ ...previewEnv, CONVEX_PREVIEW_DEPLOY_KEY: key });
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'configuration' });
+		expect(h.events.filter((event) => event.startsWith('bunx convex'))).toEqual([]);
+	});
+
+	it('keeps a preview build without a branch on the plain deploy', async () => {
+		const h = harness({ ...previewEnv, VERCEL_GIT_COMMIT_REF: undefined });
+		await main(h.execution, h.options);
+		expect(deploys(h.events)).toEqual(['bunx convex deploy']);
+		expect(h.events.some((event) => event.includes('dashboard'))).toBe(false);
+	});
+
+	it('blocks the prune of a preview build without a branch', async () => {
+		const h = harness({ ...quotaEnv, VERCEL_GIT_COMMIT_REF: undefined }, (request) =>
+			isDeploy(request) ? quotaFailure : defaultReply(request)
+		);
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'prune_blocked' });
+		expect(h.remove).not.toHaveBeenCalled();
 	});
 });

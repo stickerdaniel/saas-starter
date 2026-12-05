@@ -6,9 +6,14 @@ import type {
 } from '../../process/command-runner';
 import { getRequiredVarNames } from '../../validate-convex-env';
 import { createDeploymentExecution, type ExecutionControls } from '../execution';
-import type { Preview } from '../prune-previews';
+import { RequestStatusError } from '../execution';
+import type { Preview, PreviewPushState } from '../prune-previews';
 
 export const SITE = 'https://preview.example.test';
+export const COMMIT = 'a'.repeat(40);
+export const PREVIEW_DEPLOY_KEY = 'preview:team:project|preview-token';
+/** The generation of a `previewEnv` build. */
+export const GENERATION = `${COMMIT} ${SITE}`;
 export const NOW = 1_700_000_000_000;
 export const productionEnv = {
 	WORKERS_CI: '1',
@@ -21,7 +26,8 @@ export const previewEnv = {
 	VERCEL_ENV: 'preview',
 	VERCEL_URL: 'preview.example.test',
 	VERCEL_GIT_COMMIT_REF: 'current',
-	CONVEX_PREVIEW_DEPLOY_KEY: 'preview-key',
+	VERCEL_GIT_COMMIT_SHA: COMMIT,
+	CONVEX_PREVIEW_DEPLOY_KEY: PREVIEW_DEPLOY_KEY,
 	TOLGEE_API_KEY: 'tolgee-secret'
 };
 export const quotaEnv = {
@@ -33,6 +39,7 @@ export const quotaFailure = { exitCode: 1, stderr: '\x1b[31mDeploymentQuotaReach
 
 export interface Reply {
 	exitCode?: number;
+	signal?: NodeJS.Signals;
 	stdout?: string;
 	stderr?: string;
 }
@@ -46,7 +53,19 @@ export function defaultReply(request: SpawnRequest): Reply {
 		return { stdout: JSON.stringify({ version: 1, status: 'complete', processed: 0 }) };
 	}
 	if (request.args[0] === 'convex' && request.args[1] === 'deploy') {
-		return { stdout: 'Deployed https://preview-backend.eu-west-1.convex.cloud' };
+		return {
+			stderr: '✔ Deployed Convex functions to https://preview-backend.eu-west-1.convex.cloud\n'
+		};
+	}
+	if (request.args[0] === 'convex' && request.args[1] === 'dashboard') {
+		const identifier = request.args.at(-1);
+		return {
+			exitCode: 1,
+			stderr: `✖ Error fetching POST  https://api.convex.dev/api/deployment/authorize_preview 404 Not Found: PreviewNotFound: Preview deployment ${identifier} not found: https://api.convex.dev/api/deployment/authorize_preview\n`
+		};
+	}
+	if (request.args[0] === 'convex' && request.args.includes('PREVIEW_GENERATION')) {
+		return { stdout: `${GENERATION}\n` };
 	}
 	if (request.args[0] === 'convex' && request.args.includes('list')) {
 		const values: Record<string, string> = {
@@ -70,7 +89,7 @@ export function defaultReply(request: SpawnRequest): Reply {
 			].join('\n')
 		};
 	}
-	if (request.command === 'git') return { stdout: 'a'.repeat(40) + '\trefs/heads/current\n' };
+	if (request.command === 'git') return { stdout: `${COMMIT}\trefs/heads/current\n` };
 	return {};
 }
 
@@ -81,7 +100,11 @@ export function settledChild(reply: Reply = {}): SpawnedCommand {
 	return {
 		stdout: stream(reply.stdout ?? ''),
 		stderr: stream(reply.stderr ?? ''),
-		exited: Promise.resolve({ exitCode: reply.exitCode ?? 0, signal: null }),
+		exited: Promise.resolve(
+			reply.signal
+				? { exitCode: null, signal: reply.signal }
+				: { exitCode: reply.exitCode ?? 0, signal: null }
+		),
 		kill: vi.fn(() => true),
 		release: vi.fn()
 	};
@@ -146,8 +169,12 @@ export function harness(
 	});
 	const remove = vi.fn(async (_token: string, name: string) => {
 		events.push(`delete:${name}`);
+		if (!previews.some((preview) => preview.name === name)) throw new RequestStatusError(404);
 		previews = previews.filter((preview) => preview.name !== name);
 	});
+	const read = vi.fn(async (_token: string, name: string): Promise<PreviewPushState | null> =>
+		previews.some((preview) => preview.name === name) ? { pushed: true } : null
+	);
 	const confectPreflight = vi.fn(async () => {
 		events.push('codegen');
 		return { added: [], changed: [], removed: [] };
@@ -155,7 +182,18 @@ export function harness(
 	const options = {
 		writeConfig,
 		confectPreflight,
-		recovery: { management: { list, remove }, now: () => NOW, startedAt: NOW }
+		recovery: { management: { list, remove, read }, now: () => NOW }
 	};
-	return { execution, events, spawn, sleep, writeConfig, confectPreflight, list, remove, options };
+	return {
+		execution,
+		events,
+		spawn,
+		sleep,
+		writeConfig,
+		confectPreflight,
+		list,
+		remove,
+		read,
+		options
+	};
 }

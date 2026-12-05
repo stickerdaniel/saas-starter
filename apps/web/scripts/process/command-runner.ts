@@ -103,8 +103,6 @@ export interface CommandRetryOptions {
 	delay?: RetryDelayPolicy;
 	shouldRetry?: (result: CommandFailure, attempt: number) => boolean;
 	onFailedAttempt?: (failure: FailedCommandAttempt) => void | Promise<void>;
-	/** Runs after the delay, right before the given attempt; a throw ends the retries. */
-	beforeRetry?: (attempt: number) => void | Promise<void>;
 }
 
 export interface CommandRetryResult {
@@ -122,11 +120,11 @@ function createAbortError(): Error {
 	return error;
 }
 
-function isAbortError(error: unknown): boolean {
+export function isAbortError(error: unknown): boolean {
 	return error instanceof Error && error.name === 'AbortError';
 }
 
-function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
 		if (signal?.aborted) {
 			reject(createAbortError());
@@ -151,14 +149,13 @@ function defaultCreateTimer(callback: () => void, ms: number): CommandTimer {
 	return { cancel: () => clearTimeout(timer) };
 }
 
-function defaultSpawn(request: SpawnRequest): SpawnedCommand {
+function spawnCommand(request: SpawnRequest, ownProcessGroup: boolean): SpawnedCommand {
 	const child = nodeSpawn(request.command, [...request.args], {
 		cwd: request.cwd,
 		env: request.env,
 		shell: false,
 		windowsHide: true,
-		// A separate process group lets timeout/abort terminate descendants on POSIX.
-		detached: process.platform !== 'win32',
+		detached: ownProcessGroup,
 		stdio:
 			request.output === 'inherit' ? ['inherit', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe']
 	});
@@ -191,6 +188,19 @@ function defaultSpawn(request: SpawnRequest): SpawnedCommand {
 	};
 }
 
+/** A separate process group lets timeout/abort terminate descendants on POSIX. */
+function defaultSpawn(request: SpawnRequest): SpawnedCommand {
+	return spawnCommand(request, process.platform !== 'win32');
+}
+
+/**
+ * Starts a command in the caller's process group, so a signal to that group
+ * reaches the command and every descendant it starts.
+ */
+export function spawnInCallerGroup(request: SpawnRequest): SpawnedCommand {
+	return spawnCommand(request, false);
+}
+
 function defaultKillProcessTree(child: SpawnedCommand, signal: NodeJS.Signals): void {
 	if (child.pid !== undefined && process.platform === 'win32') {
 		const args = ['/PID', String(child.pid), '/T'];
@@ -220,7 +230,7 @@ function defaultKillProcessTree(child: SpawnedCommand, signal: NodeJS.Signals): 
 
 const DEFAULT_DEPENDENCIES: CommandRunnerDependencies = {
 	spawn: defaultSpawn,
-	sleep: defaultSleep,
+	sleep: abortableSleep,
 	createTimer: defaultCreateTimer,
 	killProcessTree: defaultKillProcessTree,
 	baseEnv: process.env
@@ -622,7 +632,6 @@ export async function runCommandWithRetry(
 				attempts: attempt
 			};
 		}
-		await options.beforeRetry?.(attempt + 1);
 	}
 
 	throw new Error('unreachable retry state');
