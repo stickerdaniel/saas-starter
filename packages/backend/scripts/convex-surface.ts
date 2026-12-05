@@ -246,6 +246,7 @@ export function surfaceOf(
 	const recoveredSurface: Surface = new Map();
 	const recoveredModules = new Set<string>();
 	const erasedPromises: string[] = [];
+	const moduleExports = new Map<string, ts.Symbol[]>();
 	for (const statement of source.statements) {
 		if (!ts.isImportDeclaration(statement) || !statement.importClause?.namedBindings) continue;
 		if (!ts.isNamespaceImport(statement.importClause.namedBindings)) continue;
@@ -253,17 +254,17 @@ export function surfaceOf(
 		const moduleName = statement.moduleSpecifier.text
 			.replace(/^\.\.\//, '')
 			.replace(/\.[^.]+$/, '');
+		const alias = checker.getSymbolAtLocation(statement.importClause.namedBindings.name);
+		const exports = alias ? checker.getExportsOfModule(checker.getAliasedSymbol(alias)) : null;
+		if (exports) moduleExports.set(moduleName, exports);
 		const promisedHere = [...protectedIdentifiers].filter((identifier) =>
 			identifier.startsWith(`${moduleName}:`)
 		);
 		if (promisedHere.length === 0) continue;
-		const alias = checker.getSymbolAtLocation(statement.importClause.namedBindings.name);
-		if (!alias) {
+		if (!exports) {
 			erasedPromises.push(...promisedHere);
 			continue;
 		}
-		const imported = checker.getAliasedSymbol(alias);
-		const exports = checker.getExportsOfModule(imported);
 		const isValueExport = (candidate: ts.Symbol): boolean => {
 			const target =
 				candidate.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(candidate) : candidate;
@@ -295,6 +296,67 @@ export function surfaceOf(
 			wildcardFailed = true;
 		}
 		if (wildcard && wildcardRecovered && !wildcardFailed) recoveredModules.add(moduleName);
+	}
+	// An erased export `foo:bar` makes FilterApi drop the `foo.bar` node from
+	// `api` and `internal`, together with the namespace of a module `foo/bar`
+	// that Convex still deploys. The unfiltered `fullApi` keeps that node, typed
+	// by Convex's own per-module mapping.
+	const apiDeclaration = checker
+		.getExportsOfModule(moduleSymbol)
+		.find((exported) => exported.getName() === 'api')?.valueDeclaration;
+	const fullApiNode =
+		apiDeclaration &&
+		ts.isVariableDeclaration(apiDeclaration) &&
+		apiDeclaration.type &&
+		ts.isTypeReferenceNode(apiDeclaration.type)
+			? apiDeclaration.type.typeArguments?.[0]
+			: undefined;
+	const fullApi = fullApiNode && checker.getTypeFromTypeNode(fullApiNode);
+	const propertyType = (type: ts.Type, name: string): ts.Type | undefined => {
+		const property = checker.getPropertyOfType(type, name);
+		return property && checker.getTypeOfSymbol(property);
+	};
+	const erasedExport = (moduleName: string, exportName: string): boolean => {
+		const exported = moduleExports
+			.get(moduleName)
+			?.find((candidate) => candidate.getName() === exportName);
+		const declaration = exported?.valueDeclaration ?? exported?.declarations?.[0];
+		if (!exported || !declaration) return false;
+		const type = checker.getTypeOfSymbolAtLocation(exported, declaration);
+		return Boolean(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown));
+	};
+	for (const [moduleName, exports] of moduleExports) {
+		// A promise reaches this module through its own path, a path below it
+		// such as `foo/bar/baz:*` from `(api as any).foo.bar.baz`, or a namespace
+		// above it such as `foo/bar:*` for the module `foo/bar/x`.
+		const promisedHere = [...protectedIdentifiers].filter((identifier) => {
+			const [promisedPath = '', name] = identifier.split(':');
+			return (
+				promisedPath === moduleName ||
+				promisedPath.startsWith(`${moduleName}/`) ||
+				(name === '*' && moduleName.startsWith(`${promisedPath}/`))
+			);
+		});
+		if (promisedHere.length === 0) continue;
+		const segments = moduleName.split('/');
+		const shadowed = segments.some(
+			(segment, index) => index > 0 && erasedExport(segments.slice(0, index).join('/'), segment)
+		);
+		if (!shadowed) continue;
+		if (!fullApi) {
+			erasedPromises.push(...promisedHere);
+			continue;
+		}
+		const node = segments.reduce<ts.Type | undefined>(
+			(type, segment) => type && propertyType(type, segment),
+			fullApi
+		);
+		if (!node) continue;
+		for (const exported of exports) {
+			const type = propertyType(node, exported.getName());
+			const registration = type && registrationOf(type);
+			if (registration) recoveredSurface.set(`${moduleName}:${exported.getName()}`, registration);
+		}
 	}
 	if (erasedPromises.length > 0) {
 		throw new Error(

@@ -169,6 +169,25 @@ describe('surfaceOf', () => {
 		);
 	});
 
+	// FilterApi drops an any export together with the module namespaces below
+	// its path, yet Convex still deploys those modules.
+	it.each([
+		['a namespace above them', ['foo/bar:*']],
+		['a cast to one function', ['foo/bar/baz:*', 'foo/bar/x/deep:*']]
+	])('keeps the modules below a recovered adapter export for %s', async (_, promised) => {
+		const surface = await freshSurfaceOf(
+			path.join(__dirname, '__fixtures__/convex-surface-any-nested'),
+			new Set(promised)
+		);
+		expect(surface).toEqual(
+			new Map([
+				['foo/bar:baz', { kind: 'query', visibility: 'public' }],
+				['foo/bar:keep', { kind: 'mutation', visibility: 'internal' }],
+				['foo/bar/x:deep', { kind: 'query', visibility: 'public' }]
+			])
+		);
+	});
+
 	it('does not make an unrelated any export fatal', () => {
 		expect(surfaceOf(path.join(__dirname, '__fixtures__/convex-surface-any'))).toEqual(
 			new Map([['broken:keep', { kind: 'query', visibility: 'public' }]])
