@@ -1,0 +1,131 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { appOrigin, REPO_ROOT, translationCommand } from './app.ts';
+import { blankCredentials } from './credentials.ts';
+import { stackInputEnv, zoneInputs } from './inputs.ts';
+import { runKey } from './run-key.ts';
+import { resolveStage, type ResolveOrigin } from './stage.ts';
+
+export const INFRA_ROOT = import.meta.dirname;
+
+export const ENTRY_ENV = { DO_NOT_TRACK: '1', CI: 'true', VERCEL: '' } as const;
+
+export const DEFAULT_JOB_TIMEOUT_MINUTES = 60;
+
+export interface PullRequestState {
+	readonly open: boolean;
+	readonly headSha: string;
+}
+
+export interface EntryDeps {
+	readonly env: NodeJS.ProcessEnv;
+	readonly now: () => number;
+	readonly checkedOutSha: () => string;
+	readonly pullRequest: (number: number) => Promise<PullRequestState>;
+	readonly run: (
+		command: readonly string[],
+		options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }
+	) => Promise<number>;
+	readonly log: (line: string) => void;
+}
+
+function entryArgs(args: readonly string[]) {
+	const { values } = parseArgs({
+		args: [...args],
+		options: { stage: { type: 'string' }, adopt: { type: 'boolean', default: false } },
+		strict: true,
+		allowPositionals: false
+	});
+	if (!values.stage) throw new Error('--stage is required.');
+	return { stage: values.stage, adopt: values.adopt };
+}
+
+function jobTimeoutMinutes(env: NodeJS.ProcessEnv): number {
+	const value = env.DEPLOY_JOB_TIMEOUT_MINUTES;
+	return value ? Number(value) : DEFAULT_JOB_TIMEOUT_MINUTES;
+}
+
+function attemptId(env: NodeJS.ProcessEnv, startedAt: number): string {
+	return env.GITHUB_RUN_ID
+		? `${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT ?? '1'}`
+		: `local-${startedAt}`;
+}
+
+export async function deploy(
+	args: readonly string[],
+	deps: EntryDeps,
+	resolveOrigin: ResolveOrigin = appOrigin
+): Promise<number> {
+	const { stage: name, adopt } = entryArgs(args);
+	const { zone } = zoneInputs(deps.env);
+	const stage = resolveStage(name, zone, resolveOrigin);
+	const sha = deps.checkedOutSha();
+	if (stage.pullRequest !== null) {
+		const pullRequest = await deps.pullRequest(stage.pullRequest);
+		if (!pullRequest.open || pullRequest.headSha !== sha) {
+			deps.log(
+				pullRequest.open
+					? `Pull request ${stage.pullRequest} moved to ${pullRequest.headSha}; ${sha} stays undeployed.`
+					: `Pull request ${stage.pullRequest} is closed; nothing deployed.`
+			);
+			return 0;
+		}
+	}
+	const env = { ...deps.env, ...ENTRY_ENV };
+	const translations = await deps.run(translationCommand(stage), {
+		cwd: REPO_ROOT,
+		env: { ...env, ...blankCredentials() }
+	});
+	if (translations !== 0) return translations;
+	const startedAt = deps.now();
+	const key = runKey({
+		id: attemptId(deps.env, startedAt),
+		startedAt,
+		jobTimeoutMinutes: jobTimeoutMinutes(deps.env)
+	});
+	return deps.run(
+		[
+			path.join(INFRA_ROOT, 'node_modules/.bin/alchemy'),
+			'deploy',
+			'--stage',
+			stage.name,
+			...(adopt ? ['--adopt'] : [])
+		],
+		{ cwd: INFRA_ROOT, env: { ...env, ...stackInputEnv({ sha, runKey: key }) } }
+	);
+}
+
+async function githubPullRequest(env: NodeJS.ProcessEnv, number: number) {
+	const repository = env.GITHUB_REPOSITORY;
+	const token = env.GITHUB_TOKEN || env.GH_TOKEN;
+	if (!repository || !token)
+		throw new Error('A pull request stage needs GITHUB_REPOSITORY and GITHUB_TOKEN.');
+	const response = await fetch(`https://api.github.com/repos/${repository}/pulls/${number}`, {
+		headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}` }
+	});
+	if (!response.ok)
+		throw new Error(`GitHub answered ${response.status} for pull request ${number}.`);
+	const body = (await response.json()) as { state: string; head: { sha: string } };
+	return { open: body.state === 'open', headSha: body.head.sha };
+}
+
+export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
+	env,
+	now: Date.now,
+	checkedOutSha: () =>
+		execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
+	pullRequest: (number) => githubPullRequest(env, number),
+	run: async (command, options) =>
+		Bun.spawn([...command], { ...options, stdio: ['inherit', 'inherit', 'inherit'] }).exited,
+	log: (line) => console.log(line)
+});
+
+if (import.meta.main) {
+	process.exitCode = await deploy(process.argv.slice(2), processDeps(process.env)).catch(
+		(error: unknown) => {
+			console.error(error instanceof Error ? error.message : String(error));
+			return 1;
+		}
+	);
+}

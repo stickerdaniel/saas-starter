@@ -1,0 +1,95 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { blankCredentials } from './credentials.ts';
+import type { Build, ResolveOrigin, Stage } from './stage.ts';
+
+export const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+export const WEB_ROOT = path.join(REPO_ROOT, 'apps/web');
+export const BACKEND_ROOT = path.join(REPO_ROOT, 'packages/backend');
+
+const RELEASE = 'apps/web/scripts/release';
+
+export interface AppStageInput {
+	readonly build: Build;
+	readonly origin: string;
+	readonly sha: string;
+	readonly convex?: { readonly url: string; readonly siteUrl: string };
+}
+
+export interface RuntimeBindings {
+	readonly vars: Record<string, string>;
+	readonly secrets: Record<string, string>;
+}
+
+function stackInput<T>(args: readonly string[]): T {
+	try {
+		return JSON.parse(
+			execFileSync('bun', [`${RELEASE}/stack-inputs.ts`, ...args], {
+				cwd: REPO_ROOT,
+				env: { ...process.env, ...blankCredentials() },
+				encoding: 'utf8',
+				stdio: ['ignore', 'pipe', 'pipe']
+			})
+		) as T;
+	} catch (error) {
+		const stderr = (error as { stderr?: string }).stderr?.trim();
+		throw new Error(stderr || `The app refused stack-inputs ${args[0]}.`, { cause: error });
+	}
+}
+
+function stageArgs(input: AppStageInput): string[] {
+	return [
+		'--build',
+		input.build,
+		'--origin',
+		input.origin,
+		'--sha',
+		input.sha,
+		...(input.convex
+			? ['--convex-url', input.convex.url, '--convex-site-url', input.convex.siteUrl]
+			: [])
+	];
+}
+
+export const appOrigin: ResolveOrigin = (build, platformUrl) =>
+	stackInput<string>(['origin', '--build', build, '--platform-url', platformUrl]);
+
+export const appBuildMap = (input: AppStageInput) =>
+	stackInput<Record<string, string>>(['build', ...stageArgs(input)]);
+
+export const appRuntime = (input: AppStageInput) =>
+	stackInput<RuntimeBindings>(['runtime', ...stageArgs(input)]);
+
+export const appWorkerRoutes = () => stackInput<string[]>(['routes']);
+
+export const buildEnvFor = (input: AppStageInput) => ({
+	...appBuildMap(input),
+	...blankCredentials(),
+	RELEASE_GATES: 'passed'
+});
+
+export function gateCommands(stage: Stage): {
+	readonly prepare: string;
+	readonly afterPush: string;
+} {
+	const managed = ['--key-deployment', '--managed-site-url', stage.origin];
+	return stage.build === 'production'
+		? {
+				prepare: ['bun', `${RELEASE}/prepare.ts`, '--validate-production', ...managed].join(' '),
+				afterPush: ['bun', `${RELEASE}/after-push.ts`, ...managed].join(' ')
+			}
+		: {
+				prepare: ['bun', `${RELEASE}/prepare.ts`].join(' '),
+				afterPush: [
+					'bun',
+					`${RELEASE}/after-push.ts`,
+					'--key-deployment',
+					'--preview-site-url',
+					stage.origin
+				].join(' ')
+			};
+}
+
+export function translationCommand(stage: Stage): readonly string[] {
+	return ['bun', `${RELEASE}/translations.ts`, ...(stage.kind === 'preview' ? ['--preview'] : [])];
+}
