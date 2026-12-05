@@ -3,18 +3,19 @@ import path from 'node:path';
 import type { CloudflareBuild } from '../build-target';
 import { WEB_ROOT } from './target';
 
+export const RUNTIME_ONLY_ITEMS = ['CONVEX_INTERNAL_URL', 'AUTH_E2E_TEST_SECRET'] as const;
+
 export const RUNTIME_ITEMS = [
 	'VARLOCK_ENV',
 	'PUBLIC_CONVEX_URL',
 	'PUBLIC_CONVEX_SITE_URL',
-	'CONVEX_INTERNAL_URL',
 	'PUBLIC_POSTHOG_API_KEY',
 	'PUBLIC_POSTHOG_HOST',
 	'PUBLIC_POSTHOG_ALLOWED_HOSTS',
 	'PUBLIC_SENTRY_DSN',
 	'PUBLIC_SNAPDOM_PROXY_URL',
 	'PUBLIC_SITE_URL',
-	'AUTH_E2E_TEST_SECRET'
+	...RUNTIME_ONLY_ITEMS
 ] as const;
 
 export const BUILD_OR_DEPLOY_ITEMS = [
@@ -80,7 +81,13 @@ export interface StageEnvInput {
 	readonly convex?: ConvexUrls;
 }
 
+const blanks = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, '']));
+
 export function buildMap(input: StageEnvInput): Record<string, string> {
+	return { ...stageValues(input), ...blanks(RUNTIME_ONLY_ITEMS) };
+}
+
+function stageValues(input: StageEnvInput): Record<string, string> {
 	return {
 		CLOUDFLARE_BUILD: input.build,
 		VARLOCK_ENV: input.build,
@@ -92,7 +99,7 @@ export function buildMap(input: StageEnvInput): Record<string, string> {
 		SITE_URL: input.origin,
 		APP_BUILD_SHA: input.sha,
 		__VARLOCK_ENV: '',
-		...(input.build === 'preview' && Object.fromEntries(PREVIEW_BLANKS.map((name) => [name, ''])))
+		...(input.build === 'preview' && blanks(PREVIEW_BLANKS))
 	};
 }
 
@@ -147,5 +154,5 @@ export function runtimeBindings(
 	input: StageEnvInput,
 	env: NodeJS.ProcessEnv = process.env
 ): RuntimeBindings {
-	return projectRuntimeGraph(loadVarlockGraph({ ...env, ...buildMap(input) }));
+	return projectRuntimeGraph(loadVarlockGraph({ ...env, ...stageValues(input) }));
 }

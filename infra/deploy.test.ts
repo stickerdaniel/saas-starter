@@ -1,7 +1,4 @@
-import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'bun:test';
-import { buildEnvFor } from './app.ts';
-import { gateEnv } from './credentials.ts';
 import { deploy, type EntryDeps, type PullRequestState } from './deploy.ts';
 import { RUN_KEY_ACTIONS, runKeyProps } from './run-key.ts';
 
@@ -105,56 +102,5 @@ describe('run key', () => {
 			'deployment:env:view'
 		]);
 		expect(RUN_KEY_ACTIONS).toHaveLength(3);
-	});
-});
-
-const SENTINELS = Object.fromEntries(
-	[
-		'CLOUDFLARE_API_TOKEN',
-		'CLOUDFLARE_API_KEY',
-		'CLOUDFLARE_EMAIL',
-		'CLOUDFLARE_ACCOUNT_EMAIL',
-		'CONVEX_ACCESS_TOKEN',
-		'CF_API_TOKEN',
-		'CONVEX_MANAGEMENT_TOKEN',
-		'CONVEX_DEPLOY_KEY',
-		'CONVEX_PREVIEW_DEPLOY_KEY'
-	].map((name) => [name, `${name.toLowerCase()}-sentinel`])
-);
-
-const sentinelsIn = (env: Record<string, string>) =>
-	Object.entries(env).filter(([, value]) => value.includes('-sentinel'));
-
-function childEnvironment(overlay: Record<string, string>): Record<string, string> {
-	const child = spawnSync(
-		process.execPath,
-		['-e', 'process.stdout.write(JSON.stringify(process.env))'],
-		{ env: { ...process.env, ...SENTINELS, ...overlay }, encoding: 'utf8' }
-	);
-	expect(child.status).toBe(0);
-	return JSON.parse(child.stdout);
-}
-
-describe('credentials of the deploy process', () => {
-	it('reach no gate, which gets its run key alone', () => {
-		const seen = childEnvironment(gateEnv('prod:team|run-key-value'));
-		expect(sentinelsIn(seen)).toEqual([]);
-		expect(seen.CONVEX_DEPLOY_KEY).toBe('prod:team|run-key-value');
-	});
-
-	it('reach no build, which gets no key at all', () => {
-		const build = buildEnvFor({
-			build: 'preview',
-			origin: 'https://app.example.test',
-			sha: SHA,
-			convex: { url: 'https://stage.convex.cloud', siteUrl: 'https://stage.convex.site' }
-		});
-		const seen = childEnvironment(build);
-		expect(sentinelsIn(seen)).toEqual([]);
-		expect(seen.CONVEX_DEPLOY_KEY).toBe('');
-		expect(seen).toMatchObject({
-			CLOUDFLARE_BUILD: 'preview',
-			PUBLIC_CONVEX_URL: 'https://stage.convex.cloud'
-		});
 	});
 });

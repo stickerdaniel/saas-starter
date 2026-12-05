@@ -58,6 +58,16 @@ describe('build map', () => {
 		});
 	});
 
+	it('blanks every runtime-only value the parent environment holds', () => {
+		const seen: Record<string, string | undefined> = {
+			...process.env,
+			CONVEX_INTERNAL_URL: 'http://convex.internal:3210',
+			AUTH_E2E_TEST_SECRET: 'e2e-secret-sentinel',
+			...buildMap(stage('production'))
+		};
+		expect(seen).toMatchObject({ CONVEX_INTERNAL_URL: '', AUTH_E2E_TEST_SECRET: '' });
+	});
+
 	it('keeps the telemetry of a production build', () => {
 		const seen = { ...process.env, ...PRODUCTION_TELEMETRY, ...buildMap(stage('production')) };
 		expect(seen).toMatchObject(PRODUCTION_TELEMETRY);
