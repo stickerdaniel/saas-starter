@@ -51,8 +51,8 @@ function stageArgs(input: AppStageInput): string[] {
 	];
 }
 
-export const appOrigin: ResolveOrigin = (build, platformUrl) =>
-	stackInput<string>(['origin', '--build', build, '--platform-url', platformUrl]);
+export const appOrigin: ResolveOrigin = (kind, platformUrl) =>
+	stackInput<string>(['origin', '--kind', kind, '--platform-url', platformUrl]);
 
 export const appBuildMap = (input: AppStageInput) =>
 	stackInput<Record<string, string>>(['build', ...stageArgs(input)]);

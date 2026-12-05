@@ -54,6 +54,19 @@ describe('stage decisions', () => {
 		});
 	});
 
+	it.each([
+		['the production origin', undefined],
+		['conflicting production origins', 'https://other.example.test']
+	])('gives shape its own Worker origin while the parent holds %s', (_case, siteUrl) => {
+		process.env.PUBLIC_SITE_URL = 'https://app.example.test';
+		if (siteUrl) process.env.SITE_URL = siteUrl;
+		else delete process.env.SITE_URL;
+		expect(resolveStage('shape', ZONE, appOrigin)).toMatchObject({
+			build: 'production',
+			origin: 'https://saas-starter-shape.zone.workers.dev'
+		});
+	});
+
 	it.each(['main', 'pr-0', 'pr-1a', 'PR-1', 'shadow-2'])('refuses the stage %s', (name) => {
 		expect(() => resolveStage(name, ZONE, appOrigin)).toThrow(/none of prod/);
 	});

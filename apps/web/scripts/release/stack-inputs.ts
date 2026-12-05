@@ -18,6 +18,12 @@ function cloudflareBuild(value: string): CloudflareBuild {
 	return build;
 }
 
+function stageKind(value: string): 'production' | 'preview' {
+	if (value !== 'production' && value !== 'preview')
+		throw new DeploymentError('configuration', '--kind must be production or preview.');
+	return value;
+}
+
 function stageInput(args: readonly string[]): StageEnvInput {
 	const values = parseGateArgs(args, {
 		build: { type: 'string' },
@@ -43,12 +49,12 @@ export function stackInput(args: readonly string[], env: NodeJS.ProcessEnv): unk
 	switch (command) {
 		case 'origin': {
 			const values = parseGateArgs(rest, {
-				build: { type: 'string' },
+				kind: { type: 'string' },
 				'platform-url': { type: 'string' }
 			});
 			return resolveDeploymentSiteOrigin(
 				{
-					isPreview: cloudflareBuild(required(values, 'build')) === 'preview',
+					isPreview: stageKind(required(values, 'kind')) === 'preview',
 					siteUrl: required(values, 'platform-url')
 				},
 				env

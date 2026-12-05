@@ -21,7 +21,7 @@ export interface Stage {
 	readonly outputTail: number | undefined;
 }
 
-export type ResolveOrigin = (build: Build, platformUrl: string) => string;
+export type ResolveOrigin = (kind: Stage['kind'], platformUrl: string) => string;
 
 const PULL_REQUEST = /^pr-([1-9]\d*)$/;
 
@@ -50,7 +50,7 @@ export function resolveStage(name: string, zone: Zone, resolveOrigin: ResolveOri
 		...decided,
 		workerName,
 		platformUrl,
-		origin: resolveOrigin(decided.build, platformUrl),
+		origin: resolveOrigin(decided.kind, platformUrl),
 		convex: decided.kind === 'production' ? { type: 'prod' } : { type: 'preview', reference: name },
 		retain: decided.kind === 'production',
 		outputTail: decided.build === 'production' ? 0 : undefined
