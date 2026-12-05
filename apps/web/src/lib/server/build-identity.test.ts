@@ -1,8 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { GET } from '../../routes/.well-known/e2e-config.json/+server';
-import { buildIdentity } from './build-identity';
 
 const SHA = '2641f7b6c0ffee2641f7b6c0ffee2641f7b6c0ff';
 const BACKENDS = {
@@ -10,39 +9,60 @@ const BACKENDS = {
 	convexSiteUrl: 'https://valuable-reindeer-521.eu-west-1.convex.site'
 };
 
+const deployed = vi.hoisted(() => ({
+	document: undefined as unknown,
+	env: {} as Record<string, unknown>
+}));
+
 vi.mock('$app/env', () => ({ version: '2641f7b6c0ffee2641f7b6c0ffee2641f7b6c0ff' }));
 vi.mock('$app/env/public', () => ({
 	PUBLIC_CONVEX_URL: 'https://valuable-reindeer-521.eu-west-1.convex.cloud',
 	PUBLIC_CONVEX_SITE_URL: 'https://valuable-reindeer-521.eu-west-1.convex.site'
 }));
+vi.mock('./build-document', () => ({
+	get buildDocument() {
+		return deployed.document;
+	}
+}));
+vi.mock('cloudflare:workers', () => ({
+	get env() {
+		return deployed.env;
+	}
+}));
 
-const served = async (platform: Pick<App.Platform, 'env'> | undefined) => {
-	const response = await GET({ platform } as RequestEvent<never, never>);
+const served = async () => {
+	const response = await GET({} as RequestEvent<never, never>);
 	return { response, body: await response.json() };
 };
 
+beforeEach(() => {
+	deployed.document = undefined;
+	deployed.env = {};
+});
+
 describe('served build identity', () => {
 	it('names the compiled build, both backends and the Worker version', async () => {
-		const versionId = '9b1d2c3e-4f50-4a61-8b72-9c83d94ea5fb';
-		const { response, body } = await served({
-			env: { CF_VERSION_METADATA: { id: versionId, tag: '', timestamp: '2026-12-06T00:00:00Z' } }
-		});
+		const versionId = '04baee83-ecf6-417c-8321-dba0c043c08f';
+		deployed.env = {
+			CF_VERSION_METADATA: { id: versionId, tag: '', timestamp: '2026-12-05T17:10:36.768Z' }
+		};
+		const { response, body } = await served();
 		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(body).toEqual({ sourceSha: SHA, ...BACKENDS, versionId });
 	});
 
-	it('names the build and both backends on a target without the binding', async () => {
-		expect((await served(undefined)).body).toEqual({ sourceSha: SHA, ...BACKENDS });
+	it('names the build and both backends on a target without the binding or a build document', async () => {
+		expect((await served()).body).toEqual({ sourceSha: SHA, ...BACKENDS });
 	});
 
-	it('adds the build UUID the build document records', () => {
+	it('adds the build UUID the build document records', async () => {
 		const buildUuid = 'af02cb78-33ba-40b7-955e-90c69d6381fb';
-		const compiled = { sourceSha: SHA, ...BACKENDS };
-		expect(
-			buildIdentity({ ...compiled, document: JSON.stringify({ buildUuid }) }, undefined)
-		).toMatchObject({ buildUuid });
-		expect(
-			buildIdentity({ ...compiled, document: '{"buildUuid":"build-7"}' }, undefined).buildUuid
-		).toBeUndefined();
+		deployed.document = JSON.stringify({ buildUuid, generatedAt: '2026-12-05T17:10:36.768Z' });
+		expect((await served()).body).toEqual({ sourceSha: SHA, ...BACKENDS, buildUuid });
+	});
+
+	it('leaves out a build UUID that is not one', async () => {
+		deployed.document = '{"buildUuid":"build-7"}';
+		expect((await served()).body).toEqual({ sourceSha: SHA, ...BACKENDS });
 	});
 });

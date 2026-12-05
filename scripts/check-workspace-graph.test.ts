@@ -557,6 +557,16 @@ describe('rule 6: every package specifier is declared by its workspace', () => {
 		).toEqual([]);
 	});
 
+	it('passes the Workers runtime module only beside the Cloudflare adapter', () => {
+		const files = { 'apps/web/src/a.ts': "const { env } = await import('cloudflare:workers');" };
+		expect(packagesOf(files)).toEqual([
+			'rule 6: apps/web/src/a.ts:1 imports cloudflare:workers, and @repo/web declares no cloudflare:workers'
+		]);
+		expect(
+			packagesOf(files, withDependencies('@repo/web', { '@sveltejs/adapter-cloudflare': '8.0.2' }))
+		).toEqual([]);
+	});
+
 	it('applies rules 5 and 6 to every kind of file it reads', () => {
 		const tree = checkout(STARTER, {
 			'apps/web/src/routes/layout.css':

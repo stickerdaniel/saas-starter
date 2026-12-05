@@ -65,7 +65,8 @@ export default {
 		'shadcn-svelte',
 		// Loaded by @sveltejs/adapter-auto when deploying to Vercel; the Vercel path stays
 		// alive through .github/workflows/e2e-preview-vercel.yml and vercel.json.
-		'@sveltejs/adapter-vercel'
+		'@sveltejs/adapter-vercel',
+		'cloudflare'
 	],
 	ignoreBinaries: [],
 	ignoreExportsUsedInFile: true,

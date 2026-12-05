@@ -3,14 +3,7 @@ import { PUBLIC_CONVEX_SITE_URL, PUBLIC_CONVEX_URL } from '$app/env/public';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { BuildUuid, SourceSha } from './auth-proxy';
-
-const [buildDocument] = Object.values(
-	import.meta.glob('/src/lib/server/_generated/e2e-config.json', {
-		eager: true,
-		query: '?raw',
-		import: 'default'
-	})
-);
+import { buildDocument } from './build-document';
 
 const decodeBuildDocument = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Struct({ buildUuid: Schema.optional(BuildUuid) }))
