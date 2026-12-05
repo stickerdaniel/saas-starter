@@ -75,6 +75,30 @@ async function wouldPromptOnUnload(page: Page): Promise<boolean> {
  */
 const CONVEX_UNLOAD_WARNING_SETTLE_MS = 2000;
 
+/**
+ * Serve a newer build at the version endpoint, then report a Convex server
+ * error nobody handled, which makes the layout check the version at once
+ * instead of after the five-minute poll.
+ */
+async function announceDeploy(page: Page): Promise<void> {
+	await page.route('**/_app/version.json', (route) =>
+		route.fulfill({ json: { version: 'next-deploy' }, headers: { 'cache-control': 'no-store' } })
+	);
+	await page.evaluate(() =>
+		window.dispatchEvent(
+			Object.assign(new Event('unhandledrejection'), {
+				reason: new Error(
+					'[CONVEX Q(support/readState:unreadAdminReplyCount)] [Request ID: e2e] Server Error'
+				)
+			})
+		)
+	);
+}
+
+function reloadNotice(page: Page) {
+	return page.locator('[data-sonner-toast]').filter({ hasText: /new version is available/i });
+}
+
 test.describe('Upload navigation guard', () => {
 	test.beforeEach(async ({ page }) => {
 		await page.goto('/app/ai-chat');
@@ -147,6 +171,48 @@ test.describe('Upload navigation guard', () => {
 		});
 		await expect(notice).toBeVisible({ timeout: 10000 });
 		expect(page.url()).toBe(urlBeforeClick);
+	});
+
+	// Cheaper layers rejected because: the version endpoint, the Convex unload
+	// warning, the browser's leave check and the reload itself only meet in a
+	// built app in a real browser.
+	test.describe('when a new deploy is detected in an idle tab', () => {
+		test.beforeEach(async ({ page }) => {
+			test.skip(await servedByDevServer(page), 'The dev server never reports a new version');
+		});
+
+		test('the reload notice appears and the transfer keeps running', async ({
+			page,
+			workerAccounts
+		}) => {
+			const storagePost = page.waitForRequest(STORAGE_UPLOAD);
+			await stallUpload(page);
+			await attachNotes(page, workerAccounts.user, 'in-flight.txt');
+			await storagePost;
+			await expect(uploadInFlight(page)).toBeVisible({ timeout: 15000 });
+
+			await announceDeploy(page);
+
+			await expect(reloadNotice(page)).toBeVisible({ timeout: 10000 });
+			await page.waitForTimeout(CONVEX_UNLOAD_WARNING_SETTLE_MS);
+			expect(await wouldPromptOnUnload(page)).toBe(true);
+			await expect(uploadInFlight(page)).toBeVisible();
+		});
+
+		test('the draft survives the reload', async ({ page }) => {
+			const draft = 'Draft written before the deploy';
+			await page.locator('textarea').fill(draft);
+			const threadUrl = page.url();
+
+			await announceDeploy(page);
+			const reloaded = page.waitForEvent('load');
+			await reloadNotice(page).getByRole('button', { name: 'Reload' }).click();
+			await reloaded;
+			await waitForAuthenticated(page);
+
+			expect(page.url()).toBe(threadUrl);
+			await expect(page.locator('textarea')).toHaveValue(draft, { timeout: 10000 });
+		});
 	});
 
 	test.describe('when a chunk fails to load', () => {

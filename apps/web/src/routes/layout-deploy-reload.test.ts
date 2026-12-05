@@ -68,6 +68,7 @@ vi.mock('#lib/components/authenticated/investigation-bar.svelte', () => state.pa
 vi.mock('#lib/components/billing/checkout-provider.svelte', () => state.passthrough());
 vi.mock('#lib/components/global-search/global-search-shell.svelte', () => state.passthrough());
 vi.mock('#lib/components/RouteProgress.svelte', () => state.passthrough());
+vi.mock('#lib/components/deploy-version-watch.svelte', () => state.passthrough());
 vi.mock(
 	'#lib/components/upload-guard-notice.svelte',
 	() => import('./test-fixtures/UploadsProbe.svelte')
@@ -102,11 +103,18 @@ function navigate(from: string, to: string, type: BeforeNavigate['type'] = 'link
 	return cancelled;
 }
 
+let chunkFailureHold: (() => boolean) | undefined;
+
 beforeEach(() => {
 	state.updated.current = false;
 	state.beforeNavigate = [];
 	// app.html installs the deploy recovery hook before the app starts.
-	vi.stubGlobal('__deployRecovery', { hold: () => () => {} });
+	vi.stubGlobal('__deployRecovery', {
+		hold: (next: () => boolean) => {
+			chunkFailureHold = next;
+			return () => {};
+		}
+	});
 	// The clock-skew measurement waits for an idle period this test never gives it.
 	vi.stubGlobal('requestIdleCallback', () => 0);
 	vi.stubGlobal(
@@ -159,6 +167,15 @@ describe('navigation after a deploy', () => {
 	it('stays a client navigation while no deploy is detected', () => {
 		expect(navigate('https://example.com/en', 'https://example.com/en/pricing')).toBe(false);
 		expect(documentLoads).toEqual([]);
+	});
+
+	it('keeps the page on a failed chunk import once a deploy is detected', () => {
+		expect(chunkFailureHold?.()).toBe(false);
+
+		state.updated.current = true;
+
+		expect(chunkFailureHold?.()).toBe(true);
+		expect(provided.uploads!.heldReloadCount).toBe(1);
 	});
 
 	it('keeps the document while a file is uploading', () => {

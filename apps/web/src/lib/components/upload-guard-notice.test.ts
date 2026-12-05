@@ -7,13 +7,16 @@ vi.mock('svelte', () =>
 );
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 vi.mock('@repo/ui/src/theme.svelte.ts', () => ({ mode: { current: 'light' } }));
+vi.mock('$app/state', () => import('./test-fixtures/updated-state.svelte.ts'));
 vi.mock('@tolgee/svelte', async () => {
 	const { readable } = await import('svelte/store');
 	return { getTranslate: () => ({ t: readable((key: string) => key) }) };
 });
 
 import { toast } from 'svelte-sonner';
+import { AnalyticsPreferences } from '#lib/analytics/preferences.svelte.ts';
 import { ActiveUploads } from '#lib/hooks/active-uploads.svelte.ts';
+import { updated } from './test-fixtures/updated-state.svelte.ts';
 import UploadGuardNoticeHarness from './test-fixtures/UploadGuardNoticeHarness.svelte';
 
 let component: ReturnType<typeof mount> | undefined;
@@ -27,18 +30,31 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	document.body.replaceChildren();
+	updated.current = false;
 });
 
-function renderWithUpload(): ActiveUploads {
+function render(preferences?: AnalyticsPreferences): ActiveUploads {
 	vi.stubGlobal(
 		'matchMedia',
 		vi.fn(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
 	);
 	const uploads = new ActiveUploads();
-	uploads.claim({});
-	component = mount(UploadGuardNoticeHarness, { target: document.body, props: { uploads } });
+	component = mount(UploadGuardNoticeHarness, {
+		target: document.body,
+		props: { uploads, preferences }
+	});
 	flushSync();
 	return uploads;
+}
+
+function renderWithUpload(): ActiveUploads {
+	const uploads = render();
+	uploads.claim({});
+	return uploads;
+}
+
+function toastText(): string | undefined {
+	return document.querySelector('[data-sonner-toast]')?.textContent ?? undefined;
 }
 
 async function settle(): Promise<void> {
@@ -56,6 +72,35 @@ function reloadButton(): HTMLButtonElement | undefined {
 }
 
 describe('UploadGuardNotice', () => {
+	it('offers a reload when the version poll finds a new deploy in an idle tab', async () => {
+		render();
+
+		updated.current = true;
+		flushSync();
+		await vi.waitFor(() => expect(toastText()).toContain('common.update_available'));
+		expect(reloadButton()).toBeDefined();
+	});
+
+	it('offers the reload only after the consent banner closes', async () => {
+		const preferences = new AnalyticsPreferences({
+			enabled: true,
+			apiKey: 'key',
+			apiHost: 'eu.i.posthog.com',
+			uiHost: undefined
+		});
+		preferences.state.bannerOpen = true;
+		render(preferences);
+
+		updated.current = true;
+		flushSync();
+		await settle();
+		expect(toastText()).toBeUndefined();
+
+		preferences.state.bannerOpen = false;
+		flushSync();
+		await vi.waitFor(() => expect(toastText()).toContain('common.update_available'));
+	});
+
 	it('offers the held reload in a toast when the toaster loads', async () => {
 		const uploads = renderWithUpload();
 
