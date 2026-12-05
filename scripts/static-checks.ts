@@ -326,25 +326,40 @@ function isMissingPathError(error: unknown): boolean {
 
 /**
  * Whether a path the index removed is still in the worktree under that exact name. A lookup
- * alone is not enough: on a case-insensitive filesystem the old spelling of a case-only rename
- * resolves to the new file. The directory listing holds the stored name, which also keeps a
- * recreated hard link to a surviving file visible where an inode comparison would hide it.
- * Git tracks no directories, so a directory at the removed path, or a file where one of its
- * parent directories stood, holds none of the removed bytes.
+ * alone is not enough: on a case-insensitive filesystem the old spelling of a case-only rename,
+ * of the file or of a parent directory, resolves to the new path. Each directory listing holds
+ * the stored name, which also keeps a recreated hard link to a surviving file visible where an
+ * inode comparison would hide it. A directory at the removed path, or a file in place of one
+ * of its parent directories, holds none of the removed bytes once the final index tracks that
+ * replacement; an unstaged replacement still counts, because checks would read files the
+ * commit omits.
  */
-function removedPathOnDisk(file: string): boolean {
-	const absolute = path.join(REPO_ROOT, file);
+function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boolean {
+	const parts = file.split('/');
 	let stats;
 	try {
-		stats = lstatSync(absolute);
+		stats = lstatSync(path.join(REPO_ROOT, file));
 	} catch (error) {
-		if (isMissingPathError(error) || (error as NodeJS.ErrnoException).code === 'ENOTDIR') {
-			return false;
+		if (isMissingPathError(error)) return false;
+		if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+			return !parts.some((_, depth) => indexPaths.has(parts.slice(0, depth).join('/')));
 		}
 		throw error;
 	}
-	if (stats.isDirectory()) return false;
-	return readdirSync(path.dirname(absolute)).includes(path.basename(absolute));
+	if (stats.isDirectory()) {
+		return ![...indexPaths].some((indexed) => indexed.startsWith(`${file}/`));
+	}
+	let directory = REPO_ROOT;
+	for (const part of parts) {
+		if (!readdirSync(directory).includes(part)) return false;
+		directory = path.join(directory, part);
+	}
+	return true;
+}
+
+function anyRemovedPathOnDisk(removed: readonly string[], indexed: readonly string[]): boolean {
+	const indexPaths = new Set(indexed);
+	return removed.some((file) => removedPathOnDisk(file, indexPaths));
 }
 
 /**
@@ -1824,7 +1839,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 				? resolveInputs(stagedIndexPaths, 'the git index', REPO_ROOT)
 				: [];
 		if (
-			stagedRemovedPaths.some(removedPathOnDisk) ||
+			anyRemovedPathOnDisk(stagedRemovedPaths, stagedIndexPaths) ||
 			!stagedFilesMatchWorktree(stagedIndexPaths, REPO_ROOT, stagedEnv)
 		) {
 			fail(
@@ -2343,7 +2358,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 	if (stagedIndexFingerprint) {
 		if (
 			!stagedFilesMatchWorktree(stagedIndexPaths, REPO_ROOT, stagedEnv) ||
-			stagedRemovedPaths.some(removedPathOnDisk)
+			anyRemovedPathOnDisk(stagedRemovedPaths, stagedIndexPaths)
 		) {
 			fail('Checked worktree bytes changed while staged checks were running.');
 		}

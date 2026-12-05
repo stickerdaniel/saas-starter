@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync
 } from 'node:fs';
@@ -131,7 +132,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		45_000
 	);
 
-	it.each([
+	const REPLACEMENTS = [
 		[
 			'a file replaced by a directory of the same name',
 			'apps/web/src/lib/billing/checkout-result.ts',
@@ -142,16 +143,59 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			'apps/web/src/lib/billing/checkout-result.ts',
 			'apps/web/src/lib/billing'
 		]
-	] as const)(
-		'accepts %s',
-		(_title, removed, added) => {
+	] as const;
+
+	it.each(
+		REPLACEMENTS.flatMap(
+			([title, removed, added]) =>
+				[
+					[title, true, removed, added],
+					[title, false, removed, added]
+				] as const
+		)
+	)(
+		'checks %s with the replacement staged: %s',
+		(_title, staged, removed, added) => {
 			const checkout = createCheckerClone();
 			try {
 				const original = readFileSync(path.join(checkout.repository, removed));
 				stageRemoval(checkout, removed);
 				mkdirSync(path.dirname(path.join(checkout.repository, added)), { recursive: true });
 				writeFileSync(path.join(checkout.repository, added), original);
-				runFixtureGit(checkout.repository, ['add', '--', added]);
+				if (staged) runFixtureGit(checkout.repository, ['add', '--', added]);
+				const result = runChecker(checkout, ['--staged', '--scope', 'types']);
+				const output = `${result.stdout}${result.stderr}`;
+
+				if (staged) {
+					expect(result.status, output).toBe(0);
+					expect(output).not.toContain('Staged file contents differ from the worktree');
+				} else {
+					expect(result.status, output).toBe(1);
+					expect(output).toContain('Staged file contents differ from the worktree');
+				}
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		45_000
+	);
+
+	it.skipIf(!CASE_INSENSITIVE_TEMP)(
+		'accepts a case-only rename of a parent directory',
+		() => {
+			const checkout = createCheckerClone();
+			try {
+				const lib = path.join(checkout.repository, 'apps/web/src/lib');
+				renameSync(path.join(lib, 'billing'), path.join(lib, 'Billing'));
+				runFixtureGit(checkout.repository, [
+					'rm',
+					'--quiet',
+					'--cached',
+					'-r',
+					'--',
+					'apps/web/src/lib/billing'
+				]);
+				runFixtureGit(checkout.repository, ['add', '--', 'apps/web/src/lib/Billing']);
 				const result = runChecker(checkout, ['--staged', '--scope', 'types']);
 				const output = `${result.stdout}${result.stderr}`;
 
