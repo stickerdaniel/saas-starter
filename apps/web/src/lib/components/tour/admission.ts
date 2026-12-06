@@ -1,7 +1,7 @@
 import { browser } from '$app/env';
 import type { AnalyticsConfig } from '#lib/analytics/config.js';
 import type { AnalyticsState } from '#lib/analytics/controller.js';
-import type { TourOutcome } from './tours';
+import type { TourStatus } from './tours';
 
 export type SkipReason =
 	| 'input'
@@ -32,7 +32,7 @@ export function consentSignal(
 	return state.status === 'pending' ? 'pending' : 'settled';
 }
 
-export type StatusSignal = 'pending' | 'refused' | TourOutcome | null;
+export type StatusSignal = 'pending' | 'refused' | TourStatus;
 
 export function admit(
 	signals: AdmissionSignals,
@@ -55,7 +55,7 @@ export function admit(
 		return 'waiting';
 	}
 	if (status === 'refused') return { kind: 'skipped', reason: 'status' };
-	if (status !== null) return { kind: 'finished-before' };
+	if (status === 'completed' || status === 'dismissed') return { kind: 'finished-before' };
 	return 'eligible';
 }
 

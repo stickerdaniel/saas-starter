@@ -50,7 +50,7 @@
 >
 	<div class="flex max-h-(--tour-max-height) flex-col gap-3 overflow-y-auto p-3.5">
 		<div class="flex items-center gap-1.5" aria-hidden="true">
-			{#each steps as item, position (item.anchor)}
+			{#each steps as item, position (item.id)}
 				<span
 					class={[
 						'h-1.5 rounded-full',

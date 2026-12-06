@@ -36,6 +36,8 @@
 	const appTour = new AppTour(APP_SHELL_TOUR, {
 		status: (expectedUserId) =>
 			client.query(api.tours.status, { tourId: APP_SHELL_TOUR.id, expectedUserId }),
+		progress: (expectedUserId, step) =>
+			client.mutation(api.tours.progress, { tourId: APP_SHELL_TOUR.id, step, expectedUserId }),
 		finish: (expectedUserId, outcome) =>
 			client.mutation(api.tours.finish, {
 				tourId: APP_SHELL_TOUR.id,

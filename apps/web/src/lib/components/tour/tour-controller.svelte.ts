@@ -9,7 +9,14 @@ import {
 	type SkipReason,
 	type StatusSignal
 } from './admission';
-import { stepsFor, type Tour, type TourOutcome, type TourStep } from './tours';
+import {
+	stepsFor,
+	type Tour,
+	type TourOutcome,
+	type TourStatus,
+	type TourStep,
+	type TourStepId
+} from './tours';
 
 export type TourIdentity = { userId: string; role: string | undefined; session: string };
 
@@ -24,7 +31,8 @@ export type TourShell = {
 };
 
 export type TourBackend = {
-	status(userId: string): Promise<TourOutcome | null>;
+	status(userId: string): Promise<TourStatus>;
+	progress(userId: string, step: TourStepId): Promise<unknown>;
 	finish(userId: string, outcome: TourOutcome): Promise<unknown>;
 	finishFailed(): void;
 };
@@ -259,12 +267,14 @@ export class AppTour {
 		const id = ++this.#runs;
 		const openedSheet = surface === 'mobile' && !shell.sidebar.openMobile;
 		const active = document.activeElement;
+		const steps = stepsFor(this.tour, identity.role);
+		const resume = trigger === 'auto' ? this.#storedStep(identity.userId) : undefined;
 		this.run = {
 			id,
 			trigger,
 			userId: identity.userId,
-			steps: stepsFor(this.tour, identity.role),
-			index: 0,
+			steps,
+			index: Math.max(0, steps.findIndex((step) => step.id === resume)),
 			surface,
 			openedSheet,
 			origin: active instanceof HTMLElement && active !== document.body ? active : null,
@@ -283,7 +293,18 @@ export class AppTour {
 			return verdict === 'waiting' || verdict.kind !== 'skipped' ? 'cancelled' : verdict.reason;
 		}
 		this.run.phase = 'showing';
+		this.#shown(this.run);
 		return true;
+	}
+
+	#storedStep(userId: string): string | undefined {
+		const value = this.#status?.userId === userId ? this.#status.value : null;
+		return typeof value === 'object' && value !== null ? value.step : undefined;
+	}
+
+	#shown(run: TourRun): void {
+		const step = run.steps[run.index];
+		if (step) this.backend.progress(run.userId, step.id).catch(() => {});
 	}
 
 	async #anchorsReady(id: number, surface: Surface): Promise<boolean> {
@@ -306,12 +327,19 @@ export class AppTour {
 	next(): void {
 		const run = this.run;
 		if (!run || run.phase !== 'showing') return;
-		if (run.index === run.steps.length - 1) this.#end('completed', true);
-		else run.index += 1;
+		if (run.index === run.steps.length - 1) {
+			this.#end('completed', true);
+			return;
+		}
+		run.index += 1;
+		this.#shown(run);
 	}
 
 	back(): void {
-		if (this.run?.phase === 'showing' && this.run.index > 0) this.run.index -= 1;
+		const run = this.run;
+		if (run?.phase !== 'showing' || run.index === 0) return;
+		run.index -= 1;
+		this.#shown(run);
 	}
 
 	dismiss(): void {

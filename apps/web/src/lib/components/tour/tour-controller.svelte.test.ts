@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdmissionSignals } from './admission';
-import type { TourOutcome } from './tours';
+import type { TourOutcome, TourStatus, TourStepId } from './tours';
 
 vi.mock('$app/env', () => ({ browser: true }));
 
@@ -35,10 +35,13 @@ type Loaded = Awaited<ReturnType<typeof freshDocument>>;
 
 const connected: Array<() => void> = [];
 
-function backend(rows = new Map<string, TourOutcome>()) {
+function backend(rows = new Map<string, NonNullable<TourStatus>>()) {
 	return {
 		rows,
-		status: vi.fn(async (userId: string) => rows.get(userId) ?? null),
+		status: vi.fn(async (userId: string): Promise<TourStatus> => rows.get(userId) ?? null),
+		progress: vi.fn(async (userId: string, step: TourStepId) => {
+			if (typeof rows.get(userId) !== 'string') rows.set(userId, { step });
+		}),
 		finish: vi.fn(async (userId: string, outcome: TourOutcome) => {
 			rows.set(userId, outcome);
 		}),
@@ -388,7 +391,7 @@ describe('finishing and restarting', () => {
 		tour.dismiss();
 		await vi.waitFor(() => expect(api.finishFailed).toHaveBeenCalledOnce());
 		expect(api.finish).toHaveBeenCalledOnce();
-		expect(api.rows.size).toBe(0);
+		expect(api.rows.get('ada')).toEqual({ step: 'community-chat' });
 	});
 
 	it('reads a committed outcome on the next document when the response was lost', async () => {
@@ -615,5 +618,50 @@ describe('Escape on a desktop', () => {
 		tour.desktopEscape(event, consent);
 		expect(event.defaultPrevented).toBe(true);
 		expect(api.finish).toHaveBeenCalledExactlyOnceWith('ada', 'dismissed');
+	});
+});
+
+describe('resuming an abandoned run', () => {
+	const stored = async (step: string, signals = member) => {
+		const shell = setup(await freshDocument(), { signals });
+		shell.api.rows.set('ada', { step });
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		return shell;
+	};
+
+	it('starts automatically at the step the user last saw', async () => {
+		const { tour, api } = await stored('user-menu');
+		expect(tour.step?.id).toBe('user-menu');
+		tour.back();
+		expect(tour.step?.id).toBe('ai-chat');
+		expect(api.progress.mock.calls).toEqual([
+			['ada', 'user-menu'],
+			['ada', 'ai-chat']
+		]);
+	});
+
+	it('starts at step one when the stored step is not in this user’s steps', async () => {
+		const { tour } = await stored('admin-panel');
+		expect(tour.step?.id).toBe('community-chat');
+	});
+
+	it('starts a menu restart at step one', async () => {
+		const { tour } = await stored('ai-chat');
+		tour.dismiss();
+		await frames();
+		tour.requestStart()();
+		await vi.waitFor(() => expect(tour.run?.phase).toBe('showing'));
+		expect(tour.run?.trigger).toBe('menu');
+		expect(tour.step?.id).toBe('community-chat');
+	});
+
+	it('keeps the run and shows no failure when a step write fails', async () => {
+		const { tour, api } = await showing();
+		api.progress.mockRejectedValue(new Error('offline'));
+		tour.next();
+		await frames();
+		expect(tour.step?.id).toBe('ai-chat');
+		expect(api.finishFailed).not.toHaveBeenCalled();
+		expect(api.rows.get('ada')).toEqual({ step: 'community-chat' });
 	});
 });
