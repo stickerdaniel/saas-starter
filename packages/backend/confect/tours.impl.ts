@@ -48,7 +48,22 @@ export default GroupImpl.make(databaseSchema, tours).pipe(
 				const ctx = yield* QueryCtx;
 				const userId = yield* tourOwner(ctx, expectedUserId);
 				const row = yield* tourRow(ctx, userId, tourId);
-				return row?.outcome ?? null;
+				if (row?.outcome) return row.outcome;
+				return row?.step === undefined ? null : { step: row.step };
+			})
+		),
+		FunctionImpl.make(databaseSchema, tours, 'progress', ({ tourId, step, expectedUserId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				const userId = yield* tourOwner(ctx, expectedUserId);
+				const row = yield* tourRow(ctx, userId, tourId);
+				if (row?.outcome) return null;
+				if (row) {
+					yield* Effect.promise(() => ctx.db.patch('productTours', row._id, { step }));
+				} else {
+					yield* Effect.promise(() => ctx.db.insert('productTours', { userId, tourId, step }));
+				}
+				return null;
 			})
 		),
 		FunctionImpl.make(databaseSchema, tours, 'finish', ({ tourId, outcome, expectedUserId }) =>
@@ -57,7 +72,7 @@ export default GroupImpl.make(databaseSchema, tours).pipe(
 				const userId = yield* tourOwner(ctx, expectedUserId);
 				const row = yield* tourRow(ctx, userId, tourId);
 				if (row) {
-					yield* Effect.promise(() => ctx.db.patch('productTours', row._id, { outcome }));
+					yield* Effect.promise(() => ctx.db.patch('productTours', row._id, { outcome, step: undefined }));
 				} else {
 					yield* Effect.promise(() => ctx.db.insert('productTours', { userId, tourId, outcome }));
 				}

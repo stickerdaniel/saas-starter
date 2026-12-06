@@ -154,7 +154,7 @@
 			"indexes": { "by_user": { "fields": ["userId"] } }
 		},
 		"productTours": {
-			"documentType": "d5895d4c6f690b7d",
+			"documentType": "ac84d2372d94fcfb",
 			"indexes": { "by_userId_and_tourId": { "fields": ["userId", "tourId"] } }
 		},
 		"supportAgentPrompts": {

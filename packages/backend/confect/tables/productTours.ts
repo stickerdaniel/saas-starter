@@ -6,6 +6,7 @@ export default Table.make(() =>
 	Schema.Struct({
 		userId: Schema.String,
 		tourId: TourId,
-		outcome: TourOutcome
+		outcome: Schema.optional(TourOutcome),
+		step: Schema.optional(Schema.String)
 	})
 ).index('by_userId_and_tourId', ['userId', 'tourId']);

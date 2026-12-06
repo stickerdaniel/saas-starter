@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../convex/_generated/api';
+import { api, internal } from '../convex/_generated/api';
 import {
 	HOUR,
 	closeAccount,
@@ -9,6 +9,7 @@ import {
 	createUser,
 	harness,
 	rawInsert,
+	rawRows,
 	stubAuthEnv,
 	type Harness
 } from './account/lifecycle.fixtures';
@@ -37,10 +38,11 @@ const refusal = (call: Promise<unknown>) =>
 
 const rows = (t: Harness) =>
 	t.run(async (ctx) =>
-		(await ctx.db.query('productTours').take(10)).map(({ userId, tourId, outcome }) => ({
+		(await ctx.db.query('productTours').take(10)).map(({ userId, tourId, outcome, step }) => ({
 			userId,
 			tourId,
-			outcome
+			...(outcome && { outcome }),
+			...(step && { step })
 		}))
 	);
 
@@ -51,6 +53,9 @@ const status = (caller: Caller, expectedUserId: string) =>
 
 const finish = (caller: Caller, expectedUserId: string, outcome: 'completed' | 'dismissed') =>
 	caller.mutation(api.tours.finish, { tourId: TOUR, outcome, expectedUserId });
+
+const progress = (caller: Caller, expectedUserId: string, step: 'community-chat' | 'ai-chat') =>
+	caller.mutation(api.tours.progress, { tourId: TOUR, step, expectedUserId });
 
 describe('tour status and finish', () => {
 	it('keeps one row per user and tour and reports its last outcome', async () => {
@@ -89,6 +94,7 @@ describe('tour status and finish', () => {
 
 		expect(await refusal(status(ada.caller, bea.id))).toBe('Unauthenticated');
 		expect(await refusal(finish(ada.caller, bea.id, 'completed'))).toBe('Unauthenticated');
+		expect(await refusal(progress(ada.caller, bea.id, 'ai-chat'))).toBe('Unauthenticated');
 
 		expect(await rows(t)).toEqual([{ userId: bea.id, tourId: TOUR, outcome: 'dismissed' }]);
 	});
@@ -102,6 +108,7 @@ describe('tour status and finish', () => {
 
 		expect(await refusal(status(impersonating, target.id))).toBe('Unauthenticated');
 		expect(await refusal(finish(impersonating, target.id, 'dismissed'))).toBe('Unauthenticated');
+		expect(await refusal(progress(impersonating, target.id, 'ai-chat'))).toBe('Unauthenticated');
 		expect(await rows(t)).toEqual([]);
 	});
 
@@ -139,7 +146,49 @@ describe('tour status and finish', () => {
 		for (const [caller, expectedUserId] of callers) {
 			expect(await refusal(status(caller, expectedUserId))).toBe('Unauthenticated');
 			expect(await refusal(finish(caller, expectedUserId, 'completed'))).toBe('Unauthenticated');
+			expect(await refusal(progress(caller, expectedUserId, 'ai-chat'))).toBe('Unauthenticated');
 		}
 		expect(await rows(t)).toEqual([]);
+	});
+
+	it('stores the last shown step until an outcome replaces it', async () => {
+		const t = harness();
+		const user = await signedIn(t);
+		await progress(user.caller, user.id, 'community-chat');
+		await progress(user.caller, user.id, 'ai-chat');
+
+		expect(await status(user.caller, user.id)).toEqual({ step: 'ai-chat' });
+		expect(await rows(t)).toEqual([{ userId: user.id, tourId: TOUR, step: 'ai-chat' }]);
+
+		await finish(user.caller, user.id, 'dismissed');
+		expect(await status(user.caller, user.id)).toBe('dismissed');
+		expect(await rows(t)).toEqual([{ userId: user.id, tourId: TOUR, outcome: 'dismissed' }]);
+	});
+
+	it.each(['completed', 'dismissed'] as const)(
+		'keeps a %s outcome when a later step arrives',
+		async (outcome) => {
+			const t = harness();
+			const user = await signedIn(t);
+			await finish(user.caller, user.id, outcome);
+
+			await progress(user.caller, user.id, 'ai-chat');
+
+			expect(await status(user.caller, user.id)).toBe(outcome);
+			expect(await rows(t)).toEqual([{ userId: user.id, tourId: TOUR, outcome }]);
+		}
+	);
+
+	it('removes a stored step with the account and keeps other accounts’ rows', async () => {
+		const t = harness();
+		const ada = await signedIn(t);
+		const bea = await signedIn(t);
+		await progress(ada.caller, ada.id, 'ai-chat');
+		await progress(bea.caller, bea.id, 'community-chat');
+		const [doc] = await rawRows(t, 'user', '_id', ada.id);
+
+		await t.mutation(internal.auth.onDelete, { model: 'user', doc });
+
+		expect(await rows(t)).toEqual([{ userId: bea.id, tourId: TOUR, step: 'community-chat' }]);
 	});
 });

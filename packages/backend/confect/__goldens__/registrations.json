@@ -457,7 +457,8 @@
 		},
 		"tours": {
 			"finish": ["public", "mutation", "0c878673d69abcd0", "bcde375ebd4cbacf"],
-			"status": ["public", "query", "13db955dcb328da6", "ccf7f3d9e23eff5c"]
+			"progress": ["public", "mutation", "bbcf0d72740b3c4a", "bcde375ebd4cbacf"],
+			"status": ["public", "query", "13db955dcb328da6", "1caad1ee005d33fd"]
 		},
 		"users": {
 			"dismissPasskeyNudge": ["public", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
