@@ -62,8 +62,6 @@ export const appRuntime = (input: AppStageInput) =>
 
 export const appWorkerRoutes = () => stackInput<string[]>(['routes']);
 
-export const appRuntimeItems = () => stackInput<string[]>(['items']);
-
 export const buildEnvFor = (input: AppStageInput) => ({
 	...appBuildMap(input),
 	...blankCredentials(),

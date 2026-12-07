@@ -20,7 +20,9 @@ concurrency:
 jobs:
   shadow:
     name: Shadow deploy
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' || vars.ALCHEMY_SHADOW_SCHEDULE_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: &job-timeout 90
     environment: preview
@@ -33,6 +35,29 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
       STAGE: shadow
     steps:
+      - name: Check the Preview environment
+        env: &zone
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PREVIEW_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          AUTH_E2E_TEST_SECRET: ${{ secrets.ALCHEMY_PREVIEW_AUTH_E2E_TEST_SECRET }}
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          CF_API_TOKEN: shadow-sentinel-cf-api-token-${{ github.run_id }}
+          CF_PURGE_TOKEN: shadow-sentinel-cf-purge-token-${{ github.run_id }}
+          CONVEX_DEPLOY_KEY: shadow-sentinel-convex-deploy-key-${{ github.run_id }}
+          CONVEX_PREVIEW_DEPLOY_KEY: shadow-sentinel-convex-preview-deploy-key-${{ github.run_id }}
+          CONVEX_MANAGEMENT_TOKEN: shadow-sentinel-convex-management-token-${{ github.run_id }}
+          SENTRY_AUTH_TOKEN: shadow-sentinel-sentry-auth-token-${{ github.run_id }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          : "${CONVEX_ACCESS_TOKEN:?Set ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN in Preview}"
+          : "${CONVEX_PROJECT_ID:?Set ALCHEMY_PREVIEW_CONVEX_PROJECT_ID in Preview}"
+          : "${WORKERS_SUBDOMAIN:?Set ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN in Preview}"
+          : "${AUTH_E2E_TEST_SECRET:?Set ALCHEMY_PREVIEW_AUTH_E2E_TEST_SECRET in Preview}"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -47,20 +72,8 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Deploy stage shadow
-        env: &zone
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
-          CONVEX_PROJECT_ID: ${{ vars.CONVEX_PROJECT_ID }}
-          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
-          AUTH_E2E_TEST_SECRET: ${{ secrets.AUTH_E2E_TEST_SECRET }}
-          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
-          CF_API_TOKEN: shadow-sentinel-cf-api-token-${{ github.run_id }}
-          CF_PURGE_TOKEN: shadow-sentinel-cf-purge-token-${{ github.run_id }}
-          CONVEX_DEPLOY_KEY: shadow-sentinel-convex-deploy-key-${{ github.run_id }}
-          CONVEX_PREVIEW_DEPLOY_KEY: shadow-sentinel-convex-preview-deploy-key-${{ github.run_id }}
-          CONVEX_MANAGEMENT_TOKEN: shadow-sentinel-convex-management-token-${{ github.run_id }}
-          SENTRY_AUTH_TOKEN: shadow-sentinel-sentry-auth-token-${{ github.run_id }}
+        id: deploy
+        env: *zone
         run: bun infra/deploy.ts --stage "$STAGE"
 
       - name: Probe stage shadow
@@ -75,11 +88,12 @@ jobs:
           PUBLIC_CONVEX_URL: ${{ steps.probe.outputs.convex-url }}
           PUBLIC_CONVEX_SITE_URL: ${{ steps.probe.outputs.convex-site-url }}
           E2E_EXPECTED_SHA: ${{ github.sha }}
+          E2E_VERSION_ID: ${{ steps.probe.outputs.version-id }}
           E2E_TARGET: cf
         with:
           lane: full
           count: '1'
-          auth-secret: ${{ secrets.AUTH_E2E_TEST_SECRET }}
+          auth-secret: ${{ secrets.ALCHEMY_PREVIEW_AUTH_E2E_TEST_SECRET }}
 
       - name: Reconcile execution against the suite inventory
         run: |
@@ -88,7 +102,7 @@ jobs:
           bun apps/web/scripts/e2e-ci.ts reconcile "$RUNNER_TEMP/e2e-evidence"
 
       - name: Destroy stage shadow
-        if: ${{ always() && !inputs.keep }}
+        if: ${{ always() && !inputs.keep && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure') }}
         working-directory: infra
         env: *zone
         run: bun run destroy --stage "$STAGE"

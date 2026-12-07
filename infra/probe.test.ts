@@ -1,5 +1,4 @@
 import { afterAll, describe, expect, it } from 'bun:test';
-import { appRuntimeItems } from './app.ts';
 import { probe, type Check, type ProbeDeps } from './probe.ts';
 
 const SHA = 'c'.repeat(40);
@@ -7,7 +6,7 @@ const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
 const CONVEX_URL = 'https://shadow-1.convex.cloud';
 const CONVEX_SITE_URL = 'https://shadow-1.convex.site';
-const RUNTIME_ITEMS = appRuntimeItems();
+const RUNTIME_BINDINGS = ['AUTH_E2E_TEST_SECRET', 'PUBLIC_SITE_URL', 'VARLOCK_ENV'];
 
 const ENV = {
 	CLOUDFLARE_API_TOKEN: 'preview-zone-cloudflare-token',
@@ -29,15 +28,17 @@ interface Stage {
 	routes: Record<string, () => Response>;
 	bindings: Binding[];
 	graph: { config: Record<string, { value: string; isSensitive: boolean }> };
-	versionIds: string[];
 }
 
 const json = (body: unknown, init?: ResponseInit) => Response.json(body, init);
+const discovery = (versionId = VERSION_ID) =>
+	json({ sourceSha: SHA, convexUrl: CONVEX_URL, convexSiteUrl: CONVEX_SITE_URL, versionId });
 
 function healthyStage(): Stage {
 	return {
 		routes: {
 			'/_app/version.json': () => json({ version: SHA }),
+			'/.well-known/e2e-config.json': discovery,
 			'/en': () =>
 				new Response('<!doctype html><html lang="en"><head></head><body></body></html>', {
 					headers: { 'content-type': 'text/html' }
@@ -67,8 +68,7 @@ function healthyStage(): Stage {
 				PUBLIC_CONVEX_URL: { value: CONVEX_URL, isSensitive: false },
 				AUTH_E2E_TEST_SECRET: { value: 'e2e-test-secret', isSensitive: true }
 			}
-		},
-		versionIds: [VERSION_ID]
+		}
 	};
 }
 
@@ -93,13 +93,6 @@ function serve(stage: Stage) {
 							result: { bindings: stage.bindings, compatibility_date: '2026-03-31' }
 						})
 					: json({ success: false, errors: [{ code: 10000 }] }, { status: 403 });
-			if (pathname === '/.well-known/e2e-config.json')
-				return json({
-					sourceSha: SHA,
-					convexUrl: CONVEX_URL,
-					convexSiteUrl: CONVEX_SITE_URL,
-					versionId: stage.versionIds.length > 1 ? stage.versionIds.shift() : stage.versionIds[0]
-				});
 			const route =
 				stage.routes[pathname] ??
 				(pathname.startsWith('/_app/immutable/') ? stage.routes['/_app/immutable/'] : undefined);
@@ -112,6 +105,7 @@ function serve(stage: Stage) {
 
 async function run(stage: Stage) {
 	const origin = serve(stage);
+	let now = 0;
 	const deps: ProbeDeps = {
 		env: ENV,
 		fetch: (url, init) => fetch(url, init),
@@ -142,11 +136,13 @@ async function run(stage: Stage) {
 			}
 			throw new Error(`${path}: path does not exist`);
 		},
-		runtimeItems: () => RUNTIME_ITEMS,
+		runtimeBindingNames: () => RUNTIME_BINDINGS,
 		cloudflareApi: `${origin}/client/v4`,
 		versionWait: { deadlineMs: 200, intervalMs: 20 },
-		sleep: (ms) => Bun.sleep(ms),
-		now: Date.now
+		sleep: async (ms) => {
+			now += ms;
+		},
+		now: () => now
 	};
 	const result = await probe(['--stage', 'shadow', '--sha', SHA], deps);
 	const failed = result.findings.filter((finding) => finding.failure !== undefined);
@@ -165,8 +161,20 @@ describe('shadow stage probe', () => {
 
 	it('waits until the edge serves the deployed version id', async () => {
 		const stage = healthyStage();
-		stage.versionIds = ['previous-version', 'previous-version', VERSION_ID];
+		const versions = ['previous-version', 'previous-version', VERSION_ID];
+		stage.routes['/.well-known/e2e-config.json'] = () => discovery(versions.shift());
 		expect((await run(stage)).failed).toEqual([]);
+	});
+
+	it('waits for both the version file and discovery through a cold rollout', async () => {
+		const stage = healthyStage();
+		const versions = ['d'.repeat(40), SHA];
+		const responses = [new Response(null, { status: 503 }), discovery()];
+		stage.routes['/_app/version.json'] = () => json({ version: versions.shift() ?? SHA });
+		stage.routes['/.well-known/e2e-config.json'] = () => responses.shift() ?? discovery();
+		expect((await run(stage)).failed).toEqual([]);
+		expect(versions).toEqual([]);
+		expect(responses).toEqual([]);
 	});
 
 	const faults: Array<[Check, string, (stage: Stage) => void, RegExp]> = [
@@ -179,7 +187,8 @@ describe('shadow stage probe', () => {
 		[
 			'version id',
 			'keeps serving the previous version',
-			(stage) => (stage.versionIds = ['previous-version']),
+			(stage) =>
+				(stage.routes['/.well-known/e2e-config.json'] = () => discovery('previous-version')),
 			/serves previous-version/
 		],
 		[
@@ -209,6 +218,20 @@ describe('shadow stage probe', () => {
 						headers: { 'cache-control': 'public, max-age=31536000, immutable' }
 					})),
 			/cache-control public, max-age=31536000, immutable/
+		],
+		[
+			'binding names',
+			'lacks the configured auth binding',
+			(stage) => (stage.bindings = stage.bindings.filter((b) => b.name !== 'AUTH_E2E_TEST_SECRET')),
+			/missing AUTH_E2E_TEST_SECRET/
+		],
+		[
+			'missing asset',
+			'returns a server error for a missing immutable asset',
+			(stage) =>
+				(stage.routes['/_app/immutable/'] = () =>
+					new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } })),
+			/answered 503/
 		],
 		[
 			'binding names',

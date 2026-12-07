@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { appRuntimeItems } from './app.ts';
+import { appRuntime, type AppStageInput } from './app.ts';
 import { DEPLOY_CREDENTIALS } from './credentials.ts';
 import { ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { zoneInputs } from './inputs.ts';
@@ -10,7 +10,13 @@ import { resolveStage } from './stage.ts';
 
 export const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
 
-const PLATFORM_BINDINGS = ['ASSETS', 'CF_VERSION_METADATA', '__VARLOCK_ENV'] as const;
+const PLATFORM_BINDINGS = [
+	'ASSETS',
+	'CF_VERSION_METADATA',
+	'PUBLIC_CONVEX_URL',
+	'PUBLIC_CONVEX_SITE_URL',
+	'__VARLOCK_ENV'
+] as const;
 
 const ALCHEMY_BINDINGS = [
 	'ALCHEMY_PHASE',
@@ -53,7 +59,7 @@ export interface ProbeDeps {
 	readonly env: NodeJS.ProcessEnv;
 	readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
 	readonly readState: (statePath: string, reveal: boolean) => Promise<unknown>;
-	readonly runtimeItems: () => readonly string[];
+	readonly runtimeBindingNames: (input: AppStageInput) => readonly string[];
 	readonly cloudflareApi: string;
 	readonly versionWait: { readonly deadlineMs: number; readonly intervalMs: number };
 	readonly sleep: (ms: number) => Promise<void>;
@@ -118,6 +124,8 @@ function serializedGraph(record: unknown): string {
 const failures = (problems: ReadonlyArray<string | false>) =>
 	problems.filter((problem): problem is string => problem !== false).join('; ') || undefined;
 
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 export async function probe(
 	args: readonly string[],
 	deps: ProbeDeps
@@ -126,35 +134,43 @@ export async function probe(
 	const stage = resolveStage(name, zoneInputs(deps.env).zone, (_kind, platformUrl) => platformUrl);
 	const outputs = stackOutputs(await deps.readState(`${STACK_NAME}/${name}/output`, false));
 
-	const get = (pathname: string) =>
+	const get = (pathname: string, timeoutMs = REQUEST_TIMEOUT_MS) =>
 		deps.fetch(new URL(pathname, outputs.workerUrl).href, {
 			headers: { 'cache-control': 'no-cache' },
 			redirect: 'manual',
-			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+			signal: AbortSignal.timeout(timeoutMs)
 		});
-	const json = async (pathname: string) => {
-		const response = await get(pathname);
+	const json = async (pathname: string, timeoutMs?: number) => {
+		const response = await get(pathname, timeoutMs);
 		if (!response.ok) throw new Error(`${pathname} answered ${response.status}.`);
 		return (await response.json()) as unknown;
 	};
 	const field = (value: unknown, key: string) => (isRecord(value) ? value[key] : undefined);
 
+	const deadline = deps.now() + deps.versionWait.deadlineMs;
+	const compare = async (pathname: string, key: string, expected: string, timeoutMs: number) => {
+		const served = field(await json(pathname, timeoutMs), key);
+		return served === expected ? undefined : `serves ${String(served)}, expected ${expected}`;
+	};
+	let versionFileFailure: string | undefined;
+	let versionIdFailure: string | undefined;
+	for (;;) {
+		const timeoutMs = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - deps.now()));
+		[versionFileFailure, versionIdFailure] = await Promise.all([
+			compare('/_app/version.json', 'version', sha, timeoutMs).catch(errorMessage),
+			compare('/.well-known/e2e-config.json', 'versionId', outputs.versionId, timeoutMs).catch(
+				errorMessage
+			)
+		]);
+		const remainingMs = deadline - deps.now();
+		if ((!versionFileFailure && !versionIdFailure) || remainingMs <= deps.versionWait.intervalMs)
+			break;
+		await deps.sleep(deps.versionWait.intervalMs);
+	}
+
 	const checks: Record<Check, () => Promise<string | undefined>> = {
-		'version file': async () => {
-			const served = field(await json('/_app/version.json'), 'version');
-			return served === sha ? undefined : `serves ${String(served)}, expected ${sha}`;
-		},
-		'version id': async () => {
-			const deadline = deps.now() + deps.versionWait.deadlineMs;
-			let served: unknown;
-			for (;;) {
-				served = field(await json('/.well-known/e2e-config.json'), 'versionId');
-				if (served === outputs.versionId) return undefined;
-				if (deps.now() >= deadline) break;
-				await deps.sleep(deps.versionWait.intervalMs);
-			}
-			return `serves ${String(served)}, the stack output is ${outputs.versionId}`;
-		},
+		'version file': async () => versionFileFailure,
+		'version id': async () => versionIdFailure,
 		'landing page': async () => {
 			const response = await get('/en');
 			const type = response.headers.get('content-type') ?? 'no content type';
@@ -169,7 +185,11 @@ export async function probe(
 			const response = await get(`/_app/immutable/chunks/probe-${crypto.randomUUID()}.js`);
 			await response.body?.cancel();
 			const cacheControl = response.headers.get('cache-control') ?? 'none';
-			return response.status >= 400 && cacheControl.includes('no-store')
+			const directives = cacheControl
+				.toLowerCase()
+				.split(',')
+				.map((part) => part.trim());
+			return response.status === 404 && directives.includes('no-store')
 				? undefined
 				: `answered ${response.status} with cache-control ${cacheControl}`;
 		},
@@ -186,9 +206,13 @@ export async function probe(
 			const bindings = field(field(await response.json(), 'result'), 'bindings');
 			if (!Array.isArray(bindings)) return 'Cloudflare listed no bindings';
 			const names = new Set(bindings.map((binding) => String(field(binding, 'name'))));
-			const allowed = new Set([...deps.runtimeItems(), ...PLATFORM_BINDINGS, ...ALCHEMY_BINDINGS]);
-			const unexpected = [...names].filter((bound) => !allowed.has(bound));
-			const missing = [...PLATFORM_BINDINGS, ...ALCHEMY_BINDINGS].filter((n) => !names.has(n));
+			const expected = new Set([
+				...deps.runtimeBindingNames({ build: stage.build, origin: outputs.siteUrl, sha }),
+				...PLATFORM_BINDINGS,
+				...ALCHEMY_BINDINGS
+			]);
+			const unexpected = [...names].filter((bound) => !expected.has(bound));
+			const missing = [...expected].filter((name) => !names.has(name));
 			return failures([
 				unexpected.length > 0 && `unexpected ${unexpected.sort().join(', ')}`,
 				missing.length > 0 && `missing ${missing.join(', ')}`
@@ -208,9 +232,7 @@ export async function probe(
 
 	const findings: Finding[] = [];
 	for (const check of CHECKS) {
-		const failure = await checks[check]().catch((error: unknown) =>
-			error instanceof Error ? error.message : String(error)
-		);
+		const failure = await checks[check]().catch(errorMessage);
 		findings.push({ check, failure });
 	}
 	return { outputs, findings };
@@ -246,7 +268,10 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 	env,
 	fetch: (url, init) => fetch(url, init),
 	readState: (statePath, reveal) => alchemyState(env, statePath, reveal),
-	runtimeItems: appRuntimeItems,
+	runtimeBindingNames: (input) => {
+		const { vars, secrets } = appRuntime(input);
+		return [...Object.keys(vars), ...Object.keys(secrets)];
+	},
 	cloudflareApi: CLOUDFLARE_API,
 	versionWait: { deadlineMs: 180_000, intervalMs: 3_000 },
 	sleep: (ms) => Bun.sleep(ms),
@@ -262,7 +287,7 @@ if (import.meta.main) {
 		else if (process.env.GITHUB_OUTPUT)
 			appendFileSync(
 				process.env.GITHUB_OUTPUT,
-				`site-url=${outputs.siteUrl}\nconvex-url=${outputs.convexUrl}\nconvex-site-url=${outputs.convexSiteUrl}\n`
+				`site-url=${outputs.siteUrl}\nconvex-url=${outputs.convexUrl}\nconvex-site-url=${outputs.convexSiteUrl}\nversion-id=${outputs.versionId}\n`
 			);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
