@@ -60,6 +60,6 @@
 	},
 	"dependencies": {
 		"@clack/prompts": "1.9.0",
-		"tar": "8.0.5"
+		"tar": "8.1.2"
 	}
 }
