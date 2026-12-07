@@ -297,10 +297,11 @@ describe('required-checks workflow', () => {
 	});
 
 	it('re-evaluates when any other commit-triggered workflow completes', () => {
+		const uncommitted = new Set(['workflow_dispatch', 'schedule']);
 		const others = files
 			.filter((file) => `.github/workflows/${file}` !== OWN_WORKFLOW)
 			.map(read)
-			.filter((workflow) => Object.keys(workflow.on).some((event) => event !== 'workflow_dispatch'))
+			.filter((workflow) => Object.keys(workflow.on).some((event) => !uncommitted.has(event)))
 			.map((workflow) => workflow.name);
 		expect(read(path.basename(OWN_WORKFLOW)).on.workflow_run?.workflows).toEqual(
 			expect.arrayContaining(others)

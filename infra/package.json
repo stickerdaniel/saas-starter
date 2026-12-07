@@ -5,6 +5,7 @@
 	"scripts": {
 		"check": "tsc -p tsconfig.json",
 		"test": "bun test",
+		"destroy": "alchemy destroy --yes",
 		"knip": "knip --directory .. --workspace infra"
 	},
 	"dependencies": {
