@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { appOrigin, REPO_ROOT, translationCommand } from './app.ts';
@@ -23,6 +24,7 @@ export interface EntryDeps {
 	readonly now: () => number;
 	readonly checkedOutSha: () => string;
 	readonly pullRequest: (number: number) => Promise<PullRequestState>;
+	readonly onDeployAttempt?: () => void;
 	readonly run: (
 		command: readonly string[],
 		options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }
@@ -84,6 +86,7 @@ export async function deploy(
 		startedAt,
 		jobTimeoutMinutes: jobTimeoutMinutes(deps.env)
 	});
+	deps.onDeployAttempt?.();
 	return deps.run(
 		[
 			path.join(INFRA_ROOT, 'node_modules/.bin/alchemy'),
@@ -117,6 +120,9 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 	checkedOutSha: () =>
 		execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
 	pullRequest: (number) => githubPullRequest(env, number),
+	onDeployAttempt: () => {
+		if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, 'attempted=true\n');
+	},
 	run: async (command, options) =>
 		Bun.spawn([...command], { ...options, stdio: ['inherit', 'inherit', 'inherit'] }).exited,
 	log: (line) => console.log(line)

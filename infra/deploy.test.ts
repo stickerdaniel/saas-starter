@@ -17,11 +17,15 @@ function entry(
 ) {
 	const runs: Run[] = [];
 	const logs: string[] = [];
+	let attempted = false;
 	const deps: EntryDeps = {
 		env: { ...ZONE_ENV, ...env },
 		now: () => STARTED_AT,
 		checkedOutSha: () => SHA,
 		pullRequest: async () => pullRequest,
+		onDeployAttempt: () => {
+			attempted = true;
+		},
 		run: async (command, options) => {
 			runs.push({ command, env: options.env });
 			return 0;
@@ -29,7 +33,7 @@ function entry(
 		log: (line) => logs.push(line)
 	};
 	const alchemy = () => runs.find((run) => run.command.includes('deploy'));
-	return { deps, runs, logs, alchemy };
+	return { deps, runs, logs, alchemy, deployAttempted: () => attempted };
 }
 
 const sameOrigin = (_build: string, platformUrl: string) => platformUrl;
@@ -75,6 +79,27 @@ describe('deploy entry', () => {
 			DEPLOY_SHA: SHA,
 			DEPLOY_RUN_KEY_NAME: expect.any(String)
 		});
+	});
+
+	it('does not mark a deploy attempt for a malformed project ID', async () => {
+		const { deps, deployAttempted } = entry({ CONVEX_PROJECT_ID: 'preview-project-slug' });
+		await expect(deploy(['--stage', 'shadow'], deps, sameOrigin)).rejects.toThrow(
+			'CONVEX_PROJECT_ID must be a positive integer'
+		);
+		expect(deployAttempted()).toBe(false);
+	});
+
+	it('marks the attempt even if the provider deploy fails', async () => {
+		const { deps, deployAttempted } = entry({});
+		const failedDeploy = {
+			...deps,
+			run: async (command: readonly string[]) => {
+				if (command[1] !== 'deploy') return 0;
+				expect(deployAttempted()).toBe(true);
+				return 1;
+			}
+		};
+		expect(await deploy(['--stage', 'shadow'], failedDeploy, sameOrigin)).toBe(1);
 	});
 
 	it('names a new run key for each job attempt', async () => {

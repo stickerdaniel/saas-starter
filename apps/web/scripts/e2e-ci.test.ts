@@ -615,6 +615,15 @@ describe('preview metadata policies', () => {
 		expect(() => assertMetadata(version, backends, expected)).not.toThrow();
 	});
 
+	it('rejects an older Worker serving the same commit and backend', () => {
+		const versionId = uuid('a');
+		const config = { ...backends, versionId };
+		expect(() => assertMetadata(version, config, { ...expected, versionId })).not.toThrow();
+		expect(() =>
+			assertMetadata(version, { ...config, versionId: uuid('b') }, { ...expected, versionId })
+		).toThrow('Preview version changed');
+	});
+
 	describe('waiting for the accepted build', () => {
 		const previous = 'f'.repeat(40);
 		const builds = {
