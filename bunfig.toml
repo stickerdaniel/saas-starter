@@ -3,4 +3,3 @@ env = false
 [install]
 linker = "isolated"
 minimumReleaseAge = 259200
-minimumReleaseAgeExcludes = ["ai@7.1.1", "@ai-sdk/gateway@4.0.163", "@ai-sdk/provider-utils@5.0.88"]
