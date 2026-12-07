@@ -102,7 +102,7 @@ jobs:
           bun apps/web/scripts/e2e-ci.ts reconcile "$RUNNER_TEMP/e2e-evidence"
 
       - name: Destroy stage shadow
-        if: ${{ always() && !inputs.keep && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure') }}
+        if: ${{ always() && !inputs.keep && steps.deploy.outputs.attempted == 'true' }}
         working-directory: infra
         env: *zone
         run: bun run destroy --stage "$STAGE"
