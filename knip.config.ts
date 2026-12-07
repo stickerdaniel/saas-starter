@@ -79,6 +79,10 @@ export default {
 			project: ['src/**/*.ts', 'test-setup/**/*.ts'],
 			ignoreBinaries: ['mkfifo']
 		},
+		infra: {
+			entry: ['alchemy.run.ts', 'deploy.ts'],
+			project: ['**/*.ts']
+		},
 		'packages/eslint-plugin': {
 			...PACKAGE,
 			project: ['src/**/*.{js,ts}'],

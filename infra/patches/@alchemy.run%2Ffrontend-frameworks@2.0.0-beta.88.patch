@@ -1,0 +1,118 @@
+diff --git a/dist/_chunks/cloudflare-BPT9w2AA.js b/dist/_chunks/cloudflare-BPT9w2AA.js
+index 7b32a1b..48ac43e 100644
+--- a/dist/_chunks/cloudflare-BPT9w2AA.js
++++ b/dist/_chunks/cloudflare-BPT9w2AA.js
+@@ -31,6 +31,14 @@ const matches_kit_route = (pathname) => {
+   return false;
+ };
+ `;
++const noStoreOnError = `
++      // \`_headers\` applies cache regardless of status, so we need to ensure an
++      // error response does not get cached
++      if (res.status >= 400) {
++        res = new Response(res.body, res); // headers from ASSETS are immutable
++        res.headers.set('cache-control', 'no-store');
++      }
++`;
+ const spaDeferral = (assetsBinding) => `
+       // not_found_handling: "single-page-application" — defer router-level
+       // not-founds on navigation-shaped requests (GET/HEAD accepting
+@@ -44,7 +52,7 @@ const spaDeferral = (assetsBinding) => `
+         !matches_kit_route(pathname)
+       ) {
+         res = await env.${assetsBinding}.fetch(req);
+-      }
++${noStoreOnError}      }
+ `;
+ const generateWorkerShim = (options) => `
+ import { server } from ${JSON.stringify(options.serverImport)};
+@@ -146,7 +154,7 @@ export default {
+       pathname.startsWith(immutable)
+     ) {
+       res = await env.${options.assetsBinding}.fetch(req);
+-    } else if (location && prerendered.has(location)) {
++${noStoreOnError}    } else if (location && prerendered.has(location)) {
+       // trailing slash redirect for prerendered pages
+       if (search) location += search;
+       res = new Response('', { status: 308, headers: { location } });
+@@ -533,7 +541,8 @@ const makeCloudflareTarget = (config = {}) => makeDeployTarget({
+ 						format: "esm",
+ 						entryFileNames: "index.js",
+ 						chunkFileNames: "chunks/[name].js",
+-						sourcemap: false
++						sourcemap: false,
++						minify: config.minify ?? false
+ 					});
+ 					const directories = /* @__PURE__ */ new Set();
+ 					for (const chunk of chunks) {
+diff --git a/dist/sveltekit/source.js b/dist/sveltekit/source.js
+index 4b874af..ce62510 100644
+--- a/dist/sveltekit/source.js
++++ b/dist/sveltekit/source.js
+@@ -1,7 +1,13 @@
+ import { a as makeWorkerSource, i as makeSourceModule, t as SourceProviderError } from "../_chunks/WorkerSource-B0hqUm1c.js";
+ import { t as makeCloudflareTarget } from "../_chunks/cloudflare-BPT9w2AA.js";
+ import { r as make } from "../_chunks/SvelteKit-Crijcxn-.js";
++import { FrameworkError } from "../core/index.js";
++import * as NodeChildProcessSpawner from "@effect/platform-node/NodeChildProcessSpawner";
+ import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Layer from "effect/Layer";
++import * as Path from "effect/Path";
++import * as ChildProcess from "effect/process/ChildProcess";
+ import * as Redacted from "effect/Redacted";
+ // src/sveltekit/source.ts
+ /**
+@@ -35,15 +41,39 @@ const resolveDevEnvOverrides = (env) => {
+ 	else if (Redacted.isRedacted(value) && typeof Redacted.value(value) === "string") out[key] = Redacted.value(value);
+ 	return out;
+ };
++/** Run `afterBuild` in the project root; its output goes to the build child's. */
++const runAfterBuild = (command, cwd) => Effect.gen(function* () {
++	const fail = (message) => (cause) => new FrameworkError({
++		framework: "sveltekit",
++		message,
++		cause
++	});
++	const spawner = NodeChildProcessSpawner.layer.pipe(Layer.provide(Layer.merge(Layer.succeed(FileSystem.FileSystem)(yield* FileSystem.FileSystem), Layer.succeed(Path.Path)(yield* Path.Path))));
++	const exitCode = yield* Effect.scoped(Effect.gen(function* () {
++		return yield* (yield* ChildProcess.make(command, {
++			cwd,
++			shell: true,
++			stdin: "ignore",
++			stdout: "inherit",
++			stderr: "inherit"
++		})).exitCode;
++	})).pipe(Effect.provide(spawner), Effect.mapError(fail(`afterBuild \`${command}\` failed`)));
++	if (exitCode !== 0) return yield* fail(`afterBuild \`${command}\` exited with code ${exitCode}`)();
++});
+ const buildInChild = (config) => Effect.gen(function* () {
+-	return yield* (yield* make({
++	const output = yield* (yield* make({
+ 		root: config.rootDir,
+-		target: makeCloudflareTarget,
++		target: (targetConfig) => makeCloudflareTarget({
++			...targetConfig,
++			minify: config.minify
++		}),
+ 		compatibilityDate: config.compatibilityDate,
+ 		compatibilityFlags: config.compatibilityFlags,
+ 		kit: config.kit,
+ 		adapter: config.adapter
+ 	})).build({ root: config.rootDir });
++	if (config.afterBuild !== void 0) yield* runAfterBuild(config.afterBuild, config.rootDir);
++	return output;
+ });
+ const makeSvelteKitSource = (options, { rootDir }) => makeWorkerSource({
+ 	requireClient: true,
+@@ -58,7 +88,9 @@ const makeSvelteKitSource = (options, { rootDir }) => makeWorkerSource({
+ 		compatibilityDate: ctx.compatibility.date,
+ 		compatibilityFlags: ctx.compatibility.flags,
+ 		kit: options.kit,
+-		adapter: options.adapter
++		adapter: options.adapter,
++		afterBuild: options.afterBuild,
++		minify: options.minify
+ 	}),
+ 	devAssetsBinding: true,
+ 	dev: (ctx, { rootDir }) => Effect.gen(function* () {

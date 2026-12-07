@@ -403,6 +403,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				knipRunsIn([
 					'',
 					'apps/web',
+					'infra',
 					'packages/backend',
 					'packages/emails',
 					'packages/eslint-plugin',

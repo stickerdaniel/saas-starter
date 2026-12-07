@@ -1,0 +1,30 @@
+{
+	"name": "saas-starter-infra",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"check": "tsc -p tsconfig.json",
+		"test": "bun test",
+		"knip": "knip --directory .. --workspace infra"
+	},
+	"dependencies": {
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
+		"@alchemy.run/convex": "2.0.0-beta.88",
+		"@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
+		"@effect/platform-bun": "4.2.0",
+		"@effect/platform-node": "4.2.0",
+		"alchemy": "2.0.0-beta.88",
+		"convex": "1.51.0",
+		"effect": "4.2.0"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.11",
+		"bun-types": "1.4.5"
+	},
+	"patchedDependencies": {
+		"@distilled.cloud/convex@1.0.0-rc.23": "patches/@distilled.cloud%2Fconvex@1.0.0-rc.23.patch",
+		"@alchemy.run/convex@2.0.0-beta.88": "patches/@alchemy.run%2Fconvex@2.0.0-beta.88.patch",
+		"@alchemy.run/cloudflare@2.0.0-beta.88": "patches/@alchemy.run%2Fcloudflare@2.0.0-beta.88.patch",
+		"@alchemy.run/frontend-frameworks@2.0.0-beta.88": "patches/@alchemy.run%2Ffrontend-frameworks@2.0.0-beta.88.patch"
+	}
+}

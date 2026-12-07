@@ -796,7 +796,7 @@ describe('created project check', () => {
 			expect(createdProjectSetupArguments(CREATED_PROJECT)).toEqual(
 				setupArguments(options, version)
 			);
-			expect(CREATED_PROJECT_INSTALLS[version]).toEqual(installSteps(version, false));
+			expect(CREATED_PROJECT_INSTALLS[version]).toEqual(installSteps(version, false, true));
 		}
 	);
 });

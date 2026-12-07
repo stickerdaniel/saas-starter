@@ -11,18 +11,52 @@ import { colors } from './utils';
 export type ReleaseProfile = 'production' | 'preview';
 
 /** Validate in-process: no nested CLI/runner process group or second logging boundary. */
+export type ManagedConvexEnv = {
+	readonly SITE_URL: string;
+	readonly CAPABILITY_PROFILE: ReleaseProfile;
+};
+
 export async function validateConvexEnv(
 	target: ConvexTarget,
 	profile: ReleaseProfile,
-	execution = createDeploymentExecution()
-): Promise<void> {
+	execution = createDeploymentExecution(),
+	managed?: ManagedConvexEnv
+): Promise<Record<string, string> | null> {
 	checkAborted(execution.signal);
 	console.log(`Checking required Convex environment variables (${profile})...`);
-	await validateConvexEnvironment(
+	const validated = await validateConvexEnvironment(
 		[...convexCli(target).selector],
 		profile,
-		onTarget(execution, target)
+		onTarget(execution, target),
+		managed
 	);
+	if (validated === null && (managed || isKeyed(target)))
+		throw new DeploymentError(
+			'configuration',
+			`The deploy key cannot list the Convex environment, so the required ${profile} values stay unverified.`
+		);
+	return validated;
+}
+
+const isKeyed = (target: ConvexTarget): boolean =>
+	target.kind === 'hosted' && target.deployment.kind === 'keyed';
+
+export async function checkManagedEnv(
+	target: ConvexTarget,
+	managed: ManagedConvexEnv,
+	execution = createDeploymentExecution()
+): Promise<void> {
+	const stored = await validateConvexEnv(target, managed.CAPABILITY_PROFILE, execution);
+	if (!stored)
+		throw new DeploymentError(
+			'configuration',
+			'The deploy key cannot list the Convex environment, so the managed values stay unverified.'
+		);
+	if (stored.SITE_URL !== managed.SITE_URL)
+		throw new DeploymentError(
+			'configuration',
+			`SITE_URL mismatch in the ${managed.CAPABILITY_PROFILE} environment.`
+		);
 }
 
 /** Verify SITE_URL, validate required values, then seed the preview admin. */

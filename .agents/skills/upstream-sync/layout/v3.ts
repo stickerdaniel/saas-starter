@@ -465,6 +465,7 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'docker/',
 		'docs/',
 		'eslint/',
+		'infra/',
 		'patches/',
 		'.gitattributes',
 		'.gitignore',
