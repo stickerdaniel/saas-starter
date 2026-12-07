@@ -54,7 +54,7 @@
 	"devDependencies": {
 		"@repo/tooling": "workspace:*",
 		"@types/node": "26.6.11",
-		"knip": "6.50.0",
+		"knip": "6.51.0",
 		"typescript": "6.0.3",
 		"vitest": "5.1.2"
 	},
