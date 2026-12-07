@@ -1,7 +1,7 @@
 import { CLOUDFLARE_BUILDS, type CloudflareBuild } from '../build-target';
 import { workerRoutes } from '../sync-locales';
 import { parseGateArgs } from './cli';
-import { buildMap, runtimeBindings, type StageEnvInput } from './deploy-env';
+import { buildMap, RUNTIME_ITEMS, runtimeBindings, type StageEnvInput } from './deploy-env';
 import { DeploymentError } from './execution';
 import { resolveDeploymentSiteOrigin } from './origin';
 
@@ -66,8 +66,13 @@ export function stackInput(args: readonly string[], env: NodeJS.ProcessEnv): unk
 			return runtimeBindings(stageInput(rest), env);
 		case 'routes':
 			return workerRoutes;
+		case 'items':
+			return RUNTIME_ITEMS;
 		default:
-			throw new DeploymentError('configuration', 'Pass one of origin, build, runtime and routes.');
+			throw new DeploymentError(
+				'configuration',
+				'Pass one of origin, build, runtime, routes and items.'
+			);
 	}
 }
 

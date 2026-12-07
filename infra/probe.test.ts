@@ -1,0 +1,244 @@
+import { afterAll, describe, expect, it } from 'bun:test';
+import { appRuntimeItems } from './app.ts';
+import { probe, type Check, type ProbeDeps } from './probe.ts';
+
+const SHA = 'c'.repeat(40);
+const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
+const ACCOUNT = '0123456789abcdef0123456789abcdef';
+const CONVEX_URL = 'https://shadow-1.convex.cloud';
+const CONVEX_SITE_URL = 'https://shadow-1.convex.site';
+const RUNTIME_ITEMS = appRuntimeItems();
+
+const ENV = {
+	CLOUDFLARE_API_TOKEN: 'preview-zone-cloudflare-token',
+	CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
+	CONVEX_ACCESS_TOKEN: 'preview-zone-convex-team-token',
+	CONVEX_DEPLOY_KEY: 'sentinel-convex-deploy-key',
+	SENTRY_AUTH_TOKEN: 'sentinel-sentry-auth-token',
+	WORKERS_SUBDOMAIN: 'zone',
+	CONVEX_PROJECT_ID: '7'
+};
+
+interface Binding {
+	readonly name: string;
+	readonly type: string;
+	readonly text?: string;
+}
+
+interface Stage {
+	routes: Record<string, () => Response>;
+	bindings: Binding[];
+	graph: { config: Record<string, { value: string; isSensitive: boolean }> };
+	versionIds: string[];
+}
+
+const json = (body: unknown, init?: ResponseInit) => Response.json(body, init);
+
+function healthyStage(): Stage {
+	return {
+		routes: {
+			'/_app/version.json': () => json({ version: SHA }),
+			'/en': () =>
+				new Response('<!doctype html><html lang="en"><head></head><body></body></html>', {
+					headers: { 'content-type': 'text/html' }
+				}),
+			'/api/auth/ok': () => json({ ok: true }),
+			'/_app/immutable/': () =>
+				new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+		},
+		bindings: [
+			{ name: 'ASSETS', type: 'assets' },
+			{ name: 'CF_VERSION_METADATA', type: 'version_metadata' },
+			{ name: '__VARLOCK_ENV', type: 'secret_text' },
+			{ name: 'AUTH_E2E_TEST_SECRET', type: 'secret_text' },
+			{ name: 'PUBLIC_CONVEX_URL', type: 'plain_text', text: CONVEX_URL },
+			{ name: 'PUBLIC_CONVEX_SITE_URL', type: 'plain_text', text: CONVEX_SITE_URL },
+			{ name: 'PUBLIC_SITE_URL', type: 'plain_text', text: 'https://saas-starter-shadow.zone' },
+			{ name: 'VARLOCK_ENV', type: 'plain_text', text: 'preview' },
+			{ name: 'ALCHEMY_PHASE', type: 'plain_text', text: 'runtime' },
+			{ name: 'ALCHEMY_WORKER_NAME', type: 'plain_text', text: 'saas-starter-shadow' },
+			{ name: 'ALCHEMY_STACK_NAME', type: 'plain_text', text: 'SaasStarter' },
+			{ name: 'ALCHEMY_STAGE', type: 'plain_text', text: 'shadow' },
+			{ name: 'ALCHEMY_CLOUDFLARE_ACCOUNT_ID', type: 'plain_text', text: ACCOUNT }
+		],
+		graph: {
+			config: {
+				VARLOCK_ENV: { value: 'preview', isSensitive: false },
+				PUBLIC_CONVEX_URL: { value: CONVEX_URL, isSensitive: false },
+				AUTH_E2E_TEST_SECRET: { value: 'e2e-test-secret', isSensitive: true }
+			}
+		},
+		versionIds: [VERSION_ID]
+	};
+}
+
+const servers: Array<{ stop: (force: boolean) => void }> = [];
+afterAll(() => {
+	for (const server of servers) server.stop(true);
+});
+
+function serve(stage: Stage) {
+	const server = Bun.serve({
+		port: 0,
+		fetch(request) {
+			const { pathname } = new URL(request.url);
+			if (
+				pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/saas-starter-shadow/settings`
+			)
+				return request.headers.get('authorization') === `Bearer ${ENV.CLOUDFLARE_API_TOKEN}`
+					? json({
+							success: true,
+							errors: [],
+							messages: [],
+							result: { bindings: stage.bindings, compatibility_date: '2026-03-31' }
+						})
+					: json({ success: false, errors: [{ code: 10000 }] }, { status: 403 });
+			if (pathname === '/.well-known/e2e-config.json')
+				return json({
+					sourceSha: SHA,
+					convexUrl: CONVEX_URL,
+					convexSiteUrl: CONVEX_SITE_URL,
+					versionId: stage.versionIds.length > 1 ? stage.versionIds.shift() : stage.versionIds[0]
+				});
+			const route =
+				stage.routes[pathname] ??
+				(pathname.startsWith('/_app/immutable/') ? stage.routes['/_app/immutable/'] : undefined);
+			return route ? route() : new Response('Not Found', { status: 404 });
+		}
+	});
+	servers.push(server);
+	return server.url.origin;
+}
+
+async function run(stage: Stage) {
+	const origin = serve(stage);
+	const deps: ProbeDeps = {
+		env: ENV,
+		fetch: (url, init) => fetch(url, init),
+		readState: async (path, reveal) => {
+			if (path === 'SaasStarter/shadow/output')
+				return {
+					siteUrl: origin,
+					workerUrl: origin,
+					versionId: VERSION_ID,
+					convexUrl: CONVEX_URL,
+					convexSiteUrl: CONVEX_SITE_URL,
+					sha: SHA
+				};
+			if (path === 'SaasStarter/shadow/Web') {
+				const graph = JSON.stringify(stage.graph);
+				return {
+					fqn: 'Web',
+					status: 'created',
+					props: {
+						name: 'saas-starter-shadow',
+						env: {
+							PUBLIC_CONVEX_URL: CONVEX_URL,
+							__VARLOCK_ENV: { __redacted__: reveal ? graph : '<redacted>' }
+						}
+					},
+					bindings: []
+				};
+			}
+			throw new Error(`${path}: path does not exist`);
+		},
+		runtimeItems: () => RUNTIME_ITEMS,
+		cloudflareApi: `${origin}/client/v4`,
+		versionWait: { deadlineMs: 200, intervalMs: 20 },
+		sleep: (ms) => Bun.sleep(ms),
+		now: Date.now
+	};
+	const result = await probe(['--stage', 'shadow', '--sha', SHA], deps);
+	const failed = result.findings.filter((finding) => finding.failure !== undefined);
+	const text = JSON.stringify(result.findings);
+	for (const value of Object.values(ENV).filter((value) => value.length > 8))
+		expect(text).not.toContain(value);
+	return { failed, outputs: result.outputs };
+}
+
+describe('shadow stage probe', () => {
+	it('passes a healthy stage and hands the stack output to the E2E suite', async () => {
+		const { failed, outputs } = await run(healthyStage());
+		expect(failed).toEqual([]);
+		expect(outputs).toMatchObject({ convexUrl: CONVEX_URL, versionId: VERSION_ID });
+	});
+
+	it('waits until the edge serves the deployed version id', async () => {
+		const stage = healthyStage();
+		stage.versionIds = ['previous-version', 'previous-version', VERSION_ID];
+		expect((await run(stage)).failed).toEqual([]);
+	});
+
+	const faults: Array<[Check, string, (stage: Stage) => void, RegExp]> = [
+		[
+			'version file',
+			'serves another commit',
+			(stage) => (stage.routes['/_app/version.json'] = () => json({ version: 'd'.repeat(40) })),
+			/serves d{40}, expected c{40}/
+		],
+		[
+			'version id',
+			'keeps serving the previous version',
+			(stage) => (stage.versionIds = ['previous-version']),
+			/serves previous-version/
+		],
+		[
+			'landing page',
+			'fails to render /en',
+			(stage) =>
+				(stage.routes['/en'] = () =>
+					new Response('<!doctype html><html lang="en"><body>Internal Error</body></html>', {
+						status: 500,
+						headers: { 'content-type': 'text/html' }
+					})),
+			/answered 500 with text\/html/
+		],
+		[
+			'auth health',
+			'has no auth route',
+			(stage) => delete stage.routes['/api/auth/ok'],
+			/answered 404/
+		],
+		[
+			'missing asset',
+			'caches a missing immutable asset',
+			(stage) =>
+				(stage.routes['/_app/immutable/'] = () =>
+					new Response('Not Found', {
+						status: 404,
+						headers: { 'cache-control': 'public, max-age=31536000, immutable' }
+					})),
+			/cache-control public, max-age=31536000, immutable/
+		],
+		[
+			'binding names',
+			'binds a deploy credential',
+			(stage) => stage.bindings.push({ name: 'CONVEX_DEPLOY_KEY', type: 'secret_text' }),
+			/unexpected CONVEX_DEPLOY_KEY/
+		],
+		[
+			'binding names',
+			'lacks the version metadata binding',
+			(stage) => (stage.bindings = stage.bindings.filter((b) => b.name !== 'CF_VERSION_METADATA')),
+			/missing CF_VERSION_METADATA/
+		],
+		[
+			'graph credentials',
+			'carries a sentinel credential in the graph',
+			(stage) =>
+				(stage.graph.config.CONVEX_DEPLOY_KEY = {
+					value: ENV.CONVEX_DEPLOY_KEY,
+					isSensitive: true
+				}),
+			/holds the value of CONVEX_DEPLOY_KEY/
+		]
+	];
+
+	it.each(faults)('fails %s when the stage %s', async (check, _case, plant, message) => {
+		const stage = healthyStage();
+		plant(stage);
+		const { failed } = await run(stage);
+		expect(failed.map((finding) => finding.check)).toEqual([check]);
+		expect(failed[0]?.failure).toMatch(message);
+	});
+});

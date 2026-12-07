@@ -20,7 +20,7 @@ import {
 } from './app.ts';
 import { gateEnv } from './credentials.ts';
 import { stackInputs } from './inputs.ts';
-import { PRODUCT } from './product.ts';
+import { PRODUCT, STACK_NAME } from './product.ts';
 import { runKeyProps } from './run-key.ts';
 import { resolveStage } from './stage.ts';
 
@@ -28,7 +28,7 @@ const redactAll = (values: Record<string, string>) =>
 	Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Redacted.make(value)]));
 
 export default Alchemy.Stack(
-	'SaasStarter',
+	STACK_NAME,
 	{
 		providers: Layer.mergeAll(Cloudflare.providers(), Convex.providers()),
 		state: Cloudflare.state()
