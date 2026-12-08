@@ -252,7 +252,7 @@
     },
     "packages/eslint-plugin": {
       "name": "eslint-plugin-saas-starter",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@repo/tooling": "workspace:*",
         "knip": "6.42.1",

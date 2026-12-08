@@ -16,7 +16,7 @@ export default {
 		schema: scopeSchema,
 		messages: {
 			runner:
-				'`{{name}}` starts a root fiber outside the runtime boundary. Return the Effect to the caller and let a runtime module from the `allow` list run it (Lifetime.run, the server or client runtime), so scheduler, services and interruption stay in one place.'
+				'`{{name}}` sits outside the runtime boundary. Create runtimes and run Effects only in the modules on the `allow` list, and return the Effect to the caller elsewhere, so scheduler, services and interruption stay in one place.'
 		}
 	},
 	create(context) {
