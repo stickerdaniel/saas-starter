@@ -44,7 +44,7 @@ describe('alchemy CLI', () => {
 			env: {
 				PATH: process.env.PATH,
 				HOME: process.env.HOME,
-				NODE_OPTIONS: '--import=data:text/javascript,process.stderr.write("node runtime")'
+				NODE_OPTIONS: '--import=data:text/javascript,process.stderr.write(%22node%20runtime%22)'
 			},
 			stdout: 'ignore',
 			stderr: 'pipe'
