@@ -73,7 +73,6 @@
 	"scripts": {
 		"generate": "bun run confect:codegen && bun scripts/generate-convex.ts",
 		"confect:codegen": "bun scripts/confect-codegen.ts",
-		"check:confect-parity": "bun scripts/confect-parity.ts schema profiles rows",
 		"generate:content": "bun scripts/generate-authored-content.ts",
 		"check:convex": "bun run generate:content && tsc -p convex/tsconfig.json --noEmit",
 		"test:bun": "bun test ./shared/effect/lifetime.test.ts ./shared/effect/clock.test.ts ./shared/effect/retry.test.ts ./shared/effect/scheduler.test.ts",
