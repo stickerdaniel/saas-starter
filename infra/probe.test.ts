@@ -190,7 +190,7 @@ describe('shadow stage probe', () => {
 		const { failed, elapsedMs } = await run(stage);
 		expect(failed).toEqual([]);
 		expect(versions).toEqual([]);
-		expect(elapsedMs).toBeGreaterThanOrEqual(20_000 + 60_000);
+		expect(elapsedMs).toBeGreaterThanOrEqual(40_000 + 60_000);
 		expect(new Set(ports).size).toBe(ports.length);
 	});
 
