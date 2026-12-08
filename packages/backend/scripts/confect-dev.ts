@@ -43,6 +43,7 @@ const DEPLOYMENT_SELECTION = [
 	'CONVEX_SELF_HOSTED_ADMIN_KEY'
 ] as const;
 const GENERATED_PROMPT = 'confect/support/instructions.generated.ts';
+const BUNDLE_TEMP_FILE = /\.bundled_[a-z0-9]+\.[cm]js$/;
 
 const LOCAL_FILES = {
 	dev: { status: 'startup-dev.json', backendUrl: '.backend-url', stateIdSuffix: undefined },
@@ -197,7 +198,7 @@ export function classifyChange(file: string): ChangeKind {
 	if (RESTART_FILES.has(file)) return 'restart';
 	if (file === ENV_SCHEMA) return 'source';
 	if (!SOURCE_DIRECTORIES.some((directory) => file.startsWith(`${directory}/`))) return 'ignored';
-	if (file === GENERATED_PROMPT) return 'ignored';
+	if (file === GENERATED_PROMPT || BUNDLE_TEMP_FILE.test(file)) return 'ignored';
 	if (file === CONFECT_GENERATED_DIR || file.startsWith(`${CONFECT_GENERATED_DIR}/`)) {
 		return 'ignored';
 	}
@@ -415,11 +416,15 @@ export function commandPush(
 	env: NodeJS.ProcessEnv,
 	limits: PushLimits = PUSH_LIMITS
 ): Push {
-	return async (scratch, signal) => {
+	return async (directory, signal) => {
 		const [file, ...args] = command;
 		if (file === undefined) throw new Error('The push command is empty.');
 		signal.throwIfAborted();
-		const child = spawn(file, args, { cwd: scratch, env, stdio: ['ignore', 'inherit', 'inherit'] });
+		const child = spawn(file, args, {
+			cwd: directory,
+			env,
+			stdio: ['ignore', 'inherit', 'inherit']
+		});
 		const end = await endOf(child, signal, limits);
 		if (end.kind === 'not-started') throw new Error('the push did not start');
 		if (end.kind === 'timed-out')
@@ -538,10 +543,10 @@ export async function runLocalConfectDev({
 		queue.open(
 			createRun({
 				root,
-				push: async (scratch, signal) => {
+				push: async (directory, signal) => {
 					const current = await awaitStartup({ read: backend, exited, signal });
 					await commandPush(localPushCommand({ backendUrl: current, adminKey }), env)(
-						scratch,
+						directory,
 						signal
 					);
 				},
