@@ -315,20 +315,13 @@ describe('Agent 0.7.1 and AI SDK 7 error boundary', () => {
 		expect(JSON.stringify(fixture)).toContain(SAFE_TOOL_ERROR_MESSAGE);
 	});
 
-	it('decodes sanitized UIMessageChunk and legacy stream fixtures', async () => {
+	it('decodes sanitized UIMessageChunk stream fixtures', async () => {
 		const streams = [
 			{
 				streamId: 'ui-stream',
 				status: 'streaming',
 				format: 'UIMessageChunk',
 				order: 1,
-				stepOrder: 0
-			},
-			{
-				streamId: 'legacy-stream',
-				status: 'streaming',
-				format: 'TextStreamPart',
-				order: 2,
 				stepOrder: 0
 			}
 		] satisfies StreamMessage[];
@@ -348,26 +341,6 @@ describe('Agent 0.7.1 and AI SDK 7 error boundary', () => {
 						type: 'tool-output-error',
 						toolCallId: 'ui-call',
 						errorText: SENTINEL
-					}
-				]
-			},
-			{
-				streamId: 'legacy-stream',
-				start: 0,
-				end: 2,
-				parts: [
-					{
-						type: 'tool-call',
-						toolCallId: 'legacy-call',
-						toolName: 'operation',
-						input: {}
-					},
-					{
-						type: 'tool-error',
-						toolCallId: 'legacy-call',
-						toolName: 'operation',
-						input: {},
-						error: SENTINEL
 					}
 				]
 			}

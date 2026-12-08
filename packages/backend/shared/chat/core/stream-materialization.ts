@@ -1,25 +1,7 @@
-import {
-	isStaticToolUIPart,
-	readUIMessageStream,
-	type ProviderMetadata,
-	type TextStreamPart,
-	type ToolSet,
-	type UIMessageChunk
-} from 'ai';
+import { readUIMessageStream, type UIMessageChunk } from 'ai';
 import type { UIMessage } from '@convex-dev/agent';
 import type { StreamDelta, StreamMessage, MessageStatus } from '@convex-dev/agent/validators';
-import type { ReasoningUIPart, TextUIPart, ToolCallPart } from './types.js';
-import {
-	redactStreamDeltas,
-	redactToolErrorStreamPart,
-	redactUIMessageToolErrors,
-	SAFE_TOOL_ERROR_MESSAGE
-} from './tool-error-redaction.js';
-
-/** UIMessageChunk carries the text in `delta`, TextStreamPart in `text`. */
-function getDeltaText(part: { text?: string; delta?: string }): string {
-	return part.delta ?? part.text ?? '';
-}
+import { redactToolErrorStreamPart, redactUIMessageToolErrors } from './tool-error-redaction.js';
 
 export function blankUIMessage<METADATA = unknown>(
 	streamMessage: StreamMessage & { metadata?: METADATA },
@@ -56,15 +38,14 @@ export function statusFromStreamStatus(
 }
 
 /**
- * Agent stores delta parts as `v.any()` and relates them to the declared stream
- * format only at this application boundary. Callers select the SDK type after
- * branching on that format. Stream fixtures cover both supported encodings.
+ * Agent stores delta parts as `v.any()`. Only streams with the declared
+ * `UIMessageChunk` format reach this function, which types their parts as such.
  */
-export function getParts<T extends UIMessageChunk | TextStreamPart<ToolSet>>(
+export function getParts(
 	deltas: StreamDelta[],
 	fromCursor?: number
-): { parts: T[]; cursor: number } {
-	const parts: T[] = [];
+): { parts: UIMessageChunk[]; cursor: number } {
+	const parts: UIMessageChunk[] = [];
 	let cursor = fromCursor ?? 0;
 	for (const delta of deltas.sort((a, b) => a.start - b.start)) {
 		if (delta.parts.length === 0) {
@@ -84,18 +65,10 @@ export function getParts<T extends UIMessageChunk | TextStreamPart<ToolSet>>(
 				);
 			}
 		}
-		parts.push(...(delta.parts as T[]));
+		parts.push(...(delta.parts as UIMessageChunk[]));
 		cursor = delta.end;
 	}
 	return { parts, cursor };
-}
-
-function mergeProviderMetadata(
-	a: ProviderMetadata | undefined,
-	b: ProviderMetadata | undefined
-): ProviderMetadata | undefined {
-	if (!a && !b) return undefined;
-	return { ...a, ...b };
 }
 
 function joinText(parts: UIMessage['parts']): string {
@@ -111,11 +84,6 @@ function joinText(parts: UIMessage['parts']): string {
 
 function asRecord(part: UIMessage['parts'][number]): Record<string, unknown> {
 	return part as Record<string, unknown>;
-}
-
-function getStreamPartId(part: UIMessage['parts'][number]): string | undefined {
-	const streamPartId = asRecord(part).streamPartId;
-	return typeof streamPartId === 'string' ? streamPartId : undefined;
 }
 
 function getReasoningPartId(part: UIMessage['parts'][number]): string | undefined {
@@ -248,232 +216,19 @@ export async function updateFromUIMessageChunks(
 	return redactUIMessageToolErrors(message);
 }
 
-export function updateFromTextStreamParts(
-	threadId: string,
-	streamMessage: StreamMessage,
-	existing: { streamId: string; cursor: number; message: UIMessage } | undefined,
-	deltas: StreamDelta[]
-): [{ streamId: string; cursor: number; message: UIMessage }, boolean] {
-	const { cursor, parts } = getParts<TextStreamPart<ToolSet>>(
-		redactStreamDeltas(deltas),
-		existing?.cursor
-	);
-	const changed =
-		parts.length > 0 ||
-		(existing && statusFromStreamStatus(streamMessage.status) !== existing.message.status);
-	const existingMessage = existing?.message ?? blankUIMessage(streamMessage, threadId);
-
-	if (!changed) {
-		return [
-			existing ?? {
-				streamId: streamMessage.streamId,
-				cursor,
-				message: existingMessage
-			},
-			false
-		];
-	}
-
-	const message = redactUIMessageToolErrors(structuredClone(existingMessage));
-	message.status = statusFromStreamStatus(streamMessage.status);
-
-	const textPartsById = new Map<string, TextUIPart>();
-	const reasoningPartsById = new Map<string, ReasoningUIPart & { streamPartId: string }>();
-
-	for (const existingPart of message.parts) {
-		const streamPartId = getStreamPartId(existingPart);
-		if (existingPart.type === 'reasoning' && streamPartId) {
-			reasoningPartsById.set(
-				streamPartId,
-				existingPart as ReasoningUIPart & { streamPartId: string }
-			);
-		}
-	}
-
-	for (const part of parts) {
-		switch (part.type) {
-			case 'text-start':
-			case 'text-delta': {
-				if (!textPartsById.has(part.id)) {
-					const lastPart =
-						message.parts.length > 0 ? message.parts[message.parts.length - 1] : undefined;
-					if (lastPart?.type === 'text') {
-						textPartsById.set(part.id, lastPart);
-					} else {
-						const newPart = {
-							type: 'text',
-							text: '',
-							providerMetadata: part.providerMetadata
-						} satisfies TextUIPart;
-						textPartsById.set(part.id, newPart);
-						message.parts.push(newPart);
-					}
-				}
-				if (part.type === 'text-delta') {
-					const textPart = textPartsById.get(part.id)!;
-					textPart.text += getDeltaText(part);
-					textPart.providerMetadata = mergeProviderMetadata(
-						textPart.providerMetadata,
-						part.providerMetadata
-					);
-				}
-				break;
-			}
-			case 'reasoning-start':
-			case 'reasoning-delta': {
-				if (!reasoningPartsById.has(part.id)) {
-					const newPart = {
-						type: 'reasoning',
-						text: '',
-						state: 'streaming',
-						providerMetadata: part.providerMetadata,
-						streamPartId: part.id
-					} satisfies ReasoningUIPart & { streamPartId: string };
-					reasoningPartsById.set(part.id, newPart);
-					message.parts.push(newPart);
-				}
-				if (part.type === 'reasoning-delta') {
-					const reasoningPart = reasoningPartsById.get(part.id)!;
-					reasoningPart.text = (reasoningPart.text ?? '') + getDeltaText(part);
-					reasoningPart.providerMetadata = mergeProviderMetadata(
-						reasoningPart.providerMetadata,
-						part.providerMetadata
-					);
-				}
-				break;
-			}
-			case 'tool-call': {
-				const toolPartType = `tool-${part.toolName}` as const;
-				const existingToolPart = message.parts.find(
-					(existingPart) =>
-						existingPart.type === toolPartType && getToolCallId(existingPart) === part.toolCallId
-				);
-
-				if (existingToolPart && isStaticToolUIPart(existingToolPart)) {
-					existingToolPart.input = part.input;
-					existingToolPart.state = 'input-available';
-				} else {
-					const newToolPart = {
-						type: toolPartType,
-						toolCallId: part.toolCallId,
-						input: part.input,
-						state: 'input-available'
-					} satisfies ToolCallPart;
-					message.parts.push(newToolPart);
-				}
-				break;
-			}
-			case 'tool-result': {
-				const matchingToolPart = message.parts.find(
-					(existingPart) => getToolCallId(existingPart) === part.toolCallId
-				);
-
-				if (matchingToolPart && isStaticToolUIPart(matchingToolPart)) {
-					if (part.input !== undefined) {
-						matchingToolPart.input = part.input;
-					}
-					matchingToolPart.output = part.output;
-					matchingToolPart.state = 'output-available';
-				}
-				break;
-			}
-			case 'tool-error': {
-				const matchingToolPart = message.parts.find(
-					(existingPart) => getToolCallId(existingPart) === part.toolCallId
-				);
-
-				if (matchingToolPart && isStaticToolUIPart(matchingToolPart)) {
-					if (part.input !== undefined) {
-						matchingToolPart.input = part.input;
-					}
-					delete matchingToolPart.output;
-					matchingToolPart.errorText = SAFE_TOOL_ERROR_MESSAGE;
-					matchingToolPart.state = 'output-error';
-				}
-				break;
-			}
-			case 'reasoning-end': {
-				const reasoningPart = reasoningPartsById.get(part.id);
-				if (reasoningPart) {
-					reasoningPart.state = 'done';
-					reasoningPart.providerMetadata = mergeProviderMetadata(
-						reasoningPart.providerMetadata,
-						part.providerMetadata
-					);
-				}
-				break;
-			}
-		}
-	}
-
-	message.text = joinText(message.parts);
-	return [{ streamId: streamMessage.streamId, cursor, message }, true];
-}
-
-/** Entry point that turns streaming deltas into displayable messages. */
-export function deriveUIMessagesFromTextStreamParts(
-	threadId: string,
-	streamMessages: StreamMessage[],
-	existingStreams: Array<{
-		streamId: string;
-		cursor: number;
-		message: UIMessage;
-	}>,
-	allDeltas: StreamDelta[]
-): [UIMessage[], Array<{ streamId: string; cursor: number; message: UIMessage }>, boolean] {
-	const newStreams: Array<{
-		streamId: string;
-		cursor: number;
-		message: UIMessage;
-	}> = [];
-	let changed = false;
-	for (const streamMessage of streamMessages) {
-		const deltas = allDeltas.filter((d) => d.streamId === streamMessage.streamId);
-		const existing = existingStreams.find((s) => s.streamId === streamMessage.streamId);
-		const [newStream, messageChanged] = updateFromTextStreamParts(
-			threadId,
-			streamMessage,
-			existing,
-			deltas
-		);
-		newStreams.push(newStream);
-		if (messageChanged) changed = true;
-	}
-	for (const { streamId } of existingStreams) {
-		if (!newStreams.find((stream) => stream.streamId === streamId)) {
-			changed = true;
-		}
-	}
-	const messages = newStreams
-		.map((stream) => stream.message)
-		.sort((a, b) => {
-			if (a.order !== b.order) return a.order - b.order;
-			return a.stepOrder - b.stepOrder;
-		});
-	return [messages, newStreams, changed];
-}
-
 export async function deriveUIMessagesFromDeltas(
 	threadId: string,
 	streamMessages: StreamMessage[],
 	allDeltas: StreamDelta[]
 ): Promise<UIMessage[]> {
 	const messages = await Promise.all(
-		streamMessages.map(async (streamMessage) => {
-			const deltas = allDeltas.filter((delta) => delta.streamId === streamMessage.streamId);
-			if (streamMessage.format === 'UIMessageChunk') {
-				const { parts } = getParts<UIMessageChunk>(deltas, 0);
+		streamMessages
+			.filter((streamMessage) => streamMessage.format === 'UIMessageChunk')
+			.map((streamMessage) => {
+				const deltas = allDeltas.filter((delta) => delta.streamId === streamMessage.streamId);
+				const { parts } = getParts(deltas, 0);
 				return updateFromUIMessageChunks(blankUIMessage(streamMessage, threadId), parts);
-			}
-
-			const [uiMessages] = deriveUIMessagesFromTextStreamParts(
-				threadId,
-				[streamMessage],
-				[],
-				deltas
-			);
-			return uiMessages[0]!;
-		})
+			})
 	);
 
 	return messages.sort((a, b) => {
