@@ -138,7 +138,7 @@ async function run(stage: Stage) {
 		},
 		runtimeBindingNames: () => RUNTIME_BINDINGS,
 		cloudflareApi: `${origin}/client/v4`,
-		versionWait: { deadlineMs: 200, intervalMs: 20 },
+		routeWait: { deadlineMs: 200, intervalMs: 20 },
 		sleep: async (ms) => {
 			now += ms;
 		},
@@ -149,7 +149,18 @@ async function run(stage: Stage) {
 	const text = JSON.stringify(result.findings);
 	for (const value of Object.values(ENV).filter((value) => value.length > 8))
 		expect(text).not.toContain(value);
-	return { failed, outputs: result.outputs };
+	return { failed, outputs: result.outputs, elapsedMs: now };
+}
+
+const unrouted = () =>
+	new Response('Not Found', {
+		status: 404,
+		headers: { 'content-type': 'text/html; charset=UTF-8' }
+	});
+
+function stallFirst(stage: Stage, pathname: string, misses: number) {
+	const route = stage.routes[pathname] ?? unrouted;
+	stage.routes[pathname] = () => (misses-- > 0 ? unrouted() : route());
 }
 
 describe('shadow stage probe', () => {
@@ -175,6 +186,26 @@ describe('shadow stage probe', () => {
 		expect((await run(stage)).failed).toEqual([]);
 		expect(versions).toEqual([]);
 		expect(responses).toEqual([]);
+	});
+
+	it('waits until the Worker routes the landing page and auth after a fresh create', async () => {
+		const stage = healthyStage();
+		stallFirst(stage, '/en', 2);
+		stallFirst(stage, '/api/auth/ok', 2);
+		expect((await run(stage)).failed).toEqual([]);
+	});
+
+	it('reports the last route failure once the deadline passes', async () => {
+		const stage = healthyStage();
+		const responses = [
+			new Response(null, { status: 500, headers: { 'content-type': 'text/plain' } })
+		];
+		stage.routes['/en'] = () => responses.shift() ?? unrouted();
+		const { failed, elapsedMs } = await run(stage);
+		expect(failed).toEqual([
+			{ check: 'landing page', failure: 'answered 404 with text/html; charset=UTF-8' }
+		]);
+		expect(elapsedMs).toBeGreaterThanOrEqual(180);
 	});
 
 	const faults: Array<[Check, string, (stage: Stage) => void, RegExp]> = [
