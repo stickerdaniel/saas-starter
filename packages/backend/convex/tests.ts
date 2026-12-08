@@ -5,6 +5,7 @@ export const cleanupTestData = registeredFunctions.cleanupTestData;
 export const createAnonymousSupportThread = registeredFunctions.createAnonymousSupportThread;
 export const createTestAdminUser = registeredFunctions.createTestAdminUser;
 export const createUnreadAnonymousSupportReply = registeredFunctions.createUnreadAnonymousSupportReply;
+export const deleteAgentThread = registeredFunctions.deleteAgentThread;
 export const deleteAiChatHistoryRows = registeredFunctions.deleteAiChatHistoryRows;
 export const deleteAuditLogRows = registeredFunctions.deleteAuditLogRows;
 export const deleteOwnedFixture = registeredFunctions.deleteOwnedFixture;

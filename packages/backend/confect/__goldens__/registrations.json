@@ -421,6 +421,7 @@
 				"676c5280e30ed951",
 				"5574bbcc80efe9f8"
 			],
+			"deleteAgentThread": ["internal", "mutation", "7f3f856a82776c16", "bcde375ebd4cbacf"],
 			"deleteAiChatHistoryRows": ["public", "mutation", "0e666c15799c3f54", "bcde375ebd4cbacf"],
 			"deleteAuditLogRows": ["public", "mutation", "7ab1d66c2742c08b", "bcde375ebd4cbacf"],
 			"deleteOwnedFixture": ["public", "mutation", "c753ddfe54361b77", "519fb59a7a2d1268"],

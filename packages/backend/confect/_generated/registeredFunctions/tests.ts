@@ -8,6 +8,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
 
 export default {
 ["cleanupAnonymousSupportThreads"]: RegisteredConvexFunction.register({ ...definitions["cleanupAnonymousSupportThreads"], handler: forward(definitions["cleanupAnonymousSupportThreads"].handler) }),
+["deleteAgentThread"]: RegisteredConvexFunction.register({ ...definitions["deleteAgentThread"], handler: forward(definitions["deleteAgentThread"].handler) }),
 ["cleanupTestData"]: RegisteredConvexFunction.register({ ...definitions["cleanupTestData"], handler: forward(definitions["cleanupTestData"].handler) }),
 ["createAnonymousSupportThread"]: RegisteredConvexFunction.register({ ...definitions["createAnonymousSupportThread"], handler: forward(definitions["createAnonymousSupportThread"].handler) }),
 ["createTestAdminUser"]: RegisteredConvexFunction.register({ ...definitions["createTestAdminUser"], handler: forward(definitions["createTestAdminUser"].handler) }),

@@ -10,6 +10,7 @@ import type {
 	CreateAnonymousSupportThreadArgs,
 	CreateTestAdminUserArgs,
 	CreateUnreadAnonymousSupportReplyArgs,
+	DeleteAgentThreadArgs,
 	DeleteAiChatHistoryRowsArgs,
 	DeleteAuditLogRowsArgs,
 	DeleteTestUserArgs,
@@ -548,10 +549,7 @@ export const cleanupAnonymousSupportThreads = async (
 					reason: 'E2E cleanup'
 				});
 			}
-			await ctx.scheduler.runAfter(0, components.agent.threads.deleteAllForThreadIdAsync, {
-				threadId,
-				limit: 100
-			});
+			await ctx.scheduler.runAfter(0, internal.tests.deleteAgentThread, { threadId });
 			deletedAgentThreads++;
 		} catch {
 			console.warn({ code: 'anonymous_thread_delete_failed', threadId });
@@ -573,6 +571,14 @@ export const cleanupAnonymousSupportThreads = async (
 		deletedSupportThreads,
 		deletedAgentThreads
 	};
+};
+
+export const deleteAgentThread = async (
+	ctx: MutationCtx,
+	{ threadId }: typeof DeleteAgentThreadArgs.Type
+) => {
+	await supportAgent.deleteThreadAsync(ctx, { threadId, pageSize: 100 });
+	return null;
 };
 
 // globalTeardown deletes each run's fresh test users with their accounts and sessions
