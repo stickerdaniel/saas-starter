@@ -536,8 +536,22 @@ export const cleanupAnonymousSupportThreads = async (
 			if (contexts.length < SUPPORT_MESSAGE_CONTEXT_DELETE_BATCH) break;
 		}
 
+		// The component's first deletion page reads a stream's open delta range, which a
+		// reply still streaming writes to every 100 ms, so deleting in this transaction
+		// fails on OCC. Once this aborts and commits, no delta lands and the scheduled
+		// deletion reads a closed range.
 		try {
-			await supportAgent.deleteThreadAsync(ctx, { threadId, pageSize: 100 });
+			const streams = await ctx.runQuery(components.agent.streams.list, { threadId });
+			for (const { streamId } of streams) {
+				await ctx.runMutation(components.agent.streams.abort, {
+					streamId,
+					reason: 'E2E cleanup'
+				});
+			}
+			await ctx.scheduler.runAfter(0, components.agent.threads.deleteAllForThreadIdAsync, {
+				threadId,
+				limit: 100
+			});
 			deletedAgentThreads++;
 		} catch {
 			console.warn({ code: 'anonymous_thread_delete_failed', threadId });
