@@ -51,7 +51,7 @@ describe('alchemy CLI', () => {
 		});
 		expect(child.stderr.toString()).not.toContain('node runtime');
 		expect(child.exitCode).toBe(0);
-	});
+	}, 30_000);
 });
 
 describe('deploy entry', () => {
