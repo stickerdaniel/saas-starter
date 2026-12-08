@@ -8,6 +8,7 @@ vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
 );
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
+vi.mock('$app/env', () => ({ browser: true }));
 vi.hoisted(() => {
 	Object.defineProperty(window, 'matchMedia', {
 		configurable: true,
@@ -88,13 +89,16 @@ function nameInput() {
 function failure() {
 	return document.querySelector('[role=alert]')?.textContent;
 }
-async function render(sidebar = false) {
+async function mountOffer(sidebar: boolean, banner = false) {
 	if (sidebar) pendingPasskeyNudge.current = { sessionId: 'session-a', provider: 'google' };
 	component = mount(PasskeyOfferHarness, {
 		target: document.body,
-		props: { oncontinue: calls.continue, oncreated: calls.created, sidebar }
+		props: { oncontinue: calls.continue, oncreated: calls.created, sidebar, banner }
 	});
 	await tick();
+}
+async function render(sidebar = false) {
+	await mountOffer(sidebar);
 	await vi.waitFor(() => expect(createButton()).not.toBeNull());
 }
 
@@ -257,4 +261,13 @@ it('ignores Not now in the sidebar while a registration is pending', async () =>
 	finish({ data: { id: 'registered-passkey' }, error: null });
 	await vi.waitFor(() => expect(document.querySelector('form')).toBeNull());
 	expect(calls.defer).not.toHaveBeenCalled();
+});
+
+it('holds the sidebar offer until the consent banner closes', async () => {
+	await mountOffer(true, true);
+	await vi.waitFor(() => expect(pendingPasskeyNudge.current).toBeNull());
+	await tick();
+	expect(document.querySelector('form')).toBeNull();
+	button('Close banner').click();
+	await vi.waitFor(() => expect(createButton()).not.toBeNull());
 });

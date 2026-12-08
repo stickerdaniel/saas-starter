@@ -1,3 +1,18 @@
+<script lang="ts" module>
+	import type { AnalyticsConfig } from '#lib/analytics/config.js';
+	import type { AnalyticsState } from '#lib/analytics/controller.js';
+	import type { Want } from '#lib/interruptions.svelte.ts';
+
+	export function consentWant(
+		config: AnalyticsConfig,
+		state: Pick<AnalyticsState, 'status' | 'bannerOpen'>
+	): Want {
+		if (!config.enabled) return 'none';
+		if (state.bannerOpen) return 'show';
+		return state.status === 'pending' ? 'pending' : 'none';
+	}
+</script>
+
 <script lang="ts">
 	import { T, getTranslate } from '@tolgee/svelte';
 	import { untrack } from 'svelte';
@@ -9,11 +24,15 @@
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
 	import * as Card from '@repo/ui/src/components/ui/card/index.ts';
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
+	import { claim } from '#lib/interruptions.svelte.ts';
 	import { localizedHref } from '#lib/utils/i18n.js';
 
 	const preferences = analyticsPreferencesContext.get();
 	const { t } = getTranslate();
-	const open = $derived(preferences.state.enabled && preferences.state.bannerOpen);
+	const interruption = claim('consent', 300, () =>
+		consentWant(preferences.config, preferences.state)
+	);
+	const open = $derived(interruption.shows);
 
 	function allow(): void {
 		if (!preferences.allow()) toast.error($t('analytics.consent.storage_failed'));

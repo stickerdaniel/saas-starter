@@ -8,20 +8,13 @@
 	import { authClient } from '#lib/auth-client.js';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
-	import { consentSignal, type AdmissionSignals } from './admission';
+	import { claim } from '#lib/interruptions.svelte.ts';
+	import { documentAdmission, type AdmissionSignals } from './admission.svelte.ts';
 	import { cardWidth, placeCard, PAD, type PlacementInput } from './placement';
 	import type { AppTour, TourIdentity, TourRun } from './tour-controller.svelte.ts';
 	import TourCard from './tour-card.svelte';
 
-	let {
-		tour,
-		sidebarElement,
-		passkey
-	}: {
-		tour: AppTour;
-		sidebarElement: HTMLElement | null;
-		passkey: AdmissionSignals['passkey'];
-	} = $props();
+	let { tour, sidebarElement }: { tour: AppTour; sidebarElement: HTMLElement | null } = $props();
 
 	const ANCHOR_LOSS_MS = 2000;
 	const TABBABLE =
@@ -31,6 +24,9 @@
 	const auth = useAuth();
 	const session = fromStore(authClient.useSession());
 	const preferences = analyticsPreferencesContext.get();
+	const interruption = claim('tour', 100, () =>
+		tour.run ? 'show' : documentAdmission.settled ? 'none' : 'pending'
+	);
 	let card = $state<HTMLElement | null>(null);
 
 	const sheet = $derived(
@@ -51,7 +47,6 @@
 
 	const signals = $derived.by((): AdmissionSignals => {
 		const { data, isPending } = session.current;
-		const { config, state } = preferences;
 		return {
 			session:
 				isPending || !data || auth.isLoading || !auth.isAuthenticated
@@ -61,8 +56,7 @@
 							role: data.user.role ?? undefined,
 							impersonated: Boolean(data.session.impersonatedBy)
 						},
-			passkey,
-			consent: consentSignal(config, state),
+			interruptions: interruption.ahead,
 			sidebarCollapsed: !sidebar.isMobile && !sidebar.open
 		};
 	});

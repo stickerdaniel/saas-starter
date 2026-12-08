@@ -14,7 +14,9 @@ vi.mock('@tolgee/svelte', async () => {
 	return { T, getTranslate: () => ({ t: readable((key: string) => key) }) };
 });
 
+import { resolveAnalyticsConfig } from '#lib/analytics/config.js';
 import { AnalyticsPreferences } from '#lib/analytics/preferences.svelte.ts';
+import { consentWant } from './analytics-consent-banner.svelte';
 import ConsentEscapeHarness from '../test-fixtures/ConsentEscapeHarness.svelte';
 
 let component: ReturnType<typeof mount> | undefined;
@@ -63,5 +65,33 @@ describe('Escape on the consent banner', () => {
 			closed: false,
 			later: [false]
 		});
+	});
+});
+
+const configured = resolveAnalyticsConfig(
+	{ apiKey: 'phc_test', apiHost: 'https://eu.i.posthog.com', allowedHosts: 'app.test' },
+	'app.test'
+);
+
+describe('consent banner as an interruption', () => {
+	it('holds no one back when analytics is off, an invalid host included', () => {
+		const invalidHost = resolveAnalyticsConfig(
+			{ apiKey: 'phc_test', apiHost: 'not a host', allowedHosts: 'app.test' },
+			'app.test'
+		);
+		expect(invalidHost).toMatchObject({ enabled: false, reason: 'invalid_host' });
+		expect(consentWant(invalidHost, { status: 'pending', bannerOpen: false })).toBe('none');
+	});
+
+	it('steps aside on a granted or denied choice with the banner closed', () => {
+		expect(configured.enabled).toBe(true);
+		expect(consentWant(configured, { status: 'denied', bannerOpen: false })).toBe('none');
+		expect(consentWant(configured, { status: 'granted', bannerOpen: false })).toBe('none');
+	});
+
+	it('holds lower interruptions while the choice is unread and shows an open banner', () => {
+		expect(consentWant(configured, { status: 'pending', bannerOpen: false })).toBe('pending');
+		expect(consentWant(configured, { status: 'pending', bannerOpen: true })).toBe('show');
+		expect(consentWant(configured, { status: 'denied', bannerOpen: true })).toBe('show');
 	});
 });

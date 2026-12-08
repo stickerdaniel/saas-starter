@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdmissionSignals } from './admission';
+import type { AdmissionSignals } from './admission.svelte.ts';
 import type { TourOutcome, TourStatus, TourStepId } from './tours';
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -17,14 +17,13 @@ const SHELL = `
 
 const member: AdmissionSignals = {
 	session: { userId: 'ada', role: 'user', impersonated: false },
-	passkey: 'none',
-	consent: 'settled',
+	interruptions: [],
 	sidebarCollapsed: false
 };
 
 async function freshDocument() {
 	vi.resetModules();
-	const admission = await import('./admission');
+	const admission = await import('./admission.svelte.ts');
 	const { AppTour } = await import('./tour-controller.svelte.ts');
 	const { APP_SHELL_TOUR } = await import('./tours');
 	const reload = await import('#lib/hooks/document-reload.js');
@@ -152,8 +151,27 @@ describe('automatic start', () => {
 	});
 
 	it.each([
-		['consent banner', { ...member, consent: 'banner' }, 'skipped-consent'],
-		['passkey offer', { ...member, passkey: 'offer' }, 'skipped-passkey'],
+		[
+			'consent banner',
+			{ ...member, interruptions: [{ id: 'consent', want: 'show' }] },
+			'skipped-consent'
+		],
+		[
+			'passkey offer',
+			{ ...member, interruptions: [{ id: 'passkey', want: 'show' }] },
+			'skipped-passkey'
+		],
+		[
+			'passkey offer held behind an unread consent choice',
+			{
+				...member,
+				interruptions: [
+					{ id: 'consent', want: 'pending' },
+					{ id: 'passkey', want: 'show' }
+				]
+			},
+			'skipped-passkey'
+		],
 		['collapsed sidebar', { ...member, sidebarCollapsed: true }, 'skipped-collapsed'],
 		[
 			'impersonation',
@@ -175,7 +193,7 @@ describe('automatic start', () => {
 
 	it('waits while a signal is unresolved', async () => {
 		const { tour, admit } = setup(await freshDocument(), {
-			signals: { ...member, consent: 'pending' }
+			signals: { ...member, interruptions: [{ id: 'consent', want: 'pending' }] }
 		});
 		admit();
 		await frames();

@@ -7,8 +7,14 @@
 	let {
 		oncontinue,
 		oncreated = () => {},
-		sidebar = false
-	}: { oncontinue: () => void; oncreated?: () => void; sidebar?: boolean } = $props();
+		sidebar = false,
+		banner = false
+	}: {
+		oncontinue: () => void;
+		oncreated?: () => void;
+		sidebar?: boolean;
+		banner?: boolean;
+	} = $props();
 	const tolgee = TolgeeCore().use(FormatIcu()).init({ language: 'en', staticData: { en } });
 	let open = $state(true);
 	function close() {
@@ -19,7 +25,7 @@
 
 <TolgeeProvider {tolgee}>
 	{#if sidebar}
-		<SidebarOfferShell />
+		<SidebarOfferShell {banner} />
 	{:else if open}
 		<PasskeyOffer
 			user={{
