@@ -138,7 +138,7 @@ async function run(stage: Stage) {
 		},
 		runtimeBindingNames: () => RUNTIME_BINDINGS,
 		cloudflareApi: `${origin}/client/v4`,
-		routeWait: { deadlineMs: 200, intervalMs: 20 },
+		routeWait: { deadlineMs: 200_000, intervalMs: 20_000 },
 		sleep: async (ms) => {
 			now += ms;
 		},
@@ -188,14 +188,14 @@ describe('shadow stage probe', () => {
 		expect(responses).toEqual([]);
 	});
 
-	it('waits until the Worker routes the landing page and auth after a fresh create', async () => {
+	it('passes once the landing page and auth answer after a fresh create', async () => {
 		const stage = healthyStage();
 		stallFirst(stage, '/en', 2);
 		stallFirst(stage, '/api/auth/ok', 2);
 		expect((await run(stage)).failed).toEqual([]);
 	});
 
-	it('reports the last route failure once the deadline passes', async () => {
+	it('reports the final route failure when no full retry interval remains', async () => {
 		const stage = healthyStage();
 		const responses = [
 			new Response(null, { status: 500, headers: { 'content-type': 'text/plain' } })
@@ -205,7 +205,7 @@ describe('shadow stage probe', () => {
 		expect(failed).toEqual([
 			{ check: 'landing page', failure: 'answered 404 with text/html; charset=UTF-8' }
 		]);
-		expect(elapsedMs).toBeGreaterThanOrEqual(180);
+		expect(elapsedMs).toBeGreaterThanOrEqual(180_000);
 	});
 
 	const faults: Array<[Check, string, (stage: Stage) => void, RegExp]> = [
