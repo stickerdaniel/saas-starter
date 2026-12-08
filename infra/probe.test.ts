@@ -25,7 +25,7 @@ interface Binding {
 }
 
 interface Stage {
-	routes: Record<string, () => Response>;
+	routes: Record<string, (port: number) => Response>;
 	bindings: Binding[];
 	graph: { config: Record<string, { value: string; isSensitive: boolean }> };
 }
@@ -38,7 +38,7 @@ function healthyStage(): Stage {
 	return {
 		routes: {
 			'/_app/version.json': () => json({ version: SHA }),
-			'/.well-known/e2e-config.json': discovery,
+			'/.well-known/e2e-config.json': () => discovery(),
 			'/en': () =>
 				new Response('<!doctype html><html lang="en"><head></head><body></body></html>', {
 					headers: { 'content-type': 'text/html' }
@@ -80,7 +80,7 @@ afterAll(() => {
 function serve(stage: Stage) {
 	const server = Bun.serve({
 		port: 0,
-		fetch(request) {
+		fetch(request, server) {
 			const { pathname } = new URL(request.url);
 			if (
 				pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/saas-starter-shadow/settings`
@@ -96,7 +96,9 @@ function serve(stage: Stage) {
 			const route =
 				stage.routes[pathname] ??
 				(pathname.startsWith('/_app/immutable/') ? stage.routes['/_app/immutable/'] : undefined);
-			return route ? route() : new Response('Not Found', { status: 404 });
+			return route
+				? route(server.requestIP(request)?.port ?? 0)
+				: new Response('Not Found', { status: 404 });
 		}
 	});
 	servers.push(server);
@@ -138,7 +140,7 @@ async function run(stage: Stage) {
 		},
 		runtimeBindingNames: () => RUNTIME_BINDINGS,
 		cloudflareApi: `${origin}/client/v4`,
-		routeWait: { deadlineMs: 200_000, intervalMs: 20_000 },
+		routeWait: { deadlineMs: 200_000, intervalMs: 20_000, stableMs: 60_000 },
 		sleep: async (ms) => {
 			now += ms;
 		},
@@ -160,7 +162,7 @@ const unrouted = () =>
 
 function stallFirst(stage: Stage, pathname: string, misses: number) {
 	const route = stage.routes[pathname] ?? unrouted;
-	stage.routes[pathname] = () => (misses-- > 0 ? unrouted() : route());
+	stage.routes[pathname] = (port) => (misses-- > 0 ? unrouted() : route(port));
 }
 
 describe('shadow stage probe', () => {
@@ -175,6 +177,33 @@ describe('shadow stage probe', () => {
 		const versions = ['previous-version', 'previous-version', VERSION_ID];
 		stage.routes['/.well-known/e2e-config.json'] = () => discovery(versions.shift());
 		expect((await run(stage)).failed).toEqual([]);
+	});
+
+	it('passes the version id only after a stable streak on new connections', async () => {
+		const stage = healthyStage();
+		const versions = [VERSION_ID, 'previous-version'];
+		const ports: number[] = [];
+		stage.routes['/.well-known/e2e-config.json'] = (port) => {
+			ports.push(port);
+			return discovery(versions.shift());
+		};
+		const { failed, elapsedMs } = await run(stage);
+		expect(failed).toEqual([]);
+		expect(versions).toEqual([]);
+		expect(elapsedMs).toBeGreaterThanOrEqual(40_000 + 60_000);
+		expect(new Set(ports).size).toBe(ports.length);
+	});
+
+	it('fails a stage that keeps alternating with the last mismatch at the deadline', async () => {
+		const stage = healthyStage();
+		let reads = 0;
+		stage.routes['/.well-known/e2e-config.json'] = () =>
+			discovery(reads++ % 2 === 0 ? VERSION_ID : 'previous-version');
+		const { failed, elapsedMs } = await run(stage);
+		expect(failed).toEqual([
+			{ check: 'version id', failure: `serves previous-version, expected ${VERSION_ID}` }
+		]);
+		expect(elapsedMs).toBeGreaterThanOrEqual(180_000);
 	});
 
 	it('waits for both the version file and discovery through a cold rollout', async () => {

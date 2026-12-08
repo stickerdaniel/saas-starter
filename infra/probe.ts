@@ -67,7 +67,11 @@ export interface ProbeDeps {
 	readonly readState: (statePath: string, reveal: boolean) => Promise<unknown>;
 	readonly runtimeBindingNames: (input: AppStageInput) => readonly string[];
 	readonly cloudflareApi: string;
-	readonly routeWait: { readonly deadlineMs: number; readonly intervalMs: number };
+	readonly routeWait: {
+		readonly deadlineMs: number;
+		readonly intervalMs: number;
+		readonly stableMs: number;
+	};
 	readonly sleep: (ms: number) => Promise<void>;
 	readonly now: () => number;
 }
@@ -144,6 +148,7 @@ export async function probe(
 		deps.fetch(new URL(pathname, outputs.workerUrl).href, {
 			headers: { 'cache-control': 'no-cache' },
 			redirect: 'manual',
+			keepalive: false,
 			signal: AbortSignal.timeout(timeoutMs)
 		});
 	const json = async (pathname: string, timeoutMs?: number) => {
@@ -223,20 +228,30 @@ export async function probe(
 		}
 	};
 
-	const deadline = deps.now() + deps.routeWait.deadlineMs;
-	let routeFailures: ReadonlyMap<Check, string | undefined>;
+	const { deadlineMs, intervalMs, stableMs } = deps.routeWait;
+	const deadline = deps.now() + deadlineMs;
+	let routeFailures: ReadonlyMap<Check, string | undefined> = new Map([
+		['version id', `served the deployed version for less than ${stableMs / 1000}s`]
+	]);
+	let stableSince: number | undefined;
 	for (;;) {
 		const timeoutMs = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - deps.now()));
-		routeFailures = new Map(
+		const round = new Map(
 			await Promise.all(
 				ROUTE_CHECKS.map(
 					async (check) => [check, await checks[check](timeoutMs).catch(errorMessage)] as const
 				)
 			)
 		);
-		const passed = [...routeFailures.values()].every((failure) => failure === undefined);
-		if (passed || deadline - deps.now() <= deps.routeWait.intervalMs) break;
-		await deps.sleep(deps.routeWait.intervalMs);
+		const passed = [...round.values()].every((failure) => failure === undefined);
+		if (passed) stableSince ??= deps.now();
+		else [routeFailures, stableSince] = [round, undefined];
+		if (stableSince !== undefined && deps.now() - stableSince >= stableMs) {
+			routeFailures = round;
+			break;
+		}
+		if (deadline - deps.now() <= intervalMs) break;
+		await deps.sleep(intervalMs);
 	}
 
 	const findings: Finding[] = [];
@@ -288,7 +303,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 		return [...Object.keys(vars), ...Object.keys(secrets)];
 	},
 	cloudflareApi: CLOUDFLARE_API,
-	routeWait: { deadlineMs: 180_000, intervalMs: 3_000 },
+	routeWait: { deadlineMs: 180_000, intervalMs: 3_000, stableMs: 60_000 },
 	sleep: (ms) => Bun.sleep(ms),
 	now: Date.now
 });
