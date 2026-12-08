@@ -8,7 +8,10 @@
 			"impersonate": "Identität annehmen",
 			"revoke_sessions": "Sitzungen widerrufen",
 			"set_role": "Rolle ändern",
-			"unban": "Sperre aufheben"
+			"unban": "Sperre aufheben",
+			"close_account": "Konto schließen",
+			"reopen_account": "Konto wieder öffnen",
+			"reopen_available_at": "Verfügbar ab {time}"
 		},
 		"audit_log": {
 			"action": {
@@ -17,7 +20,9 @@
 				"revoke_sessions": "Sitzungen widerrufen",
 				"set_role": "Rolle festlegen",
 				"stop_impersonation": "Identität verlassen",
-				"unban_user": "Sperre aufheben"
+				"unban_user": "Sperre aufheben",
+				"close_account": "Konto schließen",
+				"reopen_account": "Konto wieder öffnen"
 			},
 			"column": {
 				"action": "Aktion",
@@ -62,7 +67,21 @@
 			"set_role_description": "Möchtest du die Rolle von {email} wirklich auf {role} ändern?",
 			"set_role_title": "Benutzerrolle ändern",
 			"unban_description": "Möchtest du die Sperre für {email} wirklich aufheben? Der Zugriff wird wiederhergestellt.",
-			"unban_title": "Sperre aufheben"
+			"unban_title": "Sperre aufheben",
+			"close_title": "Dieses Konto schließen?",
+			"close_signed_out": "{name} wird auf allen Geräten abgemeldet.",
+			"close_apps": "Verbundene Apps verlieren den Zugriff.",
+			"close_data": "Profil, Dateien und Support-Verlauf bleiben gespeichert.",
+			"close_reopen": "Du kannst das Konto frühestens {minutes} Minuten nach dem Schließen wieder öffnen.",
+			"close_confirm": "Konto schließen",
+			"subscription_title": "{name} hat ein aktives Abonnement",
+			"subscription_description": "Kündige das Abonnement, bevor du das Konto schließt.",
+			"dismiss": "Schließen",
+			"reopen_title": "Dieses Konto wieder öffnen?",
+			"reopen_description": "{name} behält Passwort, Passkeys und verknüpfte Konten. Eine aktive Sperre bleibt bestehen.",
+			"reopen_confirm": "Konto wieder öffnen",
+			"close_paid_time": "Bezahlte Restlaufzeit eines gekündigten Abos verfällt.",
+			"reopen_banned": "{name} bleibt gesperrt und kann sich erst nach Aufhebung der Sperre wieder anmelden."
 		},
 		"metrics": {
 			"active_sessions": "Aktiv (24h)",
@@ -309,7 +328,9 @@
 				"status_failed": "Status konnte nicht aktualisiert werden: {message}",
 				"status_updated": "Status aktualisiert",
 				"unban_failed": "Sperre konnte nicht aufgehoben werden: {message}",
-				"unbanned": "Benutzersperre wurde aufgehoben"
+				"unbanned": "Benutzersperre wurde aufgehoben",
+				"closed": "Konto geschlossen",
+				"reopened": "Konto wieder geöffnet"
 			},
 			"unnamed": "Ohne Namen",
 			"unverified": "Nicht verifiziert",
@@ -319,8 +340,19 @@
 				"cannot_change_own_role": "Du kannst deine eigene Rolle nicht ändern.",
 				"user_not_found": "Der Benutzer existiert nicht mehr.",
 				"last_admin": "Der letzte Administrator kann nicht herabgestuft werden.",
-				"unknown": "Die Administratoraktion konnte nicht abgeschlossen werden."
-			}
+				"unknown": "Die Administratoraktion konnte nicht abgeschlossen werden.",
+				"close_rate_limited": "Zu viele Schließungen. Versuche es später erneut.",
+				"billing_unavailable": "Die Abrechnung konnte nicht geprüft werden. Versuche es erneut.",
+				"cleanup_pending": "Die Bereinigung läuft noch. Versuche es in ein paar Minuten erneut.",
+				"reopen_too_early": "Du kannst dieses Konto ab {time} wieder öffnen.",
+				"cannot_close_own_account": "Du kannst dein eigenes Konto nicht schließen.",
+				"account_already_closed": "Dieses Konto ist bereits geschlossen.",
+				"account_not_closed": "Dieses Konto ist nicht geschlossen.",
+				"impersonation_not_allowed": "Beende die Identitätsübernahme, bevor du ein Konto schließt.",
+				"signed_out": "Deine Sitzung ist beendet. Melde dich erneut an.",
+				"reopen_not_yet": "Dieses Konto kann noch nicht wieder geöffnet werden. Versuche es später erneut."
+			},
+			"closed": "Geschlossen"
 		}
 	},
 	"ai_chat": {
@@ -492,7 +524,8 @@
 			"signup_disabled": "Registrierung ist deaktiviert",
 			"signup_failed": "Konto konnte nicht erstellt werden",
 			"too_many_attempts": "Zu viele Versuche. Versuch es später noch mal.",
-			"user_already_exists": "Ein Konto mit dieser E-Mail existiert bereits"
+			"user_already_exists": "Ein Konto mit dieser E-Mail existiert bereits",
+			"account_closed": "Dieses Konto ist geschlossen. Wende dich an den Support, um es wieder zu öffnen."
 		},
 		"reset_password": {
 			"back_to_signin": "Zurück zur Anmeldung",

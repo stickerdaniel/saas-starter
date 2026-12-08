@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { constants } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -308,9 +308,19 @@ export function setupArguments(
 	return args;
 }
 
+const INFRA_INSTALL = ['install', '--frozen-lockfile', '--cwd', 'infra'];
+
+export const hasInfraPackage = (target: string): boolean =>
+	existsSync(path.join(target, 'infra', 'package.json'));
+
 /** The Bun arguments that install a project, in order; a rewritten bun.lock comes before its check. */
-export function installSteps(version: TemplateSetupVersion, withoutTests: boolean): InstallSteps {
-	return SETUP_PROTOCOLS[version].installs(withoutTests);
+export function installSteps(
+	version: TemplateSetupVersion,
+	withoutTests: boolean,
+	withInfra = false
+): InstallSteps {
+	const [first, ...rest] = SETUP_PROTOCOLS[version].installs(withoutTests);
+	return withInfra ? [first, ...rest, INFRA_INSTALL] : [first, ...rest];
 }
 
 export async function runSetupAndInstall(input: {
@@ -337,7 +347,11 @@ export async function runSetupAndInstall(input: {
 	if (setup.code !== 0) throw new Error(`Template setup failed with exit code ${setup.code}.`);
 	await input.onSetupComplete();
 	if (input.options.skipInstall) return 'needs-install';
-	for (const args of installSteps(input.version, input.archiveList !== undefined)) {
+	for (const args of installSteps(
+		input.version,
+		input.archiveList !== undefined,
+		hasInfraPackage(input.target)
+	)) {
 		const install = await run(
 			{ command: input.bun, args, env: input.environment },
 			{ cwd: input.target, env: input.environment, signal: input.signal }

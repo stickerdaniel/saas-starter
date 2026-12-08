@@ -13,8 +13,7 @@ import {
 } from './command-surface.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const GUIDE =
-	/^(?:docs\/.*\.md|README\.md|(?:.*\/)?AGENTS\.md|\.(?:agents|claude|codex)\/.*\.md|\.cursor\/.*\.mdc?)$/;
+const GUIDE = /^(?:docs\/.*\.md|README\.md|(?:.*\/)?AGENTS\.md|\.(?:agents|claude|codex)\/.*\.md)$/;
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
 	.split('\0')

@@ -20,8 +20,8 @@ import {
 } from './__fixtures__/execution';
 import { cliOutput } from './__fixtures__/preview-model';
 import { settledChild as settled } from './__fixtures__/execution';
-import { withCliSignals } from './cli';
-import { DeploymentError } from './execution';
+import { withCliSignals } from '../release/cli';
+import { DeploymentError } from '../release/execution';
 
 beforeEach(() => {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -41,6 +41,7 @@ afterEach(() => {
 
 const DEPLOY =
 	'bun x convex deploy --preview-name current --cmd-url-env-var-name CONVEX_URL --cmd bun scripts/deploy/preview-guard.ts';
+const EMAILS = 'bun run --filter @repo/emails build:emails';
 const deploys = (events: string[]) =>
 	events.filter((event) => event.startsWith('bun x convex deploy'));
 
@@ -68,7 +69,8 @@ describe('deployment pipeline', () => {
 			'tolgee tag --filter-extracted --tag production --untag preview',
 			'tolgee pull',
 			'bunx convex env set CAPABILITY_PROFILE production --prod',
-			'bunx convex env list --prod',
+			'bunx convex env list --include-values --prod',
+			EMAILS,
 			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
@@ -95,14 +97,15 @@ describe('deployment pipeline', () => {
 		expect(h.events).toEqual([
 			'tolgee tag --filter-extracted --tag preview',
 			'tolgee pull',
+			EMAILS,
 			'codegen',
 			'bunx convex dashboard --no-open --preview-name current',
 			'git ls-remote origin refs/heads/current',
 			DEPLOY,
 			'bunx convex env set --deployment-name preview-backend CAPABILITY_PROFILE preview',
 			`bunx convex env set --deployment-name preview-backend SITE_URL ${SITE}`,
-			'bunx convex env list --deployment-name preview-backend',
-			'bunx convex env list --deployment-name preview-backend',
+			'bunx convex env list --include-values --deployment-name preview-backend',
+			'bunx convex env list --include-values --deployment-name preview-backend',
 			'bunx convex run --deployment-name preview-backend previewDev:ensurePreviewAdmin',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
 			'config',
@@ -111,7 +114,7 @@ describe('deployment pipeline', () => {
 		]);
 		const requests = h.spawn.mock.calls.map(([request]) => request);
 		const build = requests.find(
-			(request) => request.command === 'bun' && request.args[0] === 'run'
+			(request) => request.command === 'bun' && request.args.join(' ') === 'run build'
 		);
 		expect(build?.env).toMatchObject({
 			CONVEX_DEPLOY_KEY: PREVIEW_DEPLOY_KEY,
@@ -137,7 +140,7 @@ describe('deployment pipeline', () => {
 			const h = harness(env);
 			await main(h.execution, h.options);
 			return h.spawn.mock.calls.find(
-				([request]) => request.command === 'bun' && request.args[0] === 'run'
+				([request]) => request.command === 'bun' && request.args.join(' ') === 'run build'
 			)?.[0].env;
 		};
 
@@ -158,6 +161,7 @@ describe('deployment pipeline', () => {
 		await main(development.execution, development.options);
 		expect(development.events).toEqual([
 			'tolgee pull',
+			EMAILS,
 			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
@@ -168,7 +172,8 @@ describe('deployment pipeline', () => {
 		await main(unknown.execution, unknown.options);
 		expect(unknown.events).toEqual([
 			'bunx convex env set CAPABILITY_PROFILE production --prod',
-			'bunx convex env list --prod',
+			'bunx convex env list --include-values --prod',
+			EMAILS,
 			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
@@ -186,6 +191,7 @@ describe('deployment pipeline', () => {
 		expect(h.events).toEqual([
 			'tolgee tag --filter-extracted --tag preview',
 			'tolgee pull',
+			EMAILS,
 			'codegen'
 		]);
 		expect(console.error).not.toHaveBeenCalled();
@@ -261,6 +267,65 @@ describe('deployment pipeline', () => {
 		).rejects.toThrow('fixture');
 		expect(process.listenerCount('SIGINT')).toBe(before.int);
 		expect(process.listenerCount('SIGTERM')).toBe(before.term);
+	});
+});
+
+describe('release gates around the push', () => {
+	const push = 'bun x convex deploy';
+
+	it('runs every preparation step before the push', async () => {
+		const h = harness();
+		await main(h.execution, h.options);
+		const pushedAt = h.events.indexOf(push);
+		const preparation = ['bunx convex env list --include-values --prod', EMAILS, 'codegen'];
+		expect(pushedAt).toBeGreaterThan(-1);
+		for (const step of preparation) {
+			expect(h.events).toContain(step);
+			expect(h.events.indexOf(step)).toBeLessThan(pushedAt);
+		}
+	});
+
+	it('fails before the push when the email generation fails', async () => {
+		const h = harness(productionEnv, (request) =>
+			request.args.includes('build:emails') ? { exitCode: 1 } : defaultReply(request)
+		);
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({
+			code: 'command_failed',
+			message: expect.stringContaining('Failed to generate the email templates.')
+		});
+		expect(h.events).toContain(EMAILS);
+		expect(h.events.some((event) => event.startsWith(push))).toBe(false);
+	});
+
+	it('fails before the push when a generated input is missing', async () => {
+		const h = harness();
+		await expect(
+			main(h.execution, {
+				...h.options,
+				exists: (path) =>
+					!path.replaceAll('\\', '/').endsWith('/packages/emails/src/generated/index.ts')
+			})
+		).rejects.toMatchObject({
+			code: 'configuration',
+			message: expect.stringContaining('@repo/emails/src/generated/index.ts')
+		});
+		expect(h.events).toContain(EMAILS);
+		expect(h.events.some((event) => event.startsWith(push))).toBe(false);
+	});
+
+	it('stops before the build when a gate after the push fails', async () => {
+		const h = harness(previewEnv, (request) =>
+			request.args[1] === 'env' && request.args[2] === 'list'
+				? { stdout: `SITE_URL=${SITE}\nCAPABILITY_PROFILE=preview\n` }
+				: defaultReply(request)
+		);
+		await expect(main(h.execution, h.options)).rejects.toMatchObject({
+			code: 'configuration',
+			message: expect.stringContaining('Missing required Convex environment variables')
+		});
+		expect(deploys(h.events)).toHaveLength(1);
+		expect(h.events).not.toContain('bun run build');
+		expect(h.writeConfig).not.toHaveBeenCalled();
 	});
 });
 

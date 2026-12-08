@@ -5,10 +5,9 @@
  * e2e specs.
  *
  * Why: a bare `test.skip()` inside a test body is the timing-race dodge:
- * the test snapshots some state once and gives up instead of waiting (#508,
- * #491). Legitimate environment gating passes a condition and a reason:
- * `test.skip(condition, 'reason')` (see e2e/signin-last-used-badge.spec.ts
- * gating on hasGoogleOAuth).
+ * the test snapshots some state once and gives up instead of waiting.
+ * Legitimate environment gating passes a condition and a reason:
+ * `test.skip(condition, 'reason')`.
  *
  * ❌ if ((await rows.count()) === 0) test.skip();
  * ✅ test.skip(!hasGoogleOAuth, 'Google OAuth is disabled in this environment');

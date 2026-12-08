@@ -288,7 +288,11 @@ export async function resolveBuild(
 	);
 }
 
-export type PreviewTarget = VerifiedBuild & { convexUrl: string; convexSiteUrl: string };
+export type PreviewTarget = VerifiedBuild & {
+	convexUrl: string;
+	convexSiteUrl: string;
+	versionId?: string;
+};
 export type DiscoveryBudget = { overallMs: number; attemptMs: number; retryDelayMs: number };
 
 /**
@@ -333,7 +337,10 @@ export async function discoverPreview(
 					throw new Error(`Build ${build.buildUuid} published no backend origins`);
 				backendKey(convexUrl);
 				backendKey(convexSiteUrl);
-				return { ...build, convexUrl, convexSiteUrl };
+				const versionId = servedVersionId(served.versionId);
+				return versionId === undefined
+					? { ...build, convexUrl, convexSiteUrl }
+					: { ...build, convexUrl, convexSiteUrl, versionId };
 			}
 			const [source, uuid] = [served.sourceSha, served.buildUuid].map((value) =>
 				JSON.stringify(value ?? null).slice(0, 80)
@@ -353,6 +360,15 @@ export async function discoverPreview(
 
 class RevisionMismatch extends Error {}
 
+const VERSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function servedVersionId(value: unknown): string | undefined {
+	if (value === undefined) return undefined;
+	if (typeof value !== 'string' || !VERSION_ID.test(value))
+		throw new Error('Preview served a malformed Worker version id');
+	return value;
+}
+
 function servedRevision(version: unknown): string {
 	return (JSON.stringify(version) ?? String(version)).slice(0, 120);
 }
@@ -360,8 +376,13 @@ function servedRevision(version: unknown): string {
 export function assertMetadata(
 	version: unknown,
 	config: unknown,
-	expected: { sha: string; convexUrl: string; convexSiteUrl: string }
+	expected: { sha: string; convexUrl: string; convexSiteUrl: string; versionId?: string }
 ) {
+	const servedVersion = (config as { versionId?: unknown } | null | undefined)?.versionId;
+	if (expected.versionId !== undefined && servedVersion !== expected.versionId)
+		throw new RevisionMismatch(
+			`Preview version changed: served ${JSON.stringify(servedVersion ?? null).slice(0, 80)}, expected ${expected.versionId}`
+		);
 	if (
 		!version ||
 		typeof version !== 'object' ||
@@ -391,11 +412,20 @@ export function assertMetadata(
 export function assertBuildMetadata(
 	version: unknown,
 	config: unknown,
-	expected: { sha: string; buildUuid: string; convexUrl: string; convexSiteUrl: string }
+	expected: {
+		sha: string;
+		buildUuid: string;
+		versionId?: string;
+		convexUrl: string;
+		convexSiteUrl: string;
+	}
 ) {
 	if (!SHA.test(expected.sha) || !BUILD_UUID.test(expected.buildUuid))
 		throw new Error('Strict preview check requires the accepted source SHA and build UUID');
-	const served = (config ?? {}) as { sourceSha?: unknown; buildUuid?: unknown };
+	const served = (config ?? {}) as {
+		sourceSha?: unknown;
+		buildUuid?: unknown;
+	};
 	if (served.sourceSha !== expected.sha || served.buildUuid !== expected.buildUuid) {
 		const [uuid, source] = [served.buildUuid, served.sourceSha].map((value) =>
 			JSON.stringify(value ?? null).slice(0, 80)
@@ -592,7 +622,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 		console.log(`Accepted backends ${target.convexUrl} and ${target.convexSiteUrl}`);
 		appendFileSync(
 			process.env.GITHUB_ENV!,
-			`PUBLIC_SITE_URL=${target.origin}\nPUBLIC_CONVEX_URL=${target.convexUrl}\nPUBLIC_CONVEX_SITE_URL=${target.convexSiteUrl}\nE2E_BUILD_UUID=${target.buildUuid}\n`
+			`PUBLIC_SITE_URL=${target.origin}\nPUBLIC_CONVEX_URL=${target.convexUrl}\nPUBLIC_CONVEX_SITE_URL=${target.convexSiteUrl}\nE2E_BUILD_UUID=${target.buildUuid}\n${target.versionId === undefined ? '' : `E2E_VERSION_ID=${target.versionId}\n`}`
 		);
 	} else if (mode === 'audit-target') {
 		const build = await selectBuild(process.env.E2E_BUILD_UUID ?? '');
@@ -612,11 +642,18 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 			`matrix=${JSON.stringify(matrix)}\ncount=${count}\nbackend-key=${backendKey(process.env.PUBLIC_CONVEX_URL!)}\n`
 		);
 	} else if (mode === 'check') {
-		assertMetadata(...(await metadata()), expectedTarget());
+		assertMetadata(...(await metadata()), {
+			...expectedTarget(),
+			versionId: process.env.E2E_VERSION_ID || undefined
+		});
 	} else if (mode === 'check-cf-build') {
 		await waitForBuild(
 			metadata,
-			{ ...expectedTarget(), buildUuid: process.env.E2E_BUILD_UUID ?? '' },
+			{
+				...expectedTarget(),
+				buildUuid: process.env.E2E_BUILD_UUID ?? '',
+				versionId: process.env.E2E_VERSION_ID || undefined
+			},
 			buildWait
 		);
 		console.log(`Preview still serves build ${process.env.E2E_BUILD_UUID}`);

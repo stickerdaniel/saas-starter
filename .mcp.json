@@ -5,10 +5,12 @@
 			"url": "https://mcp.svelte.dev/mcp"
 		},
 		"chrome-devtools": {
+			"type": "stdio",
 			"command": "bunx",
 			"args": ["-y", "chrome-devtools-mcp@latest", "--no-usage-statistics"]
 		},
 		"svelte-devtools": {
+			"type": "stdio",
 			"command": "bunx",
 			"args": ["@sveltejs/vite-devtools-svelte", "mcp"]
 		},

@@ -13,7 +13,7 @@ import { DEV_FEATURES, type DevFeature } from '#repo/backend/shared/dev/features
 import { variables as envVariables } from './src/env.ts';
 import { buildContentSecurityPolicy } from './src/lib/security/csp.js';
 import { appVersion } from './scripts/app-version';
-import { buildAdapter, isCloudflareBuild } from './scripts/build-target';
+import { buildAdapter, isCloudflareBuild, isPreviewBuild } from './scripts/build-target';
 import { findAvailablePort, portlessOwnsPort } from './scripts/dev-ports';
 import {
 	LOCAL_CONVEX_BINARY_ASSETS,
@@ -166,10 +166,9 @@ export default defineConfig(async ({ command, mode }) => {
 	// builds blank the Sentry vars. Blank, not delete: PUBLIC_SENTRY_DSN is a static public
 	// variable in src/env.ts, and SvelteKit rejects a missing value at build time. An empty
 	// string keeps the export but reads as falsy, so the SDK is still dead-code-eliminated.
-	// Mirrors the prod/preview check in scripts/cf-deploy.ts (WORKERS_CI_BRANCH).
-	const ciBranch = process.env.WORKERS_CI_BRANCH;
-	const isProductionDeploy = !ciBranch || ciBranch === (process.env.PRODUCTION_BRANCH || 'main');
-	if (!isProductionDeploy) {
+	// CLOUDFLARE_BUILD from the deploy stack decides, else the Workers Builds branch, as in
+	// scripts/cf-deploy.ts.
+	if (isPreviewBuild()) {
 		for (const key of ['PUBLIC_SENTRY_DSN', 'SENTRY_AUTH_TOKEN', 'SENTRY_ORG', 'SENTRY_PROJECT']) {
 			process.env[key] = '';
 			loadedEnv[key] = '';
@@ -535,7 +534,20 @@ export default defineConfig(async ({ command, mode }) => {
 			plugins: () => [licenses.workerPlugin()]
 		},
 		resolve: {
-			alias: [{ find: /^tailwind-variants$/, replacement: 'tailwind-variants/lite' }]
+			alias: [
+				{ find: /^tailwind-variants$/, replacement: 'tailwind-variants/lite' },
+				...(cloudflareBuild
+					? [
+							{
+								find: /^#lib\/server\/worker-env\.js$/,
+								replacement: path.join(
+									import.meta.dirname,
+									'src/lib/server/worker-env.cloudflare.ts'
+								)
+							}
+						]
+					: [])
+			]
 		},
 		// Local E2E renders the checked-in translations only; the root layout reads this
 		// to keep live Tolgee off. A define rather than an env var: varlock re-injects

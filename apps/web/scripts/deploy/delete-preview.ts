@@ -10,8 +10,8 @@
  * workflow surfaces it red rather than forcing an unsafe delete.
  */
 import { parseArgs } from 'node:util';
-import { reportCliFailure, withCliSignals } from './cli';
-import { createDeploymentExecution, DeploymentError } from './execution';
+import { reportCliFailure, withCliSignals } from '../release/cli';
+import { createDeploymentExecution, DeploymentError } from '../release/execution';
 import { deletePreviewForBranch, previewManagement, type PruneDeps } from './prune-previews';
 
 class UsageError extends DeploymentError {

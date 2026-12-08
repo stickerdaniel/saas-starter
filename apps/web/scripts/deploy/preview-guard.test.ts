@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDeploymentExecution } from './execution';
+import { createDeploymentExecution } from '../release/execution';
 import { detectPlatform } from './platform';
 import type { PreviewManagement } from './prune-previews';
 import { deployConvex } from './steps';

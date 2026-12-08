@@ -160,7 +160,7 @@ describe('reusable Convex validation and close-preview entry', () => {
 			await validate(args, h.execution);
 			expect(h.spawn).toHaveBeenCalledExactlyOnceWith(
 				expect.objectContaining({
-					args: ['convex', 'env', 'list', ...(selection ?? [])],
+					args: ['convex', 'env', 'list', '--include-values', ...(selection ?? [])],
 					output: 'capture'
 				})
 			);

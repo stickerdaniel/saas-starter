@@ -1,10 +1,10 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "17614ed8b9f15ce0",
+	"digest": "471e987f5bb44659",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
-			"close": ["internal", "action", "Convex", "Confect"],
+			"closeAccount": ["public", "action", "Convex", "Confect"],
 			"commit": ["internal", "mutation", "Convex", "Confect"],
 			"continueCleanup": ["internal", "mutation", "Convex", "Confect"]
 		},

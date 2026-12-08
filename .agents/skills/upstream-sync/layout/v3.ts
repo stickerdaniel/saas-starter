@@ -458,7 +458,6 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'.agents/',
 		'.claude/',
 		'.codex/',
-		'.cursor/',
 		'.github/',
 		'.husky/',
 		'.macroscope/',
@@ -466,6 +465,7 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'docker/',
 		'docs/',
 		'eslint/',
+		'infra/',
 		'patches/',
 		'.gitattributes',
 		'.gitignore',
@@ -487,7 +487,6 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'eslint.config.js',
 		'knowledge-policy.config.test.ts',
 		'knowledge-policy.config.ts',
-		'opencode.jsonc',
 		'package.json',
 		'renovate.json',
 		'skills-lock.json',
@@ -508,6 +507,7 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 	directory('web', 'scripts/desk-computer/', 'apps/web/scripts/desk-computer/'),
 	directory('web', 'scripts/model-eval/', 'apps/web/scripts/model-eval/'),
 	directory('web', 'scripts/process/', 'apps/web/scripts/process/'),
+	directory('web', 'scripts/release/', 'apps/web/scripts/release/'),
 	directory('web', 'scripts/third-party-licenses/', 'apps/web/scripts/third-party-licenses/'),
 	...files('web', '', 'apps/web/', [
 		'.env.schema',
@@ -545,6 +545,8 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'packages/backend/scripts/__fixtures__/convex-surface-broken/'
 	),
 	{ from: '.env.convex.example', to: null, owner: 'backend' },
+	{ from: '.cursor/', to: null, owner: 'root' },
+	{ from: 'opencode.jsonc', to: null, owner: 'root' },
 	...files('backend', '', 'packages/backend/', [
 		'.env-convex.schema',
 		'autumn.config.ts',

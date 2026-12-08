@@ -1,0 +1,59 @@
+import { prepareAiChatHistory } from './ai-history';
+import { parseGateArgs, runGate } from './cli';
+import { checkManagedEnv, checkPreviewEnv, type ManagedConvexEnv } from './convex-env';
+import { checkAborted, DeploymentError, type DeploymentExecution } from './execution';
+import { selectedDeployment, targetFromEnvironment, type ConvexTarget } from './target';
+
+export interface AfterPushOptions {
+	readonly target: ConvexTarget;
+	readonly previewSiteUrl: string | null;
+	readonly managed?: ManagedConvexEnv;
+}
+
+export async function afterPush(
+	execution: DeploymentExecution,
+	options: AfterPushOptions
+): Promise<void> {
+	checkAborted(execution.signal);
+	if (options.previewSiteUrl !== null)
+		await checkPreviewEnv(options.target, options.previewSiteUrl, execution);
+	if (options.managed) await checkManagedEnv(options.target, options.managed, execution);
+	await prepareAiChatHistory(options.target, execution);
+	checkAborted(execution.signal);
+}
+
+export function afterPushOptions(
+	args: readonly string[],
+	env: NodeJS.ProcessEnv
+): AfterPushOptions {
+	const values = parseGateArgs(args, {
+		prod: { type: 'boolean', default: false },
+		'deployment-name': { type: 'string' },
+		'key-deployment': { type: 'boolean', default: false },
+		'preview-site-url': { type: 'string' },
+		'managed-site-url': { type: 'string' }
+	});
+	const previewSiteUrl = values['preview-site-url'] ?? null;
+	const managedSiteUrl = values['managed-site-url'];
+	if (previewSiteUrl !== null && managedSiteUrl)
+		throw new DeploymentError(
+			'configuration',
+			'Pass --preview-site-url or --managed-site-url, not both.'
+		);
+	return {
+		target: targetFromEnvironment(
+			env,
+			selectedDeployment(values.prod, values['deployment-name'], values['key-deployment'])
+		),
+		previewSiteUrl,
+		...(managedSiteUrl && {
+			managed: { SITE_URL: managedSiteUrl, CAPABILITY_PROFILE: 'production' }
+		})
+	};
+}
+
+if (import.meta.main) {
+	await runGate((execution) =>
+		afterPush(execution, afterPushOptions(process.argv.slice(2), execution.env))
+	);
+}

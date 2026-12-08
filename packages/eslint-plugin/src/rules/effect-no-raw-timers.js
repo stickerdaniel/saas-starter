@@ -10,7 +10,7 @@ export default {
 		schema: scopeSchema,
 		messages: {
 			rawTimer:
-				'`{{name}}` runs outside every fiber, so interruption and Lifetime.end() cannot cancel it and TestClock cannot drive it. Use `Effect.sleep`, a `Schedule`, or `lifetime.after(ms, fn)`.'
+				'`{{name}}` runs outside every fiber, so interruption cannot cancel it and TestClock cannot drive it. Use `Effect.sleep` or a `Schedule`.'
 		}
 	},
 	create(context) {

@@ -2,15 +2,15 @@
 	"columns": ["visibility", "kind", "args digest", "returns digest"],
 	"modules": {
 		"account/closure": {
-			"admit": ["internal", "mutation", "5151b7eb8536aa97", "207ab7da372b0993"],
-			"close": ["internal", "action", "5151b7eb8536aa97", "9f51aa529cfbcd8c"],
-			"commit": ["internal", "mutation", "5151b7eb8536aa97", "aa2dc0f012998335"],
+			"admit": ["internal", "mutation", "3b83ee450a3cde21", "bb0ebf54086bdde4"],
+			"closeAccount": ["public", "action", "3b83ee450a3cde21", "e8ddb8fa54788c02"],
+			"commit": ["internal", "mutation", "3b83ee450a3cde21", "2e28068746c2820f"],
 			"continueCleanup": ["internal", "mutation", "3b83ee450a3cde21", "bcde375ebd4cbacf"]
 		},
 		"admin/auditLog/queries": {
-			"getAuditLogCount": ["public", "query", "251201ea748b17a4", "cddf8275afa15408"],
-			"listAuditLogs": ["public", "query", "589d71e5403843de", "231a2758f35068d5"],
-			"resolveAuditLogLastPage": ["public", "query", "50843e98420df362", "057bb8c475eaeb7e"],
+			"getAuditLogCount": ["public", "query", "7007d72b130860d8", "cddf8275afa15408"],
+			"listAuditLogs": ["public", "query", "57a27e7c5e71f924", "217ae2be5635ae39"],
+			"resolveAuditLogLastPage": ["public", "query", "644863d775dae027", "057bb8c475eaeb7e"],
 			"resolveAuditLogUser": ["public", "query", "3b83ee450a3cde21", "3f2be43c82e6bef4"]
 		},
 		"admin/customerNotifications/admission": {

@@ -1,16 +1,11 @@
 import { vi } from 'vitest';
 import type { SpawnedCommand, SpawnRequest } from '../../process/command-runner';
-import { createDeploymentExecution, RequestStatusError } from '../execution';
+import { createDeploymentExecution, RequestStatusError } from '../../release/execution';
 import { detectPlatform } from '../platform';
 import { GUARD_COMMAND, runPreviewGuard } from '../preview-guard';
 import type { PreviewManagement } from '../prune-previews';
-import {
-	confirmPreviewOwnership,
-	deployConvex,
-	setupPreviewEnv,
-	type ConvexDeployment
-} from '../steps';
-import { cliRequest, commandLabel, defaultReply, type Reply } from './execution';
+import { confirmPreviewOwnership, deployConvex, type ConvexDeployment } from '../steps';
+import { cliRequest, commandLabel, defaultReply, setupPreviewEnv, type Reply } from './execution';
 
 export const BRANCH = 'current';
 

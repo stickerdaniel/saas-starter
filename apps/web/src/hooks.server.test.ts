@@ -132,7 +132,7 @@ describe('a visitor session', () => {
 			(response) => ({ response, location: undefined }),
 			(error: { location?: string }) => ({ response: undefined, location: error.location })
 		);
-		return { ...outcome, locals: event.locals };
+		return { ...outcome, locals: event.locals, fetch: event.fetch };
 	}
 
 	it('is sent from the app to sign-in', async () => {
@@ -153,6 +153,16 @@ describe('a visitor session', () => {
 		);
 		expect(visitor.response?.status).toBe(200);
 		expect(account.location).toBe('/en/app');
+	});
+
+	it('serves the build identity without minting a token from the session', async () => {
+		const { response, fetch } = await request(
+			'/.well-known/e2e-config.json',
+			'/.well-known/e2e-config.json',
+			{ '__Secure-better-auth.session_token': 'session-token.signature' }
+		);
+		expect(response?.status).toBe(200);
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
 	it('loads pricing without an account token and keeps the page private', async () => {

@@ -38,10 +38,11 @@ const INVENTORY_READER = `${BACKEND}/scripts/backend-inventory.ts`;
 const env = { ...process.env, HUSKY: '0' };
 
 const FROZEN_INSTALL = ['install', '--frozen-lockfile'];
+const INFRA_INSTALL = ['install', '--frozen-lockfile', '--cwd', 'infra'];
 
 export const CREATED_PROJECT_INSTALLS = {
-	2: [FROZEN_INSTALL],
-	3: [['install'], FROZEN_INSTALL]
+	2: [FROZEN_INSTALL, INFRA_INSTALL],
+	3: [['install'], FROZEN_INSTALL, INFRA_INSTALL]
 } as const satisfies Record<TemplateSetupVersion, ReadonlyArray<readonly string[]>>;
 
 interface CoreOptions {
@@ -164,6 +165,7 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 
 	step(copy, 'Reconcile bun.lock', 'bun', 'install');
 	step(copy, 'Frozen install', 'bun', 'install', '--frozen-lockfile');
+	step(copy, 'Deploy stack install', 'bun', ...INFRA_INSTALL);
 	commit(copy, 'export');
 	step(copy, 'Confect codegen', 'bun', 'run', '--filter', '@repo/backend', 'confect:codegen');
 	const inventory = inventoryViolations(expected, backendInventory(reader, copy));

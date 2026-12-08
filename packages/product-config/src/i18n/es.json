@@ -8,7 +8,10 @@
 			"impersonate": "Suplantar",
 			"revoke_sessions": "Revocar Sesiones",
 			"set_role": "Cambiar Rol",
-			"unban": "Desbloquear Usuario"
+			"unban": "Desbloquear Usuario",
+			"close_account": "Cerrar cuenta",
+			"reopen_account": "Reabrir cuenta",
+			"reopen_available_at": "Disponible a partir de {time}"
 		},
 		"audit_log": {
 			"action": {
@@ -17,7 +20,9 @@
 				"revoke_sessions": "Revocar sesiones",
 				"set_role": "Asignar rol",
 				"stop_impersonation": "Detener suplantación",
-				"unban_user": "Desbloquear usuario"
+				"unban_user": "Desbloquear usuario",
+				"close_account": "Cerrar cuenta",
+				"reopen_account": "Reabrir cuenta"
 			},
 			"column": {
 				"action": "Acción",
@@ -62,7 +67,21 @@
 			"set_role_description": "¿Estás seguro de que quieres cambiar el rol de {email} a {role}?",
 			"set_role_title": "Cambiar Rol de Usuario",
 			"unban_description": "¿Estás seguro de que quieres desbloquear a {email}? Recuperará el acceso a la app.",
-			"unban_title": "Desbloquear Usuario"
+			"unban_title": "Desbloquear Usuario",
+			"close_title": "¿Cerrar esta cuenta?",
+			"close_signed_out": "{name} cierra sesión en todos sus dispositivos.",
+			"close_apps": "Las apps conectadas pierden el acceso.",
+			"close_data": "El perfil, los archivos y el historial de soporte se conservan.",
+			"close_reopen": "Puedes reabrir la cuenta como pronto {minutes} minutos después de cerrarla.",
+			"close_confirm": "Cerrar cuenta",
+			"subscription_title": "{name} tiene una suscripción activa",
+			"subscription_description": "Cancela la suscripción antes de cerrar la cuenta.",
+			"dismiss": "Cerrar",
+			"reopen_title": "¿Reabrir esta cuenta?",
+			"reopen_description": "{name} conserva la contraseña, las passkeys y las cuentas vinculadas. Un bloqueo activo se mantiene.",
+			"reopen_confirm": "Reabrir cuenta",
+			"close_paid_time": "El tiempo pagado restante de una suscripción cancelada se pierde.",
+			"reopen_banned": "{name} sigue bloqueado y solo podrá volver a iniciar sesión cuando se levante el bloqueo."
 		},
 		"metrics": {
 			"active_sessions": "Activos (24h)",
@@ -309,7 +328,9 @@
 				"status_failed": "Error al actualizar estado: {message}",
 				"status_updated": "Estado actualizado",
 				"unban_failed": "Error al desbloquear usuario: {message}",
-				"unbanned": "Usuario desbloqueado"
+				"unbanned": "Usuario desbloqueado",
+				"closed": "Cuenta cerrada",
+				"reopened": "Cuenta reabierta"
 			},
 			"unnamed": "Sin nombre",
 			"unverified": "No verificado",
@@ -319,8 +340,19 @@
 				"cannot_change_own_role": "No puedes cambiar tu propio rol.",
 				"user_not_found": "El usuario ya no existe.",
 				"last_admin": "No se puede degradar al último administrador.",
-				"unknown": "No se pudo completar la acción de administrador."
-			}
+				"unknown": "No se pudo completar la acción de administrador.",
+				"close_rate_limited": "Demasiados cierres. Vuelve a intentarlo más tarde.",
+				"billing_unavailable": "No se pudo comprobar la facturación. Vuelve a intentarlo.",
+				"cleanup_pending": "La limpieza sigue en curso. Vuelve a intentarlo en unos minutos.",
+				"reopen_too_early": "Puedes reabrir esta cuenta a partir de {time}.",
+				"cannot_close_own_account": "No puedes cerrar tu propia cuenta.",
+				"account_already_closed": "Esta cuenta ya está cerrada.",
+				"account_not_closed": "Esta cuenta no está cerrada.",
+				"impersonation_not_allowed": "Deja de suplantar la identidad antes de cerrar una cuenta.",
+				"signed_out": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+				"reopen_not_yet": "Esta cuenta aún no se puede reabrir. Vuelve a intentarlo más tarde."
+			},
+			"closed": "Cerrada"
 		}
 	},
 	"ai_chat": {
@@ -492,7 +524,8 @@
 			"signup_disabled": "El registro está deshabilitado",
 			"signup_failed": "No se pudo crear la cuenta",
 			"too_many_attempts": "Demasiados intentos. Inténtalo más tarde.",
-			"user_already_exists": "Ya existe una cuenta con este correo electrónico"
+			"user_already_exists": "Ya existe una cuenta con este correo electrónico",
+			"account_closed": "Esta cuenta está cerrada. Contacta con soporte para reabrirla."
 		},
 		"reset_password": {
 			"back_to_signin": "Volver a iniciar sesión",

@@ -14,10 +14,12 @@ import {
 	previewEnv,
 	productionEnv,
 	settledChild,
+	setupPreviewEnv,
 	SITE
 } from './__fixtures__/execution';
-import { createDeploymentExecution } from './execution';
-import { buildSvelteKit, setupPreviewEnv } from './steps';
+import { createDeploymentExecution } from '../release/execution';
+import { prepare } from '../release/prepare';
+import { buildSvelteKit } from './steps';
 
 beforeEach(() => {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -111,11 +113,12 @@ describe('deployment calls use the reviewed runner', () => {
 const stages: Array<[string, boolean, (request: SpawnRequest) => boolean]> = [
 	['translation', false, (r) => r.command === 'tolgee'],
 	['production validation', false, (r) => r.args.includes('--prod')],
+	['email generation', false, (r) => r.args.includes('build:emails')],
 	['deployment', true, (r) => r.args[1] === 'deploy'],
 	['SITE_URL update', true, (r) => r.args[2] === 'set'],
 	['verification', true, (r) => r.args[2] === 'list'],
 	['seeding', true, (r) => r.args[1] === 'run'],
-	['build', true, (r) => r.command === 'bun' && r.args[0] === 'run']
+	['build', true, (r) => r.command === 'bun' && r.args.join(' ') === 'run build']
 ];
 
 describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (stop) => {
@@ -177,6 +180,20 @@ describe.each(['aborted', 'timed_out'] as const)('pipeline %s propagation', (sto
 			expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Deployment complete!'));
 		}
 	);
+	it('rejects preparation aborted during the Confect preflight', async () => {
+		const controller = new AbortController();
+		const h = harness(previewEnv, defaultReply, { signal: controller.signal });
+		await expect(
+			prepare(h.execution, {
+				production: null,
+				exists: () => true,
+				confectPreflight: async () => {
+					controller.abort();
+					return { added: [], changed: [], removed: [] };
+				}
+			})
+		).rejects.toMatchObject({ code: 'aborted' });
+	});
 	it('does no work for an already-aborted parent', async () => {
 		const h = harness(previewEnv, defaultReply, { signal: AbortSignal.abort() });
 		await expect(main(h.execution, h.options)).rejects.toMatchObject({ code: 'aborted' });

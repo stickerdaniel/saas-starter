@@ -24,14 +24,14 @@
  * string; it is only ever sent in the Authorization header below.
  */
 
-import { reportCliFailure, withCliSignals } from './deploy/cli';
+import { reportCliFailure, withCliSignals } from './release/cli';
 import {
 	checkAborted,
 	createDeploymentExecution,
 	DeploymentError,
 	requestJson,
 	requireCommand
-} from './deploy/execution';
+} from './release/execution';
 
 export async function main(execution = createDeploymentExecution()): Promise<void> {
 	requireCommand(

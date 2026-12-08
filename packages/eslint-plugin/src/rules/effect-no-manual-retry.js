@@ -16,7 +16,7 @@ export default {
 		schema: scopeSchema,
 		messages: {
 			manualRetry:
-				'This loop catches a failure and waits before it tries again: a hand-written retry. Use `withRetry(effect, { schedule, times, while })` from src/lib/effect/retry.ts, which runs its delays on the fiber Clock and stops on interruption.'
+				'This loop catches a failure and waits before it tries again: a hand-written retry. Use `Effect.retry` with a `Schedule`, or a shared helper built on it, which runs its delays on the fiber Clock and stops on interruption.'
 		}
 	},
 	create(context) {

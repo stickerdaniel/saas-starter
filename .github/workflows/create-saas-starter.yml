@@ -135,19 +135,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Linux, Node 22.17.0, Bun 1.4.0
+          - name: Linux, Node 22.22.2, Bun 1.4.0
             os: ubuntu-latest
-            node: 22.17.0
+            node: 22.22.2
             bun: 1.4.0
             artifact: false
-          - name: macOS, Node 22.17.0, Bun 1.4.0
+          - name: macOS, Node 22.22.2, Bun 1.4.0
             os: macos-latest
-            node: 22.17.0
+            node: 22.22.2
             bun: 1.4.0
             artifact: false
-          - name: Windows, Node 22.17.0, Bun 1.4.0
+          - name: Windows, Node 22.22.2, Bun 1.4.0
             os: windows-latest
-            node: 22.17.0
+            node: 22.22.2
             bun: 1.4.0
             artifact: false
           - name: Current release tools

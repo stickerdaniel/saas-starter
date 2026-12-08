@@ -24,14 +24,14 @@ import {
 	type CapabilityProfile
 } from '@repo/backend/shared/dev/features.ts';
 import type { CommandResult } from './process/command-runner';
-import { reportCliFailure, withCliSignals } from './deploy/cli';
-import { stripAnsi } from './deploy/utils';
+import { reportCliFailure, withCliSignals } from './release/cli';
+import { stripAnsi } from './release/utils';
 import {
 	createDeploymentExecution,
 	DeploymentError,
 	requireCommand,
 	throwIfStopped
-} from './deploy/execution';
+} from './release/execution';
 
 export function getRequiredVarNames(
 	content = fs.readFileSync(
@@ -70,12 +70,13 @@ export function isConvex142EnvListPermissionDenied(result: CommandResult): boole
 
 export async function validateRequiredConvexEnv(
 	deploymentArgs: string[],
-	execution = createDeploymentExecution()
+	execution = createDeploymentExecution(),
+	overlay: Readonly<Record<string, string>> = {}
 ): Promise<Record<string, string> | null> {
 	const required = getRequiredVarNames();
 	const result = await execution.run({
 		command: 'bunx',
-		args: ['convex', 'env', 'list', ...deploymentArgs],
+		args: ['convex', 'env', 'list', '--include-values', ...deploymentArgs],
 		output: 'capture'
 	});
 	throwIfStopped(result);
@@ -96,6 +97,7 @@ export async function validateRequiredConvexEnv(
 		if (!/^\w+$/.test(name)) continue;
 		environment[name] = line.slice(separator + 1);
 	}
+	Object.assign(environment, overlay);
 	const missing = required.filter((name) => !(name in environment));
 	if (missing.length) {
 		throw new DeploymentError(
@@ -112,10 +114,11 @@ export async function validateRequiredConvexEnv(
 export async function validateConvexEnvironment(
 	deploymentArgs: string[],
 	expectedProfile: CapabilityProfile | undefined,
-	execution = createDeploymentExecution()
-): Promise<void> {
-	const environment = await validateRequiredConvexEnv(deploymentArgs, execution);
-	if (!environment) return;
+	execution = createDeploymentExecution(),
+	overlay: Readonly<Record<string, string>> = {}
+): Promise<Record<string, string> | null> {
+	const environment = await validateRequiredConvexEnv(deploymentArgs, execution, overlay);
+	if (!environment) return null;
 	if (expectedProfile && environment.CAPABILITY_PROFILE !== expectedProfile) {
 		throw new DeploymentError(
 			'configuration',
@@ -130,6 +133,7 @@ export async function validateConvexEnvironment(
 			'Convex provider configuration is incomplete or invalid for its capability profile.'
 		);
 	}
+	return environment;
 }
 
 export async function main(

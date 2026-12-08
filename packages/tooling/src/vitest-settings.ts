@@ -8,7 +8,6 @@ export const sharedTestSettings = Object.freeze({
 		'.{idea,git,cache,output,temp}/**',
 		'docs/**',
 		'scratch/**',
-		'.opencode/**',
 		'references/**',
 		// Agent worktrees and symlinked skills are copies of owned tests.
 		// Discover the originals, including .agents/skills/, only once.

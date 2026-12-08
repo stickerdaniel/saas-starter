@@ -422,6 +422,16 @@ describe('preview build discovery', () => {
 		]);
 	});
 
+	it('keeps the Worker version id the selected build serves', async () => {
+		const versionId = '9b1d2c3e-4f50-4a61-8b72-9c83d94ea5fb';
+		const target = await servedAlias([serving({ sourceSha: sha, buildUuid: current, versionId })]);
+		await expect(discoverPreview(build, { fetch: target.fetch, budget })).resolves.toEqual({
+			...build,
+			...backends,
+			versionId
+		});
+	});
+
 	it('rejects the same commit built earlier until the selected build UUID arrives', async () => {
 		const target = await servedAlias([
 			serving({ sourceSha: sha, buildUuid: old }),
@@ -583,8 +593,35 @@ describe('preview metadata policies', () => {
 		).toThrow('discovery');
 	});
 
+	it('requires the accepted Worker version when one was accepted', () => {
+		const versionId = '9b1d2c3e-4f50-4a61-8b72-9c83d94ea5fb';
+		const served = { ...backends, sourceSha: sha, buildUuid: current };
+		expect(() =>
+			assertBuildMetadata(version, { ...served, versionId }, { ...expected, versionId })
+		).not.toThrow();
+		expect(() =>
+			assertBuildMetadata(
+				version,
+				{ ...served, versionId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d' },
+				{ ...expected, versionId }
+			)
+		).toThrow('Preview version changed');
+		expect(() => assertBuildMetadata(version, served, { ...expected, versionId })).toThrow(
+			'Preview version changed'
+		);
+	});
+
 	it('keeps the generic check for configs without a build identity', () => {
 		expect(() => assertMetadata(version, backends, expected)).not.toThrow();
+	});
+
+	it('rejects an older Worker serving the same commit and backend', () => {
+		const versionId = uuid('a');
+		const config = { ...backends, versionId };
+		expect(() => assertMetadata(version, config, { ...expected, versionId })).not.toThrow();
+		expect(() =>
+			assertMetadata(version, { ...config, versionId: uuid('b') }, { ...expected, versionId })
+		).toThrow('Preview version changed');
 	});
 
 	describe('waiting for the accepted build', () => {

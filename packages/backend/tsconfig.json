@@ -6,6 +6,7 @@
 	"include": ["shared/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"],
 	"exclude": [
 		"scripts/__fixtures__/convex-surface-broken/**",
-		"scripts/__fixtures__/convex-surface-any/**"
+		"scripts/__fixtures__/convex-surface-any/**",
+		"scripts/__fixtures__/convex-surface-any-nested/**"
 	]
 }

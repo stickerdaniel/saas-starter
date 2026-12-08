@@ -28,7 +28,9 @@
 	import type { ActionEvent } from './data-table-actions.svelte';
 	import { browser } from '$app/env';
 	import { getAuthErrorKey } from '#lib/utils/auth-messages.js';
-	import { getConvexErrorCode, getConvexErrorData } from '#lib/utils/convex-errors.js';
+	import { getConvexErrorData } from '#lib/utils/convex-errors.js';
+	import AccountDialog, { type AccountDialogState } from './account-dialog.svelte';
+	import { adminErrorKey, closeRefusal, reopenRefusal, thrownRefusal } from './account-outcomes';
 
 	// Consulted right before an impersonation start leaves the document.
 	const activeUploads = activeUploadsContext.getOr(null);
@@ -224,25 +226,53 @@
 			case 'openRevokeDialog':
 				confirmRevoke(event.user);
 				break;
+			case 'openCloseDialog':
+				openAccountDialog('close', event.user);
+				break;
+			case 'openReopenDialog':
+				openAccountDialog('reopen', event.user);
+				break;
+		}
+	}
+
+	let accountDialog = $state<AccountDialogState | null>(null);
+	let accountDialogOpen = $state(false);
+
+	function openAccountDialog(kind: AccountDialogState['kind'], user: AdminUserData) {
+		if (accountDialog?.pending) return;
+		accountDialog = { kind, user, refusal: null, pending: false };
+		accountDialogOpen = true;
+	}
+
+	async function submitAccountDialog() {
+		const dialog = accountDialog;
+		if (!dialog || dialog.pending || !accountDialogOpen) return;
+		dialog.pending = true;
+		dialog.refusal = null;
+		try {
+			const userId = dialog.user.id;
+			const refusal =
+				dialog.kind === 'close'
+					? closeRefusal(await client.action(api.account.closure.closeAccount, { userId }))
+					: reopenRefusal(await client.mutation(api.admin.mutations.reopenAccount, { userId }));
+			if (refusal) {
+				dialog.refusal = refusal;
+				return;
+			}
+			accountDialogOpen = false;
+			toast.success(
+				$t(dialog.kind === 'close' ? 'admin.users.toast.closed' : 'admin.users.toast.reopened')
+			);
+		} catch (error) {
+			dialog.refusal = thrownRefusal(error);
+			console.error(`${dialog.kind} account error:`, error);
+		} finally {
+			dialog.pending = false;
 		}
 	}
 
 	function actionErrorMessage(error: unknown): string {
-		const key = (() => {
-			switch (getConvexErrorCode(error)) {
-				case 'ADMIN_ACCESS_REQUIRED':
-					return 'admin.users.errors.access_required';
-				case 'ADMIN_CANNOT_CHANGE_OWN_ROLE':
-					return 'admin.users.errors.cannot_change_own_role';
-				case 'ADMIN_USER_NOT_FOUND':
-					return 'admin.users.errors.user_not_found';
-				case 'ADMIN_LAST_ADMIN':
-					return 'admin.users.errors.last_admin';
-				default:
-					return 'admin.users.errors.unknown';
-			}
-		})();
-		return $t(key);
+		return $t(adminErrorKey(error));
 	}
 
 	function adminAuthErrorMessage(error: unknown): string {
@@ -406,3 +436,12 @@
 </div>
 
 <ConfirmDialog />
+<AccountDialog
+	bind:open={accountDialogOpen}
+	dialog={accountDialog}
+	liveUser={accountDialog
+		? usersTable.rows.find((row) => row.id === accountDialog?.user.id)
+		: undefined}
+	lang={data.lang ?? 'en'}
+	onConfirm={submitAccountDialog}
+/>
