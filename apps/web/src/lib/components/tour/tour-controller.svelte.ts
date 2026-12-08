@@ -274,7 +274,10 @@ export class AppTour {
 			trigger,
 			userId: identity.userId,
 			steps,
-			index: Math.max(0, steps.findIndex((step) => step.id === resume)),
+			index: Math.max(
+				0,
+				steps.findIndex((step) => step.id === resume)
+			),
 			surface,
 			openedSheet,
 			origin: active instanceof HTMLElement && active !== document.body ? active : null,

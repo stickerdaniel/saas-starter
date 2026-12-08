@@ -72,7 +72,9 @@ export default GroupImpl.make(databaseSchema, tours).pipe(
 				const userId = yield* tourOwner(ctx, expectedUserId);
 				const row = yield* tourRow(ctx, userId, tourId);
 				if (row) {
-					yield* Effect.promise(() => ctx.db.patch('productTours', row._id, { outcome, step: undefined }));
+					yield* Effect.promise(() =>
+						ctx.db.patch('productTours', row._id, { outcome, step: undefined })
+					);
 				} else {
 					yield* Effect.promise(() => ctx.db.insert('productTours', { userId, tourId, outcome }));
 				}
