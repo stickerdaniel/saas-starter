@@ -105,7 +105,7 @@ function serve(stage: Stage) {
 	return server.url.origin;
 }
 
-async function run(stage: Stage) {
+async function run(stage: Stage, extraArgs: readonly string[] = []) {
 	const origin = serve(stage);
 	let now = 0;
 	const deps: ProbeDeps = {
@@ -146,12 +146,12 @@ async function run(stage: Stage) {
 		},
 		now: () => now
 	};
-	const result = await probe(['--stage', 'shadow', '--sha', SHA], deps);
+	const result = await probe(['--stage', 'shadow', '--sha', SHA, ...extraArgs], deps);
 	const failed = result.findings.filter((finding) => finding.failure !== undefined);
 	const text = JSON.stringify(result.findings);
 	for (const value of Object.values(ENV).filter((value) => value.length > 8))
 		expect(text).not.toContain(value);
-	return { failed, outputs: result.outputs, elapsedMs: now };
+	return { failed, outputs: result.outputs, tolerated: result.tolerated, elapsedMs: now };
 }
 
 const unrouted = () =>
@@ -316,6 +316,37 @@ describe('shadow stage probe', () => {
 			/holds the value of CONVEX_DEPLOY_KEY/
 		]
 	];
+
+	it('passes a tolerated extra binding and reports its name', async () => {
+		const stage = healthyStage();
+		stage.bindings.push({ name: 'REHEARSAL_SECRET', type: 'secret_text' });
+		const { failed, tolerated } = await run(stage, [
+			'--tolerate-binding',
+			'REHEARSAL_SECRET',
+			'--tolerate-binding',
+			'CONVEX_DEPLOY_KEY'
+		]);
+		expect(failed).toEqual([]);
+		expect(tolerated).toEqual(['REHEARSAL_SECRET']);
+	});
+
+	it('still fails an extra binding outside the tolerated names', async () => {
+		const stage = healthyStage();
+		stage.bindings.push(
+			{ name: 'REHEARSAL_SECRET', type: 'secret_text' },
+			{ name: 'CONVEX_MANAGEMENT_TOKEN', type: 'secret_text' }
+		);
+		const { failed } = await run(stage, ['--tolerate-binding', 'REHEARSAL_SECRET']);
+		expect(failed).toEqual([
+			{ check: 'binding names', failure: 'unexpected CONVEX_MANAGEMENT_TOKEN' }
+		]);
+	});
+
+	it('reports nothing tolerated without the option', async () => {
+		const { failed, tolerated } = await run(healthyStage());
+		expect(failed).toEqual([]);
+		expect(tolerated).toEqual([]);
+	});
 
 	it.each(faults)('fails %s when the stage %s', async (check, _case, plant, message) => {
 		const stage = healthyStage();

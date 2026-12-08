@@ -79,16 +79,24 @@ export interface ProbeDeps {
 function probeArgs(args: readonly string[]) {
 	const { values } = parseArgs({
 		args: [...args],
-		options: { stage: { type: 'string' }, sha: { type: 'string' } },
+		options: {
+			stage: { type: 'string' },
+			sha: { type: 'string' },
+			'tolerate-binding': { type: 'string', multiple: true }
+		},
 		strict: true,
 		allowPositionals: false
 	});
 	if (!values.stage) throw new Error('--stage is required.');
 	if (!values.sha) throw new Error('--sha is required.');
-	return { stage: values.stage, sha: values.sha };
+	return {
+		stage: values.stage,
+		sha: values.sha,
+		tolerated: new Set(values['tolerate-binding'] ?? [])
+	};
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
 
 function stackOutputs(value: unknown): StackOutputs {
@@ -139,8 +147,13 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
 export async function probe(
 	args: readonly string[],
 	deps: ProbeDeps
-): Promise<{ readonly outputs: StackOutputs; readonly findings: readonly Finding[] }> {
-	const { stage: name, sha } = probeArgs(args);
+): Promise<{
+	readonly outputs: StackOutputs;
+	readonly findings: readonly Finding[];
+	readonly tolerated: readonly string[];
+}> {
+	const { stage: name, sha, tolerated } = probeArgs(args);
+	let toleratedBound: readonly string[] = [];
 	const stage = resolveStage(name, zoneInputs(deps.env).zone, (_kind, platformUrl) => platformUrl);
 	const outputs = stackOutputs(await deps.readState(`${STACK_NAME}/${name}/output`, false));
 
@@ -209,7 +222,9 @@ export async function probe(
 				...PLATFORM_BINDINGS,
 				...ALCHEMY_BINDINGS
 			]);
-			const unexpected = [...names].filter((bound) => !expected.has(bound));
+			const extra = [...names].filter((bound) => !expected.has(bound));
+			toleratedBound = extra.filter((bound) => tolerated.has(bound)).sort();
+			const unexpected = extra.filter((bound) => !tolerated.has(bound));
 			const missing = [...expected].filter((name) => !names.has(name));
 			return failures([
 				unexpected.length > 0 && `unexpected ${unexpected.sort().join(', ')}`,
@@ -261,7 +276,7 @@ export async function probe(
 			: await checks[check](REQUEST_TIMEOUT_MS).catch(errorMessage);
 		findings.push({ check, failure });
 	}
-	return { outputs, findings };
+	return { outputs, findings, tolerated: toleratedBound };
 }
 
 async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
@@ -310,9 +325,13 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 
 if (import.meta.main) {
 	try {
-		const { outputs, findings } = await probe(process.argv.slice(2), processDeps(process.env));
+		const { outputs, findings, tolerated } = await probe(
+			process.argv.slice(2),
+			processDeps(process.env)
+		);
 		for (const { check, failure } of findings)
 			console.log(failure === undefined ? `ok    ${check}` : `FAIL  ${check}: ${failure}`);
+		if (tolerated.length > 0) console.log(`note  binding names: tolerated ${tolerated.join(', ')}`);
 		if (findings.some((finding) => finding.failure !== undefined)) process.exitCode = 1;
 		else if (process.env.GITHUB_OUTPUT)
 			appendFileSync(

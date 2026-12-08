@@ -11,7 +11,7 @@ export interface StackInputs {
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
-function required(env: NodeJS.ProcessEnv, name: string): string {
+export function required(env: NodeJS.ProcessEnv, name: string): string {
 	const value = env[name];
 	if (!value) throw new Error(`${name} is required.`);
 	return value;
