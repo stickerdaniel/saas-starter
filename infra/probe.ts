@@ -249,7 +249,7 @@ async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: b
 		],
 		{
 			cwd: INFRA_ROOT,
-			env: { ...env, ...ENTRY_ENV },
+			env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
 			stdin: 'ignore',
 			stdout: 'pipe',
 			stderr: 'inherit'
@@ -257,8 +257,18 @@ async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: b
 	);
 	const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
 	if (code !== 0) throw new Error(`alchemy state read ${statePath} exited with ${code}.`);
+	return stateJson(statePath, text);
+}
+
+const STATE_READ_ENV = {
+	ALCHEMY_LOG_FORMAT: 'pretty',
+	ALCHEMY_LOG_LEVEL: 'none',
+	FORCE_COLOR: '0'
+} as const;
+
+export function stateJson(statePath: string, stdout: string): unknown {
 	try {
-		return JSON.parse(text) as unknown;
+		return JSON.parse(stdout) as unknown;
 	} catch {
 		throw new Error(`alchemy state read ${statePath} printed no JSON.`);
 	}

@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, it } from 'bun:test';
-import { probe, type Check, type ProbeDeps } from './probe.ts';
+import { afterAll, describe, expect, it, spyOn } from 'bun:test';
+import { probe, processDeps, stateJson, type Check, type ProbeDeps } from './probe.ts';
 
 const SHA = 'c'.repeat(40);
 const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
@@ -263,5 +263,52 @@ describe('shadow stage probe', () => {
 		const { failed } = await run(stage);
 		expect(failed.map((finding) => finding.check)).toEqual([check]);
 		expect(failed[0]?.failure).toMatch(message);
+	});
+});
+
+const CLI_LOGGER = `
+import * as Effect from 'effect/Effect';
+import * as Console from 'effect/Console';
+import { ConsoleLogLive } from './node_modules/alchemy/src/Cli/GlobalLog.ts';
+import { captureStdoutAround } from './node_modules/alchemy/src/Cli/JsonConsole.ts';
+const log = Effect.logInfo('Cloudflare: using environment variables\\nsecond line').pipe(
+	Effect.annotateLogs('detail', 'annotation')
+);
+await Effect.runPromise(
+	captureStdoutAround(Effect.andThen(log, Console.log(JSON.stringify({ versionId: 'v1' }, null, 2)))).pipe(
+		Effect.provide(ConsoleLogLive)
+	)
+);
+`;
+
+describe('alchemy state read output', () => {
+	it.each([
+		['json', '0'],
+		['pretty', '3']
+	])('reads the JSON under ALCHEMY_LOG_FORMAT=%s and FORCE_COLOR=%s', async (format, color) => {
+		const spawn = Bun.spawn;
+		const cli = spyOn(Bun, 'spawn').mockImplementation(((
+			_: unknown,
+			options: Parameters<typeof spawn>[1]
+		) => spawn([process.execPath, '-e', CLI_LOGGER], options)) as typeof Bun.spawn);
+		try {
+			const ambient = {
+				...process.env,
+				ALCHEMY_LOG_FORMAT: format,
+				ALCHEMY_LOG_LEVEL: 'debug',
+				FORCE_COLOR: color
+			};
+			expect(await processDeps(ambient).readState('SaasStarter/shadow/Web', true)).toEqual({
+				versionId: 'v1'
+			});
+		} finally {
+			cli.mockRestore();
+		}
+	});
+
+	it('rejects output with a log line before the JSON', () => {
+		expect(() =>
+			stateJson('SaasStarter/shadow/output', '[16:44:17.374] INFO: Cloudflare\nnull\n')
+		).toThrow('alchemy state read SaasStarter/shadow/output printed no JSON.');
 	});
 });
