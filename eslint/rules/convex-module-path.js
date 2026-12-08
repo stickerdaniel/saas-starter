@@ -1,5 +1,7 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CONVEX_ROOT = 'packages/backend/convex/';
 const ALLOWED = /^[A-Za-z0-9_.]+$/;
 const ALPHANUMERIC = /[A-Za-z0-9]/;
@@ -21,9 +23,8 @@ export default {
 	},
 	create(context) {
 		const relative = path
-			.relative(context.cwd, path.resolve(context.cwd, context.filename))
-			.split(path.sep)
-			.join('/');
+			.relative(REPOSITORY_ROOT, path.resolve(context.cwd, context.filename))
+			.replaceAll('\\', '/');
 		if (!relative.startsWith(CONVEX_ROOT)) return {};
 		const invalid = relative
 			.slice(CONVEX_ROOT.length)
