@@ -1,5 +1,5 @@
 {
-	"source": "Generated once from the no-restyle decision review. Changing this file is a design decision, not a test update.",
+	"source": "Section 2 of the r5judge no-restyle decision review (scratch/shadcn-lint-migration/rules-5/r5judge-result.md), generated once from its executable option construction. Changing this file is a design decision, not a test update.",
 	"base": {
 		"allow": ["layout"],
 		"contracts": [
