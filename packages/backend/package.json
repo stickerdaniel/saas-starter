@@ -80,7 +80,6 @@
 		"check": "bun run check:convex && bun run check:types",
 		"check:types": "tsc -p tsconfig.json --noEmit",
 		"lint": "bun run --cwd ../.. eslint:workspace packages/backend --cache-location packages/backend/.eslintcache && bun run --cwd ../.. oxlint:workspace packages/backend",
-		"lint:convex": "bun run --cwd ../.. oxlint:workspace packages/backend",
 		"knip": "knip --directory ../.. --workspace packages/backend",
 		"test": "vitest --run --passWithNoTests && bun run test:bun",
 		"test:files": "vitest --run"
