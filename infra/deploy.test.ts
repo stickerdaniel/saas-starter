@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { deploy, type EntryDeps, type PullRequestState } from './deploy.ts';
+import { ALCHEMY_CLI, deploy, type EntryDeps, type PullRequestState } from './deploy.ts';
 import { RUN_KEY_ACTIONS, runKeyProps } from './run-key.ts';
 
 const SHA = 'c'.repeat(40);
@@ -38,6 +38,22 @@ function entry(
 
 const sameOrigin = (_build: string, platformUrl: string) => platformUrl;
 
+describe('alchemy CLI', () => {
+	it('runs under Bun, so the patched provider sources load', () => {
+		const child = Bun.spawnSync([...ALCHEMY_CLI, '--help'], {
+			env: {
+				PATH: process.env.PATH,
+				HOME: process.env.HOME,
+				NODE_OPTIONS: '--import=data:text/javascript,process.stderr.write("node runtime")'
+			},
+			stdout: 'ignore',
+			stderr: 'pipe'
+		});
+		expect(child.stderr.toString()).not.toContain('node runtime');
+		expect(child.exitCode).toBe(0);
+	});
+});
+
 describe('deploy entry', () => {
 	it('starts every child with telemetry off and the Convex CLI in CI mode', async () => {
 		const { deps, runs, alchemy } = entry({ VERCEL: '1', CI: '', DO_NOT_TRACK: '' });
@@ -45,7 +61,7 @@ describe('deploy entry', () => {
 		expect(runs).toHaveLength(2);
 		for (const run of runs)
 			expect(run.env).toMatchObject({ DO_NOT_TRACK: '1', CI: 'true', VERCEL: '' });
-		expect(alchemy()?.command.slice(1)).toEqual(['deploy', '--stage', 'pr-7', '--yes']);
+		expect(alchemy()?.command).toEqual([...ALCHEMY_CLI, 'deploy', '--stage', 'pr-7', '--yes']);
 	});
 
 	it.each([
@@ -94,7 +110,7 @@ describe('deploy entry', () => {
 		const failedDeploy = {
 			...deps,
 			run: async (command: readonly string[]) => {
-				if (command[1] !== 'deploy') return 0;
+				if (!command.includes('deploy')) return 0;
 				expect(deployAttempted()).toBe(true);
 				return 1;
 			}
@@ -115,7 +131,14 @@ describe('deploy entry', () => {
 	it('passes --adopt only on request', async () => {
 		const { deps, alchemy } = entry({});
 		await deploy(['--stage', 'prod', '--adopt'], deps, sameOrigin);
-		expect(alchemy()?.command.slice(1)).toEqual(['deploy', '--stage', 'prod', '--yes', '--adopt']);
+		expect(alchemy()?.command).toEqual([
+			...ALCHEMY_CLI,
+			'deploy',
+			'--stage',
+			'prod',
+			'--yes',
+			'--adopt'
+		]);
 	});
 });
 

@@ -12,6 +12,8 @@ export const INFRA_ROOT = import.meta.dirname;
 
 export const ENTRY_ENV = { DO_NOT_TRACK: '1', CI: 'true', VERCEL: '' } as const;
 
+export const ALCHEMY_CLI = [process.execPath, path.join(INFRA_ROOT, 'node_modules/.bin/alchemy')];
+
 export const DEFAULT_JOB_TIMEOUT_MINUTES = 60;
 
 export interface PullRequestState {
@@ -88,14 +90,7 @@ export async function deploy(
 	});
 	deps.onDeployAttempt?.();
 	return deps.run(
-		[
-			path.join(INFRA_ROOT, 'node_modules/.bin/alchemy'),
-			'deploy',
-			'--stage',
-			stage.name,
-			'--yes',
-			...(adopt ? ['--adopt'] : [])
-		],
+		[...ALCHEMY_CLI, 'deploy', '--stage', stage.name, '--yes', ...(adopt ? ['--adopt'] : [])],
 		{ cwd: INFRA_ROOT, env: { ...env, ...stackEnv(), ...stackInputEnv({ sha, runKey: key }) } }
 	);
 }

@@ -1,9 +1,8 @@
 import { appendFileSync } from 'node:fs';
-import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { appRuntime, type AppStageInput } from './app.ts';
 import { DEPLOY_CREDENTIALS } from './credentials.ts';
-import { ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
+import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { zoneInputs } from './inputs.ts';
 import { STACK_NAME } from './product.ts';
 import { resolveStage } from './stage.ts';
@@ -240,13 +239,7 @@ export async function probe(
 
 async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
 	const child = Bun.spawn(
-		[
-			path.join(INFRA_ROOT, 'node_modules/.bin/alchemy'),
-			'state',
-			'read',
-			statePath,
-			...(reveal ? ['--reveal'] : [])
-		],
+		[...ALCHEMY_CLI, 'state', 'read', statePath, ...(reveal ? ['--reveal'] : [])],
 		{
 			cwd: INFRA_ROOT,
 			env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
