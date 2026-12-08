@@ -284,7 +284,8 @@ export function surfaceOf(
 			const identifier = `${moduleName}:${exportName}`;
 			const exported = exports.find((candidate) => candidate.getName() === exportName);
 			const declaration = exported?.valueDeclaration ?? exported?.declarations?.[0];
-			if (!exported || !declaration || !isValueExport(exported)) continue;
+			if (!exported || !declaration) continue;
+			if (!protectedIdentifiers.has(identifier) && !isValueExport(exported)) continue;
 			// A named re-export has an ExportSpecifier declaration and no
 			// valueDeclaration. Reading only the latter skipped exactly the alias form
 			// expand-contract encourages when its upstream value drifted to any.
