@@ -264,7 +264,7 @@ describe('listMessagesForThread', () => {
 		expect(JSON.stringify(result.streams)).not.toContain('PRIVATE_DELTA_DIAGNOSTIC');
 	});
 
-	it('redacts directly loaded materialization deltas before legacy decoding', async () => {
+	it('redacts directly loaded materialization deltas before decoding', async () => {
 		vi.mocked(listMessages).mockResolvedValue({
 			page: [rawMessage({ order: 1 })],
 			isDone: true,
@@ -276,7 +276,7 @@ describe('listMessagesForThread', () => {
 				{
 					streamId: 'stream-1',
 					status: 'streaming',
-					format: 'TextStreamPart',
+					format: 'UIMessageChunk',
 					order: 1,
 					stepOrder: 0
 				} satisfies StreamMessage
@@ -289,17 +289,15 @@ describe('listMessagesForThread', () => {
 				end: 2,
 				parts: [
 					{
-						type: 'tool-call',
+						type: 'tool-input-available',
 						toolCallId: 'call-1',
 						toolName: 'weather',
 						input: { city: 'Berlin' }
 					},
 					{
-						type: 'tool-error',
+						type: 'tool-output-error',
 						toolCallId: 'call-1',
-						toolName: 'weather',
-						input: { city: 'Berlin' },
-						error: 'PRIVATE_MATERIALIZATION_DIAGNOSTIC'
+						errorText: 'PRIVATE_MATERIALIZATION_DIAGNOSTIC'
 					}
 				]
 			}

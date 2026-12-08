@@ -48,7 +48,6 @@ export {
 export {
 	blankUIMessage,
 	statusFromStreamStatus,
-	deriveUIMessagesFromTextStreamParts,
 	deriveUIMessagesFromDeltas,
 	combineStreamingUIMessages
 } from '@repo/backend/shared/chat/core/stream-materialization.ts';

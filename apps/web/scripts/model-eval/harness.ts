@@ -1,4 +1,4 @@
-import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from 'ai';
+import { isStepCount, streamText, type ModelMessage, type UIMessageChunk } from 'ai';
 import { openrouter } from '@openrouter/ai-sdk-provider';
 import { getGeocoding, getWeather } from '@repo/backend/confect/aiChat/tools/weather.ts';
 import { materializeFromStreamParts } from './materialize.ts';
@@ -28,7 +28,7 @@ export type ProbeResult = {
 
 async function runInner(model: string, probe: Probe, signal: AbortSignal): Promise<ProbeResult> {
 	const t0 = performance.now();
-	const parts: Array<TextStreamPart<ToolSet>> = [];
+	const parts: UIMessageChunk[] = [];
 
 	const result = streamText({
 		// Same provider + reasoning config as aiChat/agent.ts (reasoning via extraBody).
@@ -47,13 +47,13 @@ async function runInner(model: string, probe: Probe, signal: AbortSignal): Promi
 		abortSignal: signal
 	});
 
-	for await (const part of result.stream) {
+	for await (const part of result.toUIMessageStream()) {
 		parts.push(part);
 	}
 	// Settle terminal promises so the stream is fully closed before materializing.
 	await result.response;
 
-	return { materialized: materializeFromStreamParts(parts), ms: performance.now() - t0 };
+	return { materialized: await materializeFromStreamParts(parts), ms: performance.now() - t0 };
 }
 
 export async function runProbe(

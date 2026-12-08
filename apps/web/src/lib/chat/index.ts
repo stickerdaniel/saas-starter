@@ -71,7 +71,6 @@ export {
 	extractReasoning,
 	extractUserMessageText,
 	normalizeMessage,
-	deriveUIMessagesFromTextStreamParts,
 	deriveUIMessagesFromDeltas,
 	combineStreamingUIMessages,
 	StreamCacheManager,
