@@ -200,7 +200,8 @@ test.describe('app tour on a desktop', () => {
 			.click();
 		await expect(page).toHaveURL(/\/app\/ai-chat/);
 		await expect(card(page)).toBeVisible();
-		expect(await (await tourClient(page.request)).status()).toEqual({ step: 'community-chat' });
+		const tour = await tourClient(page.request);
+		await expect.poll(() => tour.status()).toEqual({ step: 'community-chat' });
 	});
 
 	test('a reload resumes the run at the step the user last saw', async ({ page }) => {
@@ -283,7 +284,7 @@ test.describe('app tour on a phone', () => {
 		await expect(page.getByRole('menu')).toBeHidden();
 		await expect(card(page)).toBeVisible();
 		const tour = await tourClient(page.request);
-		expect(await tour.status()).toEqual({ step: 'user-menu' });
+		await expect.poll(() => tour.status()).toEqual({ step: 'user-menu' });
 
 		await card(page).getByRole('button', { name: 'Back' }).focus();
 		await page.keyboard.press('Escape');
@@ -335,6 +336,7 @@ test.describe('app tour on a phone', () => {
 		await expect(card(page)).toHaveCount(0);
 		await page.setViewportSize(MOBILE);
 		await expect(sheet(page)).toBeHidden();
-		expect(await (await tourClient(page.request)).status()).toEqual({ step: 'user-menu' });
+		const tour = await tourClient(page.request);
+		await expect.poll(() => tour.status()).toEqual({ step: 'user-menu' });
 	});
 });
