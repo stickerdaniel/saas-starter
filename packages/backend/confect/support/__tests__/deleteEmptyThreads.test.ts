@@ -10,6 +10,13 @@ import schema from '../../../convex/schema';
 import { supportAgent } from '../agent';
 import { EMPTY_THREAD_SWEEP_MAX_ATTEMPTS } from '../threadMaintenance';
 
+const { SWEEP_PAGE } = vi.hoisted(() => ({ SWEEP_PAGE: 2 }));
+
+vi.mock('../threadMaintenance', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	EMPTY_THREAD_SWEEP_BATCH_SIZE: SWEEP_PAGE
+}));
+
 const DAY = 24 * 60 * 60 * 1000;
 const SWEEP_THREAD = 'support/threads:sweepEmptyThread';
 
@@ -102,12 +109,12 @@ describe('deleteEmptyThreads', () => {
 		const t = createHarness();
 		const used = await seedThreads(
 			t,
-			Array.from({ length: 100 }, () => ({ withMessage: true }))
+			Array.from({ length: SWEEP_PAGE }, () => ({ withMessage: true }))
 		);
 		const [empty] = await seedThreads(t, [{ withMessage: false }]);
 		vi.advanceTimersByTime(DAY + 1);
 
-		expect(await runCronUntilIdle(t)).toBe(Math.ceil(101 / 100));
+		expect(await runCronUntilIdle(t)).toBe(2);
 
 		const { rows } = await snapshot(t);
 		expect(rows.find((row) => row._id === empty.id)).toBeUndefined();
@@ -189,7 +196,7 @@ describe('deleteEmptyThreads', () => {
 		const t = createHarness();
 		await seedThreads(
 			t,
-			Array.from({ length: 101 }, () => ({ withMessage: false }))
+			Array.from({ length: SWEEP_PAGE + 1 }, () => ({ withMessage: false }))
 		);
 		vi.advanceTimersByTime(DAY + 1);
 
@@ -197,7 +204,7 @@ describe('deleteEmptyThreads', () => {
 		const second = await t.mutation(internal.support.threads.deleteEmptyThreads, {});
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-		expect([first.scheduled, second.scheduled]).toEqual([100, 1]);
+		expect([first.scheduled, second.scheduled]).toEqual([SWEEP_PAGE, 1]);
 		expect((await snapshot(t)).rows).toEqual([]);
 	});
 
