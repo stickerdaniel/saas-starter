@@ -32,13 +32,15 @@ import {
 	requestJson,
 	requireCommand
 } from './release/execution';
+import { WORKER_UPLOAD_ENV } from './deploy/worker-upload';
 
 export async function main(execution = createDeploymentExecution()): Promise<void> {
 	requireCommand(
 		await execution.run({
 			command: 'bunx',
 			args: ['varlock-wrangler', 'deploy'],
-			output: 'inherit'
+			output: 'inherit',
+			env: WORKER_UPLOAD_ENV
 		}),
 		'Cloudflare deployment failed.'
 	);
