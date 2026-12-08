@@ -18,5 +18,6 @@
 
 <button type="button" onclick={() => (cardMounted = !cardMounted)}>Remount card</button>
 <button type="button" onclick={() => (bannerOpen = false)}>Close banner</button>
+<button type="button" onclick={() => (bannerOpen = true)}>Open banner</button>
 <output data-testid="tour-ahead">{tourAhead}</output>
 {#if nudge.shows && cardMounted}<SidebarPasskeyOffer {nudge} />{/if}

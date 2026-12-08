@@ -67,7 +67,7 @@ vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 vi.mock('#lib/utils/passkey-nudge.js', async (importOriginal) => ({
 	...(await importOriginal<typeof PasskeyNudge>()),
 	claimPasskeyNudge: async () => {
-		calls.claim();
+		await calls.claim();
 		return {
 			userId: 'user-a',
 			sessionId: 'session-a',
@@ -284,6 +284,21 @@ it('holds the sidebar offer, unclaimed, until the consent banner closes', async 
 	expect(document.querySelector('form')).toBeNull();
 	expect(calls.claim).not.toHaveBeenCalled();
 	expect(pendingPasskeyNudge.current).not.toBeNull();
+	button('Close banner').click();
+	await vi.waitFor(() => expect(createButton()).not.toBeNull());
+	expect(calls.claim).toHaveBeenCalledOnce();
+});
+
+it('keeps a started claim when the consent banner reopens mid-flight', async () => {
+	let finish!: () => void;
+	calls.claim.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+	await mountOffer(true);
+	await vi.waitFor(() => expect(calls.claim).toHaveBeenCalledOnce());
+	button('Open banner').click();
+	await tick();
+	finish();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(document.querySelector('form')).toBeNull();
 	button('Close banner').click();
 	await vi.waitFor(() => expect(createButton()).not.toBeNull());
 	expect(calls.claim).toHaveBeenCalledOnce();
