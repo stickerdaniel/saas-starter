@@ -35,6 +35,7 @@
 		"support/migration:moveHistory internal mutation",
 		"support/threads:sweepEmptyThread internal mutation",
 		"support/threads:syncUserProfile internal mutation",
+		"tests:deleteAgentThread internal mutation",
 		"visitors/cleanup:deleteStaleVisitors internal mutation"
 	],
 	"unresolved": []

@@ -16,6 +16,7 @@ import type {
 } from './schemas/tests';
 import {
 	cleanupAnonymousSupportThreads,
+	deleteAgentThread,
 	cleanupTestData,
 	createAnonymousSupportThread,
 	createTestAdminUser,
@@ -154,6 +155,12 @@ export default GroupImpl.make(databaseSchema, tests).pipe(
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => cleanupAnonymousSupportThreads(ctx, args));
+			})
+		),
+		FunctionImpl.make(databaseSchema, tests, 'deleteAgentThread', (args) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				return yield* Effect.promise(() => deleteAgentThread(ctx, args));
 			})
 		),
 		FunctionImpl.make(databaseSchema, tests, 'cleanupTestData', (args) =>

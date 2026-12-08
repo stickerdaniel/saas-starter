@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "471e987f5bb44659",
+	"digest": "fdce7a2acb604691",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -298,6 +298,7 @@
 			"createAnonymousSupportThread": ["public", "mutation", "Convex", "Confect"],
 			"createTestAdminUser": ["public", "mutation", "Convex", "Confect"],
 			"createUnreadAnonymousSupportReply": ["public", "mutation", "Convex", "Confect"],
+			"deleteAgentThread": ["internal", "mutation", "Convex", "Confect"],
 			"deleteAiChatHistoryRows": ["public", "mutation", "Convex", "Confect"],
 			"deleteAuditLogRows": ["public", "mutation", "Convex", "Confect"],
 			"deleteOwnedFixture": ["public", "mutation", "Convex", "Confect"],

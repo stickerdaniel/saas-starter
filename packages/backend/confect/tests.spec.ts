@@ -14,6 +14,7 @@ import {
 	CreateTestAdminUserReturns,
 	CreateUnreadAnonymousSupportReplyArgs,
 	CreateUnreadAnonymousSupportReplyReturns,
+	DeleteAgentThreadArgs,
 	DeleteAiChatHistoryRowsArgs,
 	DeleteAuditLogRowsArgs,
 	DeleteOwnedFixtureArgs,
@@ -48,6 +49,13 @@ export default GroupSpec.make()
 			name: 'cleanupAnonymousSupportThreads',
 			args: () => CleanupAnonymousSupportThreadsArgs.fields,
 			returns: () => CleanupAnonymousSupportThreadsReturns
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'deleteAgentThread',
+			args: () => DeleteAgentThreadArgs.fields,
+			returns: () => Schema.Null
 		})
 	)
 	.addFunction(
