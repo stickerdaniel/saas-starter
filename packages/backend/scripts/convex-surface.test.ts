@@ -262,6 +262,19 @@ describe('surfaceOf', () => {
 			);
 		}));
 
+	it('refuses a protected export that its declaration file states only as a type', () =>
+		inNestedCopy(async (root) => {
+			writeFileSync(
+				path.join(root, 'upstream.js'),
+				"import { mutationGeneric } from 'convex/server';\nexport const bar = mutationGeneric({ handler: async () => null });\n"
+			);
+			writeFileSync(path.join(root, 'upstream.d.ts'), 'export type bar = { id: string };\n');
+			writeFileSync(path.join(root, 'foo.ts'), "export * from './upstream';\n");
+			await expect(freshSurfaceOf(root, new Set(['foo:bar']))).rejects.toThrow(
+				/became any or unknown/
+			);
+		}));
+
 	it('does not make an unrelated any export fatal', () => {
 		expect(surfaceOf(path.join(__dirname, '__fixtures__/convex-surface-any'))).toEqual(
 			new Map([['broken:keep', { kind: 'query', visibility: 'public' }]])
