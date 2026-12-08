@@ -7,6 +7,9 @@ import en from '@repo/product-config/src/i18n/en.json';
 vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
 );
+vi.mock('svelte/reactivity', () =>
+	vi.importActual('../../../../node_modules/svelte/src/reactivity/index-client.js')
+);
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 vi.mock('$app/env', () => ({ browser: true }));
 vi.hoisted(() => {
@@ -39,7 +42,8 @@ const calls = vi.hoisted(() => ({
 	defer: vi.fn(),
 	continue: vi.fn(),
 	created: vi.fn(),
-	toast: vi.fn()
+	toast: vi.fn(),
+	claim: vi.fn()
 }));
 vi.mock('#lib/auth-client.js', () => ({
 	authClient: {
@@ -62,15 +66,22 @@ vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 }));
 vi.mock('#lib/utils/passkey-nudge.js', async (importOriginal) => ({
 	...(await importOriginal<typeof PasskeyNudge>()),
-	claimPasskeyNudge: async () => ({
-		userId: 'user-a',
-		sessionId: 'session-a',
-		name: 'Daniel Example',
-		email: 'daniel@example.com'
-	})
+	claimPasskeyNudge: async () => {
+		calls.claim();
+		return {
+			userId: 'user-a',
+			sessionId: 'session-a',
+			name: 'Daniel Example',
+			email: 'daniel@example.com'
+		};
+	}
 }));
 
-import { pendingPasskeyNudge } from '#lib/hooks/passkey-nudge.svelte.ts';
+import { offerPasskeyAfterOAuth, pendingPasskeyNudge } from '#lib/hooks/passkey-nudge.svelte.ts';
+import {
+	commitOAuthSuccessIfPending,
+	pendingOAuthProvider
+} from '#lib/hooks/last-auth-method.svelte.ts';
 import PasskeyOfferHarness from './test-fixtures/PasskeyOfferHarness.svelte';
 
 let component: ReturnType<typeof mount> | undefined;
@@ -89,8 +100,8 @@ function nameInput() {
 function failure() {
 	return document.querySelector('[role=alert]')?.textContent;
 }
-async function mountOffer(sidebar: boolean, banner = false) {
-	if (sidebar) pendingPasskeyNudge.current = { sessionId: 'session-a', provider: 'google' };
+async function mountOffer(sidebar: boolean, banner = false, nudge = sidebar) {
+	if (nudge) pendingPasskeyNudge.current = { sessionId: 'session-a', provider: 'google' };
 	component = mount(PasskeyOfferHarness, {
 		target: document.body,
 		props: { oncontinue: calls.continue, oncreated: calls.created, sidebar, banner }
@@ -263,11 +274,32 @@ it('ignores Not now in the sidebar while a registration is pending', async () =>
 	expect(calls.defer).not.toHaveBeenCalled();
 });
 
-it('holds the sidebar offer until the consent banner closes', async () => {
+function tourAhead() {
+	return document.querySelector('[data-testid="tour-ahead"]')?.textContent;
+}
+
+it('holds the sidebar offer, unclaimed, until the consent banner closes', async () => {
 	await mountOffer(true, true);
-	await vi.waitFor(() => expect(pendingPasskeyNudge.current).toBeNull());
-	await tick();
+	await new Promise((resolve) => setTimeout(resolve, 20));
 	expect(document.querySelector('form')).toBeNull();
+	expect(calls.claim).not.toHaveBeenCalled();
+	expect(pendingPasskeyNudge.current).not.toBeNull();
 	button('Close banner').click();
 	await vi.waitFor(() => expect(createButton()).not.toBeNull());
+	expect(calls.claim).toHaveBeenCalledOnce();
+});
+
+it('holds lower interruptions while the OAuth sign-in looks up the offer', async () => {
+	let answer!: (value: unknown) => void;
+	calls.session.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+	pendingOAuthProvider.current = 'google';
+	await mountOffer(true, false, false);
+	expect(tourAhead()).toBe('passkey:pending');
+	const lookup = offerPasskeyAfterOAuth(commitOAuthSuccessIfPending()!);
+	await tick();
+	expect(pendingOAuthProvider.current).toBeNull();
+	expect(tourAhead()).toBe('passkey:pending');
+	answer({ data: { session: { id: 'session-a', createdAt: new Date(0) } }, error: null });
+	await lookup;
+	await vi.waitFor(() => expect(tourAhead()).toBe(''));
 });
