@@ -257,8 +257,18 @@ async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: b
 	);
 	const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
 	if (code !== 0) throw new Error(`alchemy state read ${statePath} exited with ${code}.`);
+	return stateJson(statePath, text);
+}
+
+const CLI_LOG_LINE = /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] [A-Z]+:/;
+
+export function stateJson(statePath: string, stdout: string): unknown {
+	const json = stdout
+		.split('\n')
+		.filter((line) => !CLI_LOG_LINE.test(line))
+		.join('\n');
 	try {
-		return JSON.parse(text) as unknown;
+		return JSON.parse(json) as unknown;
 	} catch {
 		throw new Error(`alchemy state read ${statePath} printed no JSON.`);
 	}

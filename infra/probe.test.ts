@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'bun:test';
-import { probe, type Check, type ProbeDeps } from './probe.ts';
+import { probe, stateJson, type Check, type ProbeDeps } from './probe.ts';
 
 const SHA = 'c'.repeat(40);
 const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
@@ -263,5 +263,25 @@ describe('shadow stage probe', () => {
 		const { failed } = await run(stage);
 		expect(failed.map((finding) => finding.check)).toEqual([check]);
 		expect(failed[0]?.failure).toMatch(message);
+	});
+});
+
+describe('alchemy state read output', () => {
+	it('parses the JSON after the log lines the CLI prints', () => {
+		const stdout =
+			'[16:44:17.374] INFO: Cloudflare: using environment variables (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN).\n{\n  "versionId": "v1"\n}\n';
+		expect(stateJson('SaasStarter/shadow/output', stdout)).toEqual({ versionId: 'v1' });
+	});
+
+	it('parses a missing path as null', () => {
+		expect(
+			stateJson('x', '[00:46:15.906] INFO: Cloudflare: using environment variables.\nnull\n')
+		).toBeNull();
+	});
+
+	it('rejects output without JSON', () => {
+		expect(() => stateJson('SaasStarter/shadow/output', 'INFO: nothing here\n')).toThrow(
+			'alchemy state read SaasStarter/shadow/output printed no JSON.'
+		);
 	});
 });
