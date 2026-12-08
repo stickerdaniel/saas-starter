@@ -81,7 +81,8 @@ export function getAppSidebarConfig(
 							url: localizedHref('/admin'),
 							icon: ServerCogIcon,
 							condition: true,
-							kbd: [cmdOrCtrl, '.']
+							kbd: [cmdOrCtrl, '.'],
+							tourAnchor: 'admin-panel'
 						}
 					]
 				: []

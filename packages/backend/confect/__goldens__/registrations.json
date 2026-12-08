@@ -455,6 +455,11 @@
 			"verifyAccessToken": ["public", "query", "cd9c36af5340bdb0", "47c3af49d5bbfcfa"],
 			"verifyTestUserEmail": ["public", "mutation", "fc1e15266873dd30", "ea8b91484616e13d"]
 		},
+		"tours": {
+			"finish": ["public", "mutation", "0c878673d69abcd0", "bcde375ebd4cbacf"],
+			"progress": ["public", "mutation", "bbcf0d72740b3c4a", "bcde375ebd4cbacf"],
+			"status": ["public", "query", "13db955dcb328da6", "1caad1ee005d33fd"]
+		},
 		"users": {
 			"dismissPasskeyNudge": ["public", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
 			"getPasskeyNudgeDismissal": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408"],

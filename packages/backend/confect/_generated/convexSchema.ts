@@ -28,6 +28,7 @@ import oauthGrantEpochs from "./tables/oauthGrantEpochs";
 import passkeyNudgeDismissals from "./tables/passkeyNudgeDismissals";
 import pendingAdminNotifications from "./tables/pendingAdminNotifications";
 import personalEmailSuppressions from "./tables/personalEmailSuppressions";
+import productTours from "./tables/productTours";
 import supportAgentPrompts from "./tables/supportAgentPrompts";
 import supportMessageContexts from "./tables/supportMessageContexts";
 import supportNotificationReceipts from "./tables/supportNotificationReceipts";
@@ -63,6 +64,7 @@ export default $defineSchema({
   passkeyNudgeDismissals: $Table.tableDefinition(passkeyNudgeDismissals),
   pendingAdminNotifications: $Table.tableDefinition(pendingAdminNotifications),
   personalEmailSuppressions: $Table.tableDefinition(personalEmailSuppressions),
+  productTours: $Table.tableDefinition(productTours),
   supportAgentPrompts: $Table.tableDefinition(supportAgentPrompts),
   supportMessageContexts: $Table.tableDefinition(supportMessageContexts),
   supportNotificationReceipts: $Table.tableDefinition(supportNotificationReceipts),

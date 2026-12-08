@@ -1,11 +1,11 @@
 {
 	"counts": {
-		"indexes": 60,
+		"indexes": 61,
 		"searchIndexes": 1,
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
 		"stagedVectorIndexes": 0,
-		"tables": 33,
+		"tables": 34,
 		"vectorIndexes": 0
 	},
 	"schemaValidation": true,
@@ -152,6 +152,10 @@
 		"personalEmailSuppressions": {
 			"documentType": "c294b735a676c0b2",
 			"indexes": { "by_user": { "fields": ["userId"] } }
+		},
+		"productTours": {
+			"documentType": "ac84d2372d94fcfb",
+			"indexes": { "by_userId_and_tourId": { "fields": ["userId", "tourId"] } }
 		},
 		"supportAgentPrompts": {
 			"documentType": "54d49ed9ddd1ba60",

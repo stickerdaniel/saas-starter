@@ -1,7 +1,15 @@
 <script lang="ts">
 	import SupportTicketMigrationBootstrap from '#lib/components/customer-support/support-ticket-migration-bootstrap.svelte';
 	import { AuthenticatedLayout, getAppSidebarConfig } from '#lib/components/authenticated/index.js';
-	import type { NavSubItem } from '#lib/components/authenticated/types.js';
+	import type {
+		NavSubItem,
+		ShellTour,
+		ShellTourBridge
+	} from '#lib/components/authenticated/types.js';
+	import TourBridge from '#lib/components/tour/tour-bridge.svelte';
+	import { AppTour } from '#lib/components/tour/tour-controller.svelte.ts';
+	import { APP_SHELL_TOUR } from '#lib/components/tour/tours.ts';
+	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -24,6 +32,26 @@
 	let { children, data }: Props = $props();
 
 	const client = useConvexClient();
+
+	const appTour = new AppTour(APP_SHELL_TOUR, {
+		status: (expectedUserId) =>
+			client.query(api.tours.status, { tourId: APP_SHELL_TOUR.id, expectedUserId }),
+		progress: (expectedUserId, step) =>
+			client.mutation(api.tours.progress, { tourId: APP_SHELL_TOUR.id, step, expectedUserId }),
+		finish: (expectedUserId, outcome) =>
+			client.mutation(api.tours.finish, {
+				tourId: APP_SHELL_TOUR.id,
+				outcome,
+				expectedUserId
+			}),
+		finishFailed: () => toast.error($t('app.tour.save_failed'))
+	});
+	const shellTour: ShellTour = {
+		holdsMobileSheet: () => appTour.holdsMobileSheet,
+		sheetContentProps: appTour.sheetContentProps,
+		requestStart: () => appTour.requestStart(),
+		bridge: tourBridge
+	};
 	const viewer = $derived(data.viewer as typeof data.viewer & { role?: string });
 
 	// Match the sidebar's initial display count; "Show more" bumps this limit,
@@ -130,6 +158,10 @@
 
 <svelte:document onkeydown={handleKeydown} />
 
+{#snippet tourBridge({ sidebarElement, passkey }: ShellTourBridge)}
+	<TourBridge tour={appTour} {sidebarElement} {passkey} />
+{/snippet}
+
 <SupportTicketMigrationBootstrap />
 
 <AuthenticatedLayout
@@ -149,6 +181,7 @@
 	threadsHasMore={aiChatThreadsHasMore}
 	onLoadMoreThreads={loadMoreThreads}
 	sidebarOpen={data.sidebarOpen}
+	tour={shellTour}
 >
 	{@render children?.()}
 </AuthenticatedLayout>

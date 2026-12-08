@@ -11,11 +11,14 @@
 	} from './constants.js';
 	import { setSidebar } from './context.svelte.ts';
 
+	type NavigationPaths = { from: { url: URL } | null; to: { url: URL } | null };
+
 	let {
 		ref = $bindable(null),
 		open = $bindable(true),
 		onOpenChange = () => {},
 		afterNavigate,
+		holdMobileOpen,
 		class: className,
 		style,
 		children,
@@ -23,7 +26,8 @@
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
 		open?: boolean;
 		onOpenChange?: (open: boolean) => void;
-		afterNavigate: (callback: () => void) => void;
+		afterNavigate: (callback: (navigation: NavigationPaths) => void) => void;
+		holdMobileOpen?: () => boolean;
 	} = $props();
 
 	const sidebar = setSidebar({
@@ -37,7 +41,9 @@
 		}
 	});
 
-	untrack(() => afterNavigate)(() => {
+	untrack(() => afterNavigate)(({ from, to }) => {
+		const pathnameChanged = from !== null && from.url.pathname !== to?.url.pathname;
+		if (!pathnameChanged && holdMobileOpen?.()) return;
 		if (sidebar.isMobile && sidebar.openMobile) {
 			sidebar.setOpenMobile(false);
 		}

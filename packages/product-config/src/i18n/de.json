@@ -397,6 +397,32 @@
 			"community_chat": "Community-Chat",
 			"show_more": "Mehr anzeigen"
 		},
+		"tour": {
+			"back": "Zurück",
+			"done": "Fertig",
+			"next": "Weiter",
+			"progress": "Schritt {step} von {total}: {title}",
+			"save_failed": "Die Tour konnte nicht gespeichert werden und startet vielleicht beim nächsten Mal erneut.",
+			"skip": "Überspringen",
+			"steps": {
+				"admin_panel": {
+					"body": "Im Admin-Bereich findest du Nutzer, Support und Einstellungen.",
+					"title": "Verwalte die App"
+				},
+				"ai_chat": {
+					"body": "Starte hier ein Gespräch. Deine früheren Gespräche bleiben darunter aufgelistet.",
+					"title": "Frag den KI-Assistenten"
+				},
+				"community_chat": {
+					"body": "Der Community-Chat ist der gemeinsame Raum für alle, die die App nutzen.",
+					"title": "Sprich mit deiner Community"
+				},
+				"user_menu": {
+					"body": "Einstellungen, Abrechnung und Abmelden findest du in diesem Menü. Hier kannst du die Tour jederzeit neu starten.",
+					"title": "Dein Konto"
+				}
+			}
+		},
 		"user_menu": {
 			"billing": "Abrechnung",
 			"impersonation_stop_failed": "Identitätswechsel konnte nicht beendet werden",
@@ -405,6 +431,7 @@
 			"pro_badge": "Pro",
 			"settings": "Einstellungen",
 			"stop_impersonating": "Identitätswechsel beenden",
+			"take_tour": "Tour starten",
 			"upgrade_pro": "Auf Pro upgraden"
 		}
 	},

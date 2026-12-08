@@ -32,6 +32,7 @@
 		deployReloadTarget
 	} from '#lib/hooks/active-uploads.svelte.ts';
 	import UploadGuardNotice from '#lib/components/upload-guard-notice.svelte';
+	import { markDocumentReload } from '#lib/hooks/document-reload.js';
 	import DeployVersionWatch from '#lib/components/deploy-version-watch.svelte';
 	import CheckoutProvider from '#lib/components/billing/checkout-provider.svelte';
 	import { setGlobalSearchContext } from '#lib/components/global-search/context.svelte.ts';
@@ -119,6 +120,7 @@
 		}
 		const reloadTarget = deployReloadTarget(nav, updated.current, activeUploads.any);
 		if (reloadTarget) {
+			markDocumentReload();
 			location.href = reloadTarget.href;
 		}
 	});

@@ -397,6 +397,32 @@
 			"community_chat": "Chat comunitario",
 			"show_more": "Mostrar más"
 		},
+		"tour": {
+			"back": "Atrás",
+			"done": "Listo",
+			"next": "Siguiente",
+			"progress": "Paso {step} de {total}: {title}",
+			"save_failed": "No se pudo guardar el recorrido, así que puede volver a empezar la próxima vez.",
+			"skip": "Omitir",
+			"steps": {
+				"admin_panel": {
+					"body": "El Panel de Admin reúne usuarios, soporte y configuración.",
+					"title": "Gestiona la app"
+				},
+				"ai_chat": {
+					"body": "Empieza una conversación aquí. Tus conversaciones anteriores aparecen debajo.",
+					"title": "Pregunta al asistente de IA"
+				},
+				"community_chat": {
+					"body": "El chat comunitario es la sala compartida de todas las personas que usan la app.",
+					"title": "Habla con tu comunidad"
+				},
+				"user_menu": {
+					"body": "La configuración, la facturación y el cierre de sesión están en este menú. Aquí puedes repetir el recorrido cuando quieras.",
+					"title": "Tu cuenta"
+				}
+			}
+		},
 		"user_menu": {
 			"billing": "Facturación",
 			"impersonation_stop_failed": "Error al dejar de suplantar",
@@ -405,6 +431,7 @@
 			"pro_badge": "Pro",
 			"settings": "Configuración",
 			"stop_impersonating": "Dejar de suplantar",
+			"take_tour": "Hacer el recorrido",
 			"upgrade_pro": "Actualizar a Pro"
 		}
 	},

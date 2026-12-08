@@ -1,4 +1,7 @@
 import type { LucideIcon } from '@lucide/svelte';
+import type { ComponentProps, Snippet } from 'svelte';
+import type { Root as SidebarRoot } from '@repo/ui/src/components/ui/sidebar/index.ts';
+import type { PasskeyOfferState } from '#lib/components/auth/passkey-enrollment.svelte.ts';
 
 export interface NavSubItem {
 	id: string;
@@ -52,6 +55,7 @@ export interface FooterLink {
 	condition?: boolean;
 	/** Keyboard shortcut keys (e.g. ["⌘", "."]) */
 	kbd?: string[];
+	tourAnchor?: string;
 }
 
 export interface SidebarConfig {
@@ -66,3 +70,12 @@ export interface User {
 	image?: string;
 	role?: string;
 }
+
+export type ShellTourBridge = { sidebarElement: HTMLElement | null; passkey: PasskeyOfferState };
+
+export type ShellTour = {
+	holdsMobileSheet(): boolean;
+	sheetContentProps: ComponentProps<typeof SidebarRoot>['mobileSheetContentProps'];
+	requestStart(): () => void;
+	bridge: Snippet<[ShellTourBridge]>;
+};

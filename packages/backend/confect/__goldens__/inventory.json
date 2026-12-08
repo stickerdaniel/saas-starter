@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "b0914639772b1994",
+	"digest": "471e987f5bb44659",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -316,6 +316,11 @@
 			"seedSupportNotificationClaim": ["public", "mutation", "Convex", "Confect"],
 			"verifyAccessToken": ["public", "query", "Convex", "Confect"],
 			"verifyTestUserEmail": ["public", "mutation", "Convex", "Confect"]
+		},
+		"tours": {
+			"finish": ["public", "mutation", "Convex", "Confect"],
+			"progress": ["public", "mutation", "Convex", "Confect"],
+			"status": ["public", "query", "Convex", "Confect"]
 		},
 		"users": {
 			"dismissPasskeyNudge": ["public", "mutation", "Convex", "Confect"],

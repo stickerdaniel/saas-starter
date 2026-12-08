@@ -397,6 +397,32 @@
 			"community_chat": "Community Chat",
 			"show_more": "Show more"
 		},
+		"tour": {
+			"back": "Back",
+			"done": "Done",
+			"next": "Next",
+			"progress": "Step {step} of {total}: {title}",
+			"save_failed": "The tour could not be saved, so it may start again next time.",
+			"skip": "Skip",
+			"steps": {
+				"admin_panel": {
+					"body": "The Admin Panel holds users, support and settings.",
+					"title": "Run the app"
+				},
+				"ai_chat": {
+					"body": "Start a conversation here. Your earlier conversations stay listed below.",
+					"title": "Ask the AI assistant"
+				},
+				"community_chat": {
+					"body": "Community Chat is the shared room for everyone who uses the app.",
+					"title": "Talk with your community"
+				},
+				"user_menu": {
+					"body": "Settings, billing and sign out live in this menu. You can restart this tour here at any time.",
+					"title": "Your account"
+				}
+			}
+		},
 		"user_menu": {
 			"billing": "Billing",
 			"impersonation_stop_failed": "Failed to stop impersonation",
@@ -405,6 +431,7 @@
 			"pro_badge": "Pro",
 			"settings": "Settings",
 			"stop_impersonating": "Stop Impersonating",
+			"take_tour": "Take the tour",
 			"upgrade_pro": "Upgrade to Pro"
 		}
 	},
