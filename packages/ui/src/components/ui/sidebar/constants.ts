@@ -1,5 +1,7 @@
 export const SIDEBAR_COOKIE_NAME = 'sidebar_state';
-export const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+// Deviation from shadcn-svelte: one year instead of 7 days. The provider writes the
+// cookie only on toggle, so a shorter max-age reopens a sidebar the user keeps collapsed.
+export const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 export const SIDEBAR_WIDTH = '16rem';
 export const SIDEBAR_WIDTH_MOBILE = '18rem';
 export const SIDEBAR_WIDTH_ICON = '3rem';
