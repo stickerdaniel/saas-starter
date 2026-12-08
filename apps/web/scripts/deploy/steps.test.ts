@@ -778,7 +778,6 @@ describe('concurrent preview builds of one branch', () => {
 			`${NEW} ${ALIAS} `,
 			` ${NEW} ${ALIAS}`,
 			`${NEW}\t${ALIAS}`,
-			`${NEW} ${ALIAS}\n${NEW} ${ALIAS}`,
 			`\u001b[31m${'c'.repeat(40)}\u001b[0m ${ALIAS}`,
 			`${'c'.repeat(40)} \u0001${ALIAS}`,
 			`${'c'.repeat(40)} ${ALIAS}\u0001`,
@@ -790,6 +789,27 @@ describe('concurrent preview builds of one branch', () => {
 			await expect(b.run()).rejects.toMatchObject({ code: 'configuration' });
 			expect(b.removed()).toEqual([]);
 		});
+
+		it.each([
+			{ start: 'no preview', seed: () => {}, name: 'preview-1', removed: [] },
+			{
+				start: 'a preview of another commit',
+				seed: (m: PreviewModel) => m.create(marker(OLD), OLD),
+				name: 'preview-2',
+				removed: ['preview-1']
+			}
+		])(
+			'reads the marker past a WebSocket reconnect of the CLI, from $start',
+			async ({ seed, name, removed }) => {
+				const m = previewModel(NEW);
+				seed(m);
+				m.state.reconnects = true;
+				const b = m.build('B', workers(NEW));
+				await expect(b.run()).resolves.toMatchObject({ name });
+				expect(b.removed()).toEqual(removed);
+				expect(m.current()?.env.get('PREVIEW_GENERATION')).toBe(marker(NEW));
+			}
+		);
 
 		it('ends the build on an empty marker read', async () => {
 			const h = harness({ ...workers(NEW) }, (request) =>
