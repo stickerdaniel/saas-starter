@@ -46,7 +46,7 @@
 			onfocuschange(false);
 		}
 	}}
-	class="invisible fixed top-(--tour-top) left-(--tour-left) z-50 w-(--tour-width) rounded-xl bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 before:absolute before:size-2.5 before:rotate-45 before:bg-popover data-placement:visible data-[placement=above]:before:-bottom-1.25 data-[placement=above]:before:left-(--tour-arrow) data-[placement=below]:before:-top-1.25 data-[placement=below]:before:left-(--tour-arrow) data-[placement=right]:before:top-(--tour-arrow) data-[placement=right]:before:-left-1.25"
+	class="invisible fixed top-(--tour-top) left-(--tour-left) z-50 w-(--tour-width) rounded-xl bg-popover text-sm text-popover-foreground ring-1 ring-foreground/10 drop-shadow-md before:absolute before:size-2.5 before:rotate-45 before:border-foreground/10 before:bg-popover before:bg-clip-padding data-placement:visible data-[placement=above]:before:-bottom-1.25 data-[placement=above]:before:left-(--tour-arrow) data-[placement=above]:before:border-r data-[placement=above]:before:border-b data-[placement=below]:before:-top-1.25 data-[placement=below]:before:left-(--tour-arrow) data-[placement=below]:before:border-t data-[placement=below]:before:border-l data-[placement=right]:before:top-(--tour-arrow) data-[placement=right]:before:-left-1.25 data-[placement=right]:before:border-b data-[placement=right]:before:border-l"
 >
 	<div class="flex max-h-(--tour-max-height) flex-col gap-3 overflow-y-auto p-3.5">
 		<div class="flex items-center gap-1.5" aria-hidden="true">
