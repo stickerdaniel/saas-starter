@@ -78,7 +78,6 @@
 				"eslint-config-prettier",
 				"globals",
 				"oxlint",
-				"@oxlint/plugins",
 				"knip",
 				"svelte-check"
 			],

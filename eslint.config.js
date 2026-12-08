@@ -35,6 +35,7 @@ import convexCanonicalRegistrationRule from './eslint/rules/convex-canonical-reg
 import convexAccessFirstRule from './eslint/rules/convex-access-first.js';
 import convexEffectQuerySafetyRule from './eslint/rules/convex-effect-query-safety.js';
 import confectDefinitionImportsRule from './eslint/rules/confect-definition-imports.js';
+import convexModulePathRule from './eslint/rules/convex-module-path.js';
 import noSourceTextReadRule from './eslint/rules/no-source-text-read.js';
 import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';
 import stateFieldInitialValueRule from './eslint/rules/state-field-initial-value.js';
@@ -248,6 +249,7 @@ const localPlugin = {
 		'convex-access-first': convexAccessFirstRule,
 		'convex-effect-query-safety': convexEffectQuerySafetyRule,
 		'confect-definition-imports': confectDefinitionImportsRule,
+		'convex-module-path': convexModulePathRule,
 		'no-source-text-read': noSourceTextReadRule,
 		'require-session-store-cleanup': requireSessionStoreCleanupRule,
 		'state-field-initial-value': stateFieldInitialValueRule
@@ -1495,6 +1497,15 @@ export default defineConfig(
 		},
 		rules: {
 			'local/confect-definition-imports': 'error'
+		}
+	},
+	{
+		files: ['packages/backend/convex/**/*.{ts,js}'],
+		plugins: {
+			local: localPlugin
+		},
+		rules: {
+			'local/convex-module-path': 'error'
 		}
 	},
 	{

@@ -63,7 +63,6 @@
 		"@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
 		"@eslint/compat": "2.1.1",
 		"@eslint/js": "10.0.1",
-		"@oxlint/plugins": "1.96.0",
 		"@shadcn/lint": "0.2.0",
 		"@sveltejs/vite-plugin-svelte": "7.3.2",
 		"@tailwindcss/oxide": "4.3.5",
@@ -80,7 +79,6 @@
 		"knip": "6.42.1",
 		"marked": "18.4.0",
 		"oxlint": "1.96.0",
-		"oxlint-plugin-convex": "0.1.1",
 		"postcss": "8.5.34",
 		"postcss-value-parser": "4.2.0",
 		"prettier": "3.9.10",
@@ -97,7 +95,6 @@
 		"yaml": "2.9.1"
 	},
 	"patchedDependencies": {
-		"oxlint-plugin-convex@0.1.1": "patches/oxlint-plugin-convex@0.1.1.patch",
 		"convex-vite-plugin@0.4.0": "patches/convex-vite-plugin@0.4.0.patch",
 		"@mmailaender/convex-better-auth-svelte@0.10.0": "patches/@mmailaender%2Fconvex-better-auth-svelte@0.10.0.patch",
 		"svelte-streamdown@5.1.1": "patches/svelte-streamdown@5.1.1.patch",

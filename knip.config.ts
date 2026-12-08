@@ -25,7 +25,7 @@ export default {
 			],
 			project: ['*.{js,ts}', 'scripts/**/*.ts', 'eslint/**/*.{js,ts}'],
 			ignore: ['scripts/__fixtures__/**'],
-			ignoreDependencies: ['@oxlint/plugins', 'postcss-value-parser'],
+			ignoreDependencies: ['postcss-value-parser'],
 			ignoreBinaries: ['scripts/static-checks.ts', 'mkfifo']
 		},
 		'apps/web': {

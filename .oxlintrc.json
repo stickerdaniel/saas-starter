@@ -1,6 +1,5 @@
 {
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
-	"jsPlugins": ["oxlint-plugin-convex"],
 	"ignorePatterns": [
 		"scratch/**",
 		"**/node_modules/**",
@@ -9,7 +8,6 @@
 		"scripts/english-policy/pr-metadata.bundle.mjs"
 	],
 	"rules": {
-		"convex/no-invalid-module-path": "error",
 		"typescript/array-type": ["error", { "default": "array-simple" }],
 		"typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": true }],
 		"no-restricted-imports": [
