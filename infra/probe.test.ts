@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'bun:test';
-import { probe, stateJson, type Check, type ProbeDeps } from './probe.ts';
+import { probe, STATE_READ_ENV, stateJson, type Check, type ProbeDeps } from './probe.ts';
 
 const SHA = 'c'.repeat(40);
 const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
@@ -266,22 +266,47 @@ describe('shadow stage probe', () => {
 	});
 });
 
+const CLI_LOGGER = `
+import * as Effect from 'effect/Effect';
+import * as Console from 'effect/Console';
+import { ConsoleLogLive } from './node_modules/alchemy/src/Cli/GlobalLog.ts';
+import { captureStdoutAround } from './node_modules/alchemy/src/Cli/JsonConsole.ts';
+const log = Effect.logInfo('Cloudflare: using environment variables\\nsecond line').pipe(
+	Effect.annotateLogs('detail', 'annotation')
+);
+await Effect.runPromise(
+	captureStdoutAround(Effect.andThen(log, Console.log(JSON.stringify({ versionId: 'v1' }, null, 2)))).pipe(
+		Effect.provide(ConsoleLogLive)
+	)
+);
+`;
+
 describe('alchemy state read output', () => {
-	it('parses the JSON after the log lines the CLI prints', () => {
-		const stdout =
-			'[16:44:17.374] INFO: Cloudflare: using environment variables (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN).\n{\n  "versionId": "v1"\n}\n';
-		expect(stateJson('SaasStarter/shadow/output', stdout)).toEqual({ versionId: 'v1' });
+	it.each([
+		['json', '0'],
+		['pretty', '3']
+	])('reads the JSON under ALCHEMY_LOG_FORMAT=%s and FORCE_COLOR=%s', (format, color) => {
+		const ambient = {
+			...process.env,
+			ALCHEMY_LOG_FORMAT: format,
+			ALCHEMY_LOG_LEVEL: 'debug',
+			FORCE_COLOR: color
+		};
+		const child = Bun.spawnSync([process.execPath, '-e', CLI_LOGGER], {
+			cwd: import.meta.dirname,
+			env: { ...ambient, ...STATE_READ_ENV },
+			stdout: 'pipe',
+			stderr: 'pipe'
+		});
+		expect(child.stderr.toString()).toBe('');
+		expect(stateJson('SaasStarter/shadow/output', child.stdout.toString())).toEqual({
+			versionId: 'v1'
+		});
 	});
 
-	it('parses a missing path as null', () => {
-		expect(
-			stateJson('x', '[00:46:15.906] INFO: Cloudflare: using environment variables.\nnull\n')
-		).toBeNull();
-	});
-
-	it('rejects output without JSON', () => {
-		expect(() => stateJson('SaasStarter/shadow/output', 'INFO: nothing here\n')).toThrow(
-			'alchemy state read SaasStarter/shadow/output printed no JSON.'
-		);
+	it('rejects output with a log line before the JSON', () => {
+		expect(() =>
+			stateJson('SaasStarter/shadow/output', '[16:44:17.374] INFO: Cloudflare\nnull\n')
+		).toThrow('alchemy state read SaasStarter/shadow/output printed no JSON.');
 	});
 });

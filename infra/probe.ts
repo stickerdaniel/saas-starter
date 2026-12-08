@@ -249,7 +249,7 @@ async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: b
 		],
 		{
 			cwd: INFRA_ROOT,
-			env: { ...env, ...ENTRY_ENV },
+			env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
 			stdin: 'ignore',
 			stdout: 'pipe',
 			stderr: 'inherit'
@@ -260,15 +260,15 @@ async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: b
 	return stateJson(statePath, text);
 }
 
-const CLI_LOG_LINE = /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] [A-Z]+:/;
+export const STATE_READ_ENV = {
+	ALCHEMY_LOG_FORMAT: 'pretty',
+	ALCHEMY_LOG_LEVEL: 'none',
+	FORCE_COLOR: '0'
+} as const;
 
 export function stateJson(statePath: string, stdout: string): unknown {
-	const json = stdout
-		.split('\n')
-		.filter((line) => !CLI_LOG_LINE.test(line))
-		.join('\n');
 	try {
-		return JSON.parse(json) as unknown;
+		return JSON.parse(stdout) as unknown;
 	} catch {
 		throw new Error(`alchemy state read ${statePath} printed no JSON.`);
 	}
