@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, it } from 'bun:test';
-import { probe, STATE_READ_ENV, stateJson, type Check, type ProbeDeps } from './probe.ts';
+import { afterAll, describe, expect, it, spyOn } from 'bun:test';
+import { probe, processDeps, stateJson, type Check, type ProbeDeps } from './probe.ts';
 
 const SHA = 'c'.repeat(40);
 const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
@@ -285,23 +285,25 @@ describe('alchemy state read output', () => {
 	it.each([
 		['json', '0'],
 		['pretty', '3']
-	])('reads the JSON under ALCHEMY_LOG_FORMAT=%s and FORCE_COLOR=%s', (format, color) => {
-		const ambient = {
-			...process.env,
-			ALCHEMY_LOG_FORMAT: format,
-			ALCHEMY_LOG_LEVEL: 'debug',
-			FORCE_COLOR: color
-		};
-		const child = Bun.spawnSync([process.execPath, '-e', CLI_LOGGER], {
-			cwd: import.meta.dirname,
-			env: { ...ambient, ...STATE_READ_ENV },
-			stdout: 'pipe',
-			stderr: 'pipe'
-		});
-		expect(child.stderr.toString()).toBe('');
-		expect(stateJson('SaasStarter/shadow/output', child.stdout.toString())).toEqual({
-			versionId: 'v1'
-		});
+	])('reads the JSON under ALCHEMY_LOG_FORMAT=%s and FORCE_COLOR=%s', async (format, color) => {
+		const spawn = Bun.spawn;
+		const cli = spyOn(Bun, 'spawn').mockImplementation(((
+			_: unknown,
+			options: Parameters<typeof spawn>[1]
+		) => spawn([process.execPath, '-e', CLI_LOGGER], options)) as typeof Bun.spawn);
+		try {
+			const ambient = {
+				...process.env,
+				ALCHEMY_LOG_FORMAT: format,
+				ALCHEMY_LOG_LEVEL: 'debug',
+				FORCE_COLOR: color
+			};
+			expect(await processDeps(ambient).readState('SaasStarter/shadow/Web', true)).toEqual({
+				versionId: 'v1'
+			});
+		} finally {
+			cli.mockRestore();
+		}
 	});
 
 	it('rejects output with a log line before the JSON', () => {
