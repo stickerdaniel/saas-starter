@@ -188,7 +188,7 @@ describe('shadow stage probe', () => {
 		expect(responses).toEqual([]);
 	});
 
-	it('passes once the landing page and auth answer after a fresh create', async () => {
+	it('passes once /en and /api/auth/ok are reachable after a fresh create', async () => {
 		const stage = healthyStage();
 		stallFirst(stage, '/en', 2);
 		stallFirst(stage, '/api/auth/ok', 2);
