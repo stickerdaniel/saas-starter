@@ -41,6 +41,13 @@ export const CHECKS = [
 
 export type Check = (typeof CHECKS)[number];
 
+const ROUTE_CHECKS = [
+	'version file',
+	'version id',
+	'landing page',
+	'auth health'
+] as const satisfies readonly Check[];
+
 export interface Finding {
 	readonly check: Check;
 	readonly failure: string | undefined;
@@ -60,7 +67,7 @@ export interface ProbeDeps {
 	readonly readState: (statePath: string, reveal: boolean) => Promise<unknown>;
 	readonly runtimeBindingNames: (input: AppStageInput) => readonly string[];
 	readonly cloudflareApi: string;
-	readonly versionWait: { readonly deadlineMs: number; readonly intervalMs: number };
+	readonly routeWait: { readonly deadlineMs: number; readonly intervalMs: number };
 	readonly sleep: (ms: number) => Promise<void>;
 	readonly now: () => number;
 }
@@ -146,40 +153,27 @@ export async function probe(
 	};
 	const field = (value: unknown, key: string) => (isRecord(value) ? value[key] : undefined);
 
-	const deadline = deps.now() + deps.versionWait.deadlineMs;
 	const compare = async (pathname: string, key: string, expected: string, timeoutMs: number) => {
 		const served = field(await json(pathname, timeoutMs), key);
 		return served === expected ? undefined : `serves ${String(served)}, expected ${expected}`;
 	};
-	let versionFileFailure: string | undefined;
-	let versionIdFailure: string | undefined;
-	for (;;) {
-		const timeoutMs = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - deps.now()));
-		[versionFileFailure, versionIdFailure] = await Promise.all([
-			compare('/_app/version.json', 'version', sha, timeoutMs).catch(errorMessage),
-			compare('/.well-known/e2e-config.json', 'versionId', outputs.versionId, timeoutMs).catch(
-				errorMessage
-			)
-		]);
-		const remainingMs = deadline - deps.now();
-		if ((!versionFileFailure && !versionIdFailure) || remainingMs <= deps.versionWait.intervalMs)
-			break;
-		await deps.sleep(deps.versionWait.intervalMs);
-	}
 
-	const checks: Record<Check, () => Promise<string | undefined>> = {
-		'version file': async () => versionFileFailure,
-		'version id': async () => versionIdFailure,
-		'landing page': async () => {
-			const response = await get('/en');
+	const checks: Record<Check, (timeoutMs: number) => Promise<string | undefined>> = {
+		'version file': (timeoutMs) => compare('/_app/version.json', 'version', sha, timeoutMs),
+		'version id': (timeoutMs) =>
+			compare('/.well-known/e2e-config.json', 'versionId', outputs.versionId, timeoutMs),
+		'landing page': async (timeoutMs) => {
+			const response = await get('/en', timeoutMs);
 			const type = response.headers.get('content-type') ?? 'no content type';
 			const body = await response.text();
 			return response.status === 200 && type.includes('text/html') && /<html[\s>]/i.test(body)
 				? undefined
 				: `answered ${response.status} with ${type}`;
 		},
-		'auth health': async () =>
-			field(await json('/api/auth/ok'), 'ok') === true ? undefined : 'answered without ok: true',
+		'auth health': async (timeoutMs) =>
+			field(await json('/api/auth/ok', timeoutMs), 'ok') === true
+				? undefined
+				: 'answered without ok: true',
 		'missing asset': async () => {
 			const response = await get(`/_app/immutable/chunks/probe-${crypto.randomUUID()}.js`);
 			await response.body?.cancel();
@@ -229,9 +223,27 @@ export async function probe(
 		}
 	};
 
+	const deadline = deps.now() + deps.routeWait.deadlineMs;
+	let routeFailures: ReadonlyMap<Check, string | undefined>;
+	for (;;) {
+		const timeoutMs = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - deps.now()));
+		routeFailures = new Map(
+			await Promise.all(
+				ROUTE_CHECKS.map(
+					async (check) => [check, await checks[check](timeoutMs).catch(errorMessage)] as const
+				)
+			)
+		);
+		const passed = [...routeFailures.values()].every((failure) => failure === undefined);
+		if (passed || deadline - deps.now() <= deps.routeWait.intervalMs) break;
+		await deps.sleep(deps.routeWait.intervalMs);
+	}
+
 	const findings: Finding[] = [];
 	for (const check of CHECKS) {
-		const failure = await checks[check]().catch(errorMessage);
+		const failure = routeFailures.has(check)
+			? routeFailures.get(check)
+			: await checks[check](REQUEST_TIMEOUT_MS).catch(errorMessage);
 		findings.push({ check, failure });
 	}
 	return { outputs, findings };
@@ -276,7 +288,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 		return [...Object.keys(vars), ...Object.keys(secrets)];
 	},
 	cloudflareApi: CLOUDFLARE_API,
-	versionWait: { deadlineMs: 180_000, intervalMs: 3_000 },
+	routeWait: { deadlineMs: 180_000, intervalMs: 3_000 },
 	sleep: (ms) => Bun.sleep(ms),
 	now: Date.now
 });
