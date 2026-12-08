@@ -47,13 +47,6 @@ type Empty = Record<never, never>;
 
 type SupportSendResult = { threadId: string; threadCreated: boolean };
 
-type SupportSendOp = Data.TaggedEnum<{
-	Idle: Empty;
-	Locked: Empty;
-	Sending: Empty;
-}>;
-const SupportSendOp = Data.taggedEnum<SupportSendOp>();
-
 type AcquisitionWait = Data.TaggedEnum<{
 	None: Empty;
 	Waiting: { readonly claim: SendClaim };
@@ -102,7 +95,7 @@ export class SupportConversation implements ChatSessionPort {
 	isHandedOff = $state(false);
 	assignedAdmin = $state<SupportAssignedAdmin | undefined>(undefined);
 	notificationEmail = $state<string | null>(null);
-	#op = $state.raw<SupportSendOp>(SupportSendOp.Idle());
+	isSending = $state(false);
 	error = $state<string | null>(null);
 	threadGeneration = $state(0);
 	isNewConversation = $state(false);
@@ -145,15 +138,6 @@ export class SupportConversation implements ChatSessionPort {
 
 	get conversation(): ChatConversation {
 		return this.#conversation;
-	}
-
-	get isSending(): boolean {
-		return this.#op._tag !== 'Idle';
-	}
-
-	set isSending(sending: boolean) {
-		if (!sending) this.#op = SupportSendOp.Idle();
-		else if (this.#op._tag === 'Idle') this.#op = SupportSendOp.Locked();
 	}
 
 	get hasThread(): boolean {
@@ -299,10 +283,6 @@ export class SupportConversation implements ChatSessionPort {
 		return sameScope(scope, this.#scope());
 	}
 
-	#enter(claim: SendClaim, from: SupportSendOp['_tag'], next: SupportSendOp): void {
-		if (this.#ownership.owns(claim) && this.#op._tag === from) this.#op = next;
-	}
-
 	#endWait(claim: SendClaim): void {
 		if (this.#wait._tag === 'Waiting' && this.#wait.claim === claim) {
 			this.#wait = AcquisitionWait.None();
@@ -441,7 +421,6 @@ export class SupportConversation implements ChatSessionPort {
 			const claim = this.#ownership.claim();
 			this.#wait = AcquisitionWait.None();
 			this.setSending(true);
-			this.#enter(claim, 'Locked', SupportSendOp.Sending());
 
 			let threadCreated = false;
 
