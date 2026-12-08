@@ -6,7 +6,9 @@
 		| { type: 'openRoleDialog'; user: AdminUserData; role: UserRole }
 		| { type: 'openBanDialog'; user: AdminUserData }
 		| { type: 'openUnbanDialog'; user: AdminUserData }
-		| { type: 'openRevokeDialog'; user: AdminUserData };
+		| { type: 'openRevokeDialog'; user: AdminUserData }
+		| { type: 'openCloseDialog'; user: AdminUserData }
+		| { type: 'openReopenDialog'; user: AdminUserData };
 </script>
 
 <script lang="ts">
@@ -19,17 +21,22 @@
 	import LogoutIcon from '@lucide/svelte/icons/log-out';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import UserRoundXIcon from '@lucide/svelte/icons/user-round-x';
+	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
 	import { T } from '@tolgee/svelte';
 	import { USER_ROLES } from '@repo/backend/confect/admin/types.ts';
 	import { getAdminViewerId } from '../viewer-context';
 	import { getUserActionHandler } from './user-actions-context';
+	import { reopenAvailableAt } from '@repo/backend/confect/account/reopenCooldown.ts';
+	import { formatReopenTime } from './account-outcomes';
 
 	type Props = {
 		user: AdminUserData;
+		lang: string;
 	};
 
-	let { user }: Props = $props();
+	let { user, lang }: Props = $props();
 
 	// Get current viewer ID from context to prevent self-modification
 	const currentUserId = getAdminViewerId();
@@ -38,6 +45,19 @@
 	const onAction = getUserActionHandler();
 
 	const isCurrentUser = $derived(currentUserId === user.id);
+	const closedAt = $derived(typeof user.closedAt === 'number' ? user.closedAt : null);
+
+	let cooldownOver = $state(false);
+	const canReopen = $derived(closedAt !== null && cooldownOver);
+
+	$effect(() => {
+		if (closedAt === null) return;
+		const wait = reopenAvailableAt(closedAt) - Date.now();
+		cooldownOver = wait <= 0;
+		if (wait <= 0) return;
+		const timer = setTimeout(() => (cooldownOver = true), wait);
+		return () => clearTimeout(timer);
+	});
 
 	function handleImpersonate() {
 		haptic.trigger('light');
@@ -63,6 +83,16 @@
 		haptic.trigger('warning');
 		onAction({ type: 'openRevokeDialog', user });
 	}
+
+	function handleClose() {
+		haptic.trigger('warning');
+		onAction({ type: 'openCloseDialog', user });
+	}
+
+	function handleReopen() {
+		haptic.trigger('light');
+		onAction({ type: 'openReopenDialog', user });
+	}
 </script>
 
 <DropdownMenu.Root>
@@ -74,14 +104,16 @@
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end">
-		<DropdownMenu.Item onclick={handleImpersonate} data-testid="admin-users-action-impersonate">
-			<UserCheckIcon class="mr-2 size-4" />
-			<T keyName="admin.actions.impersonate" />
-		</DropdownMenu.Item>
+	<DropdownMenu.Content align="end" class="w-48">
+		{#if closedAt === null}
+			<DropdownMenu.Item onclick={handleImpersonate} data-testid="admin-users-action-impersonate">
+				<UserCheckIcon class="mr-2 size-4" />
+				<T keyName="admin.actions.impersonate" />
+			</DropdownMenu.Item>
+			{#if !isCurrentUser}<DropdownMenu.Separator />{/if}
+		{/if}
 		<!-- Role management submenu - hidden for current user -->
 		{#if !isCurrentUser}
-			<DropdownMenu.Separator />
 			<DropdownMenu.Sub>
 				<DropdownMenu.SubTrigger data-testid="admin-users-action-set-role">
 					<ShieldIcon class="mr-2 size-4" />
@@ -104,12 +136,12 @@
 			</DropdownMenu.Sub>
 		{/if}
 		<DropdownMenu.Separator />
-		{#if user.banned}
+		{#if closedAt === null && user.banned}
 			<DropdownMenu.Item onclick={handleUnban} data-testid="admin-users-action-unban">
 				<UserCheckIcon class="mr-2 size-4" />
 				<T keyName="admin.actions.unban" />
 			</DropdownMenu.Item>
-		{:else}
+		{:else if closedAt === null}
 			<UserBanMenuItem onclick={handleBan} data-testid="admin-users-action-ban">
 				<UserOffIcon class="mr-2 size-4" />
 				<T keyName="admin.actions.ban" />
@@ -119,5 +151,35 @@
 			<LogoutIcon class="mr-2 size-4" />
 			<T keyName="admin.actions.revoke_sessions" />
 		</DropdownMenu.Item>
+		{#if closedAt !== null}
+			<DropdownMenu.Separator />
+			<DropdownMenu.Item
+				onclick={handleReopen}
+				disabled={!canReopen}
+				data-testid="admin-users-action-reopen-account"
+			>
+				<Undo2Icon class="mr-2 size-4" />
+				<div class="flex flex-col">
+					<T keyName="admin.actions.reopen_account" />
+					{#if !canReopen}
+						<span
+							class="text-xs text-muted-foreground"
+							data-testid="admin-users-reopen-available-at"
+						>
+							<T
+								keyName="admin.actions.reopen_available_at"
+								params={{ time: formatReopenTime(closedAt, lang) }}
+							/>
+						</span>
+					{/if}
+				</div>
+			</DropdownMenu.Item>
+		{:else if !isCurrentUser}
+			<DropdownMenu.Separator />
+			<UserBanMenuItem onclick={handleClose} data-testid="admin-users-action-close-account">
+				<UserRoundXIcon class="mr-2 size-4" />
+				<T keyName="admin.actions.close_account" />
+			</UserBanMenuItem>
+		{/if}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

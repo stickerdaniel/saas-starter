@@ -45,7 +45,7 @@ export const appRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 5
 	},
 
-	// Per-user account closure. The action reads billing before it commits.
+	// Account closures per acting admin. The action reads billing before it commits.
 	closeAccount: {
 		kind: 'token bucket',
 		rate: 5,

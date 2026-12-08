@@ -32,7 +32,9 @@
 		'ban_user',
 		'unban_user',
 		'revoke_sessions',
-		'set_role'
+		'set_role',
+		'close_account',
+		'reopen_account'
 	];
 
 	const actionValue = $derived(actionFilter ?? 'all');

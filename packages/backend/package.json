@@ -11,6 +11,7 @@
 	"exports": {
 		"./.env-convex.schema": "./.env-convex.schema",
 		"./autumn.config.ts": "./autumn.config.ts",
+		"./confect/account/reopenCooldown.ts": "./confect/account/reopenCooldown.ts",
 		"./confect/admin/auditLog/queries.ts": "./confect/admin/auditLog/queries.ts",
 		"./confect/admin/notificationPreferences/errors.ts": "./confect/admin/notificationPreferences/errors.ts",
 		"./confect/admin/notificationPreferences/queries.ts": "./confect/admin/notificationPreferences/queries.ts",

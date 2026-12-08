@@ -33,6 +33,9 @@ describe('the refusals the backend sends', () => {
 			[admin(ADMIN_ERROR_CODES.userNotFound), 'ADMIN_USER_NOT_FOUND'],
 			[admin(ADMIN_ERROR_CODES.lastAdmin), 'ADMIN_LAST_ADMIN'],
 			[admin(ADMIN_ERROR_CODES.seedAdminExists), 'ADMIN_ALREADY_EXISTS'],
+			[admin(ADMIN_ERROR_CODES.cannotCloseOwnAccount), 'ADMIN_CANNOT_CLOSE_OWN_ACCOUNT'],
+			[admin(ADMIN_ERROR_CODES.accountAlreadyClosed), 'ADMIN_ACCOUNT_ALREADY_CLOSED'],
+			[admin(ADMIN_ERROR_CODES.impersonationNotAllowed), 'ADMIN_IMPERSONATION_NOT_ALLOWED'],
 			[
 				sent(
 					NotificationPreferenceRefusalCodec,

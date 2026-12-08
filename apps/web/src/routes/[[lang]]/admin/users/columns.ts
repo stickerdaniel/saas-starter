@@ -13,9 +13,10 @@ import UserAvatar from './user-avatar.svelte';
 
 /**
  * Derive a sortable status value from user data.
- * Priority: banned (highest) > unverified > verified (lowest)
+ * Priority: closed (highest) > banned > unverified > verified (lowest)
  */
 function getStatusSortValue(user: AdminUserData): number {
+	if (typeof user.closedAt === 'number') return 3;
 	if (user.banned) return 2;
 	if (!user.emailVerified) return 1;
 	return 0;
@@ -116,6 +117,7 @@ export function createColumns(lang: string): Array<ColumnDef<DataTableFeatures, 
 				}),
 			cell: ({ row }) =>
 				renderComponent(StatusBadge, {
+					closedAt: row.original.closedAt,
 					banned: row.original.banned,
 					emailVerified: row.original.emailVerified,
 					testId: 'admin-users-status-badge'
@@ -179,7 +181,8 @@ export function createColumns(lang: string): Array<ColumnDef<DataTableFeatures, 
 					titleKey: 'aria.actions',
 					class: 'sr-only'
 				}),
-			cell: ({ row }) => renderComponent(DataTableActions, { user: row.original }),
+			cell: ({ row }) =>
+				renderComponent(DataTableActions, { user: row.original, lang: lang || DEFAULT_LANGUAGE }),
 			meta: { skeleton: { kind: 'action', size: 'icon' } }
 		}
 	];

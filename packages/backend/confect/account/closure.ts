@@ -5,9 +5,9 @@ import type { MutationCtx } from '../../convex/_generated/server';
 import { deactivateAdminPreferencesHelper } from '../admin/notificationPreferences/helpers';
 import { createAuthOptions } from '../authServer';
 import { raiseEpoch } from '../oauth/grants';
-import { appRateLimiter } from '../rateLimit';
 import type { AccountClosureHook } from './closureHooks';
 import { isClosed } from './lifecycle';
+import { REOPEN_COOLDOWN_MS } from './reopenCooldown';
 
 /**
  * Closing and reopening an account. The closing transaction writes
@@ -16,12 +16,6 @@ import { isClosed } from './lifecycle';
  * not cleanup has run.
  */
 
-/**
- * Covers the longest documented Convex runtime action (30 minutes) with
- * margin, and outlasts every reset and verification link issued before the
- * closure (60 minutes).
- */
-export const REOPEN_COOLDOWN_MS = 65 * 60 * 1000;
 /** Rows a pass deletes from a set without a delete trigger. */
 const CLEANUP_PAGE = 500;
 /**
@@ -45,20 +39,23 @@ type CallerSession = {
 };
 
 /**
- * Refuses a missing, expired, impersonation or stale session of the caller.
- * Reads the session row itself: Better Auth's session endpoint signs a Convex
- * JWT in an after hook and can create a signing key, a write this check must
- * not make.
+ * The caller's session row. Reads the row itself: Better Auth's session
+ * endpoint signs a Convex JWT in an after hook and can create a signing key,
+ * a write a mutation check must not make.
  */
-export const sessionRefusal = async (ctx: MutationCtx, userId: string) => {
+export const callerSession = async (ctx: Reader & Pick<MutationCtx, 'auth'>) => {
 	const sessionId = (await ctx.auth.getUserIdentity())?.sessionId;
-	const session =
-		typeof sessionId === 'string'
-			? ((await ctx.runQuery(components.betterAuth.adapter.findOne, {
-					model: 'session',
-					where: [{ field: '_id', operator: 'eq', value: sessionId }]
-				})) as CallerSession | null)
-			: null;
+	return typeof sessionId === 'string'
+		? ((await ctx.runQuery(components.betterAuth.adapter.findOne, {
+				model: 'session',
+				where: [{ field: '_id', operator: 'eq', value: sessionId }]
+			})) as CallerSession | null)
+		: null;
+};
+
+/** Refuses a missing, expired, impersonation or stale session of the caller. */
+export const sessionRefusal = async (ctx: MutationCtx, userId: string) => {
+	const session = await callerSession(ctx);
 	const now = Date.now();
 	if (!session || session.userId !== userId || session.expiresAt <= now) {
 		return 'SESSION_NOT_FRESH' as const;
@@ -96,24 +93,6 @@ export const otherOpenAdminExists = async (ctx: Reader, userId: string) => {
 		cursor = result.continueCursor;
 	}
 	return false;
-};
-
-export type CloseRefusal =
-	'IMPERSONATION_NOT_ALLOWED' | 'SESSION_NOT_FRESH' | 'RATE_LIMITED' | 'LAST_ADMIN';
-
-/** The closing checks, in order. The rate limit applies once per closing action. */
-export const closeRefusal = async (
-	ctx: MutationCtx,
-	user: { _id: string; role?: string | null },
-	{ rateLimit }: { rateLimit: boolean }
-): Promise<CloseRefusal | null> => {
-	const refused = await sessionRefusal(ctx, user._id);
-	if (refused) return refused;
-	if (rateLimit && !(await appRateLimiter.limit(ctx, 'closeAccount', { key: user._id })).ok) {
-		return 'RATE_LIMITED';
-	}
-	if (user.role === 'admin' && !(await otherOpenAdminExists(ctx, user._id))) return 'LAST_ADMIN';
-	return null;
 };
 
 const eq = <Field extends string>(field: Field, value: string) => ({
@@ -214,7 +193,7 @@ export const commitClosure = async (
 	ctx: MutationCtx,
 	user: { _id: string; role?: string | null },
 	hooks: readonly AccountClosureHook[]
-) => {
+): Promise<number> => {
 	const closedAt = Date.now();
 	await ctx.runMutation(components.betterAuth.adapter.updateOne, {
 		input: {
@@ -227,6 +206,7 @@ export const commitClosure = async (
 	if (user.role === 'admin') await deactivateAdminPreferencesHelper(ctx, user._id);
 	for (const hook of hooks) await hook(ctx, { userId: user._id, closedAt });
 	await ctx.scheduler.runAfter(0, internal.account.closure.continueCleanup, { userId: user._id });
+	return closedAt;
 };
 
 export type ReopenRefusal = 'CLEANUP_PENDING' | 'REOPEN_TOO_EARLY';

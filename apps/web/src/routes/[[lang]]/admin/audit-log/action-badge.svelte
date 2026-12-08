@@ -22,6 +22,7 @@
 		impersonate: 'info',
 		set_role: 'primary-subtle',
 		stop_impersonation: 'secondary',
+		close_account: 'destructive',
 		reopen_account: 'success'
 	};
 
