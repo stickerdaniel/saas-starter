@@ -24,7 +24,6 @@ import {
 	cloudPushEnv,
 	commandPush,
 	createChangeFilter,
-	createRun,
 	createRunQueue,
 	readAdminKey,
 	type localDevPaths,
@@ -35,8 +34,7 @@ import {
 	CONFECT_GENERATED_DIR,
 	CONVEX_DIR,
 	confectPreflight,
-	type Codegen,
-	type Push
+	type Codegen
 } from './confect-codegen';
 import { computeLocalConvexStateId } from './local-convex-env';
 
@@ -71,8 +69,8 @@ function checkout(): string {
 	return root;
 }
 
-const generates: Codegen = (scratch) => {
-	write(scratch, `${CONFECT_GENERATED_DIR}/example.ts`, 'export const ok = true;\n');
+const generates: Codegen = (root) => {
+	write(root, `${CONFECT_GENERATED_DIR}/example.ts`, 'export const ok = true;\n');
 };
 
 function gate() {
@@ -253,6 +251,7 @@ describe('watch set', () => {
 		['convex/convex.config.ts', 'source'],
 		['.env-convex.schema', 'source'],
 		['confect/support/instructions.generated.ts', 'ignored'],
+		['confect/notes.impl.bundled_cvimzxb2yh.mjs', 'ignored'],
 		['confect/_generated/refs.ts', 'ignored'],
 		['convex/_generated/api.d.ts', 'ignored'],
 		['convex/aiChat/titles.ts', 'ignored'],
@@ -480,86 +479,6 @@ describe('change filter', () => {
 	});
 });
 
-describe('development run', () => {
-	it('gives two pushes that each see one complete batch when the second arrives mid-push', async () => {
-		const root = checkout();
-		const firstPush = gate();
-		const seen: string[][] = [];
-		let reading = false;
-		const push: Push = async (scratch) => {
-			const files = [read(scratch, 'confect/a.ts')];
-			reading = true;
-			if (seen.length === 0) await firstPush.opened;
-			files.push(read(scratch, 'confect/b.ts'));
-			seen.push(files.map((text) => text.trim()));
-		};
-		const queue = createRunQueue();
-		queue.open(
-			createRun({
-				root,
-				push,
-				signal: new AbortController().signal,
-				log: () => {},
-				codegen: generates,
-				generateContent: () => {}
-			})
-		);
-		write(root, 'confect/a.ts', 'batch-1\n');
-		write(root, 'confect/b.ts', 'batch-1\n');
-		queue.request();
-		await until(() => reading);
-		write(root, 'confect/a.ts', 'batch-2\n');
-		write(root, 'confect/b.ts', 'batch-2\n');
-		queue.request();
-		firstPush.open();
-		await until(() => seen.length === 2);
-		await queue.settled();
-
-		expect(seen).toEqual([
-			['batch-1', 'batch-1'],
-			['batch-2', 'batch-2']
-		]);
-		expect(existsSync(path.join(root, CONFECT_GENERATED_DIR, 'example.ts'))).toBe(true);
-	}, 60_000);
-
-	it('keeps an authored file a developer changes during the push', async () => {
-		const root = checkout();
-		const push: Push = async () => {
-			write(root, `${CONVEX_DIR}/convex.config.ts`, 'export default 2;\n');
-		};
-		const logs: string[] = [];
-		await createRun({
-			root,
-			push,
-			signal: new AbortController().signal,
-			log: (line) => logs.push(line),
-			codegen: generates,
-			generateContent: () => {}
-		})();
-
-		expect(logs.at(-1)).toMatch(/^Pushed/);
-		expect(read(root, `${CONVEX_DIR}/convex.config.ts`)).toBe('export default 2;\n');
-	}, 60_000);
-
-	it('reports a failed push and applies no generated file', async () => {
-		const root = checkout();
-		const logs: string[] = [];
-		await createRun({
-			root,
-			push: async () => {
-				throw new Error('the push exited with 1');
-			},
-			signal: new AbortController().signal,
-			log: (line) => logs.push(line),
-			codegen: generates,
-			generateContent: () => {}
-		})();
-
-		expect(logs.at(-1)).toContain('Run failed: the push exited with 1');
-		expect(existsSync(path.join(root, CONFECT_GENERATED_DIR, 'example.ts'))).toBe(false);
-	}, 60_000);
-});
-
 describe('push command', () => {
 	const resistsSigterm = (exitAfterMs: number) =>
 		`const fs = require('node:fs'); process.on('SIGTERM', () => {}); fs.writeFileSync(process.env.READY_FILE, String(process.pid)); setTimeout(() => { fs.writeFileSync(process.env.EXIT_FILE, ''); process.exit(0); }, ${exitAfterMs});`;
@@ -625,33 +544,6 @@ describe('deploy preflight', () => {
 		await confectPreflight(root, { codegen: generates, generateContent: () => {} });
 
 		expect(read(root, `${CONFECT_GENERATED_DIR}/example.ts`)).toBe('export const ok = true;\n');
-	}, 60_000);
-
-	it('fails on an unexpected JSON file in the functions directory and writes nothing', async () => {
-		const root = checkout();
-		const writesJson: Codegen = (scratch, profile) => {
-			generates(scratch, profile);
-			write(scratch, `${CONVEX_DIR}/unexpected.json`, '{}');
-		};
-
-		await expect(
-			confectPreflight(root, { codegen: writesJson, generateContent: () => {} })
-		).rejects.toThrow(`created ${CONVEX_DIR}/unexpected.json`);
-		expect(existsSync(path.join(root, CONVEX_DIR, 'unexpected.json'))).toBe(false);
-		expect(existsSync(path.join(root, CONFECT_GENERATED_DIR))).toBe(false);
-	}, 60_000);
-
-	it('fails when the codegen would change an authored file', async () => {
-		const root = checkout();
-		const altersConfig: Codegen = (scratch, profile) => {
-			generates(scratch, profile);
-			write(scratch, `${CONVEX_DIR}/convex.config.ts`, 'ALTERED\n');
-		};
-
-		await expect(
-			confectPreflight(root, { codegen: altersConfig, generateContent: () => {} })
-		).rejects.toThrow(`changed ${CONVEX_DIR}/convex.config.ts`);
-		expect(read(root, `${CONVEX_DIR}/convex.config.ts`)).toBe('export default 1;\n');
 	}, 60_000);
 });
 

@@ -6,7 +6,6 @@
 	"private": true,
 	"exports": {
 		"./src/catalog-manifest.ts": "./src/catalog-manifest.ts",
-		"./src/git-context.ts": "./src/git-context.ts",
 		"./src/path-sets.ts": "./src/path-sets.ts",
 		"./src/required.ts": "./src/required.ts",
 		"./src/vitest-settings.ts": "./src/vitest-settings.ts",

@@ -790,7 +790,7 @@ describe('Confect scheduled targets against the generated surface', () => {
 					path.join(root, 'src/lib/confect/support/notifications.impl.ts'),
 					notificationsImpl(names)
 				);
-				confectCodegen(root, 'local');
+				confectCodegen(root);
 				return freshSurfaceOf(
 					path.join(root, 'src/lib/convex'),
 					protectedIdentifiersOf(consumers, [])
