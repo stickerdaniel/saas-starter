@@ -263,12 +263,16 @@ describe('authenticated route loads', () => {
 
 	it.each(subtreeLoads)('%s resolves fresh auth data on a data request', async (_route, route) => {
 		const { load } = await route();
-		const event = { ...fakeEvent({ sidebarOpen: false } as App.Locals), isDataRequest: true };
+		const event = {
+			...fakeEvent({ sidebarOpen: false, threadListOpen: false } as App.Locals),
+			isDataRequest: true
+		};
 
 		await expect(load(event)).resolves.toMatchObject({
 			authState: { isAuthenticated: false },
 			capabilities: { billing: { usable: false } },
-			sidebarOpen: false
+			sidebarOpen: false,
+			threadListOpen: false
 		});
 	});
 

@@ -214,7 +214,7 @@ export const billingPageAuthLoad = async (event: ServerLoadEvent) => resolveAuth
  * (auth-layout-data.test.ts loads both routes).
  *
  * Overrides stale auth-coupled root data (authState, viewer, autumnState,
- * sidebarOpen) when entering a protected subtree through client-side navigation.
+ * sidebarOpen, threadListOpen) when entering a protected subtree through client-side navigation.
  * Before this load existed, a pre-sign-in or prerendered root snapshot kept a
  * null viewer and dead-ended in AuthConnectionFallback ("Connecting...") until
  * a manual reload.
@@ -242,6 +242,7 @@ export const authedSubtreeLayoutLoad = async (event: ServerLoadEvent) => {
 	// the live cookie here.
 	return {
 		...(await resolveAuthLayoutData(event)),
-		sidebarOpen: event.locals.sidebarOpen
+		sidebarOpen: event.locals.sidebarOpen,
+		threadListOpen: event.locals.threadListOpen
 	};
 };
