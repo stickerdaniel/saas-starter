@@ -247,6 +247,10 @@ export function surfaceOf(
 	const recoveredModules = new Set<string>();
 	const erasedPromises: string[] = [];
 	const moduleExports = new Map<string, ts.Symbol[]>();
+	const promisedNames = [...protectedIdentifiers].flatMap((identifier) => {
+		const named = /^(.+)\/([^/]+):\*$/.exec(identifier);
+		return named ? [identifier, `${named[1]}:${named[2]}`] : [identifier];
+	});
 	for (const statement of source.statements) {
 		if (!ts.isImportDeclaration(statement) || !statement.importClause?.namedBindings) continue;
 		if (!ts.isNamespaceImport(statement.importClause.namedBindings)) continue;
@@ -257,7 +261,7 @@ export function surfaceOf(
 		const alias = checker.getSymbolAtLocation(statement.importClause.namedBindings.name);
 		const exports = alias ? checker.getExportsOfModule(checker.getAliasedSymbol(alias)) : null;
 		if (exports) moduleExports.set(moduleName, exports);
-		const promisedHere = [...protectedIdentifiers].filter((identifier) =>
+		const promisedHere = promisedNames.filter((identifier) =>
 			identifier.startsWith(`${moduleName}:`)
 		);
 		if (promisedHere.length === 0) continue;
@@ -280,7 +284,7 @@ export function surfaceOf(
 			const identifier = `${moduleName}:${exportName}`;
 			const exported = exports.find((candidate) => candidate.getName() === exportName);
 			const declaration = exported?.valueDeclaration ?? exported?.declarations?.[0];
-			if (!exported || !declaration) continue;
+			if (!exported || !declaration || !isValueExport(exported)) continue;
 			// A named re-export has an ExportSpecifier declaration and no
 			// valueDeclaration. Reading only the latter skipped exactly the alias form
 			// expand-contract encourages when its upstream value drifted to any.

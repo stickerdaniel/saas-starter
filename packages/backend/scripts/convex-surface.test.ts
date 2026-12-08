@@ -1,7 +1,22 @@
-import { chmodSync, statSync } from 'node:fs';
+import {
+	chmodSync,
+	cpSync,
+	mkdtempSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import {
+	brokenReferences,
+	namespaceReferencesIn,
+	protectedIdentifiersOf,
+	requiredReferences
+} from './convex-references';
 import { freshSurfaceOf, matchSourceFingerprintProfile, surfaceOf } from './convex-surface';
 
 // A miniature Convex tree with its own generated api.d.ts, shaped the way the
@@ -172,21 +187,80 @@ describe('surfaceOf', () => {
 	// FilterApi drops an any export together with the module namespaces below
 	// its path, yet Convex still deploys those modules.
 	it.each([
-		['a namespace above them', ['foo/bar:*']],
-		['a cast to one function', ['foo/bar/baz:*', 'foo/bar/x/deep:*']]
-	])('keeps the modules below a recovered adapter export for %s', async (_, promised) => {
-		const surface = await freshSurfaceOf(
-			path.join(__dirname, '__fixtures__/convex-surface-any-nested'),
-			new Set(promised)
-		);
-		expect(surface).toEqual(
-			new Map([
-				['foo/bar:baz', { kind: 'query', visibility: 'public' }],
-				['foo/bar:keep', { kind: 'mutation', visibility: 'internal' }],
-				['foo/bar/x:deep', { kind: 'query', visibility: 'public' }]
-			])
-		);
-	});
+		['a namespace above them', ['foo/bar:*'], ['foo:bar']],
+		['a cast to one function', ['foo/bar/baz:*', 'foo/bar/x/deep:*'], []]
+	])(
+		'keeps the modules below a recovered adapter export for %s',
+		async (_, promised, recovered) => {
+			const surface = await freshSurfaceOf(
+				path.join(__dirname, '__fixtures__/convex-surface-any-nested'),
+				new Set(promised)
+			);
+			expect(surface).toEqual(
+				new Map([
+					...recovered.map(
+						(identifier) => [identifier, { kind: 'query', visibility: 'public' }] as const
+					),
+					['foo/bar:baz', { kind: 'query', visibility: 'public' }],
+					['foo/bar:keep', { kind: 'mutation', visibility: 'internal' }],
+					['foo/bar/x:deep', { kind: 'query', visibility: 'public' }]
+				])
+			);
+		}
+	);
+
+	const inNestedCopy = async (run: (root: string) => Promise<void>): Promise<void> => {
+		const root = mkdtempSync(path.join(tmpdir(), 'convex-surface-nested-'));
+		try {
+			cpSync(path.join(__dirname, '__fixtures__/convex-surface-any-nested'), root, {
+				recursive: true
+			});
+			symlinkSync(
+				path.join(__dirname, '../node_modules'),
+				path.join(root, 'node_modules'),
+				'junction'
+			);
+			await run(root);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	};
+
+	it(
+		'reports a removed adapter export that a protected module path also names',
+		() =>
+			inNestedCopy(async (root) => {
+				const consumers = {
+					references: [],
+					namespaces: namespaceReferencesIn('(api as any).foo.bar', 'src/app.ts'),
+					chains: []
+				};
+				const promised = await freshSurfaceOf(root, protectedIdentifiersOf(consumers, []));
+				expect(promised.get('foo:bar')).toEqual({ kind: 'query', visibility: 'public' });
+				const required = requiredReferences(consumers, promised);
+				writeFileSync(path.join(root, 'foo.ts'), 'export {};\n');
+				const available = await freshSurfaceOf(
+					root,
+					new Set(required.map(({ identifier }) => identifier))
+				);
+				expect(
+					brokenReferences(required, promised, available).map(({ identifier }) => identifier)
+				).toEqual(['foo:bar']);
+			}),
+		120_000
+	);
+
+	it('reads the module below a type alias that a protected module path names', () =>
+		inNestedCopy(async (root) => {
+			writeFileSync(path.join(root, 'foo.ts'), 'export type bar = { id: string };\n');
+			expect(await freshSurfaceOf(root, new Set(['foo/bar:*']))).toEqual(
+				new Map([
+					['foo/bar:baz', { kind: 'query', visibility: 'public' }],
+					['foo/bar:keep', { kind: 'mutation', visibility: 'internal' }],
+					['foo/bar/x:deep', { kind: 'query', visibility: 'public' }]
+				])
+			);
+		}));
 
 	it('does not make an unrelated any export fatal', () => {
 		expect(surfaceOf(path.join(__dirname, '__fixtures__/convex-surface-any'))).toEqual(
