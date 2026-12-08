@@ -21,6 +21,7 @@ export const load: LayoutServerLoad = async (event) => {
 		// Forwarded to Sidebar.Provider so the authenticated shell renders the
 		// correct open/collapsed state on first paint.
 		sidebarOpen: event.locals.sidebarOpen,
+		threadListOpen: event.locals.threadListOpen,
 		docsPublished
 	};
 };

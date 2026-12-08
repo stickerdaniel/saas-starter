@@ -7,9 +7,12 @@ declare global {
 			token: string | undefined;
 			visitorToken: string | undefined;
 			sidebarOpen: boolean;
+			threadListOpen: boolean;
 			publicAuthSnapshot: boolean;
 		}
-		// interface PageData {}
+		interface PageData {
+			threadListOpen?: boolean;
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}

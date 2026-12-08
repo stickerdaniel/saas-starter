@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test';
 import { test } from './utils/test';
 import { waitForAuthenticated } from './utils/auth';
+import en from '@repo/product-config/src/i18n/en.json' with { type: 'json' };
+import { THREAD_LIST_COOKIE_NAME } from '../src/lib/components/authenticated/thread-list-state.js';
 
 // Guards the sidebar_state cookie round-trip: the provider writes the cookie on
 // toggle, hooks.server.ts reads it into locals, and the root layout forwards it
@@ -39,5 +41,24 @@ test.describe('Authenticated sidebar collapse persistence', () => {
 		await page.reload();
 		await waitForAuthenticated(page);
 		await expect(sidebar).toHaveAttribute('data-state', 'expanded');
+	});
+});
+
+// Cheaper layers rejected because: the open state crosses the request cookie,
+// the server hook, the root layout data and the rendered sidebar, and only a
+// signed-in page with JavaScript off shows the server HTML a user sees before
+// hydration.
+test.describe('Conversation list open state without JavaScript', () => {
+	test.use({ javaScriptEnabled: false });
+
+	test('the server renders the list in its saved state', async ({ page, context, baseURL }) => {
+		const toggle = page.getByRole('button', { name: en.aria.toggle_threads });
+
+		await page.goto('/en/app');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+		await context.addCookies([{ name: THREAD_LIST_COOKIE_NAME, value: 'false', url: baseURL! }]);
+		await page.reload();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	});
 });

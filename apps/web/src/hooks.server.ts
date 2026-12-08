@@ -41,6 +41,7 @@ import {
 	verificationErrorIn
 } from '#lib/utils/url.js';
 import { SIDEBAR_COOKIE_NAME } from '@repo/ui/src/components/ui/sidebar/constants.ts';
+import { THREAD_LIST_COOKIE_NAME } from '#lib/components/authenticated/thread-list-state.js';
 
 if (!PUBLIC_SENTRY_DSN) {
 	devNotice({
@@ -153,13 +154,14 @@ const handleAuth: Handle = async function handleAuth({ event, resolve }) {
 };
 
 /**
- * Reads the persisted sidebar state so SSR paints the shell at its final width
- * without a reflow on reload. It is read here and not in a +layout.server.ts
+ * Reads the persisted sidebar and conversation list state so SSR paints the
+ * shell at its final width and the list in its final state on reload. It is read here and not in a +layout.server.ts
  * load so prerendered marketing pages stay buildable, the same reason the JWT
  * flows through locals. A missing cookie means open.
  */
 const handleSidebarState: Handle = async function handleSidebarState({ event, resolve }) {
 	event.locals.sidebarOpen = event.cookies.get(SIDEBAR_COOKIE_NAME) !== 'false';
+	event.locals.threadListOpen = event.cookies.get(THREAD_LIST_COOKIE_NAME) !== 'false';
 	return resolve(event);
 };
 
