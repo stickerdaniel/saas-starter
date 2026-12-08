@@ -34,7 +34,7 @@ describe('shadcn policy through the application ESLint config', () => {
 	it('keeps the test path included and rejects an ignored scratch path', async () => {
 		expect(await eslint.isPathIgnored(route)).toBe(false);
 		expect(await eslint.isPathIgnored(helper)).toBe(false);
-		expect(await eslint.isPathIgnored('scratch/shadcn-lint-migration/probe.svelte')).toBe(true);
+		expect(await eslint.isPathIgnored('scratch/probe/probe.svelte')).toBe(true);
 	}, 60_000);
 
 	it('checks native styles, style directives, and unknown template classes', async () => {
