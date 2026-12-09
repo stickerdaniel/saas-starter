@@ -22,9 +22,11 @@
 	const sidebar = useSidebar();
 	const auth = useAuth();
 	const session = fromStore(authClient.useSession());
-	const interruption = claim('tour', 300, () =>
-		tour.run ? 'show' : documentAdmission.settled ? 'none' : 'pending'
-	);
+	const interruption = claim('tour', 300, () => {
+		if (tour.run) return 'show';
+		if (documentAdmission.settled) return 'none';
+		return tour.finishedBy(session.current.data?.user.id) ? 'none' : 'pending';
+	});
 	let card = $state<HTMLElement | null>(null);
 
 	const sheet = $derived(

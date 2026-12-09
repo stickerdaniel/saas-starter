@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'svelte';
 import type { Root as SidebarRoot, useSidebar } from '@repo/ui/src/components/ui/sidebar/index.ts';
 import { documentReloading } from '#lib/hooks/document-reload.js';
+import { readItem, removeItem, writeItem } from '#lib/storage/web-storage.ts';
 import {
 	admit,
 	documentAdmission,
@@ -127,6 +128,27 @@ export class AppTour {
 		readonly backend: TourBackend
 	) {}
 
+	get #finishedKey(): string {
+		return `tour:${this.tour.id}:finished-by`;
+	}
+
+	/**
+	 * True when this browser saw the user finish the tour. Before the session resolves, the
+	 * last user who finished it stands in. The server status still decides whether the tour starts.
+	 */
+	finishedBy(userId: string | undefined): boolean {
+		const finished = readItem('local', this.#finishedKey);
+		return typeof finished === 'string' && (userId === undefined || finished === userId);
+	}
+
+	#remember(userId: string, status: StatusSignal): void {
+		if (status === 'completed' || status === 'dismissed')
+			writeItem('local', this.#finishedKey, userId);
+		else if (status !== 'pending' && readItem('local', this.#finishedKey) === userId) {
+			removeItem('local', this.#finishedKey);
+		}
+	}
+
 	get holdsMobileSheet(): boolean {
 		return this.run?.surface === 'mobile';
 	}
@@ -209,7 +231,9 @@ export class AppTour {
 		const request = ++this.#statusRequests;
 		this.#status = { userId, request, value: 'pending' };
 		const answer = (value: StatusSignal) => {
-			if (this.#status?.request === request) this.#status = { userId, request, value };
+			if (this.#status?.request !== request) return;
+			this.#status = { userId, request, value };
+			if (value !== 'refused') this.#remember(userId, value);
 		};
 		this.backend.status(userId).then(answer, () => answer('refused'));
 	}
@@ -432,6 +456,7 @@ export class AppTour {
 	#finish(userId: string, outcome: TourOutcome): void {
 		const generation = this.#generation;
 		this.#finishing = generation;
+		this.#remember(userId, outcome);
 		this.backend
 			.finish(userId, outcome)
 			.then(

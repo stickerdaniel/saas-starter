@@ -628,6 +628,31 @@ describe('Escape on a desktop', () => {
 	});
 });
 
+describe('finished hint', () => {
+	it('remembers a finished tour for the next document before its status read', async () => {
+		localStorage.clear();
+		const first = setup(await freshDocument());
+		first.api.rows.set('ada', 'dismissed');
+		expect(first.tour.finishedBy('ada')).toBe(false);
+		await settle(first.admit, () => document.documentElement.dataset.tourAdmission !== undefined);
+		const next = setup(await freshDocument());
+		expect(next.tour.finishedBy('ada')).toBe(true);
+		expect(next.tour.finishedBy(undefined)).toBe(true);
+		expect(next.tour.finishedBy('bob')).toBe(false);
+	});
+
+	it('forgets the hint when the server reports an unfinished tour', async () => {
+		localStorage.clear();
+		const first = setup(await freshDocument());
+		first.api.rows.set('ada', 'completed');
+		await settle(first.admit, () => first.tour.finishedBy('ada'));
+		delete document.documentElement.dataset.tourAdmission;
+		const next = setup(await freshDocument());
+		next.api.rows.set('ada', { step: 'ai-chat' });
+		await settle(next.admit, () => !next.tour.finishedBy('ada'));
+	});
+});
+
 describe('resuming an abandoned run', () => {
 	const stored = async (step: string, signals = member) => {
 		const shell = setup(await freshDocument(), { signals });
