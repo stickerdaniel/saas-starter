@@ -13,11 +13,22 @@ import { COMMIT, harness, type Reply } from './__fixtures__/execution';
 const BUILD_CREDENTIALS = {
 	CONVEX_DEPLOY_KEY: 'prod:team|deploy-key-sentinel',
 	CONVEX_PREVIEW_DEPLOY_KEY: 'preview:team:project|preview-key-sentinel',
-	CONVEX_MANAGEMENT_TOKEN: 'management-token-sentinel'
+	CONVEX_MANAGEMENT_TOKEN: 'management-token-sentinel',
+	TOLGEE_API_KEY: 'tolgee-key-sentinel',
+	AUTUMN_SECRET_KEY: 'autumn-key-sentinel',
+	AUTUMN_PROD_SECRET_KEY: 'autumn-prod-key-sentinel',
+	SENTRY_AUTH_TOKEN: 'sentry-token-sentinel',
+	PREVIEW_BYPASS_SECRET: 'bypass-secret-sentinel',
+	CF_ACCESS_CLIENT_ID: 'access-id-sentinel',
+	CF_ACCESS_CLIENT_SECRET: 'access-secret-sentinel',
+	CF_PURGE_TOKEN: 'purge-token-sentinel',
+	RESEND_API_KEY: 'resend-key-sentinel',
+	AUTH_EMAIL: 'sender-sentinel@example.com'
 };
 const RUNTIME = {
 	PUBLIC_CONVEX_URL: 'https://runtime-backend.convex.cloud',
-	PUBLIC_CONVEX_SITE_URL: 'https://runtime-backend.convex.site'
+	PUBLIC_CONVEX_SITE_URL: 'https://runtime-backend.convex.site',
+	CONVEX_INTERNAL_URL: 'http://runtime-backend.internal:3210'
 };
 
 const workDir = mkdtempSync(path.join(tmpdir(), 'worker-upload-'));
@@ -104,7 +115,9 @@ describe('Worker upload', () => {
 			for (const value of Object.values(BUILD_CREDENTIALS)) {
 				expect(JSON.stringify(uploaded)).not.toContain(value);
 			}
-			expect(vars).toEqual(expect.arrayContaining(Object.keys(RUNTIME)));
+			expect([...vars, ...Object.keys(secrets)]).toEqual(
+				expect.arrayContaining(Object.keys(RUNTIME))
+			);
 			expect(blob).toEqual(expect.arrayContaining(Object.keys(RUNTIME)));
 		},
 		60_000
