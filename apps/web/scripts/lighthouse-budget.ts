@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { inPathSets, type Tree } from '@repo/tooling/src/path-sets.ts';
+import { httpFailure } from './http-failure';
 
 const BUDGET_FILE = 'lighthouse-budget.json';
 export const LIGHTHOUSE = 'lighthouse@12.8.2';
@@ -206,7 +207,7 @@ async function servedVersion(origin: string): Promise<unknown> {
 		headers: { 'cache-control': 'no-cache' },
 		signal: AbortSignal.timeout(20_000)
 	});
-	if (!response.ok) throw new Error(`${url.href} returned HTTP ${response.status}`);
+	if (!response.ok) throw new Error(`${url.href} returned ${await httpFailure(response)}`);
 	const body: unknown = await response.json();
 	return typeof body === 'object' && body !== null && 'version' in body ? body.version : undefined;
 }
