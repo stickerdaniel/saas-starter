@@ -55,6 +55,21 @@ export const EMAIL_TEMPLATES: Record<string, TemplateConfig> = {
 			disclaimerText: '__ETA_disclaimerText__'
 		}
 	},
+	OrganizationInvitationEmail: {
+		outputName: 'organizationInvitation',
+		props: {
+			lang: '__ETA_lang__',
+			invitationUrl: '__ETA_invitationUrl__',
+			badgeText: '__ETA_badgeText__',
+			titleText: '__ETA_titleText__',
+			descriptionText: '__ETA_descriptionText__',
+			previewText: '__ETA_previewText__',
+			introText: '__ETA_introText__',
+			buttonText: '__ETA_buttonText__',
+			expiryText: '__ETA_expiryText__',
+			disclaimerText: '__ETA_disclaimerText__'
+		}
+	},
 	AdminReplyNotificationEmail: {
 		outputName: 'adminReplyNotification',
 		props: {

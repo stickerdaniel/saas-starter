@@ -53,6 +53,20 @@ export type PasswordResetEmailData = {
 };
 
 /**
+ * Data required to render an organization invitation email
+ * @property invitationUrl - URL of the accept-invitation page for this invitation
+ * @property organizationName - Name of the organization the recipient joins
+ * @property inviterName - Name of the member who sent the invitation
+ * @property expiryHours - Hours until the invitation expires
+ */
+export type OrganizationInvitationEmailData = {
+	invitationUrl: string;
+	organizationName: string;
+	inviterName: string;
+	expiryHours: number;
+};
+
+/**
  * Data required to render an admin reply notification email
  * @property adminName - Name of the admin who replied
  * @property messagePreview - Preview text of the admin's message

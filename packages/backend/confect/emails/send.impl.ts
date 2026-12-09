@@ -23,11 +23,14 @@ import {
 	renderAdminReplyNotificationEmail,
 	renderNewTicketAdminNotificationEmail,
 	renderNewUserSignupNotificationEmail,
+	renderOrganizationInvitationEmail,
 	renderPasswordResetEmail,
 	renderVerificationEmail
 } from './templates';
 
 type SignupOutcome = 'sent' | 'unavailable' | 'failed';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 const isClosedAccount = async (ctx: ConvexMutationCtx, userId: string) => {
 	const user = await readAuthUser(ctx, userId);
@@ -286,6 +289,48 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 							`[sendNewUserSignupNotification] All ${recipients.length} email sends failed for new user ${userEmail}`
 						);
 					}
+					return null;
+				})
+		),
+		FunctionImpl.make(
+			databaseSchema,
+			send,
+			'sendOrganizationInvitationEmail',
+			({ email, invitationId, organizationName, inviterName, expiresAt }) =>
+				Effect.gen(function* () {
+					if (shouldSkipTestEmail('sendOrganizationInvitationEmail', email)) return null;
+					const emailConfiguration = yield* Effect.sync(() => assertResendApiKey());
+
+					const ctx = yield* MutationCtx;
+					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
+					const siteUrl = requireEnv('SITE_URL', { feature: 'email deep links' });
+					const invitationUrl = new URL(
+						`/${locale}/accept-invitation/${encodeURIComponent(invitationId)}`,
+						siteUrl
+					).toString();
+					const { subject, html, text } = renderOrganizationInvitationEmail(
+						{
+							invitationUrl,
+							organizationName,
+							inviterName,
+							expiryHours: Math.max(1, Math.round((expiresAt - Date.now()) / HOUR_MS))
+						},
+						locale
+					);
+
+					yield* Effect.promise(() =>
+						resend.sendEmail(ctx, {
+							from: emailConfiguration.sender,
+							to: email,
+							subject,
+							html,
+							text,
+							headers: [
+								{ name: 'X-Email-Category', value: 'organization' },
+								{ name: 'X-Email-Template', value: 'organization-invitation' }
+							]
+						})
+					);
 					return null;
 				})
 		),

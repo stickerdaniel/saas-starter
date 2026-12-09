@@ -781,7 +781,8 @@
 			"alert": "Alerta",
 			"auth": "Autenticación",
 			"stats": "Estadísticas",
-			"support": "Soporte"
+			"support": "Soporte",
+			"organization": "Organización"
 		},
 		"body": {
 			"handoff_no_messages": "El usuario quiere hablar con una persona.",
@@ -947,7 +948,8 @@
 			"support_reply": "Nueva respuesta a tu solicitud de soporte",
 			"ticket_new": "Nuevo ticket de soporte de {userName}",
 			"ticket_reopened": "Ticket de soporte reabierto por {userName}",
-			"verify": "Verifica tu email"
+			"verify": "Verifica tu email",
+			"organization_invitation": "{inviterName} te invitó a {organizationName}"
 		},
 		"verification": {
 			"button": "Verificar email",
@@ -957,6 +959,15 @@
 			"intro": "Gracias por registrarte. Verifica tu dirección de email para completar tu registro.",
 			"preview": "Verifica tu dirección de email",
 			"title": "Verifica tu email"
+		},
+		"organization_invitation": {
+			"title": "Únete a {organizationName}",
+			"description": "{inviterName} te invitó a unirte a {organizationName}.",
+			"preview": "{inviterName} te invitó a {organizationName}",
+			"intro": "Acepta la invitación para trabajar con tu equipo en {organizationName}. Primero inicia sesión o crea una cuenta con esta dirección de email.",
+			"button": "Aceptar invitación",
+			"expiry": "Esta invitación caduca en {hours} horas.",
+			"disclaimer": "Si no esperabas esta invitación, puedes ignorar este email."
 		}
 	},
 	"error_page": {

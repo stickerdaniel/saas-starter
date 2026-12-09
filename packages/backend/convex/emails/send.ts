@@ -4,5 +4,6 @@ export const sendAdminReplyNotification = registeredFunctions.sendAdminReplyNoti
 export const sendFounderWelcomeEmail = registeredFunctions.sendFounderWelcomeEmail;
 export const sendNewTicketAdminNotification = registeredFunctions.sendNewTicketAdminNotification;
 export const sendNewUserSignupNotification = registeredFunctions.sendNewUserSignupNotification;
+export const sendOrganizationInvitationEmail = registeredFunctions.sendOrganizationInvitationEmail;
 export const sendResetPasswordEmail = registeredFunctions.sendResetPasswordEmail;
 export const sendVerificationEmail = registeredFunctions.sendVerificationEmail;

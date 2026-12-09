@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "fe3c8dbf7c174cc9",
+	"digest": "f788edaf1b2b23c9",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -200,6 +200,7 @@
 			"sendFounderWelcomeEmail": ["internal", "mutation", "Convex", "Confect"],
 			"sendNewTicketAdminNotification": ["internal", "mutation", "Convex", "Confect"],
 			"sendNewUserSignupNotification": ["internal", "mutation", "Convex", "Confect"],
+			"sendOrganizationInvitationEmail": ["internal", "mutation", "Convex", "Confect"],
 			"sendResetPasswordEmail": ["internal", "mutation", "Convex", "Confect"],
 			"sendVerificationEmail": ["internal", "mutation", "Convex", "Confect"]
 		},
@@ -236,8 +237,12 @@
 		},
 		"oauth/metadata": { "authorizationServer": ["internal", "query", "Convex", "Confect"] },
 		"organizations/mutations": {
+			"acceptInvitation": ["public", "mutation", "Convex", "Confect"],
+			"cancelInvitation": ["public", "mutation", "Convex", "Confect"],
 			"create": ["public", "mutation", "Convex", "Confect"],
+			"invite": ["public", "mutation", "Convex", "Confect"],
 			"leave": ["public", "mutation", "Convex", "Confect"],
+			"rejectInvitation": ["public", "mutation", "Convex", "Confect"],
 			"remove": ["public", "mutation", "Convex", "Confect"],
 			"removeMember": ["public", "mutation", "Convex", "Confect"],
 			"setActive": ["public", "mutation", "Convex", "Confect"],
@@ -246,6 +251,7 @@
 		},
 		"organizations/queries": {
 			"detail": ["public", "query", "Convex", "Confect"],
+			"invitation": ["public", "query", "Convex", "Confect"],
 			"overview": ["public", "query", "Convex", "Confect"]
 		},
 		"previewDev": { "ensurePreviewAdmin": ["internal", "mutation", "Convex", "Confect"] },

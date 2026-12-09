@@ -8,5 +8,6 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
 
 export default {
 ["detail"]: RegisteredConvexFunction.register({ ...definitions["detail"], handler: forward(definitions["detail"].handler) }),
+["invitation"]: RegisteredConvexFunction.register({ ...definitions["invitation"], handler: forward(definitions["invitation"].handler) }),
 ["overview"]: RegisteredConvexFunction.register({ ...definitions["overview"], handler: forward(definitions["overview"].handler) }),
 } as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../organizations/queries.spec")["default"]>;

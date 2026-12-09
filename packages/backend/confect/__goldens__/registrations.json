@@ -296,6 +296,12 @@
 				"f9da563fead0fb98",
 				"bcde375ebd4cbacf"
 			],
+			"sendOrganizationInvitationEmail": [
+				"internal",
+				"mutation",
+				"0e13ddaf4e0a997d",
+				"bcde375ebd4cbacf"
+			],
 			"sendResetPasswordEmail": ["internal", "mutation", "04201227d7ffff59", "bcde375ebd4cbacf"],
 			"sendVerificationEmail": ["internal", "mutation", "c3bcf9db80bf806b", "bcde375ebd4cbacf"]
 		},
@@ -342,8 +348,12 @@
 			"authorizationServer": ["internal", "query", "5151b7eb8536aa97", "e627abcc79e4377f"]
 		},
 		"organizations/mutations": {
+			"acceptInvitation": ["public", "mutation", "d193361ba5362bed", "b21345538722cfa9"],
+			"cancelInvitation": ["public", "mutation", "d193361ba5362bed", "bcde375ebd4cbacf"],
 			"create": ["public", "mutation", "284d6cabb9a05804", "b21345538722cfa9"],
+			"invite": ["public", "mutation", "8115db039ce85b18", "d193361ba5362bed"],
 			"leave": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
+			"rejectInvitation": ["public", "mutation", "d193361ba5362bed", "bcde375ebd4cbacf"],
 			"remove": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
 			"removeMember": ["public", "mutation", "dba641d499807788", "bcde375ebd4cbacf"],
 			"setActive": ["public", "mutation", "8e073a8acadd20ee", "bcde375ebd4cbacf"],
@@ -352,6 +362,7 @@
 		},
 		"organizations/queries": {
 			"detail": ["public", "query", "b21345538722cfa9", "256b5215547f3163"],
+			"invitation": ["public", "query", "d193361ba5362bed", "2253def7b7fd74f7"],
 			"overview": ["public", "query", "5151b7eb8536aa97", "c2b208468e6f89b3"]
 		},
 		"previewDev": {

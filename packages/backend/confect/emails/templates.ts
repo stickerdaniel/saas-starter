@@ -6,6 +6,7 @@
 import type {
 	VerificationEmailData,
 	PasswordResetEmailData,
+	OrganizationInvitationEmailData,
 	AdminReplyNotificationEmailData,
 	NewTicketAdminNotificationEmailData,
 	NewUserSignupNotificationEmailData,
@@ -22,6 +23,8 @@ import {
 	VERIFICATION_TEXT,
 	PASSWORDRESET_HTML,
 	PASSWORDRESET_TEXT,
+	ORGANIZATIONINVITATION_HTML,
+	ORGANIZATIONINVITATION_TEXT,
 	ADMINREPLYNOTIFICATION_HTML,
 	ADMINREPLYNOTIFICATION_TEXT,
 	NEWTICKETADMINNOTIFICATION_HTML,
@@ -149,6 +152,39 @@ export function renderPasswordResetEmail(
 	return {
 		html: renderTemplate(PASSWORDRESET_HTML, data),
 		text: renderTemplate(PASSWORDRESET_TEXT, textData)
+	};
+}
+
+export function renderOrganizationInvitationEmail(
+	data: OrganizationInvitationEmailData,
+	locale: string = DEFAULT_LOCALE
+): RenderedEmail & { subject: string } {
+	const baseUrl = getBaseUrl();
+	const names = { organizationName: data.organizationName, inviterName: data.inviterName };
+
+	const texts = {
+		badgeText: t(locale, 'email.badge.organization'),
+		titleText: t(locale, 'email.organization_invitation.title', names),
+		descriptionText: t(locale, 'email.organization_invitation.description', names),
+		previewText: t(locale, 'email.organization_invitation.preview', names),
+		introText: t(locale, 'email.organization_invitation.intro', names),
+		buttonText: t(locale, 'email.organization_invitation.button'),
+		expiryText: t(locale, 'email.organization_invitation.expiry', { hours: data.expiryHours }),
+		disclaimerText: t(locale, 'email.organization_invitation.disclaimer')
+	};
+
+	const templateData = {
+		lang: getValidLocale(locale),
+		invitationUrl: escapeHtml(data.invitationUrl),
+		baseUrl: escapeHtml(baseUrl),
+		...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, escapeHtml(v)]))
+	};
+	const textData = { invitationUrl: data.invitationUrl, baseUrl, ...texts };
+
+	return {
+		subject: t(locale, 'email.subject.organization_invitation', names),
+		html: renderTemplate(ORGANIZATIONINVITATION_HTML, templateData),
+		text: renderTemplate(ORGANIZATIONINVITATION_TEXT, textData)
 	};
 }
 
