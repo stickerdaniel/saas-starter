@@ -244,7 +244,8 @@ export function oldSize(log: Text, tree: Tree): OldSize | null {
 
 export function summary(
 	recorded: readonly Verdict[],
-	old: OldSize | null
+	old: OldSize | null,
+	stackBytes: number | null
 ): { readonly text: string; readonly passed: boolean } {
 	const results = new Map(recorded.map((verdict) => [verdict.name, verdict.passed]));
 	const rows = Object.entries(LINES).map(([line, conditions]) => ({
@@ -252,6 +253,7 @@ export function summary(
 		passed: conditions.every((condition) => results.get(condition) === true)
 	}));
 	const sizeOld = old === null ? 'unreadable' : `${old.totalUpload}; ${old.bytes} bytes`;
+	const sizeStack = stackBytes === null ? 'unreadable' : `${stackBytes} bytes`;
 	return {
 		passed: rows.every((row) => row.passed),
 		text: [
@@ -261,7 +263,9 @@ export function summary(
 			'| --- | --- |',
 			...rows.flatMap((row) => [
 				`| ${row.line} | ${row.passed ? 'PASS' : 'FAIL'} |`,
-				...(row.line === 'size-limit' ? [`| size-old | ${sizeOld} |`] : [])
+				...(row.line === 'size-limit'
+					? [`| size-stack | ${sizeStack} |`, `| size-old | ${sizeOld} |`]
+					: [])
 			]),
 			''
 		].join('\n')
@@ -444,7 +448,11 @@ async function main(args: readonly string[], env: NodeJS.ProcessEnv): Promise<nu
 			.split('\n')
 			.filter((line) => line !== '')
 			.map((line) => JSON.parse(line) as Verdict);
-		const { text, passed } = summary(recorded, readOld(dir));
+		const { text, passed } = summary(
+			recorded,
+			readOld(dir),
+			moduleBytes(readTree(path.join(WEB_ROOT, 'dist/server')))
+		);
 		console.log(text);
 		if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
 		return passed ? 0 : 1;

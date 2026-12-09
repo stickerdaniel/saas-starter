@@ -349,7 +349,8 @@ export default defineConfig(async ({ command, mode }) => {
 			),
 			// Uploaded source maps carry the release the runtime init reports
 			// (`version` from $app/env). Forwarded only while uploads are on.
-			release: { name: buildVersion }
+			release: { name: buildVersion },
+			telemetry: false
 		});
 		// The wrapper of universal loads imports `@sentry/sveltekit` statically, which puts the
 		// browser SDK into the initial JS of every page. In the browser, loadSentry() in

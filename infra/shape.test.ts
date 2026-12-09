@@ -339,14 +339,17 @@ describe('summary', () => {
 			...checks.leftovers(leftovers())
 		];
 		const old = oldSize(OLD_LOG, OLD_TREE);
-		expect(summary(ran, old).passed).toBe(true);
+		expect(summary(ran, old, 4_753_730).passed).toBe(true);
 		const { text, passed } = summary(
 			ran.filter((verdict) => verdict.name !== 'Token absent: Alchemy state'),
-			old
+			old,
+			4_753_730
 		);
 		expect(passed).toBe(false);
 		expect(text).toContain('| token-absent | FAIL |');
-		expect(text).toContain('| size-limit | PASS |\n| size-old | Total Upload: 5346.65 KiB');
+		expect(text).toContain(
+			'| size-limit | PASS |\n| size-stack | 4753730 bytes |\n| size-old | Total Upload: 5346.65 KiB'
+		);
 		expect(text).not.toContain(TOKEN);
 		expect(text).not.toContain(KEY);
 	});
