@@ -2,7 +2,7 @@ import { DeploymentError, requireCommand, type DeploymentExecution } from '../re
 
 const DEPLOY_TAG = 'deploy';
 
-export const WORKER_UPLOAD_ENV = { _VARLOCK_FILTER: `!#${DEPLOY_TAG}` } as const;
+const WORKER_UPLOAD_ENV = { _VARLOCK_FILTER: `!#${DEPLOY_TAG}` } as const;
 
 function parseJson(text: string, source: string): unknown {
 	try {
@@ -12,21 +12,56 @@ function parseJson(text: string, source: string): unknown {
 	}
 }
 
-async function deployItemNames(execution: DeploymentExecution): Promise<Set<string>> {
+async function itemNames(
+	execution: DeploymentExecution,
+	args: readonly string[],
+	env?: Readonly<Record<string, string>>
+): Promise<Set<string>> {
 	const result = await execution.run({
 		command: 'bunx',
-		args: ['varlock', 'load', '--filter', `#${DEPLOY_TAG}`, '--format', 'json-full', '--compact']
+		args: ['varlock', 'load', ...args, '--format', 'json-full', '--compact'],
+		env
 	});
-	requireCommand(result, `Reading the #${DEPLOY_TAG} items from the env schema failed.`);
+	requireCommand(result, 'Reading the env schema failed.');
 	const blob = parseJson(result.stdout, 'varlock load');
-	if (typeof blob !== 'object' || blob === null || !('config' in blob)) {
+	if (
+		typeof blob !== 'object' ||
+		blob === null ||
+		!('config' in blob) ||
+		typeof blob.config !== 'object' ||
+		blob.config === null
+	) {
 		throw new DeploymentError('command_failed', 'varlock load printed no config.');
 	}
-	const { config } = blob;
-	if (typeof config !== 'object' || config === null || Object.keys(config).length === 0) {
+	return new Set(Object.keys(blob.config));
+}
+
+async function deployItemNames(execution: DeploymentExecution): Promise<Set<string>> {
+	const names = await itemNames(execution, ['--filter', `#${DEPLOY_TAG}`]);
+	if (names.size === 0) {
 		throw new DeploymentError('configuration', `The env schema has no #${DEPLOY_TAG} items.`);
 	}
-	return new Set(Object.keys(config));
+	return names;
+}
+
+export async function uploadWorker(
+	execution: DeploymentExecution,
+	args: readonly string[],
+	failure: string
+): Promise<void> {
+	const tagged = await deployItemNames(execution);
+	const uploaded = await itemNames(execution, [], WORKER_UPLOAD_ENV);
+	const leaked = [...uploaded].filter((name) => tagged.has(name));
+	if (leaked.length > 0) {
+		throw new DeploymentError(
+			'configuration',
+			`varlock ignored _VARLOCK_FILTER and would upload ${leaked.join(', ')}.`
+		);
+	}
+	requireCommand(
+		await execution.run({ command: 'bunx', args, output: 'inherit', env: WORKER_UPLOAD_ENV }),
+		failure
+	);
 }
 
 async function workerSecretNames(
