@@ -35,7 +35,7 @@ jobs:
       - name: Check the preview account and the pristine pair
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
           CONVEX_ACCESS_TOKEN_SET: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN != '' }}
           CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
           WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
@@ -50,7 +50,6 @@ jobs:
           : "${CONVEX_PROJECT_ID:?Set ALCHEMY_PAIR_CONVEX_PROJECT_ID in Preview}"
           : "${WORKERS_SUBDOMAIN:?Set ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN in Preview}"
           : "${PAIR_DEPLOY_KEY:?Set ALCHEMY_PAIR_CONVEX_DEPLOY_KEY in Preview}"
-          echo "::add-mask::$CLOUDFLARE_ACCOUNT_ID"
           echo "::add-mask::$PAIR_DEPLOY_KEY"
           deployment=${PAIR_DEPLOY_KEY#prod:}
           deployment=${deployment%%|*}
@@ -135,14 +134,14 @@ jobs:
           WORKERS_NAME: ${{ env.PAIR_WORKER }}
           WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
         run: PUBLIC_CONVEX_URL="$PAIR_CONVEX_URL" PUBLIC_CONVEX_SITE_URL="$PAIR_CONVEX_SITE_URL" bunx varlock-wrangler deploy
 
       - name: Bind the production credential names to the pair Worker
         working-directory: apps/web
         env: &cloudflare
           CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
         run: |
           for name in CONVEX_DEPLOY_KEY CONVEX_MANAGEMENT_TOKEN CONVEX_PREVIEW_DEPLOY_KEY; do
             value=$(openssl rand -hex 32)
@@ -162,7 +161,7 @@ jobs:
           WORKERS_CI_BRANCH: main
           WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler deploy
 
       - name: Bind the pair's Convex URLs as secrets
@@ -180,7 +179,7 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
         run: |
           bunx convex run aiUsage/record:insert '{"feature":"ai_chat","threadId":"rehearsal-run2","models":[{"model":"rehearsal/no-provider","inputTokens":0,"outputTokens":0,"totalTokens":0}]}'
           hand=$(openssl rand -hex 32)
@@ -194,7 +193,7 @@ jobs:
       - name: Snapshot A
         env: &observe
           CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
           CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
           CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
           CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
@@ -203,7 +202,7 @@ jobs:
       - name: Adopt the pair with the stack
         env: &stack
           CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
           CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
           CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
           WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
