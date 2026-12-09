@@ -295,7 +295,7 @@ async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: b
 	return stateJson(statePath, text);
 }
 
-const STATE_READ_ENV = {
+export const STATE_READ_ENV = {
 	ALCHEMY_LOG_FORMAT: 'pretty',
 	ALCHEMY_LOG_LEVEL: 'none',
 	FORCE_COLOR: '0'

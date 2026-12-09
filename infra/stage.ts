@@ -56,3 +56,15 @@ export function resolveStage(name: string, zone: Zone, resolveOrigin: ResolveOri
 		outputTail: decided.build === 'production' ? 0 : undefined
 	};
 }
+
+export const functionsProps = <Deployment, RootDir>(
+	stage: Pick<Stage, 'origin' | 'build' | 'outputTail'>,
+	deployment: Deployment,
+	rootDir: RootDir
+) => ({
+	deployment,
+	rootDir,
+	memo: false,
+	...(stage.outputTail !== undefined && { outputTail: stage.outputTail }),
+	env: { SITE_URL: stage.origin, CAPABILITY_PROFILE: stage.build }
+});

@@ -2,6 +2,14 @@ name: Alchemy Adoption Rehearsal
 
 on:
   workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: Rehearsal to run
+        type: choice
+        options:
+          - adoption
+          - diagnostics
+        default: adoption
 
 permissions: {}
 
@@ -13,7 +21,7 @@ concurrency:
 jobs:
   rehearsal:
     name: Adoption rehearsal
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: inputs.rehearsal == 'adoption' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: &job-timeout 90
     environment: preview
@@ -256,3 +264,164 @@ jobs:
         run: >-
           bun infra/rehearsal.ts compare --dir "$RUNNER_TEMP/rehearsal" --origin "$PAIR_ORIGIN"
           --probe "$PROBE_OUTCOME" --http "$ROLLBACK_CHECK_OUTCOME"
+
+  diagnostics:
+    name: Diagnostics rehearsal
+    if: inputs.rehearsal == 'diagnostics' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: *job-timeout
+    environment: preview
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      PAIR_WORKER: saas-starter
+    steps:
+      - name: Check the preview account and the adopted pair
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          accounts=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts)
+          if [ "$(jq '.result | length' <<<"$accounts")" != 1 ] ||
+            [ "$(jq -r '.result[0].id' <<<"$accounts")" != "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The preview token must reach exactly one account, the one in ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$PAIR_WORKER")
+          if [ "$status" != 200 ]; then
+            echo "::error::Worker $PAIR_WORKER answered $status in the preview account; the rehearsal needs the adopted pair."
+            exit 1
+          fi
+
+      - name: Create the marker
+        id: marker
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/diagnostics"
+          umask 077
+          printf 'run3-marker-%s-%s-%s' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$(openssl rand -hex 8)" \
+            >"$RUNNER_TEMP/diagnostics/marker"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Check the pair's stack state
+        env: *stack
+        run: bun infra/diagnostics.ts pair --dir "$RUNNER_TEMP/diagnostics"
+
+      - name: Plant a row that only the real schema accepts
+        id: plant
+        working-directory: apps/web
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          args=$(jq -nc --rawfile provider "$dir/marker" \
+            '{feature: "ai_chat", threadId: "rehearsal-run3", models: [{model: "rehearsal/no-provider", provider: $provider, inputTokens: 0, outputTokens: 0, totalTokens: 0}]}')
+          if ! bunx convex run aiUsage/record:insert "$args" >"$dir/plant.log" 2>&1; then
+            echo "::error::convex run aiUsage/record:insert failed."
+            exit 1
+          fi
+
+      - name: Drop the provider field from the checked-out schema
+        run: |
+          file=packages/backend/confect/tables/aiUsage.ts
+          line='provider: Schema.optional(Schema.String),'
+          if [ "$(grep -cF "$line" "$file")" != 1 ]; then
+            echo "::error::$file must declare the provider field once."
+            exit 1
+          fi
+          grep -vF "$line" "$file" >"$RUNNER_TEMP/aiUsage.ts"
+          mv "$RUNNER_TEMP/aiUsage.ts" "$file"
+          (cd packages/backend && bun scripts/confect-codegen.ts)
+          if [ "$(git diff --name-only)" != "$file" ]; then
+            echo "::error::The schema change touched files other than $file."
+            exit 1
+          fi
+
+      - name: Push the schema directly
+        working-directory: packages/backend
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          bunx convex deploy --yes >"$dir/control.log" 2>&1 && code=0 || code=$?
+          echo "$code" >"$dir/control.exit"
+          bun ../../infra/diagnostics.ts control --dir "$dir"
+
+      - name: Deploy the schema with the stack
+        id: treatment
+        env: *stack
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          bun infra/deploy.ts --stage prod 2>&1 | tee "$dir/treatment.log" && code=0 || code=$?
+          echo "$code" >"$dir/treatment.exit"
+          bun infra/diagnostics.ts treatment --dir "$dir"
+
+      - name: Push the schema through the provider with its default output tail
+        env:
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          bun infra/provider-push.ts >"$dir/provider.log" 2>&1 && code=0 || code=$?
+          echo "$code" >"$dir/provider.exit"
+          bun infra/diagnostics.ts provider --dir "$dir"
+
+      - name: Check the stack state after the failed deploy
+        if: ${{ !cancelled() && steps.treatment.outcome == 'success' }}
+        env: *stack
+        run: bun infra/diagnostics.ts failed-state --dir "$RUNNER_TEMP/diagnostics"
+
+      - name: Restore the schema and deploy with the stack
+        id: recovery
+        if: always() && steps.plant.outcome == 'success'
+        env: *stack
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          git checkout -- packages/backend
+          bun infra/deploy.ts --stage prod && code=0 || code=$?
+          echo "$code" >"$dir/recovery.exit"
+          exit "$code"
+
+      - name: Probe the recovered pair
+        if: always() && steps.recovery.outcome == 'success'
+        env: *stack
+        run: |
+          bun infra/probe.ts --stage prod --sha "$GITHUB_SHA" \
+            --tolerate-binding CONVEX_DEPLOY_KEY \
+            --tolerate-binding CONVEX_MANAGEMENT_TOKEN \
+            --tolerate-binding CONVEX_PREVIEW_DEPLOY_KEY \
+            --tolerate-binding REHEARSAL_SECRET && code=0 || code=$?
+          echo "$code" >"$RUNNER_TEMP/diagnostics/probe.exit"
+          exit "$code"
+
+      - name: Check the stack state after the recovery
+        if: always() && steps.plant.outcome == 'success'
+        env: *stack
+        run: bun infra/diagnostics.ts recovery --dir "$RUNNER_TEMP/diagnostics"
+
+      - name: Summarize
+        if: always() && steps.marker.outcome == 'success'
+        run: bun infra/diagnostics.ts summary --dir "$RUNNER_TEMP/diagnostics"
