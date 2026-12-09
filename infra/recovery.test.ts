@@ -13,13 +13,16 @@ import {
 	listedKeys,
 	PLANTED_FAILURE,
 	plantFailure,
+	retireKey,
 	runKeyGenerations,
 	settledInTime,
+	settledWithin,
 	START_NOT_RUNNING,
 	untilDeadline,
 	versionPage,
 	type DataReading,
 	type Line,
+	type ListedKey,
 	type Snapshot
 } from './recovery.ts';
 
@@ -536,14 +539,14 @@ describe('the settled migration', () => {
 		data({ migration: [migration('complete', processed)], ...overrides });
 
 	it('passes when processed is N + 1 and the fixture row kept every byte', () => {
-		expect(failing(checks.failSettled(data(), settled(3), true))).toEqual([]);
+		expect(failing(checks.failSettled(data(), settled(3)))).toEqual([]);
 	});
 
 	it('fails when processed misses the fixture row or counts one more', () => {
-		expect(failing(checks.failSettled(data(), settled(2), true))).toEqual([
+		expect(failing(checks.failSettled(data(), settled(2)))).toEqual([
 			'Migration processed equals N + 1'
 		]);
-		expect(failing(checks.failSettled(data(), settled(4), true))).toEqual([
+		expect(failing(checks.failSettled(data(), settled(4)))).toEqual([
 			'Migration processed equals N + 1'
 		]);
 	});
@@ -554,7 +557,7 @@ describe('the settled migration', () => {
 			'"sidebarActivityAt": 1765254400001'
 		);
 		expect(
-			failing(checks.failSettled(data(), settled(3, { threads: [...OTHERS, patched] }), true))
+			failing(checks.failSettled(data(), settled(3, { threads: [...OTHERS, patched] })))
 		).toEqual(['Fixture row byte-identical to the baseline reading']);
 	});
 
@@ -574,12 +577,88 @@ describe('the settled migration', () => {
 		expect(Date.now() - startedAt).toBeLessThan(5_000);
 	});
 
-	it('fails when the migration did not complete in time', () => {
+	it('fails when the settled reading is not complete', () => {
 		expect(
-			failing(
-				checks.failSettled(data(), settled(1, { migration: [migration('running', 1)] }), false)
-			)
+			failing(checks.failSettled(data(), settled(1, { migration: [migration('running', 1)] })))
 		).toEqual(['Migration complete within 10 minutes', 'Migration processed equals N + 1']);
+	});
+});
+
+describe('the read key cleanup', () => {
+	const NAME = 'recovery-read-9003-1-clean';
+	const CONFIRMED = 1_765_260_000_000;
+
+	const cleanup = (creating: Promise<unknown> | undefined, keys: () => readonly ListedKey[]) => {
+		const events: string[] = [];
+		void creating?.then(
+			() => events.push('create settled'),
+			() => events.push('create settled')
+		);
+		const run = retireKey(NAME, {
+			creating,
+			remove: async () => {
+				events.push('delete');
+			},
+			list: async () => {
+				events.push('list');
+				return keys();
+			},
+			now: () => CONFIRMED,
+			waitMs: 50
+		});
+		return { events, run };
+	};
+
+	it('waits for a pending create, then deletes, then confirms with a list', async () => {
+		const created = Promise.withResolvers<unknown>();
+		const { events, run } = cleanup(created.promise, () => []);
+		setTimeout(() => created.resolve({ deployKey: 'value' }), 10);
+		expect(await run).toEqual({
+			name: 'Read key deleted, list_deploy_keys confirms',
+			passed: true,
+			ids: `key ${NAME}, confirmed ${new Date(CONFIRMED).toISOString()}`
+		});
+		expect(events).toEqual(['create settled', 'delete', 'list']);
+	});
+
+	it('deletes after a create that failed', async () => {
+		const { events, run } = cleanup(Promise.reject(new Error('Convex did not answer.')), () => []);
+		expect((await run).passed).toBe(true);
+		expect(events).toEqual(['create settled', 'delete', 'list']);
+	});
+
+	it('reports cleanup unconfirmed while the create outcome is unknown', async () => {
+		const { events, run } = cleanup(new Promise(() => {}), () => []);
+		expect(await run).toEqual({
+			name: 'Read key cleanup unconfirmed',
+			passed: false,
+			ids: `key ${NAME}, create outcome unknown, checked ${new Date(CONFIRMED).toISOString()}`
+		});
+		expect(events).toEqual([]);
+	});
+
+	it('fails when the key is still listed or the list does not answer', async () => {
+		const still = cleanup(Promise.resolve(null), () =>
+			listedKeys([listed(700, NAME, ['deployment:data:view'])])
+		);
+		expect(await still.run).toMatchObject({
+			name: 'Read key deleted, list_deploy_keys confirms',
+			passed: false,
+			ids: `key 700 still listed, confirmed ${new Date(CONFIRMED).toISOString()}`
+		});
+		const silent = cleanup(Promise.resolve(null), () => {
+			throw new Error('Convex did not answer.');
+		});
+		expect(await silent.run).toMatchObject({
+			name: 'Read key cleanup unconfirmed',
+			passed: false
+		});
+	});
+
+	it('settles a race only within its budget', async () => {
+		expect(await settledWithin(Promise.resolve(1), 50)).toBe(true);
+		expect(await settledWithin(Promise.reject(new Error('refused')), 50)).toBe(true);
+		expect(await settledWithin(new Promise(() => {}), 20)).toBe(false);
 	});
 });
 

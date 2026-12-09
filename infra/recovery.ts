@@ -25,7 +25,8 @@ const READ_KEY_LIFETIME_MS = 31 * 60_000;
 const SETTLE_DEADLINE_MS = 10 * 60_000;
 const SETTLE_INTERVAL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 20_000;
-const RETIRE_TIMEOUT_MS = 3_000;
+const RETIRE_TIMEOUT_MS = 2_000;
+const CREATE_WAIT_MS = 3_000;
 const ROW_LIMIT = 10_000;
 const VERSION_PAGES = 50;
 const CONVEX_API = 'https://api.convex.dev/v1';
@@ -514,14 +515,19 @@ export const checks = {
 			}
 		];
 	},
-	failSettled: (before: DataReading, after: DataReading, completed: boolean): Line[] => {
+	unsettled: (): Line => ({
+		name: 'Migration complete within 10 minutes',
+		passed: false,
+		ids: 'no complete reading by the deadline'
+	}),
+	failSettled: (before: DataReading, after: DataReading): Line[] => {
 		const progress = migrationProgress(after.migration);
 		const [baseline] = fixtureRows(before.threads);
 		const settled = fixtureRows(after.threads);
 		return [
 			{
 				name: 'Migration complete within 10 minutes',
-				passed: completed && progress?.status === 'complete',
+				passed: progress?.status === 'complete',
 				ids: progressIds(progress)
 			},
 			{
@@ -955,41 +961,54 @@ const readLog = (ctx: Context, name: string) => {
 	}
 };
 
-async function mintReadKey(ctx: Context, deployment: string, name: string): Promise<ReadKey> {
-	const expiresAt = Date.now() + READ_KEY_LIFETIME_MS;
-	const created = await convexPost(ctx, deployment, 'create_deploy_key', {
-		name,
-		allowedActions: [...READ_KEY_ACTIONS],
-		expiresAt
-	}).catch((error: unknown) => {
-		throw new Error(
-			`Convex refused a read key with ${READ_KEY_ACTIONS.join(', ')} only (${error instanceof Error ? error.message : 'no answer'}); no broader key was minted.`,
-			{ cause: error }
-		);
+export async function settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<boolean>((resolve) => {
+		timer = setTimeout(() => resolve(false), ms);
 	});
-	const value = field(created, 'deployKey');
-	const listed = findKey(await listKeys(ctx, deployment), name);
-	if (typeof value !== 'string' || listed === undefined || !dataViewOnly(listed))
-		throw new Error(
-			`Convex did not store the read key with ${READ_KEY_ACTIONS.join(', ')} alone; the phase deletes it.`
-		);
-	return { id: listed.id, name: listed.name, value, expiresAt: listed.expiresAt ?? expiresAt };
+	try {
+		return await Promise.race([
+			promise.then(
+				() => true,
+				() => true
+			),
+			timeout
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
-async function retireReadKey(ctx: Context, deployment: string, name: string): Promise<Line> {
-	const line = 'Read key deleted, list_deploy_keys confirms';
-	await convexPost(ctx, deployment, 'delete_deploy_key', { id: name }, RETIRE_TIMEOUT_MS).catch(
-		() => undefined
-	);
+export interface KeyCleanup {
+	readonly creating: Promise<unknown> | undefined;
+	readonly remove: () => Promise<unknown>;
+	readonly list: () => Promise<readonly ListedKey[]>;
+	readonly now: () => number;
+	readonly waitMs: number;
+}
+
+export async function retireKey(name: string, cleanup: KeyCleanup): Promise<Line> {
+	const unconfirmed = (reason: string): Line => ({
+		name: 'Read key cleanup unconfirmed',
+		passed: false,
+		ids: `key ${name}, ${reason}`
+	});
+	if (cleanup.creating !== undefined && !(await settledWithin(cleanup.creating, cleanup.waitMs)))
+		return unconfirmed(`create outcome unknown, checked ${iso(cleanup.now())}`);
+	await cleanup.remove().catch(() => undefined);
 	try {
-		const left = findKey(await listKeys(ctx, deployment, RETIRE_TIMEOUT_MS), name);
+		const left = findKey(await cleanup.list(), name);
+		const confirmed = iso(cleanup.now());
 		return {
-			name: line,
+			name: 'Read key deleted, list_deploy_keys confirms',
 			passed: left === undefined,
-			ids: left === undefined ? `key ${name}` : `key ${left.id} still listed`
+			ids:
+				left === undefined
+					? `key ${name}, confirmed ${confirmed}`
+					: `key ${left.id} still listed, confirmed ${confirmed}`
 		};
 	} catch {
-		return { name: line, passed: false, ids: `key ${name} unconfirmed` };
+		return unconfirmed(`list_deploy_keys did not answer, confirmed ${iso(cleanup.now())}`);
 	}
 }
 
@@ -999,32 +1018,65 @@ async function withReadKey(
 	use: (key: ReadKey) => Promise<boolean>
 ): Promise<boolean> {
 	const name = `recovery-read-${ctx.env.GITHUB_RUN_ID ?? 'local'}-${ctx.env.GITHUB_RUN_ATTEMPT ?? '1'}-${ctx.phase}`;
-	let retiring: Promise<Line> | undefined;
+	const expiresAt = Date.now() + READ_KEY_LIFETIME_MS;
+	let creating: Promise<unknown> | undefined;
+	let retired: Promise<boolean> | undefined;
+	const retire = () =>
+		(retired ??= retireKey(name, {
+			creating,
+			remove: () =>
+				convexPost(ctx, deployment, 'delete_deploy_key', { id: name }, RETIRE_TIMEOUT_MS),
+			list: () => listKeys(ctx, deployment, RETIRE_TIMEOUT_MS),
+			now: () => Date.now(),
+			waitMs: CREATE_WAIT_MS
+		}).then((line) => report(ctx, [line])));
 	let interrupted = false;
-	const retire = () => (retiring ??= retireReadKey(ctx, deployment, name));
 	const interrupt = (signal: NodeJS.Signals) => {
 		if (interrupted) return;
 		interrupted = true;
-		void retire().then((line) => {
-			report(ctx, [line, { name: `Phase interrupted by ${signal}`, passed: false }]);
+		void retire().then(() => {
+			report(ctx, [{ name: `Phase interrupted by ${signal}`, passed: false }]);
 			process.exit(1);
 		});
 	};
 	process.on('SIGINT', interrupt);
 	process.on('SIGTERM', interrupt);
 	try {
-		const key = await mintReadKey(ctx, deployment, name);
+		creating = convexPost(ctx, deployment, 'create_deploy_key', {
+			name,
+			allowedActions: [...READ_KEY_ACTIONS],
+			expiresAt
+		});
+		const created = await creating.catch((error: unknown) => {
+			throw new Error(
+				`Convex refused a read key with ${READ_KEY_ACTIONS.join(', ')} only (${error instanceof Error ? error.message : 'no answer'}); no broader key was minted.`,
+				{ cause: error }
+			);
+		});
+		const createdAt = Date.now();
+		const value = field(created, 'deployKey');
+		const listed = findKey(await listKeys(ctx, deployment), name);
+		if (typeof value !== 'string' || listed === undefined || !dataViewOnly(listed))
+			throw new Error(
+				`Convex did not store the read key with ${READ_KEY_ACTIONS.join(', ')} alone; the phase deletes it.`
+			);
+		const key = {
+			id: listed.id,
+			name: listed.name,
+			value,
+			expiresAt: listed.expiresAt ?? expiresAt
+		};
 		report(ctx, [
 			{
 				name: `Read key minted with ${READ_KEY_ACTIONS.join(', ')} only`,
 				passed: true,
-				ids: `key ${key.id}, expiresAt ${iso(key.expiresAt)}`
+				ids: `key ${key.id}, created ${iso(createdAt)}, expiresAt ${iso(key.expiresAt)}`
 			}
 		]);
 		const passed = await use(key);
-		return report(ctx, [await retire()]) && passed;
+		return (await retire()) && passed;
 	} catch (error) {
-		report(ctx, [await retire()]);
+		await retire();
 		throw error;
 	} finally {
 		process.off('SIGINT', interrupt);
@@ -1184,11 +1236,8 @@ const phases: Record<Phase, (ctx: Context) => Promise<boolean>> = {
 			const after = await snapshot(ctx, 'after');
 			if (!report(ctx, checks.failAttempt({ exit, log: readLog(ctx, 'deploy'), before, after })))
 				return false;
-			const completed = await settle(ctx, key);
-			return report(
-				ctx,
-				checks.failSettled(data, await readData(ctx, key, 'settled', false), completed)
-			);
+			if (!(await settle(ctx, key))) return report(ctx, [checks.unsettled()]);
+			return report(ctx, checks.failSettled(data, await readData(ctx, key, 'settled', false)));
 		});
 	},
 	clean: async (ctx) => {

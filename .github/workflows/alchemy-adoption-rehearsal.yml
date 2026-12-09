@@ -678,4 +678,4 @@ jobs:
 
       - name: Run the recovery phase
         env: *recovery-zone
-        run: bun infra/recovery.ts "$PHASE" --stage "$STAGE" --dir "$RUNNER_TEMP/recovery" --sha "$GITHUB_SHA"
+        run: exec bun infra/recovery.ts "$PHASE" --stage "$STAGE" --dir "$RUNNER_TEMP/recovery" --sha "$GITHUB_SHA"
