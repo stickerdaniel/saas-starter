@@ -34,6 +34,10 @@ export function isCloudflareBuild(env: BuildEnv = process.env): boolean {
 	return buildAdapter(env) === 'cloudflare';
 }
 
+export function isDeployStackBuild(env: BuildEnv = process.env): boolean {
+	return cloudflareBuild(env) !== null;
+}
+
 export function isPreviewBuild(env: BuildEnv = process.env): boolean {
 	const build = cloudflareBuild(env);
 	if (build) return build === 'preview';

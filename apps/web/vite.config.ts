@@ -27,6 +27,7 @@ import {
 	logSafeOrigin,
 	parseDeployTimeout
 } from '#repo/backend/scripts/local-convex-env.ts';
+import { sentrySvelteKitOptions } from './scripts/sentry-options.ts';
 import { prepareEmbeddedEnvManifest } from './scripts/strip-varlock-secrets';
 import {
 	clearTestBackendExit,
@@ -341,17 +342,9 @@ export default defineConfig(async ({ command, mode }) => {
 
 	// Sentry source map upload and auto-instrumentation
 	if (loadedEnv.PUBLIC_SENTRY_DSN) {
-		const sentryPlugins = await sentrySvelteKit({
-			autoUploadSourceMaps: !!(
-				loadedEnv.SENTRY_AUTH_TOKEN &&
-				loadedEnv.SENTRY_ORG &&
-				loadedEnv.SENTRY_PROJECT
-			),
-			// Uploaded source maps carry the release the runtime init reports
-			// (`version` from $app/env). Forwarded only while uploads are on.
-			release: { name: buildVersion },
-			telemetry: false
-		});
+		// Uploaded source maps carry the release the runtime init reports
+		// (`version` from $app/env). Forwarded only while uploads are on.
+		const sentryPlugins = await sentrySvelteKit(sentrySvelteKitOptions(loadedEnv, buildVersion));
 		// The wrapper of universal loads imports `@sentry/sveltekit` statically, which puts the
 		// browser SDK into the initial JS of every page. In the browser, loadSentry() in
 		// src/lib/monitoring/sentry.ts loads the SDK. The server keeps the load spans.
