@@ -1880,7 +1880,8 @@ interface ReadmeStructure {
 	lines: MarkdownLine[];
 	fences: MarkdownFence[];
 	headings: MarkdownHeading[];
-	candidate: QuickStartCandidate;
+	quickStart: { line: number; end: number };
+	candidate: QuickStartCandidate | undefined;
 }
 
 function markdownLines(source: string): MarkdownLine[] {
@@ -1951,18 +1952,7 @@ function installationCandidate(lines: MarkdownLine[]): QuickStartCandidate | und
 	const git = /^git clone https:\/\/github\.com\/[A-Za-z0-9-]+\/([A-Za-z0-9._-]+)\.git$/.exec(
 		clone
 	);
-	if (git) {
-		const expected = git[1]!;
-		if (directory !== `cd ${expected}` && directory !== `cd ./${expected}`) return undefined;
-		return { cloneLine: lines[0]!, directoryLine: lines[1]!, clone, directory };
-	}
-	const bootstrap =
-		/^gh repo create ([A-Za-z0-9._-]+) --template [A-Za-z0-9-]+\/[A-Za-z0-9._-]+ --clone$/.exec(
-			clone
-		);
-	if (!bootstrap || (directory !== `cd ${bootstrap[1]}` && directory !== `cd ./${bootstrap[1]}`)) {
-		return undefined;
-	}
+	if (!git || (directory !== `cd ${git[1]}` && directory !== `cd ./${git[1]}`)) return undefined;
 	return { cloneLine: lines[0]!, directoryLine: lines[1]!, clone, directory };
 }
 
@@ -2014,21 +2004,29 @@ function findReadmeStructure(source: string): ReadmeStructure {
 		)
 		.map(({ openLine, closeLine }) => installationCandidate(lines.slice(openLine + 1, closeLine)))
 		.filter((candidate): candidate is QuickStartCandidate => candidate !== undefined);
-	if (candidates.length !== 1) {
+	if (candidates.length > 1) {
 		throw new Error(
-			`Expected exactly one Quick Start installation candidate in README.md, found ${candidates.length}`
+			`Expected at most one Quick Start clone block in README.md, found ${candidates.length}`
 		);
 	}
-	const candidate = candidates[0]!;
-	const cloneLine = lines.indexOf(candidate.cloneLine);
-	const candidateLineBreaks = new Set(
-		lines
-			.slice(cloneLine - 1, cloneLine + 5)
-			.map(({ lineBreak }) => lineBreak)
-			.filter((lineBreak) => lineBreak !== '')
-	);
-	if (candidateLineBreaks.size > 1) throw new Error('Quick Start contains mixed line endings');
-	return { lines, fences, headings, candidate };
+	const candidate = candidates[0];
+	if (candidate) {
+		const cloneLine = lines.indexOf(candidate.cloneLine);
+		const candidateLineBreaks = new Set(
+			lines
+				.slice(cloneLine - 1, cloneLine + 5)
+				.map(({ lineBreak }) => lineBreak)
+				.filter((lineBreak) => lineBreak !== '')
+		);
+		if (candidateLineBreaks.size > 1) throw new Error('Quick Start contains mixed line endings');
+	}
+	return {
+		lines,
+		fences,
+		headings,
+		quickStart: { line: quickStart.line, end: sectionEnd },
+		candidate
+	};
 }
 
 function repositorySentencePeriodBoundary(source: string, period: number): boolean {
@@ -2074,7 +2072,7 @@ function replaceGithubRepositoryUrls(
 	}
 }
 
-/** Updates the heading, template-only content, repository URLs, and exact Quick Start candidate. */
+/** Writes the project's clone block into Quick Start, then updates the heading, template-only content and repository URLs. */
 export function replaceReadmeSource(
 	source: string,
 	options: { brand: string; repository: string; oldGithubUrl: string; githubUrl: string }
@@ -2082,17 +2080,15 @@ export function replaceReadmeSource(
 	const { brand, repository, oldGithubUrl, githubUrl } = options;
 	const repositoryBasename = repository.split('/')[1]!;
 	const structure = findReadmeStructure(source);
-	const { cloneLine, directoryLine, clone } = structure.candidate;
-	const quickStartRepository = /^git clone https:\/\/github\.com\/(.+)\.git$/.exec(clone)?.[1];
+	const quickStartRepository = /^git clone https:\/\/github\.com\/(.+)\.git$/.exec(
+		structure.candidate?.clone ?? ''
+	)?.[1];
 	const previousGithubUrls = new Set([oldGithubUrl]);
 	if (quickStartRepository && isValidGithubRepository(quickStartRepository)) {
 		previousGithubUrls.add(`https://github.com/${quickStartRepository}`);
 	}
 	previousGithubUrls.delete(githubUrl);
-	let updated =
-		source.slice(0, cloneLine.start) +
-		`git clone ${githubUrl}.git${cloneLine.lineBreak}cd ./${repositoryBasename}` +
-		source.slice(directoryLine.end);
+	let updated = writeQuickStartBlock(source, structure, githubUrl, repositoryBasename);
 
 	for (const previousGithubUrl of previousGithubUrls) {
 		const updatedStructure = findReadmeStructure(updated);
@@ -2114,6 +2110,50 @@ export function replaceReadmeSource(
 		`# ${escapeMarkdownInline(brand)}` +
 		updated.slice(headingLine.end);
 	return updated;
+}
+
+/**
+ * Rewrites an existing clone block. Without one, the block replaces the template-only region in
+ * Quick Start, or follows the Quick Start heading when the section has no such region.
+ */
+function writeQuickStartBlock(
+	source: string,
+	structure: ReadmeStructure,
+	githubUrl: string,
+	repositoryBasename: string
+): string {
+	const { lines, candidate, quickStart } = structure;
+	if (candidate) {
+		return (
+			source.slice(0, candidate.cloneLine.start) +
+			`git clone ${githubUrl}.git${candidate.cloneLine.lineBreak}cd ./${repositoryBasename}` +
+			source.slice(candidate.directoryLine.end)
+		);
+	}
+	const heading = lines[quickStart.line]!;
+	const lineBreak = heading.lineBreak || '\n';
+	const block = [
+		'```bash',
+		`git clone ${githubUrl}.git`,
+		`cd ./${repositoryBasename}`,
+		'bun install',
+		'bun run dev',
+		'```',
+		''
+	].join(lineBreak);
+	const region = templateOnlyRanges(structure).find(
+		({ start }) => start > heading.start && start < (lines[quickStart.end]?.start ?? source.length)
+	);
+	if (region) {
+		return source.slice(0, region.start) + block + lineBreak + source.slice(region.end);
+	}
+	return (
+		source.slice(0, heading.end) +
+		lineBreak +
+		lineBreak +
+		block.slice(0, -lineBreak.length) +
+		source.slice(heading.end)
+	);
 }
 
 function liveDemoParagraphPattern(): RegExp {
@@ -2200,7 +2240,7 @@ export function readmeShowsCompletedSetup(
 		return false;
 	}
 	const repositoryBasename = repository.split('/')[1];
-	if (!repositoryBasename) return false;
+	if (!repositoryBasename || !structure.candidate) return false;
 	const { clone, directory } = structure.candidate;
 	if (
 		clone !== `git clone https://github.com/${repository}.git` ||

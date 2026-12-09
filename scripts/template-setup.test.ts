@@ -678,15 +678,19 @@ describe('template setup README', () => {
 
 ## Quick Start
 
+<!-- template-only -->
+
 \`\`\`bash
-gh repo create my-saas-product --template old-owner/old-repo --clone
-cd my-saas-product
-bun install
-bun run dev
+bun create saas-starter@latest my-app
+cd my-app && bun run dev
 \`\`\`
+
+<!-- /template-only -->
 
 Unrelated prose stays.
 `;
+	const generatedBlock =
+		'```bash\ngit clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs\nbun install\nbun run dev\n```';
 
 	const options = {
 		brand: 'Northwind Labs',
@@ -695,15 +699,14 @@ Unrelated prose stays.
 		githubUrl: 'https://github.com/northwind/northwind-labs'
 	};
 
-	it('brands the heading, drops the demo, and explains the generated project', () => {
+	it('brands the heading, drops the demo, and writes the project clone block', () => {
 		const updated = replaceReadmeSource(source, options);
 
 		expect(updated.split('\n')[0]).toBe('# Northwind Labs');
 		expect(updated).not.toContain('Live demo!');
-		expect(updated).toContain(
-			'git clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs\nbun install'
-		);
-		expect(updated).not.toContain('gh repo create');
+		expect(updated).toContain(`## Quick Start\n\n${generatedBlock}\n\nUnrelated prose stays.`);
+		expect(updated).not.toContain('create saas-starter');
+		expect(updated).not.toContain('template-only');
 		expect(updated).toContain('Unrelated prose stays.');
 		expect(updated).toContain('https://github.com/northwind/northwind-labs/actions');
 	});
@@ -733,16 +736,16 @@ Unrelated prose stays.
 	});
 
 	it('removes template-only regions outside foreign fences', () => {
-		const region =
-			'<!-- template-only -->\n\nCreate a project:\n\n```bash\nnpm create saas-starter@latest my-app\n```\n\n<!-- /template-only -->\n\n';
+		const region = '<!-- template-only -->\n\nTemplate pitch.\n\n<!-- /template-only -->\n\n';
 		const foreignFence = '```markdown\n<!-- template-only -->\nKeep this example.\n```\n\n';
 		const withRegion = source
-			.replace('```bash\ngh repo create', `${region}\`\`\`bash\ngh repo create`)
+			.replace('> [Live demo!]', `${region}> [Live demo!]`)
 			.replace('Unrelated prose stays.', `${foreignFence}Unrelated prose stays.`);
 		const updated = replaceReadmeSource(withRegion, options);
 
-		expect(updated).not.toContain('npm create saas-starter');
-		expect(updated).toContain('## Quick Start\n\n```bash\ngit clone');
+		expect(updated).not.toContain('Template pitch.');
+		expect(updated).not.toContain('bun create saas-starter');
+		expect(updated).toContain(`## Quick Start\n\n${generatedBlock}`);
 		expect(updated).toContain(foreignFence);
 		expect(replaceReadmeSource(withRegion.replace(/\n/g, '\r\n'), options)).toBe(
 			updated.replace(/\n/g, '\r\n')
@@ -890,10 +893,10 @@ bun run dev
 		);
 	});
 
-	it('does not substitute a foreign clone block for a missing Quick Start candidate', () => {
-		const missingCandidate = source.replace(
-			'gh repo create my-saas-product --template old-owner/old-repo --clone\ncd my-saas-product\nbun install\nbun run dev',
-			'mkdir my-saas-product\nbun install\nbun run dev'
+	it('writes the clone block below the Quick Start heading when the section has no template block', () => {
+		const withoutBlock = source.replace(
+			/<!-- template-only -->[\s\S]*<!-- \/template-only -->\n\n/,
+			''
 		);
 		const foreign = `
 ## Vendor Example
@@ -905,8 +908,11 @@ bun install
 bun run dev
 \`\`\`
 `;
+		const updated = replaceReadmeSource(withoutBlock + foreign, options);
 
-		expect(() => replaceReadmeSource(missingCandidate + foreign, options)).toThrow(/candidate/);
+		expect(updated).toContain(`## Quick Start\n\n${generatedBlock}\n\nUnrelated prose stays.`);
+		expect(updated.endsWith(foreign)).toBe(true);
+		expect(replaceReadmeSource(updated, options)).toBe(updated);
 	});
 
 	it.each([
@@ -922,27 +928,26 @@ bun run dev
 
 	it('ignores apparent headings inside fences when finding the section end', () => {
 		const fencedHeading = source.replace(
-			'bun run dev\n```',
-			'bun run dev\n```\n\n```text\n## Not A Real Section\n```'
+			'## Quick Start\n\n',
+			'## Quick Start\n\n```text\n## Not A Real Section\n```\n\n'
 		);
 		expect(replaceReadmeSource(fencedHeading, options)).toContain(
-			'git clone https://github.com/northwind/northwind-labs.git'
+			`\`\`\`text\n## Not A Real Section\n\`\`\`\n\n${generatedBlock}`
 		);
 	});
 
-	it('rejects multiple installation candidates in Quick Start', () => {
+	it('rejects multiple clone blocks in Quick Start', () => {
+		const clone = (name: string) =>
+			`\`\`\`bash\ngit clone https://github.com/another/${name}.git\ncd ${name}\nbun install\nbun run dev\n\`\`\`\n\n`;
 		const duplicate = source.replace(
-			'```bash\ngh repo create',
-			'```bash\ngit clone https://github.com/another/example.git\ncd example\nbun install\nbun run dev\n```\n\n```bash\ngh repo create'
+			'<!-- template-only -->',
+			`${clone('one')}${clone('two')}<!-- template-only -->`
 		);
-		expect(() => replaceReadmeSource(duplicate, options)).toThrow(/candidate/);
+		expect(() => replaceReadmeSource(duplicate, options)).toThrow(/clone block/);
 	});
 
 	it.each([
-		[
-			'an unclosed fence',
-			source.replace(/```\n\nUnrelated prose stays\./, '\n\nUnrelated prose stays.')
-		],
+		['an unclosed fence', source.replace('bun run dev\n```\n', 'bun run dev\n')],
 		[
 			'a closing fence with the wrong marker',
 			source.replace('bun run dev\n```', 'bun run dev\n~~~')
@@ -983,19 +988,18 @@ bun run dev
 	});
 
 	it('rejects mixed line endings inside the Quick Start block', () => {
-		const mixed = source.replace(
-			'cd my-saas-product\nbun install',
-			'cd my-saas-product\r\nbun install'
+		const mixed = replaceReadmeSource(source, options).replace(
+			'cd ./northwind-labs\nbun install',
+			'cd ./northwind-labs\r\nbun install'
 		);
 		expect(() => replaceReadmeSource(mixed, options)).toThrow(/mixed line endings/i);
 	});
 
-	it('recognizes bootstrap, generated, and historical directory forms', () => {
-		const safeBootstrap = source.replace('cd my-saas-product', 'cd ./my-saas-product');
+	it('recognizes the generated and historical directory forms', () => {
 		const generated = replaceReadmeSource(source, options);
 		const historical = generated.replace('cd ./northwind-labs', 'cd northwind-labs');
 
-		expect(replaceReadmeSource(safeBootstrap, options)).toBe(generated);
+		expect(replaceReadmeSource(historical, options)).toBe(generated);
 		expect(readmeShowsCompletedSetup(source, 'old-owner/old-repo', 'Ship SaaS faster')).toBe(false);
 		expect(readmeShowsCompletedSetup(generated, 'northwind/northwind-labs', 'Northwind Labs')).toBe(
 			true
@@ -1049,7 +1053,7 @@ describe('template setup detects a consistent generated README', () => {
 	const liveDemo =
 		'> [Live demo!](https://demo.example) The public demo covers the user-facing features.\n\n';
 	const bootstrap =
-		'# Northwind Labs\n\n## Quick Start\n\n```bash\ngh repo create my-saas-product --template stickerdaniel/saas-starter --clone\ncd my-saas-product\nbun install\nbun run dev\n```\n';
+		'# Northwind Labs\n\n## Quick Start\n\n<!-- template-only -->\n\n```bash\nbun create saas-starter@latest my-app\ncd my-app && bun run dev\n```\n\n<!-- /template-only -->\n';
 	const converted =
 		'# Northwind Labs\n\n## Quick Start\n\n```bash\ngit clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs\nbun install\nbun run dev\n```\n';
 	const previouslyConverted = converted.replace('cd ./northwind-labs', 'cd northwind-labs');

@@ -1248,8 +1248,7 @@ describe.each(LAYOUTS)('template setup quick start in the $name tree', (layout) 
 		expect(readme).toContain(
 			'seeded admin account.\n\n```bash\ngit clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs\nbun install\nbun run dev\n```'
 		);
-		expect(readme).not.toContain('gh repo create');
-		expect(readme).not.toContain('my-saas-product');
+		expect(readme).not.toContain('my-app');
 		expect(readme).not.toContain('Live demo!');
 		// A generated project neither creates itself again nor links the removed CLI package.
 		expect(readme).not.toContain('create saas-starter');
@@ -1722,8 +1721,8 @@ describe.each(LAYOUTS)(
 			writeFileSync(
 				readme,
 				readFileSync(readme, 'utf-8').replace(
-					'gh repo create my-saas-product --template stickerdaniel/saas-starter --clone\ncd my-saas-product',
-					'git clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs'
+					/<!-- template-only -->\n\n```bash\nbun create[\s\S]*?<!-- \/template-only -->/,
+					'```bash\ngit clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs\nbun install\nbun run dev\n```'
 				),
 				'utf-8'
 			);
@@ -2587,23 +2586,21 @@ describe.each(LAYOUTS)('template setup structural process guards in the $name tr
 		expect(stagingArtifacts(dir)).toEqual([]);
 	});
 
-	it('rejects a foreign clone example when the real Quick Start candidate is missing', () => {
+	it('rejects two clone blocks in Quick Start before writes', () => {
 		const dir = createFixture(layout);
 		const readme = at(dir, 'README.md');
-		const source = readFileSync(readme, 'utf-8')
-			.replace(
-				'gh repo create my-saas-product --template stickerdaniel/saas-starter --clone\ncd my-saas-product\nbun install\nbun run dev',
-				'mkdir my-saas-product\nbun install\nbun run dev'
-			)
-			.concat(
-				'\n## Unrelated Vendor Checkout\n\n```bash\ngit clone https://github.com/example/vendor-tool.git\ncd vendor-tool\nbun install\nbun run dev\n```\n'
-			);
+		const clone = (name: string) =>
+			`\`\`\`bash\ngit clone https://github.com/example/${name}.git\ncd ${name}\nbun install\nbun run dev\n\`\`\`\n\n`;
+		const source = readFileSync(readme, 'utf-8').replace(
+			'<!-- template-only -->',
+			`${clone('one')}${clone('two')}<!-- template-only -->`
+		);
 		writeFileSync(readme, source, 'utf-8');
 		const before = snapshot(dir);
 
 		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
 		expect(run.code).toBe(1);
-		expect(run.stderr).toMatch(/candidate/);
+		expect(run.stderr).toMatch(/clone block/);
 		expect(snapshot(dir)).toEqual(before);
 		expect(stagingArtifacts(dir)).toEqual([]);
 	});
