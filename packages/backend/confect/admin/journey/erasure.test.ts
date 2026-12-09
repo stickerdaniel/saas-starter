@@ -11,6 +11,10 @@ import { continueErasure, erasePage } from '../../../convex/admin/journey/erasur
 import { startJourneyErasure } from './erasure';
 import { createJourneyStore, type JobState } from './journeyStore.fixtures';
 
+vi.mock('../../organizations/userDeletion', () => ({
+	eraseOrganizationMemberships: async () => {}
+}));
+
 type Registered = { _handler: (ctx: never, args: never) => Promise<unknown> };
 
 const USER = 'user_deleted';

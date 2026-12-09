@@ -32,6 +32,7 @@ import { createOAuthProvider, mcpAccess } from './oauth/provider';
 import { DISABLED_ORGANIZATION_PATHS } from './organizations/httpPaths';
 import { earliestOrganizationId } from './organizations/activeOrganization';
 import { organizationOptions } from './organizations/options';
+import { eraseOrganizationMemberships } from './organizations/userDeletion';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
 import authSchema from '../convex-components/betterAuth/schema';
@@ -255,7 +256,8 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 			 * Journey erasure covers customer-journey facts and admin customer email
 			 * rows. It retries a failing first page later and never blocks the
 			 * deletion. Founder email erasure also cancels pending sends and the
-			 * component emails not yet handed to Resend.
+			 * component emails not yet handed to Resend. Organization cleanup runs
+			 * in the deleting transaction, so its hooks still see the user.
 			 */
 			onDelete: async (ctx, user) => {
 				if (isVisitor(user)) return;
@@ -282,6 +284,7 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 				await ctx.scheduler.runAfter(0, internal.oauth.cleanup.eraseUserGrants, {
 					userId: user._id
 				});
+				await eraseOrganizationMemberships(ctx, user);
 			},
 
 			/**
