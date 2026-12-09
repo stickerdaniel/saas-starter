@@ -38,12 +38,12 @@ const WANTS: Want[] = ['none', 'pending', 'show'];
 describe('interruption claims', () => {
 	it('shows at most one claim, the highest that wants to show behind no pending claim', () => {
 		const { wants, showing } = register([
-			{ id: 'tour', priority: 100 },
-			{ id: 'consent', priority: 300 },
+			{ id: 'passkey', priority: 100 },
+			{ id: 'tour', priority: 300 },
 			{ id: 'survey', priority: 100 },
-			{ id: 'passkey', priority: 200 }
+			{ id: 'consent', priority: 200 }
 		]);
-		const order = ['consent', 'passkey', 'tour', 'survey'];
+		const order = ['tour', 'consent', 'passkey', 'survey'];
 		for (const consent of WANTS)
 			for (const passkey of WANTS)
 				for (const tour of WANTS)
@@ -57,22 +57,22 @@ describe('interruption claims', () => {
 
 	it('lists the higher claims that still show or decide, highest first', () => {
 		const { wants, claims } = register([
-			{ id: 'passkey', priority: 200 },
-			{ id: 'tour', priority: 100 },
-			{ id: 'consent', priority: 300 }
+			{ id: 'consent', priority: 200 },
+			{ id: 'passkey', priority: 100 },
+			{ id: 'tour', priority: 300 }
 		]);
-		Object.assign(wants, { consent: 'pending', passkey: 'show', tour: 'pending' });
-		expect(claims.tour?.ahead).toEqual([
-			{ id: 'consent', want: 'pending' },
-			{ id: 'passkey', want: 'show' }
+		Object.assign(wants, { tour: 'pending', consent: 'show', passkey: 'pending' });
+		expect(claims.passkey?.ahead).toEqual([
+			{ id: 'tour', want: 'pending' },
+			{ id: 'consent', want: 'show' }
 		]);
-		wants.consent = 'none';
-		expect(claims.tour?.ahead).toEqual([{ id: 'passkey', want: 'show' }]);
-		expect(claims.consent?.ahead).toEqual([]);
+		wants.tour = 'none';
+		expect(claims.passkey?.ahead).toEqual([{ id: 'consent', want: 'show' }]);
+		expect(claims.tour?.ahead).toEqual([]);
 	});
 
 	it('lets a lower claim show once the higher one is destroyed', () => {
-		const passkey = register([{ id: 'passkey', priority: 200 }]);
+		const passkey = register([{ id: 'passkey', priority: 100 }]);
 		const survey = register([{ id: 'survey', priority: 50 }]);
 		passkey.wants.passkey = 'show';
 		survey.wants.survey = 'show';

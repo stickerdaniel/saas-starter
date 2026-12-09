@@ -1,5 +1,4 @@
 import type { ComponentProps } from 'svelte';
-import type { AnalyticsState } from '#lib/analytics/controller.js';
 import type { Root as SidebarRoot, useSidebar } from '@repo/ui/src/components/ui/sidebar/index.ts';
 import { documentReloading } from '#lib/hooks/document-reload.js';
 import {
@@ -353,9 +352,8 @@ export class AppTour {
 		else this.abort();
 	}
 
-	desktopEscape(event: KeyboardEvent, consent: AnalyticsState): void {
+	desktopEscape(event: KeyboardEvent): void {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
-		if (consent.enabled && consent.bannerOpen && consent.status !== 'pending') return;
 		if (this.run?.phase !== 'showing' || this.run.surface !== 'desktop') return;
 		event.preventDefault();
 		this.dismiss();

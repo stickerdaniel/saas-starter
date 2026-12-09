@@ -7,6 +7,7 @@ vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
 );
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
+vi.mock('$app/env', () => ({ browser: true }));
 vi.mock('$app/state', () => ({ page: { params: { lang: 'en' } } }));
 vi.mock('@tolgee/svelte', async () => {
 	const { readable } = await import('svelte/store');
@@ -29,7 +30,7 @@ afterEach(async () => {
 	document.body.replaceChildren();
 });
 
-function pressEscape(state: AnalyticsState) {
+function mountBanner(state: AnalyticsState) {
 	vi.stubGlobal(
 		'matchMedia',
 		vi.fn(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
@@ -37,13 +38,18 @@ function pressEscape(state: AnalyticsState) {
 	const preferences = new AnalyticsPreferences({
 		enabled: true,
 		apiKey: 'phc_test',
-		apiHost: 'https://eu.i.posthog.com',
+		apiHost: 'https://analytics.example.com',
 		uiHost: undefined
 	});
 	preferences.state = state;
-	const close = vi.spyOn(preferences, 'close');
 	component = mount(ConsentEscapeHarness, { target: document.body, props: { preferences } });
 	flushSync();
+	return preferences;
+}
+
+function pressEscape(state: AnalyticsState) {
+	const preferences = mountBanner(state);
+	const close = vi.spyOn(preferences, 'close');
 	const later: boolean[] = [];
 	const listener = (event: KeyboardEvent) => later.push(event.defaultPrevented);
 	window.addEventListener('keydown', listener);
@@ -51,6 +57,13 @@ function pressEscape(state: AnalyticsState) {
 	window.removeEventListener('keydown', listener);
 	return { closed: close.mock.calls.length > 0, later };
 }
+
+describe('consent banner on a page without other interruptions', () => {
+	it('shows on load for an unanswered choice', () => {
+		mountBanner({ enabled: true, status: 'pending', bannerOpen: true });
+		expect(document.querySelector('[data-testid="analytics-consent-banner"]')).not.toBeNull();
+	});
+});
 
 describe('Escape on the consent banner', () => {
 	it('closes a reopened banner and keeps the Escape from later listeners', () => {
@@ -69,7 +82,7 @@ describe('Escape on the consent banner', () => {
 });
 
 const configured = resolveAnalyticsConfig(
-	{ apiKey: 'phc_test', apiHost: 'https://eu.i.posthog.com', allowedHosts: 'app.test' },
+	{ apiKey: 'phc_test', apiHost: 'https://analytics.example.com', allowedHosts: 'app.test' },
 	'app.test'
 );
 

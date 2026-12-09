@@ -24,15 +24,8 @@ const sheet = (page: Page) => page.locator('[data-mobile="true"][data-sidebar="s
 const admission = (page: Page) =>
 	page.evaluate(() => document.documentElement.dataset.tourAdmission ?? null);
 
-/** Waits for the shell to settle admission and declines a consent banner that held it back. */
-async function settleConsent(page: Page) {
+async function settleAdmission(page: Page) {
 	await expect(page.locator('html[data-tour-admission]')).toBeAttached({ timeout: 30_000 });
-	if ((await admission(page)) !== 'skipped-consent') return;
-	await page
-		.getByTestId('analytics-consent-banner')
-		.getByRole('button', { name: 'Decline' })
-		.click();
-	await expect(page.getByTestId('analytics-consent-banner')).toBeHidden();
 }
 
 async function freshAccount(page: Page, role: AccountRole = 'user'): Promise<TestAccount> {
@@ -44,7 +37,7 @@ async function freshAccount(page: Page, role: AccountRole = 'user'): Promise<Tes
 	const viewport = page.viewportSize();
 	await page.setViewportSize(DESKTOP);
 	await signInAsTestUser(page, account);
-	await settleConsent(page);
+	await settleAdmission(page);
 	if (viewport) await page.setViewportSize(viewport);
 	return account;
 }
@@ -94,7 +87,7 @@ async function signInElsewhere(browser: Browser, account: TestAccount) {
 	);
 	const page = await context.newPage();
 	await signInAsTestUser(page, account);
-	await settleConsent(page);
+	await settleAdmission(page);
 	await openFresh(page, '/en/app/community-chat');
 	return { context, page };
 }

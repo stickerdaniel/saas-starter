@@ -274,8 +274,8 @@ it('ignores Not now in the sidebar while a registration is pending', async () =>
 	expect(calls.defer).not.toHaveBeenCalled();
 });
 
-function tourAhead() {
-	return document.querySelector('[data-testid="tour-ahead"]')?.textContent;
+function surveyAhead() {
+	return document.querySelector('[data-testid="survey-ahead"]')?.textContent;
 }
 
 it('holds the sidebar offer, unclaimed, until the consent banner closes', async () => {
@@ -309,12 +309,12 @@ it('holds lower interruptions while the OAuth sign-in looks up the offer', async
 	calls.session.mockReturnValue(new Promise((resolve) => (answer = resolve)));
 	pendingOAuthProvider.current = 'google';
 	await mountOffer(true, false, false);
-	expect(tourAhead()).toBe('passkey:pending');
+	expect(surveyAhead()).toBe('passkey:pending');
 	const lookup = offerPasskeyAfterOAuth(commitOAuthSuccessIfPending()!);
 	await tick();
 	expect(pendingOAuthProvider.current).toBeNull();
-	expect(tourAhead()).toBe('passkey:pending');
+	expect(surveyAhead()).toBe('passkey:pending');
 	answer({ data: { session: { id: 'session-a', createdAt: new Date(0) } }, error: null });
 	await lookup;
-	await vi.waitFor(() => expect(tourAhead()).toBe(''));
+	await vi.waitFor(() => expect(surveyAhead()).toBe(''));
 });

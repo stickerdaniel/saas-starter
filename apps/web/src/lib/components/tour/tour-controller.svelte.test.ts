@@ -152,25 +152,20 @@ describe('automatic start', () => {
 
 	it.each([
 		[
-			'consent banner',
-			{ ...member, interruptions: [{ id: 'consent', want: 'show' }] },
-			'skipped-consent'
+			'higher interruption',
+			{ ...member, interruptions: [{ id: 'notice', want: 'show' }] },
+			'skipped-notice'
 		],
 		[
-			'passkey offer',
-			{ ...member, interruptions: [{ id: 'passkey', want: 'show' }] },
-			'skipped-passkey'
-		],
-		[
-			'passkey offer held behind an unread consent choice',
+			'higher interruption behind an undecided one',
 			{
 				...member,
 				interruptions: [
-					{ id: 'consent', want: 'pending' },
-					{ id: 'passkey', want: 'show' }
+					{ id: 'outage', want: 'pending' },
+					{ id: 'notice', want: 'show' }
 				]
 			},
-			'skipped-passkey'
+			'skipped-notice'
 		],
 		['collapsed sidebar', { ...member, sidebarCollapsed: true }, 'skipped-collapsed'],
 		[
@@ -193,7 +188,7 @@ describe('automatic start', () => {
 
 	it('waits while a signal is unresolved', async () => {
 		const { tour, admit } = setup(await freshDocument(), {
-			signals: { ...member, interruptions: [{ id: 'consent', want: 'pending' }] }
+			signals: { ...member, interruptions: [{ id: 'notice', want: 'pending' }] }
 		});
 		admit();
 		await frames();
@@ -615,25 +610,19 @@ describe('a waiting admission', () => {
 describe('Escape on a desktop', () => {
 	const escape = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
 
-	it('leaves Escape to reopened consent preferences and keeps the run', async () => {
+	it('leaves an Escape that another handler consumed and keeps the run', async () => {
 		const { tour, api } = await showing();
 		const event = escape();
-		tour.desktopEscape(event, { enabled: true, status: 'denied', bannerOpen: true });
-		expect(event.defaultPrevented).toBe(false);
+		event.preventDefault();
+		tour.desktopEscape(event);
 		expect(tour.run?.phase).toBe('showing');
 		expect(api.finish).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		['no banner', { enabled: true, status: 'denied', bannerOpen: false }],
-		[
-			'a first-visit banner that ignores Escape',
-			{ enabled: true, status: 'pending', bannerOpen: true }
-		]
-	] as const)('dismisses the run under %s', async (_, consent) => {
+	it('dismisses the run', async () => {
 		const { tour, api } = await showing();
 		const event = escape();
-		tour.desktopEscape(event, consent);
+		tour.desktopEscape(event);
 		expect(event.defaultPrevented).toBe(true);
 		expect(api.finish).toHaveBeenCalledExactlyOnceWith('ada', 'dismissed');
 	});

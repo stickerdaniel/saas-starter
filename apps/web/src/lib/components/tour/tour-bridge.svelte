@@ -7,7 +7,6 @@
 	import { isVisitor } from '@repo/backend/confect/utils/visitor.ts';
 	import { authClient } from '#lib/auth-client.js';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
-	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
 	import { claim } from '#lib/interruptions.svelte.ts';
 	import { documentAdmission, type AdmissionSignals } from './admission.svelte.ts';
 	import { cardWidth, placeCard, PAD, type PlacementInput } from './placement';
@@ -23,8 +22,7 @@
 	const sidebar = useSidebar();
 	const auth = useAuth();
 	const session = fromStore(authClient.useSession());
-	const preferences = analyticsPreferencesContext.get();
-	const interruption = claim('tour', 100, () =>
+	const interruption = claim('tour', 300, () =>
 		tour.run ? 'show' : documentAdmission.settled ? 'none' : 'pending'
 	);
 	let card = $state<HTMLElement | null>(null);
@@ -197,7 +195,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => tour.desktopEscape(event, preferences.state)} />
+<svelte:window onkeydown={(event) => tour.desktopEscape(event)} />
 
 {#if target && tour.run}
 	<Portal to={target}>

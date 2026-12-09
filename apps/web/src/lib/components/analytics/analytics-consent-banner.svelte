@@ -29,7 +29,7 @@
 
 	const preferences = analyticsPreferencesContext.get();
 	const { t } = getTranslate();
-	const interruption = claim('consent', 300, () =>
+	const interruption = claim('consent', 200, () =>
 		consentWant(preferences.config, preferences.state)
 	);
 	const open = $derived(interruption.shows);
