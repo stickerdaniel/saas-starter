@@ -20,6 +20,7 @@
 	}: { tour: AppTour; sidebarElement: HTMLElement | null; viewerId: string | undefined } = $props();
 
 	const ANCHOR_LOSS_MS = 2000;
+	const ADMISSION_WAIT_MS = 4000;
 	const TABBABLE =
 		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -32,6 +33,7 @@
 		return tour.finishedBy(session.current.data?.user.id ?? viewerId) ? 'none' : 'pending';
 	});
 	let card = $state<HTMLElement | null>(null);
+	let admissionExpired = $state(false);
 
 	const sheet = $derived(
 		sidebar.isMobile && sidebarElement?.dataset.mobile === 'true' ? sidebarElement : null
@@ -87,6 +89,17 @@
 
 	$effect(() => {
 		tour.admit(() => signals);
+	});
+
+	onMount(() => {
+		const deadline = setTimeout(() => (admissionExpired = true), ADMISSION_WAIT_MS);
+		return () => clearTimeout(deadline);
+	});
+
+	// A tour still undecided at the deadline gives way for this page load, but only to an
+	// interruption that waits behind it; with nothing behind, a slow status read still starts it.
+	$effect(() => {
+		if (admissionExpired && interruption.behind) untrack(() => tour.giveWay());
 	});
 
 	$effect(() => {

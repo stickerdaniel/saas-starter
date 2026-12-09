@@ -10,6 +10,8 @@ export type Interruption = {
 	readonly ahead: Ahead[];
 	/** True for at most one claim in the document: the highest one that wants to show. */
 	readonly shows: boolean;
+	/** True while a lower claim shows or has not decided yet. */
+	readonly behind: boolean;
 };
 
 type Entry = { id: string; priority: number; want: () => Want };
@@ -44,6 +46,10 @@ export function claim(id: string, priority: number, want: () => Want): Interrupt
 		},
 		get shows() {
 			return want() === 'show' && ahead().length === 0;
+		},
+		get behind() {
+			const index = entries.indexOf(entry);
+			return entries.slice(index + 1).some((other) => other.want() !== 'none');
 		}
 	};
 }

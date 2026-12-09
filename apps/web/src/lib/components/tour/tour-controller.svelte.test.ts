@@ -628,21 +628,24 @@ describe('Escape on a desktop', () => {
 	});
 });
 
-describe('admission deadline', () => {
-	it('gives way for this document when the status read stalls', async () => {
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-		try {
-			const { tour, admit, api } = setup(await freshDocument());
-			api.status.mockReturnValue(new Promise(() => {}));
-			admit();
-			vi.advanceTimersByTime(3999);
-			expect(document.documentElement.dataset.tourAdmission).toBeUndefined();
-			vi.advanceTimersByTime(1);
-			expect(document.documentElement.dataset.tourAdmission).toBe('skipped-status');
-			expect(tour.run).toBeNull();
-		} finally {
-			vi.useRealTimers();
-		}
+describe('giving way', () => {
+	it('skips an undecided automatic start for this document', async () => {
+		const { tour, admit, api } = setup(await freshDocument());
+		api.status.mockReturnValue(new Promise(() => {}));
+		admit();
+		tour.giveWay();
+		expect(document.documentElement.dataset.tourAdmission).toBe('skipped-status');
+		expect(tour.run).toBeNull();
+	});
+
+	it('keeps an automatic start that waits for its anchors', async () => {
+		document.body.replaceChildren();
+		const { tour, admit } = setup(await freshDocument());
+		await settle(admit, () => tour.run?.phase === 'preparing');
+		tour.giveWay();
+		expect(document.documentElement.dataset.tourAdmission).toBeUndefined();
+		document.body.innerHTML = SHELL;
+		await vi.waitFor(() => expect(tour.run?.phase).toBe('showing'));
 	});
 });
 

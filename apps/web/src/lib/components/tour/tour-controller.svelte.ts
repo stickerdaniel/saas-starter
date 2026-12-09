@@ -55,7 +55,6 @@ export type TourRun = {
 type SheetHandlers = NonNullable<ComponentProps<typeof SidebarRoot>['mobileSheetContentProps']>;
 
 const ANCHOR_WAIT_MS = 2000;
-const ADMISSION_WAIT_MS = 4000;
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const skip = (reason: SkipReason): Admission => ({ kind: 'skipped', reason });
@@ -177,15 +176,7 @@ export class AppTour {
 		const input = () => this.#readmit?.();
 		window.addEventListener('keydown', input, { capture: true });
 		window.addEventListener('pointerdown', input, { capture: true });
-		// A tour still undecided at the deadline gives way for this page load, so a stalled
-		// session or status read cannot hold back the interruptions below it.
-		const deadline = setTimeout(() => {
-			if (!documentAdmission.settled && !this.#autoPending && !this.run) {
-				documentAdmission.settle({ kind: 'skipped', reason: 'status' });
-			}
-		}, ADMISSION_WAIT_MS);
 		return () => {
-			clearTimeout(deadline);
 			window.removeEventListener('keydown', input, { capture: true });
 			window.removeEventListener('pointerdown', input, { capture: true });
 			this.#readmit = null;
@@ -256,6 +247,13 @@ export class AppTour {
 		this.#requests++;
 		this.#status = null;
 		this.#finishing = null;
+	}
+
+	/** Skips an undecided automatic start for this page load; a starting or open run stays. */
+	giveWay(): void {
+		if (!documentAdmission.settled && !this.#autoPending && !this.run) {
+			documentAdmission.settle({ kind: 'skipped', reason: 'status' });
+		}
 	}
 
 	identityChanged(key: string | null): void {

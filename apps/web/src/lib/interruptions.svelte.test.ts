@@ -71,6 +71,19 @@ describe('interruption claims', () => {
 		expect(claims.tour?.ahead).toEqual([]);
 	});
 
+	it('reports whether a lower claim still shows or decides', () => {
+		const { wants, claims } = register([
+			{ id: 'tour', priority: 300 },
+			{ id: 'consent', priority: 200 },
+			{ id: 'passkey', priority: 100 }
+		]);
+		Object.assign(wants, { tour: 'pending', consent: 'none', passkey: 'none' });
+		expect(claims.tour?.behind).toBe(false);
+		wants.passkey = 'pending';
+		expect(claims.tour?.behind).toBe(true);
+		expect(claims.passkey?.behind).toBe(false);
+	});
+
 	it('lets a lower claim show once the higher one is destroyed', () => {
 		const passkey = register([{ id: 'passkey', priority: 100 }]);
 		const survey = register([{ id: 'survey', priority: 50 }]);
