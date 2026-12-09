@@ -1,25 +1,28 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { REPO_ROOT } from './app.ts';
 import {
 	AI_HISTORY,
 	checks,
+	createOutcome,
 	dataViewOnly,
 	EXPIRY_MARGIN_MS,
 	findKey,
 	latestDeployment,
 	listedKeys,
+	NoAnswer,
 	PLANTED_FAILURE,
 	plantFailure,
 	retireKey,
 	runKeyGenerations,
 	settledInTime,
-	settledWithin,
 	START_NOT_RUNNING,
 	untilDeadline,
 	versionPage,
+	within,
 	type DataReading,
 	type Line,
 	type ListedKey,
@@ -587,13 +590,12 @@ describe('the settled migration', () => {
 describe('the read key cleanup', () => {
 	const NAME = 'recovery-read-9003-1-clean';
 	const CONFIRMED = 1_765_260_000_000;
+	const AT = new Date(CONFIRMED).toISOString();
 
-	const cleanup = (creating: Promise<unknown> | undefined, keys: () => readonly ListedKey[]) => {
+	const cleanup = (create: Promise<unknown>, keys: () => readonly ListedKey[]) => {
 		const events: string[] = [];
-		void creating?.then(
-			() => events.push('create settled'),
-			() => events.push('create settled')
-		);
+		const creating = createOutcome(create);
+		void creating.then((outcome) => events.push(`create ${outcome}`));
 		const run = retireKey(NAME, {
 			creating,
 			remove: async () => {
@@ -616,15 +618,28 @@ describe('the read key cleanup', () => {
 		expect(await run).toEqual({
 			name: 'Read key deleted, list_deploy_keys confirms',
 			passed: true,
-			ids: `key ${NAME}, confirmed ${new Date(CONFIRMED).toISOString()}`
+			ids: `key ${NAME}, confirmed ${AT}`
 		});
-		expect(events).toEqual(['create settled', 'delete', 'list']);
+		expect(events).toEqual(['create answered', 'delete', 'list']);
 	});
 
-	it('deletes after a create that failed', async () => {
-		const { events, run } = cleanup(Promise.reject(new Error('Convex did not answer.')), () => []);
+	it('confirms after Convex answered the create with an error', async () => {
+		const { events, run } = cleanup(Promise.reject(new Error('Convex answered 400.')), () => []);
 		expect((await run).passed).toBe(true);
-		expect(events).toEqual(['create settled', 'delete', 'list']);
+		expect(events).toEqual(['create answered', 'delete', 'list']);
+	});
+
+	it('stays unconfirmed after a create that got no answer, even with an empty list', async () => {
+		const { events, run } = cleanup(
+			Promise.reject(new NoAnswer('Convex did not answer.')),
+			() => []
+		);
+		expect(await run).toEqual({
+			name: 'Read key cleanup unconfirmed',
+			passed: false,
+			ids: `key ${NAME}, create outcome unknown, checked ${AT}`
+		});
+		expect(events).toEqual(['create no answer', 'delete', 'list']);
 	});
 
 	it('reports cleanup unconfirmed while the create outcome is unknown', async () => {
@@ -632,7 +647,7 @@ describe('the read key cleanup', () => {
 		expect(await run).toEqual({
 			name: 'Read key cleanup unconfirmed',
 			passed: false,
-			ids: `key ${NAME}, create outcome unknown, checked ${new Date(CONFIRMED).toISOString()}`
+			ids: `key ${NAME}, create outcome unknown, checked ${AT}`
 		});
 		expect(events).toEqual([]);
 	});
@@ -641,24 +656,134 @@ describe('the read key cleanup', () => {
 		const still = cleanup(Promise.resolve(null), () =>
 			listedKeys([listed(700, NAME, ['deployment:data:view'])])
 		);
-		expect(await still.run).toMatchObject({
+		expect(await still.run).toEqual({
 			name: 'Read key deleted, list_deploy_keys confirms',
 			passed: false,
-			ids: `key 700 still listed, confirmed ${new Date(CONFIRMED).toISOString()}`
+			ids: `key 700 still listed, confirmed ${AT}`
 		});
 		const silent = cleanup(Promise.resolve(null), () => {
-			throw new Error('Convex did not answer.');
+			throw new NoAnswer('Convex did not answer.');
 		});
-		expect(await silent.run).toMatchObject({
+		expect(await silent.run).toEqual({
 			name: 'Read key cleanup unconfirmed',
-			passed: false
+			passed: false,
+			ids: `key ${NAME}, list_deploy_keys did not answer, checked ${AT}`
 		});
 	});
 
-	it('settles a race only within its budget', async () => {
-		expect(await settledWithin(Promise.resolve(1), 50)).toBe(true);
-		expect(await settledWithin(Promise.reject(new Error('refused')), 50)).toBe(true);
-		expect(await settledWithin(new Promise(() => {}), 20)).toBe(false);
+	it('waits for a promise only within its budget', async () => {
+		expect(await within(Promise.resolve('answered'), 50)).toBe('answered');
+		expect(await within(new Promise(() => {}), 20)).toBe('pending');
+	});
+});
+
+const SIGNAL_PRELOAD = `
+import { appendFileSync } from 'node:fs';
+const trace = (line) => appendFileSync(process.env.RECOVERY_TRACE, line + '\\n');
+const now = Date.now();
+const state = {
+	'SaasStarter/shadow/Backend': { status: 'created', attr: { deploymentName: 'fake-otter-123', url: 'https://fake-otter-123.convex.cloud' } },
+	'SaasStarter/shadow/RunKey': { status: 'replaced', attr: { keyId: 502, expiresAt: now - 600000 }, old: { status: 'created', attr: { keyId: 501, expiresAt: now - 7200000 } } }
+};
+let keys = [];
+globalThis.fetch = async (input, init) => {
+	const pathname = new URL(String(input)).pathname;
+	if (pathname.endsWith('/accounts')) return Response.json({ result: [{ id: 'account-1' }] });
+	if (pathname.endsWith('/deployments')) return Response.json({ result: { deployments: [{ id: 'd-1', created_on: '2026-12-09T00:00:00Z', versions: [{ version_id: 'v-1', percentage: 100 }] }] } });
+	if (pathname.endsWith('/versions')) return Response.json({ result: { items: [{ id: 'v-1' }] }, result_info: { total_count: 1 } });
+	if (pathname.endsWith('/e2e-config.json')) return Response.json({ versionId: 'v-1' });
+	if (pathname.endsWith('/version.json')) return Response.json({ version: process.env.RECOVERY_SHA });
+	if (pathname.endsWith('/create_deploy_key')) {
+		const body = JSON.parse(String(init.body));
+		trace('create started');
+		await Bun.sleep(300);
+		keys = [{ id: 700, name: body.name, creationTime: now, expiresAt: body.expiresAt, allowedActions: body.allowedActions }];
+		return Response.json({ deployKey: 'dev:fake-otter-123|value' });
+	}
+	if (pathname.endsWith('/delete_deploy_key')) {
+		await Bun.sleep(100);
+		keys = [];
+		trace('delete');
+		return Response.json({});
+	}
+	if (pathname.endsWith('/list_deploy_keys')) {
+		trace('list ' + keys.length);
+		return Response.json(keys);
+	}
+	throw new Error('unexpected request ' + pathname);
+};
+const child = (stdout) => ({ stdout: new Response(stdout).body, exited: Promise.resolve(0), kill() {} });
+const row = (document) => JSON.stringify(document) + '\\n';
+const tables = {
+	aiChatThreads: row({ _id: 'k57fixture', threadId: 'e2e-fixture-0f3a7c52-9e1d-4b8a-a6c4-2d5e8f1b9a07-run5' }),
+	aiChatHistoryMigration: row({ _id: 'k58migration', version: 1, status: 'complete', processed: 1 }),
+	user: row({ _id: 'k1admin', email: 'admin@preview.dev' })
+};
+Bun.spawn = (args) => {
+	if (args.includes('state')) return child(JSON.stringify(state));
+	if (args.includes('--porcelain')) return child('');
+	if (args.includes('data')) {
+		trace('data read');
+		return child(tables[args[args.indexOf('data') + 1]] ?? '');
+	}
+	trace('launched ' + args.find((arg) => String(arg).endsWith('.ts')));
+	return child('');
+};
+`;
+
+describe('a signal during the phase', () => {
+	it('stops the phase before any read or deploy and deletes the read key', async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'recovery-signal-'));
+		try {
+			const preload = path.join(dir, 'preload.js');
+			const trace = path.join(dir, 'trace');
+			writeFileSync(preload, SIGNAL_PRELOAD);
+			writeFileSync(trace, '');
+			const child = Bun.spawn(
+				[
+					process.execPath,
+					'--preload',
+					preload,
+					path.join(import.meta.dirname, 'recovery.ts'),
+					'clean',
+					'--stage',
+					'shadow',
+					'--dir',
+					dir,
+					'--sha',
+					SHA
+				],
+				{
+					env: {
+						PATH: process.env.PATH,
+						RECOVERY_TRACE: trace,
+						RECOVERY_SHA: SHA,
+						CLOUDFLARE_ACCOUNT_ID: 'account-1',
+						CLOUDFLARE_API_TOKEN: 'cloudflare-token',
+						CONVEX_ACCESS_TOKEN: 'convex-token',
+						CONVEX_PROJECT_ID: '42',
+						WORKERS_SUBDOMAIN: 'zone'
+					},
+					stdin: 'ignore',
+					stdout: 'pipe',
+					stderr: 'pipe'
+				}
+			);
+			const deadline = Date.now() + 5_000;
+			while (!readFileSync(trace, 'utf8').includes('create started') && Date.now() < deadline)
+				await Bun.sleep(5);
+			child.kill('SIGTERM');
+			const [stdout, exit] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+			const events = readFileSync(trace, 'utf8').trim().split('\n');
+			expect(exit).toBe(1);
+			expect(events).toEqual(['create started', 'list 1', 'delete', 'list 0']);
+			expect(
+				stdout.split('\n').filter((line) => line.startsWith('PASS  Read key deleted'))
+			).toHaveLength(1);
+			expect(stdout).toContain('FAIL  Phase interrupted by SIGTERM');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

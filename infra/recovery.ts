@@ -694,6 +694,11 @@ interface Context {
 	readonly sha: string;
 	readonly workerName: string;
 	readonly origin: string;
+	readonly stop: AbortController;
+}
+
+function checkpoint(ctx: Context): void {
+	if (ctx.stop.signal.aborted) throw new Error('The phase stopped after a signal.');
 }
 
 interface ReadKey {
@@ -722,6 +727,10 @@ function observe(ctx: Context, name: string, value: unknown): void {
 	writeFileSync(privateFile(ctx, `${name}.json`), JSON.stringify(value, null, 2), { mode: 0o600 });
 }
 
+export class NoAnswer extends Error {
+	override readonly name = 'NoAnswer';
+}
+
 async function request(
 	url: string,
 	init: RequestInit,
@@ -731,7 +740,7 @@ async function request(
 	try {
 		return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 	} catch {
-		throw new Error(`${service} did not answer.`);
+		throw new NoAnswer(`${service} did not answer.`);
 	}
 }
 
@@ -838,6 +847,7 @@ async function spawnLogged(
 	cwd: string,
 	env: NodeJS.ProcessEnv
 ): Promise<number> {
+	checkpoint(ctx);
 	const fd = openSync(privateFile(ctx, `${name}.log`), 'a', 0o600);
 	try {
 		return await Bun.spawn([...command], { cwd, env, stdin: 'ignore', stdout: fd, stderr: fd })
@@ -868,6 +878,7 @@ async function capture(
 	env: NodeJS.ProcessEnv,
 	deadline?: number
 ): Promise<{ readonly code: number; readonly stdout: string }> {
+	checkpoint(ctx);
 	const fd = openSync(privateFile(ctx, `${name}.err`), 'a', 0o600);
 	try {
 		const child = Bun.spawn([...command], {
@@ -961,26 +972,28 @@ const readLog = (ctx: Context, name: string) => {
 	}
 };
 
-export async function settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+export type CreateOutcome = 'answered' | 'no answer';
+
+export const createOutcome = (creating: Promise<unknown>): Promise<CreateOutcome> =>
+	creating.then(
+		() => 'answered',
+		(error: unknown) => (error instanceof NoAnswer ? 'no answer' : 'answered')
+	);
+
+export async function within<T>(promise: Promise<T>, ms: number): Promise<T | 'pending'> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<boolean>((resolve) => {
-		timer = setTimeout(() => resolve(false), ms);
+	const timeout = new Promise<'pending'>((resolve) => {
+		timer = setTimeout(() => resolve('pending'), ms);
 	});
 	try {
-		return await Promise.race([
-			promise.then(
-				() => true,
-				() => true
-			),
-			timeout
-		]);
+		return await Promise.race([promise, timeout]);
 	} finally {
 		clearTimeout(timer);
 	}
 }
 
 export interface KeyCleanup {
-	readonly creating: Promise<unknown> | undefined;
+	readonly creating: Promise<CreateOutcome> | undefined;
 	readonly remove: () => Promise<unknown>;
 	readonly list: () => Promise<readonly ListedKey[]>;
 	readonly now: () => number;
@@ -993,12 +1006,15 @@ export async function retireKey(name: string, cleanup: KeyCleanup): Promise<Line
 		passed: false,
 		ids: `key ${name}, ${reason}`
 	});
-	if (cleanup.creating !== undefined && !(await settledWithin(cleanup.creating, cleanup.waitMs)))
+	const outcome =
+		cleanup.creating === undefined ? 'answered' : await within(cleanup.creating, cleanup.waitMs);
+	if (outcome === 'pending')
 		return unconfirmed(`create outcome unknown, checked ${iso(cleanup.now())}`);
 	await cleanup.remove().catch(() => undefined);
 	try {
 		const left = findKey(await cleanup.list(), name);
 		const confirmed = iso(cleanup.now());
+		if (outcome === 'no answer') return unconfirmed(`create outcome unknown, checked ${confirmed}`);
 		return {
 			name: 'Read key deleted, list_deploy_keys confirms',
 			passed: left === undefined,
@@ -1008,7 +1024,7 @@ export async function retireKey(name: string, cleanup: KeyCleanup): Promise<Line
 					: `key ${left.id} still listed, confirmed ${confirmed}`
 		};
 	} catch {
-		return unconfirmed(`list_deploy_keys did not answer, confirmed ${iso(cleanup.now())}`);
+		return unconfirmed(`list_deploy_keys did not answer, checked ${iso(cleanup.now())}`);
 	}
 }
 
@@ -1019,7 +1035,7 @@ async function withReadKey(
 ): Promise<boolean> {
 	const name = `recovery-read-${ctx.env.GITHUB_RUN_ID ?? 'local'}-${ctx.env.GITHUB_RUN_ATTEMPT ?? '1'}-${ctx.phase}`;
 	const expiresAt = Date.now() + READ_KEY_LIFETIME_MS;
-	let creating: Promise<unknown> | undefined;
+	let creating: Promise<CreateOutcome> | undefined;
 	let retired: Promise<boolean> | undefined;
 	const retire = () =>
 		(retired ??= retireKey(name, {
@@ -1030,10 +1046,9 @@ async function withReadKey(
 			now: () => Date.now(),
 			waitMs: CREATE_WAIT_MS
 		}).then((line) => report(ctx, [line])));
-	let interrupted = false;
 	const interrupt = (signal: NodeJS.Signals) => {
-		if (interrupted) return;
-		interrupted = true;
+		if (ctx.stop.signal.aborted) return;
+		ctx.stop.abort(signal);
 		void retire().then(() => {
 			report(ctx, [{ name: `Phase interrupted by ${signal}`, passed: false }]);
 			process.exit(1);
@@ -1042,12 +1057,13 @@ async function withReadKey(
 	process.on('SIGINT', interrupt);
 	process.on('SIGTERM', interrupt);
 	try {
-		creating = convexPost(ctx, deployment, 'create_deploy_key', {
+		const create = convexPost(ctx, deployment, 'create_deploy_key', {
 			name,
 			allowedActions: [...READ_KEY_ACTIONS],
 			expiresAt
 		});
-		const created = await creating.catch((error: unknown) => {
+		creating = createOutcome(create);
+		const created = await create.catch((error: unknown) => {
 			throw new Error(
 				`Convex refused a read key with ${READ_KEY_ACTIONS.join(', ')} only (${error instanceof Error ? error.message : 'no answer'}); no broader key was minted.`,
 				{ cause: error }
@@ -1073,6 +1089,7 @@ async function withReadKey(
 				ids: `key ${key.id}, created ${iso(createdAt)}, expiresAt ${iso(key.expiresAt)}`
 			}
 		]);
+		checkpoint(ctx);
 		const passed = await use(key);
 		return (await retire()) && passed;
 	} catch (error) {
@@ -1154,6 +1171,7 @@ async function readData(
 }
 
 async function plantFixture(ctx: Context, convexUrl: string): Promise<string> {
+	checkpoint(ctx);
 	const secret = required(ctx.env, 'AUTH_E2E_TEST_SECRET');
 	const fixtureToken = `e2e-fixture-${randomUUID()}`;
 	const now = Date.now();
@@ -1321,7 +1339,8 @@ async function main(args: readonly string[], env: NodeJS.ProcessEnv): Promise<nu
 		phase,
 		sha: values.sha ?? '',
 		workerName: stage.workerName,
-		origin: stage.platformUrl
+		origin: stage.platformUrl,
+		stop: new AbortController()
 	};
 	const accounts = await fetchJson(
 		`${CLOUDFLARE_API}/accounts`,
