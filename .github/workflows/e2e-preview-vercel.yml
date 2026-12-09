@@ -25,8 +25,10 @@ jobs:
     permissions:
       statuses: write
       contents: read
-    # Only run on successful Vercel preview deployments
+    # Only successful Vercel preview deployments. 'Preview' also matches the
+    # URL-less 'preview' deployments of Actions jobs, since == ignores case.
     if: |
+      github.event.deployment.creator.login == 'vercel[bot]' &&
       github.event.deployment_status.state == 'success' &&
       github.event.deployment_status.environment == 'Preview'
 
@@ -122,6 +124,7 @@ jobs:
     # deployment_status also fires for pending/in_progress/queued, so gate on
     # explicit terminal failure states only
     if: |
+      github.event.deployment.creator.login == 'vercel[bot]' &&
       github.event.deployment_status.environment == 'Preview' &&
       (github.event.deployment_status.state == 'failure' || github.event.deployment_status.state == 'error')
     steps:
