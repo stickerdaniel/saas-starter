@@ -628,6 +628,24 @@ describe('Escape on a desktop', () => {
 	});
 });
 
+describe('admission deadline', () => {
+	it('gives way for this document when the status read stalls', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			const { tour, admit, api } = setup(await freshDocument());
+			api.status.mockReturnValue(new Promise(() => {}));
+			admit();
+			vi.advanceTimersByTime(3999);
+			expect(document.documentElement.dataset.tourAdmission).toBeUndefined();
+			vi.advanceTimersByTime(1);
+			expect(document.documentElement.dataset.tourAdmission).toBe('skipped-status');
+			expect(tour.run).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('finished hint', () => {
 	it('remembers a finished tour for the next document before its status read', async () => {
 		localStorage.clear();
@@ -637,7 +655,7 @@ describe('finished hint', () => {
 		await settle(first.admit, () => document.documentElement.dataset.tourAdmission !== undefined);
 		const next = setup(await freshDocument());
 		expect(next.tour.finishedBy('ada')).toBe(true);
-		expect(next.tour.finishedBy(undefined)).toBe(true);
+		expect(next.tour.finishedBy(undefined)).toBe(false);
 		expect(next.tour.finishedBy('bob')).toBe(false);
 	});
 

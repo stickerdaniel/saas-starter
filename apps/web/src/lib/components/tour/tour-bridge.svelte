@@ -13,7 +13,11 @@
 	import type { AppTour, TourIdentity, TourRun } from './tour-controller.svelte.ts';
 	import TourCard from './tour-card.svelte';
 
-	let { tour, sidebarElement }: { tour: AppTour; sidebarElement: HTMLElement | null } = $props();
+	let {
+		tour,
+		sidebarElement,
+		viewerId
+	}: { tour: AppTour; sidebarElement: HTMLElement | null; viewerId: string | undefined } = $props();
 
 	const ANCHOR_LOSS_MS = 2000;
 	const TABBABLE =
@@ -25,7 +29,7 @@
 	const interruption = claim('tour', 300, () => {
 		if (tour.run) return 'show';
 		if (documentAdmission.settled) return 'none';
-		return tour.finishedBy(session.current.data?.user.id) ? 'none' : 'pending';
+		return tour.finishedBy(session.current.data?.user.id ?? viewerId) ? 'none' : 'pending';
 	});
 	let card = $state<HTMLElement | null>(null);
 

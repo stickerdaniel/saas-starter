@@ -55,6 +55,7 @@ export type TourRun = {
 type SheetHandlers = NonNullable<ComponentProps<typeof SidebarRoot>['mobileSheetContentProps']>;
 
 const ANCHOR_WAIT_MS = 2000;
+const ADMISSION_WAIT_MS = 4000;
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const skip = (reason: SkipReason): Admission => ({ kind: 'skipped', reason });
@@ -132,13 +133,9 @@ export class AppTour {
 		return `tour:${this.tour.id}:finished-by`;
 	}
 
-	/**
-	 * True when this browser saw the user finish the tour. Before the session resolves, the
-	 * last user who finished it stands in. The server status still decides whether the tour starts.
-	 */
+	/** True when this browser saw the user finish the tour; the server status still decides. */
 	finishedBy(userId: string | undefined): boolean {
-		const finished = readItem('local', this.#finishedKey);
-		return typeof finished === 'string' && (userId === undefined || finished === userId);
+		return userId !== undefined && readItem('local', this.#finishedKey) === userId;
 	}
 
 	#remember(userId: string, status: StatusSignal): void {
@@ -180,7 +177,15 @@ export class AppTour {
 		const input = () => this.#readmit?.();
 		window.addEventListener('keydown', input, { capture: true });
 		window.addEventListener('pointerdown', input, { capture: true });
+		// A tour still undecided at the deadline gives way for this page load, so a stalled
+		// session or status read cannot hold back the interruptions below it.
+		const deadline = setTimeout(() => {
+			if (!documentAdmission.settled && !this.#autoPending && !this.run) {
+				documentAdmission.settle({ kind: 'skipped', reason: 'status' });
+			}
+		}, ADMISSION_WAIT_MS);
 		return () => {
+			clearTimeout(deadline);
 			window.removeEventListener('keydown', input, { capture: true });
 			window.removeEventListener('pointerdown', input, { capture: true });
 			this.#readmit = null;

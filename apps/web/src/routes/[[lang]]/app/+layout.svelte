@@ -159,7 +159,7 @@
 <svelte:document onkeydown={handleKeydown} />
 
 {#snippet tourBridge({ sidebarElement }: ShellTourBridge)}
-	<TourBridge tour={appTour} {sidebarElement} />
+	<TourBridge tour={appTour} {sidebarElement} viewerId={viewer?._id} />
 {/snippet}
 
 <SupportTicketMigrationBootstrap />

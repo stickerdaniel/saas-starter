@@ -7,6 +7,7 @@ import { resolveSiteUrl } from './utils/site-url';
 import { submitSignInForm, waitForAuthenticated } from './utils/auth';
 import { getPreviewBypass } from './utils/preview-bypass';
 import { ownTestEmail } from './utils/owned-test-data';
+import { completeAppTour } from './utils/tour';
 
 // Cheaper layers rejected because: the authenticated route handoff, browser
 // WebAuthn ceremony, and persisted registration must agree on the deployed
@@ -258,6 +259,7 @@ test('keeps the OAuth offer in the sidebar across the mobile breakpoint', async 
 			data: { email, password }
 		});
 		expect(signin.ok()).toBe(true);
+		await completeAppTour(page.request);
 		await page.setViewportSize({ width: 1440, height: 900 });
 		// The Google callback lands with this marker already stored; a real provider round trip is
 		// out of reach. Seeding only this document keeps any other hydrating page from consuming it.
