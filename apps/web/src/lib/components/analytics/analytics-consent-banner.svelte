@@ -33,7 +33,7 @@
 	// The banner keeps its claim while its element exists, fade-out included, so a lower
 	// interruption such as the passkey offer never appears under it.
 	let present = $state(false);
-	const interruption = claim('consent', 200, () => (present ? 'show' : want));
+	const interruption = claim('consent', () => (present ? 'show' : want));
 	const open = $derived(want === 'show' && interruption.ahead.length === 0);
 
 	function allow(): void {

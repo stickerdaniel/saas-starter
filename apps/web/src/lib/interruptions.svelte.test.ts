@@ -9,7 +9,9 @@ vi.mock('svelte', () =>
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 vi.mock('$app/env', () => ({ browser: true }));
 
-const { claim } = await import('./interruptions.svelte.ts');
+const { interruptions } = await import('./interruptions.svelte.ts');
+const claim = interruptions(['tour', 'consent', 'passkey', 'survey']);
+type Id = 'tour' | 'consent' | 'passkey' | 'survey';
 
 const roots: Array<() => void> = [];
 
@@ -17,19 +19,19 @@ afterEach(() => {
 	for (const release of roots.splice(0)) release();
 });
 
-function register(entries: Array<{ id: string; priority: number }>) {
-	const wants = $state<Record<string, Want>>({});
-	const claims: Record<string, Interruption> = {};
-	for (const { id, priority } of entries) {
+function register(ids: Id[]) {
+	const wants = $state<Partial<Record<Id, Want>>>({});
+	const claims: Partial<Record<Id, Interruption<Id>>> = {};
+	for (const id of ids) {
 		wants[id] = 'none';
 		roots.push(
 			$effect.root(() => {
-				claims[id] = claim(id, priority, () => wants[id] ?? 'none');
+				claims[id] = claim(id, () => wants[id] ?? 'none');
 			})
 		);
 	}
 	flushSync();
-	const showing = () => Object.keys(claims).filter((id) => claims[id]?.shows);
+	const showing = () => ids.filter((id) => claims[id]?.shows);
 	return { wants, claims, showing };
 }
 
@@ -37,13 +39,8 @@ const WANTS: Want[] = ['none', 'pending', 'show'];
 
 describe('interruption claims', () => {
 	it('shows at most one claim, the highest that wants to show behind no pending claim', () => {
-		const { wants, showing } = register([
-			{ id: 'passkey', priority: 100 },
-			{ id: 'tour', priority: 300 },
-			{ id: 'survey', priority: 100 },
-			{ id: 'consent', priority: 200 }
-		]);
-		const order = ['tour', 'consent', 'passkey', 'survey'];
+		const { wants, showing } = register(['passkey', 'tour', 'survey', 'consent']);
+		const order: Id[] = ['tour', 'consent', 'passkey', 'survey'];
 		for (const consent of WANTS)
 			for (const passkey of WANTS)
 				for (const tour of WANTS)
@@ -56,11 +53,7 @@ describe('interruption claims', () => {
 	});
 
 	it('lists the higher claims that still show or decide, highest first', () => {
-		const { wants, claims } = register([
-			{ id: 'consent', priority: 200 },
-			{ id: 'passkey', priority: 100 },
-			{ id: 'tour', priority: 300 }
-		]);
+		const { wants, claims } = register(['consent', 'passkey', 'tour']);
 		Object.assign(wants, { tour: 'pending', consent: 'show', passkey: 'pending' });
 		expect(claims.passkey?.ahead).toEqual([
 			{ id: 'tour', want: 'pending' },
@@ -72,11 +65,7 @@ describe('interruption claims', () => {
 	});
 
 	it('reports whether a lower claim still shows or decides', () => {
-		const { wants, claims } = register([
-			{ id: 'tour', priority: 300 },
-			{ id: 'consent', priority: 200 },
-			{ id: 'passkey', priority: 100 }
-		]);
+		const { wants, claims } = register(['tour', 'consent', 'passkey']);
 		Object.assign(wants, { tour: 'pending', consent: 'none', passkey: 'none' });
 		expect(claims.tour?.behind).toBe(false);
 		wants.passkey = 'pending';
@@ -85,8 +74,8 @@ describe('interruption claims', () => {
 	});
 
 	it('lets a lower claim show once the higher one is destroyed', () => {
-		const passkey = register([{ id: 'passkey', priority: 100 }]);
-		const survey = register([{ id: 'survey', priority: 50 }]);
+		const passkey = register(['passkey']);
+		const survey = register(['survey']);
 		passkey.wants.passkey = 'show';
 		survey.wants.survey = 'show';
 		expect(survey.showing()).toEqual([]);

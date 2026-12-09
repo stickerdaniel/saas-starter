@@ -32,7 +32,7 @@
 		if (documentAdmission.settled) return 'none';
 		return tour.finishedBy(session.current.data?.user.id ?? viewerId) ? 'none' : 'pending';
 	};
-	const interruption = claim('tour', 300, want);
+	const interruption = claim('tour', want);
 	let card = $state<HTMLElement | null>(null);
 	let admissionExpired = $state(false);
 
