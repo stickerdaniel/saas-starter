@@ -223,7 +223,7 @@ describe('organization invitations', () => {
 		expect(sent.map((email) => email.to)).toEqual(['first@closure.test', 'first@closure.test']);
 	});
 
-	it('mails one address at most five times an hour across organizations', async () => {
+	it('allows one address a burst of five invitation emails across organizations', async () => {
 		const t = harness();
 		const { owner, organizationId } = await organizationOf(t);
 		const other = await organizationOf(t);
