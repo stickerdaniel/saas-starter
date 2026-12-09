@@ -18,6 +18,11 @@ describe('Better Auth seed user adapter', () => {
 		expect(
 			readSeedUser({ _id: 'u', email: 'a@example.test', role: 'admin', emailVerified: true })
 		).toEqual({ _id: 'u', email: 'a@example.test', role: 'admin', emailVerified: true });
+		expect(readSeedUser({ _id: 'u', email: 'a@example.test', closedAt: 7 })).toEqual({
+			_id: 'u',
+			email: 'a@example.test',
+			closedAt: 7
+		});
 	});
 	it.each([
 		{},
@@ -26,7 +31,8 @@ describe('Better Auth seed user adapter', () => {
 		{ _id: 1, email: 'a' },
 		{ _id: 'u', email: null },
 		{ _id: 'u', email: 'a', role: 2 },
-		{ _id: 'u', email: 'a', emailVerified: 'true' }
+		{ _id: 'u', email: 'a', emailVerified: 'true' },
+		{ _id: 'u', email: 'a', closedAt: '7' }
 	])('rejects malformed component record %j rather than granting seed privileges', (record) => {
 		expect(() => readSeedUser(record)).toThrow();
 	});
