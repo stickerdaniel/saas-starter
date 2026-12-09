@@ -7,7 +7,7 @@
 	import { isVisitor } from '@repo/backend/confect/utils/visitor.ts';
 	import { authClient } from '#lib/auth-client.js';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
-	import { claim } from '#lib/interruptions.svelte.ts';
+	import { claim, type Want } from '#lib/interruptions.svelte.ts';
 	import { documentAdmission, type AdmissionSignals } from './admission.svelte.ts';
 	import { cardWidth, placeCard, PAD, type PlacementInput } from './placement';
 	import type { AppTour, TourIdentity, TourRun } from './tour-controller.svelte.ts';
@@ -27,11 +27,12 @@
 	const sidebar = useSidebar();
 	const auth = useAuth();
 	const session = fromStore(authClient.useSession());
-	const interruption = claim('tour', 300, () => {
+	const want = (): Want => {
 		if (tour.run) return 'show';
 		if (documentAdmission.settled) return 'none';
 		return tour.finishedBy(session.current.data?.user.id ?? viewerId) ? 'none' : 'pending';
-	});
+	};
+	const interruption = claim('tour', 300, want);
 	let card = $state<HTMLElement | null>(null);
 	let admissionExpired = $state(false);
 
@@ -99,7 +100,9 @@
 	// A tour still undecided at the deadline gives way for this page load, but only to an
 	// interruption that waits behind it; with nothing behind, a slow status read still starts it.
 	$effect(() => {
-		if (admissionExpired && interruption.behind) untrack(() => tour.giveWay());
+		if (admissionExpired && want() === 'pending' && interruption.behind) {
+			untrack(() => tour.giveWay());
+		}
 	});
 
 	$effect(() => {
