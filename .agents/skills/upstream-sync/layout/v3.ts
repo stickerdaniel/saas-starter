@@ -495,7 +495,8 @@ export const BASE_RULES: ReadonlyArray<MoveRule<StarterWorkspace>> = [
 		'scripts/__fixtures__/static-checks/',
 		'scripts/__fixtures__/template-setup/',
 		'scripts/english-policy/',
-		'scripts/knowledge-policy/'
+		'scripts/knowledge-policy/',
+		'scripts/static-checks/'
 	]),
 	...files('root', 'scripts/', 'scripts/', ROOT_SCRIPTS),
 
