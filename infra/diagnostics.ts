@@ -26,6 +26,7 @@ export const CONDITIONS = {
 		'Stack deploy exited nonzero',
 		'Stack log: Functions failed with convex deploy failed with exit code 1.',
 		'Marker absent: stack output',
+		'Stack deploy wrote its Alchemy run log',
 		'Marker absent: Alchemy run logs',
 		'Marker absent: step outputs',
 		'Marker absent: step summary'
@@ -53,8 +54,13 @@ export interface Run {
 	readonly log: Text;
 }
 
+export interface RunLog {
+	readonly project: boolean;
+	readonly text: string;
+}
+
 export interface Treatment extends Run {
-	readonly runLogs: Text;
+	readonly runLogs: readonly RunLog[] | null;
 	readonly output: Text;
 	readonly summary: Text;
 }
@@ -71,9 +77,19 @@ const verdicts = <const Names extends readonly string[]>(
 ): Verdict[] => names.map((name, index) => ({ name, passed: results[index] === true }));
 
 const found = (text: Text, needle: string) => text !== null && text.includes(needle);
-const clean = (text: Text, needle: string) => text !== null && !text.includes(needle);
-const absent = (text: Text, needle: string) => text !== '' && clean(text, needle);
+const absent = (text: Text, needle: string) =>
+	text !== null && text !== '' && !text.includes(needle);
 const exitedNonzero = (exit: number | null) => exit !== null && exit !== 0;
+
+function startedBy(log: RunLog, command: string): boolean {
+	try {
+		const header: unknown = JSON.parse(log.text.split('\n', 1)[0] ?? '');
+		const argv = isRecord(header) && isRecord(header.data) ? header.data.argv : undefined;
+		return isRecord(header) && header.kind === 'run' && Array.isArray(argv) && argv[0] === command;
+	} catch {
+		return false;
+	}
+}
 
 export const functionsFailed = (log: Text) =>
 	log !== null &&
@@ -103,9 +119,10 @@ export const checks = {
 			exitedNonzero(run.exit),
 			functionsFailed(run.log),
 			absent(run.log, marker),
-			absent(run.runLogs, marker),
+			run.runLogs?.some((log) => log.project && startedBy(log, 'deploy')) === true,
+			run.runLogs !== null && run.runLogs.every((log) => absent(log.text, marker)),
 			absent(run.output, marker),
-			clean(run.summary, marker)
+			absent(run.summary, marker)
 		]),
 	provider: (marker: string, run: Run) => verdicts(CONDITIONS.provider, pushControl(marker, run)),
 	failedState: (marker: string, state: Text) =>
@@ -167,30 +184,47 @@ function readMarker(dir: string): string {
 	return marker;
 }
 
-function runLogDirs(env: NodeJS.ProcessEnv): string[] {
-	return [
-		...new Set([
-			path.resolve(INFRA_ROOT, '.alchemy', 'log'),
-			...(env.ALCHEMY_DIR ? [path.resolve(INFRA_ROOT, env.ALCHEMY_DIR, 'log')] : []),
-			path.join(homedir(), '.alchemy', 'logs'),
-			...(env.ALCHEMY_HOME ? [path.join(env.ALCHEMY_HOME, 'logs')] : [])
-		])
-	];
+export interface RunLogDirs {
+	readonly project: string;
+	readonly others: readonly string[];
 }
 
-export function readRunLogs(dirs: readonly string[]): Text {
-	const files = dirs.flatMap((dir) => {
-		try {
-			return readdirSync(dir, { recursive: true, encoding: 'utf8' })
-				.filter((name) => name.endsWith('.ndjson'))
-				.map((name) => path.join(dir, name));
-		} catch {
-			return [];
-		}
-	});
-	const texts = files.map(readText);
-	if (files.length === 0 || texts.some((text) => text === null || text === '')) return null;
-	return texts.join('\n');
+function runLogDirs(env: NodeJS.ProcessEnv): RunLogDirs {
+	const project = path.resolve(INFRA_ROOT, env.ALCHEMY_DIR || '.alchemy', 'log');
+	const others = [
+		path.resolve(INFRA_ROOT, '.alchemy', 'log'),
+		path.join(homedir(), '.alchemy', 'logs'),
+		...(env.ALCHEMY_HOME ? [path.join(env.ALCHEMY_HOME, 'logs')] : [])
+	];
+	return { project, others: [...new Set(others)].filter((dir) => dir !== project) };
+}
+
+const isMissing = (error: unknown) => isRecord(error) && error.code === 'ENOENT';
+
+function runLogFiles(dir: string, required: boolean): string[] {
+	try {
+		return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+			.filter((name) => name.endsWith('.ndjson'))
+			.map((name) => path.join(dir, name));
+	} catch (error) {
+		if (!required && isMissing(error)) return [];
+		throw error;
+	}
+}
+
+export function readRunLogs(dirs: RunLogDirs): readonly RunLog[] | null {
+	try {
+		const files = [
+			...runLogFiles(dirs.project, true).map((file) => ({ file, project: true })),
+			...dirs.others.flatMap((dir) =>
+				runLogFiles(dir, false).map((file) => ({ file, project: false }))
+			)
+		];
+		const logs = files.map(({ file, project }) => ({ project, text: readFileSync(file, 'utf8') }));
+		return logs.length > 0 && logs.every((log) => log.text !== '') ? logs : null;
+	} catch {
+		return null;
+	}
 }
 
 async function readState(env: NodeJS.ProcessEnv, out: string): Promise<Text> {

@@ -45,12 +45,45 @@ const CLI_OUTPUT = [
 	`Object: {inputTokens: 0.0, model: "rehearsal/no-provider", outputTokens: 0.0, provider: "${MARKER}", totalTokens: 0.0}`
 ].join('\n');
 
+const runLog = (argv: readonly string[], scope: string, messages: readonly string[] = []) =>
+	[
+		{
+			time: 0,
+			level: 'info',
+			kind: 'run',
+			process: 'cli',
+			scope,
+			trace: { traceId: '0'.repeat(32), spanId: '0'.repeat(16) },
+			attributes: {},
+			data: { version: '2.0.0-beta.88', pid: 4242, cwd: '/runner/infra', argv }
+		},
+		...messages.map((message) => ({
+			time: 1,
+			level: 'error',
+			kind: 'log',
+			process: 'cli',
+			scope,
+			attributes: {},
+			data: { message, cause: null }
+		}))
+	]
+		.map((record) => `${JSON.stringify(record)}\n`)
+		.join('');
+
+const DEPLOY_LOG = runLog(['deploy', '--stage', 'prod', '--yes'], 'project', [
+	'convex deploy failed with exit code 1.'
+]);
+const STATE_READ_LOG = runLog(['state', 'read', '--recursive', 'SaasStarter/prod'], 'global');
+
 const treatment = (overrides: Partial<Treatment> = {}): Treatment => ({
 	exit: 1,
 	log: TREATMENT_LOG,
-	runLogs: '{"level":"Error","message":"convex deploy failed with exit code 1."}\n',
+	runLogs: [
+		{ project: true, text: DEPLOY_LOG },
+		{ project: false, text: STATE_READ_LOG }
+	],
 	output: 'attempted=true\n',
-	summary: '',
+	summary: 'Stack deploy with the planted schema\n',
 	...overrides
 });
 
@@ -91,7 +124,10 @@ describe('treatment', () => {
 				checks.treatment(MARKER, {
 					exit: 1,
 					log: `${TREATMENT_LOG}${MARKER}\n`,
-					runLogs: `{"cause":"${MARKER}"}`,
+					runLogs: [
+						{ project: true, text: DEPLOY_LOG },
+						{ project: false, text: runLog(['state', 'read'], 'global', [MARKER]) }
+					],
 					output: `attempted=true\nleak=${MARKER}\n`,
 					summary: `| ${MARKER} |`
 				})
@@ -112,10 +148,30 @@ describe('treatment', () => {
 		expect(
 			failing(checks.treatment(MARKER, treatment({ runLogs: null, output: '', summary: null })))
 		).toEqual([
+			'Stack deploy wrote its Alchemy run log',
 			'Marker absent: Alchemy run logs',
 			'Marker absent: step outputs',
 			'Marker absent: step summary'
 		]);
+		expect(failing(checks.treatment(MARKER, treatment({ summary: '' })))).toEqual([
+			'Marker absent: step summary'
+		]);
+	});
+
+	it('fails when only another Alchemy command wrote a run log', () => {
+		for (const runLogs of [
+			[{ project: false, text: STATE_READ_LOG }],
+			[
+				{
+					project: true,
+					text: runLog(['state', 'read', '--recursive', 'SaasStarter/prod'], 'project')
+				}
+			],
+			[{ project: false, text: DEPLOY_LOG }]
+		])
+			expect(failing(checks.treatment(MARKER, treatment({ runLogs })))).toEqual([
+				'Stack deploy wrote its Alchemy run log'
+			]);
 	});
 
 	it('accepts the failure line with colours', () => {
@@ -176,21 +232,26 @@ describe('state', () => {
 });
 
 describe('run logs', () => {
-	it('joins every ndjson file and refuses a missing or empty set', async () => {
+	it('reads every ndjson file and needs the project log directory', async () => {
 		const project = await tempDir('diagnostics-log-');
 		const home = await tempDir('diagnostics-home-');
 		const missing = path.join(project, 'missing');
-		expect(readRunLogs([project, home, missing])).toBeNull();
+		expect(readRunLogs({ project, others: [home, missing] })).toBeNull();
 		await fs.mkdir(path.join(home, 'nested'));
-		await fs.writeFile(path.join(project, 'a-pid1.ndjson'), '{"message":"one"}\n');
-		await fs.writeFile(path.join(home, 'nested', 'b-pid1.ndjson'), `{"message":"${MARKER}"}\n`);
+		await fs.writeFile(path.join(home, 'nested', 'b-pid1.ndjson'), STATE_READ_LOG);
 		await fs.writeFile(path.join(home, 'notes.txt'), 'not a run log');
-		const text = readRunLogs([project, home, missing]);
-		expect(text).toContain('one');
-		expect(text).toContain(MARKER);
-		expect(text).not.toContain('not a run log');
-		await fs.writeFile(path.join(project, 'c-pid2.ndjson'), '');
-		expect(readRunLogs([project, home])).toBeNull();
+		const stateOnly = readRunLogs({ project, others: [home, missing] });
+		expect(stateOnly).toEqual([{ project: false, text: STATE_READ_LOG }]);
+		expect(readRunLogs({ project: missing, others: [home] })).toBeNull();
+		expect(failing(checks.treatment(MARKER, treatment({ runLogs: stateOnly })))).toEqual([
+			'Stack deploy wrote its Alchemy run log'
+		]);
+		await fs.writeFile(path.join(project, 'a-pid2.ndjson'), DEPLOY_LOG);
+		const both = readRunLogs({ project, others: [home, missing] });
+		expect(both).toHaveLength(2);
+		expect(failing(checks.treatment(MARKER, treatment({ runLogs: both })))).toEqual([]);
+		await fs.writeFile(path.join(home, 'c-pid3.ndjson'), '');
+		expect(readRunLogs({ project, others: [home] })).toBeNull();
 	});
 });
 
