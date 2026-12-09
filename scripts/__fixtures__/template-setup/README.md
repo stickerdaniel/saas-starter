@@ -25,24 +25,12 @@ Start the app with a local Convex backend and a seeded admin account.
 
 <!-- template-only -->
 
-Create a project with the CLI. It downloads a pinned template revision, runs `bun run setup` with your branding, and installs dependencies:
-
 ```bash
-npm create saas-starter@latest my-app
+bun create saas-starter@latest my-app
+cd my-app && bun run dev
 ```
-
-Alternatively, use `bun create saas-starter@latest my-app` or `npx create-saas-starter@latest my-app`. See the [CLI README](https://github.com/stickerdaniel/saas-starter/blob/main/packages/create-saas-starter/README.md) for options and requirements. When it finishes, run `bun run dev` inside `my-app`.
-
-To create a GitHub template repository instead, run the commands below and then [rebrand it](#rebrand-the-template):
 
 <!-- /template-only -->
-
-```bash
-gh repo create my-saas-product --template stickerdaniel/saas-starter --clone
-cd my-saas-product
-bun install
-bun run dev
-```
 
 Visit the URL printed by `bun run dev` (a stable per-project port) and sign in:
 

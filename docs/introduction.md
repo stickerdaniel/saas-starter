@@ -33,7 +33,7 @@ Your product is its own repository with its own branding and features. Template 
 - **Down:** `bun run upstream:sync` finds where your product split off, `bun run upstream:changes` lists every template commit since, and an agent skill reviews each one against what your product changed.
 - **Up:** `bun run upstream:report` measures which of your fixes touched template code, so you can send the ones that matter back and every product gets them.
 
-Pick how your product receives template changes before you create it: [update models](update-models.md).
+[Receive starter updates](update-models.md) covers both directions in detail.
 
 ## Next steps
 
