@@ -193,6 +193,7 @@
 			window.removeEventListener('resize', place);
 			document.removeEventListener('scroll', place, true);
 			anchor?.removeAttribute('data-tour-current');
+			delete document.documentElement.dataset.tourActive;
 		};
 	}
 
@@ -217,9 +218,9 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => tour.desktopEscape(event)} />
+<svelte:window onkeydown={(event) => interruption.shows && tour.desktopEscape(event)} />
 
-{#if target && tour.run}
+{#if target && tour.run && interruption.shows}
 	<Portal to={target}>
 		<TourCard
 			bind:ref={card}

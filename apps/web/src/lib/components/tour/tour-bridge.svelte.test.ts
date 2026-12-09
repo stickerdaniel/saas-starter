@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Svelte from 'svelte';
 import type { TourStatus } from './tours';
+import type * as Interruptions from '#lib/interruptions.svelte.ts';
 
 const factories = vi.hoisted(() => ({
 	svelte: () =>
@@ -81,11 +82,18 @@ afterEach(async () => {
 	document.body.replaceChildren();
 });
 
-async function page({ consentPending }: { consentPending: boolean }) {
+async function page({ consentPending, order }: { consentPending: boolean; order?: string[] }) {
 	vi.resetModules();
 	vi.doMock('svelte', factories.svelte);
 	vi.doMock('#lib/auth-client.js', factories.authClient);
 	vi.doMock('@tolgee/svelte', factories.tolgee);
+	vi.doUnmock('#lib/interruptions.svelte.ts');
+	if (order) {
+		vi.doMock('#lib/interruptions.svelte.ts', async () => {
+			const actual = await vi.importActual<typeof Interruptions>('#lib/interruptions.svelte.ts');
+			return { ...actual, claim: actual.interruptions(order) };
+		});
+	}
 	svelte = await import('svelte');
 	const { default: Bridge } = await import('./tour-bridge.svelte');
 	const { default: Consent } = await import('../test-fixtures/ConsentEscapeHarness.svelte');
@@ -116,7 +124,7 @@ async function page({ consentPending }: { consentPending: boolean }) {
 		})
 	);
 	svelte.flushSync();
-	return reply;
+	return { reply, preferences };
 }
 
 async function advance(ms: number) {
@@ -126,7 +134,7 @@ async function advance(ms: number) {
 
 describe('tour admission deadline', () => {
 	it('starts a slow tour when nothing waits behind it', async () => {
-		const reply = await page({ consentPending: false });
+		const { reply } = await page({ consentPending: false });
 		await advance(5000);
 		reply.resolve(null);
 		await advance(0);
@@ -134,7 +142,7 @@ describe('tour admission deadline', () => {
 	});
 
 	it('lets a waiting consent banner show after 4 s', async () => {
-		const reply = await page({ consentPending: true });
+		const { reply } = await page({ consentPending: true });
 		await advance(3999);
 		expect(banner()).toBe(false);
 		await advance(1);
@@ -146,12 +154,30 @@ describe('tour admission deadline', () => {
 
 	it('starts the tour over a banner that a finished hint let through, without overlap', async () => {
 		localStorage.setItem('tour:app-shell:finished-by', 'ada');
-		const reply = await page({ consentPending: true });
+		const { reply } = await page({ consentPending: true });
 		expect(banner()).toBe(true);
 		await advance(5000);
 		reply.resolve(null);
 		await advance(0);
 		expect(card()).toBe(true);
 		expect(banner()).toBe(false);
+	});
+});
+
+describe('an open tour under a higher interruption', () => {
+	it('hides its card while the higher interruption shows', async () => {
+		const { reply, preferences } = await page({
+			consentPending: false,
+			order: ['consent', 'tour', 'passkey']
+		});
+		reply.resolve(null);
+		await advance(0);
+		expect(card()).toBe(true);
+		preferences.state = { enabled: true, status: 'pending', bannerOpen: true };
+		await advance(0);
+		expect({ banner: banner(), card: card() }).toEqual({ banner: true, card: false });
+		preferences.state = { enabled: true, status: 'denied', bannerOpen: false };
+		await advance(300);
+		expect({ banner: banner(), card: card() }).toEqual({ banner: false, card: true });
 	});
 });

@@ -310,10 +310,12 @@ it('keeps the offer claim undecided while the OAuth sign-in looks up the offer',
 	pendingOAuthProvider.current = 'google';
 	await mountOffer(true, false, false);
 	expect(offerDeciding()).toBe(true);
+	expect(document.querySelector('form')).toBeNull();
 	const lookup = offerPasskeyAfterOAuth(commitOAuthSuccessIfPending()!);
 	await tick();
 	expect(pendingOAuthProvider.current).toBeNull();
 	expect(offerDeciding()).toBe(true);
+	expect(document.querySelector('form')).toBeNull();
 	answer({ data: { session: { id: 'session-a', createdAt: new Date(0) } }, error: null });
 	await lookup;
 	await vi.waitFor(() => expect(offerDeciding()).toBe(false));
