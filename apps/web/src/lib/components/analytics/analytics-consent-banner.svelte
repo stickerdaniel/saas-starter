@@ -29,10 +29,12 @@
 
 	const preferences = analyticsPreferencesContext.get();
 	const { t } = getTranslate();
-	const interruption = claim('consent', 200, () =>
-		consentWant(preferences.config, preferences.state)
-	);
-	const open = $derived(interruption.shows);
+	const want = $derived(consentWant(preferences.config, preferences.state));
+	// A closing banner keeps its claim until the fade ends, so a lower interruption
+	// such as the passkey offer never appears under it.
+	let leaving = $state(false);
+	const interruption = claim('consent', 200, () => (leaving ? 'show' : want));
+	const open = $derived(want === 'show' && interruption.ahead.length === 0);
 
 	function allow(): void {
 		if (!preferences.allow()) toast.error($t('analytics.consent.storage_failed'));
@@ -87,6 +89,8 @@
 		class="fixed inset-x-5 bottom-20 z-50 scroll-lock-inset origin-bottom-left rounded-xl shadow-lg sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-sm"
 		in:rise={{ duration: 350, y: 16, scale: 0.97, blur: 2 }}
 		out:rise={{ duration: interruption.ahead.length > 0 ? 0 : 200, y: 8, scale: 0.98, blur: 2 }}
+		onoutrostart={() => (leaving = true)}
+		onoutroend={() => (leaving = false)}
 	>
 		<Card.Root
 			{@attach focusWhenReopened}

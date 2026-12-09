@@ -19,6 +19,7 @@ import { resolveAnalyticsConfig } from '#lib/analytics/config.js';
 import { AnalyticsPreferences } from '#lib/analytics/preferences.svelte.ts';
 import { consentWant } from './analytics-consent-banner.svelte';
 import ConsentEscapeHarness from '../test-fixtures/ConsentEscapeHarness.svelte';
+import LowerClaim from '../test-fixtures/LowerClaim.svelte';
 
 let component: ReturnType<typeof mount> | undefined;
 
@@ -62,6 +63,42 @@ describe('consent banner on a page without other interruptions', () => {
 	it('shows on load for an unanswered choice', () => {
 		mountBanner({ enabled: true, status: 'pending', bannerOpen: true });
 		expect(document.querySelector('[data-testid="analytics-consent-banner"]')).not.toBeNull();
+	});
+});
+
+describe('consent banner handoff to a lower interruption', () => {
+	it('shows the lower interruption only after the banner has faded out', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		Object.defineProperty(Element.prototype, 'animate', {
+			configurable: true,
+			value(_frames: Keyframe[], options: KeyframeAnimationOptions) {
+				const animation = { onfinish: null as (() => void) | null, cancel: () => {} };
+				setTimeout(() => animation.onfinish?.(), Number(options.duration));
+				return animation;
+			}
+		});
+		const preferences = mountBanner({ enabled: true, status: 'pending', bannerOpen: true });
+		const lower = mount(LowerClaim, { target: document.body });
+		const shown = () => ({
+			banner: document.querySelector('[data-testid="analytics-consent-banner"]') !== null,
+			lower: document.querySelector('[data-testid="lower-interruption"]') !== null
+		});
+		try {
+			flushSync();
+			expect(shown()).toEqual({ banner: true, lower: false });
+			preferences.state = { enabled: true, status: 'denied', bannerOpen: false };
+			flushSync();
+			await vi.advanceTimersByTimeAsync(150);
+			flushSync();
+			expect(shown()).toEqual({ banner: true, lower: false });
+			await vi.advanceTimersByTimeAsync(100);
+			flushSync();
+			expect(shown()).toEqual({ banner: false, lower: true });
+		} finally {
+			await unmount(lower);
+			vi.useRealTimers();
+			Reflect.deleteProperty(Element.prototype, 'animate');
+		}
 	});
 });
 
