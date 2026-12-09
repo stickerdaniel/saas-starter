@@ -8,6 +8,7 @@ import { ConvexError } from 'convex/values';
 import { passkey } from '@better-auth/passkey';
 import { admin } from 'better-auth/plugins/admin';
 import { anonymous } from 'better-auth/plugins/anonymous';
+import { organization } from 'better-auth/plugins/organization';
 import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from 'better-auth';
 import {
 	APIError,
@@ -28,6 +29,8 @@ import {
 	resolveCaller
 } from './account/lifecycle';
 import { createOAuthProvider, mcpAccess } from './oauth/provider';
+import { DISABLED_ORGANIZATION_PATHS } from './organizations/httpPaths';
+import { organizationOptions } from './organizations/options';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
 import authSchema from '../convex-components/betterAuth/schema';
@@ -53,6 +56,7 @@ import {
 	deactivateAdminPreferencesHelper
 } from './admin/notificationPreferences/helpers';
 import { startJourneyErasure } from './admin/journey/erasure';
+import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
 import { SUPPORTED_LANGUAGES } from '@repo/product-config/src/i18n/languages.ts';
 import { TOUR_IDS } from './schemas/productTours';
 import { isVisitor } from './utils/visitor';
@@ -638,6 +642,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 		// from those mutations are unaffected. See admin/adminHttpPaths.ts.
 		disabledPaths: [
 			...DISABLED_ADMIN_PATHS,
+			...DISABLED_ORGANIZATION_PATHS,
 			'/oauth2/delete-consent',
 			'/oauth2/update-consent',
 			'/oauth2/create-client',
@@ -648,6 +653,9 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			'/oauth2/get-clients'
 		],
 		database: guardedDatabase(ctx),
+		advanced: {
+			database: { defaultFindManyLimit: ORGANIZATION_CONFIG.membershipLimit }
+		},
 		user: {
 			additionalFields: {
 				locale: {
@@ -825,7 +833,8 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				adminRoles: ['admin']
 			}),
 			oauthProviderPlugin,
-			mcpAccess(oauthProviderPlugin)
+			mcpAccess(oauthProviderPlugin),
+			organization(organizationOptions(ctx))
 		]
 	} satisfies BetterAuthOptions;
 };

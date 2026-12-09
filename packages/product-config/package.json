@@ -6,6 +6,7 @@
 	"private": true,
 	"exports": {
 		"./src/config/legal.ts": "./src/config/legal.ts",
+		"./src/config/organizations.ts": "./src/config/organizations.ts",
 		"./src/config/site.ts": "./src/config/site.ts",
 		"./src/config/support.ts": "./src/config/support.ts",
 		"./src/i18n/de.json": "./src/i18n/de.json",
