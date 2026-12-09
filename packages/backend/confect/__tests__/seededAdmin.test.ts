@@ -27,6 +27,18 @@ const findUser = (t: Harness, email: string) =>
 const preferences = (t: Harness) =>
 	t.run(async (ctx) => await ctx.db.query('adminNotificationPreferences').take(10));
 
+const authDocuments = (t: Harness, model: 'user' | 'account') =>
+	t.query(components.betterAuth.adapter.findMany, {
+		model,
+		paginationOpts: { cursor: null, numItems: 10 }
+	});
+
+const seedDocuments = async (t: Harness) => ({
+	preferences: await preferences(t),
+	users: await authDocuments(t, 'user'),
+	accounts: await authDocuments(t, 'account')
+});
+
 async function createUser(t: Harness, email: string) {
 	const now = Date.now();
 	return (await t.mutation(components.betterAuth.adapter.create, {
@@ -125,6 +137,56 @@ describe('previewDev:ensurePreviewAdmin', () => {
 		expect(await preferences(t)).toEqual([
 			expect.objectContaining({ email: 'admin@preview.dev', userId: _id })
 		]);
+	});
+
+	it('creates the admin and its muted preference row on the first seed', async () => {
+		const t = harness();
+		await expect(t.mutation(internal.previewDev.ensurePreviewAdmin, {})).resolves.toMatchObject({
+			created: true
+		});
+		const user = await findUser(t, 'admin@preview.dev');
+		expect(user).toMatchObject({ role: 'admin', emailVerified: true });
+		expect(await preferences(t)).toEqual([
+			expect.objectContaining({
+				email: 'admin@preview.dev',
+				userId: (user as { _id: string })._id,
+				isAdminUser: true,
+				notifyNewSupportTickets: false,
+				notifyUserReplies: false,
+				notifyNewSignups: false,
+				notifyNewCustomers: false,
+				notifyCancellations: false
+			})
+		]);
+	});
+
+	it('changes no document when replayed with unchanged inputs', async () => {
+		const t = harness();
+		await t.mutation(internal.previewDev.ensurePreviewAdmin, {});
+		const before = await seedDocuments(t);
+		await expect(t.mutation(internal.previewDev.ensurePreviewAdmin, {})).resolves.toMatchObject({
+			skipped: true
+		});
+		expect(await seedDocuments(t)).toEqual(before);
+	});
+
+	it('restores only the preference value that changed since the last seed', async () => {
+		const t = harness();
+		await t.mutation(internal.previewDev.ensurePreviewAdmin, {});
+		await t.run(async (ctx) => {
+			const row = await ctx.db.query('adminNotificationPreferences').first();
+			await ctx.db.patch('adminNotificationPreferences', row!._id, { notifyNewSignups: true });
+		});
+		const before = await seedDocuments(t);
+		await t.mutation(internal.previewDev.ensurePreviewAdmin, {});
+		const after = await seedDocuments(t);
+
+		const [row] = before.preferences;
+		expect(after).toEqual({
+			...before,
+			preferences: [{ ...row, notifyNewSignups: false, updatedAt: expect.any(Number) }]
+		});
+		expect(after.preferences[0]!.updatedAt).toBeGreaterThan(row!.updatedAt);
 	});
 
 	it('refuses on a local dev backend and without a password', async () => {

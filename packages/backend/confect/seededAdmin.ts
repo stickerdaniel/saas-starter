@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { components } from '../convex/_generated/api';
 import type { MutationCtx } from '../convex/_generated/server';
 import { readSeedUser } from '../convex-components/betterAuth/seedUser';
-import { syncAdminPreferences } from './admin/notificationPreferences/helpers';
+import { isPreviewAdminEmail, syncAdminPreferences } from './admin/notificationPreferences/helpers';
 import { createAuth } from './authServer';
 
 type SeededAdmin = {
@@ -19,6 +19,29 @@ const findUserByEmail = (ctx: MutationCtx, email: string) =>
 			where: [{ field: 'email', operator: 'eq', value: email }]
 		})
 	).pipe(Effect.map(readSeedUser));
+
+const preferencesInSync = (ctx: MutationCtx, userId: string, email: string) =>
+	Effect.promise(() =>
+		ctx.db
+			.query('adminNotificationPreferences')
+			.withIndex('by_user', (q) => q.eq('userId', userId))
+			.first()
+	).pipe(
+		Effect.map(
+			(row) =>
+				row !== null &&
+				row.email === email &&
+				row.isAdminUser &&
+				(!isPreviewAdminEmail(email) ||
+					[
+						row.notifyNewSupportTickets,
+						row.notifyUserReplies,
+						row.notifyNewSignups,
+						row.notifyNewCustomers,
+						row.notifyCancellations
+					].every((on) => on === false))
+		)
+	);
 
 export const ensureSeededAdmin = (
 	ctx: MutationCtx,
@@ -54,7 +77,9 @@ export const ensureSeededAdmin = (
 			);
 		}
 
-		yield* Effect.promise(() => syncAdminPreferences(ctx, { userId: user._id, email }));
+		if (!(yield* preferencesInSync(ctx, user._id, email))) {
+			yield* Effect.promise(() => syncAdminPreferences(ctx, { userId: user._id, email }));
+		}
 
 		return {
 			created,
