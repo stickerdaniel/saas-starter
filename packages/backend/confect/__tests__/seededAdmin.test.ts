@@ -1,12 +1,11 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import * as Struct from 'effect/Struct';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
-import { PREVIEW_ADMIN_MUTED_PREFERENCES } from '../admin/notificationPreferences/helpers';
+import { NotificationToggleFieldSchema } from '../admin/notificationPreferences/schemas';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
 
@@ -226,7 +225,7 @@ describe('previewDev:ensurePreviewAdmin', () => {
 		expect(await seedDocuments(t)).toEqual(before);
 	});
 
-	it.each(Struct.keys(PREVIEW_ADMIN_MUTED_PREFERENCES))(
+	it.each(NotificationToggleFieldSchema.literals)(
 		'restores only %s after it was turned on since the last seed',
 		async (field) => {
 			const t = harness();
@@ -242,9 +241,7 @@ describe('previewDev:ensurePreviewAdmin', () => {
 			const [row] = before.preferences;
 			expect(after).toEqual({
 				...before,
-				preferences: [
-					{ ...row, [field]: PREVIEW_ADMIN_MUTED_PREFERENCES[field], updatedAt: expect.any(Number) }
-				]
+				preferences: [{ ...row, [field]: false, updatedAt: expect.any(Number) }]
 			});
 			expect(after.preferences[0]!.updatedAt).toBeGreaterThan(row!.updatedAt);
 		}
