@@ -14,7 +14,9 @@ import {
 	PLANTED_FAILURE,
 	plantFailure,
 	runKeyGenerations,
+	settledInTime,
 	START_NOT_RUNNING,
+	untilDeadline,
 	versionPage,
 	type DataReading,
 	type Line,
@@ -69,10 +71,10 @@ const OTHERS = [
 	thread('k57b', 'thread-b', 1_765_100_000_000)
 ];
 
-const migration = (status: string, processed: number) =>
+const migration = (status: string, processed: number, id = 'k58migration') =>
 	convexLine({
 		_creationTime: 1_765_254_500_000.25,
-		_id: 'k58migration',
+		_id: id,
 		cursor: 'cursor-1',
 		processed,
 		status,
@@ -244,41 +246,84 @@ const FAILED_LOG = alchemyLines([
 	]
 ]);
 
-const seedLog = (skipped: boolean) =>
-	alchemyLines([
-		['AfterPush', 'updating'],
-		['AfterPush', 'Seeding preview admin user...'],
-		['AfterPush', '{'],
-		['AfterPush', '  "created": false,'],
-		['AfterPush', `  "skipped": ${skipped},`],
-		['AfterPush', '  "updatedRole": false,'],
-		['AfterPush', `  "updatedVerification": ${!skipped}`],
-		['AfterPush', '}'],
-		['AfterPush', '\u001b[32m=== Preview Admin Seeded ===\u001b[0m'],
-		['AfterPush', 'AI history activity migration complete (3 rows)'],
-		['AfterPush', 'updated (52s)']
-	]);
-
 interface Reply {
-	readonly ok: true;
-	readonly exitCode: 0;
+	readonly ok: boolean;
+	readonly exitCode: number;
+	readonly kind?: 'non_zero_exit';
 	readonly stdout: string;
 	readonly stderr: string;
 	readonly description: string;
 	readonly diagnostic: string;
 }
 
-type Gate = (
-	target: {
-		readonly kind: 'hosted';
-		readonly deployKey: string;
-		readonly deployment: { readonly kind: 'keyed' };
-	},
-	execution: {
-		readonly signal: undefined;
-		readonly run: (spec: { readonly args?: readonly string[] }) => Promise<Reply>;
+const reply = (stdout: string, exitCode = 0): Reply => ({
+	ok: exitCode === 0,
+	exitCode,
+	...(exitCode !== 0 && { kind: 'non_zero_exit' }),
+	stdout,
+	stderr: '',
+	description: 'bunx convex',
+	diagnostic: ''
+});
+
+const SITE = 'https://saas-starter-shadow.zone.workers.dev';
+const KEYED = { kind: 'hosted', deployKey: 'run-key', deployment: { kind: 'keyed' } } as const;
+
+type Execution = {
+	readonly signal: undefined;
+	readonly run: (spec: { readonly args?: readonly string[] }) => Promise<Reply>;
+};
+
+type PreviewGate = (target: typeof KEYED, site: string, execution: Execution) => Promise<void>;
+
+async function seedLog(seeded: boolean): Promise<string> {
+	const { checkPreviewEnv }: { checkPreviewEnv: PreviewGate } = await import(
+		path.join(REPO_ROOT, 'apps/web/scripts/release/convex-env.ts')
+	);
+	const { getRequiredVarNames }: { getRequiredVarNames: () => readonly string[] } = await import(
+		path.join(REPO_ROOT, 'apps/web/scripts/validate-convex-env.ts')
+	);
+	const values = {
+		...Object.fromEntries(getRequiredVarNames().map((name) => [name, 'synthetic'])),
+		SITE_URL: SITE,
+		CAPABILITY_PROFILE: 'preview',
+		AUTH_EMAIL: 'admin@example.com',
+		EMAIL_ASSET_URL: 'https://assets.example.com',
+		RESEND_API_KEY: 'synthetic',
+		OPENROUTER_API_KEY: 'synthetic',
+		AUTUMN_SECRET_KEY: 'synthetic'
+	};
+	const envList = Object.entries(values)
+		.map(([name, value]) => `${name}=${value}`)
+		.join('\n');
+	const printed: string[] = [];
+	const { log, warn } = console;
+	console.log = (line: unknown) => printed.push(String(line));
+	console.warn = (line: unknown) => printed.push(String(line));
+	try {
+		await checkPreviewEnv(KEYED, SITE, {
+			signal: undefined,
+			run: async (spec) =>
+				spec.args?.includes('previewDev:ensurePreviewAdmin')
+					? reply(seeded ? '{"created":false,"skipped":true}' : '', seeded ? 0 : 1)
+					: reply(envList)
+		});
+	} finally {
+		console.log = log;
+		console.warn = warn;
 	}
-) => Promise<void>;
+	return alchemyLines([
+		['AfterPush', 'updating'],
+		...printed.map((text) => ['AfterPush', text] as const),
+		['AfterPush', 'AI history activity migration complete (3 rows)'],
+		['AfterPush', 'updated (52s)']
+	]);
+}
+
+const SEEDED_LOG = await seedLog(true);
+const SEED_FAILED_LOG = await seedLog(false);
+
+type Gate = (target: typeof KEYED, execution: Execution) => Promise<void>;
 
 async function runPlantedGate(status: string) {
 	const file = path.join(REPO_ROOT, path.dirname(AI_HISTORY), `.recovery-plant-${randomUUID()}.ts`);
@@ -286,23 +331,13 @@ async function runPlantedGate(status: string) {
 	try {
 		const { prepareAiChatHistory }: { prepareAiChatHistory: Gate } = await import(file);
 		const calls: string[][] = [];
-		const outcome = await prepareAiChatHistory(
-			{ kind: 'hosted', deployKey: 'run-key', deployment: { kind: 'keyed' } },
-			{
-				signal: undefined,
-				run: async (spec) => {
-					calls.push([...(spec.args ?? [])]);
-					return {
-						ok: true,
-						exitCode: 0,
-						stdout: JSON.stringify({ version: 1, status, processed: 0 }),
-						stderr: '',
-						description: 'bunx convex run',
-						diagnostic: ''
-					};
-				}
+		const outcome = await prepareAiChatHistory(KEYED, {
+			signal: undefined,
+			run: async (spec) => {
+				calls.push([...(spec.args ?? [])]);
+				return reply(JSON.stringify({ version: 1, status, processed: 0 }));
 			}
-		).catch((error: unknown) => error);
+		}).catch((error: unknown) => error);
 		return { calls, outcome };
 	} finally {
 		rmSync(file, { force: true });
@@ -523,6 +558,22 @@ describe('the settled migration', () => {
 		).toEqual(['Fixture row byte-identical to the baseline reading']);
 	});
 
+	it('counts a complete reading only when it returned by the deadline', () => {
+		const deadline = 1_765_255_000_000;
+		const complete = [migration('complete', 3)];
+		expect(settledInTime(complete, deadline, deadline)).toBe(true);
+		expect(settledInTime(complete, deadline + 1, deadline)).toBe(false);
+		expect(settledInTime([migration('running', 1)], deadline - 1, deadline)).toBe(false);
+	});
+
+	it('kills a stalled read at the deadline', async () => {
+		const startedAt = Date.now();
+		const child = Bun.spawn(['sleep', '30'], { stdin: 'ignore', stdout: 'ignore' });
+		const code = await untilDeadline(child, startedAt + 200);
+		expect(code).not.toBe(0);
+		expect(Date.now() - startedAt).toBeLessThan(5_000);
+	});
+
 	it('fails when the migration did not complete in time', () => {
 		expect(
 			failing(
@@ -553,7 +604,7 @@ describe('the clean run', () => {
 			sha: SHA,
 			exit: 0,
 			probeExit: 0,
-			log: seedLog(true),
+			log: SEEDED_LOG,
 			before: { ...snapshot(failedState), data: data() },
 			after: {
 				...snapshot(cleanState, { served: { versionId: 'v-2', sha: SHA } }),
@@ -591,7 +642,22 @@ describe('the clean run', () => {
 					}
 				})
 			)
-		).toEqual(['Migration progress complete and equal before and after']);
+		).toEqual(['Migration progress document byte-identical before and after, status complete']);
+	});
+
+	it('stops when a restart replaced the migration document with equal progress', () => {
+		const lines = run({
+			after: {
+				...snapshot(cleanState, { served: { versionId: 'v-2', sha: SHA } }),
+				data: data({ migration: [migration('complete', 3, 'k58restarted')] })
+			}
+		});
+		expect(failing(lines)).toEqual([
+			'Migration progress document byte-identical before and after, status complete'
+		]);
+		expect(lines.find((line) => !line.passed)?.ids).toBe(
+			'_id k58restarted, version 1, status complete, processed 3'
+		);
 	});
 
 	it('stops when the seed wrote, updatedAt included', () => {
@@ -612,7 +678,9 @@ describe('the clean run', () => {
 				})
 			)
 		).toEqual(['Seed documents byte-identical, updatedAt included']);
-		expect(failing(run({ log: seedLog(false) }))).toEqual(['Seed returned skipped: true']);
+		expect(failing(run({ log: SEED_FAILED_LOG }))).toEqual([
+			'AfterPush log: preview admin seeded, no seeding failure'
+		]);
 	});
 
 	it('fails when the served version did not move', () => {

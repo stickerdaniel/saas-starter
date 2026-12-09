@@ -25,12 +25,13 @@ const READ_KEY_LIFETIME_MS = 31 * 60_000;
 const SETTLE_DEADLINE_MS = 10 * 60_000;
 const SETTLE_INTERVAL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 20_000;
+const RETIRE_TIMEOUT_MS = 3_000;
 const ROW_LIMIT = 10_000;
 const VERSION_PAGES = 50;
 const CONVEX_API = 'https://api.convex.dev/v1';
 const PREVIEW_ADMIN = 'admin@preview.dev';
-const SEEDING = 'Seeding preview admin user...';
 const SEEDED = '=== Preview Admin Seeded ===';
+const SEED_FAILED = 'Preview admin seeding failed';
 const SETTLED = new Set(['created', 'updated']);
 const FIXTURE_THREAD =
 	/^e2e-fixture-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-run5$/;
@@ -168,6 +169,9 @@ export function migrationProgress(lines: readonly string[]): Progress | undefine
 		? { version, status, processed }
 		: undefined;
 }
+
+export const settledInTime = (migration: readonly string[], readAt: number, deadline: number) =>
+	readAt <= deadline && migrationProgress(migration)?.status === 'complete';
 
 const progressIds = (progress: Progress | undefined) =>
 	progress === undefined
@@ -331,16 +335,9 @@ export function afterPushOutcome(log: string | null): 'planted' | 'not running' 
 	return texts.some((text) => text.includes(PLANTED_FAILURE)) ? 'planted' : undefined;
 }
 
-export function seedSkipped(log: string | null): boolean {
+export function seedSucceeded(log: string | null): boolean {
 	const texts = afterPushTexts(log);
-	const start = texts.lastIndexOf(SEEDING);
-	const end = texts.indexOf(SEEDED, start);
-	if (start < 0 || end < 0) return false;
-	const output = texts.slice(start + 1, end);
-	const open = output.indexOf('{');
-	const close = output.lastIndexOf('}');
-	if (open < 0 || close < open) return false;
-	return parseDocument(output.slice(open, close + 1).join('\n'))?.skipped === true;
+	return texts.includes(SEEDED) && !texts.some((text) => text.includes(SEED_FAILED));
 }
 
 const fixtureIds = (rows: readonly string[]) =>
@@ -574,7 +571,8 @@ export const checks = {
 		const [cleanKey, ...stale] = runKeyGenerations(run.after.state);
 		const listed = new Set(run.keys.map((key) => key.id));
 		const left = replaced.filter((id) => listed.has(id));
-		const progressBefore = migrationProgress(run.before.data.migration);
+		const [migrationBefore, ...extraBefore] = run.before.data.migration;
+		const [migrationAfter, ...extraAfter] = run.after.data.migration;
 		const progressAfter = migrationProgress(run.after.data.migration);
 		const [fixtureBefore] = fixtureRows(run.before.data.threads);
 		const fixtureAfter = fixtureRows(run.after.data.threads);
@@ -602,14 +600,14 @@ export const checks = {
 				stop: STOP_CLEAN
 			},
 			{
-				name: 'Migration progress complete and equal before and after',
+				name: 'Migration progress document byte-identical before and after, status complete',
 				passed:
-					progressBefore !== undefined &&
-					progressAfter?.status === 'complete' &&
-					progressAfter.version === progressBefore.version &&
-					progressAfter.status === progressBefore.status &&
-					progressAfter.processed === progressBefore.processed,
-				ids: progressIds(progressAfter),
+					migrationBefore !== undefined &&
+					extraBefore.length === 0 &&
+					extraAfter.length === 0 &&
+					migrationAfter === migrationBefore &&
+					progressAfter?.status === 'complete',
+				ids: `_id ${migrationAfter === undefined ? 'none' : documentId(migrationAfter)}, ${progressIds(progressAfter)}`,
 				stop: STOP_CLEAN
 			},
 			{
@@ -627,7 +625,11 @@ export const checks = {
 				ids: `${run.after.data.threads.length} rows`,
 				stop: STOP_CLEAN
 			},
-			{ name: 'Seed returned skipped: true', passed: seedSkipped(run.log), stop: STOP_CLEAN },
+			{
+				name: 'AfterPush log: preview admin seeded, no seeding failure',
+				passed: seedSucceeded(run.log),
+				stop: STOP_CLEAN
+			},
 			{
 				name: 'Seed documents byte-identical, updatedAt included',
 				passed: sameDocuments(
@@ -714,16 +716,26 @@ function observe(ctx: Context, name: string, value: unknown): void {
 	writeFileSync(privateFile(ctx, `${name}.json`), JSON.stringify(value, null, 2), { mode: 0o600 });
 }
 
-async function request(url: string, init: RequestInit, service: string): Promise<Response> {
+async function request(
+	url: string,
+	init: RequestInit,
+	service: string,
+	timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
 	try {
-		return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+		return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 	} catch {
 		throw new Error(`${service} did not answer.`);
 	}
 }
 
-async function fetchJson(url: string, init: RequestInit, service: string): Promise<unknown> {
-	const response = await request(url, init, service);
+async function fetchJson(
+	url: string,
+	init: RequestInit,
+	service: string,
+	timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<unknown> {
+	const response = await request(url, init, service, timeoutMs);
 	if (!response.ok) {
 		await response.body?.cancel();
 		throw new Error(`${service} answered ${response.status}.`);
@@ -740,7 +752,13 @@ const bearer = (env: NodeJS.ProcessEnv, name: string) => ({
 	authorization: `Bearer ${required(env, name)}`
 });
 
-const convexPost = (ctx: Context, deployment: string, action: string, body: unknown) =>
+const convexPost = (
+	ctx: Context,
+	deployment: string,
+	action: string,
+	body: unknown,
+	timeoutMs?: number
+) =>
 	fetchJson(
 		`${CONVEX_API}/deployments/${deployment}/${action}`,
 		{
@@ -748,15 +766,17 @@ const convexPost = (ctx: Context, deployment: string, action: string, body: unkn
 			headers: { ...bearer(ctx.env, 'CONVEX_ACCESS_TOKEN'), 'content-type': 'application/json' },
 			body: JSON.stringify(body)
 		},
-		'Convex'
+		'Convex',
+		timeoutMs
 	);
 
-const listKeys = async (ctx: Context, deployment: string) =>
+const listKeys = async (ctx: Context, deployment: string, timeoutMs?: number) =>
 	listedKeys(
 		await fetchJson(
 			`${CONVEX_API}/deployments/${deployment}/list_deploy_keys`,
 			{ headers: bearer(ctx.env, 'CONVEX_ACCESS_TOKEN') },
-			'Convex'
+			'Convex',
+			timeoutMs
 		)
 	);
 
@@ -821,12 +841,26 @@ async function spawnLogged(
 	}
 }
 
+export async function untilDeadline(
+	child: { readonly exited: Promise<number>; readonly kill: () => void },
+	deadline?: number
+): Promise<number> {
+	if (deadline === undefined) return child.exited;
+	const timer = setTimeout(() => child.kill(), Math.max(0, deadline - Date.now()));
+	try {
+		return await child.exited;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 async function capture(
 	ctx: Context,
 	name: string,
 	command: readonly string[],
 	cwd: string,
-	env: NodeJS.ProcessEnv
+	env: NodeJS.ProcessEnv,
+	deadline?: number
 ): Promise<{ readonly code: number; readonly stdout: string }> {
 	const fd = openSync(privateFile(ctx, `${name}.err`), 'a', 0o600);
 	try {
@@ -837,7 +871,10 @@ async function capture(
 			stdout: 'pipe',
 			stderr: fd
 		});
-		const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+		const [stdout, code] = await Promise.all([
+			new Response(child.stdout).text(),
+			untilDeadline(child, deadline)
+		]);
 		return { code, stdout };
 	} finally {
 		closeSync(fd);
@@ -918,8 +955,7 @@ const readLog = (ctx: Context, name: string) => {
 	}
 };
 
-async function mintReadKey(ctx: Context, deployment: string): Promise<ReadKey> {
-	const name = `recovery-read-${ctx.env.GITHUB_RUN_ID ?? 'local'}-${ctx.env.GITHUB_RUN_ATTEMPT ?? '1'}-${ctx.phase}`;
+async function mintReadKey(ctx: Context, deployment: string, name: string): Promise<ReadKey> {
 	const expiresAt = Date.now() + READ_KEY_LIFETIME_MS;
 	const created = await convexPost(ctx, deployment, 'create_deploy_key', {
 		name,
@@ -933,23 +969,27 @@ async function mintReadKey(ctx: Context, deployment: string): Promise<ReadKey> {
 	});
 	const value = field(created, 'deployKey');
 	const listed = findKey(await listKeys(ctx, deployment), name);
-	if (typeof value !== 'string' || listed === undefined || !dataViewOnly(listed)) {
-		await convexPost(ctx, deployment, 'delete_deploy_key', { id: listed?.name ?? name });
+	if (typeof value !== 'string' || listed === undefined || !dataViewOnly(listed))
 		throw new Error(
-			`Convex stored the read key with other actions than ${READ_KEY_ACTIONS.join(', ')}; it is deleted.`
+			`Convex did not store the read key with ${READ_KEY_ACTIONS.join(', ')} alone; the phase deletes it.`
 		);
-	}
 	return { id: listed.id, name: listed.name, value, expiresAt: listed.expiresAt ?? expiresAt };
 }
 
-async function retireReadKey(ctx: Context, deployment: string, key: ReadKey): Promise<Line> {
-	const name = 'Read key deleted, list_deploy_keys confirms';
+async function retireReadKey(ctx: Context, deployment: string, name: string): Promise<Line> {
+	const line = 'Read key deleted, list_deploy_keys confirms';
+	await convexPost(ctx, deployment, 'delete_deploy_key', { id: name }, RETIRE_TIMEOUT_MS).catch(
+		() => undefined
+	);
 	try {
-		await convexPost(ctx, deployment, 'delete_deploy_key', { id: key.name });
-		const gone = !(await listKeys(ctx, deployment)).some((listed) => listed.id === key.id);
-		return { name, passed: gone, ids: `key ${key.id}` };
+		const left = findKey(await listKeys(ctx, deployment, RETIRE_TIMEOUT_MS), name);
+		return {
+			name: line,
+			passed: left === undefined,
+			ids: left === undefined ? `key ${name}` : `key ${left.id} still listed`
+		};
 	} catch {
-		return { name, passed: false, ids: `key ${key.id}` };
+		return { name: line, passed: false, ids: `key ${name} unconfirmed` };
 	}
 }
 
@@ -958,20 +998,37 @@ async function withReadKey(
 	deployment: string,
 	use: (key: ReadKey) => Promise<boolean>
 ): Promise<boolean> {
-	const key = await mintReadKey(ctx, deployment);
-	report(ctx, [
-		{
-			name: `Read key minted with ${READ_KEY_ACTIONS.join(', ')} only`,
-			passed: true,
-			ids: `key ${key.id}, expiresAt ${iso(key.expiresAt)}`
-		}
-	]);
+	const name = `recovery-read-${ctx.env.GITHUB_RUN_ID ?? 'local'}-${ctx.env.GITHUB_RUN_ATTEMPT ?? '1'}-${ctx.phase}`;
+	let retiring: Promise<Line> | undefined;
+	let interrupted = false;
+	const retire = () => (retiring ??= retireReadKey(ctx, deployment, name));
+	const interrupt = (signal: NodeJS.Signals) => {
+		if (interrupted) return;
+		interrupted = true;
+		void retire().then((line) => {
+			report(ctx, [line, { name: `Phase interrupted by ${signal}`, passed: false }]);
+			process.exit(1);
+		});
+	};
+	process.on('SIGINT', interrupt);
+	process.on('SIGTERM', interrupt);
 	try {
+		const key = await mintReadKey(ctx, deployment, name);
+		report(ctx, [
+			{
+				name: `Read key minted with ${READ_KEY_ACTIONS.join(', ')} only`,
+				passed: true,
+				ids: `key ${key.id}, expiresAt ${iso(key.expiresAt)}`
+			}
+		]);
 		const passed = await use(key);
-		return report(ctx, [await retireReadKey(ctx, deployment, key)]) && passed;
+		return report(ctx, [await retire()]) && passed;
 	} catch (error) {
-		report(ctx, [await retireReadKey(ctx, deployment, key)]);
+		report(ctx, [await retire()]);
 		throw error;
+	} finally {
+		process.off('SIGINT', interrupt);
+		process.off('SIGTERM', interrupt);
 	}
 }
 
@@ -979,7 +1036,8 @@ async function readTable(
 	ctx: Context,
 	key: ReadKey,
 	table: string,
-	component?: string
+	component?: string,
+	deadline?: number
 ): Promise<readonly string[]> {
 	const { code, stdout } = await capture(
 		ctx,
@@ -1005,7 +1063,8 @@ async function readTable(
 			...blankCredentials(),
 			AUTH_E2E_TEST_SECRET: '',
 			CONVEX_DEPLOY_KEY: key.value
-		}
+		},
+		deadline
 	);
 	if (code !== 0)
 		throw new Error(
@@ -1065,14 +1124,23 @@ async function plantFixture(ctx: Context, convexUrl: string): Promise<string> {
 
 async function settle(ctx: Context, key: ReadKey): Promise<boolean> {
 	const deadline = Date.now() + SETTLE_DEADLINE_MS;
-	for (;;) {
-		if (
-			migrationProgress(await readTable(ctx, key, 'aiChatHistoryMigration'))?.status === 'complete'
-		)
-			return true;
+	while (Date.now() < deadline) {
+		const migration = await readTable(
+			ctx,
+			key,
+			'aiChatHistoryMigration',
+			undefined,
+			deadline
+		).catch((error: unknown) => {
+			if (Date.now() >= deadline) return undefined;
+			throw error;
+		});
+		if (migration === undefined) return false;
+		if (settledInTime(migration, Date.now(), deadline)) return true;
 		if (Date.now() + SETTLE_INTERVAL_MS > deadline) return false;
 		await Bun.sleep(SETTLE_INTERVAL_MS);
 	}
+	return false;
 }
 
 async function plantedDeploy(ctx: Context): Promise<number> {
