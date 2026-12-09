@@ -3,6 +3,7 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getPreviewBypass } from '../e2e/utils/preview-bypass';
+import { httpFailure } from './http-failure';
 import { required } from '@repo/tooling/src/required.ts';
 
 export function shardCount(value: string | undefined): number {
@@ -183,7 +184,7 @@ export async function fetchJson(
 	});
 	const read = async () => {
 		const response = await fetcher(url, { ...init, signal: controller.signal });
-		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		if (!response.ok) throw new Error(await httpFailure(response));
 		const body = await response.text();
 		try {
 			return JSON.parse(body) as unknown;

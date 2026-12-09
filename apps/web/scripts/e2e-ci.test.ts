@@ -710,7 +710,7 @@ describe('preview metadata policies', () => {
 			const failing = preview([503, 503, 503, 503]);
 			expect(
 				await settle(waitForBuild(failing.sample, expected, { waitMs: 0, stableMs: 0 }), 2_000)
-			).toBe('HTTP 503');
+			).toMatch(/^HTTP 503 /);
 			expect(failing.fetcher).toHaveBeenCalledTimes(3);
 		});
 
