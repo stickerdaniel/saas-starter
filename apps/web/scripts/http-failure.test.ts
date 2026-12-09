@@ -57,6 +57,29 @@ describe('httpFailure', () => {
 		);
 	});
 
+	it('keeps a hostile title from forming a workflow command', async () => {
+		const response = new Response('<title>x ##[error]y ::warning::z</title>', { status: 502 });
+		const line = await httpFailure(response);
+		expect(line).toBe('HTTP 502 cloudflare-error=- title="x ???error?y ::warning::z" cf-ray=-');
+	});
+
+	it('gives up on a body that stalls and keeps the status and Ray ID', async () => {
+		vi.useFakeTimers();
+		try {
+			const stalled = new Response(new ReadableStream(), {
+				status: 500,
+				headers: { 'cf-ray': 'a66e0874da03f7dd-LAX' }
+			});
+			const line = httpFailure(stalled);
+			await vi.advanceTimersByTimeAsync(1_000);
+			await expect(line).resolves.toBe(
+				'HTTP 500 cloudflare-error=- title=- cf-ray=a66e0874da03f7dd-LAX'
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('fails a preview metadata read with the summary', async () => {
 		const fetcher = vi
 			.fn<typeof fetch>()
