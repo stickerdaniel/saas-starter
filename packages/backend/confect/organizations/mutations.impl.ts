@@ -10,7 +10,9 @@ import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import { authComponent, createAuth } from '../authServer';
 import { OrganizationRefusal } from '../errorCodecs';
+import { RateLimited } from '../../shared/effect/errors';
 import RequireUserImpl from '../middleware/RequireUser.impl';
+import { appRateLimiter } from '../rateLimit';
 import { CurrentUser } from '../middleware/RequireUser.spec';
 import {
 	InvitationRow,
@@ -146,6 +148,14 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				Effect.gen(function* () {
 					const { ctx } = yield* admitMember(organizationId);
 					const inviter = yield* CurrentUser;
+					const status = yield* Effect.promise(() =>
+						appRateLimiter.limit(ctx, 'organizationInvitationEmail', {
+							key: email.trim().toLowerCase()
+						})
+					);
+					if (!status.ok) {
+						return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
+					}
 					const invitation = yield* callBetterAuth(ctx, (api, headers) =>
 						api.createInvitation({ body: { organizationId, email, role, resend }, headers })
 					);

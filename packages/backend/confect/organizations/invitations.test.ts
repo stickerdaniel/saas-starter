@@ -223,6 +223,27 @@ describe('organization invitations', () => {
 		expect(sent.map((email) => email.to)).toEqual(['first@closure.test', 'first@closure.test']);
 	});
 
+	it('mails one address at most five times an hour across organizations', async () => {
+		const t = harness();
+		const { owner, organizationId } = await organizationOf(t);
+		const other = await organizationOf(t);
+		await invite(owner, organizationId, 'first@closure.test');
+		for (let i = 0; i < 3; i++) {
+			await invite(owner, organizationId, 'first@closure.test', 'member', true);
+		}
+		await invite(other.owner, other.organizationId, 'First@closure.test');
+
+		expect(
+			await refusal(invite(owner, organizationId, 'first@closure.test', 'member', true))
+		).toMatchObject(refused('RATE_LIMITED'));
+		expect(await refusal(invite(other.owner, other.organizationId, 'second@closure.test'))).toEqual(
+			{
+				resolved: { invitationId: expect.any(String) }
+			}
+		);
+		expect(sent.filter((email) => email.to.toLowerCase() === 'first@closure.test')).toHaveLength(5);
+	});
+
 	it('keeps an open owner when an invitation is accepted after the sole owner closed', async () => {
 		const t = harness();
 		const { owner, organizationId } = await organizationOf(t);

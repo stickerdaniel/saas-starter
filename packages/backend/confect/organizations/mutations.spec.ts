@@ -1,6 +1,6 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
-import { OrganizationRefusalCodec } from '../errorCodecs';
+import { OrganizationRefusalCodec, RateLimitedCodec } from '../errorCodecs';
 import RequireUser from '../middleware/RequireUser.spec';
 import { OrganizationRole } from './schemas';
 
@@ -47,7 +47,7 @@ export default GroupSpec.make()
 				resend: Schema.optionalKey(Schema.Boolean)
 			}),
 			returns: () => Schema.Struct({ invitationId: Schema.String }),
-			error: () => OrganizationRefusalCodec
+			error: () => Schema.Union([OrganizationRefusalCodec, RateLimitedCodec])
 		}).middleware(RequireUser)
 	)
 	.addFunction(

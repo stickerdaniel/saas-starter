@@ -53,6 +53,14 @@ export const appRateLimiter = new RateLimiter(components.rateLimiter, {
 		capacity: 5
 	},
 
+	// Organization invitation emails per recipient address, new and resent alike.
+	organizationInvitationEmail: {
+		kind: 'token bucket',
+		rate: 5,
+		period: HOUR,
+		capacity: 5
+	},
+
 	oauthClientRegistration: {
 		kind: 'fixed window',
 		rate: 60,
