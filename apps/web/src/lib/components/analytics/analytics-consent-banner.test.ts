@@ -88,6 +88,7 @@ describe('consent banner handoff to a lower interruption', () => {
 			expect(shown()).toEqual({ banner: true, lower: false });
 			preferences.state = { enabled: true, status: 'denied', bannerOpen: false };
 			flushSync();
+			expect(shown()).toEqual({ banner: true, lower: false });
 			await vi.advanceTimersByTimeAsync(150);
 			flushSync();
 			expect(shown()).toEqual({ banner: true, lower: false });
