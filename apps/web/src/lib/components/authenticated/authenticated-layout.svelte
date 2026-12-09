@@ -77,7 +77,7 @@
 			style="--sidebar-width: calc(var(--spacing) * 72); --header-height: calc(var(--spacing) * 12);"
 			class="h-full overflow-hidden"
 		>
-			{@render tour?.bridge({ sidebarElement, passkey: passkeyNudge.state })}
+			{@render tour?.bridge({ sidebarElement })}
 			<AuthenticatedSidebar
 				bind:ref={sidebarElement}
 				mobileSheetContentProps={tour?.sheetContentProps}
@@ -90,7 +90,7 @@
 				{onLoadMoreThreads}
 			>
 				{#snippet footerStart()}
-					{#if passkeyNudge.offer}
+					{#if passkeyNudge.shows}
 						<SidebarPasskeyOffer nudge={passkeyNudge} />
 					{/if}
 				{/snippet}

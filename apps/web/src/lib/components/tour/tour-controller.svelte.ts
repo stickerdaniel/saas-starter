@@ -5,10 +5,11 @@ import { documentReloading } from '#lib/hooks/document-reload.js';
 import {
 	admit,
 	documentAdmission,
+	type Admission,
 	type AdmissionSignals,
 	type SkipReason,
 	type StatusSignal
-} from './admission';
+} from './admission.svelte.ts';
 import {
 	stepsFor,
 	type Tour,
@@ -55,6 +56,8 @@ type SheetHandlers = NonNullable<ComponentProps<typeof SidebarRoot>['mobileSheet
 
 const ANCHOR_WAIT_MS = 2000;
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const skip = (reason: SkipReason): Admission => ({ kind: 'skipped', reason });
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -188,11 +191,9 @@ export class AppTour {
 			if (generation !== this.#generation) return 'waiting';
 			return admit(now, this.#statusOf(now), documentAdmission.inputSeen);
 		})
-			.then((started) => {
+			.then((admission) => {
 				if (!this.#autoPending || generation !== this.#generation) return;
-				documentAdmission.settle(
-					started === true ? { kind: 'started' } : { kind: 'skipped', reason: started }
-				);
+				documentAdmission.settle(admission);
 			})
 			.finally(() => {
 				if (generation === this.#generation) this.#autoPending = false;
@@ -257,11 +258,11 @@ export class AppTour {
 		trigger: TourRun['trigger'],
 		identity: Pick<TourIdentity, 'userId' | 'role'>,
 		recheck?: () => ReturnType<typeof admit>
-	): Promise<true | SkipReason> {
+	): Promise<Admission> {
 		const shell = this.#shell;
-		if (!shell) return 'cancelled';
+		if (!shell) return skip('cancelled');
 		const surface: Surface = shell.sidebar.isMobile ? 'mobile' : 'desktop';
-		if (surface === 'desktop' && !shell.sidebar.open) return 'collapsed';
+		if (surface === 'desktop' && !shell.sidebar.open) return skip('collapsed');
 		this.abort();
 		this.#closeFocus = undefined;
 		const id = ++this.#runs;
@@ -285,19 +286,21 @@ export class AppTour {
 		};
 		if (openedSheet) shell.sidebar.setOpenMobile(true);
 		const ready = await this.#anchorsReady(id, surface);
-		if (this.run?.id !== id) return 'cancelled';
+		if (this.run?.id !== id) return skip('cancelled');
 		if (!ready) {
 			this.abort();
-			return 'anchors';
+			return skip('anchors');
 		}
 		const verdict = recheck?.();
 		if (verdict !== undefined && verdict !== 'eligible') {
 			this.abort();
-			return verdict === 'waiting' || verdict.kind !== 'skipped' ? 'cancelled' : verdict.reason;
+			return verdict !== 'waiting' && (verdict.kind === 'skipped' || verdict.kind === 'yielded')
+				? verdict
+				: skip('cancelled');
 		}
 		this.run.phase = 'showing';
 		this.#shown(this.run);
-		return true;
+		return { kind: 'started' };
 	}
 
 	#storedStep(userId: string): string | undefined {

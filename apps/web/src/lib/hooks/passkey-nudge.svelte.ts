@@ -8,7 +8,16 @@ export const pendingPasskeyNudge = persisted<{
 	provider: PendingOAuthProvider;
 } | null>('auth:pending-passkey-nudge', null, { storage: 'session' });
 
+let lookups = $state(0);
+
+export const passkeyNudgeLookup = {
+	get running() {
+		return lookups > 0;
+	}
+};
+
 export async function offerPasskeyAfterOAuth(provider: PendingOAuthProvider): Promise<void> {
+	lookups++;
 	try {
 		const { data } = await authClient.getSession({
 			fetchOptions: { signal: AbortSignal.timeout(5000) }
@@ -18,5 +27,7 @@ export async function offerPasskeyAfterOAuth(provider: PendingOAuthProvider): Pr
 		}
 	} catch {
 		// A failed optional offer does not affect the completed OAuth sign-in.
+	} finally {
+		lookups--;
 	}
 }

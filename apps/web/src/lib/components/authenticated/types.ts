@@ -1,7 +1,6 @@
 import type { LucideIcon } from '@lucide/svelte';
 import type { ComponentProps, Snippet } from 'svelte';
 import type { Root as SidebarRoot } from '@repo/ui/src/components/ui/sidebar/index.ts';
-import type { PasskeyOfferState } from '#lib/components/auth/passkey-enrollment.svelte.ts';
 
 export interface NavSubItem {
 	id: string;
@@ -71,7 +70,7 @@ export interface User {
 	role?: string;
 }
 
-export type ShellTourBridge = { sidebarElement: HTMLElement | null; passkey: PasskeyOfferState };
+export type ShellTourBridge = { sidebarElement: HTMLElement | null };
 
 export type ShellTour = {
 	holdsMobileSheet(): boolean;
