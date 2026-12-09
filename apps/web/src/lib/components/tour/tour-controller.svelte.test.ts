@@ -152,25 +152,20 @@ describe('automatic start', () => {
 
 	it.each([
 		[
-			'consent banner',
-			{ ...member, interruptions: [{ id: 'consent', want: 'show' }] },
-			'skipped-consent'
+			'higher interruption',
+			{ ...member, interruptions: [{ id: 'notice', want: 'show' }] },
+			'skipped-notice'
 		],
 		[
-			'passkey offer',
-			{ ...member, interruptions: [{ id: 'passkey', want: 'show' }] },
-			'skipped-passkey'
-		],
-		[
-			'passkey offer held behind an unread consent choice',
+			'higher interruption behind an undecided one',
 			{
 				...member,
 				interruptions: [
-					{ id: 'consent', want: 'pending' },
-					{ id: 'passkey', want: 'show' }
+					{ id: 'outage', want: 'pending' },
+					{ id: 'notice', want: 'show' }
 				]
 			},
-			'skipped-passkey'
+			'skipped-notice'
 		],
 		['collapsed sidebar', { ...member, sidebarCollapsed: true }, 'skipped-collapsed'],
 		[
@@ -193,7 +188,7 @@ describe('automatic start', () => {
 
 	it('waits while a signal is unresolved', async () => {
 		const { tour, admit } = setup(await freshDocument(), {
-			signals: { ...member, interruptions: [{ id: 'consent', want: 'pending' }] }
+			signals: { ...member, interruptions: [{ id: 'notice', want: 'pending' }] }
 		});
 		admit();
 		await frames();
@@ -615,27 +610,67 @@ describe('a waiting admission', () => {
 describe('Escape on a desktop', () => {
 	const escape = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
 
-	it('leaves Escape to reopened consent preferences and keeps the run', async () => {
+	it('leaves an Escape that another handler consumed and keeps the run', async () => {
 		const { tour, api } = await showing();
 		const event = escape();
-		tour.desktopEscape(event, { enabled: true, status: 'denied', bannerOpen: true });
-		expect(event.defaultPrevented).toBe(false);
+		event.preventDefault();
+		tour.desktopEscape(event);
 		expect(tour.run?.phase).toBe('showing');
 		expect(api.finish).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		['no banner', { enabled: true, status: 'denied', bannerOpen: false }],
-		[
-			'a first-visit banner that ignores Escape',
-			{ enabled: true, status: 'pending', bannerOpen: true }
-		]
-	] as const)('dismisses the run under %s', async (_, consent) => {
+	it('dismisses the run', async () => {
 		const { tour, api } = await showing();
 		const event = escape();
-		tour.desktopEscape(event, consent);
+		tour.desktopEscape(event);
 		expect(event.defaultPrevented).toBe(true);
 		expect(api.finish).toHaveBeenCalledExactlyOnceWith('ada', 'dismissed');
+	});
+});
+
+describe('giving way', () => {
+	it('skips an undecided automatic start for this document', async () => {
+		const { tour, admit, api } = setup(await freshDocument());
+		api.status.mockReturnValue(new Promise(() => {}));
+		admit();
+		tour.giveWay();
+		expect(document.documentElement.dataset.tourAdmission).toBe('skipped-status');
+		expect(tour.run).toBeNull();
+	});
+
+	it('keeps an automatic start that waits for its anchors', async () => {
+		document.body.replaceChildren();
+		const { tour, admit } = setup(await freshDocument());
+		await settle(admit, () => tour.run?.phase === 'preparing');
+		tour.giveWay();
+		expect(document.documentElement.dataset.tourAdmission).toBeUndefined();
+		document.body.innerHTML = SHELL;
+		await vi.waitFor(() => expect(tour.run?.phase).toBe('showing'));
+	});
+});
+
+describe('finished hint', () => {
+	it('remembers a finished tour for the next document before its status read', async () => {
+		localStorage.clear();
+		const first = setup(await freshDocument());
+		first.api.rows.set('ada', 'dismissed');
+		expect(first.tour.finishedBy('ada')).toBe(false);
+		await settle(first.admit, () => document.documentElement.dataset.tourAdmission !== undefined);
+		const next = setup(await freshDocument());
+		expect(next.tour.finishedBy('ada')).toBe(true);
+		expect(next.tour.finishedBy(undefined)).toBe(false);
+		expect(next.tour.finishedBy('bob')).toBe(false);
+	});
+
+	it('forgets the hint when the server reports an unfinished tour', async () => {
+		localStorage.clear();
+		const first = setup(await freshDocument());
+		first.api.rows.set('ada', 'completed');
+		await settle(first.admit, () => first.tour.finishedBy('ada'));
+		delete document.documentElement.dataset.tourAdmission;
+		const next = setup(await freshDocument());
+		next.api.rows.set('ada', { step: 'ai-chat' });
+		await settle(next.admit, () => !next.tour.finishedBy('ada'));
 	});
 });
 

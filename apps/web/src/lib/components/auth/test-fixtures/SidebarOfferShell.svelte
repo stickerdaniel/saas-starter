@@ -6,12 +6,9 @@
 	let { banner = false }: { banner?: boolean } = $props();
 	// Stands in for the consent banner, which outranks the offer.
 	let bannerOpen = $state(untrack(() => banner));
-	claim('consent', 300, () => (bannerOpen ? 'show' : 'none'));
+	const consent = claim('consent', () => (bannerOpen ? 'show' : 'none'));
 	// Owned here like the app shell owns it, so the card can remount around it.
 	const nudge = new PasskeyNudgeClaim(() => true);
-	// Stands in for the app tour, which the offer outranks.
-	const tour = claim('tour', 100, () => 'pending');
-	const tourAhead = $derived(tour.ahead.map((entry) => `${entry.id}:${entry.want}`).join());
 	// Stands in for the sidebar switching between the desktop rail and the mobile sheet.
 	let cardMounted = $state(true);
 </script>
@@ -19,5 +16,5 @@
 <button type="button" onclick={() => (cardMounted = !cardMounted)}>Remount card</button>
 <button type="button" onclick={() => (bannerOpen = false)}>Close banner</button>
 <button type="button" onclick={() => (bannerOpen = true)}>Open banner</button>
-<output data-testid="tour-ahead">{tourAhead}</output>
+<output data-testid="consent-behind">{consent.behind}</output>
 {#if nudge.shows && cardMounted}<SidebarPasskeyOffer {nudge} />{/if}

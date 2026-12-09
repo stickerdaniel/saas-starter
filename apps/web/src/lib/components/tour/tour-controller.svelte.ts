@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'svelte';
-import type { AnalyticsState } from '#lib/analytics/controller.js';
 import type { Root as SidebarRoot, useSidebar } from '@repo/ui/src/components/ui/sidebar/index.ts';
 import { documentReloading } from '#lib/hooks/document-reload.js';
+import { readItem, removeItem, writeItem } from '#lib/storage/web-storage.ts';
 import {
 	admit,
 	documentAdmission,
@@ -128,6 +128,23 @@ export class AppTour {
 		readonly backend: TourBackend
 	) {}
 
+	get #finishedKey(): string {
+		return `tour:${this.tour.id}:finished-by`;
+	}
+
+	/** True when this browser saw the user finish the tour; the server status still decides. */
+	finishedBy(userId: string | undefined): boolean {
+		return userId !== undefined && readItem('local', this.#finishedKey) === userId;
+	}
+
+	#remember(userId: string, status: StatusSignal): void {
+		if (status === 'completed' || status === 'dismissed')
+			writeItem('local', this.#finishedKey, userId);
+		else if (status !== 'pending' && readItem('local', this.#finishedKey) === userId) {
+			removeItem('local', this.#finishedKey);
+		}
+	}
+
 	get holdsMobileSheet(): boolean {
 		return this.run?.surface === 'mobile';
 	}
@@ -210,7 +227,9 @@ export class AppTour {
 		const request = ++this.#statusRequests;
 		this.#status = { userId, request, value: 'pending' };
 		const answer = (value: StatusSignal) => {
-			if (this.#status?.request === request) this.#status = { userId, request, value };
+			if (this.#status?.request !== request) return;
+			this.#status = { userId, request, value };
+			if (value !== 'refused') this.#remember(userId, value);
 		};
 		this.backend.status(userId).then(answer, () => answer('refused'));
 	}
@@ -228,6 +247,13 @@ export class AppTour {
 		this.#requests++;
 		this.#status = null;
 		this.#finishing = null;
+	}
+
+	/** Skips an undecided automatic start for this page load; a starting or open run stays. */
+	giveWay(): void {
+		if (!documentAdmission.settled && !this.#autoPending && !this.run) {
+			documentAdmission.settle({ kind: 'skipped', reason: 'status' });
+		}
 	}
 
 	identityChanged(key: string | null): void {
@@ -353,9 +379,8 @@ export class AppTour {
 		else this.abort();
 	}
 
-	desktopEscape(event: KeyboardEvent, consent: AnalyticsState): void {
+	desktopEscape(event: KeyboardEvent): void {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
-		if (consent.enabled && consent.bannerOpen && consent.status !== 'pending') return;
 		if (this.run?.phase !== 'showing' || this.run.surface !== 'desktop') return;
 		event.preventDefault();
 		this.dismiss();
@@ -434,6 +459,7 @@ export class AppTour {
 	#finish(userId: string, outcome: TourOutcome): void {
 		const generation = this.#generation;
 		this.#finishing = generation;
+		this.#remember(userId, outcome);
 		this.backend
 			.finish(userId, outcome)
 			.then(

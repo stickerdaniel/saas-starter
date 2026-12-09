@@ -124,7 +124,7 @@ export class PasskeyNudgeClaim {
 
 	constructor(enabled: () => boolean) {
 		const client = useConvexClient();
-		this.#interruption = claim('passkey', 200, () => {
+		this.#interruption = claim('passkey', () => {
 			if (this.offer) return 'show';
 			const undecided =
 				pendingOAuthProvider.current || passkeyNudgeLookup.running || pendingPasskeyNudge.current;

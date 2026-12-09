@@ -7,27 +7,34 @@
 	import { isVisitor } from '@repo/backend/confect/utils/visitor.ts';
 	import { authClient } from '#lib/auth-client.js';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
-	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
-	import { claim } from '#lib/interruptions.svelte.ts';
+	import { claim, type Want } from '#lib/interruptions.svelte.ts';
 	import { documentAdmission, type AdmissionSignals } from './admission.svelte.ts';
 	import { cardWidth, placeCard, PAD, type PlacementInput } from './placement';
 	import type { AppTour, TourIdentity, TourRun } from './tour-controller.svelte.ts';
 	import TourCard from './tour-card.svelte';
 
-	let { tour, sidebarElement }: { tour: AppTour; sidebarElement: HTMLElement | null } = $props();
+	let {
+		tour,
+		sidebarElement,
+		viewerId
+	}: { tour: AppTour; sidebarElement: HTMLElement | null; viewerId: string | undefined } = $props();
 
 	const ANCHOR_LOSS_MS = 2000;
+	const ADMISSION_WAIT_MS = 4000;
 	const TABBABLE =
 		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 	const sidebar = useSidebar();
 	const auth = useAuth();
 	const session = fromStore(authClient.useSession());
-	const preferences = analyticsPreferencesContext.get();
-	const interruption = claim('tour', 100, () =>
-		tour.run ? 'show' : documentAdmission.settled ? 'none' : 'pending'
-	);
+	const want = (): Want => {
+		if (tour.run) return 'show';
+		if (documentAdmission.settled) return 'none';
+		return tour.finishedBy(session.current.data?.user.id ?? viewerId) ? 'none' : 'pending';
+	};
+	const interruption = claim('tour', want);
 	let card = $state<HTMLElement | null>(null);
+	let admissionExpired = $state(false);
 
 	const sheet = $derived(
 		sidebar.isMobile && sidebarElement?.dataset.mobile === 'true' ? sidebarElement : null
@@ -85,6 +92,19 @@
 		tour.admit(() => signals);
 	});
 
+	onMount(() => {
+		const deadline = setTimeout(() => (admissionExpired = true), ADMISSION_WAIT_MS);
+		return () => clearTimeout(deadline);
+	});
+
+	// A tour still undecided at the deadline gives way for this page load, but only to an
+	// interruption that waits behind it; with nothing behind, a slow status read still starts it.
+	$effect(() => {
+		if (admissionExpired && want() === 'pending' && interruption.behind) {
+			untrack(() => tour.giveWay());
+		}
+	});
+
 	$effect(() => {
 		const run = tour.run;
 		if (!run) return;
@@ -101,6 +121,10 @@
 		if (run?.phase !== 'showing' || !element) return;
 		void run.index;
 		return untrack(() => showStep(element, run));
+	});
+
+	$effect(() => {
+		if (tour.run && !interruption.shows) delete document.documentElement.dataset.tourActive;
 	});
 
 	onNavigate((navigation) => {
@@ -197,9 +221,9 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => tour.desktopEscape(event, preferences.state)} />
+<svelte:window onkeydown={(event) => interruption.shows && tour.desktopEscape(event)} />
 
-{#if target && tour.run}
+{#if target && tour.run && interruption.shows}
 	<Portal to={target}>
 		<TourCard
 			bind:ref={card}

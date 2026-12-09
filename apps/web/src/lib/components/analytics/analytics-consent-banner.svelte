@@ -29,10 +29,12 @@
 
 	const preferences = analyticsPreferencesContext.get();
 	const { t } = getTranslate();
-	const interruption = claim('consent', 300, () =>
-		consentWant(preferences.config, preferences.state)
-	);
-	const open = $derived(interruption.shows);
+	const want = $derived(consentWant(preferences.config, preferences.state));
+	// The banner keeps its claim while its element exists, fade-out included, so a lower
+	// interruption such as the passkey offer never appears under it.
+	let present = $state(false);
+	const interruption = claim('consent', () => (present ? 'show' : want));
+	const open = $derived(want === 'show' && interruption.ahead.length === 0);
 
 	function allow(): void {
 		if (!preferences.allow()) toast.error($t('analytics.consent.storage_failed'));
@@ -51,6 +53,11 @@
 		preferences.close();
 	}
 
+	function holdClaim(): () => void {
+		present = true;
+		return () => (present = false);
+	}
+
 	// Reopened by the visitor: move focus to the choice they asked for. A first visit
 	// does not steal focus from the page.
 	function focusWhenReopened(node: HTMLElement): void {
@@ -59,7 +66,8 @@
 
 	// Toast-style rise: fade, short upward travel, slight scale and a cross-blur.
 	// Svelte runs the same css() backwards for the outro, so entering and leaving
-	// differ only in their parameters. Under reduced motion only the fade remains.
+	// differ only in their parameters. Under reduced motion only the fade remains. A banner
+	// that yields to a higher interruption leaves at once, so the two never share the screen.
 	function rise(
 		_node: Element,
 		{ duration, y, scale, blur }: { duration: number; y: number; scale: number; blur: number }
@@ -85,7 +93,8 @@
 	<div
 		class="fixed inset-x-5 bottom-20 z-50 scroll-lock-inset origin-bottom-left rounded-xl shadow-lg sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-sm"
 		in:rise={{ duration: 350, y: 16, scale: 0.97, blur: 2 }}
-		out:rise={{ duration: 200, y: 8, scale: 0.98, blur: 2 }}
+		out:rise={{ duration: interruption.ahead.length > 0 ? 0 : 200, y: 8, scale: 0.98, blur: 2 }}
+		{@attach holdClaim}
 	>
 		<Card.Root
 			{@attach focusWhenReopened}
