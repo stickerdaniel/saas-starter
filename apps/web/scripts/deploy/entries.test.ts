@@ -22,6 +22,9 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+const DEPLOY_ITEMS_READ = 'bunx varlock load --filter #deploy --format json-full --compact';
+const UPLOAD_ITEMS_READ = 'bunx varlock load --format json-full --compact';
+
 describe('Cloudflare deployment entries', () => {
 	it('uploads preview aliases through varlock-wrangler and preserves its runtime environment', async () => {
 		const h = harness({
@@ -30,7 +33,7 @@ describe('Cloudflare deployment entries', () => {
 			__VARLOCK_ENV: 'runtime-values'
 		});
 		await upload(h.execution);
-		expect(h.spawn).toHaveBeenCalledExactlyOnceWith(
+		expect(h.spawn).toHaveBeenLastCalledWith(
 			expect.objectContaining({
 				command: 'bunx',
 				args: ['varlock-wrangler', 'versions', 'upload', '--preview-alias', 'b-123-feature'],
@@ -50,7 +53,9 @@ describe('Cloudflare deployment entries', () => {
 		{ head: 'mine', remote: { stdout: `${'a'.repeat(40)}\trefs/heads/feature\n` } },
 		{ head: 'unknown', remote: { exitCode: 128 } }
 	])('uploads a preview whose head read is $head', async ({ remote }) => {
-		const h = harness(preview, (request) => (request.command === 'git' ? remote : {}));
+		const h = harness(preview, (request) =>
+			request.command === 'git' ? remote : defaultReply(request)
+		);
 		await upload(h.execution);
 		expect(h.events.at(-1)).toBe(UPLOAD);
 	});
@@ -64,7 +69,11 @@ describe('Cloudflare deployment entries', () => {
 	it('uploads production without an alias and rejects missing preview worker names before any process', async () => {
 		const h = harness({ WORKERS_CI_BRANCH: 'main' });
 		await upload(h.execution);
-		expect(h.events).toEqual(['bunx varlock-wrangler versions upload']);
+		expect(h.events).toEqual([
+			DEPLOY_ITEMS_READ,
+			UPLOAD_ITEMS_READ,
+			'bunx varlock-wrangler versions upload'
+		]);
 		const invalid = harness({ WORKERS_CI_BRANCH: 'feature' });
 		await expect(upload(invalid.execution)).rejects.toMatchObject({ code: 'configuration' });
 		expect(invalid.spawn).not.toHaveBeenCalled();
@@ -113,8 +122,10 @@ describe('Cloudflare deployment entries', () => {
 		const h = harness({ CF_PURGE_TOKEN: 'purge-secret', CF_ZONE_ID: 'zone' });
 		await publish(h.execution);
 		expect(h.events).toEqual([
+			DEPLOY_ITEMS_READ,
+			UPLOAD_ITEMS_READ,
 			'bunx varlock-wrangler deploy',
-			'bunx varlock load --filter #deploy --format json-full --compact',
+			DEPLOY_ITEMS_READ,
 			'bunx wrangler secret list --format json'
 		]);
 		expect(fetch).toHaveBeenCalledExactlyOnceWith(

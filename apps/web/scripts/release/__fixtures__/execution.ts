@@ -52,7 +52,10 @@ export function defaultReply(spawned: SpawnRequest): Reply {
 		return { stdout: JSON.stringify({ version: 1, status: 'complete', processed: 0 }) };
 	}
 	if (request.args[0] === 'varlock' && request.args[1] === 'load') {
-		return { stdout: JSON.stringify({ config: { CONVEX_DEPLOY_KEY: {} } }) };
+		const config = request.args.includes('--filter')
+			? { CONVEX_DEPLOY_KEY: {} }
+			: { PUBLIC_CONVEX_URL: {} };
+		return { stdout: JSON.stringify({ config }) };
 	}
 	if (request.args[0] === 'wrangler' && request.args[1] === 'secret') return { stdout: '[]' };
 	if (request.args[0] === 'convex' && request.args[1] === 'deploy') {

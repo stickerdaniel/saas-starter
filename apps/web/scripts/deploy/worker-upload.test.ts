@@ -55,6 +55,7 @@ interface Upload {
 }
 
 let uploaded: Upload | undefined;
+let filterHonored: boolean;
 let workerSecrets: Set<string>;
 let failingDelete: string | undefined;
 let deployedWorker: string;
@@ -85,7 +86,11 @@ function runVarlockWrangler(request: SpawnRequest): Reply {
 		{
 			cwd: WEB_ROOT,
 			encoding: 'utf8',
-			env: { ...request.env, PATH: `${workDir}${path.delimiter}${process.env.PATH}` }
+			env: {
+				...request.env,
+				...(filterHonored ? {} : { _VARLOCK_FILTER: undefined }),
+				PATH: `${workDir}${path.delimiter}${process.env.PATH}`
+			}
 		}
 	);
 	if (result.status !== 0) return { exitCode: result.status ?? 1, stderr: result.stderr };
@@ -110,6 +115,7 @@ const RUNTIME_SECRETS = ['CONVEX_INTERNAL_URL', 'AUTH_E2E_TEST_SECRET', 'SECRET_
 
 beforeEach(() => {
 	uploaded = undefined;
+	filterHonored = true;
 	workerSecrets = new Set([...STALE_BUILD_SECRETS, ...RUNTIME_SECRETS]);
 	failingDelete = undefined;
 	deployedWorker = 'saas-starter';
@@ -118,24 +124,26 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 afterAll(() => rmSync(workDir, { recursive: true, force: true }));
 
-describe('Worker upload', () => {
-	it.each([
-		{
-			name: 'production deploy',
-			entry: publish,
-			env: PRODUCTION
-		},
-		{
-			name: 'preview version upload',
-			entry: upload,
-			env: {
-				WORKERS_CI: '1',
-				WORKERS_CI_BRANCH: 'feature',
-				WORKERS_CI_COMMIT_SHA: COMMIT,
-				WORKERS_NAME: 'worker'
-			}
+const UPLOADS = [
+	{
+		name: 'production deploy',
+		entry: publish,
+		env: PRODUCTION
+	},
+	{
+		name: 'preview version upload',
+		entry: upload,
+		env: {
+			WORKERS_CI: '1',
+			WORKERS_CI_BRANCH: 'feature',
+			WORKERS_CI_COMMIT_SHA: COMMIT,
+			WORKERS_NAME: 'worker'
 		}
-	])(
+	}
+];
+
+describe('Worker upload', () => {
+	it.each(UPLOADS)(
 		'$name keeps the build credentials out of the Worker',
 		async ({ entry, env }) => {
 			const h = harness({ ...env, ...BUILD_CREDENTIALS, ...RUNTIME }, runVarlockWrangler);
@@ -151,6 +159,17 @@ describe('Worker upload', () => {
 				expect.arrayContaining(Object.keys(RUNTIME))
 			);
 			expect(blob).toEqual(expect.arrayContaining(Object.keys(RUNTIME)));
+		},
+		60_000
+	);
+
+	it.each(UPLOADS)(
+		'$name uploads nothing when varlock ignores the filter',
+		async ({ entry, env }) => {
+			filterHonored = false;
+			const h = harness({ ...env, ...BUILD_CREDENTIALS, ...RUNTIME }, runVarlockWrangler);
+			await expect(entry(h.execution)).rejects.toThrow('varlock ignored _VARLOCK_FILTER');
+			expect(uploaded).toBeUndefined();
 		},
 		60_000
 	);

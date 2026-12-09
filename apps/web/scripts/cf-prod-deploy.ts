@@ -33,21 +33,12 @@ import {
 	checkAborted,
 	createDeploymentExecution,
 	DeploymentError,
-	requestJson,
-	requireCommand
+	requestJson
 } from './release/execution';
-import { pruneDeploySecrets, WORKER_UPLOAD_ENV } from './deploy/worker-upload';
+import { pruneDeploySecrets, uploadWorker } from './deploy/worker-upload';
 
 export async function main(execution = createDeploymentExecution()): Promise<void> {
-	requireCommand(
-		await execution.run({
-			command: 'bunx',
-			args: ['varlock-wrangler', 'deploy'],
-			output: 'inherit',
-			env: WORKER_UPLOAD_ENV
-		}),
-		'Cloudflare deployment failed.'
-	);
+	await uploadWorker(execution, ['varlock-wrangler', 'deploy'], 'Cloudflare deployment failed.');
 	await pruneDeploySecrets(execution);
 	const token = execution.env.CF_PURGE_TOKEN;
 	const zoneId = execution.env.CF_ZONE_ID;
