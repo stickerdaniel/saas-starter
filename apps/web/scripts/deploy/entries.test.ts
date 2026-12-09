@@ -112,7 +112,11 @@ describe('Cloudflare deployment entries', () => {
 		vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ success: true })));
 		const h = harness({ CF_PURGE_TOKEN: 'purge-secret', CF_ZONE_ID: 'zone' });
 		await publish(h.execution);
-		expect(h.events).toEqual(['bunx varlock-wrangler deploy']);
+		expect(h.events).toEqual([
+			'bunx varlock-wrangler deploy',
+			'bunx varlock load --filter #deploy --format json-full --compact',
+			'bunx wrangler secret list --format json'
+		]);
 		expect(fetch).toHaveBeenCalledExactlyOnceWith(
 			'https://api.cloudflare.com/client/v4/zones/zone/purge_cache',
 			expect.objectContaining({ method: 'POST', body: JSON.stringify({ purge_everything: true }) })

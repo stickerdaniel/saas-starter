@@ -55,11 +55,30 @@ interface Upload {
 }
 
 let uploaded: Upload | undefined;
+let workerSecrets: Set<string>;
+let failingDelete: string | undefined;
+let deployedWorker: string;
+
+function runWrangler([, command, ...args]: readonly string[]): Reply {
+	if (command !== 'secret') return { exitCode: 1, stderr: `unexpected wrangler ${command}` };
+	const target = args.includes('--name') ? args[args.indexOf('--name') + 1] : 'saas-starter';
+	if (target !== deployedWorker) return { exitCode: 1, stderr: `Worker "${target}" not found.` };
+	if (args[0] === 'list') {
+		return {
+			stdout: JSON.stringify([...workerSecrets].map((name) => ({ name, type: 'secret_text' })))
+		};
+	}
+	const name = args[1] ?? '';
+	if (args[0] !== 'delete' || name === failingDelete) return { exitCode: 1, stderr: 'API error' };
+	workerSecrets.delete(name);
+	return {};
+}
 
 function runVarlockWrangler(request: SpawnRequest): Reply {
 	if (request.command !== 'bunx') {
 		return request.command === 'git' ? { stdout: `${COMMIT}\trefs/heads/feature\n` } : {};
 	}
+	if (request.args[0] === 'wrangler') return runWrangler(request.args);
 	const result = spawnSync(
 		path.join(WEB_ROOT, 'node_modules/.bin', request.args[0] ?? ''),
 		request.args.slice(1),
@@ -70,17 +89,30 @@ function runVarlockWrangler(request: SpawnRequest): Reply {
 		}
 	);
 	if (result.status !== 0) return { exitCode: result.status ?? 1, stderr: result.stderr };
+	if (request.args[0] !== 'varlock-wrangler') return { stdout: result.stdout };
 	const secrets = JSON.parse(readFileSync(`${capture}.secrets`, 'utf8')) as Record<string, string>;
 	uploaded = {
 		vars: readFileSync(`${capture}.vars`, 'utf8').split('\n').filter(Boolean),
 		secrets,
 		blob: Object.keys((JSON.parse(secrets.__VARLOCK_ENV ?? '{}') as { config: object }).config)
 	};
+	for (const name of Object.keys(secrets)) workerSecrets.add(name);
 	return {};
 }
 
+const PRODUCTION = { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' };
+const STALE_BUILD_SECRETS = [
+	'CONVEX_DEPLOY_KEY',
+	'CONVEX_MANAGEMENT_TOKEN',
+	'CONVEX_PREVIEW_DEPLOY_KEY'
+];
+const RUNTIME_SECRETS = ['CONVEX_INTERNAL_URL', 'AUTH_E2E_TEST_SECRET', 'SECRET_OUTSIDE_SCHEMA'];
+
 beforeEach(() => {
 	uploaded = undefined;
+	workerSecrets = new Set([...STALE_BUILD_SECRETS, ...RUNTIME_SECRETS]);
+	failingDelete = undefined;
+	deployedWorker = 'saas-starter';
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -91,7 +123,7 @@ describe('Worker upload', () => {
 		{
 			name: 'production deploy',
 			entry: publish,
-			env: { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' }
+			env: PRODUCTION
 		},
 		{
 			name: 'preview version upload',
@@ -122,4 +154,24 @@ describe('Worker upload', () => {
 		},
 		60_000
 	);
+
+	it('production deploy deletes the deploy-tagged secrets an older upload left on the Worker', async () => {
+		await publish(harness({ ...PRODUCTION, ...RUNTIME }, runVarlockWrangler).execution);
+		expect([...workerSecrets]).toEqual(expect.arrayContaining(RUNTIME_SECRETS));
+		for (const name of STALE_BUILD_SECRETS) expect(workerSecrets).not.toContain(name);
+	}, 60_000);
+
+	it('production deploy deletes the secrets on the Worker that Workers Builds names', async () => {
+		deployedWorker = 'connected-worker';
+		const env = { ...PRODUCTION, ...RUNTIME, WRANGLER_CI_OVERRIDE_NAME: deployedWorker };
+		await publish(harness(env, runVarlockWrangler).execution);
+		for (const name of STALE_BUILD_SECRETS) expect(workerSecrets).not.toContain(name);
+	}, 60_000);
+
+	it('production deploy fails when a secret delete fails', async () => {
+		failingDelete = 'CONVEX_MANAGEMENT_TOKEN';
+		await expect(
+			publish(harness({ ...PRODUCTION, ...RUNTIME }, runVarlockWrangler).execution)
+		).rejects.toThrow('Deleting the Worker secret CONVEX_MANAGEMENT_TOKEN failed.');
+	}, 60_000);
 });
