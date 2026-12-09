@@ -47,7 +47,7 @@ export interface Verdict {
 	readonly passed: boolean;
 }
 
-type Text = string | null;
+export type Text = string | null;
 
 export interface Run {
 	readonly exit: number | null;
@@ -71,7 +71,7 @@ export interface Recovery {
 	readonly state: Text;
 }
 
-const verdicts = <const Names extends readonly string[]>(
+export const verdicts = <const Names extends readonly string[]>(
 	names: Names,
 	results: { readonly [Index in keyof Names]: boolean }
 ): Verdict[] => names.map((name, index) => ({ name, passed: results[index] === true }));
@@ -164,7 +164,7 @@ export function summary(recorded: readonly Verdict[]): {
 	};
 }
 
-const readText = (file: string): Text => {
+export const readText = (file: string): Text => {
 	try {
 		return readFileSync(file, 'utf8');
 	} catch {
@@ -172,7 +172,7 @@ const readText = (file: string): Text => {
 	}
 };
 
-const readExit = (file: string) => {
+export const readExit = (file: string) => {
 	const text = readText(file)?.trim();
 	return text !== undefined && /^\d+$/.test(text) ? Number(text) : null;
 };
@@ -189,7 +189,7 @@ export interface RunLogDirs {
 	readonly others: readonly string[];
 }
 
-function runLogDirs(env: NodeJS.ProcessEnv): RunLogDirs {
+export function runLogDirs(env: NodeJS.ProcessEnv): RunLogDirs {
 	const project = path.resolve(INFRA_ROOT, env.ALCHEMY_DIR || '.alchemy', 'log');
 	const others = [
 		path.resolve(INFRA_ROOT, '.alchemy', 'log'),
@@ -227,7 +227,7 @@ export function readRunLogs(dirs: RunLogDirs): readonly RunLog[] | null {
 	}
 }
 
-async function readState(env: NodeJS.ProcessEnv, out: string): Promise<Text> {
+export async function readState(env: NodeJS.ProcessEnv, out: string): Promise<Text> {
 	const child = Bun.spawn([...ALCHEMY_CLI, 'state', 'read', '--recursive', STAGE_PATH], {
 		cwd: INFRA_ROOT,
 		env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
@@ -251,7 +251,7 @@ const readRun = (dir: string, name: string): Run => ({
 	log: readText(path.join(dir, `${name}.log`))
 });
 
-function record(dir: string, results: readonly Verdict[]): boolean {
+export function record(dir: string, results: readonly Verdict[]): boolean {
 	for (const { name, passed } of results) console.log(`${passed ? 'PASS' : 'FAIL'}  ${name}`);
 	appendFileSync(
 		path.join(dir, 'verdicts.jsonl'),

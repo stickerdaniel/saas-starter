@@ -9,6 +9,7 @@ on:
         options:
           - adoption
           - diagnostics
+          - shape
         default: adoption
 
 permissions: {}
@@ -428,3 +429,173 @@ jobs:
       - name: Summarize
         if: always() && steps.marker.outcome == 'success'
         run: bun infra/diagnostics.ts summary --dir "$RUNNER_TEMP/diagnostics"
+
+  shape:
+    name: Shape rehearsal
+    if: inputs.rehearsal == 'shape' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: *job-timeout
+    environment: preview
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_SEND_ERROR_REPORTS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
+      PAIR_WORKER: saas-starter
+      PAIR_ORIGIN: https://saas-starter.${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}.workers.dev
+    steps:
+      - name: Check the preview account, the adopted pair and the Sentry names
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          SENTRY_AUTH_TOKEN_SET: ${{ secrets.ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN != '' }}
+          SENTRY_DSN_SET: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN != '' }}
+          SENTRY_ORG: ${{ vars.ALCHEMY_SHAPE_SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.ALCHEMY_SHAPE_SENTRY_PROJECT }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          : "${WORKERS_SUBDOMAIN:?Set ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN in Preview}"
+          if [ "$SENTRY_AUTH_TOKEN_SET" != true ]; then
+            echo "::error::Set ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN in Preview."
+            exit 1
+          fi
+          if [ "$SENTRY_DSN_SET" != true ]; then
+            echo "::error::Set ALCHEMY_SHAPE_SENTRY_DSN in Preview."
+            exit 1
+          fi
+          : "${SENTRY_ORG:?Set ALCHEMY_SHAPE_SENTRY_ORG in Preview}"
+          : "${SENTRY_PROJECT:?Set ALCHEMY_SHAPE_SENTRY_PROJECT in Preview}"
+          accounts=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts)
+          if [ "$(jq '.result | length' <<<"$accounts")" != 1 ] ||
+            [ "$(jq -r '.result[0].id' <<<"$accounts")" != "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The preview token must reach exactly one account, the one in ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$PAIR_WORKER")
+          if [ "$status" != 200 ]; then
+            echo "::error::Worker $PAIR_WORKER answered $status in the preview account; the rehearsal needs the adopted pair."
+            exit 1
+          fi
+
+      - name: Create the work directory
+        id: dir
+        run: mkdir -m 700 "$RUNNER_TEMP/shape"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Check the pair's stack state
+        env: *state
+        run: bun infra/diagnostics.ts pair --dir "$RUNNER_TEMP/shape"
+
+      - name: Measure the old path without a deploy
+        working-directory: apps/web
+        env:
+          WORKERS_CI: '1'
+          WORKERS_CI_BRANCH: main
+          WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
+          SITE_URL: ${{ env.PAIR_ORIGIN }}
+          WORKERS_NAME: ${{ env.PAIR_WORKER }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          PUBLIC_SENTRY_DSN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN }}
+          SENTRY_AUTH_TOKEN: ''
+          PUBLIC_POSTHOG_API_KEY: &posthog-key phc_rehearsal_no_capture
+          PUBLIC_POSTHOG_HOST: &posthog-host https://posthog.rehearsal.invalid
+          PUBLIC_POSTHOG_ALLOWED_HOSTS: &posthog-hosts ${{ env.PAIR_WORKER }}.${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}.workers.dev
+        run: |
+          dir="$RUNNER_TEMP/shape"
+          bunx varlock run -- bun run build
+          bunx wrangler deploy --dry-run --outdir "$dir/old" 2>&1 | tee "$dir/old.log"
+          rm -rf .svelte-kit/output .svelte-kit/cloudflare .svelte-kit/cloudflare-tmp
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The old-path build changed the checkout."
+            exit 1
+          fi
+          bun ../../infra/shape.ts old --dir "$dir"
+
+      - name: Deploy the production shape with the stack
+        id: stack
+        env: &shape-stack
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          CF_API_TOKEN: rehearsal-sentinel-cf-api-token-${{ github.run_id }}
+          CF_PURGE_TOKEN: rehearsal-sentinel-cf-purge-token-${{ github.run_id }}
+          CONVEX_DEPLOY_KEY: rehearsal-sentinel-convex-deploy-key-${{ github.run_id }}
+          CONVEX_PREVIEW_DEPLOY_KEY: rehearsal-sentinel-convex-preview-deploy-key-${{ github.run_id }}
+          CONVEX_MANAGEMENT_TOKEN: rehearsal-sentinel-convex-management-token-${{ github.run_id }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN }}
+          PUBLIC_SENTRY_DSN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN }}
+          SENTRY_ORG: ${{ vars.ALCHEMY_SHAPE_SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.ALCHEMY_SHAPE_SENTRY_PROJECT }}
+          PUBLIC_POSTHOG_API_KEY: *posthog-key
+          PUBLIC_POSTHOG_HOST: *posthog-host
+          PUBLIC_POSTHOG_ALLOWED_HOSTS: *posthog-hosts
+        run: |
+          dir="$RUNNER_TEMP/shape"
+          echo 'Stack deploy with the production feature set.' >>"$GITHUB_STEP_SUMMARY"
+          bun infra/deploy.ts --stage prod 2>&1 | tee "$dir/stack.log" && code=0 || code=$?
+          echo "$code" >"$dir/deploy.exit"
+          bun infra/shape.ts stack --dir "$dir"
+
+      - name: Probe the pair
+        if: always() && steps.stack.outcome != 'skipped'
+        env: *shape-stack
+        run: |
+          bun infra/probe.ts --stage prod --sha "$GITHUB_SHA" \
+            --tolerate-binding CONVEX_DEPLOY_KEY \
+            --tolerate-binding CONVEX_MANAGEMENT_TOKEN \
+            --tolerate-binding CONVEX_PREVIEW_DEPLOY_KEY \
+            --tolerate-binding REHEARSAL_SECRET && code=0 || code=$?
+          echo "$code" >"$RUNNER_TEMP/shape/probe.exit"
+          exit "$code"
+
+      - name: Check the pair over HTTP
+        if: always() && steps.stack.outcome != 'skipped'
+        run: |
+          bun infra/rehearsal.ts http --origin "$PAIR_ORIGIN" --sha "$GITHUB_SHA" && code=0 || code=$?
+          echo "$code" >"$RUNNER_TEMP/shape/http.exit"
+          exit "$code"
+
+      - name: Check the served pages and client assets
+        if: always() && steps.stack.outcome != 'skipped'
+        env:
+          PUBLIC_SENTRY_DSN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN }}
+        run: bun infra/shape.ts serve --dir "$RUNNER_TEMP/shape" --origin "$PAIR_ORIGIN"
+
+      - name: Check that the Sentry token stayed out
+        if: always() && steps.stack.outcome != 'skipped'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: bun infra/shape.ts token --dir "$RUNNER_TEMP/shape"
+
+      - name: Summarize
+        if: always() && steps.dir.outcome == 'success'
+        run: bun infra/shape.ts summary --dir "$RUNNER_TEMP/shape"
