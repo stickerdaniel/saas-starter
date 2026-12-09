@@ -173,9 +173,11 @@ describe('an open tour under a higher interruption', () => {
 		reply.resolve(null);
 		await advance(0);
 		expect(card()).toBe(true);
+		expect(document.documentElement.dataset.tourActive).toBe('');
 		preferences.state = { enabled: true, status: 'pending', bannerOpen: true };
 		await advance(0);
 		expect({ banner: banner(), card: card() }).toEqual({ banner: true, card: false });
+		expect(document.documentElement.dataset.tourActive).toBeUndefined();
 		preferences.state = { enabled: true, status: 'denied', bannerOpen: false };
 		await advance(300);
 		expect({ banner: banner(), card: card() }).toEqual({ banner: false, card: true });

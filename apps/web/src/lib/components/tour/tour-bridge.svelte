@@ -123,6 +123,10 @@
 		return untrack(() => showStep(element, run));
 	});
 
+	$effect(() => {
+		if (tour.run && !interruption.shows) delete document.documentElement.dataset.tourActive;
+	});
+
 	onNavigate((navigation) => {
 		tour.navigated(navigation.from?.url.pathname !== navigation.to?.url.pathname);
 	});
@@ -193,7 +197,6 @@
 			window.removeEventListener('resize', place);
 			document.removeEventListener('scroll', place, true);
 			anchor?.removeAttribute('data-tour-current');
-			delete document.documentElement.dataset.tourActive;
 		};
 	}
 
