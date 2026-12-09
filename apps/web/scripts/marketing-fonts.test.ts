@@ -36,7 +36,7 @@ describe('critical marketing fonts', () => {
 		};
 		const glyphs = marketingFontCharacters([changed], 'Crème™');
 		for (const character of 'ñÜ…è™') expect(glyphs).toContain(character);
-		for (const label of [en.hero.cta, en.hero.cta_demo, en.nav.dashboard]) {
+		for (const label of [en.hero.cta, en.hero.cta_live_chat, en.nav.dashboard]) {
 			for (const character of label) expect(glyphs).toContain(character);
 		}
 		expect(new Set(glyphs).size).toBe(glyphs.length);
