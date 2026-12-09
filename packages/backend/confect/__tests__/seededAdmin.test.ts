@@ -1,19 +1,24 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
+import * as Struct from 'effect/Struct';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { components, internal } from '../../convex/_generated/api';
+import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
+import { PREVIEW_ADMIN_MUTED_PREFERENCES } from '../admin/notificationPreferences/helpers';
+import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
 
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
 );
+const rateLimiterComponent = await preloadComponent.rateLimiter();
 
 const harness = () => {
 	const t = convexTest(schema, convexModules);
 	t.registerComponent('betterAuth', authSchema, betterAuthModules);
+	rateLimiterComponent.register(t);
 	return t;
 };
 type Harness = ReturnType<typeof harness>;
@@ -39,7 +44,7 @@ const seedDocuments = async (t: Harness) => ({
 	accounts: await authDocuments(t, 'account')
 });
 
-async function createUser(t: Harness, email: string) {
+async function createUser(t: Harness, email: string, role = 'user') {
 	const now = Date.now();
 	return (await t.mutation(components.betterAuth.adapter.create, {
 		input: {
@@ -48,12 +53,54 @@ async function createUser(t: Harness, email: string) {
 				name: 'Ada',
 				email,
 				emailVerified: false,
-				role: 'user',
+				role,
 				createdAt: now,
 				updatedAt: now
 			}
 		}
 	})) as { _id: string };
+}
+
+type Seed =
+	typeof internal.localDev.ensureSeededAdmin | typeof internal.previewDev.ensurePreviewAdmin;
+
+async function closeBySecondAdmin(t: Harness, userId: string) {
+	const closer = await createUser(t, 'closer@example.test', 'admin');
+	const now = Date.now();
+	const session = (await t.mutation(components.betterAuth.adapter.create, {
+		input: {
+			model: 'session',
+			data: {
+				userId: closer._id,
+				token: crypto.randomUUID(),
+				expiresAt: now + 60 * 60 * 1000,
+				createdAt: now,
+				updatedAt: now
+			}
+		}
+	})) as { _id: string };
+	await expect(
+		t
+			.withIdentity({ subject: closer._id, sessionId: session._id })
+			.action(api.account.closure.closeAccount, { userId })
+	).resolves.toEqual({ success: true });
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+}
+
+async function expectClosedAdminReplaysUnchanged(t: Harness, seed: Seed, email: string) {
+	vi.stubEnv('CAPABILITY_PROFILE', 'local');
+	vi.stubEnv('AUTUMN_SECRET_KEY', undefined);
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	await t.mutation(seed, {});
+	const { _id } = (await findUser(t, email)) as { _id: string };
+	await closeBySecondAdmin(t, _id);
+	const before = await seedDocuments(t);
+	expect(before.preferences).toEqual([
+		expect.objectContaining({ userId: _id, isAdminUser: false })
+	]);
+	await expect(t.mutation(seed, {})).resolves.toMatchObject({ skipped: true });
+	await expect(t.mutation(seed, {})).resolves.toMatchObject({ skipped: true });
+	expect(await seedDocuments(t)).toEqual(before);
 }
 
 beforeEach(() => {
@@ -62,6 +109,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllEnvs();
 });
 
@@ -93,6 +141,14 @@ describe('localDev:ensureSeededAdmin', () => {
 		expect(await preferences(t)).toEqual([
 			expect.objectContaining({ email: 'admin@local.dev', isAdminUser: true })
 		]);
+	});
+
+	it('changes no document when replayed after another admin closed the seeded admin', async () => {
+		await expectClosedAdminReplaysUnchanged(
+			harness(),
+			internal.localDev.ensureSeededAdmin,
+			'admin@local.dev'
+		);
 	});
 
 	it('refuses outside a local dev backend and writes nothing', async () => {
@@ -170,23 +226,36 @@ describe('previewDev:ensurePreviewAdmin', () => {
 		expect(await seedDocuments(t)).toEqual(before);
 	});
 
-	it('restores only the preference value that changed since the last seed', async () => {
-		const t = harness();
-		await t.mutation(internal.previewDev.ensurePreviewAdmin, {});
-		await t.run(async (ctx) => {
-			const row = await ctx.db.query('adminNotificationPreferences').first();
-			await ctx.db.patch('adminNotificationPreferences', row!._id, { notifyNewSignups: true });
-		});
-		const before = await seedDocuments(t);
-		await t.mutation(internal.previewDev.ensurePreviewAdmin, {});
-		const after = await seedDocuments(t);
+	it.each(Struct.keys(PREVIEW_ADMIN_MUTED_PREFERENCES))(
+		'restores only %s after it was turned on since the last seed',
+		async (field) => {
+			const t = harness();
+			await t.mutation(internal.previewDev.ensurePreviewAdmin, {});
+			await t.run(async (ctx) => {
+				const row = await ctx.db.query('adminNotificationPreferences').first();
+				await ctx.db.patch('adminNotificationPreferences', row!._id, { [field]: true });
+			});
+			const before = await seedDocuments(t);
+			await t.mutation(internal.previewDev.ensurePreviewAdmin, {});
+			const after = await seedDocuments(t);
 
-		const [row] = before.preferences;
-		expect(after).toEqual({
-			...before,
-			preferences: [{ ...row, notifyNewSignups: false, updatedAt: expect.any(Number) }]
-		});
-		expect(after.preferences[0]!.updatedAt).toBeGreaterThan(row!.updatedAt);
+			const [row] = before.preferences;
+			expect(after).toEqual({
+				...before,
+				preferences: [
+					{ ...row, [field]: PREVIEW_ADMIN_MUTED_PREFERENCES[field], updatedAt: expect.any(Number) }
+				]
+			});
+			expect(after.preferences[0]!.updatedAt).toBeGreaterThan(row!.updatedAt);
+		}
+	);
+
+	it('changes no document when replayed after another admin closed the preview admin', async () => {
+		await expectClosedAdminReplaysUnchanged(
+			harness(),
+			internal.previewDev.ensurePreviewAdmin,
+			'admin@preview.dev'
+		);
 	});
 
 	it('refuses on a local dev backend and without a password', async () => {
