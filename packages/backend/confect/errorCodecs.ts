@@ -17,6 +17,7 @@ import {
 } from './admin/notificationPreferences/errors';
 import { FOUNDER_INCIDENT_REFUSALS } from './emails/founderIncidentErrors';
 import { FILE_ERROR_CODES } from './files/errors';
+import type { OrganizationErrorCode } from './organizations/errors';
 import { SUPPORT_ERROR_CODES } from './support/errors';
 
 const wireCodec = <Wire extends Schema.Top, Fields, Error extends object>(
@@ -313,4 +314,39 @@ export const FounderIncidentRefusalCodec = wireCodec(
 	FounderIncidentRefusalWire,
 	(reason) => ({ reason }),
 	({ reason }) => reason
+);
+
+export const ORGANIZATION_REFUSAL_CODES = [
+	'ORGANIZATIONS_DISABLED',
+	'IMPERSONATION_NOT_ALLOWED',
+	'ORGANIZATION_ROLE_REQUIRED',
+	'OPEN_OWNER_REQUIRED',
+	'ORGANIZATION_ACTION_FAILED',
+	'USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION',
+	'YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION',
+	'YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS',
+	'ORGANIZATION_ALREADY_EXISTS',
+	'ORGANIZATION_SLUG_ALREADY_TAKEN',
+	'ORGANIZATION_NOT_FOUND',
+	'MEMBER_NOT_FOUND',
+	'ROLE_NOT_FOUND',
+	'YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION',
+	'YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_ORGANIZATION',
+	'YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER',
+	'YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER',
+	'YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER',
+	'YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER'
+] as const satisfies readonly OrganizationErrorCode[];
+
+export type OrganizationRefusalCode = (typeof ORGANIZATION_REFUSAL_CODES)[number];
+
+export class OrganizationRefusal extends Data.TaggedError('OrganizationRefusal')<{
+	readonly code: OrganizationRefusalCode;
+}> {}
+
+export const OrganizationRefusalCodec = wireCodec(
+	OrganizationRefusal,
+	Schema.Struct({ code: Schema.Literals(ORGANIZATION_REFUSAL_CODES) }),
+	({ code }) => ({ code }),
+	({ code }) => ({ code })
 );
