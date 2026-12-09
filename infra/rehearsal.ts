@@ -105,7 +105,7 @@ export const snapshot = (observed: Observed, digest: Digest): Snapshot => ({
 });
 
 const LOG_LINE = /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] [A-Z]+: \[([^\]]+)\] (.*)$/;
-const NOTE_DASH = String.fromCodePoint(0x2014);
+export const NOTE_DASH = String.fromCodePoint(0x2014);
 const ACTION = new RegExp(`^(creating replacement|[a-z]+)(?= \\(| ${NOTE_DASH}|$)`);
 const PLAN_ACTIONS = new Set([
 	'create',
@@ -138,15 +138,22 @@ export interface StackLog {
 
 const isKept = (fqn: string) => KEPT_RESOURCES.some((resource) => resource === fqn);
 
+export function parseLogLine(
+	raw: string
+): { readonly fqn: string; readonly text: string } | undefined {
+	const [, fqn, text] = LOG_LINE.exec(stripVTControlCharacters(raw).trimEnd()) ?? [];
+	return fqn === undefined || text === undefined ? undefined : { fqn, text };
+}
+
 export function readStackLog(log: string): StackLog {
 	const destructive = new Set<string>();
 	const planned = new Set<string>();
 	const unbound = new Set<string>();
 	const removedSecrets = new Set<string>();
 	for (const raw of log.split('\n')) {
-		const line = stripVTControlCharacters(raw).trimEnd();
-		for (const [, name] of line.matchAll(REMOVED_SECRET)) if (name) removedSecrets.add(name);
-		const [, fqn, text] = LOG_LINE.exec(line) ?? [];
+		for (const [, name] of stripVTControlCharacters(raw).matchAll(REMOVED_SECRET))
+			if (name) removedSecrets.add(name);
+		const { fqn, text } = parseLogLine(raw) ?? {};
 		const action = text === undefined ? undefined : ACTION.exec(text)?.[1];
 		if (!fqn || !action) continue;
 		if (action === 'unbind' && fqn.includes('/')) unbound.add(fqn);
@@ -377,7 +384,7 @@ export async function httpCheck(
 	}
 }
 
-async function getJson(url: string, token: string, service: string): Promise<unknown> {
+export async function getJson(url: string, token: string, service: string): Promise<unknown> {
 	const response = await fetch(url, {
 		headers: { authorization: `Bearer ${token}` },
 		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)

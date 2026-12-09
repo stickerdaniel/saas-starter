@@ -22,7 +22,7 @@ import { gateEnv } from './credentials.ts';
 import { stackInputs } from './inputs.ts';
 import { PRODUCT, STACK_NAME } from './product.ts';
 import { runKeyProps } from './run-key.ts';
-import { resolveStage } from './stage.ts';
+import { functionsProps, resolveStage } from './stage.ts';
 
 const redactAll = (values: Record<string, string>) =>
 	Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Redacted.make(value)]));
@@ -57,13 +57,10 @@ export default Alchemy.Stack(
 		});
 
 		const functions = yield* keep(
-			Convex.Functions('Functions', {
-				deployment,
-				rootDir: prepare.hash.input.pipe(Output.map(() => BACKEND_ROOT)),
-				memo: false,
-				...(stage.outputTail !== undefined && { outputTail: stage.outputTail }),
-				env: { SITE_URL: stage.origin, CAPABILITY_PROFILE: stage.build }
-			})
+			Convex.Functions(
+				'Functions',
+				functionsProps(stage, deployment, prepare.hash.input.pipe(Output.map(() => BACKEND_ROOT)))
+			)
 		);
 
 		const afterPush = yield* Command.Exec('AfterPush', {
