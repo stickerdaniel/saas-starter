@@ -10,7 +10,17 @@ on:
           - adoption
           - diagnostics
           - shape
+          - recovery
         default: adoption
+      phase:
+        description: Recovery rehearsal phase on stage shadow
+        type: choice
+        options:
+          - baseline
+          - fail
+          - clean
+          - destroy
+        default: baseline
 
 permissions: {}
 
@@ -605,3 +615,67 @@ jobs:
       - name: Summarize
         if: always() && steps.dir.outcome == 'success'
         run: bun infra/shape.ts summary --dir "$RUNNER_TEMP/shape"
+
+  recovery:
+    name: Recovery rehearsal
+    if: inputs.rehearsal == 'recovery' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: *job-timeout
+    environment:
+      name: preview
+      deployment: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      VERCEL: ''
+      NODE_OPTIONS: --max-old-space-size=4096
+      STAGE: shadow
+      PHASE: ${{ inputs.phase }}
+    steps:
+      - name: Check the Preview environment
+        env: &recovery-zone
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PREVIEW_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          AUTH_E2E_TEST_SECRET: ${{ secrets.ALCHEMY_PREVIEW_AUTH_E2E_TEST_SECRET }}
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          CF_API_TOKEN: shadow-sentinel-cf-api-token-${{ github.run_id }}
+          CF_PURGE_TOKEN: shadow-sentinel-cf-purge-token-${{ github.run_id }}
+          CONVEX_DEPLOY_KEY: shadow-sentinel-convex-deploy-key-${{ github.run_id }}
+          CONVEX_PREVIEW_DEPLOY_KEY: shadow-sentinel-convex-preview-deploy-key-${{ github.run_id }}
+          CONVEX_MANAGEMENT_TOKEN: shadow-sentinel-convex-management-token-${{ github.run_id }}
+          SENTRY_AUTH_TOKEN: shadow-sentinel-sentry-auth-token-${{ github.run_id }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          : "${CONVEX_ACCESS_TOKEN:?Set ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN in Preview}"
+          : "${CONVEX_PROJECT_ID:?Set ALCHEMY_PREVIEW_CONVEX_PROJECT_ID in Preview}"
+          : "${WORKERS_SUBDOMAIN:?Set ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN in Preview}"
+          : "${AUTH_E2E_TEST_SECRET:?Set ALCHEMY_PREVIEW_AUTH_E2E_TEST_SECRET in Preview}"
+
+      - name: Create the work directory
+        run: mkdir -m 700 "$RUNNER_TEMP/recovery"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Run the recovery phase
+        env: *recovery-zone
+        run: bun infra/recovery.ts "$PHASE" --stage "$STAGE" --dir "$RUNNER_TEMP/recovery" --sha "$GITHUB_SHA"
