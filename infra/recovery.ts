@@ -731,7 +731,7 @@ export class NoAnswer extends Error {
 	override readonly name = 'NoAnswer';
 }
 
-async function request(
+export async function request(
 	url: string,
 	init: RequestInit,
 	service: string,

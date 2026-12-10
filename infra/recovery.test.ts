@@ -16,6 +16,7 @@ import {
 	NoAnswer,
 	PLANTED_FAILURE,
 	plantFailure,
+	request,
 	retireKey,
 	runKeyGenerations,
 	settledInTime,
@@ -630,16 +631,20 @@ describe('the read key cleanup', () => {
 	});
 
 	it('stays unconfirmed after a create that got no answer, even with an empty list', async () => {
-		const { events, run } = cleanup(
-			Promise.reject(new NoAnswer('Convex did not answer.')),
-			() => []
-		);
-		expect(await run).toEqual({
-			name: 'Read key cleanup unconfirmed',
-			passed: false,
-			ids: `key ${NAME}, create outcome unknown, checked ${AT}`
-		});
-		expect(events).toEqual(['create no answer', 'delete', 'list']);
+		const convex = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) });
+		try {
+			const create = request(convex.url.href, { method: 'POST' }, 'Convex', 10);
+			await create.catch(() => {});
+			const { events, run } = cleanup(create, () => []);
+			expect(await run).toEqual({
+				name: 'Read key cleanup unconfirmed',
+				passed: false,
+				ids: `key ${NAME}, create outcome unknown, checked ${AT}`
+			});
+			expect(events).toEqual(['create no answer', 'delete', 'list']);
+		} finally {
+			await convex.stop(true);
+		}
 	});
 
 	it('reports cleanup unconfirmed while the create outcome is unknown', async () => {
