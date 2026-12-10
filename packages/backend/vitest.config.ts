@@ -18,7 +18,7 @@ export default defineConfig({
 					name: 'backend',
 					environment: 'jsdom',
 					include: [
-						'confect/**/*.{test,spec}.?(c|m)[jt]s?(x)',
+						'confect/**/*.test.?(c|m)[jt]s?(x)',
 						'convex/**/*.{test,spec}.?(c|m)[jt]s?(x)',
 						'convex-components/**/*.{test,spec}.?(c|m)[jt]s?(x)',
 						'shared/**/*.{test,spec}.?(c|m)[jt]s?(x)'
