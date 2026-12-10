@@ -100,6 +100,15 @@ jobs:
             echo "::error::The tarball contains files outside the published set: $unexpected"
             exit 1
           }
+          # npm publish applies the tarball's publishConfig as its own
+          # configuration (registry, proxy, TLS), so only this policy may pass.
+          manifest="$(tar -xOzf "$tarball" package/package.json)"
+          jq -e --arg version "$VERSION" \
+            '.name == "eslint-plugin-saas-starter" and .version == $version and .publishConfig == {"access": "public", "provenance": true}' \
+            <<<"$manifest" > /dev/null || {
+            echo "::error::The tarball manifest is $(jq -c '{name, version, publishConfig}' <<<"$manifest"), expected publishConfig {\"access\":\"public\",\"provenance\":true}."
+            exit 1
+          }
           echo "sha256=$(sha256sum "$tarball" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Save the checked tarball
         if: steps.version.outputs.publish == 'true'

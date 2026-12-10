@@ -117,6 +117,7 @@
 			"groupName": "all major dependencies",
 			"groupSlug": "all-major",
 			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
 				"!effect",
 				"!/^@effect//",
 				"!/^@confect//",
