@@ -44,12 +44,29 @@ const Detail = Schema.Struct({
 	)
 });
 
+const Invitation = Schema.Struct({
+	id: Schema.String,
+	organization: OrganizationSummary,
+	inviterName: Schema.NullOr(Schema.String),
+	role: Schema.NullOr(Schema.String),
+	status: Schema.String,
+	expiresAt: Schema.Number
+});
+
 export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.publicQuery({
 			name: 'detail',
 			args: () => ({ organizationId: Schema.String }),
 			returns: () => Detail,
+			error: () => OrganizationRefusalCodec
+		}).middleware(RequireUser)
+	)
+	.addFunction(
+		FunctionSpec.publicQuery({
+			name: 'invitation',
+			args: () => ({ invitationId: Schema.String }),
+			returns: () => Invitation,
 			error: () => OrganizationRefusalCodec
 		}).middleware(RequireUser)
 	)

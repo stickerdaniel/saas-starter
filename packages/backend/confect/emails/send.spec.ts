@@ -53,6 +53,19 @@ export default GroupSpec.make()
 	)
 	.addFunction(
 		FunctionSpec.internalMutation({
+			name: 'sendOrganizationInvitationEmail',
+			args: () => ({
+				email: Schema.String,
+				invitationId: Schema.String,
+				organizationName: Schema.String,
+				inviterName: Schema.String,
+				expiresAt: Schema.Number
+			}),
+			returns: () => Schema.Null
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
 			name: 'sendResetPasswordEmail',
 			args: () => ({
 				email: Schema.String,

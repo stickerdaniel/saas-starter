@@ -781,7 +781,8 @@
 			"alert": "Alert",
 			"auth": "Auth",
 			"stats": "Stats",
-			"support": "Support"
+			"support": "Support",
+			"organization": "Organization"
 		},
 		"body": {
 			"handoff_no_messages": "The user asked to talk to a human.",
@@ -947,7 +948,8 @@
 			"support_reply": "New reply to your support request",
 			"ticket_new": "New support ticket from {userName}",
 			"ticket_reopened": "Support ticket reopened by {userName}",
-			"verify": "Verify your email"
+			"verify": "Verify your email",
+			"organization_invitation": "{inviterName} invited you to {organizationName}"
 		},
 		"verification": {
 			"button": "Verify Email",
@@ -957,6 +959,15 @@
 			"intro": "Thanks for signing up. Verify your email address to complete your registration.",
 			"preview": "Verify your email address",
 			"title": "Verify your email"
+		},
+		"organization_invitation": {
+			"title": "Join {organizationName}",
+			"description": "{inviterName} invited you to join {organizationName}.",
+			"preview": "{inviterName} invited you to {organizationName}",
+			"intro": "Accept the invitation to work with your team in {organizationName}. Sign in or create an account with this email address first.",
+			"button": "Accept invitation",
+			"expiry": "This invitation expires in {hours} hours.",
+			"disclaimer": "If you did not expect this invitation, you can ignore this email."
 		}
 	},
 	"error_page": {

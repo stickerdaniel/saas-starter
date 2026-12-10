@@ -31,6 +31,7 @@ export const OrganizationRow = Schema.Struct({
 
 export const InvitationRow = Schema.Struct({
 	_id: Schema.String,
+	organizationId: Schema.String,
 	email: Schema.String,
 	role: NullableString,
 	status: Schema.String,
@@ -68,7 +69,7 @@ const decode = <S extends Schema.Decoder<unknown>>(schema: S, input: unknown) =>
 
 export const findRow = <S extends Schema.Decoder<unknown>>(
 	ctx: Pick<ComponentReader, 'runQuery'>,
-	model: 'member' | 'organization' | 'user' | 'session',
+	model: 'member' | 'organization' | 'user' | 'session' | 'invitation',
 	where: readonly Where[],
 	schema: S
 ) =>

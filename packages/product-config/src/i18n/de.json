@@ -781,7 +781,8 @@
 			"alert": "Warnung",
 			"auth": "Authentifizierung",
 			"stats": "Statistiken",
-			"support": "Support"
+			"support": "Support",
+			"organization": "Organisation"
 		},
 		"body": {
 			"handoff_no_messages": "Der Nutzer möchte mit einem Menschen sprechen.",
@@ -947,7 +948,8 @@
 			"support_reply": "Neue Antwort auf deine Support-Anfrage",
 			"ticket_new": "Neues Support-Ticket von {userName}",
 			"ticket_reopened": "Support-Ticket wiedereröffnet von {userName}",
-			"verify": "E-Mail-Adresse bestätigen"
+			"verify": "E-Mail-Adresse bestätigen",
+			"organization_invitation": "{inviterName} hat dich zu {organizationName} eingeladen"
 		},
 		"verification": {
 			"button": "E-Mail bestätigen",
@@ -957,6 +959,15 @@
 			"intro": "Danke für deine Registrierung. Bestätige deine E-Mail-Adresse, um die Registrierung abzuschließen.",
 			"preview": "Bestätige deine E-Mail-Adresse",
 			"title": "E-Mail-Adresse bestätigen"
+		},
+		"organization_invitation": {
+			"title": "Tritt {organizationName} bei",
+			"description": "{inviterName} hat dich eingeladen, {organizationName} beizutreten.",
+			"preview": "{inviterName} hat dich zu {organizationName} eingeladen",
+			"intro": "Nimm die Einladung an, um mit deinem Team in {organizationName} zu arbeiten. Melde dich dafür mit dieser E-Mail-Adresse an oder erstelle ein Konto.",
+			"button": "Einladung annehmen",
+			"expiry": "Diese Einladung läuft in {hours} Stunden ab.",
+			"disclaimer": "Falls du diese Einladung nicht erwartet hast, kannst du diese E-Mail ignorieren."
 		}
 	},
 	"error_page": {

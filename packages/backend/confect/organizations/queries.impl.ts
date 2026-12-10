@@ -23,10 +23,11 @@ import {
 } from './access';
 import queries from './queries.spec';
 
+const refuse = (code: OrganizationRefusal['code']) =>
+	Effect.fail(new OrganizationRefusal({ code }));
+
 const admitCaller = Effect.gen(function* () {
-	if (!ORGANIZATION_CONFIG.selfService) {
-		return yield* Effect.fail(new OrganizationRefusal({ code: 'ORGANIZATIONS_DISABLED' }));
-	}
+	if (!ORGANIZATION_CONFIG.selfService) return yield* refuse('ORGANIZATIONS_DISABLED');
 	return yield* QueryCtx;
 });
 
@@ -61,6 +62,51 @@ export default GroupImpl.make(databaseSchema, queries).pipe(
 				};
 			})
 		),
+		FunctionImpl.make(databaseSchema, queries, 'invitation', ({ invitationId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* admitCaller;
+				const user = yield* CurrentUser;
+				const invitation = yield* findRow(
+					ctx,
+					'invitation',
+					[eq('_id', invitationId)],
+					InvitationRow
+				);
+				if (Option.isNone(invitation)) return yield* refuse('INVITATION_NOT_FOUND');
+				if (invitation.value.email.toLowerCase() !== user.email.toLowerCase()) {
+					return yield* refuse('YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION');
+				}
+				const organization = yield* findRow(
+					ctx,
+					'organization',
+					[eq('_id', invitation.value.organizationId)],
+					OrganizationRow
+				);
+				if (Option.isNone(organization)) return yield* refuse('ORGANIZATION_NOT_FOUND');
+				const inviter = yield* findRow(
+					ctx,
+					'user',
+					[eq('_id', invitation.value.inviterId)],
+					UserRow
+				);
+				return {
+					id: invitation.value._id,
+					organization: {
+						id: organization.value._id,
+						name: organization.value.name,
+						slug: organization.value.slug,
+						logo: organization.value.logo ?? null
+					},
+					inviterName: Option.match(inviter, {
+						onNone: () => null,
+						onSome: ({ name }) => name
+					}),
+					role: invitation.value.role ?? null,
+					status: invitation.value.status,
+					expiresAt: invitation.value.expiresAt
+				};
+			})
+		),
 		FunctionImpl.make(databaseSchema, queries, 'detail', ({ organizationId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
@@ -72,9 +118,7 @@ export default GroupImpl.make(databaseSchema, queries).pipe(
 					[eq('_id', organizationId)],
 					OrganizationRow
 				);
-				if (Option.isNone(organization)) {
-					return yield* Effect.fail(new OrganizationRefusal({ code: 'ORGANIZATION_NOT_FOUND' }));
-				}
+				if (Option.isNone(organization)) return yield* refuse('ORGANIZATION_NOT_FOUND');
 				const manages = hasRole(caller, ['owner', 'admin']);
 				const memberRows = yield* allRows(
 					ctx,
