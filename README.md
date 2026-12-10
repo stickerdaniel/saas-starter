@@ -7,7 +7,7 @@
 
 saas-starter is an open-source SaaS app built with SvelteKit and Convex. It includes sign-in, billing, transactional email, a support chat, an admin panel and an MCP server. The repository also contains regression guards, preview deployments and an upstream sync that brings fixes into derived projects. [Cadenza](https://cadenza.page), the hosted version of [LinkedIn MCP](https://github.com/stickerdaniel/linkedin-mcp-server), runs on it.
 
-[Live demo](https://saas.daniel.sticker.name) | [Docs](https://saas.daniel.sticker.name/en/docs) | [Quick start](#quick-start)
+[Live demo](https://saas.daniel.sticker.name) | [Docs](https://saas.daniel.sticker.name/en/docs)
 
 <!-- /template-only -->
 
