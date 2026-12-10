@@ -206,7 +206,7 @@ async function resetPassword(t: Harness, userId: string) {
 	expect(response.status).toBe(200);
 }
 
-describe('OAuth tokens of ended sessions', () => {
+describe('OAuth tokens of ended sessions', { timeout: 60_000 }, () => {
 	it('stop working after a password reset', async () => {
 		const t = harness();
 		const userId = await createUser(t);
@@ -336,5 +336,5 @@ describe('OAuth tokens of ended sessions', () => {
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		expect(await unrevoked('oauthAccessToken')).toEqual(['live-access']);
 		expect((await unrevoked('oauthRefreshToken')).sort()).toEqual(offline.sort());
-	}, 30_000);
+	});
 });

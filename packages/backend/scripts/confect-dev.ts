@@ -208,17 +208,29 @@ export function classifyChange(file: string): ChangeKind {
 	return 'source';
 }
 
+function changedAtOf(file: string): number | undefined {
+	try {
+		return lstatSync(file).ctimeMs;
+	} catch {
+		return undefined;
+	}
+}
+
+function entriesChangedAt(file: string): number {
+	const directory = path.dirname(file);
+	if (directory === file) return Number.POSITIVE_INFINITY;
+	return changedAtOf(directory) ?? entriesChangedAt(directory);
+}
+
 export function createChangeFilter(since = Date.now()): (file: string) => boolean {
 	const seen = new Map<string, number>();
 	return (file) => {
-		let changedAt: number;
-		try {
-			changedAt = lstatSync(file).ctimeMs;
-		} catch {
-			seen.delete(file);
-			return true;
-		}
 		const previous = seen.get(file) ?? since;
+		const changedAt = changedAtOf(file);
+		if (changedAt === undefined) {
+			seen.delete(file);
+			return entriesChangedAt(file) >= previous;
+		}
 		seen.set(file, Math.max(previous, changedAt));
 		return changedAt > previous;
 	};

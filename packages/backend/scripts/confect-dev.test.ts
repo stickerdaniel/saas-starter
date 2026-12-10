@@ -465,6 +465,13 @@ describe('change filter', () => {
 		expect(createChangeFilter()(file)).toBe(false);
 	});
 
+	it('ignores an event for a missing path in a directory nobody changed since the watch started', async () => {
+		const root = checkout();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		expect(createChangeFilter()(path.join(root, 'confect/confect'))).toBe(false);
+	});
+
 	it('reports a write once and a deletion', async () => {
 		const root = checkout();
 		const file = path.join(root, 'confect/a.ts');
