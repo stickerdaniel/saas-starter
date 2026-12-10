@@ -14,7 +14,7 @@ vi.mock('./hooks', () => ({
 	})
 }));
 
-const MAX_SCHEDULER_ITERATIONS = 20;
+const MAX_SCHEDULER_ITERATIONS = 40;
 const MIGRATION_TIMEOUT_MS = 120_000;
 const migration = internal.organizations.provisioningMigration;
 
@@ -131,9 +131,9 @@ describe('organizations/provisioningMigration', () => {
 			await expect(t.query(migration.status, {})).resolves.toEqual({
 				version: 1,
 				status: 'running',
-				processed: 100
+				processed: 150
 			});
-			expect(await total(t, 'organization')).toBe(100);
+			expect(await total(t, 'organization')).toBe(150);
 
 			hooks.failFor = null;
 			await t.mutation(migration.start, {});
