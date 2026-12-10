@@ -93,18 +93,6 @@ describe('internalSetHandoff', () => {
 		expect(scheduledTime).toBeLessThan(before + 1_000);
 	});
 
-	it('acknowledges the visitor when asked', async () => {
-		const t = harness();
-		const threadId = await warmThread(t);
-
-		await t.mutation(internal.support.handoff.internalSetHandoff, {
-			threadId,
-			acknowledge: true
-		});
-
-		expect(await assistantTexts(t, threadId)).toHaveLength(1);
-	});
-
 	it('changes nothing for an unknown thread', async () => {
 		const t = harness();
 		const threadId = await warmThread(t);

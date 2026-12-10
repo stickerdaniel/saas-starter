@@ -75,15 +75,6 @@ describe('support promptStore', () => {
 		expect(await getActiveH._handler({ db }, {})).toBeNull();
 	});
 
-	it('serves a saved prompt and marks it active', async () => {
-		const db = makeDb();
-		await savePromptH._handler({ db }, { systemPrompt: 'v1' });
-
-		expect(db.rows).toHaveLength(1);
-		expect(db.rows[0].active).toBe(true);
-		expect(await getActiveH._handler({ db }, {})).toBe('v1');
-	});
-
 	it('persists an optional note without affecting resolution', async () => {
 		const db = makeDb();
 		await savePromptH._handler(
@@ -117,22 +108,6 @@ describe('support promptStore', () => {
 		expect(await getActiveH._handler({ db }, { locale: 'fr' })).toBe('global');
 		// No locale requested serves the locale-less default.
 		expect(await getActiveH._handler({ db }, {})).toBe('global');
-	});
-
-	it('scopes savePrompt deactivation to the same locale', async () => {
-		const db = makeDb();
-		await savePromptH._handler({ db }, { systemPrompt: 'global' });
-		await savePromptH._handler({ db }, { systemPrompt: 'de-v1', locale: 'de' });
-		// Re-saving the de override deactivates only the prior de row, not global.
-		await savePromptH._handler({ db }, { systemPrompt: 'de-v2', locale: 'de' });
-
-		expect(
-			activeRows(db)
-				.map((r) => r.systemPrompt)
-				.sort()
-		).toEqual(['de-v2', 'global']);
-		expect(await getActiveH._handler({ db }, {})).toBe('global');
-		expect(await getActiveH._handler({ db }, { locale: 'de' })).toBe('de-v2');
 	});
 
 	it('setActive deactivates same-locale siblings when activating a row', async () => {

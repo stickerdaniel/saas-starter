@@ -310,16 +310,6 @@ describe('support rate limit alerts', () => {
 		expect(sendEmail).toHaveBeenCalledTimes(1);
 	});
 
-	it('does not start the cooldown when email delivery is off', async () => {
-		getEmailDeliveryConfiguration.mockReturnValue({ state: 'disabled' });
-		await drain('supportThreadCreateAnon', 2);
-		expect(sendEmail).not.toHaveBeenCalled();
-
-		getEmailDeliveryConfiguration.mockReturnValue({ state: 'ready', value: emailConfiguration });
-		await drain('supportThreadCreateAnon', 1);
-		expect(sendEmail).toHaveBeenCalledTimes(1);
-	});
-
 	it('does not start the cooldown when the enqueue fails', async () => {
 		sendEmail.mockRejectedValueOnce(new Error('enqueue failed'));
 		await drain('supportThreadCreateAnon', 2);

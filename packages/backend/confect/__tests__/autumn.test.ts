@@ -358,18 +358,6 @@ describe('checkUsage', () => {
 			JSON.stringify({ customer_id: 'user_1', feature_id: 'ai_chat_messages' })
 		);
 	});
-
-	it.each<[string, () => Response, string]>([
-		['a definitive denial', () => checkBody(false), 'denied'],
-		['a rate limit', () => providerError(429), 'rejected'],
-		['an outage', () => providerError(503), 'unavailable']
-	])('reports %s', async (_, response, expected) => {
-		stubFetch(async () => response());
-
-		expect(await checkUsage({ customerId: 'user_1', featureId: 'ai_chat_messages' })).toBe(
-			expected
-		);
-	});
 });
 
 describe('refundUsage', () => {

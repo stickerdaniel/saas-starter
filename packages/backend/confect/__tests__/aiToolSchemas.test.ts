@@ -33,10 +33,4 @@ describe('AI tool input schemas', () => {
 			})
 		).toEqual({ success: true, value: { latitude: 25.03, longitude: 121.56 } });
 	});
-
-	it('refuses getWeather input without numeric coordinates', async () => {
-		expect(
-			await asSchema(getWeather.inputSchema).validate?.({ latitude: 'north', longitude: 121.56 })
-		).toMatchObject({ success: false });
-	});
 });

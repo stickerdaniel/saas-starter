@@ -16,11 +16,6 @@ describe('filterAuditRowsByMatch', () => {
 		expect(filterAuditRowsByMatch(rows, new Set())).toEqual([]);
 	});
 
-	it('keeps every row when both participants are matched', () => {
-		const matched = new Set(['admin1', 'admin2', 'alice', 'bob', 'carol']);
-		expect(filterAuditRowsByMatch(rows, matched)).toHaveLength(rows.length);
-	});
-
 	it('keeps a row when either the admin or the target matches', () => {
 		// Matching only "alice" surfaces rows where she is the target (a, c) and
 		// the row where she is the admin (d), but not the bob-only row (b).

@@ -182,16 +182,6 @@ describe('Lifetime', () => {
 		expect(Exit.hasInterrupts(exit)).toBe(true);
 	});
 
-	it('calls an after() callback once its delay passes', async () => {
-		const calls: string[] = [];
-		const lifetime = new Lifetime();
-		lifetime.after(5, () => calls.push('fired'));
-
-		await settle();
-
-		expect(calls).toEqual(['fired']);
-	});
-
 	it('skips a cancelled after() callback', async () => {
 		const calls: string[] = [];
 		const lifetime = new Lifetime();

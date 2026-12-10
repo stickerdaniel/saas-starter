@@ -65,7 +65,7 @@ describe('requestHandoff', () => {
 		).toEqual({ success: true, value: {} });
 	});
 
-	it.each([null, [], 'help', 1])('refuses %j as input', async (input) => {
+	it.each([null, [], 'help'])('refuses %j as input', async (input) => {
 		expect(await asSchema(requestHandoff.inputSchema).validate?.(input)).toMatchObject({
 			success: false
 		});

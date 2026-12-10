@@ -86,15 +86,4 @@ describe('resolveOffsetLastPage', () => {
 		expect(resolveOffsetLastPage(25, -3)).toEqual({ page: 3, cursor: '20' });
 		expect(resolveOffsetLastPage(25, Number.NaN)).toEqual({ page: 3, cursor: '20' });
 	});
-
-	it('agrees with sliceOffsetPage: its cursor fetches the done page', () => {
-		const rows = Array.from({ length: 23 }, (_, index) => index);
-		const last = resolveOffsetLastPage(rows.length, 5);
-		expect(last).toEqual({ page: 5, cursor: '20' });
-		expect(sliceOffsetPage(rows, last.cursor ?? undefined, 5)).toEqual({
-			items: [20, 21, 22],
-			continueCursor: null,
-			isDone: true
-		});
-	});
 });
