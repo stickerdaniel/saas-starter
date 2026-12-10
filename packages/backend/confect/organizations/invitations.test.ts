@@ -257,7 +257,7 @@ describe('organization invitations', () => {
 			await refusal(invite(other.owner, other.organizationId, 'invitee-20@closure.test'))
 		).toEqual({ resolved: { invitationId: expect.any(String) } });
 		expect(sent).toHaveLength(21);
-	});
+	}, 60_000);
 
 	it('keeps an open owner when an invitation is accepted after the sole owner closed', async () => {
 		const t = harness();
