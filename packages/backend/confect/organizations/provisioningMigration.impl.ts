@@ -16,7 +16,7 @@ import { MutationCtx, QueryCtx, Scheduler } from '../_generated/services';
 import { AccountUser, ensureOrganization } from './provisioning';
 import provisioningMigration from './provisioningMigration.spec';
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 10;
 const PAGE_DELAY = Duration.millis(250);
 
 type Migration = Doc<'organizationProvisioningMigration'>;
