@@ -993,8 +993,8 @@
 	"hero": {
 		"companies_note": "(logos I found online)",
 		"companies_text": "Powering tomorrow's best teams",
-		"cta": "Start Building",
-		"cta_demo": "Request a demo",
+		"cta": "Read the docs",
+		"cta_live_chat": "Try the live chat",
 		"description": "Sign-in and billing are done. Your first customers get a welcome email, a support chat and the “sorry, that one was us” email.",
 		"logo_alt": "{name} Logo",
 		"tagline": "Built for the day\nafter launch."

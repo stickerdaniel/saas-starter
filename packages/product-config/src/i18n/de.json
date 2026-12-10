@@ -993,8 +993,8 @@
 	"hero": {
 		"companies_note": "(Logos aus dem Internet)",
 		"companies_text": "Antrieb für die besten Teams von morgen",
-		"cta": "Jetzt starten",
-		"cta_demo": "Demo anfordern",
+		"cta": "Dokumentation lesen",
+		"cta_live_chat": "Live-Chat ausprobieren",
 		"description": "Login und Billing sind fertig. Deine ersten Kunden bekommen eine Willkommensmail, einen Support-Chat und die „Sorry, das waren wir“-Mail.",
 		"logo_alt": "{name}-Logo",
 		"tagline": "Gebaut für den Tag\nnach dem Launch."

@@ -993,8 +993,8 @@
 	"hero": {
 		"companies_note": "(logos trouvés sur internet)",
 		"companies_text": "Propulsant les meilleures équipes de demain",
-		"cta": "Commencer maintenant",
-		"cta_demo": "Demander une démo",
+		"cta": "Lire la documentation",
+		"cta_live_chat": "Essayer le chat en direct",
 		"description": "La connexion et la facturation sont prêtes. Tes premiers clients reçoivent un email de bienvenue, un chat d'assistance et l'email « désolé, c'était nous ».",
 		"logo_alt": "Logo {name}",
 		"tagline": "Conçu pour le lendemain\ndu lancement."
