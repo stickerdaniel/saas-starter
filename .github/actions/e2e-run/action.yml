@@ -13,6 +13,9 @@ inputs:
   metadata-policy:
     default: generic
     description: generic checks frontend revision and backends; cf-build also requires the accepted Workers build; before execution, every sample, with a 500ms pause between samples, must serve it for 60s, and a mismatch restarts that window until a 240s deadline
+  grep:
+    default: ''
+    description: Playwright --grep pattern for the full or exclusive lane
   auth-secret:
     default: ''
     description: Test helper secret, exclusive lane only
@@ -62,13 +65,14 @@ runs:
         E2E_LANE: ${{ inputs.lane }}
         E2E_SHARD: ${{ inputs.shard }}
         E2E_COUNT: ${{ inputs.count }}
+        E2E_GREP: ${{ inputs.grep }}
         PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
       working-directory: apps/web
       run: |
         if [ "$E2E_LANE" = public ]; then
           bun run test:e2e --shard="$E2E_SHARD/$E2E_COUNT" --reporter=line,json,html
         else
-          bun run test:e2e --reporter=line,json,html
+          bun run test:e2e ${E2E_GREP:+--grep "$E2E_GREP" --no-deps} --reporter=line,json,html
         fi
     - name: Verify preview identity after execution
       if: always()
