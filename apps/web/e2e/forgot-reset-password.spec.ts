@@ -404,6 +404,7 @@ test.describe('Reset Password', () => {
 			expect(`${landed.pathname}${landed.search}${landed.hash}`).toBe(destination);
 		} finally {
 			await otherSession.dispose();
+			await page.close();
 			await client.action(api.tests.deleteTestUser, { email, secret: testSecret }).catch(() => {});
 		}
 	});
