@@ -17,6 +17,10 @@ const hooks = vi.hoisted((): { current: OrganizationHooks } => ({ current: {} })
 
 vi.mock('./hooks', () => ({ organizationHooks: () => hooks.current }));
 
+vi.mock('@repo/product-config/src/config/organizations.ts', () => ({
+	ORGANIZATION_CONFIG: { collaboration: true, organizationLimit: 10, membershipLimit: 100 }
+}));
+
 beforeEach(() => {
 	stubAuthEnv();
 	vi.spyOn(console, 'error').mockImplementation(() => {});

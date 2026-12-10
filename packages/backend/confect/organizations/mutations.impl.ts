@@ -37,7 +37,7 @@ const refuse = (code: OrganizationRefusal['code']) =>
 	Effect.fail(new OrganizationRefusal({ code }));
 
 const admitCaller = Effect.gen(function* () {
-	if (!ORGANIZATION_CONFIG.selfService) return yield* refuse('ORGANIZATIONS_DISABLED');
+	if (!ORGANIZATION_CONFIG.collaboration) return yield* refuse('ORGANIZATIONS_DISABLED');
 	const ctx = yield* MutationCtx;
 	const session = yield* callerSession(ctx);
 	if (Option.exists(session, (row) => Boolean(row.impersonatedBy))) {

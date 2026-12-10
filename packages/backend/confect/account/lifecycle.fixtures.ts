@@ -21,8 +21,11 @@ export const RESOURCE = `${CONVEX_SITE_URL}/mcp`;
 export const PASSWORD = 'Closure-Correct-Horse-9';
 export const HOUR = 60 * 60 * 1000;
 
-export const harness = (options: { transactionLimits?: boolean } = {}) => {
-	const t = convexTest({ schema, modules: convexModules, ...options });
+export const harness = ({
+	modules = {},
+	...options
+}: { transactionLimits?: boolean; modules?: typeof convexModules } = {}) => {
+	const t = convexTest({ schema, modules: { ...convexModules, ...modules }, ...options });
 	t.registerComponent('betterAuth', authSchema, betterAuthModules);
 	agentComponent.register(t);
 	rateLimiterComponent.register(t);
@@ -87,7 +90,7 @@ export async function createUser(
 export async function createSession(
 	t: Harness,
 	userId: string,
-	options: { impersonatedBy?: string; token?: string } = {}
+	options: { impersonatedBy?: string; token?: string; activeOrganizationId?: string } = {}
 ) {
 	const now = Date.now();
 	const token = options.token ?? crypto.randomUUID();
@@ -100,7 +103,10 @@ export async function createSession(
 				expiresAt: now + 24 * HOUR,
 				createdAt: now,
 				updatedAt: now,
-				...(options.impersonatedBy ? { impersonatedBy: options.impersonatedBy } : {})
+				...(options.impersonatedBy ? { impersonatedBy: options.impersonatedBy } : {}),
+				...(options.activeOrganizationId
+					? { activeOrganizationId: options.activeOrganizationId }
+					: {})
 			}
 		}
 	})) as { _id: string };

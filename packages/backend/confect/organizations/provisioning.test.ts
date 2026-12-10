@@ -20,7 +20,7 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock('@repo/product-config/src/config/organizations.ts', () => ({
-	ORGANIZATION_CONFIG: { selfService: true, organizationLimit: 10, membershipLimit: 100 }
+	ORGANIZATION_CONFIG: { collaboration: true, organizationLimit: 10, membershipLimit: 100 }
 }));
 vi.mock('./hooks', () => ({
 	organizationHooks: () => ({

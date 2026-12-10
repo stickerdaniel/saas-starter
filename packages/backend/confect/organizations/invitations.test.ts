@@ -19,7 +19,7 @@ import {
 vi.hoisted(() => vi.stubEnv('RESEND_API_KEY', 're_test'));
 
 const config = vi.hoisted(() => ({
-	selfService: true,
+	collaboration: true,
 	organizationLimit: 10,
 	membershipLimit: 100
 }));
@@ -48,7 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	sent.length = 0;
-	config.selfService = true;
+	config.collaboration = true;
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 });
@@ -318,7 +318,7 @@ describe('organization invitations', () => {
 		]);
 	});
 
-	it('refuses every invitation function for an impersonated session and while self-service is off', async () => {
+	it('refuses every invitation function for an impersonated session and while collaboration is off', async () => {
 		const t = harness();
 		const { owner, organizationId } = await organizationOf(t);
 		const recipient = await signedIn(t);
@@ -340,7 +340,7 @@ describe('organization invitations', () => {
 			Array(4).fill(refused('IMPERSONATION_NOT_ALLOWED'))
 		);
 
-		config.selfService = false;
+		config.collaboration = false;
 		expect(
 			await refusals([
 				...calls(owner.caller),
