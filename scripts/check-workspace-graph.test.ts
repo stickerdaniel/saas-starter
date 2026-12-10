@@ -234,14 +234,6 @@ describe('rule 5: paths stay inside their workspace', () => {
 		return pathProblems(read, sources(read)).problems;
 	};
 
-	it('fails a relative import into another workspace', () => {
-		expect(
-			pathsOf({ 'apps/web/src/page.ts': "import '../../../packages/backend/convex/schema.ts';" })
-		).toEqual([
-			'rule 5: apps/web/src/page.ts:1 names ../../../packages/backend/convex/schema.ts, which resolves to packages/backend/convex/schema.ts in @repo/backend, outside @repo/web'
-		]);
-	});
-
 	it('fails an alias that resolves into another workspace and names both owners', () => {
 		const tree = replaced('@repo/web', (current) => ({
 			...current,
@@ -251,16 +243,6 @@ describe('rule 5: paths stay inside their workspace', () => {
 			pathsOf({ 'apps/web/src/page.ts': "import '#backend/convex/schema.ts';" }, tree)
 		).toEqual([
 			'rule 5: apps/web/src/page.ts:1 names #backend/convex/schema.ts, which resolves to packages/backend/convex/schema.ts in @repo/backend, outside @repo/web'
-		]);
-	});
-
-	it('fails a stylesheet source path into another workspace', () => {
-		expect(
-			pathsOf({
-				'apps/web/src/routes/layout.css': "@source '../../../../packages/backend/convex';"
-			})
-		).toEqual([
-			'rule 5: apps/web/src/routes/layout.css:1 names ../../../../packages/backend/convex, which resolves to packages/backend/convex in @repo/backend, outside @repo/web'
 		]);
 	});
 

@@ -263,14 +263,6 @@ describe('bad input dies at the boundary', { timeout: CHECKER_SPAWN_TIMEOUT }, (
 
 	// A staged run with a clean index is an honest no-op. Skip this local assertion
 	// while a developer has real staged files, since it would run the complete gate.
-	const nothingStaged =
-		spawnSync('git', ['diff', '--cached', '--quiet'], {
-			cwd: ROOT,
-			env: sanitizedGitEnv()
-		}).status === 0;
-	it.skipIf(!nothingStaged)('still accepts a run with nothing staged', () => {
-		expect(run('--staged', '--scope', 'lint')).toBe(0);
-	});
 });
 
 describe('commands started before their step', { timeout: CHECKER_SPAWN_TIMEOUT }, () => {

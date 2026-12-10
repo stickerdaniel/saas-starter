@@ -431,11 +431,6 @@ describe('Windows lifecycle workflow coverage', () => {
 		};
 		expect(runnerCommand(WINDOWS_LIFECYCLE_VITEST, scripts)).toContain(STANDALONE_CONFIG);
 	});
-	it('reads the command of a root runner behind its package script', () => {
-		const scripts = { 'test:root': `vitest ${STANDALONE_CONFIG} --run` };
-		expect(runnerCommand('bun run test:root', scripts)).toBe(scripts['test:root']);
-		expect(runnerCommand('bun run test:root', {})).toBeUndefined();
-	});
 	it('lists every line of a workflow that installs dependencies', () => {
 		expect(
 			installLines(

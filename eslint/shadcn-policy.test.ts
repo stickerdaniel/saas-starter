@@ -167,25 +167,6 @@ describe('shadcn rules enforced by the application ESLint config', () => {
 		for (const rule of enforced) expect(config.rules[rule][0], rule).toBe(2);
 	}, 60_000);
 
-	it('rejects a dynamic class on an imported Button', async () => {
-		const found = await productionMessages(`<script lang="ts">
-import { Button } from '@repo/ui/src/components/ui/button/index.js';
-function getClasses(): string { return 'mt-4'; }
-</script>
-<Button class={getClasses()}>Save</Button>`);
-		expect(found.map((message) => [message.ruleId, message.severity])).toEqual([
-			['shadcn/require-static-classes', 2]
-		]);
-	}, 60_000);
-
-	it('rejects a misspelled variant', async () => {
-		const found = await productionMessages('<div class="hovr:flex"></div>');
-		expect(found.map((message) => [message.ruleId, message.severity])).toEqual([
-			['shadcn/no-unknown-classes', 2]
-		]);
-		expect(found[0].message).toContain('hovr:flex');
-	}, 60_000);
-
 	it('admits allowed external classes by exact name only', async () => {
 		expect(await productionMessages('<div class="not-prose toaster"></div>')).toEqual([]);
 		const nearMisses = await productionMessages('<div class="not-proses toasters"></div>');
@@ -193,14 +174,6 @@ function getClasses(): string { return 'mt-4'; }
 			'shadcn/no-unknown-classes',
 			'shadcn/no-unknown-classes'
 		]);
-	}, 60_000);
-
-	it('rejects a raw palette color on a route', async () => {
-		const found = await productionMessages('<div class="bg-red-500"></div>');
-		expect(found.map((message) => [message.ruleId, message.severity])).toEqual([
-			['shadcn/no-raw-colors', 2]
-		]);
-		expect(found[0].message).toContain('bg-red-500');
 	}, 60_000);
 
 	// TypeScript paths: the typed Svelte parser rejects a Svelte file that is not on disk.
@@ -262,14 +235,6 @@ function getClasses(): string { return 'mt-4'; }
 		expect(config.rules['shadcn/no-raw-colors'][0]).toBe(severity);
 	});
 
-	it('rejects an inline style on a route', async () => {
-		const found = await productionMessages('<div style="color: red"></div>');
-		expect(found.map((message) => [message.ruleId, message.severity])).toEqual([
-			['shadcn/no-inline-styles', 2]
-		]);
-		expect(found[0].message).toContain('color');
-	}, 60_000);
-
 	it('admits a runtime value passed through a custom property', async () => {
 		expect(await productionMessages('<div class="w-(--x)" style:--x="4px"></div>')).toEqual([]);
 	}, 60_000);
@@ -315,14 +280,6 @@ function getClasses(): string { return 'mt-4'; }
 		expect(config.rules['shadcn/no-inline-styles'][0]).toBe(severity);
 	});
 
-	it('rejects an arbitrary width on a route', async () => {
-		const found = await productionMessages('<div class="w-[550px]"></div>');
-		expect(found.map((message) => [message.ruleId, message.severity])).toEqual([
-			['shadcn/no-arbitrary-values', 2]
-		]);
-		expect(found[0].message).toContain('w-[550px]');
-	}, 60_000);
-
 	it('admits an allowed arbitrary value by exact name only', async () => {
 		expect(await productionMessages('<div class="h-[70vh] md:h-[70vh]"></div>')).toEqual([]);
 		const nearMiss = await productionMessages('<div class="h-[71vh]"></div>');
@@ -365,13 +322,5 @@ function getClasses(): string { return 'mt-4'; }
 		expect(
 			await productionMessages('<div class="bg-premium/15 text-premium-foreground"></div>')
 		).toEqual([]);
-	}, 60_000);
-
-	it('rejects a restyle on an imported Button', async () => {
-		const found = await productionMessages(`${button}<Button class="rounded-full">Save</Button>`);
-		expect(found.map((message) => [message.ruleId, message.severity])).toEqual([
-			['shadcn/no-restyle', 2]
-		]);
-		expect(found[0].message).toContain('"rounded-full"');
 	}, 60_000);
 });

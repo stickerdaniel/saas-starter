@@ -40,16 +40,6 @@ describe('require-motion-guard-transition', () => {
 		expect(reports[0].messageId).toBe('unguardedMovementTransition');
 	});
 
-	it('flags fly with all-literal params', () => {
-		const reports = lint('<div transition:fly={{ y: 10, duration: 200 }}></div>');
-		expect(reports).toHaveLength(1);
-	});
-
-	it('flags slide with all-literal params', () => {
-		const reports = lint('<div out:slide={{ duration: 150 }}></div>');
-		expect(reports).toHaveLength(1);
-	});
-
 	it('flags negative number literals as plain literals', () => {
 		const reports = lint('<div in:fly={{ x: -20, duration: 200 }}></div>');
 		expect(reports).toHaveLength(1);

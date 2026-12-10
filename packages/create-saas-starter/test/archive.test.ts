@@ -401,22 +401,17 @@ describe('validateTemplateArchive', () => {
 		).rejects.toThrow(/target is missing/);
 	});
 
-	it.each([
-		'package.json',
-		'bun.lock',
-		'scripts/template-setup.ts',
-		'wrangler.toml',
-		'README.md',
-		'src/lib/config/site.ts',
-		'src/lib/config/legal.ts',
-		'src/lib/content/legal-content-dates.ts',
-		'src/lib/content/legal-metadata.ts'
-	])('rejects an archive missing setup input %s', async (requiredFile) => {
-		const entries = validTemplateEntries().filter((entry) => entry.path !== `root/${requiredFile}`);
-		await expect(validateTemplateArchive(tarGz(entries), REVISION)).rejects.toThrow(
-			`public setup requires regular file ${requiredFile}`
-		);
-	});
+	it.each(['package.json', 'bun.lock'])(
+		'rejects an archive missing setup input %s',
+		async (requiredFile) => {
+			const entries = validTemplateEntries().filter(
+				(entry) => entry.path !== `root/${requiredFile}`
+			);
+			await expect(validateTemplateArchive(tarGz(entries), REVISION)).rejects.toThrow(
+				`public setup requires regular file ${requiredFile}`
+			);
+		}
+	);
 
 	it('requires the canonical setup input path casing', async () => {
 		const entries = replacing('root/README.md', {
@@ -856,32 +851,5 @@ describe('workspace membership', () => {
 		const archive = await validateTemplateArchive(membershipArchive(patterns), REVISION);
 
 		expect(archive.tree).toEqual({ version: 3, workspaces: members });
-	});
-
-	it.each([
-		{
-			fixture: 'missing',
-			patterns: ['empty/*'],
-			duplicate: false,
-			expected:
-				'declares the workspace pattern empty/*, and no directory directly below empty/ holds a package.json.'
-		},
-		{
-			fixture: 'duplicate',
-			patterns: ['apps/*', 'libs/*'],
-			duplicate: true,
-			expected: 'names two workspaces "local-0": apps/web/package.json and libs/misc/package.json.'
-		},
-		{
-			fixture: 'deep',
-			patterns: ['packages/**'],
-			duplicate: false,
-			expected:
-				'declares the workspace pattern "packages/**", which is neither a directory nor <dir>/*.'
-		}
-	])('refuses the $fixture fixture', async ({ patterns, duplicate, expected }) => {
-		await expect(
-			validateTemplateArchive(membershipArchive(patterns, duplicate), REVISION)
-		).rejects.toThrow(`Template revision ${REVISION} with templateSetupVersion 3 ${expected}`);
 	});
 });

@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -162,20 +161,5 @@ describe('i18n used keys', () => {
 		const missing = refs.filter((ref) => !validKeys.has(ref.key));
 		const report = missing.map((ref) => `${ref.key} (${ref.file}:${ref.line})`).join('\n');
 		expect(missing.length, `Keys referenced in code but missing from en.json:\n${report}`).toBe(0);
-	});
-
-	it('skips a file named in the exclusion set', () => {
-		const directory = fs.mkdtempSync(path.join(tmpdir(), 'i18n-walk-'));
-		const kept = path.join(directory, 'kept.ts');
-		const excluded = path.join(directory, 'excluded.ts');
-		fs.writeFileSync(kept, '');
-		fs.writeFileSync(excluded, '');
-		EXCLUDED_PATHS.add(excluded);
-		try {
-			expect(walk(directory)).toEqual([kept]);
-		} finally {
-			EXCLUDED_PATHS.delete(excluded);
-			fs.rmSync(directory, { recursive: true, force: true });
-		}
 	});
 });

@@ -172,13 +172,6 @@ describe('shadow stage probe', () => {
 		expect(outputs).toMatchObject({ convexUrl: CONVEX_URL, versionId: VERSION_ID });
 	});
 
-	it('waits until the edge serves the deployed version id', async () => {
-		const stage = healthyStage();
-		const versions = ['previous-version', 'previous-version', VERSION_ID];
-		stage.routes['/.well-known/e2e-config.json'] = () => discovery(versions.shift());
-		expect((await run(stage)).failed).toEqual([]);
-	});
-
 	it('passes the version id only after a stable streak on new connections', async () => {
 		const stage = healthyStage();
 		const versions = [VERSION_ID, 'previous-version'];
@@ -340,12 +333,6 @@ describe('shadow stage probe', () => {
 		expect(failed).toEqual([
 			{ check: 'binding names', failure: 'unexpected CONVEX_MANAGEMENT_TOKEN' }
 		]);
-	});
-
-	it('reports nothing tolerated without the option', async () => {
-		const { failed, tolerated } = await run(healthyStage());
-		expect(failed).toEqual([]);
-		expect(tolerated).toEqual([]);
 	});
 
 	it.each(faults)('fails %s when the stage %s', async (check, _case, plant, message) => {

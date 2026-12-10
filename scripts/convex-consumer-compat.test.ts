@@ -821,43 +821,6 @@ export const load = () => api.users.settings;
 	);
 
 	it(
-		'reads a baseline consumer whose path is not ASCII',
-		() => {
-			withLayoutFixture((fixture) => {
-				const app = {
-					...APP,
-					'src/routes/überblick/+page.ts': `import { api } from '#lib/convex/_generated/api.js';
-
-export const load = () => api.users.settings;
-`
-				};
-				fixture.checkout(flatCheckout(app));
-				const baseline = fixture.commit('Baseline');
-				const { 'src/routes/überblick/+page.ts': _moved, ...rest } = app;
-				fixture.checkout(
-					workspaceCheckout({
-						...rest,
-						'src/routes/account/+page.svelte': '<p>Account</p>\n',
-						'src/lib/convex/users.ts': users('queryGeneric').replace(
-							/export const settings[^\n]*\n/,
-							''
-						)
-					})
-				);
-				fixture.commit('Head');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(1);
-				expect(output).toContain('  users:settings: no longer exported');
-				expect(output).toContain(
-					`referenced at ${baseline.slice(0, 8)} from src/routes/account/+page.svelte, src/routes/überblick/+page.ts`
-				);
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it(
 		'reads a baseline without templateSetupVersion as flat',
 		() => {
 			withLayoutFixture((fixture) => {

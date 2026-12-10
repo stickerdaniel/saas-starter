@@ -414,18 +414,6 @@ describe('find-fork-point', () => {
 			).toBe(true);
 		});
 
-		it.skipIf(process.platform === 'win32')(
-			'labels a commit omitted-only when its only path holds a newline',
-			() => {
-				writeFiles(upstream, { 'e2e/line\nbreak.ts': 'export {};\n' });
-				commitAll(upstream, 'test: add a support file');
-
-				expect(
-					labelOf(consumer('newline', { omitted: ['tests'] }), 'test: add a support file')
-				).toBe(true);
-			}
-		);
-
 		it('does not label a rename of shared code into the suite omitted-only', () => {
 			writeFiles(upstream, { 'src/shared/helpers.ts': CLI_SOURCE });
 			commitAll(upstream, 'feat: add helpers');

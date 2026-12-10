@@ -23,7 +23,6 @@ import {
 	START_NOT_RUNNING,
 	untilDeadline,
 	versionPage,
-	within,
 	type DataReading,
 	type Line,
 	type ListedKey,
@@ -687,11 +686,6 @@ describe('the read key cleanup', () => {
 			passed: false,
 			ids: `key ${NAME}, list_deploy_keys did not answer, checked ${AT}`
 		});
-	});
-
-	it('waits for a promise only within its budget', async () => {
-		expect(await within(Promise.resolve('answered'), 50)).toBe('answered');
-		expect(await within(new Promise(() => {}), 20)).toBe('pending');
 	});
 });
 

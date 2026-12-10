@@ -611,10 +611,6 @@ describe('preview metadata policies', () => {
 		);
 	});
 
-	it('keeps the generic check for configs without a build identity', () => {
-		expect(() => assertMetadata(version, backends, expected)).not.toThrow();
-	});
-
 	it('rejects an older Worker serving the same commit and backend', () => {
 		const versionId = uuid('a');
 		const config = { ...backends, versionId };

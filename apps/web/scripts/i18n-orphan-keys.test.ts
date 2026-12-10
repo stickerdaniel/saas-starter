@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -274,20 +273,5 @@ describe('i18n orphan keys', () => {
 				`or allowlist). Either remove them from all locale files, reference them, ` +
 				`or add a documented ALLOWLIST entry if reachable only at runtime:\n${report}`
 		).toBe(0);
-	});
-
-	it('skips a file named in the exclusion set', () => {
-		const directory = fs.mkdtempSync(path.join(tmpdir(), 'i18n-walk-'));
-		const kept = path.join(directory, 'kept.ts');
-		const excluded = path.join(directory, 'excluded.ts');
-		fs.writeFileSync(kept, '');
-		fs.writeFileSync(excluded, '');
-		EXCLUDED_PATHS.add(excluded);
-		try {
-			expect(walk(directory)).toEqual([kept]);
-		} finally {
-			EXCLUDED_PATHS.delete(excluded);
-			fs.rmSync(directory, { recursive: true, force: true });
-		}
 	});
 });

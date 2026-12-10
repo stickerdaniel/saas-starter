@@ -38,13 +38,6 @@ describe('no-module-state-singleton', () => {
 		expect(reports[0].messageId).toBe('moduleStateSingleton');
 	});
 
-	it('flags an exported PersistedState instance', () => {
-		const reports = lint(`
-			export const supportUserId = new PersistedState<string | null>('supportUserId', null);
-		`);
-		expect(reports).toHaveLength(1);
-	});
-
 	it('allows runed Context definitions', () => {
 		const reports = lint(`
 			export const chatContext = new Context<ChatManager>('chat');

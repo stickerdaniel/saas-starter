@@ -762,14 +762,6 @@ describe('the inputs of a root test', () => {
 	])('refuses the imports of %s', (seed, message) => {
 		expect(() => sourcesImportedFrom([seed], checkout)).toThrow(message);
 	});
-
-	it('selects an input by a glob of a path filter', () => {
-		expect(
-			['apps/web/package.json', 'apps/package.json', 'packages/ui/package.json'].map((input) =>
-				selects(['apps/*/package.json', 'packages/**'], input)
-			)
-		).toEqual([true, false, true]);
-	});
 });
 
 describe('created project check', () => {

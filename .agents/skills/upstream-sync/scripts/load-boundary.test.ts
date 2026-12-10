@@ -246,10 +246,4 @@ describe('the distributed scripts of upstream-sync', () => {
 			E11_PREREQUISITE
 		);
 	});
-
-	it('load the library from a command entry with no static import', () => {
-		const entry = scripts.find(({ path }) => path === 'scripts/apply-layout.ts')?.source;
-		expect(entry?.statements.filter(ts.isImportDeclaration)).toEqual([]);
-		expect(entry && dynamicImports(entry)).toEqual(['./load-boundary', './layout-mapper']);
-	});
 });

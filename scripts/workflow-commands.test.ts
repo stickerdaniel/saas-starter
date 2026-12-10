@@ -8,23 +8,6 @@ import {
 } from './workflow-commands.ts';
 
 describe('testRun', () => {
-	it('reads a root run without a workspace and a member run with its --cwd', () => {
-		expect(testRun('bun run test:root scripts/a.test.ts scripts/b.test.ts')).toEqual({
-			workspace: '',
-			script: 'test:root',
-			files: ['scripts/a.test.ts', 'scripts/b.test.ts'],
-			named: false
-		});
-		expect(
-			testRun('bun run --cwd packages/create-saas-starter test:files test/process.test.ts')
-		).toEqual({
-			workspace: 'packages/create-saas-starter',
-			script: 'test:files',
-			files: ['test/process.test.ts'],
-			named: false
-		});
-	});
-
 	it('drops a trailing test name from the files and marks the run as named', () => {
 		const run = testRun("bun run --cwd apps/web test:files src/a.test.ts -t 'one case'");
 

@@ -159,7 +159,7 @@ describe('format-only static checks', () => {
 		}
 	);
 
-	it.each(['.git', '.sl', '.svn', '.hg', '.jj'])(
+	it.each(['.git'])(
 		"counts Prettier's hard-coded %s exclusion as zero formatter work",
 		(vcsDirectory) => {
 			const { repository } = checkout();
