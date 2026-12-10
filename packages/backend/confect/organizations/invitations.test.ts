@@ -244,6 +244,21 @@ describe('organization invitations', () => {
 		expect(sent.filter((email) => email.to.toLowerCase() === 'first@closure.test')).toHaveLength(5);
 	});
 
+	it('allows one inviter twenty invitation emails across addresses', async () => {
+		const t = harness();
+		const { owner, organizationId } = await organizationOf(t);
+		const other = await organizationOf(t);
+		for (let i = 0; i < 20; i++) await invite(owner, organizationId, `invitee-${i}@closure.test`);
+
+		expect(await refusal(invite(owner, organizationId, 'invitee-20@closure.test'))).toMatchObject(
+			refused('RATE_LIMITED')
+		);
+		expect(
+			await refusal(invite(other.owner, other.organizationId, 'invitee-20@closure.test'))
+		).toEqual({ resolved: { invitationId: expect.any(String) } });
+		expect(sent).toHaveLength(21);
+	});
+
 	it('keeps an open owner when an invitation is accepted after the sole owner closed', async () => {
 		const t = harness();
 		const { owner, organizationId } = await organizationOf(t);

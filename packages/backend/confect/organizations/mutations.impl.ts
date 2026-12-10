@@ -148,13 +148,14 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				Effect.gen(function* () {
 					const { ctx } = yield* admitMember(organizationId);
 					const inviter = yield* CurrentUser;
-					const status = yield* Effect.promise(() =>
-						appRateLimiter.limit(ctx, 'organizationInvitationEmail', {
-							key: email.trim().toLowerCase()
-						})
-					);
-					if (!status.ok) {
-						return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
+					for (const [name, key] of [
+						['organizationInvitationSender', inviter._id],
+						['organizationInvitationEmail', email.trim().toLowerCase()]
+					] as const) {
+						const status = yield* Effect.promise(() => appRateLimiter.limit(ctx, name, { key }));
+						if (!status.ok) {
+							return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
+						}
 					}
 					const invitation = yield* callBetterAuth(ctx, (api, headers) =>
 						api.createInvitation({ body: { organizationId, email, role, resend }, headers })
