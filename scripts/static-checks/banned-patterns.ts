@@ -74,7 +74,7 @@ function bannedPatternScanSet<O extends Owner>(layout: CheckLayout<O>): string[]
 }
 
 /** The code patterns of one source line, each with the reason it is banned. */
-function codePatternViolations(location: string, line: string): string[] {
+export function codePatternViolations(location: string, line: string): string[] {
 	const violations: string[] = [];
 	if (CONFIG.bannedPatterns.deprecated.test(line)) {
 		violations.push(`${location}: deprecated token: ${line.trim()}`);
