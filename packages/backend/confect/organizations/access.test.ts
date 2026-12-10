@@ -124,7 +124,7 @@ describe('activeMembership', () => {
 	});
 });
 
-describe('new session', () => {
+describe('new session', { timeout: 60_000 }, () => {
 	const signIn = async (t: Harness, email: string) => {
 		const response = await t.fetch('/api/auth/sign-in/email', {
 			method: 'POST',

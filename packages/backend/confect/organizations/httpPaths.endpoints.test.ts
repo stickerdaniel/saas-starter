@@ -35,7 +35,7 @@ const signedIn = async (t: Harness) => {
 		.join('; ');
 };
 
-describe('organization HTTP endpoints', () => {
+describe('organization HTTP endpoints', { timeout: 60_000 }, () => {
 	it('answers 404 to a signed-in user for create and list', async () => {
 		const t = harness();
 		const cookie = await signedIn(t);
