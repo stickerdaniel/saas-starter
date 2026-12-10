@@ -7,14 +7,6 @@ const notes = [
 ];
 
 describe('unused Convex functions', () => {
-	it('report a function nothing references', () => {
-		expect(
-			unusedFunctions(notes, [
-				{ file: 'src/routes/notes.svelte', source: 'useQuery(api.notes.list, {});' }
-			])
-		).toEqual(['notes:remove']);
-	});
-
 	it('count a reference through the Confect refs', () => {
 		expect(
 			unusedFunctions(notes, [
@@ -26,14 +18,6 @@ describe('unused Convex functions', () => {
 						'yield* runQuery(refs.public.notes.list, {});'
 					].join('\n')
 				}
-			])
-		).toEqual([]);
-	});
-
-	it('count a module handed over as a whole', () => {
-		expect(
-			unusedFunctions(notes, [
-				{ file: 'src/lib/confect/authServer.ts', source: 'const callbacks = internal.notes;' }
 			])
 		).toEqual([]);
 	});

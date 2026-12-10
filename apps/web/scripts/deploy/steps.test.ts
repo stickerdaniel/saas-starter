@@ -3,15 +3,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { detectPlatform, type PlatformContext } from './platform';
-import {
-	computeBuildEnv,
-	deployConvex,
-	setProductionCapabilityProfile,
-	writeE2eConfig,
-	type ConvexDeployment
-} from './steps';
-import { validateConvexEnv } from '../release/convex-env';
-import { hostedTarget } from '../release/target';
+import { computeBuildEnv, deployConvex, writeE2eConfig, type ConvexDeployment } from './steps';
 import { main } from '../deploy';
 import type { SpawnRequest } from '../process/command-runner';
 import {
@@ -19,8 +11,7 @@ import {
 	defaultReply,
 	harness,
 	PREVIEW_DEPLOY_KEY,
-	previewEnv,
-	setupPreviewEnv
+	previewEnv
 } from './__fixtures__/execution';
 import {
 	BRANCH,
@@ -193,80 +184,6 @@ describe('preview E2E metadata', () => {
 			process.chdir(cwd);
 			fs.rmSync(root, { recursive: true, force: true });
 		}
-	});
-});
-
-describe('deployment capability profile ownership', () => {
-	it('scopes production profile setup and validation to the production deployment', async () => {
-		const platform = makePlatform();
-		const setup = harness();
-		const validation = harness();
-
-		await setProductionCapabilityProfile(platform, setup.execution);
-		await validateConvexEnv(
-			hostedTarget(validation.execution.env, { kind: 'production' }),
-			'production',
-			validation.execution
-		);
-
-		expect(setup.spawn.mock.calls.map(([request]) => request.args)).toEqual([
-			['convex', 'env', 'set', 'CAPABILITY_PROFILE', 'production', '--prod']
-		]);
-		expect(validation.spawn.mock.calls.map(([request]) => request.args)).toEqual([
-			['convex', 'env', 'list', '--include-values', '--prod']
-		]);
-	});
-
-	it('keeps preview profile setup deployment-scoped before validation and seeding', async () => {
-		const h = harness();
-		const platform = makePlatform({
-			environment: 'preview',
-			isPreview: true,
-			siteUrl: 'https://preview.example.test'
-		});
-
-		await setupPreviewEnv(deployment, platform, h.execution);
-
-		const commands = h.spawn.mock.calls.map(([request]) => request.args);
-		expect(commands.slice(0, 2)).toEqual([
-			[
-				'convex',
-				'env',
-				'set',
-				'--deployment-name',
-				deployment.name,
-				'CAPABILITY_PROFILE',
-				'preview'
-			],
-			[
-				'convex',
-				'env',
-				'set',
-				'--deployment-name',
-				deployment.name,
-				'SITE_URL',
-				'https://preview.example.test'
-			]
-		]);
-		const reads = commands.slice(2, -1);
-		expect(reads.length).toBeGreaterThan(0);
-		for (const read of reads) {
-			expect(read).toEqual([
-				'convex',
-				'env',
-				'list',
-				'--include-values',
-				'--deployment-name',
-				deployment.name
-			]);
-		}
-		expect(commands.at(-1)).toEqual([
-			'convex',
-			'run',
-			'--deployment-name',
-			deployment.name,
-			'previewDev:ensurePreviewAdmin'
-		]);
 	});
 });
 

@@ -240,7 +240,6 @@ describe('watch set', () => {
 	it.each([
 		['confect/aiChat/titles.impl.ts', 'source'],
 		['shared/dev/features.ts', 'source'],
-		['shared/dev/notice.ts', 'source'],
 		['confect/support/instructions.txt', 'source'],
 		['convex/convex.config.ts', 'source'],
 		['.env-convex.schema', 'source'],

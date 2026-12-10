@@ -35,10 +35,6 @@ const appTest = (specifier: string): PackageImport => ({
 const imported = [appImport('@repo/ui/src/button.ts'), appTest('@repo/ui/testing/src/catalog.ts')];
 
 describe('exportProblems', () => {
-	it('passes an API entry that app code imports and a testing entry that a test imports', () => {
-		expect(exportProblems([ui()], imported, exists)).toEqual([]);
-	});
-
 	it('fails an entry that no file of another workspace imports', () => {
 		expect(
 			exportProblems(

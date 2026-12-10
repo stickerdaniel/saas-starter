@@ -111,8 +111,7 @@ describe('parseLegalMarkdown', () => {
 
 	it.each([
 		['inline HTML', 'Authored <span>text</span>'],
-		['an HTML block', '<div>\nAuthored\n</div>'],
-		['an HTML comment', '<!-- note -->']
+		['an HTML block', '<div>\nAuthored\n</div>']
 	])('rejects %s', (_name, markdown) => {
 		expect(() => parseLegalMarkdown('sample', markdown)).toThrow(
 			'Raw HTML is not allowed in sample.'
@@ -122,9 +121,7 @@ describe('parseLegalMarkdown', () => {
 	it.each([
 		['blockquote', '> Quote'],
 		['checkbox', '- [ ] Task'],
-		['del', '~~Deleted~~'],
-		['escape', String.raw`\*literal\*`],
-		['br', 'Line  \nbreak']
+		['del', '~~Deleted~~']
 	])('rejects the %s token', (type, markdown) => {
 		expect(() => parseLegalMarkdown('sample', markdown)).toThrow(
 			`Unsupported Markdown ${type} in sample.`

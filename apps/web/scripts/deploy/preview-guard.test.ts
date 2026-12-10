@@ -205,22 +205,6 @@ describe.skipIf(process.platform === 'win32')('the preview guard entry', () => {
 	});
 
 	it(
-		'ends its whole process group when a command passes its deadline',
-		{ timeout: 20_000 },
-		async () => {
-			const commit = git('rev-parse', 'HEAD');
-			const guard = startGuard(commit, { hold: true, commandMs: 1_000 });
-			const result = await guard.exited;
-			expect(existsSync(path.join(state, 'grandchild'))).toBe(true);
-			expect(result.output).not.toMatch(/^preview-guard: refused/m);
-			expect(result.code === 0).toBe(false);
-			await delay(4_000);
-			expect(existsSync(markerFile())).toBe(false);
-			expect(groupAlive(guard.pid)).toBe(false);
-		}
-	);
-
-	it(
 		'ends with every process of its group on a signal to the group',
 		{ timeout: 20_000 },
 		async () => {

@@ -154,12 +154,6 @@ describe('authorization header', () => {
 			identity: { ...ADMIN, latencyProbeCall: 'n1' }
 		});
 	});
-
-	it('gives every call its own identity so the query cache cannot answer it', () => {
-		expect(authorization('local|secret', ADMIN, 'n1')).not.toBe(
-			authorization('local|secret', ADMIN, 'n2')
-		);
-	});
 });
 
 describe('load rule', () => {

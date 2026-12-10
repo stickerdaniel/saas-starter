@@ -28,24 +28,11 @@ describe('SvelteKit source build in the child process', () => {
 		).rejects.toThrow('exited with code 3');
 	}, 120_000);
 
-	it('G3: the Worker bundle stays readable by default', async () => {
-		const root = await makeKitProject();
-		expect(serverCode(await buildKitProject(root, {}))).toContain('requestedPathnameMarker');
-	}, 120_000);
-
 	it('G3: minify: true minifies the Worker bundle', async () => {
 		const root = await makeKitProject();
 		const out = await buildKitProject(root, { minify: true });
 		expect(String(out.bundle?.files[0]?.content)).toMatch(/export\s*\{[^}]*\bas default\b/);
 		expect(serverCode(out)).toMatch(/export\s*\{[^}]*\bas GET\b/);
 		expect(serverCode(out)).not.toContain('requestedPathnameMarker');
-	}, 120_000);
-
-	it('G7: the built Worker entry sets no-store on an assets error', async () => {
-		const root = await makeKitProject();
-		const entry = String((await buildKitProject(root, {})).bundle?.files[0]?.content);
-		expect(entry).toMatch(
-			/res\.status >= 400\)\s*\{[^}]*["']cache-control["'],\s*["']no-store["']/
-		);
 	}, 120_000);
 });

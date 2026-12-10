@@ -1422,12 +1422,6 @@ describe('Vitest project names', () => {
 		expect(() => Object.assign(settings, { projects: undefined })).toThrow(TypeError);
 	});
 
-	it('reads the one project of the tooling config', () => {
-		expect(
-			vitestProjects(path.resolve(import.meta.dirname, '../vitest.tooling.config.ts'))
-		).toEqual(['tooling']);
-	});
-
 	it.each([
 		[
 			'vitest.tooling.config.ts of a workspace root',

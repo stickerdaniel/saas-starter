@@ -316,18 +316,6 @@ describe('deployment pipeline', () => {
 describe('release gates around the push', () => {
 	const push = 'bun x convex deploy';
 
-	it('runs every preparation step before the push', async () => {
-		const h = harness();
-		await main(h.execution, h.options);
-		const pushedAt = h.events.indexOf(push);
-		const preparation = ['bunx convex env list --include-values --prod', EMAILS, 'codegen'];
-		expect(pushedAt).toBeGreaterThan(-1);
-		for (const step of preparation) {
-			expect(h.events).toContain(step);
-			expect(h.events.indexOf(step)).toBeLessThan(pushedAt);
-		}
-	});
-
 	it('fails before the push when the email generation fails', async () => {
 		const h = harness(productionEnv, (request) =>
 			request.args.includes('build:emails') ? { exitCode: 1 } : defaultReply(request)

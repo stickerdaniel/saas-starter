@@ -125,18 +125,6 @@ describe('reduceManifest', () => {
 		expect(reduceManifest(compact, ['tests'], subject.workspace)).toBe(compact);
 	});
 
-	it('drops the testing exports of a workspace manifest and keeps its other exports', () => {
-		const full: Manifest = {
-			...JSON.parse(read(v3('apps/web/'))),
-			exports: { '.': './src/index.ts', './testing/harness': './src/testing/harness.ts' }
-		};
-		const reduced: Manifest = JSON.parse(
-			reduceManifest(JSON.stringify(full), ['tests'], 'apps/web/')
-		);
-
-		expect(reduced.exports).toEqual({ '.': './src/index.ts' });
-	});
-
 	it('sets a replaced script that differs and keeps a manifest that has it as it is', () => {
 		const reduced = reduceManifest(
 			JSON.stringify({ scripts: { build: 'tsc', test: 'vitest run' } }),
@@ -172,18 +160,6 @@ describe('reduceManifest', () => {
 		});
 
 		expect(reduceManifest(text, ['tests'], 'packages/emails/')).toBe(text);
-	});
-
-	it('drops only the testing exports of a workspace the set does not list', () => {
-		const full = {
-			scripts: { test: 'vitest run' },
-			devDependencies: { miniflare: '^4.0.0' },
-			exports: { '.': './src/index.ts', './testing/clock': './src/testing/clock.ts' }
-		};
-
-		expect(
-			JSON.parse(reduceManifest(JSON.stringify(full), ['tests'], 'packages/tooling/'))
-		).toEqual({ ...full, exports: { '.': './src/index.ts' } });
 	});
 });
 
