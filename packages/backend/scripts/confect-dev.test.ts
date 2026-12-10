@@ -8,7 +8,6 @@ import {
 	renameSync,
 	rmSync,
 	symlinkSync,
-	watch,
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -81,20 +80,6 @@ function gate() {
 	return { opened, open };
 }
 
-function written(file: string): Promise<string> {
-	const contents = () => (existsSync(file) ? readFileSync(file, 'utf8') : '');
-	return new Promise((resolve) => {
-		const settle = () => {
-			const text = contents();
-			if (text === '') return;
-			watcher.close();
-			resolve(text);
-		};
-		const watcher = watch(path.dirname(file), settle);
-		settle();
-	});
-}
-
 let revision = 0;
 
 function edit(file: string): void {
@@ -106,8 +91,17 @@ async function until(condition: () => boolean): Promise<void> {
 	const deadline = Date.now() + 10_000;
 	while (!condition()) {
 		if (Date.now() > deadline) throw new Error('condition not reached');
-		await new Promise((resolve) => setTimeout(resolve, 10));
+		await delay(10);
 	}
+}
+
+async function written(file: string): Promise<string> {
+	let text = '';
+	await until(() => {
+		text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+		return text !== '';
+	});
+	return text;
 }
 
 afterEach(() => {
