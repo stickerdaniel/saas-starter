@@ -36,7 +36,7 @@ test.describe('Signup form', () => {
 		if (!testSecret || !client) return;
 
 		try {
-			await client.mutation(api.tests.deleteTestUser, {
+			await client.action(api.tests.deleteTestUser, {
 				email: signupEmail,
 				secret: testSecret
 			});

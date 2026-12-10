@@ -6,7 +6,7 @@ import { internal } from '../convex/_generated/api';
 import type { Doc } from '../convex/_generated/dataModel';
 import refs from './_generated/refs';
 import databaseSchema from './_generated/schema';
-import { MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
+import { ActionCtx, MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
 import type { VerifiedAccess } from './oauth/access.spec';
 import { appRateLimiter } from './rateLimit';
 import type {
@@ -220,7 +220,7 @@ export default GroupImpl.make(databaseSchema, tests).pipe(
 		FunctionImpl.make(databaseSchema, tests, 'deleteTestUser', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
-				const ctx = yield* MutationCtx;
+				const ctx = yield* ActionCtx;
 				return yield* Effect.promise(() => deleteTestUser(ctx, args));
 			})
 		),

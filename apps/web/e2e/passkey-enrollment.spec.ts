@@ -99,7 +99,7 @@ test('offers, registers and uses a passkey while preserving the destination', as
 			await page.evaluate(() => JSON.parse(localStorage.getItem('auth:last-auth-method') ?? 'null'))
 		).toBe('passkey');
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });
 
@@ -142,7 +142,7 @@ test('remembers Not now on another browser for the same account', async ({ page,
 			await otherBrowser.close();
 		}
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });
 
@@ -237,7 +237,7 @@ test('signs in with a passkey into an authenticated destination', async ({ page 
 			)
 			.toBe(true);
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });
 
@@ -276,6 +276,6 @@ test('keeps the OAuth offer in the sidebar across the mobile breakpoint', async 
 		await page.getByRole('button', { name: 'Not now', exact: true }).click();
 		await expect(name).toHaveCount(0);
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });

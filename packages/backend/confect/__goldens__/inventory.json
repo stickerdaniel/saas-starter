@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "fdce7a2acb604691",
+	"digest": "9352df75fbf833c6",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -303,7 +303,7 @@
 			"deleteAuditLogRows": ["public", "mutation", "Convex", "Confect"],
 			"deleteOwnedFixture": ["public", "mutation", "Convex", "Confect"],
 			"deleteSupportNotificationFixture": ["public", "mutation", "Convex", "Confect"],
-			"deleteTestUser": ["public", "mutation", "Convex", "Confect"],
+			"deleteTestUser": ["public", "action", "Convex", "Confect"],
 			"findOwnedTestData": ["public", "query", "Convex", "Confect"],
 			"getAuthUserIdByEmail": ["public", "mutation", "Convex", "Confect"],
 			"getPasswordResetToken": ["public", "mutation", "Convex", "Confect"],

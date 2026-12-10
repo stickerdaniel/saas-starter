@@ -146,6 +146,6 @@ test('a message route opens the page as the customer, and the bar returns to the
 				threadIds: [threadId]
 			});
 		}
-		await client.mutation(api.tests.deleteTestUser, { email, secret: testSecret });
+		await client.action(api.tests.deleteTestUser, { email, secret: testSecret });
 	}
 });

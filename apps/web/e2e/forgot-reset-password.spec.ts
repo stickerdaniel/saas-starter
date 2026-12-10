@@ -404,9 +404,7 @@ test.describe('Reset Password', () => {
 			expect(`${landed.pathname}${landed.search}${landed.hash}`).toBe(destination);
 		} finally {
 			await otherSession.dispose();
-			await client
-				.mutation(api.tests.deleteTestUser, { email, secret: testSecret })
-				.catch(() => {});
+			await client.action(api.tests.deleteTestUser, { email, secret: testSecret }).catch(() => {});
 		}
 	});
 });
@@ -469,9 +467,7 @@ test.describe('Change Password', () => {
 			expect((await signIn(fresh, newPassword)).ok()).toBeTruthy();
 		} finally {
 			await Promise.all([caller.dispose(), other.dispose(), fresh.dispose()]);
-			await client
-				.mutation(api.tests.deleteTestUser, { email, secret: testSecret })
-				.catch(() => {});
+			await client.action(api.tests.deleteTestUser, { email, secret: testSecret }).catch(() => {});
 		}
 	});
 });

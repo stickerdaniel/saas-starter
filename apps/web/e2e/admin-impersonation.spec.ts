@@ -85,7 +85,7 @@ test.describe('Admin Impersonation', () => {
 
 		for (const email of createdEmails) {
 			try {
-				await client.mutation(api.tests.deleteTestUser, { email, secret: testSecret });
+				await client.action(api.tests.deleteTestUser, { email, secret: testSecret });
 			} catch (error) {
 				console.warn(`[admin-impersonation] cleanup failed for ${email}:`, error);
 			}

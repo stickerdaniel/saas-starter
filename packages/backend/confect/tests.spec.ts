@@ -115,7 +115,7 @@ export default GroupSpec.make()
 		})
 	)
 	.addFunction(
-		FunctionSpec.publicMutation({
+		FunctionSpec.publicAction({
 			name: 'deleteTestUser',
 			args: () => DeleteTestUserArgs.fields,
 			returns: () => DeleteTestUserReturns

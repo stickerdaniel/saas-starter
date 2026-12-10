@@ -88,7 +88,7 @@ export default async function globalTeardown() {
 	for (const fixture of fixtures)
 		await record(() => client.mutation(api.tests.deleteOwnedFixture, { secret, fixture }));
 	for (const email of userEmails)
-		await record(() => client.mutation(api.tests.deleteTestUser, { email, secret }));
+		await record(() => client.action(api.tests.deleteTestUser, { email, secret }));
 	await record(() =>
 		client.mutation(api.tests.cleanupTestData, { secret, emails: recipientEmails })
 	);
