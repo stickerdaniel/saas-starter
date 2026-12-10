@@ -10,6 +10,7 @@ import {
 } from './collect';
 import {
 	cssInputProblems,
+	cssPackageName,
 	findCssPackageInputs,
 	findServiceWorkerEntry,
 	type CssPackageInput
@@ -76,6 +77,15 @@ function runClientBuild(options: ThirdPartyLicensesOptions, extraPackages: unkno
 }
 
 describe('CSS package inputs', () => {
+	it('names the package of bare specifiers only', () => {
+		expect(cssPackageName('tailwindcss')).toBe('tailwindcss');
+		expect(cssPackageName('tailwindcss/theme.css')).toBe('tailwindcss');
+		expect(cssPackageName('@tailwindcss/typography')).toBe('@tailwindcss/typography');
+		expect(cssPackageName('./local.css')).toBeNull();
+		expect(cssPackageName('/abs.css')).toBeNull();
+		expect(cssPackageName('https://cdn.example.com/x.css')).toBeNull();
+	});
+
 	it('reports package @import and @plugin directives not covered by extraPackages', () => {
 		write(
 			'src/lib/components/ui/primitives.css',
