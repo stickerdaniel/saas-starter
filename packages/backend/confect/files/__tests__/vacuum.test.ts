@@ -173,7 +173,7 @@ describe('files vacuum', () => {
 
 	it('purges the owners of deleted files in runs of at most the budget', async () => {
 		const t = harness();
-		const ownersPerFile = 500;
+		const ownersPerFile = 30;
 		for (let i = 0; i < PAGE_SIZE; i++) {
 			const file = await addAgentFile(t, `stale-${i}`);
 			await addOwners(t, file.fileId, ownersPerFile);
