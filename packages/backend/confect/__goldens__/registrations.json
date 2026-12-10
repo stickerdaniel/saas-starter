@@ -341,6 +341,19 @@
 		"oauth/metadata": {
 			"authorizationServer": ["internal", "query", "5151b7eb8536aa97", "e627abcc79e4377f"]
 		},
+		"organizations/mutations": {
+			"create": ["public", "mutation", "284d6cabb9a05804", "b21345538722cfa9"],
+			"leave": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
+			"remove": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
+			"removeMember": ["public", "mutation", "dba641d499807788", "bcde375ebd4cbacf"],
+			"setActive": ["public", "mutation", "8e073a8acadd20ee", "bcde375ebd4cbacf"],
+			"update": ["public", "mutation", "8b41155a8d751efb", "bcde375ebd4cbacf"],
+			"updateMemberRole": ["public", "mutation", "95f86de58b3aa72c", "bcde375ebd4cbacf"]
+		},
+		"organizations/queries": {
+			"detail": ["public", "query", "b21345538722cfa9", "256b5215547f3163"],
+			"overview": ["public", "query", "5151b7eb8536aa97", "c2b208468e6f89b3"]
+		},
 		"previewDev": {
 			"ensurePreviewAdmin": ["internal", "mutation", "5151b7eb8536aa97", "1c49ae7253550e23"]
 		},

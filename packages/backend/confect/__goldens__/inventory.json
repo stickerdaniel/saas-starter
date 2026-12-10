@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "9352df75fbf833c6",
+	"digest": "fe3c8dbf7c174cc9",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -235,6 +235,19 @@
 			"revoke": ["public", "mutation", "Convex", "Confect"]
 		},
 		"oauth/metadata": { "authorizationServer": ["internal", "query", "Convex", "Confect"] },
+		"organizations/mutations": {
+			"create": ["public", "mutation", "Convex", "Confect"],
+			"leave": ["public", "mutation", "Convex", "Confect"],
+			"remove": ["public", "mutation", "Convex", "Confect"],
+			"removeMember": ["public", "mutation", "Convex", "Confect"],
+			"setActive": ["public", "mutation", "Convex", "Confect"],
+			"update": ["public", "mutation", "Convex", "Confect"],
+			"updateMemberRole": ["public", "mutation", "Convex", "Confect"]
+		},
+		"organizations/queries": {
+			"detail": ["public", "query", "Convex", "Confect"],
+			"overview": ["public", "query", "Convex", "Confect"]
+		},
 		"previewDev": { "ensurePreviewAdmin": ["internal", "mutation", "Convex", "Confect"] },
 		"storage": {
 			"authorizeUpload": ["internal", "mutation", "Convex", "Confect"],
