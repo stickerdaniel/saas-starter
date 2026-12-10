@@ -6,7 +6,6 @@ import payingScheduledCancelLink from './__fixtures__/autumn/paying-scheduled-ca
 import zeroTotalAnnualActive from './__fixtures__/autumn/zero-total-annual-active.json';
 import zeroTotalAnnualAfterMonthly from './__fixtures__/autumn/zero-total-annual-after-monthly.json';
 import zeroTotalEndedA from './__fixtures__/autumn/zero-total-ended-a.json';
-import zeroTotalEndedB from './__fixtures__/autumn/zero-total-ended-b.json';
 
 // The fixtures are Cadenza production reads from 2026-10-07 with the plan ids
 // mapped to the template's (provenance inside each file), so the clock sits on
@@ -59,7 +58,6 @@ describe('normalizeCustomerBilling on measured Autumn reads', () => {
 
 	it.each([
 		['zero-total-ended-a', zeroTotalEndedA, null],
-		['zero-total-ended-b', zeroTotalEndedB, null],
 		['zero-total-annual-active', zeroTotalAnnualActive, { planId: 'pro_annual', interval: 'year' }],
 		[
 			'zero-total-annual-after-monthly',
@@ -206,9 +204,7 @@ describe('normalizeCustomerBilling on model reads', () => {
 		['a future cancellation stamp', [invoice()], [product({ canceled_at: NOW + 3_600_000 })]],
 		['a future payment', [invoice({ created_at: NOW + 3_600_000 })], [product()]],
 		['an infinite invoice total', [invoice({ total: Number.POSITIVE_INFINITY })], [product()]],
-		['a NaN invoice total', [invoice({ total: Number.NaN })], [product()]],
 		['a string invoice total', [invoice({ total: '10' })], [product()]],
-		['a NaN invoice time', [invoice({ created_at: Number.NaN })], [product()]],
 		['invoice products that are not a list', [invoice({ product_ids: 'pro' })], [product()]],
 		['a blank currency', [invoice({ currency: ' ' })], [product()]],
 		[

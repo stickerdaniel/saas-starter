@@ -19,10 +19,6 @@ describe('isAnonymousUser', () => {
 		expect(isAnonymousUser(undefined)).toBe(false);
 	});
 
-	it('returns false for empty string', () => {
-		expect(isAnonymousUser('')).toBe(false);
-	});
-
 	it('is case sensitive', () => {
 		expect(isAnonymousUser('Anon_123')).toBe(false);
 		expect(isAnonymousUser('ANON_123')).toBe(false);

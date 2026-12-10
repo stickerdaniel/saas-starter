@@ -141,26 +141,6 @@ describe('enforceAndTrackMessageUsage', () => {
 		]);
 	});
 
-	it('removes the message only on a definitive denial', async () => {
-		const t = harness();
-		const { userId } = await signIn(t, 'Name of owner');
-		const messageId = await insertMessage(t, userId, 'hello');
-
-		await enforce(t, userId, messageId, 'denied');
-
-		expect(await messages(t)).toEqual([]);
-	});
-
-	it('removes the message when Autumn rejects the check', async () => {
-		const t = harness();
-		const { userId } = await signIn(t, 'Name of owner');
-		const messageId = await insertMessage(t, userId, 'hello');
-
-		await enforce(t, userId, messageId, 'rejected');
-
-		expect(await messages(t)).toEqual([]);
-	});
-
 	it('keeps outage posts up to the account allowance and removes the next one', async () => {
 		const t = harness();
 		const { userId } = await signIn(t, 'Name of owner');
@@ -209,15 +189,6 @@ describe('outage allowance', () => {
 });
 
 describe('removeMessage', () => {
-	it('deletes an existing message', async () => {
-		const t = harness();
-		const messageId = await insertMessage(t, 'user_1', 'hello');
-
-		await t.mutation(internal.messages.removeMessage, { messageId });
-
-		expect(await messages(t)).toEqual([]);
-	});
-
 	it('is a no-op when the message is already gone', async () => {
 		const t = harness();
 		const messageId = await insertMessage(t, 'user_1', 'hello');

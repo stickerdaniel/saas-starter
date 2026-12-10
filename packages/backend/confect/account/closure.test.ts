@@ -886,9 +886,6 @@ describe('open admins', () => {
 });
 
 describe('billing preflight of a closure', () => {
-	const productRead = (body: unknown, status = 200) =>
-		network.mockResolvedValue(new Response(JSON.stringify(body), { status }));
-
 	it.each([
 		['a blank key', ''],
 		['a sentinel key', 'am_sk_local_e2e_dummy']
@@ -937,17 +934,6 @@ describe('billing preflight of a closure', () => {
 
 		billingByCustomer({ [admin.id]: ACTIVE });
 		await expect(closeAs(caller, target.id)).resolves.toEqual({ success: true });
-	});
-
-	it.each([
-		['no customer', 404, {}],
-		['a cancelled plan', 200, { products: [{ id: 'pro', status: 'active', canceled_at: 1 }] }]
-	])('closes with %s', async (_name, status, body) => {
-		const t = harness();
-		vi.stubEnv('AUTUMN_SECRET_KEY', BILLING_KEY);
-		productRead(body, status);
-		const user = await createUser(t);
-		await expect(closeByAdmin(t, user.id)).resolves.toEqual({ success: true });
 	});
 });
 

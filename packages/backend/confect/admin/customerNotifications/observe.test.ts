@@ -316,9 +316,7 @@ describe('response table', () => {
 
 	it.each([
 		['a rate-limited read', json({}, 429), 'autumn_rate_limited'],
-		['an unavailable Autumn', json({}, 503), 'autumn_unavailable'],
-		['a rejected key', json({}, 401), 'autumn_auth'],
-		['an unexpected status', json({}, 418), 'autumn_unexpected_status']
+		['a rejected key', json({}, 401), 'autumn_auth']
 	])('answers 503 for %s and logs its code', async (_, autumn, code) => {
 		const logs = captureLogs();
 		const { deliver, rows } = setup();

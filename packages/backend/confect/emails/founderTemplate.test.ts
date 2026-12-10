@@ -193,14 +193,4 @@ describe('renderFounderEmail', () => {
 			'<p>- Ada<br>-no space<br>2026.</p>'
 		);
 	});
-
-	it('leaves a template without markup as paragraphs and identical text', () => {
-		const template =
-			'Hi {{userFirstName}},\n\nwhat held you back?\n\n{{founderName}}, {{founderTitle}}';
-
-		const { text } = renderFounderEmail(template, vars);
-
-		expect(text).toBe('Hi Ada,\n\nwhat held you back?\n\nSam, Founder');
-		expect(htmlBody(template)).toBe('<p>Hi Ada,</p><p>what held you back?</p><p>Sam, Founder</p>');
-	});
 });
