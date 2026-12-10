@@ -509,7 +509,7 @@ test('an ended session, a ban and a deletion each end the token', async ({
 	expect(await listStatus(request, mcp, banned.token)).toBe(401);
 
 	const deleted = await sessionless('mcp-deleted');
-	const removal = await convexClient().mutation(api.tests.deleteTestUser, {
+	const removal = await convexClient().action(api.tests.deleteTestUser, {
 		email: deleted.account.email,
 		secret: testSecret()
 	});

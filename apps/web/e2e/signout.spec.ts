@@ -23,7 +23,7 @@ const test = base.extend<{ signoutPage: Page }>({
 			await signInAsTestUser(page, user);
 			await use(page);
 		} finally {
-			await client.mutation(api.tests.deleteTestUser, { email: user.email, secret });
+			await client.action(api.tests.deleteTestUser, { email: user.email, secret });
 		}
 	}
 });

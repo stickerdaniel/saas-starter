@@ -112,6 +112,6 @@ test('lists old-created active conversations before limiting visible history', a
 		}
 	} finally {
 		await client.mutation(api.tests.deleteAiChatHistoryRows, { secret, ids });
-		await client.mutation(api.tests.deleteTestUser, { secret, email: user.email });
+		await client.action(api.tests.deleteTestUser, { secret, email: user.email });
 	}
 });

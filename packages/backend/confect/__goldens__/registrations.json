@@ -431,7 +431,7 @@
 				"f748f8126c8bbb1d",
 				"bcde375ebd4cbacf"
 			],
-			"deleteTestUser": ["public", "mutation", "fc1e15266873dd30", "f8161d1521478928"],
+			"deleteTestUser": ["public", "action", "fc1e15266873dd30", "f8161d1521478928"],
 			"findOwnedTestData": ["public", "query", "20847d0c62478868", "e8555c1cf526f496"],
 			"getAuthUserIdByEmail": ["public", "mutation", "fc1e15266873dd30", "376c7d0747f6cfdd"],
 			"getPasswordResetToken": ["public", "mutation", "fc1e15266873dd30", "c14b71aa2f8a5a56"],

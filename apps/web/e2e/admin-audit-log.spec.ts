@@ -27,7 +27,7 @@ test('resolves and consumes multi-page audit cursors on the real backend', async
 	await createAuthUser(email, 'Audit pagination fixture');
 	const fixture = await client.mutation(api.tests.getAuthUserIdByEmail, { secret, email });
 	const fixtureId = fixture.userId!;
-	await client.mutation(api.tests.deleteTestUser, { secret, email });
+	await client.action(api.tests.deleteTestUser, { secret, email });
 	// Cleanup deletes exactly the seeded rows, never other rows of the fixture id. The
 	// rows carry the owned token, so teardown finds them after a killed worker too.
 	const fixtureToken = ownFixture({ kind: 'auditLog', fixtureId });
@@ -195,7 +195,7 @@ test.describe('Admin Audit Log', () => {
 
 		for (const email of createdEmails) {
 			try {
-				await client.mutation(api.tests.deleteTestUser, { email, secret: testSecret });
+				await client.action(api.tests.deleteTestUser, { email, secret: testSecret });
 			} catch (error) {
 				console.warn(`[admin-audit-log] cleanup failed for ${email}:`, error);
 			}
