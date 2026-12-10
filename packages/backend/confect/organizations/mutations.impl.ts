@@ -18,6 +18,7 @@ import {
 	InvitationRow,
 	MemberRow,
 	OrganizationRow,
+	allRows,
 	assertOpenOwner,
 	callerSession,
 	eq,
@@ -28,6 +29,7 @@ import {
 import { organizationApi } from './authErrors';
 import { organizationHooks } from './hooks';
 import mutations from './mutations.spec';
+import { ensureAccountOrganization } from './provisioning';
 
 type AuthApi = ReturnType<typeof createAuth>['api'];
 
@@ -90,6 +92,13 @@ const removalSubject = (ctx: ConvexMutationCtx, member: MemberRow) =>
 		if (!organization) return yield* refuse('ORGANIZATION_NOT_FOUND');
 		return { member: stored, user, organization };
 	});
+
+const provision = (ctx: ConvexMutationCtx, userIds: Iterable<string>) =>
+	Effect.forEach(
+		new Set(userIds),
+		(userId) => organizationApi(() => ensureAccountOrganization(ctx, userId)),
+		{ discard: true }
+	);
 
 const organizationName = (ctx: ConvexMutationCtx, organizationId: string) =>
 	findRow(ctx, 'organization', [eq('_id', organizationId)], OrganizationRow).pipe(
@@ -194,8 +203,18 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 		FunctionImpl.make(databaseSchema, mutations, 'remove', ({ organizationId }) =>
 			Effect.gen(function* () {
 				const { ctx } = yield* admitMember(organizationId);
+				const members = yield* allRows(
+					ctx,
+					'member',
+					[eq('organizationId', organizationId)],
+					MemberRow
+				);
 				yield* callBetterAuth(ctx, (api, headers) =>
 					api.deleteOrganization({ body: { organizationId }, headers })
+				);
+				yield* provision(
+					ctx,
+					members.map((member) => member.userId)
 				);
 				return null;
 			})
@@ -219,6 +238,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 					api.removeMember({ body: { memberIdOrEmail: target.value._id, organizationId }, headers })
 				);
 				if (hasRole(target.value, ['owner'])) yield* assertOpenOwner(ctx, organizationId);
+				yield* provision(ctx, [target.value.userId]);
 				return null;
 			})
 		),
@@ -233,6 +253,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				);
 				if (afterRemoveMember) yield* organizationApi(async () => afterRemoveMember(subject));
 				if (hasRole(member, ['owner'])) yield* assertOpenOwner(ctx, organizationId);
+				yield* provision(ctx, [member.userId]);
 				return null;
 			})
 		),

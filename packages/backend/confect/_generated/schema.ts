@@ -24,6 +24,7 @@ import journeyCaptureStarts from "./tables/journeyCaptureStarts";
 import messages from "./tables/messages";
 import oauthConnectionUses from "./tables/oauthConnectionUses";
 import oauthGrantEpochs from "./tables/oauthGrantEpochs";
+import organizationProvisioningMigration from "./tables/organizationProvisioningMigration";
 import passkeyNudgeDismissals from "./tables/passkeyNudgeDismissals";
 import pendingAdminNotifications from "./tables/pendingAdminNotifications";
 import personalEmailSuppressions from "./tables/personalEmailSuppressions";
@@ -60,6 +61,7 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   readonly messages: typeof messages;
   readonly oauthConnectionUses: typeof oauthConnectionUses;
   readonly oauthGrantEpochs: typeof oauthGrantEpochs;
+  readonly organizationProvisioningMigration: typeof organizationProvisioningMigration;
   readonly passkeyNudgeDismissals: typeof passkeyNudgeDismissals;
   readonly pendingAdminNotifications: typeof pendingAdminNotifications;
   readonly personalEmailSuppressions: typeof personalEmailSuppressions;
@@ -95,6 +97,7 @@ const databaseSchema: $DatabaseSchema.DatabaseSchema<{
   messages,
   oauthConnectionUses,
   oauthGrantEpochs,
+  organizationProvisioningMigration,
   passkeyNudgeDismissals,
   pendingAdminNotifications,
   personalEmailSuppressions,

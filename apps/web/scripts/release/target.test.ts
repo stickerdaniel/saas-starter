@@ -35,7 +35,8 @@ describe('gate targets', () => {
 		const h = commandHarness(env, defaultReply);
 		await afterPush(h.execution, afterPushOptions(['--deployment-name', 'preview-backend'], env));
 		expect(h.events).toEqual([
-			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start'
+			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
+			'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:start'
 		]);
 		const [request] = h.spawn.mock.calls.map(([spawned]) => spawned);
 		expect(request?.cwd).toBe(WEB_ROOT);
