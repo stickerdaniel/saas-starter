@@ -193,6 +193,7 @@ describe('removeMessage', () => {
 		const t = harness();
 		const messageId = await insertMessage(t, 'user_1', 'hello');
 		await t.mutation(internal.messages.removeMessage, { messageId });
+		expect(await messages(t)).toEqual([]);
 
 		await expect(t.mutation(internal.messages.removeMessage, { messageId })).resolves.toBeNull();
 	});

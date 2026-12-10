@@ -14,9 +14,6 @@ type IncidentHandler = {
 	) => Promise<FounderIncidentQueueResult>;
 };
 
-// Generating and type-checking the api of the whole Convex tree takes about 8 s on an idle host.
-// Vitest collects the file without a timeout, so the surface test only reads the result.
-
 const handler = (queueFounderIncidentEmail as unknown as IncidentHandler)._handler;
 const mutableRegistry = founderIncidentRegistry as Record<string, FounderIncidentRenderer>;
 

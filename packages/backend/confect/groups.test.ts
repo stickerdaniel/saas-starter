@@ -32,6 +32,10 @@ async function load(modules: typeof convexModules, key: string): Promise<Exports
 }
 
 describe('Confect groups', () => {
+	it('exist', () => {
+		expect(Object.keys(registrations)).not.toEqual([]);
+	});
+
 	it('cover every native module that publishes an RPC function', async () => {
 		const ungrouped: string[] = [];
 		for (const key of Object.keys(convexModules)) {
