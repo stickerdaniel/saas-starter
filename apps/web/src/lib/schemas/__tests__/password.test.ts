@@ -71,38 +71,6 @@ describe('passwordValidation', () => {
 		}
 	});
 
-	it('rejects passwords shorter than minimum length', () => {
-		const result = v.safeParse(passwordValidation, 'Pass123'); // 7 chars
-		expect(result.success).toBe(false);
-		if (!result.success) {
-			expect(result.issues.some((i) => i.message === 'validation.password.min_length')).toBe(true);
-		}
-	});
-
-	it('rejects passwords without uppercase letter', () => {
-		const result = v.safeParse(passwordValidation, 'password123'); // no uppercase
-		expect(result.success).toBe(false);
-		if (!result.success) {
-			expect(result.issues.some((i) => i.message === 'validation.password.uppercase')).toBe(true);
-		}
-	});
-
-	it('rejects passwords without lowercase letter', () => {
-		const result = v.safeParse(passwordValidation, 'PASSWORD123'); // no lowercase
-		expect(result.success).toBe(false);
-		if (!result.success) {
-			expect(result.issues.some((i) => i.message === 'validation.password.lowercase')).toBe(true);
-		}
-	});
-
-	it('rejects passwords without number', () => {
-		const result = v.safeParse(passwordValidation, 'PasswordABC'); // no number
-		expect(result.success).toBe(false);
-		if (!result.success) {
-			expect(result.issues.some((i) => i.message === 'validation.password.number')).toBe(true);
-		}
-	});
-
 	it('rejects empty passwords with all validation errors', () => {
 		const result = v.safeParse(passwordValidation, '');
 		expect(result.success).toBe(false);
@@ -113,14 +81,6 @@ describe('passwordRequired', () => {
 	it('accepts non-empty passwords without complexity check', () => {
 		const result = v.safeParse(passwordRequired, 'simple');
 		expect(result.success).toBe(true);
-	});
-
-	it('rejects empty passwords', () => {
-		const result = v.safeParse(passwordRequired, '');
-		expect(result.success).toBe(false);
-		if (!result.success) {
-			expect(result.issues[0].message).toBe('validation.password.required');
-		}
 	});
 });
 

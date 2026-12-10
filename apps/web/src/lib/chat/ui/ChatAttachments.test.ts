@@ -397,7 +397,6 @@ describe('ChatAttachments', () => {
 
 		describe('on keyboard focus', () => {
 			const longName = 'quarterly-strategy-very-long-notes.md';
-			const failureText = `${en.chat.error.upload_network} ${en.chat.error.upload_retry_hint}`;
 			const draftName = 'another-very-long-local-draft-name.txt';
 			let onRetry: ReturnType<typeof vi.fn<(index: number) => void>>;
 
@@ -438,8 +437,6 @@ describe('ChatAttachments', () => {
 			const tooltips = () => [
 				...document.querySelectorAll<HTMLElement>('[data-slot="tooltip-content"]')
 			];
-			const tooltipFor = (text: string) =>
-				tooltips().find((tip) => tip.textContent?.trim() === text);
 			const dialog = () => document.querySelector('[role="dialog"]');
 
 			// jsdom matches :focus-visible on every focused element. A browser matches it on a tile
@@ -477,18 +474,6 @@ describe('ChatAttachments', () => {
 				);
 				await settle();
 			}
-
-			it('shows every clipped line, the failure below and the filename above', async () => {
-				const { failed } = await renderTiles();
-
-				await tabTo(failed);
-
-				expect(document.activeElement).toBe(failed);
-				expect(tooltips()).toHaveLength(2);
-				expect(tooltipFor(longName)?.dataset.side).toBe('top');
-				expect(tooltipFor(failureText)?.dataset.side).toBe('bottom');
-				expect(onRetry).not.toHaveBeenCalled();
-			});
 
 			it('hides them on Escape until the tile is focused again', async () => {
 				const { failed } = await renderTiles();

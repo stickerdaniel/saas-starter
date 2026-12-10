@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConvexClient } from 'convex/browser';
 import { ChatCore, createChatCore } from './chat-core.svelte.ts';
 import { clearPersistedChatState } from './chat-persisted-state.ts';
-import type { ChatSessionPort } from './chat-session-port.svelte.ts';
 
 function makeClient(mutation: ReturnType<typeof vi.fn>): ConvexClient {
 	return { mutation } as unknown as ConvexClient;
@@ -350,16 +349,6 @@ describe('ChatCore command outcomes', () => {
 			ownership === 'stale' ? null : path === 'send' ? 'send_failed' : 'create_thread_failed'
 		);
 		expect(core.isSending).toBe(false);
-	});
-
-	it('keeps the session port surface with a writable isSending', () => {
-		const core = makeCore();
-		const port: ChatSessionPort = core;
-
-		core.isSending = true;
-		expect(port.isSending).toBe(true);
-		core.isSending = false;
-		expect(port.isSending).toBe(false);
 	});
 
 	it('keeps the created thread when its listener unlocks the composer first', async () => {

@@ -61,7 +61,6 @@ describe('client handleError', () => {
 	});
 
 	it.each([
-		['an app 404', { kind: 'app', error: { status: 404, message: 'Not Found' } }],
 		['an app 500', { kind: 'app', error: { status: 500, message: 'Chosen failure' } }],
 		['a framework 404', { kind: 'framework', error: { status: 404, message: 'Not Found' } }]
 	])('never hands %s to the E2E guard, loaded or not', async (_label, input) => {

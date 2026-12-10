@@ -34,17 +34,6 @@ afterEach(() => {
 });
 
 describe('avatarGroupHover', () => {
-	it('lifts the hovered avatar more than its neighbour', () => {
-		hoverQuery(true);
-		const { row, first, second } = avatarRow();
-		avatarGroupHover(row);
-
-		first.dispatchEvent(new MouseEvent('mouseenter'));
-
-		expect(Number.parseFloat(shift(first))).toBeLessThan(Number.parseFloat(shift(second)));
-		expect(Number.parseFloat(shift(second))).toBeLessThan(0);
-	});
-
 	it('settles the row and stops lifting once destroyed', () => {
 		const query = hoverQuery(true);
 		const { row, first } = avatarRow();

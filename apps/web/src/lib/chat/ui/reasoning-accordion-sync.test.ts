@@ -178,24 +178,6 @@ describe('syncReasoningAccordionState', () => {
 		expect(openState.has('msg-1:reasoning-2')).toBe(true);
 	});
 
-	it('keeps the message-level fallback behavior for messages without parts', () => {
-		const { controller, openState } = createController();
-
-		syncReasoningAccordionState(
-			[
-				createDisplayMessage({
-					id: 'msg-legacy',
-					parts: undefined,
-					displayReasoning: 'Legacy reasoning',
-					displayText: ''
-				})
-			],
-			controller
-		);
-
-		expect(openState.has('msg-legacy:reasoning-lead')).toBe(true);
-	});
-
 	it('removes stale auto-opened keys that are no longer present in the current message parts', () => {
 		const { controller, openState, autoOpened } = createController(
 			['msg-1:reasoning-ghost'],

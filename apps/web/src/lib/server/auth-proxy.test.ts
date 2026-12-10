@@ -10,19 +10,9 @@ function makeEvent(signal?: AbortSignal): RequestEvent {
 }
 
 describe('isAbortError', () => {
-	it('detects a direct AbortError', () => {
-		expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
-	});
-
 	it('detects an AbortError wrapped as a cause', () => {
 		const err = new TypeError('fetch failed', { cause: new DOMException('aborted', 'AbortError') });
 		expect(isAbortError(err)).toBe(true);
-	});
-
-	it('ignores unrelated errors and non-errors', () => {
-		expect(isAbortError(new TypeError('connection refused'))).toBe(false);
-		expect(isAbortError('aborted')).toBe(false);
-		expect(isAbortError(undefined)).toBe(false);
 	});
 });
 

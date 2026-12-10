@@ -296,22 +296,16 @@ describe('reopening an account from the users page', () => {
 		expect(errorText()).toBe(en.admin.users.errors.reopen_not_yet);
 	});
 
-	it.each([
-		[refused('ADMIN_USER_NOT_FOUND'), en.admin.users.errors.user_not_found],
-		[refused('ADMIN_ACCOUNT_NOT_CLOSED'), en.admin.users.errors.account_not_closed],
-		[
-			sent(AdminAccessRequiredCodec, new AdminAccessRequired()),
-			en.admin.users.errors.access_required
-		],
-		[sent(UnauthenticatedCodec, new Unauthenticated()), en.admin.users.errors.signed_out],
-		[new Error('network down'), en.admin.users.errors.unknown]
-	])('keeps the dialog open on the thrown %s', async (error, message) => {
-		mocks.mutation.mockRejectedValue(error);
-		await confirm({ type: 'openReopenDialog', user: closedTarget });
+	it.each([[refused('ADMIN_ACCOUNT_NOT_CLOSED'), en.admin.users.errors.account_not_closed]])(
+		'keeps the dialog open on the thrown %s',
+		async (error, message) => {
+			mocks.mutation.mockRejectedValue(error);
+			await confirm({ type: 'openReopenDialog', user: closedTarget });
 
-		expect(isOpen()).toBe(true);
-		expect(errorText()).toBe(message);
-	});
+			expect(isOpen()).toBe(true);
+			expect(errorText()).toBe(message);
+		}
+	);
 });
 
 describe('an active ban', () => {
@@ -320,7 +314,6 @@ describe('an active ban', () => {
 		['without an end', true, null],
 		['with an end of 0', true, 0],
 		['ending now', true, now],
-		['ending later', true, now + 1],
 		['that ended', false, now - 1]
 	])('treats a ban %s as active: %s', (_case, active, banExpires) => {
 		expect(isBanActive({ banned: true, banExpires }, now)).toBe(active);

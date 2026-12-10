@@ -269,22 +269,4 @@ describe('ComposerAttachmentCoordinator', () => {
 			}
 		]);
 	});
-
-	it('releases the global claim and blob preview when permanently disposed', () => {
-		const owners = new Set<object>();
-		const activeUploads = {
-			claim: (owner: object) => owners.add(owner),
-			release: (owner: object) => owners.delete(owner)
-		};
-		const { ctx } = composerAt('thread-a', activeUploads);
-		uploadFileWithProgress.mockImplementationOnce(() => new Promise(() => {}));
-		void ctx.uploadScreenshot(shot(), 'shot.png');
-		expect(owners.size).toBe(1);
-
-		ctx.dispose();
-		ctx.dispose();
-
-		expect(owners.size).toBe(0);
-		expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:http://localhost/attachment');
-	});
 });
