@@ -37,6 +37,8 @@ Generated Convex bindings may change as a local backend side effect. Revert `_ge
 
 Use the local Better Auth component. Derive identity server-side; never authorize from a caller-supplied user ID. A visitor uses support through a Better Auth anonymous session, which `VisitorAccess` reads like an account session; the only caller-supplied ID left is the legacy `anon_` id that `claimLegacyThreads` moves to the calling session once. `/app/**` and `/admin/**` route protection lives in server hooks. Restricted backend functions enforce authorization independently of route protection.
 
+A new product table that holds customer data carries an indexed `organizationId`, and its functions read it from `CurrentOrganization`.
+
 A fork ends authority it adds for an account (API keys, device links) at closure in `account/closureHooks.ts`.
 
 The public E2E functions, declared in `packages/backend/confect/tests.spec.ts` and guarded by the secret check in `tests.impl.ts`, are safe only while `AUTH_E2E_TEST_SECRET` is absent from production. Never configure that variable in the production Convex environment.

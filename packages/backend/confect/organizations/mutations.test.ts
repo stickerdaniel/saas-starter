@@ -17,7 +17,7 @@ import {
 } from './organizations.fixtures';
 
 const config = vi.hoisted(() => ({
-	selfService: true,
+	collaboration: true,
 	organizationLimit: 10,
 	membershipLimit: 100
 }));
@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	Object.assign(config, { selfService: true, organizationLimit: 10, membershipLimit: 100 });
+	Object.assign(config, { collaboration: true, organizationLimit: 10, membershipLimit: 100 });
 	hooks.current = {};
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
@@ -281,10 +281,10 @@ describe('organization mutations', () => {
 		).toMatchObject({ page: [] });
 	});
 
-	it('refuses every organization function while self-service is off', async () => {
+	it('refuses every organization function while collaboration is off', async () => {
 		const t = harness();
 		const { organizationId, owner } = await team(t, []);
-		config.selfService = false;
+		config.collaboration = false;
 		const args = { organizationId };
 		const memberArgs = { organizationId, memberId: owner.memberId };
 		const queries = api.organizations.queries;

@@ -30,9 +30,10 @@ import {
 } from './account/lifecycle';
 import { createOAuthProvider, mcpAccess } from './oauth/provider';
 import { DISABLED_ORGANIZATION_PATHS } from './organizations/httpPaths';
-import { earliestOrganizationId } from './organizations/activeOrganization';
+import { startMembership } from './organizations/activeOrganization';
 import { organizationOptions } from './organizations/options';
 import { ensureOrganization } from './organizations/provisioning';
+import { organizationStartPreference } from './organizations/startPreference';
 import { eraseOrganizationMemberships } from './organizations/userDeletion';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
@@ -690,8 +691,8 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			session: {
 				create: {
 					before: async (session) => {
-						const activeOrganizationId = await earliestOrganizationId(ctx, session.userId);
-						if (activeOrganizationId) return { data: { ...session, activeOrganizationId } };
+						const start = await startMembership(ctx, session.userId, organizationStartPreference);
+						if (start) return { data: { ...session, activeOrganizationId: start.organizationId } };
 					}
 				}
 			},

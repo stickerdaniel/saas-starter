@@ -1,11 +1,11 @@
 type OrganizationConfig = {
-	readonly selfService: boolean;
+	readonly collaboration: boolean;
 	readonly organizationLimit: number;
 	readonly membershipLimit: number;
 };
 
 export const ORGANIZATION_CONFIG: OrganizationConfig = {
-	selfService: true,
+	collaboration: false,
 	organizationLimit: 10,
 	membershipLimit: 100
 };

@@ -41,6 +41,10 @@ const hooks = vi.hoisted((): AccountClosureHook[] => []);
 
 vi.mock('./closureHooks', () => ({ accountClosureHooks: hooks }));
 
+vi.mock('@repo/product-config/src/config/organizations.ts', () => ({
+	ORGANIZATION_CONFIG: { collaboration: true, organizationLimit: 10, membershipLimit: 100 }
+}));
+
 beforeEach(() => {
 	stubAuthEnv();
 	vi.stubEnv('CAPABILITY_PROFILE', 'local');

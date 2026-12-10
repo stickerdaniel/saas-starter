@@ -22,6 +22,10 @@ import {
 } from './organizations.fixtures';
 import type { OrganizationRole } from './schemas';
 
+vi.mock('@repo/product-config/src/config/organizations.ts', () => ({
+	ORGANIZATION_CONFIG: { collaboration: true, organizationLimit: 10, membershipLimit: 100 }
+}));
+
 beforeEach(() => {
 	stubAuthEnv();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -88,6 +92,16 @@ describe('requireOrganizationMember', () => {
 });
 
 describe('activeMembership', () => {
+	it('returns none for a session without an active organization', async () => {
+		const t = harness();
+		const organizationId = await createOrganization(await signedIn(t));
+		const member = await signedIn(t);
+		await addMember(t, organizationId, member.id, 'member');
+
+		expect((await sessionRows(t, member.id))[0]?.activeOrganizationId ?? null).toBeNull();
+		expect(await activeOrganization(member)).toBeNull();
+	});
+
 	it('returns none for a session that still names an organization after removal', async () => {
 		const t = harness();
 		const owner = await signedIn(t);
@@ -134,7 +148,7 @@ describe('new session', { timeout: 60_000 }, () => {
 		expect(response.status).toBe(200);
 	};
 
-	it('starts with the earliest membership as the active organization', async () => {
+	it('starts in the earliest team and leaves a memberless session unset', async () => {
 		const t = harness();
 		const later = await createOrganization(await signedIn(t));
 		const earliest = await createOrganization(await signedIn(t));
