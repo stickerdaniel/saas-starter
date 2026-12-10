@@ -103,6 +103,24 @@ describe('organizations/provisioningMigration', () => {
 	);
 
 	it(
+		'finishes when a hundred profile images exceed the read limit of one page',
+		async () => {
+			const t = harness({ transactionLimits: true });
+			const image = `data:image/png;base64,${'A'.repeat(220_000)}`;
+			for (let i = 0; i < 100; i++) await createUser(t, { image });
+			await t.mutation(migration.start, {});
+			await t.finishAllScheduledFunctions(vi.runAllTimers, 100);
+			await expect(t.query(migration.status, {})).resolves.toEqual({
+				version: 1,
+				status: 'complete',
+				processed: 100
+			});
+			expect(await total(t, 'organization')).toBe(100);
+		},
+		MIGRATION_TIMEOUT_MS
+	);
+
+	it(
 		'keeps the committed cursor of a failed page and resumes from it',
 		async () => {
 			const t = harness();

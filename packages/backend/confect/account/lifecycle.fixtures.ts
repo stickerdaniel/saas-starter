@@ -21,8 +21,8 @@ export const RESOURCE = `${CONVEX_SITE_URL}/mcp`;
 export const PASSWORD = 'Closure-Correct-Horse-9';
 export const HOUR = 60 * 60 * 1000;
 
-export const harness = () => {
-	const t = convexTest(schema, convexModules);
+export const harness = (options: { transactionLimits?: boolean } = {}) => {
+	const t = convexTest({ schema, modules: convexModules, ...options });
 	t.registerComponent('betterAuth', authSchema, betterAuthModules);
 	agentComponent.register(t);
 	rateLimiterComponent.register(t);
@@ -46,6 +46,7 @@ export async function createUser(
 		emailVerified?: boolean;
 		role?: string;
 		isAnonymous?: boolean;
+		image?: string;
 	} = {}
 ) {
 	const now = Date.now();
@@ -59,6 +60,7 @@ export async function createUser(
 				emailVerified: options.emailVerified ?? true,
 				role: options.role ?? 'user',
 				...(options.isAnonymous ? { isAnonymous: true } : {}),
+				...(options.image ? { image: options.image } : {}),
 				createdAt: now,
 				updatedAt: now
 			}

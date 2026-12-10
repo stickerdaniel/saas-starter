@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { REPO_ROOT } from './app.ts';
 import {
-	AI_HISTORY,
+	MIGRATION_GATE,
 	checks,
 	createOutcome,
 	dataViewOnly,
@@ -332,13 +332,20 @@ const SEED_FAILED_LOG = await seedLog(false);
 
 type Gate = (target: typeof KEYED, execution: Execution) => Promise<void>;
 
-async function runPlantedGate(status: string) {
-	const file = path.join(REPO_ROOT, path.dirname(AI_HISTORY), `.recovery-plant-${randomUUID()}.ts`);
-	writeFileSync(file, plantFailure(readFileSync(path.join(REPO_ROOT, AI_HISTORY), 'utf8')));
+async function runPlantedGate(
+	status: string,
+	gate: 'prepareAiChatHistory' | 'prepareOrganizations' = 'prepareAiChatHistory'
+) {
+	const file = path.join(
+		REPO_ROOT,
+		path.dirname(MIGRATION_GATE),
+		`.recovery-plant-${randomUUID()}.ts`
+	);
+	writeFileSync(file, plantFailure(readFileSync(path.join(REPO_ROOT, MIGRATION_GATE), 'utf8')));
 	try {
-		const { prepareAiChatHistory }: { prepareAiChatHistory: Gate } = await import(file);
+		const gates: Record<typeof gate, Gate> = await import(file);
 		const calls: string[][] = [];
-		const outcome = await prepareAiChatHistory(KEYED, {
+		const outcome = await gates[gate](KEYED, {
 			signal: undefined,
 			run: async (spec) => {
 				calls.push([...(spec.args ?? [])]);
@@ -364,6 +371,12 @@ describe('the planted AI history gate', () => {
 		});
 	});
 
+	it('leaves the organization gate unplanted', async () => {
+		const { calls, outcome } = await runPlantedGate('complete', 'prepareOrganizations');
+		expect(calls).toEqual([['convex', 'run', 'organizations/provisioningMigration:start']]);
+		expect(outcome).toBeUndefined();
+	});
+
 	it('fails with its own message when start does not reply running', async () => {
 		const { calls, outcome } = await runPlantedGate('complete');
 		expect(calls).toHaveLength(1);
@@ -371,7 +384,7 @@ describe('the planted AI history gate', () => {
 	});
 
 	it('refuses a gate that no longer matches the edit', () => {
-		const source = readFileSync(path.join(REPO_ROOT, AI_HISTORY), 'utf8');
+		const source = readFileSync(path.join(REPO_ROOT, MIGRATION_GATE), 'utf8');
 		expect(() => plantFailure(source.replace("'start' : 'status'", "'begin' : 'status'"))).toThrow(
 			'no longer matches the plant: anchor 1 occurs 0 times'
 		);

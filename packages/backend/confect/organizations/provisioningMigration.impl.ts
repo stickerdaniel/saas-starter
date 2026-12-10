@@ -52,7 +52,7 @@ async function usersPage(ctx: ConvexMutationCtx, cursor: string | null, numItems
 		await ctx.runQuery(components.betterAuth.adapter.findMany, {
 			model: 'user',
 			sortBy: { field: 'createdAt', direction: 'asc' },
-			paginationOpts: { cursor, numItems }
+			paginationOpts: { cursor, numItems, maximumBytesRead: 512 * 1024 }
 		})
 	);
 }

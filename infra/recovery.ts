@@ -14,7 +14,7 @@ import { parseLogLine } from './rehearsal.ts';
 import { resolveStage } from './stage.ts';
 
 export const STAGE = 'shadow';
-export const AI_HISTORY = 'apps/web/scripts/release/ai-history.ts';
+export const MIGRATION_GATE = 'apps/web/scripts/release/migrations.ts';
 export const PLANTED_FAILURE =
 	'Recovery rehearsal: the planted failure stopped the gate after start.';
 export const START_NOT_RUNNING = 'Recovery rehearsal: start did not reply running.';
@@ -47,23 +47,29 @@ type Phase = (typeof PHASES)[number];
 
 const PLANT = [
 	{
-		find: [
-			"\t\t\t\t`aiChat/activityMigration:${attempt === 0 ? 'start' : 'status'}`",
-			'\t\t\t],'
-		].join('\n'),
+		find: ["\t\t\t\t`${migration.module}:${attempt === 0 ? 'start' : 'status'}`", '\t\t\t],'].join(
+			'\n'
+		),
 		replace: [
-			"\t\t\t\t`aiChat/activityMigration:${attempt === 0 ? 'start' : 'status'}`,",
-			`\t\t\t\t...(attempt === 0 ? [${JSON.stringify(JSON.stringify({ restart: true }))}] : [])`,
+			"\t\t\t\t`${migration.module}:${attempt === 0 ? 'start' : 'status'}`,",
+			`\t\t\t\t...(planted && attempt === 0 ? [${JSON.stringify(JSON.stringify({ restart: true }))}] : [])`,
 			'\t\t\t],'
 		].join('\n')
 	},
 	{
 		find: "\t\tif (progress.status === 'complete') {",
 		replace: [
-			"\t\tif (attempt === 0 && progress.status !== 'running')",
+			"\t\tif (planted && attempt === 0 && progress.status !== 'running')",
 			`\t\t\tthrow new DeploymentError('configuration', ${JSON.stringify(START_NOT_RUNNING)});`,
-			`\t\tif (attempt === 0) throw new DeploymentError('configuration', ${JSON.stringify(PLANTED_FAILURE)});`,
+			`\t\tif (planted && attempt === 0) throw new DeploymentError('configuration', ${JSON.stringify(PLANTED_FAILURE)});`,
 			"\t\tif (progress.status === 'complete') {"
+		].join('\n')
+	},
+	{
+		find: '\tconst run = onTarget(execution, target);',
+		replace: [
+			'\tconst run = onTarget(execution, target);',
+			'\tconst planted = migration === AI_CHAT_HISTORY;'
 		].join('\n')
 	}
 ] as const;
@@ -73,7 +79,7 @@ export function plantFailure(source: string): string {
 		const matches = text.split(find).length - 1;
 		if (matches !== 1)
 			throw new Error(
-				`${AI_HISTORY} no longer matches the plant: anchor ${index + 1} occurs ${matches} times.`
+				`${MIGRATION_GATE} no longer matches the plant: anchor ${index + 1} occurs ${matches} times.`
 			);
 		return text.replace(find, () => replace);
 	}, source);
@@ -1214,7 +1220,7 @@ async function settle(ctx: Context, key: ReadKey): Promise<boolean> {
 }
 
 async function plantedDeploy(ctx: Context): Promise<number> {
-	const file = path.join(REPO_ROOT, AI_HISTORY);
+	const file = path.join(REPO_ROOT, MIGRATION_GATE);
 	const original = readFileSync(file, 'utf8');
 	writeFileSync(file, plantFailure(original));
 	try {
