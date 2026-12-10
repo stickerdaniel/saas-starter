@@ -4,7 +4,7 @@
  * reports for an HTTP error.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('$app/env', () => ({ browser: true, dev: true, building: false, version: 'test' }));
 vi.mock('$app/state', () => ({
@@ -24,6 +24,8 @@ const network = vi.hoisted(() => {
 	return state;
 });
 
+import { cleanStores } from 'nanostores';
+import { authClient } from '#lib/auth-client.js';
 import { canImpersonateUser, impersonateUser } from './impersonate-user';
 import {
 	INVESTIGATION_RETURN_COOKIE,
@@ -61,6 +63,28 @@ const sessionBody = {
 		updatedAt: new Date().toISOString()
 	}
 };
+
+const adminSessionBody = {
+	session: { ...sessionBody.session, id: 'session_1', userId: 'admin_1', impersonatedBy: null },
+	user: { ...sessionBody.user, id: 'admin_1', name: 'Ada Admin', email: 'ada@example.com' }
+};
+
+/**
+ * The page's session store, which the Convex auth bridge follows: a new session
+ * id re-authenticates the page's Convex client as that session's user.
+ */
+async function adminPageSession() {
+	network.replies.set(SESSION, () => json(200, adminSessionBody));
+	const store = authClient.useSession();
+	const unsubscribe = store.subscribe(() => {});
+	onTestFinished(() => {
+		unsubscribe();
+		cleanStores(store);
+	});
+	await store.get().refetch();
+	expect(store.get().data?.session.id).toBe('session_1');
+	return () => store.get().data?.session.id;
+}
 
 let navigations: string[] = [];
 let locationDescriptor: PropertyDescriptor | undefined;
@@ -142,6 +166,38 @@ describe('impersonateUser', () => {
 
 		expect(outcome.started).toBe(false);
 		expect(readInvestigationReturn()).toBe('/en/admin/support?thread=abc');
+	});
+
+	// Until the next document commits, the admin page is still mounted with its
+	// admin queries subscribed.
+	it("keeps the leaving page on the admin's session", async () => {
+		const pageSession = await adminPageSession();
+		network.replies.set(IMPERSONATE, () => json(200, sessionBody));
+		network.replies.set(SESSION, () => json(200, sessionBody));
+		vi.useFakeTimers();
+		onTestFinished(() => void vi.useRealTimers());
+
+		await expect(impersonateUser('user_1')).resolves.toEqual({ started: true });
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		expect(navigations).toEqual(['/en/app']);
+		expect(pageSession()).toBe('session_1');
+	});
+
+	// The page stays, so it has to show the session it now holds and offer the
+	// stop control.
+	it("moves a page that stays after a failed start onto the target's session", async () => {
+		const pageSession = await adminPageSession();
+		network.replies.set(IMPERSONATE, () => json(200, sessionBody));
+		let reads = 0;
+		network.replies.set(SESSION, () =>
+			++reads === 1 ? json(500, { message: 'Internal Server Error' }) : json(200, sessionBody)
+		);
+
+		const outcome = await impersonateUser('user_1');
+
+		expect(outcome.started).toBe(false);
+		await vi.waitFor(() => expect(pageSession()).toBe('session_2'));
 	});
 
 	// Keeping the old value would send this investigation back to wherever the
