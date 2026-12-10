@@ -41,7 +41,7 @@ const DIAGNOSTIC_ARTIFACT_PREFIXES = ['e2e-', 'lighthouse-'];
 
 // Name prefixes of artifacts a machine consumer reads later (deploy manifests,
 // audit evidence). They may upload unconditionally and keep the maximum.
-const LONG_LIVED_ARTIFACT_PREFIXES = ['create-saas-starter-'];
+const LONG_LIVED_ARTIFACT_PREFIXES = ['create-saas-starter-', 'eslint-plugin-saas-starter-'];
 
 const DIAGNOSTIC_RETENTION_DAYS = 7;
 const MAX_RETENTION_DAYS = 30;

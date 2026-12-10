@@ -1,36 +1,30 @@
 name: Publish eslint-plugin-saas-starter
 
+# A merge to main that sets a version npm does not have in
+# packages/eslint-plugin/package.json publishes it. A dispatch on main reruns
+# a publish that failed; a published version only reports itself.
 on:
+  push:
+    branches: [main]
+    paths: [packages/eslint-plugin/package.json]
   workflow_dispatch:
-    inputs:
-      version:
-        description: Version to publish, such as 0.1.0-next.0
-        required: true
-        type: string
-      dist-tag:
-        description: npm dist-tag for the version, such as next or latest
-        required: true
-        default: next
-        type: string
 
 permissions:
   contents: read
 
 jobs:
-  publish:
-    name: Publish eslint-plugin-saas-starter
+  # Packs without any credential. --ignore-scripts keeps repository and
+  # dependency code from running.
+  pack:
+    name: Pack eslint-plugin-saas-starter
     if: github.repository == 'stickerdaniel/saas-starter' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency:
-      group: eslint-plugin-npm-release
-      cancel-in-progress: false
-    environment:
-      name: npm
-      url: https://www.npmjs.com/package/eslint-plugin-saas-starter/v/${{ inputs.version }}
-    permissions:
-      contents: read
-      id-token: write # Required for npm provenance and trusted publishing
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+      dist-tag: ${{ steps.version.outputs.dist-tag }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
     defaults:
       run:
         working-directory: packages/eslint-plugin
@@ -41,45 +35,58 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 26.14.0
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Require npm with trusted publishing support
+      # npm view exits non-zero for a missing version; only E404 means
+      # unpublished, anything else (network, auth, registry) fails the job.
+      - name: Check the version against npm
+        id: version
         run: |
           set -euo pipefail
-          npm_version="$(npm --version)"
-          printf '11.5.1\n%s\n' "$npm_version" | sort -V -C || {
-            echo "::error::npm $npm_version is older than 11.5.1, which trusted publishing requires."
-            exit 1
-          }
-      - name: Check the inputs
-        env:
-          VERSION: ${{ inputs.version }}
-          DIST_TAG: ${{ inputs.dist-tag }}
-        run: |
-          set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
-            echo "::error::$VERSION is not a semver version."
-            exit 1
-          }
-          [[ "$DIST_TAG" =~ ^[a-z][a-z0-9-]*$ ]] || {
-            echo "::error::$DIST_TAG is not a valid dist-tag."
-            exit 1
-          }
-          if [[ "$VERSION" == *-* && "$DIST_TAG" == latest ]]; then
-            echo "::error::A prerelease cannot take the latest dist-tag."
-            exit 1
+          fail() { echo "::error::$1"; exit 1; }
+          version="$(jq -r .version package.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "$version is not a semver version."
+          [ "$(jq -r .private package.json)" != true ] || fail "package.json is private."
+          if [[ "$version" == *-* ]]; then dist_tag=next; else dist_tag=latest; fi
+          status=0
+          view="$(npm view "eslint-plugin-saas-starter@$version" version --json 2>/dev/null)" || status=$?
+          if [ "$status" -eq 0 ] && [ -n "$view" ]; then
+            [ "$(jq -r . <<<"$view")" = "$version" ] || fail "npm view returned an unexpected answer: $view"
+            publish=false
+            echo "eslint-plugin-saas-starter@$version is already published."
+          elif [ "$status" -eq 0 ] || [ "$(jq -r '.error.code? // empty' <<<"$view" 2>/dev/null)" = E404 ]; then
+            publish=true
+            echo "eslint-plugin-saas-starter@$version is not published yet."
+          else
+            fail "npm view failed with exit $status: $view"
           fi
-      - name: Set the version for this run
+          {
+            echo "publish=$publish"
+            echo "version=$version"
+            echo "dist-tag=$dist_tag"
+          } >> "$GITHUB_OUTPUT"
+      # A leftover fragment, a missing section or an entry over 90 characters
+      # stops the release here, before the publish job.
+      - name: Check the release notes
+        if: steps.version.outputs.publish == 'true'
+        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        with:
+          check: release-notes
+          release-version: ${{ steps.version.outputs.version }}
+          changelog: packages/eslint-plugin/CHANGELOG.md
+          fragment-directory: packages/eslint-plugin/changelog.d
+          notes-file: ${{ runner.temp }}/notes.md
+      - name: Pack and check the tarball contents
+        id: pack
+        if: steps.version.outputs.publish == 'true'
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_DIR: ${{ runner.temp }}/release
         run: |
           set -euo pipefail
-          npm pkg delete private
-          npm version "$VERSION" --no-git-tag-version --no-workspaces-update --allow-same-version --ignore-scripts
-      - name: Check the tarball contents
-        run: |
-          set -euo pipefail
-          npm pack --dry-run --json --ignore-scripts > "$RUNNER_TEMP/pack.json"
+          mkdir -p "$RELEASE_DIR"
+          npm pack --json --ignore-scripts --pack-destination "$RELEASE_DIR" > "$RUNNER_TEMP/pack.json"
+          tarball="$RELEASE_DIR/eslint-plugin-saas-starter-$VERSION.tgz"
+          [ -f "$tarball" ] || { echo "::error::npm pack did not write $tarball."; exit 1; }
           jq -r '.[0].files[].path' "$RUNNER_TEMP/pack.json" | sort > "$RUNNER_TEMP/files.txt"
           cat "$RUNNER_TEMP/files.txt"
           for required in LICENSE README.md package.json src/index.js; do
@@ -93,12 +100,63 @@ jobs:
             echo "::error::The tarball contains files outside the published set: $unexpected"
             exit 1
           }
-      - name: Publish
-        env:
-          DIST_TAG: ${{ inputs.dist-tag }}
-          VERSION: ${{ inputs.version }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          echo "sha256=$(sha256sum "$tarball" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Save the checked tarball
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: eslint-plugin-saas-starter-${{ github.sha }}
+          path: ${{ runner.temp }}/release/*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+  # This job holds the npm trusted publishing identity, so it runs no
+  # repository code: no checkout, only the artifact download, a hash check
+  # against the pack job, and the upload of that tarball.
+  publish:
+    name: Publish eslint-plugin-saas-starter
+    needs: pack
+    if: needs.pack.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: eslint-plugin-npm-release
+      cancel-in-progress: false
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/eslint-plugin-saas-starter/v/${{ needs.pack.outputs.version }}
+    permissions:
+      id-token: write # Required for npm provenance and trusted publishing
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26.14.0
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Require npm with trusted publishing support
         run: |
           set -euo pipefail
-          npm publish --provenance --access public --tag "$DIST_TAG" --ignore-scripts
+          npm_version="$(npm --version)"
+          printf '11.5.1\n%s\n' "$npm_version" | sort -V -C || {
+            echo "::error::npm $npm_version is older than 11.5.1, which trusted publishing requires."
+            exit 1
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eslint-plugin-saas-starter-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+      - name: Publish the packed tarball
+        env:
+          RELEASE_DIR: ${{ runner.temp }}/release
+          VERSION: ${{ needs.pack.outputs.version }}
+          DIST_TAG: ${{ needs.pack.outputs.dist-tag }}
+          SHA256: ${{ needs.pack.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          tarball="$RELEASE_DIR/eslint-plugin-saas-starter-$VERSION.tgz"
+          [ "$(sha256sum "$tarball" | cut -d' ' -f1)" = "$SHA256" ] || {
+            echo "::error::$tarball is not the tarball the pack job checked."
+            exit 1
+          }
+          npm publish "$tarball" --access public --tag "$DIST_TAG" --ignore-scripts --registry https://registry.npmjs.org/
           echo "Published eslint-plugin-saas-starter@$VERSION with dist-tag $DIST_TAG" >> "$GITHUB_STEP_SUMMARY"

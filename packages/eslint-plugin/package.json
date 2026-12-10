@@ -1,7 +1,6 @@
 {
 	"name": "eslint-plugin-saas-starter",
-	"version": "0.1.0",
-	"private": true,
+	"version": "0.1.1",
 	"description": "ESLint rules for Effect, Svelte 5 runes, SvelteKit SSR and Playwright from the saas-starter template",
 	"keywords": [
 		"eslint",

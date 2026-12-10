@@ -1,6 +1,10 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["config:best-practices"],
+	"extends": [
+		"config:best-practices",
+		"github>stickerdaniel/pr-guardrails#4b915d99be86195c99cdd2938a2d6c4dfba84934"
+	],
+	"description": "pr-guardrails v1.2.0",
 	"schedule": ["before 6am on Monday"],
 	"updateNotScheduled": false,
 	"lockFileMaintenance": {
@@ -51,6 +55,7 @@
 			"groupName": "all non-major dependencies",
 			"groupSlug": "all-minor-patch",
 			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
 				"!effect",
 				"!/^@effect//",
 				"!/^@confect//",
@@ -271,6 +276,7 @@
 			"description": "Pin updates stay outside the regular upgrade groups so a delayed group update does not also block pinning. While version ranges remain in the manifest, OSV matching can still miss the installed vulnerable version. The two ecosystem groups receive their own pin branches.",
 			"matchUpdateTypes": ["pin"],
 			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
 				"!effect",
 				"!/^@effect//",
 				"!/^@confect//",
