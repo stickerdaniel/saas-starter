@@ -189,6 +189,10 @@ describe('closing an account from the users page', () => {
 		[refused('ADMIN_ACCOUNT_ALREADY_CLOSED'), en.admin.users.errors.account_already_closed],
 		[refused('ADMIN_IMPERSONATION_NOT_ALLOWED'), en.admin.users.errors.impersonation_not_allowed],
 		[
+			refused('ADMIN_ORGANIZATION_OWNER_REQUIRED'),
+			en.admin.users.errors.organization_owner_required
+		],
+		[
 			sent(AdminAccessRequiredCodec, new AdminAccessRequired()),
 			en.admin.users.errors.access_required
 		],

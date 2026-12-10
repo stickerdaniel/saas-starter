@@ -32,6 +32,8 @@
  *   `.index('email_organizationId_status', ['email', 'organizationId', 'status'])`
  *   on `invitation`. The organization plugin filters on these field sets; without
  *   them the adapter logs `Querying without an index` and scans.
+ * - `.index('inviterId_status', ['inviterId', 'status'])` on `invitation`, so
+ *   deleting a user reaches the pending invitations they sent without a scan.
  *
  * Custom-index pattern: https://labs.convex.dev/better-auth/features/local-install#adding-custom-indexes.
  */
@@ -295,6 +297,7 @@ export const tables = {
 		.index('inviterId', ['inviterId'])
 		.index('organizationId_status', ['organizationId', 'status'])
 		.index('email_organizationId_status', ['email', 'organizationId', 'status'])
+		.index('inviterId_status', ['inviterId', 'status'])
 };
 
 const schema = defineSchema(tables);

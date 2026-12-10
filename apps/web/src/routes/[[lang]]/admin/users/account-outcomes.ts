@@ -42,6 +42,7 @@ const ADMIN_ERROR_KEYS: Record<string, string> = {
 	ADMIN_CANNOT_CLOSE_OWN_ACCOUNT: 'admin.users.errors.cannot_close_own_account',
 	ADMIN_ACCOUNT_ALREADY_CLOSED: 'admin.users.errors.account_already_closed',
 	ADMIN_ACCOUNT_NOT_CLOSED: 'admin.users.errors.account_not_closed',
+	ADMIN_ORGANIZATION_OWNER_REQUIRED: 'admin.users.errors.organization_owner_required',
 	ADMIN_IMPERSONATION_NOT_ALLOWED: 'admin.users.errors.impersonation_not_allowed'
 };
 

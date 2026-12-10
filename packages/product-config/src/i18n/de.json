@@ -348,6 +348,7 @@
 				"cannot_close_own_account": "Du kannst dein eigenes Konto nicht schließen.",
 				"account_already_closed": "Dieses Konto ist bereits geschlossen.",
 				"account_not_closed": "Dieses Konto ist nicht geschlossen.",
+				"organization_owner_required": "Bevor dieses Konto schließt, muss ein anderer Inhaber seine Organisationen übernehmen.",
 				"impersonation_not_allowed": "Beende die Identitätsübernahme, bevor du ein Konto schließt.",
 				"signed_out": "Deine Sitzung ist beendet. Melde dich erneut an.",
 				"reopen_not_yet": "Dieses Konto kann noch nicht wieder geöffnet werden. Versuche es später erneut."

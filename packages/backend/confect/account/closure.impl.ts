@@ -12,6 +12,7 @@ import { getCapabilityConfigurations } from '../env';
 import { AdminRefusal } from '../errorCodecs';
 import RequireAdminImpl from '../middleware/RequireAdmin.impl';
 import { CurrentUser } from '../middleware/RequireUser.spec';
+import { isSoleOpenOwner } from '../organizations/access';
 import { appRateLimiter } from '../rateLimit';
 import { isVisitor } from '../utils/visitor';
 import { callerSession, commitClosure, continueCleanup } from './closure';
@@ -32,8 +33,9 @@ const refuse = (code: AdminRefusal['code']) => Effect.fail(new AdminRefusal({ co
 
 /**
  * The checks both closing mutations run against their own transaction: the
- * caller is no impersonation session, the target is another account, and the
- * target exists, is no visitor and is open. Succeeds with the target.
+ * caller is no impersonation session, the target is another account, the
+ * target exists, is no visitor and is open, and no organization with other
+ * members is left without an open owner. Succeeds with the target.
  */
 const closingAdmission = (actor: { _id: string }, userId: string) =>
 	Effect.gen(function* () {
@@ -49,6 +51,9 @@ const closingAdmission = (actor: { _id: string }, userId: string) =>
 		)) as BetterAuthUser | null;
 		if (!target || isVisitor(target)) return yield* refuse(ADMIN_ERROR_CODES.userNotFound);
 		if (isClosed(target)) return yield* refuse(ADMIN_ERROR_CODES.accountAlreadyClosed);
+		if (yield* isSoleOpenOwner(ctx, userId)) {
+			return yield* refuse(ADMIN_ERROR_CODES.organizationOwnerRequired);
+		}
 		return target;
 	});
 

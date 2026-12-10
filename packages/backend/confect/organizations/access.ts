@@ -146,18 +146,37 @@ export const activeMembership = (ctx: ComponentReader, userId: string) =>
 		return yield* membershipOf(ctx, organizationId.value, userId);
 	});
 
+const organizationMembers = (ctx: Pick<ComponentReader, 'runQuery'>, organizationId: string) =>
+	allRows(ctx, 'member', [eq('organizationId', organizationId)], MemberRow);
+
+const hasOpenOwner = (
+	ctx: Pick<ComponentReader, 'runQuery'>,
+	members: readonly MemberRow[],
+	excludedUserId?: string
+) =>
+	Effect.gen(function* () {
+		for (const owner of members) {
+			if (owner.userId === excludedUserId || !hasRole(owner, ['owner'])) continue;
+			const user = yield* findRow(ctx, 'user', [eq('_id', owner.userId)], UserRow);
+			if (Option.isSome(user) && !isClosed(user.value)) return true;
+		}
+		return false;
+	});
+
 export const assertOpenOwner = (ctx: Pick<ComponentReader, 'runQuery'>, organizationId: string) =>
 	Effect.gen(function* () {
-		const members = yield* allRows(
-			ctx,
-			'member',
-			[eq('organizationId', organizationId)],
-			MemberRow
-		);
-		if (members.length <= 1) return;
-		for (const owner of members.filter((member) => hasRole(member, ['owner']))) {
-			const user = yield* findRow(ctx, 'user', [eq('_id', owner.userId)], UserRow);
-			if (Option.isSome(user) && !isClosed(user.value)) return;
-		}
+		const members = yield* organizationMembers(ctx, organizationId);
+		if (members.length <= 1 || (yield* hasOpenOwner(ctx, members))) return;
 		return yield* refuse('OPEN_OWNER_REQUIRED');
+	});
+
+export const isSoleOpenOwner = (ctx: Pick<ComponentReader, 'runQuery'>, userId: string) =>
+	Effect.gen(function* () {
+		const memberships = yield* allRows(ctx, 'member', [eq('userId', userId)], MemberRow);
+		for (const membership of memberships) {
+			if (!hasRole(membership, ['owner'])) continue;
+			const members = yield* organizationMembers(ctx, membership.organizationId);
+			if (members.length > 1 && !(yield* hasOpenOwner(ctx, members, userId))) return true;
+		}
+		return false;
 	});

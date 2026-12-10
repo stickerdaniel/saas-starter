@@ -60,6 +60,7 @@ const ADMIN_REFUSAL_CODES = [
 	ADMIN_ERROR_CODES.accountAlreadyClosed,
 	ADMIN_ERROR_CODES.cannotCloseOwnAccount,
 	ADMIN_ERROR_CODES.impersonationNotAllowed,
+	ADMIN_ERROR_CODES.organizationOwnerRequired,
 	ADMIN_ERROR_CODES.seedAdminExists,
 	'ADMIN_CANNOT_BAN_SELF',
 	'ADMIN_ACTION_NOT_ALLOWED',

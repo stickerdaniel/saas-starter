@@ -9,6 +9,7 @@ export const ADMIN_ERROR_CODES = {
 	accountAlreadyClosed: 'ADMIN_ACCOUNT_ALREADY_CLOSED',
 	cannotCloseOwnAccount: 'ADMIN_CANNOT_CLOSE_OWN_ACCOUNT',
 	impersonationNotAllowed: 'ADMIN_IMPERSONATION_NOT_ALLOWED',
+	organizationOwnerRequired: 'ADMIN_ORGANIZATION_OWNER_REQUIRED',
 	seedAdminExists: 'ADMIN_ALREADY_EXISTS'
 } as const;
 

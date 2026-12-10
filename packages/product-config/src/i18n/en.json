@@ -348,6 +348,7 @@
 				"cannot_close_own_account": "You cannot close your own account.",
 				"account_already_closed": "This account is already closed.",
 				"account_not_closed": "This account is not closed.",
+				"organization_owner_required": "Another owner must take over this account's organizations before it closes.",
 				"impersonation_not_allowed": "Stop impersonating before you close an account.",
 				"signed_out": "Your session has ended. Sign in again.",
 				"reopen_not_yet": "This account cannot be reopened yet. Try again later."

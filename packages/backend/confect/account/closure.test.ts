@@ -11,6 +11,12 @@ import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { raiseEpoch } from '../oauth/grants';
+import {
+	addMember,
+	createOrganization,
+	memberRows,
+	signedIn as organizationUser
+} from '../organizations/organizations.fixtures';
 import { appRateLimiter } from '../rateLimit';
 import { deleteTestUser } from '../tests';
 import { continueCleanup, otherOpenAdminExists } from './closure';
@@ -654,6 +660,90 @@ describe('who may close an account', () => {
 		expect(await closedAt(t, target.id)).toBeNull();
 		expect(await epoch(t, target.id)).toBe(0);
 		expect(await auditRows(t, 'close_account')).toEqual([]);
+	});
+});
+
+describe('closing an organization owner', () => {
+	const OWNER_REQUIRED = { code: 'ADMIN_ORGANIZATION_OWNER_REQUIRED' };
+
+	async function organization(t: Harness, roles: Array<'owner' | 'member'>) {
+		const owner = await organizationUser(t);
+		const organizationId = await createOrganization(owner);
+		const others = [];
+		for (const role of roles) {
+			const person = await createUser(t);
+			others.push({ ...person, memberId: await addMember(t, organizationId, person.id, role) });
+		}
+		return { organizationId, owner, others };
+	}
+
+	it('refuses the sole open owner of an organization with another member and writes nothing', async () => {
+		const t = harness();
+		const { organizationId, owner } = await organization(t, ['member']);
+		const { admin, caller } = await actingAdmin(t);
+		const apps = await appRows(t);
+		const auth = await authRows(t);
+
+		expect(await refusal(closeAs(caller, owner.id))).toEqual(OWNER_REQUIRED);
+		expect(
+			await refusal(caller.mutation(internal.account.closure.commit, { userId: owner.id }))
+		).toEqual(OWNER_REQUIRED);
+
+		expect(network).not.toHaveBeenCalled();
+		expect(await tokensLeft(t, admin.id)).toBe(5);
+		expect(await appRows(t)).toEqual(apps);
+		expect(await authRows(t)).toEqual(auth);
+		expect(await memberRows(t, organizationId)).toHaveLength(2);
+	});
+
+	it('closes the first of two owners and refuses the second', async () => {
+		const t = harness();
+		const { owner, others } = await organization(t, ['owner', 'member']);
+		const { caller } = await actingAdmin(t);
+
+		await expect(closeAs(caller, owner.id)).resolves.toEqual({ success: true });
+		expect(await refusal(closeAs(caller, others[0].id))).toEqual(OWNER_REQUIRED);
+		expect(await closedAt(t, others[0].id)).toBeNull();
+	});
+
+	it('refuses an open owner whose co-owner is already closed', async () => {
+		const t = harness();
+		const { owner, others } = await organization(t, ['owner', 'member']);
+		await closeAccount(t, others[0].id);
+		const { caller } = await actingAdmin(t);
+
+		expect(await refusal(closeAs(caller, owner.id))).toEqual(OWNER_REQUIRED);
+	});
+
+	it('closes the sole member of an organization and keeps the membership', async () => {
+		const t = harness();
+		const { organizationId, owner } = await organization(t, []);
+		const { caller } = await actingAdmin(t);
+
+		await expect(closeAs(caller, owner.id)).resolves.toEqual({ success: true });
+		expect(await memberRows(t, organizationId)).toEqual([
+			expect.objectContaining({ userId: owner.id, role: 'owner' })
+		]);
+	});
+
+	it('closes a former owner after an ownership transfer', async () => {
+		const t = harness();
+		const { organizationId, owner, others } = await organization(t, ['member']);
+		const ownerMemberId = (await memberRows(t, organizationId)).find(
+			(row) => row.userId === owner.id
+		)?._id;
+		if (!ownerMemberId) throw new Error('owner member row missing');
+		const roles = api.organizations.mutations.updateMemberRole;
+		await owner.caller.mutation(roles, {
+			organizationId,
+			memberId: others[0].memberId,
+			role: 'owner'
+		});
+		await owner.caller.mutation(roles, { organizationId, memberId: ownerMemberId, role: 'member' });
+		const { caller } = await actingAdmin(t);
+
+		await expect(closeAs(caller, owner.id)).resolves.toEqual({ success: true });
+		expect(await refusal(closeAs(caller, others[0].id))).toEqual(OWNER_REQUIRED);
 	});
 });
 

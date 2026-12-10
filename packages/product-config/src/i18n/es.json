@@ -348,6 +348,7 @@
 				"cannot_close_own_account": "No puedes cerrar tu propia cuenta.",
 				"account_already_closed": "Esta cuenta ya está cerrada.",
 				"account_not_closed": "Esta cuenta no está cerrada.",
+				"organization_owner_required": "Otro propietario debe hacerse cargo de las organizaciones de esta cuenta antes de cerrarla.",
 				"impersonation_not_allowed": "Deja de suplantar la identidad antes de cerrar una cuenta.",
 				"signed_out": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
 				"reopen_not_yet": "Esta cuenta aún no se puede reabrir. Vuelve a intentarlo más tarde."
