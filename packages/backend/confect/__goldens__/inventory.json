@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "f788edaf1b2b23c9",
+	"digest": "cf0d29b7cf4d8d67",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -248,6 +248,11 @@
 			"setActive": ["public", "mutation", "Convex", "Confect"],
 			"update": ["public", "mutation", "Convex", "Confect"],
 			"updateMemberRole": ["public", "mutation", "Convex", "Confect"]
+		},
+		"organizations/provisioningMigration": {
+			"runPage": ["internal", "mutation", "Convex", "Confect"],
+			"start": ["internal", "mutation", "Convex", "Confect"],
+			"status": ["internal", "query", "Convex", "Confect"]
 		},
 		"organizations/queries": {
 			"detail": ["public", "query", "Convex", "Confect"],

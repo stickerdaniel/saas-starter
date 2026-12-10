@@ -32,6 +32,7 @@ import { createOAuthProvider, mcpAccess } from './oauth/provider';
 import { DISABLED_ORGANIZATION_PATHS } from './organizations/httpPaths';
 import { earliestOrganizationId } from './organizations/activeOrganization';
 import { organizationOptions } from './organizations/options';
+import { ensureOrganization } from './organizations/provisioning';
 import { eraseOrganizationMemberships } from './organizations/userDeletion';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
@@ -172,6 +173,7 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 			 */
 			onCreate: async (ctx, user) => {
 				if (isVisitor(user)) return;
+				await ensureOrganization(ctx, user);
 				const seededLocalAdmin = isLocalSeededAdmin(user);
 
 				await incrementCounter(ctx, 'totalUsers', 1);

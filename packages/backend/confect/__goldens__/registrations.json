@@ -360,6 +360,11 @@
 			"update": ["public", "mutation", "8b41155a8d751efb", "bcde375ebd4cbacf"],
 			"updateMemberRole": ["public", "mutation", "95f86de58b3aa72c", "bcde375ebd4cbacf"]
 		},
+		"organizations/provisioningMigration": {
+			"runPage": ["internal", "mutation", "e27944dc9e0b64d7", "bcde375ebd4cbacf"],
+			"start": ["internal", "mutation", "5151b7eb8536aa97", "016db72088fb47ff"],
+			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338"]
+		},
 		"organizations/queries": {
 			"detail": ["public", "query", "b21345538722cfa9", "256b5215547f3163"],
 			"invitation": ["public", "query", "d193361ba5362bed", "2253def7b7fd74f7"],

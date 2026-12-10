@@ -1,7 +1,7 @@
-import { prepareAiChatHistory } from './ai-history';
 import { parseGateArgs, runGate } from './cli';
 import { checkManagedEnv, checkPreviewEnv, type ManagedConvexEnv } from './convex-env';
 import { checkAborted, DeploymentError, type DeploymentExecution } from './execution';
+import { prepareAiChatHistory, prepareOrganizations } from './migrations';
 import { selectedDeployment, targetFromEnvironment, type ConvexTarget } from './target';
 
 export interface AfterPushOptions {
@@ -19,6 +19,7 @@ export async function afterPush(
 		await checkPreviewEnv(options.target, options.previewSiteUrl, execution);
 	if (options.managed) await checkManagedEnv(options.target, options.managed, execution);
 	await prepareAiChatHistory(options.target, execution);
+	await prepareOrganizations(options.target, execution);
 	checkAborted(execution.signal);
 }
 

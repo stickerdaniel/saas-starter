@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandHarness as harness } from './__fixtures__/execution';
-import { prepareAiChatHistory } from './ai-history';
+import { prepareAiChatHistory, prepareOrganizations } from './migrations';
 import { deployedTarget } from './target';
 
 const target = deployedTarget({}, 'curious-lark-703');
@@ -12,6 +12,13 @@ describe('AI history migration preflight', () => {
 		await prepareAiChatHistory(deployedTarget(h.execution.env, 'curious-lark-703'), h.execution);
 		expect(h.events).toEqual([
 			'bunx convex run --deployment-name curious-lark-703 aiChat/activityMigration:start'
+		]);
+	});
+	it('gives the organization gate its own migration module', async () => {
+		const h = harness();
+		await prepareOrganizations(target, h.execution);
+		expect(h.events).toEqual([
+			'bunx convex run --deployment-name curious-lark-703 organizations/provisioningMigration:start'
 		]);
 	});
 	it('rejects a missing target before executing any command', async () => {

@@ -59,6 +59,7 @@ import type * as oauth_cleanup from "../oauth/cleanup.js";
 import type * as oauth_connections from "../oauth/connections.js";
 import type * as oauth_metadata from "../oauth/metadata.js";
 import type * as organizations_mutations from "../organizations/mutations.js";
+import type * as organizations_provisioningMigration from "../organizations/provisioningMigration.js";
 import type * as organizations_queries from "../organizations/queries.js";
 import type * as previewDev from "../previewDev.js";
 import type * as storage from "../storage.js";
@@ -133,6 +134,7 @@ declare const fullApi: ApiFromModules<{
   "oauth/connections": typeof oauth_connections;
   "oauth/metadata": typeof oauth_metadata;
   "organizations/mutations": typeof organizations_mutations;
+  "organizations/provisioningMigration": typeof organizations_provisioningMigration;
   "organizations/queries": typeof organizations_queries;
   previewDev: typeof previewDev;
   storage: typeof storage;

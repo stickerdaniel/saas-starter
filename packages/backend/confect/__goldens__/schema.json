@@ -5,7 +5,7 @@
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
 		"stagedVectorIndexes": 0,
-		"tables": 34,
+		"tables": 35,
 		"vectorIndexes": 0
 	},
 	"schemaValidation": true,
@@ -141,6 +141,7 @@
 			"documentType": "06d66df32ec0c8c0",
 			"indexes": { "by_userId": { "fields": ["userId"] } }
 		},
+		"organizationProvisioningMigration": { "documentType": "7540498d725eba1b" },
 		"passkeyNudgeDismissals": {
 			"documentType": "5620e35f884ac42d",
 			"indexes": { "by_userId": { "fields": ["userId"] } }

@@ -34,6 +34,8 @@
 	"organizations/mutations:setActive",
 	"organizations/mutations:update",
 	"organizations/mutations:updateMemberRole",
+	"organizations/provisioningMigration:start",
+	"organizations/provisioningMigration:status",
 	"organizations/queries:detail",
 	"organizations/queries:invitation",
 	"organizations/queries:overview",
