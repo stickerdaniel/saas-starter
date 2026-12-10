@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { codePatternViolations } from './static-checks';
+import { codePatternViolations } from './banned-patterns';
 
 const LOCATION = 'apps/web/src/lib/example.ts:7';
 

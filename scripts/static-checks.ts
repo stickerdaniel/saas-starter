@@ -75,7 +75,7 @@ import { assertStagedChangeUnchanged, readStagedChange } from './static-checks/s
 import { syncSvelteKit } from './static-checks/sync';
 import { runTypeChecks } from './static-checks/type-checks';
 
-export { codePatternViolations, middleDotOrEmDashLines } from './static-checks/banned-patterns';
+export { middleDotOrEmDashLines } from './static-checks/banned-patterns';
 export { usesAssertOnlyChecks } from './static-checks/cli';
 export { compatibilityInvocation } from './static-checks/compat';
 export { creatorPackageState } from './static-checks/creator-package';
