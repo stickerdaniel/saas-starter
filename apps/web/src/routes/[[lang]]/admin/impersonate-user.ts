@@ -33,6 +33,12 @@ export type ImpersonationStart = { started: true } | { started: false; messageKe
  * to report. `route` opens the app at a page the user reported from; anything
  * but a same-origin pathname falls back to the app home. Stopping later returns
  * to the admin page this was called from.
+ *
+ * The impersonation response leaves the session store alone: a store refresh
+ * would re-authenticate the leaving page's Convex client as the target while
+ * that page's admin queries are still subscribed, and they would fail under
+ * that identity. A start that fails after the swap refreshes the store, so the
+ * page that stays shows the session it now holds.
  */
 export async function impersonateUser(
 	userId: string,
@@ -42,17 +48,19 @@ export async function impersonateUser(
 	// Read before the first await: the admin can move on while the request is in
 	// flight, and the investigation began where they clicked.
 	const returnTarget = adminReturnTarget(`${location.pathname}${location.search}`);
+	let swapped = false;
 	try {
 		// Impersonation stays on the Better Auth client (it mints session
 		// cookies); its audit entries are written by session triggers.
 		const result = await duringAuthChange(
-			() => authClient.admin.impersonateUser({ userId }),
+			() => authClient.admin.impersonateUser({ userId, fetchOptions: { disableSignal: true } }),
 			(result) => !result.error
 		);
 		if (result.error) {
 			console.error('Impersonation error:', result.error);
 			return { started: false, messageKey: getAuthErrorKey(result.error) };
 		}
+		swapped = true;
 		// Written before the refresh below: the session is already the target's,
 		// so even if that read fails, a stop has to know where to return.
 		writeInvestigationReturn(returnTarget);
@@ -64,6 +72,7 @@ export async function impersonateUser(
 		// the still-alive admin token and the app boots as the admin.
 		const refreshed = await authClient.getSession({ query: { disableCookieCache: true } });
 		if (refreshed.error || !refreshed.data) {
+			authClient.$store.notify('$sessionSignal');
 			return { started: false, messageKey: getAuthErrorKey(refreshed.error) };
 		}
 		// Drafts and attachments belong to the admin who wrote them, not to the
@@ -79,6 +88,7 @@ export async function impersonateUser(
 		return { started: true };
 	} catch (error) {
 		console.error('Impersonation error:', error);
+		if (swapped) authClient.$store.notify('$sessionSignal');
 		return { started: false, messageKey: getAuthErrorKey(error) };
 	}
 }

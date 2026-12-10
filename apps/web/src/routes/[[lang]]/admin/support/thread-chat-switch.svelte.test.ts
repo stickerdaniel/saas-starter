@@ -34,7 +34,7 @@ vi.mock('#lib/auth-client.js', () => ({
 		admin: {
 			checkRolePermission: () => true,
 			impersonateUser: (request: { userId: string }) => {
-				impersonation.requests.push(request);
+				impersonation.requests.push({ userId: request.userId });
 				return new Promise(() => {});
 			}
 		}
