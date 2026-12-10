@@ -15,6 +15,10 @@ on:
         default: '1'
         type: string
         description: Public shard count (1 runs the full serial suite)
+      grep:
+        default: ''
+        type: string
+        description: Playwright --grep pattern; runs only matching tests, without project dependencies
   check_run:
     types: [completed]
 
@@ -318,6 +322,7 @@ jobs:
           lane: ${{ needs.prepare.outputs.count == '1' && 'full' || 'exclusive' }}
           metadata-policy: cf-build
           count: ${{ needs.prepare.outputs.count }}
+          grep: ${{ inputs.grep }}
           auth-secret: ${{ secrets.AUTH_E2E_TEST_SECRET }}
           cf-access-client-id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           cf-access-client-secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
