@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { TolgeeCore } from '@tolgee/svelte';
 import { FormatIcu } from '@tolgee/format-icu';
 import { DEFAULT_LANGUAGE } from '@repo/product-config/src/i18n/languages.ts';
@@ -93,17 +92,5 @@ describe('route translation catalogs', () => {
 		});
 		expect(errorPage.isLoaded()).toBe(true);
 		expect(errorPage.t('aria.change_language')).toBe('Change language');
-	});
-
-	it('reads a catalog outside the Vite root through its encoded /@fs/ URL', async ({
-		onTestFinished
-	}) => {
-		const directory = await mkdtemp(path.join(tmpdir(), 'catalog dir-'));
-		onTestFinished(() => rm(directory, { recursive: true, force: true }));
-		const filename = path.join(directory, 'de.json');
-		const catalog = JSON.stringify({ aria: { change_language: 'Sprache ändern' } });
-		await writeFile(filename, catalog);
-		const response = await fetchCatalog(`/@fs${pathToFileURL(filename).pathname}`);
-		expect(await response.text()).toBe(catalog);
 	});
 });

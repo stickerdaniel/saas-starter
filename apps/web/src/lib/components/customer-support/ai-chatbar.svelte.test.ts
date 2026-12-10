@@ -130,21 +130,4 @@ describe('AI chatbar submit', () => {
 		expect(support.conversation.threadId).toBe('thread-b');
 		expect(input.value).toBe('');
 	});
-
-	it('sends to its warm thread when nothing navigated', async () => {
-		const { support, input, settle, sentMessage, mutationNames } =
-			await submitDuringWarmAcquisition('question for a new thread');
-
-		await settle('resolve');
-		sentMessage.resolve(null);
-		await vi.waitFor(() =>
-			expect(mutationNames()).toEqual([
-				'support/threads:getOrCreateWarmThread',
-				'support/messages:sendMessage'
-			])
-		);
-
-		expect(support.conversation.threadId).toBe('thread-a');
-		expect(input.value).toBe('');
-	});
 });

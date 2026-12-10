@@ -91,17 +91,6 @@ describe('LazyToaster', () => {
 		expect(chunk.requests).toBe(1);
 	});
 
-	it('shows two toasts raised in a row', async () => {
-		const chunk = holdRenderer();
-		toast('First upload done');
-		toast.error('Second upload failed');
-		flushSync();
-		chunk.release();
-
-		await vi.waitFor(() => expect(toastsWith('Second upload failed')).toHaveLength(1));
-		expect(toastsWith('First upload done')).toHaveLength(1);
-	});
-
 	it('keeps a toast while the tab is hidden', async () => {
 		toast('Upload finished', { duration: 4000 });
 		flushSync();

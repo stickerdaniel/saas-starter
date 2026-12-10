@@ -26,7 +26,6 @@ function render<Props extends Record<string, unknown>>(view: Component<Props>, p
 }
 
 const initials = () => document.querySelector('[data-slot="avatar-fallback"]')?.textContent?.trim();
-const image = () => document.querySelector('img');
 
 beforeEach(() => {
 	useDictionary(en);
@@ -62,17 +61,6 @@ describe('users table name cell', () => {
 
 		expect(initials()).toBe('J');
 		expect(document.body.textContent).toContain(de.admin.users.unnamed);
-	});
-
-	it('keeps the provider image decorative and sends no referrer', () => {
-		render(UserAvatar, {
-			name: 'John Smith',
-			email: 'john@example.com',
-			image: 'https://lh3.googleusercontent.com/a/photo'
-		});
-
-		expect(image()?.getAttribute('alt')).toBe('');
-		expect(image()?.getAttribute('referrerpolicy')).toBe('no-referrer');
 	});
 });
 

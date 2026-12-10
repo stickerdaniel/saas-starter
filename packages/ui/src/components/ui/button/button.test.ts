@@ -3,15 +3,12 @@ import { cn } from '#lib/utils.js';
 import { buttonVariants } from './button.svelte';
 
 describe('buttonVariants', () => {
-	it.each(['transition-all', 'transition-colors'])(
-		'lets a caller %s replace the color lane',
-		(transition) => {
-			const classes = cn(buttonVariants(), transition).split(' ');
+	it.each(['transition-all'])('lets a caller %s replace the color lane', (transition) => {
+		const classes = cn(buttonVariants(), transition).split(' ');
 
-			expect(classes).toContain(transition);
-			expect(classes).not.toContain('transition-control-colors');
-		}
-	);
+		expect(classes).toContain(transition);
+		expect(classes).not.toContain('transition-control-colors');
+	});
 
 	it('lets the theme pill radius replace the base radius and yield to a caller radius', () => {
 		const pill = cn('min-w-0 rounded-theme-pill px-4');

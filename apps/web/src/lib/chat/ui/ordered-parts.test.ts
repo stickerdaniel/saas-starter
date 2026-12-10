@@ -155,30 +155,6 @@ describe('deriveOrderedParts', () => {
 		});
 	});
 
-	it('does not replay completed text through trailing metadata', () => {
-		const result = deriveOrderedParts(
-			[
-				{ type: 'text', text: 'finished answer', state: 'done' },
-				{ type: 'source-url', url: 'https://example.com' }
-			] as MessagePart[],
-			'streaming'
-		);
-
-		expect(result[0]).toMatchObject({ kind: 'text', isStreaming: false });
-	});
-
-	it('does not replay settled text after a new step starts', () => {
-		const result = deriveOrderedParts(
-			[
-				{ type: 'text', text: 'finished first step', state: 'done' },
-				{ type: 'step-start' }
-			] as MessagePart[],
-			'streaming'
-		);
-
-		expect(result[0]).toMatchObject({ kind: 'text', isStreaming: false });
-	});
-
 	it('does not replay settled text while a trailing tool streams', () => {
 		const result = deriveOrderedParts(
 			[

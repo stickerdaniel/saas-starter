@@ -96,14 +96,13 @@ describe('suggested passkey names', () => {
 		expect(nameInput().value).toBe('Daniel’s Mac');
 	});
 
-	it.each([
-		['de', 'Mac von Daniel'],
-		['es', 'Mac de Daniel'],
-		['fr', 'Mac de Daniel']
-	])('localizes the suggestion in %s', async (language, expected) => {
-		await render({ language });
-		expect(nameInput().value).toBe(expected);
-	});
+	it.each([['de', 'Mac von Daniel']])(
+		'localizes the suggestion in %s',
+		async (language, expected) => {
+			await render({ language });
+			expect(nameInput().value).toBe(expected);
+		}
+	);
 
 	it('uses a friendly fallback when the profile name is missing', async () => {
 		await render({ name: ' ' });

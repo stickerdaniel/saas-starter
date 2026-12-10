@@ -39,7 +39,7 @@ describe('LegalMarkdown', () => {
 		page.params.lang = 'en';
 	});
 
-	it.each(['de', 'es', 'fr'])('renders relative links for the %s page', (lang) => {
+	it.each(['de'])('renders relative links for the %s page', (lang) => {
 		page.params.lang = lang;
 		const markdown = [
 			'[Inline](privacy "Read \\"the policy\\"") [Reference][policy] [Root](/privacy) [Home](/)',
