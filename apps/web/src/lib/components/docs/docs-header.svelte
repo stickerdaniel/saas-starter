@@ -23,6 +23,8 @@
 	import { localizedHref } from '#lib/utils/i18n.js';
 	import DocsMobileNav from './docs-mobile-nav.svelte';
 	import GithubIcon from '#lib/components/icons/github-icon.svelte';
+	import Logo from '#lib/components/icons/logo.svelte';
+	import MarketingWordmark from '@repo/ui/src/components/ui/owned/marketing-wordmark.svelte';
 
 	let {
 		sections,
@@ -59,12 +61,10 @@
 			<SearchIcon aria-hidden="true" />
 		</Button>
 		<div class="hidden items-center lg:flex">
-			<a
-				href={resolve(homePath)}
-				class="me-2 inline-flex h-8 items-center pe-2.5 font-semibold tracking-tight"
-			>
+			<MarketingWordmark href={resolve(homePath)} class="me-2 -ml-0.5">
+				<Logo class="size-5" />
 				{LEGAL_CONFIG.brandName}
-			</a>
+			</MarketingWordmark>
 			<nav class="flex items-center">
 				{#each links as link (link.path)}
 					<Button
