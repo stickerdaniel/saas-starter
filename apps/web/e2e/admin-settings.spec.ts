@@ -17,30 +17,6 @@ test.describe('Admin Settings Page', () => {
 		await expect(page.getByTestId('add-email-button')).toBeVisible();
 	});
 
-	test('adds custom email recipient', async ({ page }) => {
-		// Wait for table to load
-		await expect.poll(async () => page.getByTestId('recipients-loading').count()).toBe(0);
-
-		// Generate unique email to avoid conflicts
-		const testEmail = `test-e2e-${Date.now()}@e2e.example.com`;
-		ownTestEmail(testEmail);
-
-		// Open add email dialog
-		await page.getByTestId('add-email-button').click();
-
-		// Fill in email
-		await page.getByTestId('add-email-input').fill(testEmail);
-
-		// Submit
-		await page.getByTestId('add-email-submit').click();
-
-		// Wait for dialog to close and verify email appears in table
-		await expect(page.getByTestId('add-email-input')).not.toBeVisible({ timeout: 5000 });
-
-		// Verify the new email appears in the table
-		await expect(page.getByTestId(`recipient-row-${testEmail}`)).toBeVisible({ timeout: 5000 });
-	});
-
 	test('shows error for invalid email', async ({ page }) => {
 		// Open add email dialog
 		await page.getByTestId('add-email-button').click();
@@ -166,6 +142,7 @@ test.describe('Admin Settings Page', () => {
 		await page.getByTestId('add-email-button').click();
 		await page.getByTestId('add-email-input').fill(testEmail);
 		await page.getByTestId('add-email-submit').click();
+		await expect(page.getByTestId('add-email-input')).not.toBeVisible({ timeout: 5000 });
 
 		// Wait for email to appear
 		await expect(page.getByTestId(`recipient-row-${testEmail}`)).toBeVisible({ timeout: 5000 });
