@@ -4,8 +4,8 @@
  * Usage: bun scripts/check-reduced-export.ts [--created-project]
  *
  * Without a flag, the copy gets the exporter, a non-frozen install that reconciles bun.lock, a frozen install,
- * Confect codegen, the backend inventory, the clean-output check of the codegen, the lint scope
- * (both Knip runs included), the types scope and the build. The check fails when a step fails,
+ * Confect codegen, the backend inventory, the clean-output check of the codegen, the lint scope,
+ * the knip scope, the types scope and the build. The check fails when a step fails,
  * when the backend inventory of the copy differs from the full tree's minus the entries the sets
  * remove, or when the copy differs from the full tree outside the export contract: every tracked
  * path of the removed sets is gone, and of the other tracked files only `contractFiles` may
@@ -185,6 +185,7 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 	);
 	if (codegen) fail(`Confect codegen changed its committed output:\n${codegen}`);
 	step(copy, 'Lint scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'lint');
+	step(copy, 'Knip scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'knip');
 	step(copy, 'Types scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'types');
 	step(copy, 'Build', 'bun', 'run', '--filter', '@repo/web', 'build');
 

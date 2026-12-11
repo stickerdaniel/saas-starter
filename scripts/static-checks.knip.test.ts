@@ -785,20 +785,10 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 	it.each([
 		['the full CI gate', ['--ci'], undefined, EVERY_KNIP_PROJECT],
-		['the full-project lint scope', ['--ci', '--scope', 'lint'], undefined, EVERY_KNIP_PROJECT],
-		['a named lint file', ['--ci', '--scope', 'lint', 'README.md'], undefined, ['']],
-		[
-			'a named deploy stack file',
-			['--ci', '--scope', 'lint', 'infra/stage.ts'],
-			undefined,
-			['', 'infra']
-		],
-		[
-			'a nonempty files-from stream',
-			['--ci', '--scope', 'lint', '--files-from', '-'],
-			'README.md\0',
-			['']
-		]
+		['the full-project knip scope', ['--ci', '--scope', 'knip'], undefined, EVERY_KNIP_PROJECT],
+		['a named file', ['--ci', 'README.md'], undefined, ['']],
+		['a named deploy stack file', ['--ci', 'infra/stage.ts'], undefined, ['', 'infra']],
+		['a nonempty files-from stream', ['--ci', '--files-from', '-'], 'README.md\0', ['']]
 	] as const)(
 		'runs each selected Knip project once in %s',
 		(_label, args, input, directories) => {
@@ -1248,8 +1238,6 @@ describe('subprocess working directories', { concurrent: false }, () => {
 				BUN,
 				[
 					path.join(checkout.repository, 'scripts/__fixtures__/static-checks/layout-driver.ts'),
-					'--scope',
-					'lint',
 					probe
 				],
 				{ cwd: checkout.repository, env: checkout.env, encoding: 'utf8' }

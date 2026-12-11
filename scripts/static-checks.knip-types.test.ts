@@ -184,7 +184,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		checkout.env.GITHUB_ACTIONS = 'false';
 		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...CLI_KNIP, status: 24 });
 		try {
-			const result = runChecker(checkout, ['--ci', '--scope', 'lint']);
+			const result = runChecker(checkout, ['--ci', '--scope', 'knip']);
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(24);
