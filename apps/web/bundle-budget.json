@@ -12,6 +12,10 @@
 		"lazyChunk": 16384
 	},
 	"routes": {
+		"/[[lang]]/(auth)/accept-invitation/[id]": {
+			"initial": 204272,
+			"lazy": 102064
+		},
 		"/[[lang]]/(auth)/email-verified": {
 			"initial": 232318,
 			"lazy": 107228
