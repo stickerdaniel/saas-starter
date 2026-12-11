@@ -2,7 +2,8 @@ import { parseArgs } from 'util';
 import type { Mode } from './ledger';
 import { fail } from './report';
 
-const USAGE = '  Flags: --ci, --staged, --scope <lint|types|format|compat>, --files-from <path|->';
+const USAGE =
+	'  Flags: --ci, --staged, --scope <lint|knip|types|format|compat>, --files-from <path|->';
 
 export function usesAssertOnlyChecks(ciMode: boolean, mode: Mode): boolean {
 	return ciMode || mode === 'staged';
@@ -34,11 +35,11 @@ export function parseCli() {
 	const { values, positionals } = parsed;
 	const stagedOnly = values.staged ?? false;
 	const ciMode = values.ci ?? false;
-	const scope = values.scope as 'lint' | 'types' | 'format' | 'compat' | undefined;
+	const scope = values.scope as 'lint' | 'knip' | 'types' | 'format' | 'compat' | undefined;
 	const filesFrom = values['files-from'];
 
-	if (scope && !['lint', 'types', 'format', 'compat'].includes(scope)) {
-		fail(`Invalid --scope value: "${scope}". Use "lint", "types", "format", or "compat".`);
+	if (scope && !['lint', 'knip', 'types', 'format', 'compat'].includes(scope)) {
+		fail(`Invalid --scope value: "${scope}". Use "lint", "knip", "types", "format", or "compat".`);
 	}
 
 	// The first two positionals are the bun runtime and the script path

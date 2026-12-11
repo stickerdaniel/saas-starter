@@ -5,6 +5,7 @@
  *   bun scripts/static-checks.ts                      - Check all files, auto-fix (local dev)
  *   bun scripts/static-checks.ts --ci                  - Check all files, assert-only (CI)
  *   bun scripts/static-checks.ts --ci --scope lint     - Linting checks only (CI job group)
+ *   bun scripts/static-checks.ts --ci --scope knip     - knip only (CI job group)
  *   bun scripts/static-checks.ts --ci --scope types    - Type checking only (CI job group)
  *   bun scripts/static-checks.ts --scope compat        - Convex consumer compatibility only
  *   bun scripts/static-checks.ts --scope format files  - Assert formatting only
@@ -19,11 +20,11 @@
  *                Requires misspell to be installed (fails if missing).
  *   --staged     Assert-only staged-file gate; skips knip. Run fix mode before staging and retrying.
  *   --scope      Run a subset of checks: "lint" (misspell, literal controls, English prose,
- *                banned patterns, prettier, eslint, oxlint, root and CLI knip), "types"
- *                (build-emails, svelte-check, CLI typecheck), assert-only "format"
- *                (prettier), or full-project-only "compat" (Convex consumer compatibility).
- *                Lint and types run svelte-kit sync first.
- *                Omit to run lint and types. A file-scoped or staged types run rejects a
+ *                banned patterns, prettier, eslint, oxlint, workspace graph), "knip" (each
+ *                project's knip), "types" (build-emails, svelte-check, CLI typecheck),
+ *                assert-only "format" (prettier), or full-project-only "compat" (Convex
+ *                consumer compatibility). Lint, knip and types run svelte-kit sync first.
+ *                Omit to run lint, knip and types. A file-scoped or staged types run rejects a
  *                named source file that no type-checked TypeScript project reads.
  *   --files-from Read NUL-separated UTF-8 paths from a file, or from stdin with "-".
  *                This matches `git diff --no-relative --name-only --diff-filter=d -z`
@@ -55,7 +56,7 @@ import { namedInputs } from './static-checks/inputs';
 import { checkKnowledgePlacement } from './static-checks/knowledge';
 import { CHECKOUT_LAYOUT, type CheckLayout } from './static-checks/layout';
 import { finish, Ledger } from './static-checks/ledger';
-import { runLintChecks } from './static-checks/lint';
+import { runKnipChecks, runLintChecks } from './static-checks/lint';
 import {
 	assertSafePaths,
 	existingRepositoryPaths,
@@ -134,9 +135,10 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 	const cli = parseCli();
 	const { ciMode, scope, mode } = cli;
 	const shouldRunLint = !scope || scope === 'lint';
+	const shouldRunKnip = !scope || scope === 'knip';
 	const shouldRunTypes = !scope || scope === 'types';
 	const scopedMode = mode === 'files' || mode === 'staged';
-	const scopeLabel = scope ?? 'lint + types';
+	const scopeLabel = scope ?? 'lint + knip + types';
 
 	const named = mode === 'files' ? namedInputs(cli) : undefined;
 	const creatorState =
@@ -209,6 +211,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 
 	await syncSvelteKit(run);
 	if (shouldRunLint) await runLintChecks(run);
+	if (shouldRunKnip) await runKnipChecks(run);
 	if (shouldRunTypes) await runTypeChecks(run);
 	if (shouldRunLint) checkKnowledgePlacement(run);
 	if (staged) assertStagedChangeUnchanged(staged);

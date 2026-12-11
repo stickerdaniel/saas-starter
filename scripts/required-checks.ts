@@ -53,6 +53,7 @@ export interface Verdict {
 
 export const ALWAYS_REPORTED_JOBS = [
 	'Lint & Format',
+	'Knip',
 	'Type Check',
 	'Unit Tests',
 	'Upstream Report Tests',

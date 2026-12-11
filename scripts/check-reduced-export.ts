@@ -185,6 +185,7 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 	);
 	if (codegen) fail(`Confect codegen changed its committed output:\n${codegen}`);
 	step(copy, 'Lint scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'lint');
+	step(copy, 'Knip scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'knip');
 	step(copy, 'Types scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'types');
 	step(copy, 'Build', 'bun', 'run', '--filter', '@repo/web', 'build');
 

@@ -785,17 +785,17 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 	it.each([
 		['the full CI gate', ['--ci'], undefined, EVERY_KNIP_PROJECT],
-		['the full-project lint scope', ['--ci', '--scope', 'lint'], undefined, EVERY_KNIP_PROJECT],
-		['a named lint file', ['--ci', '--scope', 'lint', 'README.md'], undefined, ['']],
+		['the full-project knip scope', ['--ci', '--scope', 'knip'], undefined, EVERY_KNIP_PROJECT],
+		['a named knip file', ['--ci', '--scope', 'knip', 'README.md'], undefined, ['']],
 		[
 			'a named deploy stack file',
-			['--ci', '--scope', 'lint', 'infra/stage.ts'],
+			['--ci', '--scope', 'knip', 'infra/stage.ts'],
 			undefined,
 			['', 'infra']
 		],
 		[
 			'a nonempty files-from stream',
-			['--ci', '--scope', 'lint', '--files-from', '-'],
+			['--ci', '--scope', 'knip', '--files-from', '-'],
 			'README.md\0',
 			['']
 		]
@@ -1249,7 +1249,7 @@ describe('subprocess working directories', { concurrent: false }, () => {
 				[
 					path.join(checkout.repository, 'scripts/__fixtures__/static-checks/layout-driver.ts'),
 					'--scope',
-					'lint',
+					'knip',
 					probe
 				],
 				{ cwd: checkout.repository, env: checkout.env, encoding: 'utf8' }
