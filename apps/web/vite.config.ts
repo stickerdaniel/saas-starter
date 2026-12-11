@@ -422,7 +422,7 @@ export default defineConfig(async ({ command, mode }) => {
 		tailwindcss(),
 		...(devtoolsEnabled ? [svelteDevtools()] : []),
 		sveltekit({
-			adapter: { cloudflare, node, auto }[buildAdapter()](),
+			adapter: { cloudflare, node, auto }[command === 'build' ? buildAdapter() : 'node'](),
 			...(isolatedOutDir && {
 				outDir: isolatedOutDir,
 				// node_modules/$app/tsconfig.json stays shared. Its rootDirs keep naming the dev
