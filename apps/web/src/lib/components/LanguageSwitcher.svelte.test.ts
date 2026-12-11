@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
 
@@ -31,9 +31,10 @@ import LanguageSwitcher from './LanguageSwitcher.svelte';
 let component: ReturnType<typeof mount> | undefined;
 let idle: Map<number, () => void>;
 
-// Transforming the menu and Bits UI takes longer than a waitFor under a full
-// run. Holding the chunk later still goes through the mock.
-beforeAll(() => import('@repo/ui/src/components/ui/language-switcher/language-switcher.svelte'));
+// Transforming the menu and Bits UI cold outlasts a waitFor, and under CPU load a
+// hook's timeout. Vitest does not time the file's collection, so the chunk loads
+// here. Holding the chunk later still goes through the mock.
+await import('@repo/ui/src/components/ui/language-switcher/language-switcher.svelte');
 
 beforeEach(() => {
 	vi.stubGlobal(
