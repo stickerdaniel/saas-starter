@@ -124,10 +124,12 @@
 
 {#snippet note()}
 	{#if invitation.data && !problem}
-		{$t('auth.accept_invitation.note', {
-			email: viewerEmail,
-			date: expiresOn(invitation.data.expiresAt)
-		})}
+		<span class="block">
+			{$t('auth.accept_invitation.note', {
+				email: viewerEmail,
+				date: expiresOn(invitation.data.expiresAt)
+			})}
+		</span>
 	{/if}
 	{@render switchLink()}
 {/snippet}
