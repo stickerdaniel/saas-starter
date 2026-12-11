@@ -56,3 +56,7 @@ Public marketing pages may serve agent-facing markdown from the same URL through
 ## Testing hooks
 
 Use accessible roles and labels first. Add `data-testid` only when semantic selection is not stable; use lowercase kebab-case and describe the element or action rather than visual placement.
+
+## Unit tests
+
+Load a module graph that a test first reaches through a dynamic import with a top-level `await import()` in the test file.
