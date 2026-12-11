@@ -24,7 +24,7 @@ jobs:
         package: [create-saas-starter, eslint-plugin]
     steps:
       - name: Check the changelog fragment
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
         with:
           check: fragment
           fragment-paths: packages/${{ matrix.package }}
@@ -54,7 +54,7 @@ jobs:
           uvx --from towncrier==26.9.0 towncrier build --version 0.0.0 --yes
 
       - name: Check the folded release notes
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
         with:
           check: release-notes
           release-version: 0.0.0
