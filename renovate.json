@@ -2,9 +2,9 @@
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": [
 		"config:best-practices",
-		"github>stickerdaniel/pr-guardrails#4b915d99be86195c99cdd2938a2d6c4dfba84934"
+		"github>stickerdaniel/pr-guardrails#e18297c227d30246a2fde18526802ec7626f55d9"
 	],
-	"description": "pr-guardrails v1.2.0",
+	"description": "pr-guardrails v1.3.0",
 	"schedule": ["before 6am on Monday"],
 	"updateNotScheduled": false,
 	"lockFileMaintenance": {

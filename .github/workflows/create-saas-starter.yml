@@ -476,7 +476,7 @@ jobs:
       # stops the release here, before the publish job.
       - name: Check the release notes
         if: steps.gate.outputs.publish == 'true'
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
         with:
           check: release-notes
           release-version: ${{ steps.gate.outputs.version }}
