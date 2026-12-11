@@ -127,12 +127,13 @@ describe('organization queries', () => {
 
 	it('shows the detail of the active organization as current', async () => {
 		const t = harness();
-		const { organizationId, member } = await organizationWithPeople(t);
+		const { organizationId: start, member } = await organizationWithPeople(t);
+		const organizationId = await createOrganization(member);
 		await member.caller.mutation(api.organizations.mutations.setActive, { organizationId });
 
-		expect(await member.caller.query(queries.current, {})).toEqual(
-			await member.caller.query(queries.detail, { organizationId })
-		);
+		const current = await member.caller.query(queries.current, {});
+		expect(current).toEqual(await member.caller.query(queries.detail, { organizationId }));
+		expect(current.organization.id).not.toBe(start);
 	});
 
 	it('falls back to the start organization after removal and leaves the session alone', async () => {
