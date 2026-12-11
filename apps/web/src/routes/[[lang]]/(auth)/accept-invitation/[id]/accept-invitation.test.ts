@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
+import type * as SvelteReactivity from 'svelte/reactivity';
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { ConvexError } from 'convex/values';
 
 vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../../../node_modules/svelte/src/index-client.js')
 );
-vi.mock('svelte/reactivity', () =>
-	vi.importActual('../../../../../../node_modules/svelte/src/reactivity/index-client.js')
-);
+vi.mock('svelte/reactivity', async () => {
+	const svelte = '../../../../../../node_modules/svelte/src/reactivity';
+	const server = await vi.importActual<typeof SvelteReactivity>(`${svelte}/index-server.js`);
+	const client = await vi.importActual<typeof SvelteReactivity>(`${svelte}/index-client.js`);
+	return { ...server, createSubscriber: client.createSubscriber };
+});
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 
 const NOW = Date.UTC(2026, 11, 11, 12);

@@ -7,10 +7,10 @@
 	import { page } from '$app/state';
 	import { api } from '@repo/backend/convex/_generated/api.js';
 	import * as Avatar from '@repo/ui/src/components/ui/avatar/index.ts';
-	import * as Card from '@repo/ui/src/components/ui/card/index.ts';
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
 	import { DEFAULT_LANGUAGE } from '@repo/product-config/src/i18n/languages.ts';
 	import SEOHead from '#lib/components/SEOHead.svelte';
+	import AuthPanel from '#lib/components/auth/auth-panel.svelte';
 	import Logo from '#lib/components/icons/logo.svelte';
 	import { authClient } from '#lib/auth-client.js';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
@@ -122,77 +122,69 @@
 	</Button>
 {/snippet}
 
-<div class="flex min-h-svh flex-col bg-muted">
-	<header class="flex h-14 items-center px-4 sm:h-16 sm:px-6">
-		<a href={resolve(localizedHref('/'))} class="flex items-center gap-2 font-semibold">
-			<Logo class="size-6" />
-		</a>
-	</header>
-	<div class="flex flex-1 flex-col items-center px-4 pt-12 pb-24 sm:justify-center sm:pt-0">
-		<div class="flex w-full max-w-100 flex-col gap-4">
+{#snippet note()}
+	{#if invitation.data && !problem}
+		{$t('auth.accept_invitation.note', {
+			email: viewerEmail,
+			date: expiresOn(invitation.data.expiresAt)
+		})}
+	{/if}
+	{@render switchLink()}
+{/snippet}
+
+<AuthPanel
+	footer={problem === 'wrong_recipient' || (!problem && invitation.data) ? note : undefined}
+>
+	<div class="min-h-96">
+		<div class="flex flex-col gap-6 p-6 md:p-8">
+			<Logo class="block size-6" />
 			{#if problem}
-				<Card.Root class="items-center gap-6 px-6 text-center sm:px-8">
-					<div class="flex flex-col gap-2">
-						<h1 class="text-2xl font-bold tracking-tight">
-							<T keyName={`auth.accept_invitation.${problem}.title`} />
-						</h1>
-						<p class="text-muted-foreground">
-							<T keyName={`auth.accept_invitation.${problem}.description`} />
-						</p>
-					</div>
-					<Button href={resolve(localizedHref('/app'))} class="w-full">
-						<T keyName="auth.accept_invitation.dashboard" />
-					</Button>
-				</Card.Root>
-				{#if problem === 'wrong_recipient'}
-					<p class="text-center">{@render switchLink()}</p>
-				{/if}
+				<div class="flex flex-col gap-2">
+					<h1 class="text-2xl font-bold">
+						<T keyName={`auth.accept_invitation.${problem}.title`} />
+					</h1>
+					<p class="text-balance text-muted-foreground">
+						<T keyName={`auth.accept_invitation.${problem}.description`} />
+					</p>
+				</div>
+				<Button href={resolve(localizedHref('/app'))} class="w-full">
+					<T keyName="auth.accept_invitation.dashboard" />
+				</Button>
 			{:else if invitation.data}
 				{@const current = invitation.data}
-				<Card.Root class="items-center gap-6 px-6 text-center sm:px-8">
-					<Avatar.Root size="xl">
-						<Avatar.Fallback>{userInitials(current.inviterName, null, 2)}</Avatar.Fallback>
-					</Avatar.Root>
-					<div class="flex flex-col gap-2">
-						<h1 class="text-2xl font-bold tracking-tight">
-							{$t('auth.accept_invitation.title', { organization: current.organization.name })}
-						</h1>
-						<div class="flex flex-col gap-1 text-muted-foreground">
-							<p>{invitedLine(current.inviterName, current.role)}</p>
-							{#if isRole(current.role)}
-								<p><T keyName={`auth.accept_invitation.role.${current.role}`} /></p>
-							{/if}
-						</div>
+				<div class="flex flex-col gap-2">
+					<h1 class="text-2xl font-bold">
+						{$t('auth.accept_invitation.title', { organization: current.organization.name })}
+					</h1>
+					<div class="flex items-center gap-3 text-muted-foreground">
+						<Avatar.Root>
+							<Avatar.Fallback>{userInitials(current.inviterName, null, 2)}</Avatar.Fallback>
+						</Avatar.Root>
+						<p>{invitedLine(current.inviterName, current.role)}</p>
 					</div>
-					<div class="flex w-full flex-col gap-2">
-						<Button
-							class="w-full"
-							disabled={pending !== null}
-							onclick={() => accept(current.organization.name)}
-						>
-							<T keyName="auth.accept_invitation.accept" />
-						</Button>
-						<Button variant="outline" class="w-full" disabled={pending !== null} onclick={decline}>
-							<T keyName="auth.accept_invitation.decline" />
-						</Button>
-					</div>
-				</Card.Root>
-				<div class="flex flex-col items-center gap-1 text-center text-muted-foreground">
-					<p>
-						{$t('auth.accept_invitation.note', {
-							email: viewerEmail,
-							date: expiresOn(current.expiresAt)
-						})}
-					</p>
-					{@render switchLink()}
+					{#if isRole(current.role)}
+						<p class="text-balance text-muted-foreground">
+							<T keyName={`auth.accept_invitation.role.${current.role}`} />
+						</p>
+					{/if}
+				</div>
+				<div class="flex flex-col gap-2">
+					<Button
+						class="w-full"
+						disabled={pending !== null}
+						onclick={() => accept(current.organization.name)}
+					>
+						<T keyName="auth.accept_invitation.accept" />
+					</Button>
+					<Button variant="outline" class="w-full" disabled={pending !== null} onclick={decline}>
+						<T keyName="auth.accept_invitation.decline" />
+					</Button>
 				</div>
 			{:else}
-				<Card.Root class="items-center px-6">
-					<p role="status" class="text-muted-foreground">
-						<T keyName="auth.accept_invitation.loading" />
-					</p>
-				</Card.Root>
+				<p role="status" class="text-muted-foreground">
+					<T keyName="auth.accept_invitation.loading" />
+				</p>
 			{/if}
 		</div>
 	</div>
-</div>
+</AuthPanel>
