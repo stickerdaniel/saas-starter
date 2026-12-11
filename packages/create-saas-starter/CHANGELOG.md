@@ -1,5 +1,9 @@
 # Changelog
 
+Sections after 0.3.2 come from the fragments in [changelog.d](changelog.d).
+
+<!-- towncrier release notes start -->
+
 ## 0.3.2
 
 - The CLI requires Bun 1.4.0 or newer and names that version in its refusal. A project created with an older Bun failed `bun run build` with `Cannot find module '#lib/i18n/languages.js'`.

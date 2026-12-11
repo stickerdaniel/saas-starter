@@ -472,6 +472,18 @@ jobs:
             echo "sha256=$sha256"
           } >> "$GITHUB_OUTPUT"
 
+      # A leftover fragment, a missing section or an entry over 90 characters
+      # stops the release here, before the publish job.
+      - name: Check the release notes
+        if: steps.gate.outputs.publish == 'true'
+        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        with:
+          check: release-notes
+          release-version: ${{ steps.gate.outputs.version }}
+          changelog: packages/create-saas-starter/CHANGELOG.md
+          fragment-directory: packages/create-saas-starter/changelog.d
+          notes-file: ${{ runner.temp }}/notes.md
+
   # This job holds the npm trusted publishing identity, so it runs no
   # repository code: no checkout, no install, only the artifact download, a
   # hash check against the gate, and the upload of the tested tarball.

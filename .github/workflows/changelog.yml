@@ -1,0 +1,63 @@
+name: Changelog
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# A rerun keeps a group of its own, so it cannot cancel the current head's run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  fragment:
+    name: fragment (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [create-saas-starter, eslint-plugin]
+    steps:
+      - name: Check the changelog fragment
+        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        with:
+          check: fragment
+          fragment-paths: packages/${{ matrix.package }}
+          fragment-directory: packages/${{ matrix.package }}/changelog.d
+
+  # Folds a throwaway fragment into each package changelog and runs the
+  # release gate on it, so a broken towncrier setup fails here, not at release.
+  release-notes:
+    name: release-notes (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [create-saas-starter, eslint-plugin]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Fold a test fragment
+        working-directory: packages/${{ matrix.package }}
+        run: |
+          printf '%s\n' 'A throwaway entry proves that the release notes of this branch pass the gate.' > changelog.d/0.fix.md
+          uvx --from towncrier==26.9.0 towncrier build --version 0.0.0 --yes
+
+      - name: Check the folded release notes
+        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        with:
+          check: release-notes
+          release-version: 0.0.0
+          changelog: packages/${{ matrix.package }}/CHANGELOG.md
+          fragment-directory: packages/${{ matrix.package }}/changelog.d
+          notes-file: ${{ runner.temp }}/notes.md
