@@ -48,6 +48,7 @@
 		height: calc(100svh - var(--docs-header-bottom) - 6rem);
 	}
 	.list {
+		scroll-padding-block: 2.75rem;
 		mask-image: linear-gradient(
 			to bottom,
 			transparent,
