@@ -5,6 +5,6 @@ export function servedByDevServer(page: Page): Promise<boolean> {
 	return page.evaluate(() =>
 		performance
 			.getEntriesByType('resource')
-			.some((entry) => new URL(entry.name).pathname === '/@vite/client')
+			.some((entry) => new URL(entry.name).pathname.startsWith('/@'))
 	);
 }

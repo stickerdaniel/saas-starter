@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { servedByDevServer } from './utils/dev-server';
 import { test } from './utils/test';
 
 // The deploy-recovery contract: after a new deploy replaces content-hashed chunks,
@@ -118,6 +119,10 @@ test.describe('deploy stale-chunk recovery on the landing', () => {
 		});
 
 		await page.goto('/en?support=open');
+		test.skip(
+			await servedByDevServer(page),
+			'The dev server serves modules from source, never as hashed /_app/immutable/ chunks'
+		);
 		await expect(page.getByRole('button', { name: 'Close feedback' })).toBeVisible({
 			timeout: 30_000
 		});
