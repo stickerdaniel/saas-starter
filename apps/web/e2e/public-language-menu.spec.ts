@@ -3,8 +3,8 @@ import { test } from './utils/test';
 
 // Cheaper layers rejected because: the menu's chunk loads on first activation,
 // and only a browser orders the real pointer, touch and key events against a
-// chunk that is still on the network, moves focus, and runs the reload app.html
-// performs when that chunk fails. A request never opens a menu.
+// chunk that is still on the network and moves focus. A request never opens a
+// menu.
 
 /** A light prerendered page with the marketing header. */
 const PAGE = '/en/privacy';
