@@ -53,6 +53,7 @@ command="$1 $2"
 tag="$3"
 case "$command" in
   "release view") [ -f "$GH_RELEASES/$tag" ] ;;
+  "api repos/$GH_REPO/releases/tags/"*) jq -Rs '{body: .}' "$GH_RELEASES/\${2##*/}" ;;
   "release create")
     [ -z "\${GH_CREATE_FAIL:-}" ] || exit 1
     while [ $# -gt 0 ]; do
@@ -135,6 +136,7 @@ function release(witness: Witness, options: { failCreate?: boolean; distTag?: st
 		RUNNER_TEMP: temp,
 		TAG,
 		SHA,
+		GH_REPO: 'o/r',
 		DIST_TAG: options.distTag ?? 'latest',
 		NOTES_ARTIFACT_ID: witness.artifactId,
 		NOTES_SHA256: witness.sha256,
@@ -207,6 +209,31 @@ describe('eslint plugin release notes transport', () => {
 		expect(again.status).toBe(0);
 		expect(again.stdout).toContain(`${TAG} already has a release`);
 		expect(ghCalls().filter((call) => call.startsWith('release create'))).toHaveLength(2);
+	});
+
+	it('keeps an existing release with other notes and warns with both digests', () => {
+		const witness = produce(NOTES, 1);
+		const other = '## Features\n\n- Different published notes.\n';
+		writeFileSync(path.join(root, 'releases', TAG), other);
+
+		const result = release(witness);
+
+		expect(result.status, result.stderr).toBe(0);
+		expect(published()).toBe(other);
+		expect(result.stdout).toContain(
+			`::warning::The ${TAG} release body has sha256 ${sha256(other)}, the notes of this run ${witness.sha256}.`
+		);
+		expect(ghCalls().filter((call) => call.startsWith('release create'))).toEqual([]);
+	});
+
+	it('accepts an existing release with the same notes without a warning', () => {
+		const witness = produce(NOTES, 1);
+		writeFileSync(path.join(root, 'releases', TAG), NOTES);
+
+		const result = release(witness);
+
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.stdout).not.toContain('::warning::');
 	});
 
 	it.each([

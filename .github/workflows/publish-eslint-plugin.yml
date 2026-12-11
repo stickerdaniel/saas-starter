@@ -241,6 +241,8 @@ jobs:
           }
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "$TAG already has a release"
+            published="$(gh api "repos/$GH_REPO/releases/tags/$TAG" | jq -j .body | sha256sum | cut -d' ' -f1)"
+            [ "$published" = "$NOTES_SHA256" ] || echo "::warning::The $TAG release body has sha256 $published, the notes of this run $NOTES_SHA256."
             exit 0
           fi
           prerelease=false
