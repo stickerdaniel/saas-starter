@@ -607,6 +607,53 @@
 			"manage_after": ".",
 			"failed": "Die Einrichtung konnte nicht abgeschlossen werden. Versuche es erneut oder richte ihn später in den Einstellungen ein.",
 			"loading": "Alles wird vorbereitet…"
+		},
+		"accept_invitation": {
+			"loading": "Einladung wird geladen",
+			"title": "{organization} beitreten",
+			"invited_by": {
+				"member": "{inviter} hat dich als Mitglied eingeladen.",
+				"admin": "{inviter} hat dich als Admin eingeladen.",
+				"owner": "{inviter} hat dich als Inhaber eingeladen."
+			},
+			"invited_as": {
+				"member": "Du bist als Mitglied eingeladen.",
+				"admin": "Du bist als Admin eingeladen.",
+				"owner": "Du bist als Inhaber eingeladen."
+			},
+			"invited_by_only": "{inviter} hat dich eingeladen.",
+			"role": {
+				"member": "Mitglieder nutzen den Arbeitsbereich der Organisation.",
+				"admin": "Admins nutzen den Arbeitsbereich der Organisation und können Mitglieder einladen und entfernen.",
+				"owner": "Inhaber verwalten die Organisation und können sie löschen."
+			},
+			"accept": "Einladung annehmen",
+			"decline": "Ablehnen",
+			"note": "Für {email}. Läuft ab am {date}.",
+			"switch_account": "Mit einem anderen Konto anmelden",
+			"dashboard": "Zu deinem Dashboard",
+			"joined": "Du bist {organization} beigetreten.",
+			"declined": "Einladung abgelehnt.",
+			"not_found": {
+				"title": "Einladung nicht gefunden",
+				"description": "Diese Einladung wurde widerrufen oder existiert nicht."
+			},
+			"wrong_recipient": {
+				"title": "Diese Einladung gilt für ein anderes Konto",
+				"description": "Melde dich mit der E-Mail-Adresse an, an die die Einladung ging."
+			},
+			"expired": {
+				"title": "Einladung abgelaufen",
+				"description": "Bitte die Person, die dich eingeladen hat, um eine neue Einladung."
+			},
+			"closed": {
+				"title": "Einladung nicht mehr offen",
+				"description": "Diese Einladung wurde bereits angenommen, abgelehnt oder widerrufen."
+			},
+			"load_failed": {
+				"title": "Die Einladung konnte nicht geladen werden",
+				"description": "Lade die Seite neu, um es erneut zu versuchen."
+			}
 		}
 	},
 	"backend": {
@@ -1132,6 +1179,10 @@
 			"consent": {
 				"title": "Zugriff erlauben",
 				"description": "Erlaube einer App den Zugriff auf dein Konto."
+			},
+			"accept_invitation": {
+				"title": "Einladung annehmen",
+				"description": "Tritt einer Organisation bei, zu der du eingeladen wurdest."
 			}
 		},
 		"contact": {
@@ -1370,9 +1421,120 @@
 			"email": "E-Mail",
 			"password": "Passwort",
 			"security": "Sicherheit",
-			"apps": "Apps"
+			"apps": "Apps",
+			"organization": "Organisation"
 		},
-		"title": "Einstellungen"
+		"title": "Einstellungen",
+		"organization": {
+			"loading": "Organisation wird geladen",
+			"load_failed": "Die Organisation konnte nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen.",
+			"name": {
+				"title": "Name der Organisation",
+				"description_first": "Am Anfang trägt sie deinen Namen. Ändere ihn in den Namen deines Teams oder Unternehmens.",
+				"description": "Mitglieder und eingeladene Personen sehen diesen Namen.",
+				"save": "Speichern",
+				"saved": "Organisation umbenannt."
+			},
+			"invite": {
+				"title": "Personen einladen",
+				"description": "Gib eine oder mehrere E-Mail-Adressen ein. Jeder Einladungslink gilt 48 Stunden.",
+				"addresses_label": "E-Mail-Adressen",
+				"placeholder": "name@firma.de",
+				"role_label": "Rolle für die Einladung",
+				"send": "Einladen",
+				"sent": "Einladung an {email} gesendet.",
+				"failed": "{email} konnte nicht eingeladen werden. {reason}"
+			},
+			"invitations": {
+				"title": "Offene Einladungen",
+				"invited_by": "Eingeladen als {role} von {name}",
+				"invited_as": "Eingeladen als {role}",
+				"expires_hours": "{count, plural, one {Läuft in # Stunde ab} other {Läuft in # Stunden ab}}",
+				"expires_minutes": "{count, plural, one {Läuft in # Minute ab} other {Läuft in # Minuten ab}}",
+				"expired": "Abgelaufen",
+				"revoke": "Widerrufen",
+				"revoke_label": "Einladung für {email} widerrufen",
+				"revoked": "Einladung für {email} widerrufen.",
+				"resend": "Erneut senden",
+				"resend_label": "Einladung an {email} erneut senden",
+				"invite_again": "Neu einladen",
+				"invite_again_label": "Neu einladen: {email}",
+				"cleanup_failed": "Eine neue Einladung ging an {email}. Die abgelaufene steht noch in der Liste. Widerrufe sie, um sie zu entfernen."
+			},
+			"roles": {
+				"member": {
+					"name": "Mitglied",
+					"inline": "Mitglied",
+					"description": "Nutzt den Arbeitsbereich der Organisation."
+				},
+				"admin": {
+					"name": "Admin",
+					"inline": "Admin",
+					"description": "Lädt zusätzlich Mitglieder ein und entfernt sie."
+				},
+				"owner": {
+					"name": "Inhaber",
+					"inline": "Inhaber",
+					"description": "Kann zusätzlich die Organisation löschen."
+				}
+			},
+			"members": {
+				"title": "Mitglieder",
+				"description_alone": "Bisher nur du.",
+				"description": "{count, plural, one {# Person} other {# Personen}} in {organization}.",
+				"you": "Du",
+				"closed": "Geschlossenes Konto",
+				"role_label": "{role}, Rolle von {name}",
+				"own_role_label": "{role}, deine Rolle",
+				"remove": "Entfernen",
+				"remove_label": "{name} entfernen",
+				"remove_item": "Aus der Organisation entfernen",
+				"remove_title": "{name} entfernen?",
+				"remove_description": "{name} verliert sofort den Zugriff auf {organization}.",
+				"remove_closed_description": "Das Konto ist geschlossen. Das Entfernen löscht nur den Eintrag.",
+				"removed": "{name} entfernt.",
+				"role_changed": "{name} ist jetzt {role}.",
+				"cancel": "Abbrechen"
+			},
+			"leave": {
+				"title": "Organisation verlassen",
+				"description": "Du verlierst sofort den Zugriff. Ein Inhaber oder Admin kann dich erneut einladen.",
+				"blocked": "Du bist der einzige Inhaber. Mache ein anderes Mitglied zum Inhaber, bevor du gehst.",
+				"button": "Verlassen",
+				"dialog_title": "{organization} verlassen?",
+				"dialog_description": "Du verlierst sofort den Zugriff. Ein Inhaber oder Admin kann dich erneut einladen.",
+				"confirm": "Verlassen",
+				"done": "Du hast {organization} verlassen."
+			},
+			"delete": {
+				"title": "Organisation löschen",
+				"description": "Entfernt {organization} für alle {members, plural, one {# Mitglied} other {# Mitglieder}} und widerruft {invitations, plural, one {# offene Einladung} other {# offene Einladungen}}.",
+				"button": "Löschen",
+				"dialog_title": "{organization} löschen?",
+				"dialog_description": "Die Organisation wird für alle {members, plural, one {# Mitglied} other {# Mitglieder}} entfernt und {invitations, plural, one {# offene Einladung wird} other {# offene Einladungen werden}} widerrufen. Das lässt sich nicht rückgängig machen.",
+				"confirm": "Organisation löschen",
+				"done": "{organization} gelöscht."
+			},
+			"errors": {
+				"disabled": "Organisationen sind ausgeschaltet.",
+				"impersonation": "Das ist nicht verfügbar, während du die App als andere Person ansiehst.",
+				"role": "Deine Rolle erlaubt das nicht.",
+				"not_member": "Du bist kein Mitglied dieser Organisation mehr.",
+				"owner_required": "Die Organisation braucht einen Inhaber mit offenem Konto.",
+				"failed": "Das hat nicht geklappt. Versuche es erneut.",
+				"organization_not_found": "Diese Organisation gibt es nicht mehr.",
+				"member_not_found": "Dieses Mitglied ist nicht mehr in der Organisation.",
+				"already_member": "Diese Person ist bereits Mitglied.",
+				"already_invited": "Diese Adresse hat bereits eine offene Einladung.",
+				"invitation_limit": "Die Organisation hat ihr Einladungslimit erreicht.",
+				"invitation_not_found": "Diese Einladung gibt es nicht mehr.",
+				"wrong_recipient": "Diese Einladung gilt für ein anderes Konto.",
+				"verify_email": "Bestätige zuerst deine E-Mail-Adresse.",
+				"membership_limit": "Die Organisation hat ihr Mitgliederlimit erreicht.",
+				"rate_limited": "{minutes, plural, one {Zu viele Einladungen. Versuche es in # Minute erneut.} other {Zu viele Einladungen. Versuche es in # Minuten erneut.}}",
+				"network": "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut."
+			}
+		}
 	},
 	"support": {
 		"avatar": {

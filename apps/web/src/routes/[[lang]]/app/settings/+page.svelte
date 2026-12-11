@@ -14,6 +14,8 @@
 	import SecuritySettings from './security-settings.svelte';
 	import PrivacySettings from './privacy-settings.svelte';
 	import ConnectedAppsSettings from './connected-apps-settings.svelte';
+	import OrganizationSettings from './organization-settings.svelte';
+	import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
 
 	interface Props {
 		data: PageData;
@@ -23,7 +25,14 @@
 
 	let user = $derived(data.user);
 	const { t } = getTranslate();
-	const SETTINGS_TABS = ['account', 'password', 'email', 'security', 'apps'] as const;
+	const SETTINGS_TABS = [
+		'account',
+		'password',
+		'email',
+		'security',
+		'apps',
+		...(ORGANIZATION_CONFIG.collaboration ? (['organization'] as const) : [])
+	];
 	type SettingsTab = (typeof SETTINGS_TABS)[number];
 	const DEFAULT_SETTINGS_TAB: SettingsTab = 'account';
 	// Read the active tab from page.url, which SvelteKit populates during SSR, so
@@ -99,6 +108,11 @@
 					<Tabs.Trigger value="apps">
 						<T keyName="settings.tabs.apps" />
 					</Tabs.Trigger>
+					{#if ORGANIZATION_CONFIG.collaboration}
+						<Tabs.Trigger value="organization">
+							<T keyName="settings.tabs.organization" />
+						</Tabs.Trigger>
+					{/if}
 				</Tabs.List>
 			</div>
 
@@ -126,6 +140,14 @@
 			<Tabs.Content value="apps" class="space-y-6">
 				<ConnectedAppsSettings />
 			</Tabs.Content>
+
+			{#if ORGANIZATION_CONFIG.collaboration}
+				<Tabs.Content value="organization" class="space-y-6">
+					{#if activeTab === 'organization'}
+						<OrganizationSettings />
+					{/if}
+				</Tabs.Content>
+			{/if}
 		</Tabs.Root>
 	</div>
 </div>

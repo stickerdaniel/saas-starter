@@ -7,12 +7,19 @@ import {
 	createOrganization,
 	harness,
 	refusal,
+	sessionRows,
 	signedIn,
 	type Harness
 } from './organizations.fixtures';
 
+const config = vi.hoisted(() => ({
+	collaboration: true,
+	organizationLimit: 10,
+	membershipLimit: 100
+}));
+
 vi.mock('@repo/product-config/src/config/organizations.ts', () => ({
-	ORGANIZATION_CONFIG: { collaboration: true, organizationLimit: 10, membershipLimit: 100 }
+	ORGANIZATION_CONFIG: config
 }));
 
 beforeEach(() => {
@@ -23,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	config.collaboration = true;
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 });
@@ -114,6 +122,45 @@ describe('organization queries', () => {
 
 		expect(await refusal(stranger.caller.query(queries.detail, { organizationId }))).toEqual({
 			code: 'USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION'
+		});
+	});
+
+	it('shows the detail of the active organization as current', async () => {
+		const t = harness();
+		const { organizationId, member } = await organizationWithPeople(t);
+		await member.caller.mutation(api.organizations.mutations.setActive, { organizationId });
+
+		expect(await member.caller.query(queries.current, {})).toEqual(
+			await member.caller.query(queries.detail, { organizationId })
+		);
+	});
+
+	it('falls back to the start organization after removal and leaves the session alone', async () => {
+		const t = harness();
+		const { organizationId, owner, member } = await organizationWithPeople(t);
+		const start = await createOrganization(member);
+		await member.caller.mutation(api.organizations.mutations.setActive, { organizationId });
+		const memberId = (await member.caller.query(queries.current, {})).memberId;
+
+		await owner.caller.mutation(api.organizations.mutations.removeMember, {
+			organizationId,
+			memberId
+		});
+
+		const current = await member.caller.query(queries.current, {});
+		expect(current.organization.id).toBe(start);
+		expect(current.role).toBe('owner');
+		expect((await sessionRows(t, member.id))[0]?.activeOrganizationId).toBe(organizationId);
+	});
+
+	it('refuses current while collaboration is off', async () => {
+		const t = harness();
+		const owner = await signedIn(t);
+		await createOrganization(owner);
+		config.collaboration = false;
+
+		expect(await refusal(owner.caller.query(queries.current, {}))).toEqual({
+			code: 'ORGANIZATIONS_DISABLED'
 		});
 	});
 });

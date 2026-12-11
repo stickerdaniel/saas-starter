@@ -607,6 +607,53 @@
 			"manage_after": ".",
 			"failed": "Nous n’avons pas pu terminer la configuration de ta clé d’accès. Réessaie, ou configure-la plus tard dans les paramètres.",
 			"loading": "Préparation en cours…"
+		},
+		"accept_invitation": {
+			"loading": "Chargement de l'invitation",
+			"title": "Rejoindre {organization}",
+			"invited_by": {
+				"member": "{inviter} t'a invité comme membre.",
+				"admin": "{inviter} t'a invité comme admin.",
+				"owner": "{inviter} t'a invité comme propriétaire."
+			},
+			"invited_as": {
+				"member": "Tu es invité comme membre.",
+				"admin": "Tu es invité comme admin.",
+				"owner": "Tu es invité comme propriétaire."
+			},
+			"invited_by_only": "{inviter} t'a invité.",
+			"role": {
+				"member": "Les membres utilisent l'espace de travail de l'organisation.",
+				"admin": "Les admins utilisent l'espace de travail de l'organisation et peuvent inviter et retirer des membres.",
+				"owner": "Les propriétaires gèrent l'organisation et peuvent la supprimer."
+			},
+			"accept": "Accepter l'invitation",
+			"decline": "Refuser",
+			"note": "Pour {email}. Expire le {date}.",
+			"switch_account": "Se connecter avec un autre compte",
+			"dashboard": "Aller au tableau de bord",
+			"joined": "Tu as rejoint {organization}.",
+			"declined": "Invitation refusée.",
+			"not_found": {
+				"title": "Invitation introuvable",
+				"description": "Cette invitation a été révoquée ou n'existe pas."
+			},
+			"wrong_recipient": {
+				"title": "Cette invitation est destinée à un autre compte",
+				"description": "Connecte-toi avec l'adresse e-mail à laquelle l'invitation a été envoyée."
+			},
+			"expired": {
+				"title": "Invitation expirée",
+				"description": "Demande à la personne qui t'a invité de t'envoyer une nouvelle invitation."
+			},
+			"closed": {
+				"title": "Invitation fermée",
+				"description": "Cette invitation a déjà été acceptée, refusée ou révoquée."
+			},
+			"load_failed": {
+				"title": "Impossible de charger l'invitation",
+				"description": "Recharge la page pour réessayer."
+			}
 		}
 	},
 	"backend": {
@@ -1132,6 +1179,10 @@
 			"consent": {
 				"title": "Autoriser l'accès",
 				"description": "Autorise une app à accéder à ton compte."
+			},
+			"accept_invitation": {
+				"title": "Accepter l'invitation",
+				"description": "Rejoins une organisation à laquelle tu as été invité."
 			}
 		},
 		"contact": {
@@ -1370,9 +1421,120 @@
 			"email": "E-mail",
 			"password": "Mot de passe",
 			"security": "Sécurité",
-			"apps": "Apps"
+			"apps": "Apps",
+			"organization": "Organisation"
 		},
-		"title": "Paramètres"
+		"title": "Paramètres",
+		"organization": {
+			"loading": "Chargement de l'organisation",
+			"load_failed": "Impossible de charger l'organisation. Recharge la page pour réessayer.",
+			"name": {
+				"title": "Nom de l'organisation",
+				"description_first": "Elle porte d'abord ton nom. Remplace-le par celui de ton équipe ou de ton entreprise.",
+				"description": "Les membres et les personnes invitées voient ce nom.",
+				"save": "Enregistrer",
+				"saved": "Organisation renommée."
+			},
+			"invite": {
+				"title": "Inviter des personnes",
+				"description": "Saisis une ou plusieurs adresses e-mail. Chaque lien d'invitation fonctionne pendant 48 heures.",
+				"addresses_label": "Adresses e-mail",
+				"placeholder": "nom@entreprise.com",
+				"role_label": "Rôle de l'invitation",
+				"send": "Envoyer l'invitation",
+				"sent": "Invitation envoyée à {email}.",
+				"failed": "Impossible d'inviter {email}. {reason}"
+			},
+			"invitations": {
+				"title": "Invitations en attente",
+				"invited_by": "Invité comme {role} par {name}",
+				"invited_as": "Invité comme {role}",
+				"expires_hours": "{count, plural, one {Expire dans # heure} other {Expire dans # heures}}",
+				"expires_minutes": "{count, plural, one {Expire dans # minute} other {Expire dans # minutes}}",
+				"expired": "Expirée",
+				"revoke": "Révoquer",
+				"revoke_label": "Révoquer l'invitation de {email}",
+				"revoked": "Invitation de {email} révoquée.",
+				"resend": "Renvoyer",
+				"resend_label": "Renvoyer l'invitation à {email}",
+				"invite_again": "Inviter à nouveau",
+				"invite_again_label": "Inviter à nouveau : {email}",
+				"cleanup_failed": "Une nouvelle invitation est partie pour {email}. L'invitation expirée est toujours listée. Révoque-la pour la retirer."
+			},
+			"roles": {
+				"member": {
+					"name": "Membre",
+					"inline": "membre",
+					"description": "Utilise l'espace de travail de l'organisation."
+				},
+				"admin": {
+					"name": "Admin",
+					"inline": "admin",
+					"description": "Invite et retire aussi des membres."
+				},
+				"owner": {
+					"name": "Propriétaire",
+					"inline": "propriétaire",
+					"description": "Peut aussi supprimer l'organisation."
+				}
+			},
+			"members": {
+				"title": "Membres",
+				"description_alone": "Seulement toi pour l'instant.",
+				"description": "{count, plural, one {# personne} other {# personnes}} dans {organization}.",
+				"you": "Toi",
+				"closed": "Compte fermé",
+				"role_label": "{role}, rôle de {name}",
+				"own_role_label": "{role}, ton rôle",
+				"remove": "Retirer",
+				"remove_label": "Retirer {name}",
+				"remove_item": "Retirer de l'organisation",
+				"remove_title": "Retirer {name} ?",
+				"remove_description": "{name} perd immédiatement l'accès à {organization}.",
+				"remove_closed_description": "Le compte est fermé. Le retirer efface seulement la ligne.",
+				"removed": "{name} retiré.",
+				"role_changed": "{name} est maintenant {role}.",
+				"cancel": "Annuler"
+			},
+			"leave": {
+				"title": "Quitter l'organisation",
+				"description": "Tu perds immédiatement l'accès. Un propriétaire ou un admin peut t'inviter à nouveau.",
+				"blocked": "Tu es le seul propriétaire. Nomme un autre membre propriétaire avant de partir.",
+				"button": "Quitter",
+				"dialog_title": "Quitter {organization} ?",
+				"dialog_description": "Tu perds immédiatement l'accès. Un propriétaire ou un admin peut t'inviter à nouveau.",
+				"confirm": "Quitter",
+				"done": "Tu as quitté {organization}."
+			},
+			"delete": {
+				"title": "Supprimer l'organisation",
+				"description": "Supprime {organization} pour {members, plural, one {son # membre} other {ses # membres}} et annule {invitations, plural, one {# invitation en attente} other {# invitations en attente}}.",
+				"button": "Supprimer",
+				"dialog_title": "Supprimer {organization} ?",
+				"dialog_description": "L'organisation sera supprimée pour {members, plural, one {son # membre} other {ses # membres}} et {invitations, plural, one {# invitation en attente sera annulée} other {# invitations en attente seront annulées}}. Cette action est irréversible.",
+				"confirm": "Supprimer l'organisation",
+				"done": "{organization} supprimée."
+			},
+			"errors": {
+				"disabled": "Les organisations sont désactivées.",
+				"impersonation": "Ce n'est pas disponible pendant que tu vois l'app en tant qu'un autre utilisateur.",
+				"role": "Ton rôle ne le permet pas.",
+				"not_member": "Tu n'es plus membre de cette organisation.",
+				"owner_required": "L'organisation a besoin d'un propriétaire avec un compte ouvert.",
+				"failed": "Ça n'a pas fonctionné. Réessaie.",
+				"organization_not_found": "Cette organisation n'existe plus.",
+				"member_not_found": "Ce membre ne fait plus partie de l'organisation.",
+				"already_member": "Cette personne est déjà membre.",
+				"already_invited": "Cette adresse a déjà une invitation ouverte.",
+				"invitation_limit": "L'organisation a atteint sa limite d'invitations.",
+				"invitation_not_found": "Cette invitation n'existe plus.",
+				"wrong_recipient": "Cette invitation est destinée à un autre compte.",
+				"verify_email": "Vérifie d'abord ton adresse e-mail.",
+				"membership_limit": "L'organisation a atteint sa limite de membres.",
+				"rate_limited": "{minutes, plural, one {Trop d'invitations. Réessaie dans # minute.} other {Trop d'invitations. Réessaie dans # minutes.}}",
+				"network": "Impossible de joindre le serveur. Vérifie ta connexion et réessaie."
+			}
+		}
 	},
 	"support": {
 		"avatar": {
