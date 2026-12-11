@@ -34,6 +34,7 @@ function buildUserWhereConditions(args: {
 	statusFilter?: 'verified' | 'unverified' | 'banned';
 }) {
 	const whereConditions: AdapterWhereCondition[] = [];
+	args = { statusFilter: args.statusFilter };
 
 	// Role filter
 	if (args.roleFilter) {
