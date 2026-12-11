@@ -24,7 +24,6 @@
 	import DocsMobileNav from './docs-mobile-nav.svelte';
 	import GithubIcon from '#lib/components/icons/github-icon.svelte';
 	import Logo from '#lib/components/icons/logo.svelte';
-	import MarketingWordmark from '@repo/ui/src/components/ui/owned/marketing-wordmark.svelte';
 
 	let {
 		sections,
@@ -61,10 +60,13 @@
 			<SearchIcon aria-hidden="true" />
 		</Button>
 		<div class="hidden items-center lg:flex">
-			<MarketingWordmark href={resolve(homePath)} class="me-2 -ml-0.5">
+			<a
+				href={resolve(homePath)}
+				class="me-2 inline-flex h-8 items-center gap-2 ps-2.75 pe-2.5 font-semibold tracking-tight"
+			>
 				<Logo class="size-5" />
 				{LEGAL_CONFIG.brandName}
-			</MarketingWordmark>
+			</a>
 			<nav class="flex items-center">
 				{#each links as link (link.path)}
 					<Button
