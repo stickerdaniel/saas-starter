@@ -2,7 +2,9 @@ name: Publish eslint-plugin-saas-starter
 
 # A merge to main that sets a version npm does not have in
 # packages/eslint-plugin/package.json publishes it. A dispatch on main reruns
-# a publish that failed; a published version only reports itself.
+# a publish that failed; a published version only reports itself. When only
+# the GitHub release fails, rerun the failed jobs: a new run or a rerun of all
+# jobs skips the published version and creates no release.
 on:
   push:
     branches: [main]
@@ -25,6 +27,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       dist-tag: ${{ steps.version.outputs.dist-tag }}
       sha256: ${{ steps.pack.outputs.sha256 }}
+      notes: ${{ steps.notes.outputs.notes }}
     defaults:
       run:
         working-directory: packages/eslint-plugin
@@ -75,6 +78,17 @@ jobs:
           changelog: packages/eslint-plugin/CHANGELOG.md
           fragment-directory: packages/eslint-plugin/changelog.d
           notes-file: ${{ runner.temp }}/notes.md
+      - name: Hand the notes to the release job
+        id: notes
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          delimiter="notes-$(openssl rand -hex 16)"
+          {
+            echo "notes<<$delimiter"
+            cat "$RUNNER_TEMP/notes.md"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
       - name: Pack and check the tarball contents
         id: pack
         if: steps.version.outputs.publish == 'true'
@@ -169,3 +183,33 @@ jobs:
           }
           npm publish "$tarball" --access public --tag "$DIST_TAG" --ignore-scripts --registry https://registry.npmjs.org/
           echo "Published eslint-plugin-saas-starter@$VERSION with dist-tag $DIST_TAG" >> "$GITHUB_STEP_SUMMARY"
+
+  # Holds the only write token and runs no repository code: no checkout.
+  # It tags the commit that published, so a rerun of this job alone finds
+  # the release it already created.
+  github-release:
+    name: Create the eslint-plugin-saas-starter release
+    needs: [pack, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: eslint-plugin-saas-starter@${{ needs.pack.outputs.version }}
+      DIST_TAG: ${{ needs.pack.outputs.dist-tag }}
+      NOTES: ${{ needs.pack.outputs.notes }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Create the GitHub release from the changelog section
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already has a release"
+            exit 0
+          fi
+          printf '%s\n' "$NOTES" >"$RUNNER_TEMP/notes.md"
+          prerelease=()
+          [ "$DIST_TAG" = latest ] || prerelease=(--prerelease)
+          gh release create "$TAG" --target "$SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest=false "${prerelease[@]}"
