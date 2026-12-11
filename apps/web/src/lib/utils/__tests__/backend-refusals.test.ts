@@ -14,7 +14,7 @@ import {
 	NotificationPreferenceRefusal,
 	NotificationPreferenceRefusalCodec,
 	RateLimitedCodec
-} from '@repo/backend/testing/confect/errorCodecs.ts';
+} from '@repo/backend/confect/errorCodecs.ts';
 import { RateLimited } from '@repo/backend/testing/shared/effect/errors.ts';
 import { getAuthErrorKey } from '../auth-messages';
 import { getConvexErrorCode, getConvexErrorData } from '../convex-errors';

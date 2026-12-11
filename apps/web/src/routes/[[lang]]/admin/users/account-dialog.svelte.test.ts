@@ -13,7 +13,7 @@ import {
 	AdminRefusal,
 	AdminRefusalCodec,
 	UnauthenticatedCodec
-} from '@repo/backend/testing/confect/errorCodecs.ts';
+} from '@repo/backend/confect/errorCodecs.ts';
 import { Unauthenticated } from '@repo/backend/testing/shared/effect/errors.ts';
 import type { ActionEvent } from './data-table-actions.svelte';
 import type { PageData } from './$types';
