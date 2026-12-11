@@ -482,7 +482,6 @@
 				"038f29651bb733e0",
 				"de0ea8e3b4328065"
 			],
-			"verifyAccessToken": ["public", "query", "cd9c36af5340bdb0", "47c3af49d5bbfcfa"],
 			"verifyTestUserEmail": ["public", "mutation", "fc1e15266873dd30", "ea8b91484616e13d"]
 		},
 		"tours": {

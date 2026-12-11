@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "cf0d29b7cf4d8d67",
+	"digest": "2b11e84ab70839a7",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -339,7 +339,6 @@
 			"seedAiChatHistoryRows": ["public", "mutation", "Convex", "Confect"],
 			"seedAuditLogRows": ["public", "mutation", "Convex", "Confect"],
 			"seedSupportNotificationClaim": ["public", "mutation", "Convex", "Confect"],
-			"verifyAccessToken": ["public", "query", "Convex", "Confect"],
 			"verifyTestUserEmail": ["public", "mutation", "Convex", "Confect"]
 		},
 		"tours": {
