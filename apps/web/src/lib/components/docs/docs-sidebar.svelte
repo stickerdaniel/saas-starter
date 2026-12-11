@@ -18,9 +18,9 @@
 		aria-hidden="true"
 		class="absolute top-12 right-2 bottom-0 w-px bg-linear-to-b from-transparent via-border to-transparent"
 	></div>
-	<div class="no-scrollbar flex w-56 flex-col overflow-y-auto ps-2.5">
+	<div class="list no-scrollbar flex w-56 flex-col overflow-y-auto ps-2.5">
 		{#each sections as group (group.section)}
-			<div class="flex flex-col p-2 first:pt-12">
+			<div class="flex flex-col p-2 first:pt-12 last:pb-12">
 				<p class="flex h-8 items-center px-2 text-xs font-medium text-muted-foreground">
 					{group.section}
 				</p>
@@ -46,5 +46,15 @@
 	.rail {
 		top: calc(var(--docs-header-bottom) + 0.6rem);
 		height: calc(100svh - var(--docs-header-bottom) - 6rem);
+	}
+	.list {
+		scroll-padding-block: 2.75rem;
+		mask-image: linear-gradient(
+			to bottom,
+			transparent,
+			#000 2.5rem,
+			#000 calc(100% - 2.5rem),
+			transparent
+		);
 	}
 </style>
