@@ -2,7 +2,9 @@ name: Publish eslint-plugin-saas-starter
 
 # A merge to main that sets a version npm does not have in
 # packages/eslint-plugin/package.json publishes it. A dispatch on main reruns
-# a publish that failed; a published version only reports itself.
+# a publish that failed; a published version only reports itself. When only
+# the GitHub release fails, rerun the failed jobs: a new run or a rerun of all
+# jobs skips the published version and creates no release.
 on:
   push:
     branches: [main]
