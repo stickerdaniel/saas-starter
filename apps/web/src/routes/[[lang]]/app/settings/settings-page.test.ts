@@ -8,6 +8,7 @@ vi.mock('svelte', () =>
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 
 const config = vi.hoisted(() => ({ collaboration: false }));
+const chunk = vi.hoisted(() => ({ fails: false }));
 const location = vi.hoisted(() => ({ url: new URL('https://example.com/en/app/settings') }));
 
 vi.mock('@repo/product-config/src/config/organizations.ts', () => ({
@@ -35,9 +36,10 @@ vi.mock('./email-settings.svelte', stub);
 vi.mock('./security-settings.svelte', stub);
 vi.mock('./privacy-settings.svelte', stub);
 vi.mock('./connected-apps-settings.svelte', stub);
-vi.mock('./organization-settings.svelte', async () => ({
-	default: (await import('./test-fixtures/OrganizationStub.svelte')).default
-}));
+vi.mock('./organization-settings.svelte', async () => {
+	if (chunk.fails) throw new Error('chunk missing');
+	return { default: (await import('./test-fixtures/OrganizationStub.svelte')).default };
+});
 
 import SettingsPageHarness from './test-fixtures/SettingsPageHarness.svelte';
 
@@ -77,6 +79,20 @@ afterEach(async () => {
 });
 
 describe('the settings tabs', () => {
+	it('shows the load failure when the Organization chunk does not load', async () => {
+		config.collaboration = true;
+		chunk.fails = true;
+		await render('?tab=organization');
+
+		await vi.waitFor(() =>
+			expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+				'The organization could not be loaded.'
+			)
+		);
+		expect(organizationShown()).toBe(false);
+		chunk.fails = false;
+	});
+
 	it('has no Organization tab while collaboration is off and falls back to Account', async () => {
 		await render('?tab=organization');
 
@@ -95,6 +111,6 @@ describe('the settings tabs', () => {
 		await unmount(component!);
 		await render('?tab=organization');
 		expect(selected()).toBe('Organization');
-		expect(organizationShown()).toBe(true);
+		await vi.waitFor(() => expect(organizationShown()).toBe(true));
 	});
 });

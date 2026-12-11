@@ -14,7 +14,7 @@
 	import SecuritySettings from './security-settings.svelte';
 	import PrivacySettings from './privacy-settings.svelte';
 	import ConnectedAppsSettings from './connected-apps-settings.svelte';
-	import OrganizationSettings from './organization-settings.svelte';
+	import OrganizationStatus from './organization-status.svelte';
 	import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
 
 	interface Props {
@@ -144,7 +144,13 @@
 			{#if ORGANIZATION_CONFIG.collaboration}
 				<Tabs.Content value="organization" class="space-y-6">
 					{#if activeTab === 'organization'}
-						<OrganizationSettings />
+						{#await import('./organization-settings.svelte')}
+							<OrganizationStatus status="loading" />
+						{:then { default: OrganizationSettings }}
+							<OrganizationSettings />
+						{:catch}
+							<OrganizationStatus status="failed" />
+						{/await}
 					{/if}
 				</Tabs.Content>
 			{/if}
