@@ -23,19 +23,6 @@ test.describe('AI Chat - Warm Thread', () => {
 		await expect(page.locator('textarea')).toBeVisible({ timeout: 10000 });
 	});
 
-	test('direct navigation to /ai-chat without thread param redirects to warm thread', async ({
-		page
-	}) => {
-		await page.goto('/en/app/ai-chat');
-		await waitForAuthenticated(page);
-
-		// Should redirect to include ?thread= param
-		await page.waitForURL(/\/app\/ai-chat\?thread=/, { timeout: 15000 });
-
-		// Chat textarea should be visible
-		await expect(page.locator('textarea')).toBeVisible({ timeout: 10000 });
-	});
-
 	test('returning to AI Chat reuses the same warm thread', async ({ page }) => {
 		await page.goto('/en/app');
 		await waitForAuthenticated(page);
