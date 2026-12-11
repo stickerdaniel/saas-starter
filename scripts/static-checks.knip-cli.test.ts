@@ -355,6 +355,27 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		expect(output).toContain('All checks passed!');
 	}, 45_000);
 
+	it.each([
+		['staged mode', ['--ci', '--scope', 'knip', '--staged']],
+		['an explicit file', ['--ci', '--scope', 'knip', 'README.md']]
+	])(
+		'rejects %s in a knip scope before any command runs',
+		(_label, args) => {
+			const checkout = createCheckerClone();
+			try {
+				const result = runChecker(checkout, args);
+				const output = `${result.stdout}${result.stderr}`;
+
+				expect(result.status, output).toBe(1);
+				expect(output).toContain('--scope knip only supports a full-project run');
+				expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toEqual([]);
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		30_000
+	);
+
 	it.each([['types'], ['format']])(
 		'starts no lint command in a GitHub Actions %s scope',
 		(scope) => {

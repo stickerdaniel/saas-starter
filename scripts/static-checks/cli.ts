@@ -65,6 +65,12 @@ export function parseCli() {
 			'--scope compat only supports a full-project run; omit --staged, file arguments, and --files-from.'
 		);
 	}
+	if (scope === 'knip' && mode !== 'full') {
+		fail(
+			'--scope knip only supports a full-project run; omit --staged, file arguments, and --files-from.',
+			'  Knip checks whole projects. A run without --scope selects the projects of named files.'
+		);
+	}
 
 	// A staged run must end by proving the checked bytes are still the staged bytes, and
 	// that closing argument belongs to the lint-and-types path that owns it. Instead of a
