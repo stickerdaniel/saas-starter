@@ -29,7 +29,7 @@ jobs:
       # scripts/workflow-artifacts.test.ts checks. An app shard spends most of its time on
       # jsdom setup, imports and transforms, which shrink with fewer files per shard. Vitest
       # places files by a hash of their path; scripts/vitest-sequencer.ts deals the 15 heavy
-      # tooling suites (18 to 38 s each) in snake order instead, one or two per tooling shard.
+      # tooling suites in snake order instead, one or two per tooling shard.
       matrix:
         include:
           - { workspace: apps/web, script: 'test:files', project: app, shard: 1, count: 8 }
@@ -47,42 +47,35 @@ jobs:
               script: 'test:files',
               project: backend,
               shard: 1,
-              count: 6
+              count: 5
             }
           - {
               workspace: packages/backend,
               script: 'test:files',
               project: backend,
               shard: 2,
-              count: 6
+              count: 5
             }
           - {
               workspace: packages/backend,
               script: 'test:files',
               project: backend,
               shard: 3,
-              count: 6
+              count: 5
             }
           - {
               workspace: packages/backend,
               script: 'test:files',
               project: backend,
               shard: 4,
-              count: 6
+              count: 5
             }
           - {
               workspace: packages/backend,
               script: 'test:files',
               project: backend,
               shard: 5,
-              count: 6
-            }
-          - {
-              workspace: packages/backend,
-              script: 'test:files',
-              project: backend,
-              shard: 6,
-              count: 6
+              count: 5
             }
           - {
               workspace: packages/backend,
