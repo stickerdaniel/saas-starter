@@ -21,6 +21,7 @@
 	import { authPageURL } from '#lib/utils/url.js';
 	import { userInitials } from '#lib/utils/user-initials.js';
 	import { isRole } from '#lib/organizations/roles.js';
+	import { minuteClock } from '#lib/organizations/minute-clock.svelte.ts';
 
 	let { data } = $props();
 
@@ -48,7 +49,7 @@
 		}
 		if (!invitation.data) return null;
 		if (invitation.data.status !== 'pending') return 'closed';
-		return invitation.data.expiresAt <= Date.now() ? 'expired' : null;
+		return invitation.data.expiresAt <= minuteClock.now ? 'expired' : null;
 	});
 
 	const expiresOn = (expiresAt: number) =>

@@ -7,6 +7,9 @@ import { ConvexError } from 'convex/values';
 vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../../../node_modules/svelte/src/index-client.js')
 );
+vi.mock('svelte/reactivity', () =>
+	vi.importActual('../../../../../../node_modules/svelte/src/reactivity/index-client.js')
+);
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 
 const NOW = Date.UTC(2026, 11, 11, 12);
@@ -160,6 +163,21 @@ describe('the accept-invitation page', () => {
 		expect(navigation.goto).toHaveBeenCalledWith(
 			'/en/signin?redirectTo=%2Fen%2Faccept-invitation%2Finv_1'
 		);
+	});
+
+	it('switches to the expired message when the invitation expires on an open page', async () => {
+		vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+		state.invitation = { ...valid, expiresAt: NOW + 30_000 };
+		await render();
+		expect(button('Accept invitation')).toBeDefined();
+
+		vi.advanceTimersByTime(120_000);
+		await tick();
+
+		expect(document.querySelector('h1')?.textContent?.trim()).toBe('Invitation expired');
+		expect(link('Go to your dashboard')?.getAttribute('href')).toBe('/en/app');
+		expect(button('Accept invitation')).toBeUndefined();
+		expect(button('Decline')).toBeUndefined();
 	});
 
 	it.each([
