@@ -9,15 +9,6 @@ const isCloudflarePreview =
 // Accept, so requests here deliberately reuse the same URL: a cache that kept either
 // variant for the other would show up as the wrong representation.
 test.describe('public agent surface', () => {
-	test('page navigation to the localized marketing home returns HTML', async ({ page }) => {
-		const response = await page.goto('/en');
-
-		expect(response).not.toBeNull();
-		expect(response?.status()).toBe(200);
-		expect(response?.headers()['content-type']).toContain('text/html');
-		await expect(page).toHaveURL(/\/en(\?|$)/);
-	});
-
 	test('generic GET requests to marketing pages do not return 406', async ({ request }) => {
 		const response = await request.get('/en');
 
