@@ -7,7 +7,6 @@ import js from '@eslint/js';
 import convexPlugin from '@convex-dev/eslint-plugin';
 import svelte from 'eslint-plugin-svelte';
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
-import { ESLint } from 'eslint';
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
@@ -114,10 +113,6 @@ const CONVEX_RUNTIME_DIRS = [
 ];
 const convexRuntimeFiles = CONVEX_RUNTIME_DIRS.map((dir) => `${dir}/**/*.ts`);
 const convexRuntimeTrees = CONVEX_RUNTIME_DIRS.map((dir) => `${dir}/**`);
-const { language: eslintJsLanguage } = await new ESLint({
-	cwd: import.meta.dirname,
-	overrideConfigFile: true
-}).calculateConfigForFile(import.meta.filename);
 const FONTLESS_RUNTIME_IMPORT = {
 	name: 'fontless/runtime',
 	message:
@@ -1381,16 +1376,6 @@ export default defineConfig(
 		rules: {
 			'@typescript-eslint/ban-ts-comment': 'off',
 			'@typescript-eslint/no-empty-object-type': 'off'
-		}
-	},
-	// Bun lint parses .ts natively with empty TypeScript node maps. An aliased ESLint JS
-	// language hands these files to installed ESLint, whose typescript-eslint parser fills
-	// the maps that @convex-dev/no-time-or-random-in-queries reads.
-	{
-		files: convexRuntimeFiles,
-		language: 'lint-via-eslint/js',
-		plugins: {
-			'lint-via-eslint': { meta: { namespace: 'js' }, languages: { js: eslintJsLanguage } }
 		}
 	},
 	// Convex best-practice rules; v2 ships an ESLint 9 flat config

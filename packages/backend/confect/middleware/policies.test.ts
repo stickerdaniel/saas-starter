@@ -244,7 +244,8 @@ const harness = () => {
 };
 type Harness = ReturnType<typeof harness>;
 
-const query = (name: string) => makeFunctionReference<'query', Record<string, Value>, string>(name);
+const queryRef = (name: string) =>
+	makeFunctionReference<'query', Record<string, Value>, string>(name);
 const mutation = (name: string) =>
 	makeFunctionReference<'mutation', Record<string, Value>, string | null>(name);
 
@@ -294,35 +295,37 @@ async function rejection(call: Promise<unknown>) {
 
 describe('RequireUser', () => {
 	it('refuses a caller without a session with the Unauthenticated string', async () => {
-		const error = await rejection(harness().query(query('policyProbe/user:whoami'), {}));
+		const error = await rejection(harness().query(queryRef('policyProbe/user:whoami'), {}));
 		expect(error.data).toBe('Unauthenticated');
 	});
 
 	it('provides the signed-in user as CurrentUser', async () => {
 		const t = harness();
 		const { userId, caller } = await signIn(t, 'user');
-		await expect(caller.query(query('policyProbe/user:whoami'), {})).resolves.toBe(userId);
+		await expect(caller.query(queryRef('policyProbe/user:whoami'), {})).resolves.toBe(userId);
 	});
 
 	it('does not cover a subgroup', async () => {
-		await expect(harness().query(query('policyProbe/user/child:open'), {})).resolves.toBe('open');
+		await expect(harness().query(queryRef('policyProbe/user/child:open'), {})).resolves.toBe(
+			'open'
+		);
 	});
 
 	it('refuses before the handler runs its first synchronous step', async () => {
 		handled.length = 0;
 		const t = harness();
-		const error = await rejection(t.query(query('policyProbe/user:marked'), {}));
+		const error = await rejection(t.query(queryRef('policyProbe/user:marked'), {}));
 		expect(error.data).toBe('Unauthenticated');
 		expect(handled).toEqual([]);
 		const { caller } = await signIn(t, 'user');
-		await caller.query(query('policyProbe/user:marked'), {});
+		await caller.query(queryRef('policyProbe/user:marked'), {});
 		expect(handled).toEqual(['marked']);
 	});
 });
 
 describe('CurrentUser per invocation', () => {
 	it.each([
-		['query', (caller: Caller) => caller.query(query('policyProbe/user:whoami'), {})],
+		['query', (caller: Caller) => caller.query(queryRef('policyProbe/user:whoami'), {})],
 		['mutation', (caller: Caller) => caller.mutation(mutation('policyProbe/user:touch'), {})]
 	])('follows the caller across user A, user B, user A in a %s', async (_kind, call) => {
 		const t = harness();
@@ -335,8 +338,8 @@ describe('CurrentUser per invocation', () => {
 	it('refuses a caller without a session after a signed-in call', async () => {
 		const t = harness();
 		const { userId, caller } = await signIn(t, 'user');
-		await expect(caller.query(query('policyProbe/user:whoami'), {})).resolves.toBe(userId);
-		const error = await rejection(t.query(query('policyProbe/user:whoami'), {}));
+		await expect(caller.query(queryRef('policyProbe/user:whoami'), {})).resolves.toBe(userId);
+		const error = await rejection(t.query(queryRef('policyProbe/user:whoami'), {}));
 		expect(error.data).toBe('Unauthenticated');
 	});
 
@@ -376,7 +379,9 @@ describe('VisitorAccess', () => {
 	it.each<Record<string, string>>([{}, { anonymousUserId: 'anon_1' }])(
 		'provides no owner to a caller without a session: %j',
 		async (args) => {
-			await expect(harness().query(query('policyProbe/visitor:owner'), args)).resolves.toBe('none');
+			await expect(harness().query(queryRef('policyProbe/visitor:owner'), args)).resolves.toBe(
+				'none'
+			);
 		}
 	);
 
@@ -384,16 +389,16 @@ describe('VisitorAccess', () => {
 		const t = harness();
 		const { userId, caller } = await signInAs(t, 'visitor');
 		await expect(
-			caller.query(query('policyProbe/visitor:owner'), { anonymousUserId: 'anon_1' })
+			caller.query(queryRef('policyProbe/visitor:owner'), { anonymousUserId: 'anon_1' })
 		).resolves.toBe(userId);
 	});
 
 	it('provides a signed-in user as SupportOwner, whatever id it presents', async () => {
 		const t = harness();
 		const { userId, caller } = await signIn(t, 'user');
-		await expect(caller.query(query('policyProbe/visitor:owner'), {})).resolves.toBe(userId);
+		await expect(caller.query(queryRef('policyProbe/visitor:owner'), {})).resolves.toBe(userId);
 		await expect(
-			caller.query(query('policyProbe/visitor:owner'), { anonymousUserId: 'anon_1' })
+			caller.query(queryRef('policyProbe/visitor:owner'), { anonymousUserId: 'anon_1' })
 		).resolves.toBe(userId);
 	});
 });
