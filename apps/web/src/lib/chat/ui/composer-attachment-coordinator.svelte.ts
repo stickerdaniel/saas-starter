@@ -15,6 +15,7 @@ import {
 import { checkUploadPayload, type UploadProfile } from '@repo/backend/shared/uploads/profiles.ts';
 import { UploadError, type UploadErrorCode } from '@repo/backend/shared/uploads/transfer.ts';
 import { logSafeDiagnostic } from '../../monitoring/safe-diagnostic.js';
+import { randomHex } from '../../utils/random-hex.ts';
 import {
 	AttachmentRefusal,
 	AttachmentTransfer,
@@ -465,7 +466,7 @@ export class ComposerAttachmentCoordinator {
 		if (!hasRoom) return;
 
 		const initialName = filename ?? (file instanceof File ? file.name : 'file');
-		const transferKey = crypto.randomUUID();
+		const transferKey = randomHex(16);
 		const isImageType = file.type.startsWith('image/');
 		const placeholder: Attachment = {
 			type: 'file',
@@ -512,7 +513,7 @@ export class ComposerAttachmentCoordinator {
 		}
 		if (!hasRoom) return;
 
-		const transferKey = crypto.randomUUID();
+		const transferKey = randomHex(16);
 		const attachment: Attachment = {
 			type: 'screenshot',
 			key: transferKey,

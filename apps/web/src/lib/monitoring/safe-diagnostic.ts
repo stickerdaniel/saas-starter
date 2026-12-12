@@ -8,6 +8,8 @@
  * label, a fresh id naming this occurrence, and the fields below.
  */
 
+import { randomHex } from '../utils/random-hex.ts';
+
 export interface SafeDiagnosticFields {
 	/** A name from a closed set the call site owns, such as a frame kind. */
 	operation?: string;
@@ -37,14 +39,6 @@ function token(value: string): string {
 	return TOKEN.test(value) ? value : 'invalid';
 }
 
-function diagnosticId(): string {
-	// Not randomUUID: the browser exposes it only in secure contexts, and a LAN
-	// dev origin is not one.
-	const bytes = new Uint8Array(8);
-	crypto.getRandomValues(bytes);
-	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 /**
  * Writes the line and returns the diagnostic id it names, so a report to
  * Sentry can carry the same id.
@@ -54,7 +48,7 @@ export function logSafeDiagnostic(
 	label: string,
 	fields: SafeDiagnosticFields = {}
 ): string {
-	const id = diagnosticId();
+	const id = randomHex(8);
 	const parts = [label, `diagnostic=${id}`];
 	if (fields.operation !== undefined) parts.push(`operation=${token(fields.operation)}`);
 	if (
