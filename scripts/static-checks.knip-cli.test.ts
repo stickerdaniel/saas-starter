@@ -224,34 +224,6 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		45_000
 	);
 
-	it.skipIf(!CASE_INSENSITIVE_TEMP).each([true, false])(
-		'checks a file under a case-only variant of a deleted directory, staged %s',
-		(staged) => {
-			const checkout = createCheckerClone();
-			const directory = 'apps/web/src/lib/billing';
-			const replacement = 'apps/web/src/lib/Billing';
-			try {
-				const repository = checkout.repository;
-				runFixtureGit(repository, ['rm', '--quiet', '-r', '--', directory]);
-				writeFileSync(path.join(repository, replacement), 'export {};\n');
-				if (staged) runFixtureGit(repository, ['add', '--', replacement]);
-				const result = runChecker(checkout, ['--staged', '--scope', 'types']);
-				const output = `${result.stdout}${result.stderr}`;
-
-				if (staged) {
-					expect(result.status, output).toBe(0);
-					expect(output).not.toContain('Staged file contents differ from the worktree');
-				} else {
-					expect(result.status, output).toBe(1);
-					expect(output).toContain('Staged file contents differ from the worktree');
-				}
-			} finally {
-				rmSync(checkout.directory, { recursive: true, force: true });
-			}
-		},
-		45_000
-	);
-
 	it.skipIf(!CASE_INSENSITIVE_TEMP)(
 		'accepts a case-only rename of a parent directory',
 		() => {

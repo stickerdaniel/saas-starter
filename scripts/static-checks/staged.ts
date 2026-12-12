@@ -9,7 +9,7 @@ import {
 	stagedGitEnv
 } from '../../packages/tooling/src/git-context';
 import { resolveInputs } from './inputs';
-import { assertSafePaths, REPO_ROOT } from './paths';
+import { assertSafePaths, isMissingPathError, REPO_ROOT } from './paths';
 import { fail } from './report';
 
 /**
@@ -20,31 +20,43 @@ import { fail } from './report';
  * inode comparison would hide it. A directory at the removed path, or a file or symlink in place
  * of one of its parent directories, holds none of the removed bytes once the final index tracks that
  * replacement; an unstaged replacement still counts, because checks would read files the
- * commit omits.
+ * commit omits. Windows reports a path below a file as ENOENT rather than ENOTDIR, so both
+ * codes look for the replaced parent.
  */
 function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boolean {
 	const parts = file.split('/');
+	let parent = REPO_ROOT;
+	for (const [depth, part] of parts.slice(0, -1).entries()) {
+		if (!readdirSync(parent).includes(part)) break;
+		parent = path.join(parent, part);
+		const parentStats = lstatSync(parent);
+		if (parentStats.isSymbolicLink()) return !indexPaths.has(parts.slice(0, depth + 1).join('/'));
+		if (!parentStats.isDirectory()) break;
+	}
+	let stats;
+	try {
+		stats = lstatSync(path.join(REPO_ROOT, file));
+	} catch (error) {
+		if (!isMissingPathError(error) && (error as NodeJS.ErrnoException).code !== 'ENOTDIR') {
+			throw error;
+		}
+		const replacedParent = parts
+			.slice(1)
+			.map((_, depth) => parts.slice(0, depth + 1).join('/'))
+			.find(
+				(ancestor) =>
+					lstatSync(path.join(REPO_ROOT, ancestor), { throwIfNoEntry: false })?.isDirectory() ===
+					false
+			);
+		return replacedParent !== undefined && !indexPaths.has(replacedParent);
+	}
+	if (stats.isDirectory()) {
+		return ![...indexPaths].some((indexed) => indexed.startsWith(`${file}/`));
+	}
 	let directory = REPO_ROOT;
-	for (const [depth, part] of parts.entries()) {
-		const entries = readdirSync(directory);
-		if (!entries.includes(part)) {
-			const variant = lstatSync(path.join(directory, part), { throwIfNoEntry: false });
-			if (depth === parts.length - 1 || variant === undefined || variant.isDirectory()) {
-				return false;
-			}
-			const stored =
-				entries.find((entry) => {
-					const stats = lstatSync(path.join(directory, entry));
-					return stats.ino === variant.ino && stats.dev === variant.dev;
-				}) ?? part;
-			return !indexPaths.has([...parts.slice(0, depth), stored].join('/'));
-		}
+	for (const part of parts) {
+		if (!readdirSync(directory).includes(part)) return false;
 		directory = path.join(directory, part);
-		const isDirectory = lstatSync(directory).isDirectory();
-		if (depth === parts.length - 1) {
-			return !isDirectory || ![...indexPaths].some((indexed) => indexed.startsWith(`${file}/`));
-		}
-		if (!isDirectory) return !indexPaths.has(parts.slice(0, depth + 1).join('/'));
 	}
 	return true;
 }
