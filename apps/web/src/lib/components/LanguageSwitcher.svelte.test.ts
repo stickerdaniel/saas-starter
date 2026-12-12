@@ -73,19 +73,31 @@ function menu(): HTMLElement | null {
 	return document.querySelector<HTMLElement>('[role="menu"]');
 }
 
-/** Holds the menu's chunk until the test releases it. */
+/**
+ * Holds the menu's chunk until the test releases it. `requested` and `loaded`
+ * settle with the import, because resolving it goes through the Vitest server
+ * and can outlast a `vi.waitFor` under load.
+ */
 function holdMenuChunk() {
-	let release!: () => void;
-	const gate = new Promise<void>((resolve) => (release = resolve));
-	const chunk = { requested: false, requests: 0, release };
+	const gate = Promise.withResolvers<void>();
+	const requested = Promise.withResolvers<void>();
+	const loaded = Promise.withResolvers<void>();
+	const chunk = {
+		requests: 0,
+		requested: requested.promise,
+		loaded: loaded.promise,
+		release: () => gate.resolve()
+	};
 	vi.doUnmock('@repo/ui/src/components/ui/language-switcher/language-switcher.svelte');
 	vi.doMock(
 		'@repo/ui/src/components/ui/language-switcher/language-switcher.svelte',
 		async (importOriginal) => {
-			chunk.requested = true;
 			chunk.requests += 1;
-			await gate;
-			return importOriginal();
+			requested.resolve();
+			await gate.promise;
+			const module = await importOriginal();
+			loaded.resolve();
+			return module;
 		}
 	);
 	return chunk;
@@ -103,14 +115,15 @@ async function settle(): Promise<void> {
 describe('LanguageSwitcher', () => {
 	it('loads the menu once when the page is idle', async () => {
 		const chunk = holdMenuChunk();
-		expect(chunk.requested).toBe(false);
+		expect(chunk.requests).toBe(0);
 
 		for (const callback of idle.values()) callback();
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
+		await chunk.requested;
 		trigger().dispatchEvent(
 			new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
 		);
 		chunk.release();
+		await chunk.loaded;
 
 		await vi.waitFor(() => expect(menu()).not.toBeNull());
 		await settle();
@@ -134,8 +147,8 @@ describe('LanguageSwitcher', () => {
 
 		const chunk = holdMenuChunk();
 		trigger().dispatchEvent(new PointerEvent('pointerenter'));
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
 		chunk.release();
+		await chunk.loaded;
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-dropdown-menu-trigger]')).not.toBeNull()
 		);
@@ -156,9 +169,9 @@ describe('LanguageSwitcher', () => {
 		trigger().focus();
 		press('Enter');
 		press('Escape');
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
 
 		chunk.release();
+		await chunk.loaded;
 		await vi.waitFor(() =>
 			expect(document.activeElement?.hasAttribute('data-dropdown-menu-trigger')).toBe(true)
 		);
@@ -173,9 +186,9 @@ describe('LanguageSwitcher', () => {
 		trigger().focus();
 		press('Enter');
 		other.focus();
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
 
 		chunk.release();
+		await chunk.loaded;
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-dropdown-menu-trigger]')).not.toBeNull()
 		);
@@ -191,13 +204,14 @@ describe('LanguageSwitcher', () => {
 		trigger().dispatchEvent(
 			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
 		);
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
+		await chunk.requested;
 		await tick();
 		other.dispatchEvent(
 			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
 		);
 
 		chunk.release();
+		await chunk.loaded;
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-dropdown-menu-trigger]')).not.toBeNull()
 		);
@@ -210,11 +224,12 @@ describe('LanguageSwitcher', () => {
 		trigger().dispatchEvent(
 			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
 		);
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
+		await chunk.requested;
 		await tick();
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
 		chunk.release();
+		await chunk.loaded;
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-dropdown-menu-trigger]')).not.toBeNull()
 		);
@@ -237,8 +252,8 @@ describe('LanguageSwitcher', () => {
 		trigger().dispatchEvent(
 			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
 		);
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
 		chunk.release();
+		await chunk.loaded;
 
 		await vi.waitFor(() => expect(menu()).not.toBeNull());
 		await vi.waitFor(() => expect(document.activeElement).toBe(menu()));
@@ -261,10 +276,11 @@ describe('LanguageSwitcher', () => {
 		trigger().dispatchEvent(
 			new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
 		);
-		await vi.waitFor(() => expect(chunk.requested).toBe(true));
+		await chunk.requested;
 		expect(menu()).toBeNull();
 
 		chunk.release();
+		await chunk.loaded;
 		await vi.waitFor(() => expect(menu()).not.toBeNull());
 		await settle();
 		expect(trigger().getAttribute('aria-expanded')).toBe('true');
@@ -278,7 +294,7 @@ describe('LanguageSwitcher', () => {
 			new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
 		);
 		await settle();
-		expect(chunk.requested).toBe(false);
+		expect(chunk.requests).toBe(0);
 
 		trigger().dispatchEvent(
 			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
@@ -287,6 +303,7 @@ describe('LanguageSwitcher', () => {
 			new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
 		);
 		chunk.release();
+		await chunk.loaded;
 		await vi.waitFor(() => expect(menu()).not.toBeNull());
 		await settle();
 		expect(trigger().getAttribute('aria-expanded')).toBe('true');
