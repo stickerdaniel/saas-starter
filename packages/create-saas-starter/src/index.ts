@@ -288,7 +288,7 @@ export async function runCli(
 		if (pendingInstall) {
 			const [first, ...checks] = pendingInstall;
 			io.stdout(
-				'If others can change this project, move it to a private directory before installing.'
+				'If others could have changed this project, do not run the commands below. Create a fresh copy from a trusted revision in a private directory.'
 			);
 			io.stdout(`Run bun ${first.join(' ')} before starting the app.`);
 			for (const check of checks)
