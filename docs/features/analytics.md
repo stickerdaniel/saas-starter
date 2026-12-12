@@ -19,7 +19,7 @@ The app shell ships one tour, `app-shell`, that a new user sees once and anyone 
 3. Add the step to the tour constant in [`tours.ts`](../../apps/web/src/lib/components/tour/tours.ts). `audience: 'admin'` hides it from other roles.
 4. Add the title and body keys to every locale file in `packages/product-config/src/i18n/`.
 
-With analytics allowed, each run sends three events. Every event carries `tour_id`, `trigger` (`auto` or `menu`), `step_count` and `role_scope` (`admin` or `member`).
+The tour sends three event types. Every event carries `tour_id`, `trigger` (`auto` or `menu`), `step_count` and `role_scope` (`admin` or `member`).
 
 | Event                      | When                                              | Extra properties         |
 | -------------------------- | ------------------------------------------------- | ------------------------ |
@@ -27,4 +27,4 @@ With analytics allowed, each run sends three events. Every event carries `tour_i
 | `product_tour_step_viewed` | A step appears for the first time in the run      | `step_number` (1-based)  |
 | `product_tour_finished`    | Done, Skip, Escape, or a navigation to a new page | `outcome`, `step_number` |
 
-A PostHog funnel from `product_tour_started` through `product_tour_step_viewed` filtered by `step_number` to `product_tour_finished` with `outcome = completed` shows where users drop off. Break it down by `role_scope`, since admins see one more step. The funnel counts intent, not saved outcomes: the finished event leaves before the server confirms the outcome, and the analytics route gate can drop an event sent around an accepted navigation. Nothing queues or resends these events. A run that the user abandons by reload or tab close, or that never shows its first step, sends no finished event.
+A PostHog funnel from `product_tour_started` through `product_tour_step_viewed` filtered by `step_number` to `product_tour_finished` with `outcome = completed` shows where users drop off. Break it down by `role_scope`, since admins see one more step. The funnel counts intent, not saved outcomes: the finished event leaves before the server confirms the outcome, and the analytics route gate can drop an event sent around an accepted navigation. Nothing queues or resends these events. A run that the user abandons by reload or tab close, or that never shows its first step, sends no finished event. An automatic start after an abandoned run resumes at the saved step, so that run's first `product_tour_step_viewed` carries the saved `step_number`.
