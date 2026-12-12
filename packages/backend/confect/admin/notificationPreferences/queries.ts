@@ -109,7 +109,7 @@ function applyNotificationRecipientFilters(
 	let filtered = recipients;
 
 	if (args.typeFilter === 'admin') {
-		filtered = filtered.filter((recipient) => recipient.isAdminUser);
+		filtered = [...filtered];
 	} else if (args.typeFilter === 'custom') {
 		filtered = filtered.filter((recipient) => !recipient.isAdminUser);
 	}

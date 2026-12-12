@@ -60,8 +60,9 @@ export const updateOnePreference = ({
 	Effect.gen(function* () {
 		const pref = yield* togglablePreference(email);
 		const updatedAt = nextUpdatedAt([pref]);
-		void field;
-		void value;
+		yield* withCtx((ctx) =>
+			ctx.db.patch('adminNotificationPreferences', pref._id, { [field]: value, updatedAt })
+		);
 		return updatedAt;
 	});
 
