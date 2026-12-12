@@ -19,6 +19,7 @@
 import {
 	CONFECT_CONSTRUCTORS,
 	CONFECT_GENERATED_SERVER,
+	CONFECT_UNBOUND_CONSTRUCTORS,
 	CONFECT_NATIVE_SPECS,
 	CONFECT_PLAIN_SPECS,
 	GENERIC_REGISTRARS,
@@ -43,6 +44,7 @@ const BUILDER_MODULES = [
 ];
 
 const CONFECT_SUBPATH = /^(@confect\/(?:core|server))\/./;
+const CONSTRUCTOR_MODULES = { ...CONFECT_CONSTRUCTORS, ...CONFECT_UNBOUND_CONSTRUCTORS };
 const CONSTRUCTOR_ROOTS = new Map(
 	Object.entries(CONFECT_CONSTRUCTORS).flatMap(([root, names]) => names.map((name) => [name, root]))
 );
@@ -246,7 +248,7 @@ export default {
 					: undefined;
 			}
 			if (GENERATED_SERVER_PACKAGE_PATH.test(source)) return CONFECT_GENERATED_SERVER;
-			return source !== CONFECT_GENERATED_SERVER && Object.hasOwn(CONFECT_CONSTRUCTORS, source)
+			return source !== CONFECT_GENERATED_SERVER && Object.hasOwn(CONSTRUCTOR_MODULES, source)
 				? source
 				: undefined;
 		}
@@ -318,7 +320,7 @@ export default {
 					data: { root: subpath[1], source }
 				});
 			} else if (constructorModule(source)) {
-				const names = CONFECT_CONSTRUCTORS[constructorModule(source)];
+				const names = CONSTRUCTOR_MODULES[constructorModule(source)];
 				const exported =
 					node.type === 'ExportAllDeclaration'
 						? builderModule(source)
@@ -604,6 +606,18 @@ export default {
 			}
 		}
 
+		function checkUnboundImport(node) {
+			for (const specifier of node.specifiers) {
+				if (specifier.type === 'ImportNamespaceSpecifier') {
+					context.report({
+						node: specifier,
+						messageId: 'namespaceImport',
+						data: { module: node.source.value }
+					});
+				}
+			}
+		}
+
 		function checkConfectImport(node, names) {
 			for (const specifier of node.specifiers) {
 				if (specifier.type === 'ImportNamespaceSpecifier') {
@@ -677,6 +691,10 @@ export default {
 					}
 				}
 				const constructors = constructorModule(node.source.value);
+				if (Object.hasOwn(CONFECT_UNBOUND_CONSTRUCTORS, constructors ?? '')) {
+					checkUnboundImport(node);
+					return;
+				}
 				const confect = constructors ? CONFECT_CONSTRUCTORS[constructors] : undefined;
 				if (confect) {
 					checkConfectImport(node, confect);

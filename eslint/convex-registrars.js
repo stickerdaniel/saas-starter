@@ -28,6 +28,11 @@ export const CONFECT_CONSTRUCTORS = {
 	[CONFECT_GENERATED_SERVER]: ['FunctionImpl', 'GroupImpl']
 };
 
+/** Packages that export the implementation builders without the schema binding. */
+export const CONFECT_UNBOUND_CONSTRUCTORS = {
+	'@confect/server': ['FunctionImpl', 'GroupImpl']
+};
+
 export const CONFECT_NATIVE_SPECS = [
 	'publicQuery',
 	'internalQuery',

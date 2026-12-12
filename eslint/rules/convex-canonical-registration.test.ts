@@ -793,10 +793,13 @@ describe('convex-canonical-registration ratchet', () => {
 		['a constructor from a local module', `import { FunctionImpl } from './constructors';`],
 		['a re-exported constructor', `export { FunctionSpec } from '@confect/core';`],
 		['a re-exported generated server', `export * from './_generated/server';`],
-		['a constructor from the unbound package', `import { FunctionImpl } from '@confect/server';`]
+		['a constructor from the unbound package', `import { FunctionImpl } from '@confect/server';`],
+		['a namespace import of the unbound package', `import * as Confect from '@confect/server';`],
+		['a re-exported unbound package', `export * from '@confect/server';`],
+		['a re-exported unbound constructor', `export { FunctionImpl } from '@confect/server';`]
 	])('reports %s', (_label, code) => {
 		expect(ratchetMessageIds(code, 'confect/helpers.ts')).toEqual([
-			expect.stringMatching(/^(constructorSubpath|reexport)$/)
+			expect.stringMatching(/^(constructorSubpath|reexport|namespaceImport)$/)
 		]);
 	});
 
