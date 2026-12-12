@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
+import { MCP_SERVER } from '@repo/backend/shared/mcp/server.ts';
 import { GET as getResourceMetadata } from '../../routes/.well-known/oauth-protected-resource/[...path]/+server';
 import { GET as getServerCard } from '../../routes/.well-known/mcp/server-card.json/+server';
 import { POST as postMcp } from '../../routes/mcp/+server';
@@ -87,7 +88,7 @@ describe('MCP server card', () => {
 		const card = await response.json();
 
 		expect(card).toMatchObject({
-			name: 'com.example.app/saas-starter',
+			name: `com.example.app/${MCP_SERVER.name}`,
 			websiteUrl: `${APP}/`,
 			remotes: [
 				{
