@@ -28,12 +28,7 @@
 		<ul class="flex flex-col gap-3">
 			{#each links as link (link.path)}
 				<li>
-					<a
-						href={resolve(link.path)}
-						aria-current={link.current ? 'page' : undefined}
-						class="text-2xl font-medium"
-						onclick={onnavigate}
-					>
+					<a href={resolve(link.path)} class="text-2xl font-medium" onclick={onnavigate}>
 						{link.label}
 					</a>
 				</li>

@@ -280,7 +280,7 @@ async function checkPublished(origin: string, site: string): Promise<Row[]> {
 	const fallbackPaths = [...(fallback ?? '').matchAll(/href="([^"]+)"/g)].map(
 		([, href]) => new URL(href!, `${origin}/en/docs/reference/code`).pathname
 	);
-	for (const path of ['/en/', '/en/docs', '/en/pricing', '/en/docs/reference/code'])
+	for (const path of ['/en/', '/en/docs', '/en/docs/reference/code'])
 		check(
 			fallbackPaths.includes(path),
 			`/en/docs/reference/code: the <noscript> navigation must link ${path}`

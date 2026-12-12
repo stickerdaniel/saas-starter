@@ -766,7 +766,8 @@
 			"important": "Important",
 			"warning": "Warning",
 			"caution": "Caution"
-		}
+		},
+		"breadcrumb": "Docs"
 	},
 	"email": {
 		"admin_reply": {
@@ -1171,6 +1172,7 @@
 		"dashboard": "Dashboard",
 		"get_started": "Get Started",
 		"home": "Home",
+		"live_demo": "Live demo",
 		"login": "Login",
 		"pricing": "Pricing",
 		"signup": "Sign up"
