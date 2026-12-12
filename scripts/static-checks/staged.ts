@@ -9,7 +9,7 @@ import {
 	stagedGitEnv
 } from '../../packages/tooling/src/git-context';
 import { resolveInputs } from './inputs';
-import { assertSafePaths, isMissingPathError, REPO_ROOT } from './paths';
+import { assertSafePaths, REPO_ROOT } from './paths';
 import { fail } from './report';
 
 /**
@@ -20,38 +20,19 @@ import { fail } from './report';
  * inode comparison would hide it. A directory at the removed path, or a file or symlink in place
  * of one of its parent directories, holds none of the removed bytes once the final index tracks that
  * replacement; an unstaged replacement still counts, because checks would read files the
- * commit omits. Windows reports a path below a file as ENOENT rather than ENOTDIR, so both
- * codes look for the replaced parent.
+ * commit omits.
  */
 function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boolean {
 	const parts = file.split('/');
-	let stats;
-	try {
-		stats = lstatSync(path.join(REPO_ROOT, file));
-	} catch (error) {
-		if (!isMissingPathError(error) && (error as NodeJS.ErrnoException).code !== 'ENOTDIR') {
-			throw error;
-		}
-		const replacedParent = parts
-			.slice(1)
-			.map((_, depth) => parts.slice(0, depth + 1).join('/'))
-			.find(
-				(ancestor) =>
-					lstatSync(path.join(REPO_ROOT, ancestor), { throwIfNoEntry: false })?.isDirectory() ===
-					false
-			);
-		return replacedParent !== undefined && !indexPaths.has(replacedParent);
-	}
-	if (stats.isDirectory()) {
-		return ![...indexPaths].some((indexed) => indexed.startsWith(`${file}/`));
-	}
 	let directory = REPO_ROOT;
 	for (const [depth, part] of parts.entries()) {
 		if (!readdirSync(directory).includes(part)) return false;
 		directory = path.join(directory, part);
-		if (depth < parts.length - 1 && lstatSync(directory).isSymbolicLink()) {
-			return !indexPaths.has(parts.slice(0, depth + 1).join('/'));
+		const isDirectory = lstatSync(directory).isDirectory();
+		if (depth === parts.length - 1) {
+			return !isDirectory || ![...indexPaths].some((indexed) => indexed.startsWith(`${file}/`));
 		}
+		if (!isDirectory) return !indexPaths.has(parts.slice(0, depth + 1).join('/'));
 	}
 	return true;
 }

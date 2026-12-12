@@ -181,9 +181,13 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		45_000
 	);
 
-	it.skipIf(process.platform === 'win32').each([true, false])(
-		'checks a directory replaced by a symlink to a tracked copy with the link staged: %s',
-		(staged) => {
+	it.skipIf(process.platform === 'win32').each([
+		{ staged: true, shadowed: false },
+		{ staged: false, shadowed: false },
+		{ staged: true, shadowed: true }
+	])(
+		'checks a directory replaced by a symlink to a tracked copy, staged $staged, removed file shadowed by a directory $shadowed',
+		({ staged, shadowed }) => {
 			const checkout = createCheckerClone();
 			const directory = 'apps/web/src/lib/billing';
 			const copy = 'docs/billing';
@@ -192,6 +196,12 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				cpSync(path.join(repository, directory), path.join(repository, copy), {
 					recursive: true
 				});
+				if (shadowed) {
+					const shadow = path.join(repository, copy, 'checkout-result.ts');
+					rmSync(shadow);
+					mkdirSync(shadow);
+					writeFileSync(path.join(shadow, 'index.txt'), 'shadow\n');
+				}
 				runFixtureGit(repository, ['add', '--', copy]);
 				runFixtureGit(repository, ['rm', '--quiet', '--cached', '-r', '--', directory]);
 				rmSync(path.join(repository, directory), { recursive: true });
