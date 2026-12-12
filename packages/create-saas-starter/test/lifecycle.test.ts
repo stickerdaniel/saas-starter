@@ -590,6 +590,21 @@ describe('template profiles', () => {
 		expect(run.messages.filter((message) => message.includes('bun install'))).toEqual(lines);
 	});
 
+	it('prints the infra install last with --skip-install', async ({ signal }) => {
+		const entries = changedEntries(workspaceTemplateEntries(), {
+			'infra/package.json': JSON.stringify({ name: 'saas-starter-infra', private: true })
+		});
+		const run = await runProfile(signal, entries, ['--skip-install']);
+
+		expect(run.code).toBe(0);
+		expect(run.installs).toEqual([]);
+		expect(run.messages.filter((message) => message.includes('bun install'))).toEqual([
+			'Run bun install before starting the app.',
+			'Then run bun install --frozen-lockfile to check the lockfile.',
+			'Then run bun install --frozen-lockfile --cwd infra to check the lockfile.'
+		]);
+	});
+
 	it.for([
 		{ label: 'without the test suite', args: ['--without-tests'] },
 		{ label: 'with the test suite', args: [] }

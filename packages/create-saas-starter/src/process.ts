@@ -321,7 +321,7 @@ export const hasInfraPackage = (target: string): boolean =>
 export function installSteps(
 	version: TemplateSetupVersion,
 	omitting: boolean,
-	withInfra = false
+	withInfra: boolean
 ): InstallSteps {
 	const [first, ...rest] = SETUP_PROTOCOLS[version].installs(omitting);
 	return withInfra ? [first, ...rest, INFRA_INSTALL] : [first, ...rest];

@@ -282,7 +282,7 @@ export async function runCli(
 		io.stdout(`Created ${options.brand} at ${target.path}`);
 		io.stdout(navigation(target.path));
 		if (state === 'needs-install') {
-			const [first, ...checks] = installSteps(version, omitting);
+			const [first, ...checks] = installSteps(version, omitting, hasInfraPackage(target.path));
 			io.stdout(`Run bun ${first.join(' ')} before starting the app.`);
 			for (const check of checks)
 				io.stdout(`Then run bun ${check.join(' ')} to check the lockfile.`);
