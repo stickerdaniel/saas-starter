@@ -71,64 +71,63 @@ test.describe('Admin Settings Page', () => {
 		await expect(page.getByTestId(`recipient-row-${testEmail}`)).not.toBeVisible({ timeout: 5000 });
 	});
 
-	test('filters recipients by type', async ({ page }) => {
-		// Wait for table to load
+	test('filters recipients by type', async ({ page, workerAccounts }) => {
 		await expect.poll(async () => page.getByTestId('recipients-loading').count()).toBe(0);
 
-		// Auto-wait for at least one recipient row (the admin user always exists)
-		const allRows = page.locator('[data-testid^="recipient-row-"]');
-		await expect(allRows.first()).toBeVisible();
+		const adminEmail = workerAccounts.admin.email;
+		const [adminLocalPart, domain] = adminEmail.split('@');
+		const customEmail = `${adminLocalPart}-custom-${Date.now()}@${domain}`;
+		ownTestEmail(customEmail);
+		await page.getByTestId('add-email-button').click();
+		await page.getByTestId('add-email-input').fill(customEmail);
+		await page.getByTestId('add-email-submit').click();
+		await expect(page.getByTestId('add-email-input')).toBeHidden();
 
-		// Open filter dropdown
+		await page.getByTestId('admin-settings-search').fill(adminLocalPart);
+		const customRow = page.getByTestId(`recipient-row-${customEmail}`);
+		await expect(customRow).toBeVisible();
+		await expect(page.getByTestId(`recipient-row-${adminEmail}`)).toBeVisible();
+
 		await page.getByTestId('admin-settings-type-filter-trigger').click();
-
-		// Select admin filter
 		await page.getByTestId('admin-settings-type-filter-admin').click();
+		await expect
+			.poll(async () => {
+				const rows = await page
+					.locator('[data-testid^="recipient-row-"]')
+					.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-testid')));
+				return (
+					rows.includes(`recipient-row-${adminEmail}`) &&
+					!rows.includes(`recipient-row-${customEmail}`)
+				);
+			})
+			.toBe(true);
 
-		// Verify filter is applied (clear button appears)
-		await expect(page.getByTestId('admin-settings-filter-clear')).toBeVisible();
-
-		// Clear filter
 		await page.getByTestId('admin-settings-filter-clear').click();
-
-		// Verify filter is cleared (clear button disappears)
-		await expect(page.getByTestId('admin-settings-filter-clear')).not.toBeVisible();
+		await expect(customRow).toBeVisible();
 	});
 
 	test('toggles notification preference', async ({ page, workerAccounts }) => {
-		// Wait for table to load
-		await expect.poll(async () => page.getByTestId('recipients-loading').count()).toBe(0);
-
 		const email = workerAccounts.admin.email;
-		await page.getByTestId('admin-settings-search').fill(email);
-		await expect(page.getByTestId(`recipient-row-${email}`)).toBeVisible();
-
-		// Find a toggle checkbox for this recipient (the toggle column renders unconditionally)
+		const openFiltered = () =>
+			page.goto(`/en/admin/settings?${new URLSearchParams({ search: email })}`, {
+				waitUntil: 'domcontentloaded'
+			});
+		await openFiltered();
 		const toggle = page.getByTestId(`toggle-notifyNewSupportTickets-${email}`);
 		await expect(toggle).toBeVisible();
-
-		// Get initial state
 		const initialChecked = await toggle.isChecked();
+		const settled = (checked: boolean) =>
+			page.getByText(`New ticket notifications ${checked ? 'enabled' : 'disabled'}`);
 
-		// Click to toggle
 		await toggle.click();
+		await expect(settled(!initialChecked)).toBeVisible();
+		await openFiltered();
+		await expect(toggle).toBeChecked({ checked: !initialChecked });
 
-		// Wait for state to change (more reliable than waitForTimeout)
-		if (initialChecked) {
-			await expect(toggle).not.toBeChecked({ timeout: 5000 });
-		} else {
-			await expect(toggle).toBeChecked({ timeout: 5000 });
-		}
-
-		// Toggle back to original state
 		await toggle.click();
-
-		// Wait for state to be restored
-		if (initialChecked) {
-			await expect(toggle).toBeChecked({ timeout: 5000 });
-		} else {
-			await expect(toggle).not.toBeChecked({ timeout: 5000 });
-		}
+		await expect(settled(initialChecked)).toBeVisible();
+		await openFiltered();
+		await expect(toggle).toBeChecked({ checked: initialChecked });
 	});
 
 	test('removes custom email recipient', async ({ page }) => {
