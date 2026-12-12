@@ -10,7 +10,7 @@ The full decision rule and the order of mechanisms live in the [Regression guard
 
 ## Worktrees
 
-Each worktree gets its own isolated Convex backend, port, and auth secret via [convex-vite-plugin](https://github.com/juliusmarminge/agent-tools/tree/main/packages/convex-vite-plugin). Run `bun run worktree feature/dark-mode --open-editor cursor` (or `code`) to create one with all local env vars copied over, or use the VS Code task. Work on multiple features in parallel without stepping on each other.
+Each worktree gets its own isolated Convex backend, port, and auth secret via [convex-vite](https://github.com/stickerdaniel/convex-vite). The first local run downloads the pinned Convex backend once into `~/.convex-vite/backends`; later runs start offline. Run `bun run worktree feature/dark-mode --open-editor cursor` (or `code`) to create one with all local env vars copied over, or use the VS Code task. Work on multiple features in parallel without stepping on each other.
 
 ## Type-Safe Environment Variables
 

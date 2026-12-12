@@ -1,4 +1,4 @@
-import type { ConvexLocalOptions } from 'convex-vite-plugin';
+import type { PinnedAsset } from 'convex-vite';
 
 export const LOCAL_CONVEX_BINARY_VERSION =
 	'precompiled-2026-12-11-e6ab18c' satisfies `precompiled-${string}`;
@@ -26,7 +26,7 @@ export const LOCAL_CONVEX_BINARY_ASSETS = {
 	}
 } satisfies Record<
 	`${typeof LOCAL_CONVEX_BINARY_VERSION}/convex-local-backend-${string}.zip`,
-	NonNullable<ConvexLocalOptions['binaryAssets']>[string]
+	PinnedAsset
 >;
 
 export const LOCAL_CONVEX_READY_TIMEOUT_MS = 60_000;
