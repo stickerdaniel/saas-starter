@@ -26,7 +26,15 @@ function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boole
 	const parts = file.split('/');
 	let directory = REPO_ROOT;
 	for (const [depth, part] of parts.entries()) {
-		if (!readdirSync(directory).includes(part)) return false;
+		const entries = readdirSync(directory);
+		if (!entries.includes(part)) {
+			const variant = lstatSync(path.join(directory, part), { throwIfNoEntry: false });
+			if (depth === parts.length - 1 || variant === undefined || variant.isDirectory()) {
+				return false;
+			}
+			const stored = entries.find((entry) => entry.toLowerCase() === part.toLowerCase()) ?? part;
+			return !indexPaths.has([...parts.slice(0, depth), stored].join('/'));
+		}
 		directory = path.join(directory, part);
 		const isDirectory = lstatSync(directory).isDirectory();
 		if (depth === parts.length - 1) {
