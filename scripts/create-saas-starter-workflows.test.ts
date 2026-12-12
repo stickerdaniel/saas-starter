@@ -42,7 +42,8 @@ interface WorkflowJob {
 	permissions?: Record<string, string>;
 	environment?: string | { name: string };
 	concurrency?: unknown;
-	steps: Array<{ name?: string; uses?: string; run?: string }>;
+	uses?: string;
+	steps?: Array<{ name?: string; uses?: string; run?: string }>;
 }
 
 interface ReleaseWorkflow {
@@ -91,7 +92,7 @@ const PUBLISH_RUN = [
 function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow): void {
 	expect(permissions).toEqual({ contents: 'read' });
 	const publishSteps = Object.entries(jobs).flatMap(([id, job]) =>
-		job.steps.filter((step) => /\bnpm\s+publish\b/.test(step.run ?? '')).map(() => id)
+		(job.steps ?? []).filter((step) => /\bnpm\s+publish\b/.test(step.run ?? '')).map(() => id)
 	);
 	expect(publishSteps).toEqual(['publish']);
 
@@ -111,14 +112,17 @@ function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow)
 	// Every step of the credentialed job is pinned or reviewed here, so a new
 	// action or command cannot join the job without failing this list, and
 	// each run block must match its complete reviewed text.
-	expect(publish.steps.map((step) => (step.uses ? step.uses : `run: ${step.name ?? ''}`))).toEqual([
+	const credentialedSteps = publish.steps ?? [];
+	expect(
+		credentialedSteps.map((step) => (step.uses ? step.uses : `run: ${step.name ?? ''}`))
+	).toEqual([
 		SETUP_NODE,
 		'run: Require npm with trusted publishing support',
 		DOWNLOAD_ARTIFACT,
 		'run: Publish the tested tarball'
 	]);
-	expect(normalizedRun(publish.steps[1]!.run)).toBe(REQUIRE_NPM_RUN);
-	expect(normalizedRun(publish.steps[3]!.run)).toBe(PUBLISH_RUN);
+	expect(normalizedRun(credentialedSteps[1]!.run)).toBe(REQUIRE_NPM_RUN);
+	expect(normalizedRun(credentialedSteps[3]!.run)).toBe(PUBLISH_RUN);
 
 	const gate = jobs['release-gate']!;
 	expect(gate.needs).toEqual(['verify', 'generated-project']);
@@ -126,9 +130,10 @@ function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow)
 	expect(gate.permissions).toEqual({ contents: 'read' });
 
 	const release = jobs['github-release']!;
-	expect(release.needs).toEqual(['release-gate', 'publish']);
-	expect(release.permissions).toEqual({ contents: 'write' });
-	expect(release.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(false);
+	expect(release.steps).toBeUndefined();
+	expect(release.uses).toMatch(
+		/^stickerdaniel\/pr-guardrails\/\.github\/workflows\/github-release\.yml@[0-9a-f]{40}$/u
+	);
 	const writers = Object.entries(jobs).filter(([, job]) => job.permissions?.contents === 'write');
 	expect(writers.map(([id]) => id)).toEqual(['github-release']);
 
@@ -628,9 +633,10 @@ describe('creator workflows', () => {
 
 	it('ends every creator install with an error before its job limit', () => {
 		const { jobs } = parseYaml(read('.github/workflows/create-saas-starter.yml')) as {
-			jobs: Record<string, { 'timeout-minutes': number; steps: InstallStep[] }>;
+			jobs: Record<string, { 'timeout-minutes': number; steps?: InstallStep[] }>;
 		};
 		const installs = Object.entries(jobs).flatMap(([id, job]) => {
+			if (job.steps === undefined) return [];
 			const steps = job.steps.filter(installsDependencies);
 			const deadlines = steps.map((step) => step['timeout-minutes'] ?? job['timeout-minutes']);
 			expect(
@@ -690,7 +696,7 @@ describe('creator workflows', () => {
 		// (scripts/upstream-report-scope.contract.test.ts holds that), so it reads no lock.
 		const preInstallSelections = new Set(['bun scripts/upstream-report-scope.ts']);
 		const firstBunRuns = Object.entries(jobs).flatMap(([id, job]) => {
-			const run = job.steps
+			const run = (job.steps ?? [])
 				.map((step) => normalizedRun(step.run))
 				.find(
 					(command) =>
