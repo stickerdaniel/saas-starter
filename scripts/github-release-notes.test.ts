@@ -20,30 +20,54 @@ interface Step {
 	run?: string;
 }
 
-const workflow = parseYaml(
-	readFileSync(
-		path.resolve(import.meta.dirname, '../.github/workflows/publish-eslint-plugin.yml'),
-		'utf8'
-	)
-) as { jobs: Record<string, { steps: Step[] }> };
-
-function script(job: string, find: (step: Step) => boolean): string {
-	const run = workflow.jobs[job]!.steps.find(find)?.run;
-	expect(run, `${job} lacks the step`).toBeDefined();
-	return run!;
+interface Release {
+	workflow: string;
+	producer: string;
+	producerLabel: string;
+	tag: string;
+	distTags: boolean;
 }
 
-const RECORD = script('pack', (step) => step.id === 'notes');
-const REQUIRE = script(
-	'github-release',
-	(step) => step.name === 'Require the recorded release notes'
-);
-const CREATE = script(
-	'github-release',
-	(step) => step.name === 'Create the GitHub release from the composed notes'
-);
+const WORKFLOWS = path.resolve(import.meta.dirname, '../.github/workflows');
 
-const TAG = 'eslint-plugin-saas-starter@0.2.0';
+const RELEASES = (
+	[
+		{
+			workflow: 'publish-eslint-plugin.yml',
+			producer: 'pack',
+			producerLabel: 'pack job',
+			tag: 'eslint-plugin-saas-starter@0.2.0',
+			distTags: true
+		},
+		{
+			workflow: 'create-saas-starter.yml',
+			producer: 'release-gate',
+			producerLabel: 'release gate',
+			tag: 'create-saas-starter@0.4.0',
+			distTags: false
+		}
+	] satisfies Release[]
+).filter((release) => existsSync(path.join(WORKFLOWS, release.workflow)));
+
+function steps(release: Release) {
+	const workflow = parseYaml(readFileSync(path.join(WORKFLOWS, release.workflow), 'utf8')) as {
+		jobs: Record<string, { steps: Step[] }>;
+	};
+	const script = (job: string, find: (step: Step) => boolean): string => {
+		const run = workflow.jobs[job]!.steps.find(find)?.run;
+		expect(run, `${release.workflow} ${job} lacks the step`).toBeDefined();
+		return run!;
+	};
+	return {
+		record: script(release.producer, (step) => step.id === 'notes'),
+		require: script('github-release', (step) => step.name === 'Require the recorded release notes'),
+		create: script(
+			'github-release',
+			(step) => step.name === 'Create the GitHub release from the composed notes'
+		)
+	};
+}
+
 const SHA = 'a'.repeat(40);
 const NOTES = '## Features\n\n- Ship a rule ([#1](https://github.com/o/r/pull/1)) by @someone\n';
 
@@ -76,7 +100,7 @@ let nextId: number;
 
 beforeEach(({ skip }) => {
 	if (process.platform === 'win32') skip('The release steps are bash with sha256sum.');
-	root = mkdtempSync(path.join(tmpdir(), 'plugin-notes-'));
+	root = mkdtempSync(path.join(tmpdir(), 'release-notes-'));
 	for (const directory of ['bin', 'releases']) mkdirSync(path.join(root, directory));
 	writeFileSync(path.join(root, 'bin/gh'), GH_STUB);
 	chmodSync(path.join(root, 'bin/gh'), 0o755);
@@ -104,64 +128,68 @@ function bash(source: string, environment: Record<string, string>) {
 	});
 }
 
-// One pack attempt: compose, upload with overwrite, record. The upload
-// replaces the run's earlier release-notes artifact under a new id.
-function produce(notes: string, attempt: number): Witness & { summary: string } {
-	const temp = path.join(root, `pack-${attempt}`);
-	mkdirSync(temp);
-	writeFileSync(path.join(temp, 'notes.md'), notes);
-	store.clear();
-	const artifactId = String(nextId++);
-	store.set(artifactId, readFileSync(path.join(temp, 'notes.md')));
-	const output = path.join(temp, 'output');
-	const summary = path.join(temp, 'summary');
-	const result = bash(RECORD, {
-		RUNNER_TEMP: temp,
-		ARTIFACT_ID: artifactId,
-		GITHUB_OUTPUT: output,
-		GITHUB_STEP_SUMMARY: summary,
-		GITHUB_RUN_ATTEMPT: String(attempt)
-	});
-	expect(result.status, result.stderr).toBe(0);
-	const sha256 = /^sha256=([0-9a-f]{64})$/m.exec(readFileSync(output, 'utf8'))?.[1];
-	expect(sha256).toBeDefined();
-	return { artifactId, sha256: sha256!, summary: readFileSync(summary, 'utf8') };
-}
-
-// One github-release attempt. The download writes nothing for an unknown id,
-// so the create step must fail on its own.
-function release(witness: Witness, options: { failCreate?: boolean; distTag?: string } = {}) {
-	const temp = mkdtempSync(path.join(root, 'release-'));
-	const environment = {
-		RUNNER_TEMP: temp,
-		TAG,
-		SHA,
-		GH_REPO: 'o/r',
-		DIST_TAG: options.distTag ?? 'latest',
-		NOTES_ARTIFACT_ID: witness.artifactId,
-		NOTES_SHA256: witness.sha256,
-		...(options.failCreate ? { GH_CREATE_FAIL: '1' } : {})
-	};
-	const required = bash(REQUIRE, environment);
-	if (required.status !== 0) return required;
-	downloads.push(witness.artifactId);
-	const bytes = store.get(witness.artifactId);
-	mkdirSync(path.join(temp, 'notes'));
-	if (bytes) writeFileSync(path.join(temp, 'notes/notes.md'), bytes);
-	return bash(CREATE, environment);
-}
-
-const published = () => {
-	const file = path.join(root, 'releases', TAG);
-	return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-};
 const ghCalls = () => {
 	const file = path.join(root, 'gh.log');
 	return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [];
 };
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
-describe('eslint plugin release notes transport', () => {
+describe.each(RELEASES)('$workflow release notes transport', (spec) => {
+	const { record, require: requireNotes, create } = steps(spec);
+	const TAG = spec.tag;
+
+	// One producer attempt: compose, upload with overwrite, record. The upload
+	// replaces the run's earlier release-notes artifact under a new id.
+	function produce(notes: string, attempt: number): Witness & { summary: string } {
+		const temp = path.join(root, `producer-${attempt}`);
+		mkdirSync(temp);
+		writeFileSync(path.join(temp, 'notes.md'), notes);
+		store.clear();
+		const artifactId = String(nextId++);
+		store.set(artifactId, readFileSync(path.join(temp, 'notes.md')));
+		const output = path.join(temp, 'output');
+		const summary = path.join(temp, 'summary');
+		const result = bash(record, {
+			RUNNER_TEMP: temp,
+			ARTIFACT_ID: artifactId,
+			GITHUB_OUTPUT: output,
+			GITHUB_STEP_SUMMARY: summary,
+			GITHUB_RUN_ATTEMPT: String(attempt)
+		});
+		expect(result.status, result.stderr).toBe(0);
+		const sha256 = /^sha256=([0-9a-f]{64})$/m.exec(readFileSync(output, 'utf8'))?.[1];
+		expect(sha256).toBeDefined();
+		return { artifactId, sha256: sha256!, summary: readFileSync(summary, 'utf8') };
+	}
+
+	// One github-release attempt. The download writes nothing for an unknown id,
+	// so the create step must fail on its own.
+	function release(witness: Witness, options: { failCreate?: boolean; distTag?: string } = {}) {
+		const temp = mkdtempSync(path.join(root, 'release-'));
+		const environment = {
+			RUNNER_TEMP: temp,
+			TAG,
+			SHA,
+			GH_REPO: 'o/r',
+			DIST_TAG: options.distTag ?? 'latest',
+			NOTES_ARTIFACT_ID: witness.artifactId,
+			NOTES_SHA256: witness.sha256,
+			...(options.failCreate ? { GH_CREATE_FAIL: '1' } : {})
+		};
+		const required = bash(requireNotes, environment);
+		if (required.status !== 0) return required;
+		downloads.push(witness.artifactId);
+		const bytes = store.get(witness.artifactId);
+		mkdirSync(path.join(temp, 'notes'));
+		if (bytes) writeFileSync(path.join(temp, 'notes/notes.md'), bytes);
+		return bash(create, environment);
+	}
+
+	const published = () => {
+		const file = path.join(root, 'releases', TAG);
+		return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+	};
+
 	it('publishes the composed notes byte for byte and records the witness', () => {
 		const witness = produce(NOTES, 1);
 
@@ -174,10 +202,10 @@ describe('eslint plugin release notes transport', () => {
 		expect(witness.summary).toContain(witness.sha256);
 		expect(witness.summary).toContain('run attempt 1');
 		expect(ghCalls().at(-1)).toContain(`release create ${TAG} --target ${SHA} --title ${TAG}`);
-		expect(ghCalls().at(-1)).toMatch(/ --prerelease=false$/);
+		expect(ghCalls().at(-1)).toMatch(/ --latest=false --prerelease=false$/);
 	});
 
-	it('marks a next dist-tag release as a prerelease', () => {
+	it.runIf(spec.distTags)('marks a next dist-tag release as a prerelease', () => {
 		const result = release(produce(NOTES, 1), { distTag: 'next' });
 
 		expect(result.status, result.stderr).toBe(0);
@@ -265,7 +293,7 @@ describe('eslint plugin release notes transport', () => {
 		const result = release(witness);
 
 		expect(result.status).not.toBe(0);
-		expect(result.stdout).toContain('is not the release notes the pack job recorded');
+		expect(result.stdout).toContain(`is not the release notes the ${spec.producerLabel} recorded`);
 		expect(ghCalls()).toEqual([]);
 	});
 });
