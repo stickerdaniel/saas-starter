@@ -65,9 +65,11 @@ export function localConvexMode(env: NodeJS.ProcessEnv): LocalConvexMode | undef
 	return (lifecycle === 'dev' || lifecycle === 'dev:test') && !env.CI ? lifecycle : undefined;
 }
 
-export function parseDeployTimeout(env: NodeJS.ProcessEnv): number | undefined {
+const LOCAL_CONVEX_DEFAULT_DEPLOY_TIMEOUT_MS = 180_000;
+
+export function parseDeployTimeout(env: NodeJS.ProcessEnv): number {
 	const raw = env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS;
-	if (raw === undefined || raw.trim() === '') return undefined;
+	if (raw === undefined || raw.trim() === '') return LOCAL_CONVEX_DEFAULT_DEPLOY_TIMEOUT_MS;
 	const timeout = Number(raw);
 	if (!Number.isSafeInteger(timeout) || timeout < 1) {
 		throw new Error(
