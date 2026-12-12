@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'svelte';
 import type { Root as SidebarRoot, useSidebar } from '@repo/ui/src/components/ui/sidebar/index.ts';
+import { captureAnalyticsEvent } from '#lib/analytics/client.ts';
 import { documentReloading } from '#lib/hooks/document-reload.js';
 import { readItem, removeItem, writeItem } from '#lib/storage/web-storage.ts';
 import {
@@ -44,12 +45,20 @@ export type TourRun = {
 	id: number;
 	trigger: 'auto' | 'menu';
 	userId: string;
+	roleScope: 'admin' | 'member';
 	steps: TourStep[];
 	index: number;
+	furthest: number;
 	surface: Surface;
 	openedSheet: boolean;
 	origin: HTMLElement | null;
 	phase: 'preparing' | 'showing';
+};
+
+type TourEvents = {
+	product_tour_started: Record<never, never>;
+	product_tour_step_viewed: { step_number: number };
+	product_tour_finished: { outcome: TourOutcome; step_number: number };
 };
 
 type SheetHandlers = NonNullable<ComponentProps<typeof SidebarRoot>['mobileSheetContentProps']>;
@@ -296,15 +305,18 @@ export class AppTour {
 		const active = document.activeElement;
 		const steps = stepsFor(this.tour, identity.role);
 		const resume = trigger === 'auto' ? this.#storedStep(identity.userId) : undefined;
+		const index = Math.max(
+			0,
+			steps.findIndex((step) => step.id === resume)
+		);
 		this.run = {
 			id,
 			trigger,
 			userId: identity.userId,
+			roleScope: identity.role === 'admin' ? 'admin' : 'member',
 			steps,
-			index: Math.max(
-				0,
-				steps.findIndex((step) => step.id === resume)
-			),
+			index,
+			furthest: index,
 			surface,
 			openedSheet,
 			origin: active instanceof HTMLElement && active !== document.body ? active : null,
@@ -325,6 +337,8 @@ export class AppTour {
 				: skip('cancelled');
 		}
 		this.run.phase = 'showing';
+		this.#track(this.run, 'product_tour_started', {});
+		this.#track(this.run, 'product_tour_step_viewed', { step_number: index + 1 });
 		this.#shown(this.run);
 		return { kind: 'started' };
 	}
@@ -332,6 +346,20 @@ export class AppTour {
 	#storedStep(userId: string): string | undefined {
 		const value = this.#status?.userId === userId ? this.#status.value : null;
 		return typeof value === 'object' && value !== null ? value.step : undefined;
+	}
+
+	#track<Event extends keyof TourEvents>(
+		run: TourRun,
+		event: Event,
+		properties: TourEvents[Event]
+	): void {
+		captureAnalyticsEvent(event, {
+			tour_id: this.tour.id,
+			trigger: run.trigger,
+			step_count: run.steps.length,
+			role_scope: run.roleScope,
+			...properties
+		});
 	}
 
 	#shown(run: TourRun): void {
@@ -364,6 +392,10 @@ export class AppTour {
 			return;
 		}
 		run.index += 1;
+		if (run.index > run.furthest) {
+			run.furthest = run.index;
+			this.#track(run, 'product_tour_step_viewed', { step_number: run.index + 1 });
+		}
 		this.#shown(run);
 	}
 
@@ -436,6 +468,7 @@ export class AppTour {
 		const shell = this.#shell;
 		if (!run || !shell) return;
 		this.#leave(run);
+		this.#track(run, 'product_tour_finished', { outcome, step_number: run.index + 1 });
 		this.#finish(run.userId, outcome);
 		if (!local) return;
 		const sheet = run.surface === 'mobile' ? shell.sheet() : null;
