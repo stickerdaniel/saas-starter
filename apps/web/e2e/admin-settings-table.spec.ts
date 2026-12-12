@@ -17,6 +17,12 @@ async function waitForSettingsTableReady(page: Page) {
 	await expect(page.locator('[data-testid^="recipient-row-"]').first()).toBeVisible();
 }
 
+function recipientRowIds(page: Page) {
+	return page
+		.locator('[data-testid^="recipient-row-"]')
+		.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-testid')));
+}
+
 async function addCustomEmailRecipient(page: Page, email: string) {
 	ownTestEmail(email);
 	await page.getByTestId('add-email-button').click();
@@ -79,13 +85,20 @@ test.describe('Admin Settings Table', () => {
 		await expect
 			.poll(async () => page.getByTestId('admin-settings-pagination-next').isEnabled())
 			.toBe(true);
+		const [firstPageRow] = await recipientRowIds(page);
 
 		await page.getByTestId('admin-settings-pagination-next').click();
 		await expectTableQueryParams(page, { page: '2', cursor: /.+/ });
-		await expect.poll(async () => page.getByTestId('recipients-loading').count()).toBe(0);
+		await expect
+			.poll(async () => {
+				const rows = await recipientRowIds(page);
+				return rows.length === 1 && rows[0] !== firstPageRow;
+			})
+			.toBe(true);
 
 		await page.getByTestId('admin-settings-pagination-prev').click();
 		await expectTableQueryParamMissing(page, 'page');
 		await expectTableQueryParamMissing(page, 'cursor');
+		await expect.poll(() => recipientRowIds(page)).toEqual([firstPageRow]);
 	});
 });
