@@ -582,8 +582,14 @@ describe('creator workflows', () => {
 			'bun run check',
 			'bun run lint',
 			'bun run knip',
-			'bun run build'
+			'bun run --filter @repo/web build'
 		]);
+		const suiteCheck = runs.find((run) => run?.includes('playwright.config.ts'));
+		const suitePaths = [...(suiteCheck ?? '').matchAll(/-[fe] ([^\s;]+)/g)].map(
+			(match) => match[1]
+		);
+		expect(suitePaths).toEqual(['apps/web/playwright.config.ts', 'apps/web/playwright.config.ts']);
+		expect(statSync(path.join(REPOSITORY_ROOT, suitePaths[0]!)).isFile()).toBe(true);
 	});
 
 	it('starts the creator only with a Bun it accepts, and builds a project with its minimum', () => {
