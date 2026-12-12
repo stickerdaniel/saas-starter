@@ -47,6 +47,7 @@ import { INLINE_STYLE_THRESHOLD } from './scripts/inline-styles';
 import {
 	jsdomAnimationFrameSetup,
 	sharedTestSettings,
+	svelteDomInitAlias,
 	toolingTestSettings
 } from '#repo/tooling/src/vitest-settings.ts';
 import { HeavySuiteSequencer } from './scripts/vitest-sequencer.ts';
@@ -565,6 +566,7 @@ export default defineConfig(async ({ command, mode }) => {
 				},
 				{
 					extends: true as const,
+					resolve: { alias: [svelteDomInitAlias(import.meta.url)] },
 					test: {
 						name: 'app',
 						environment: 'jsdom',

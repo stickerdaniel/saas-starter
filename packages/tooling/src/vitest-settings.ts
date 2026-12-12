@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const sharedTestSettings = Object.freeze({
@@ -36,6 +38,14 @@ export const sharedTestSettings = Object.freeze({
 export const jsdomAnimationFrameSetup = fileURLToPath(
 	new URL('../test-setup/jsdom-animation-frame.ts', import.meta.url)
 );
+
+export function svelteDomInitAlias(configUrl: string) {
+	const svelteRoot = dirname(createRequire(configUrl).resolve('svelte/package.json'));
+	return {
+		find: /^svelte\/internal\/init-operations$/,
+		replacement: join(svelteRoot, 'src/internal/init-operations.js')
+	};
+}
 
 export const toolingTestSettings = Object.freeze({
 	name: 'tooling',

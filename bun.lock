@@ -15,7 +15,7 @@
         "@eslint/compat": "2.1.1",
         "@eslint/js": "10.0.1",
         "@shadcn/lint": "0.2.0",
-        "@sveltejs/vite-plugin-svelte": "7.3.2",
+        "@sveltejs/vite-plugin-svelte": "7.3.3",
         "@tailwindcss/oxide": "4.3.5",
         "@types/node": "26.6.11",
         "@typescript-eslint/parser": "8.74.0",
@@ -36,7 +36,7 @@
         "prettier-plugin-svelte": "4.1.1",
         "prettier-plugin-tailwindcss": "0.8.1",
         "strip-ansi": "7.2.0",
-        "svelte": "5.59.2",
+        "svelte": "5.60.2",
         "svelte-eslint-parser": "1.13.0",
         "svelte-streamdown": "5.1.1",
         "tinyglobby": "0.2.17",
@@ -108,7 +108,7 @@
         "@sveltejs/kit": "3.4.1",
         "@sveltejs/package": "3.0.3",
         "@sveltejs/vite-devtools-svelte": "0.11.1",
-        "@sveltejs/vite-plugin-svelte": "7.3.2",
+        "@sveltejs/vite-plugin-svelte": "7.3.3",
         "@tailwindcss/oxide": "4.3.5",
         "@tailwindcss/typography": "0.5.20",
         "@tailwindcss/vite": "4.3.5",
@@ -142,7 +142,7 @@
         "shadcn-svelte": "1.8.2",
         "spdx-license-list": "6.12.0",
         "subset-font": "2.10.0",
-        "svelte": "5.59.2",
+        "svelte": "5.60.2",
         "svelte-check": "4.7.9",
         "svelte-sonner": "1.2.3",
         "tailwindcss": "4.3.5",
@@ -233,13 +233,13 @@
         "@repo/product-config": "workspace:*",
         "@repo/tooling": "workspace:*",
         "@repo/ui": "workspace:*",
-        "@sveltejs/vite-plugin-svelte": "7.3.2",
+        "@sveltejs/vite-plugin-svelte": "7.3.3",
         "@types/node": "26.6.11",
         "bun-types": "1.4.5",
         "jsdom": "31.0.1",
         "knip": "6.42.1",
         "postcss": "8.5.34",
-        "svelte": "5.59.2",
+        "svelte": "5.60.2",
         "svelte-check": "4.7.9",
         "tailwind-variants": "4.1.0",
         "tailwindcss": "4.3.5",
@@ -301,7 +301,7 @@
         "@internationalized/date": "3.12.4",
         "@lucide/svelte": "1.85.0",
         "@repo/tooling": "workspace:*",
-        "@sveltejs/vite-plugin-svelte": "7.3.2",
+        "@sveltejs/vite-plugin-svelte": "7.3.3",
         "@tailwindcss/node": "4.3.5",
         "@tailwindcss/oxide": "4.3.5",
         "@tanstack/svelte-table": "9.3.2",
@@ -314,7 +314,7 @@
         "jsdom": "31.0.1",
         "knip": "6.42.1",
         "shadcn-svelte": "1.8.2",
-        "svelte": "5.59.2",
+        "svelte": "5.60.2",
         "svelte-check": "4.7.9",
         "svelte-sonner": "1.2.3",
         "tailwind-merge": "3.7.3",
@@ -1117,7 +1117,7 @@
 
     "@sveltejs/vite-devtools-svelte": ["@sveltejs/vite-devtools-svelte@0.11.1", "", { "dependencies": { "devframe": "^1.3.6" }, "peerDependencies": { "@sveltejs/kit": "^3.3.0", "svelte": "^5.46.4", "vite": "^8.3.5" }, "optionalPeers": ["@sveltejs/kit"], "bin": { "vite-devtools-svelte": "./bin/vite-devtools-svelte.mjs" } }, "sha512-ZXqBVsPFXzOFAJj2Vvtxl6uuGNoDX8CPkW6lYnzp5qZUGPplMA8fJm8NNF11x1vafEhmI51iqrzYwXqQExNRvQ=="],
 
-    "@sveltejs/vite-plugin-svelte": ["@sveltejs/vite-plugin-svelte@7.3.2", "", { "dependencies": { "deepmerge": "^4.3.1", "obug": "^3.0.0", "vitefu": "^1.1.2" }, "peerDependencies": { "svelte": "^5.46.4", "vite": "^8.0.0-beta.7 || ^8.0.0" } }, "sha512-86J4nBLeTqYYIx/paBIRqYJMFYlpTS2sepUdQ6tUyU1jxqRV72ejOrIV2wsqlOsKlkM+h0G1SgwoHI30N+n9CA=="],
+    "@sveltejs/vite-plugin-svelte": ["@sveltejs/vite-plugin-svelte@7.3.3", "", { "dependencies": { "obug": "^3.0.0", "vitefu": "^1.1.2" }, "peerDependencies": { "svelte": "^5.46.4", "vite": "^8.0.0-beta.7 || ^8.0.0" } }, "sha512-DRlbdAR4JPByiz+9MIUCS101Mx5xLHRAdj85qc0QJurwjsaS+0wt+pyDPqi7iN957mo+LqVqgKeN/F9iv7vqeQ=="],
 
     "@swc/helpers": ["@swc/helpers@0.5.17", "", { "dependencies": { "tslib": "^2.8.0" } }, "sha512-5IKx/Y13RsYd+sauPb2x+U/xZikHjolzfuDgTAl/Tdf3Q8rslRvC19NKDLgAJQ6wsqADk10ntlv08nPFw/gO/A=="],
 
@@ -1464,8 +1464,6 @@
     "dedent-js": ["dedent-js@1.0.1", "", {}, "sha512-OUepMozQULMLUmhxS95Vudo0jb0UchLimi3+pQ2plj61Fcy8axbP9hbiD4Sz6DPqn6XG3kfmziVfQ1rSys5AJQ=="],
 
     "deep-is": ["deep-is@0.1.4", "", {}, "sha512-oIPzksmTg4/MriiaYGO+okXDT7ztn/w3Eptv/+gSIdMdKsJo0u4CfYNFJPy+4SKMuCqGw2wxnA+URMg3t8a/bQ=="],
-
-    "deepmerge": ["deepmerge@4.3.1", "", {}, "sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A=="],
 
     "deepmerge-ts": ["deepmerge-ts@8.0.2", "", {}, "sha512-uqbvqLUMrc6p0MO+WBRtTxY55hmyh94WRwI5a++PZe54X+bfVh59FSN7uWCBCW1CCVjzjnrwzfI8zidE2obMMw=="],
 
@@ -2097,7 +2095,7 @@
 
     "supports-color": ["supports-color@10.2.2", "", {}, "sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g=="],
 
-    "svelte": ["svelte@5.59.2", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "@jridgewell/sourcemap-codec": "^1.6.0", "@sveltejs/acorn-typescript": "^1.0.13", "@types/estree": "^1.0.9", "acorn": "^8.18.0", "aria-query": "5.3.1", "axobject-query": "^4.1.0", "clsx": "^2.1.1", "devalue": "^6.0.4", "esm-env": "^1.2.1", "esrap": "^2.4.2", "is-reference": "^3.0.3", "locate-character": "^3.0.0", "magic-string": "^0.30.11", "zimmerframe": "^1.1.2" } }, "sha512-XsSgJYzoRJ1GfD5IOJorwRy77eIEv8I1p+3wDQGkDIEbVd8BFXCy4PTQ8diPtuazRRHq6IWidBg2m3rDrqNtcA=="],
+    "svelte": ["svelte@5.60.2", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "@jridgewell/sourcemap-codec": "^1.6.0", "@sveltejs/acorn-typescript": "^1.0.13", "@types/estree": "^1.0.9", "acorn": "^8.18.0", "aria-query": "5.3.1", "axobject-query": "^4.1.0", "clsx": "^2.1.1", "devalue": "^6.0.4", "esm-env": "^1.2.1", "esrap": "^2.4.2", "is-reference": "^3.0.3", "locate-character": "^3.0.0", "magic-string": "^0.30.11", "zimmerframe": "^1.1.2" } }, "sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A=="],
 
     "svelte-check": ["svelte-check@4.7.9", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.25", "@sveltejs/load-config": "^0.2.3", "chokidar": "^4.0.1", "fdir": "^6.2.0", "picocolors": "^1.0.0", "sade": "^1.7.4" }, "peerDependencies": { "svelte": "^4.0.0 || ^5.0.0", "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "svelte-check": "bin/svelte-check" } }, "sha512-hr1mKIZOdY9JSBt1KC7GoWMJbZr6x95wzdFxMOObACSf+Z8tBEr6dp+xpPuAQm3/YwTXQULUVMKDyyWqR7aPBw=="],
 
