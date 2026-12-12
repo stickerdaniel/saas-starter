@@ -109,7 +109,7 @@ function applyNotificationRecipientFilters(
 	let filtered = recipients;
 
 	if (args.typeFilter === 'admin') {
-		filtered = [...filtered];
+		filtered = filtered.filter((recipient) => recipient.isAdminUser);
 	} else if (args.typeFilter === 'custom') {
 		filtered = filtered.filter((recipient) => !recipient.isAdminUser);
 	}
@@ -194,7 +194,7 @@ const withQuery = <A>(run: (ctx: ConvexQueryCtx) => Promise<A>) =>
 
 export const listRecipients = (args: typeof ListRecipientsArgsSchema.Type) =>
 	withQuery(async (ctx) =>
-		sliceOffsetPage(await getFilteredSortedRecipients(ctx, args), args.cursor, args.numItems)
+		sliceOffsetPage(await getFilteredSortedRecipients(ctx, args), undefined, args.numItems)
 	);
 
 export const countRecipients = (args: typeof RecipientCountArgsSchema.Type) =>
