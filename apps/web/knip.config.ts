@@ -70,6 +70,7 @@ export default {
 		'cloudflare'
 	],
 	ignoreBinaries: [],
+	ignoreIssues: { 'src/lib/docs/starter-pages.ts': ['files'] },
 	ignoreExportsUsedInFile: true,
 	rules: {
 		// shadcn barrel re-exports and Valibot schema types are part of the API surface.

@@ -30,8 +30,6 @@ import { inventoryViolations, type Inventory } from './inventory-violations';
 
 const sets: readonly PathSetName[] = ['tests'];
 const { tree } = SETUP_LAYOUTS[3];
-const workspaces: readonly WorkspaceRoot[] = ['', ...tree.workspaces];
-const contractFiles = new Set([...workspaces.map((root) => `${root}package.json`), 'bun.lock']);
 const BACKEND = 'packages/backend';
 const codegenRoots = [`${BACKEND}/convex`, `${BACKEND}/confect/_generated`];
 const INVENTORY_READER = `${BACKEND}/scripts/backend-inventory.ts`;
@@ -136,7 +134,12 @@ function backendInventory(reader: string, checkout: string): Inventory {
 	return JSON.parse(result.stdout);
 }
 
-function contractViolations(copy: string, full: string, omitted: readonly string[]): string[] {
+function contractViolations(
+	copy: string,
+	full: string,
+	omitted: readonly string[],
+	contractFiles: ReadonlySet<string>
+): string[] {
 	git(copy, 'add', '--all');
 	const pending = new Set(omitted);
 	const fields = records(git(copy, 'diff', '--cached', '--no-renames', '--raw', '-z', full));
@@ -152,6 +155,10 @@ function contractViolations(copy: string, full: string, omitted: readonly string
 }
 
 function checkReducedExport(root: string, copy: string, tracked: readonly string[]): void {
+	const workspaces = (['', ...tree.workspaces] as const satisfies readonly WorkspaceRoot[]).filter(
+		(root) => tracked.includes(`${root}package.json`)
+	);
+	const contractFiles = new Set([...workspaces.map((root) => `${root}package.json`), 'bun.lock']);
 	const omitted = tracked.filter((path) => inPathSets(tree, path, sets));
 	const reader = join(root, INVENTORY_READER);
 	const expected = backendInventory(reader, root);
@@ -189,7 +196,7 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 	step(copy, 'Types scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'types');
 	step(copy, 'Build', 'bun', 'run', '--filter', '@repo/web', 'build');
 
-	const violations = contractViolations(copy, full, omitted);
+	const violations = contractViolations(copy, full, omitted, contractFiles);
 	if (violations.length > 0) {
 		fail(`The export differs from the full tree outside its contract:\n${violations.join('\n')}`);
 	}

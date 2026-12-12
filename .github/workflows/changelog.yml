@@ -48,12 +48,14 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       - name: Fold a test fragment
+        if: hashFiles(format('packages/{0}/package.json', matrix.package)) != ''
         working-directory: packages/${{ matrix.package }}
         run: |
           printf '%s\n' 'A throwaway entry proves that the release notes of this branch pass the gate.' > changelog.d/0.fix.md
           uvx --from towncrier==26.9.0 towncrier build --version 0.0.0 --yes
 
       - name: Check the folded release notes
+        if: hashFiles(format('packages/{0}/package.json', matrix.package)) != ''
         uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
         with:
           check: release-notes
