@@ -2,17 +2,18 @@
 	export interface DocsHeaderLink {
 		label: string;
 		path: string;
-		current: boolean;
 	}
 </script>
 
 <script lang="ts">
 	import { getTranslate } from '@tolgee/svelte';
 	import { resolve } from '$app/paths';
+	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import CommandTrigger from '#lib/components/global-search/command-trigger.svelte';
 	import { useGlobalSearchContext } from '#lib/components/global-search/context.svelte.ts';
 	import LanguageSwitcher from '#lib/components/LanguageSwitcher.svelte';
+	import * as Breadcrumb from '@repo/ui/src/components/ui/breadcrumb/index.ts';
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
 	import LightSwitch from '@repo/ui/src/components/ui/light-switch/light-switch.svelte';
 	import { Separator } from '@repo/ui/src/components/ui/separator/index.ts';
@@ -38,11 +39,7 @@
 	const { t } = getTranslate();
 	const globalSearch = useGlobalSearchContext();
 	const homePath = $derived(localizedHref('/', lang));
-	const links = $derived<DocsHeaderLink[]>([
-		{ label: $t('nav.home'), path: homePath, current: false },
-		{ label: $t('docs.label'), path: docsPath(lang, ''), current: currentSlug === '' },
-		{ label: $t('nav.pricing'), path: localizedHref('/pricing', lang), current: false }
-	]);
+	const links = $derived<DocsHeaderLink[]>([{ label: $t('nav.live_demo'), path: homePath }]);
 </script>
 
 <header class="sticky top-(--top-notices-height,0px) z-50 w-full bg-background">
@@ -59,26 +56,36 @@
 		>
 			<SearchIcon aria-hidden="true" />
 		</Button>
-		<div class="hidden items-center lg:flex">
-			<a
-				href={resolve(homePath)}
-				class="me-2 inline-flex h-8 items-center gap-2 ps-2.75 pe-2.5 font-semibold tracking-tight"
-			>
-				<Logo class="size-5" />
-				{LEGAL_CONFIG.brandName}
-			</a>
-			<nav class="flex items-center">
-				{#each links as link (link.path)}
-					<Button
-						variant="ghost"
-						size="sm"
-						href={resolve(link.path)}
-						aria-current={link.current ? 'page' : undefined}
-					>
-						{link.label}
-					</Button>
-				{/each}
-			</nav>
+		<div class="hidden items-center gap-1 lg:flex">
+			<Breadcrumb.Root class="ms-2.75 me-2">
+				<Breadcrumb.List class="flex-nowrap">
+					<Breadcrumb.Item>
+						<Breadcrumb.Link href={resolve(homePath)}>
+							<span
+								class="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-foreground"
+							>
+								<Logo class="size-5" />
+								{LEGAL_CONFIG.brandName}
+							</span>
+						</Breadcrumb.Link>
+					</Breadcrumb.Item>
+					<Breadcrumb.Separator>/</Breadcrumb.Separator>
+					<Breadcrumb.Item>
+						<Breadcrumb.Link
+							href={resolve(docsPath(lang, ''))}
+							aria-current={currentSlug === '' ? 'page' : undefined}
+						>
+							<span class="text-base font-medium">{$t('docs.breadcrumb')}</span>
+						</Breadcrumb.Link>
+					</Breadcrumb.Item>
+				</Breadcrumb.List>
+			</Breadcrumb.Root>
+			{#each links as link (link.path)}
+				<Button variant="ghost" size="sm" href={resolve(link.path)}>
+					{link.label}
+					<ArrowUpRightIcon aria-hidden="true" class="text-muted-foreground" />
+				</Button>
+			{/each}
 		</div>
 		<div class="ms-auto flex items-center gap-2 md:flex-1 md:justify-end">
 			<div class="hidden md:flex">
