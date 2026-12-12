@@ -24,7 +24,7 @@ jobs:
         package: [create-saas-starter, eslint-plugin]
     steps:
       - name: Check the changelog fragment
-        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
+        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
         with:
           check: fragment
           fragment-paths: packages/${{ matrix.package }}
@@ -56,7 +56,7 @@ jobs:
 
       - name: Check the folded release notes
         if: hashFiles(format('packages/{0}/package.json', matrix.package)) != ''
-        uses: stickerdaniel/pr-guardrails@e18297c227d30246a2fde18526802ec7626f55d9 # v1.3.0
+        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
         with:
           check: release-notes
           release-version: 0.0.0
