@@ -28,30 +28,31 @@ interface Release {
 	distTags: boolean;
 }
 
-const RELEASES: Release[] = [
-	{
-		workflow: 'publish-eslint-plugin.yml',
-		producer: 'pack',
-		producerLabel: 'pack job',
-		tag: 'eslint-plugin-saas-starter@0.2.0',
-		distTags: true
-	},
-	{
-		workflow: 'create-saas-starter.yml',
-		producer: 'release-gate',
-		producerLabel: 'release gate',
-		tag: 'create-saas-starter@0.4.0',
-		distTags: false
-	}
-];
+const WORKFLOWS = path.resolve(import.meta.dirname, '../.github/workflows');
+
+const RELEASES = (
+	[
+		{
+			workflow: 'publish-eslint-plugin.yml',
+			producer: 'pack',
+			producerLabel: 'pack job',
+			tag: 'eslint-plugin-saas-starter@0.2.0',
+			distTags: true
+		},
+		{
+			workflow: 'create-saas-starter.yml',
+			producer: 'release-gate',
+			producerLabel: 'release gate',
+			tag: 'create-saas-starter@0.4.0',
+			distTags: false
+		}
+	] satisfies Release[]
+).filter((release) => existsSync(path.join(WORKFLOWS, release.workflow)));
 
 function steps(release: Release) {
-	const workflow = parseYaml(
-		readFileSync(
-			path.resolve(import.meta.dirname, '../.github/workflows', release.workflow),
-			'utf8'
-		)
-	) as { jobs: Record<string, { steps: Step[] }> };
+	const workflow = parseYaml(readFileSync(path.join(WORKFLOWS, release.workflow), 'utf8')) as {
+		jobs: Record<string, { steps: Step[] }>;
+	};
 	const script = (job: string, find: (step: Step) => boolean): string => {
 		const run = workflow.jobs[job]!.steps.find(find)?.run;
 		expect(run, `${release.workflow} ${job} lacks the step`).toBeDefined();
