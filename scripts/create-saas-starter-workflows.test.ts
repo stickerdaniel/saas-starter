@@ -125,6 +125,13 @@ function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow)
 	expect(normalizedCondition(gate)).toBe(MAIN_ONLY);
 	expect(gate.permissions).toEqual({ contents: 'read' });
 
+	const release = jobs['github-release']!;
+	expect(release.needs).toEqual(['release-gate', 'publish']);
+	expect(release.permissions).toEqual({ contents: 'write' });
+	expect(release.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(false);
+	const writers = Object.entries(jobs).filter(([, job]) => job.permissions?.contents === 'write');
+	expect(writers.map(([id]) => id)).toEqual(['github-release']);
+
 	for (const [id, job] of Object.entries(jobs)) {
 		if (id === 'publish') continue;
 		expect(job.permissions ?? {}).not.toHaveProperty('id-token');
