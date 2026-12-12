@@ -1,5 +1,5 @@
 import { saveMessage } from '@convex-dev/agent';
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import type { AssistantContent, FilePart, TextPart } from 'ai';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -7,7 +7,6 @@ import * as Layer from 'effect/Layer';
 import { components } from '../../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../../convex/_generated/server';
 import refs from '../../_generated/refs';
-import databaseSchema from '../../_generated/schema';
 import { MutationCtx, Scheduler } from '../../_generated/services';
 import { MAX_MESSAGE_FILES, MAX_MESSAGE_LENGTH } from '../../constants';
 import { AdminSupportRefusal } from '../../errorCodecs';
@@ -225,29 +224,29 @@ const addNote = ({ userId, content }: typeof InternalNoteArgsSchema.Type) =>
 		return null;
 	});
 
-export default GroupImpl.make(databaseSchema, mutations).pipe(
+export default GroupImpl.make(mutations).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, mutations, 'addInternalUserNote', (args) =>
+		FunctionImpl.make(mutations, 'addInternalUserNote', (args) =>
 			Effect.gen(function* () {
 				return yield* addNote(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'sendAdminReply', (args) =>
+		FunctionImpl.make(mutations, 'sendAdminReply', (args) =>
 			Effect.gen(function* () {
 				return yield* replyAsAdmin(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'updateThreadAssignment', (args) =>
+		FunctionImpl.make(mutations, 'updateThreadAssignment', (args) =>
 			Effect.gen(function* () {
 				return yield* assignThread(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'updateThreadPriority', (args) =>
+		FunctionImpl.make(mutations, 'updateThreadPriority', (args) =>
 			Effect.gen(function* () {
 				return yield* setThreadPriority(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'updateThreadStatus', (args) =>
+		FunctionImpl.make(mutations, 'updateThreadStatus', (args) =>
 			Effect.gen(function* () {
 				return yield* setThreadStatus(args);
 			})

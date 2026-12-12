@@ -1,8 +1,7 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { MutationCtx as ConvexMutationCtx } from '../../../convex/_generated/server';
-import databaseSchema from '../../_generated/schema';
 import { MutationCtx } from '../../_generated/services';
 import { FounderWelcomeRefusal } from '../../errorCodecs';
 import RequireAdminImpl from '../../middleware/RequireAdmin.impl';
@@ -30,23 +29,23 @@ const contactPerson = Effect.gen(function* () {
 	return admin;
 });
 
-export default GroupImpl.make(databaseSchema, mutations).pipe(
+export default GroupImpl.make(mutations).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, mutations, 'setFounderEmailEnabled', ({ email, enabled }) =>
+		FunctionImpl.make(mutations, 'setFounderEmailEnabled', ({ email, enabled }) =>
 			Effect.gen(function* () {
 				const admin = yield* contactPerson;
 				yield* withCtx((ctx) => switchFounderEmail(ctx, admin._id, email, enabled));
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'stepDown', () =>
+		FunctionImpl.make(mutations, 'stepDown', () =>
 			Effect.gen(function* () {
 				yield* contactPerson;
 				yield* withCtx(clearContact);
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'updateConfig', (args) =>
+		FunctionImpl.make(mutations, 'updateConfig', (args) =>
 			Effect.gen(function* () {
 				const admin = yield* CurrentUser;
 				const name = args.name.trim().replace(/[\r\n<>]/g, '');
@@ -69,7 +68,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'updateFounderEmailTemplate', (args) =>
+		FunctionImpl.make(mutations, 'updateFounderEmailTemplate', (args) =>
 			Effect.gen(function* () {
 				const admin = yield* contactPerson;
 				const subject = args.subject.trim();

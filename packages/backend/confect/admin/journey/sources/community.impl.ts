@@ -1,13 +1,12 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from '../../../_generated/schema';
 import { readCommunity } from './community';
 import community from './community.spec';
 
-export default GroupImpl.make(databaseSchema, community).pipe(
+export default GroupImpl.make(community).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, community, 'read', (request) =>
+		FunctionImpl.make(community, 'read', (request) =>
 			Effect.gen(function* () {
 				return yield* readCommunity(request);
 			})

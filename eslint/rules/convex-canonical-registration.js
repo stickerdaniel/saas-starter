@@ -18,6 +18,7 @@
 
 import {
 	CONFECT_CONSTRUCTORS,
+	CONFECT_GENERATED_SERVER,
 	CONFECT_NATIVE_SPECS,
 	CONFECT_PLAIN_SPECS,
 	GENERIC_REGISTRARS,
@@ -45,6 +46,8 @@ const CONFECT_SUBPATH = /^(@confect\/(?:core|server))\/./;
 const CONSTRUCTOR_ROOTS = new Map(
 	Object.entries(CONFECT_CONSTRUCTORS).flatMap(([root, names]) => names.map((name) => [name, root]))
 );
+const GENERATED_SERVER_PACKAGE_PATH =
+	/^@[^/]+\/[^/]+\/(?:.+\/)?confect\/_generated\/server(\.[cm]?[jt]s)?$/;
 const TEST_MODULE = /(^|\/)__tests__(\/|$)|\.test(\.[cm]?[jt]s)?$/;
 
 const isTypeOnly = (node, kind) =>
@@ -176,7 +179,7 @@ export default {
 		],
 		messages: {
 			constructorSubpath:
-				'Import from `{{root}}` instead of `{{source}}`. The registration rules read the Confect constructors only through the package root.',
+				'Import from `{{root}}` instead of `{{source}}`. The registration rules read the Confect constructors only from `@confect/core` and the generated `confect/_generated/server`.',
 			testModuleImport:
 				'Move what `{{source}}` provides out of the test files. The access rules skip test files, so only another test file loads code from one.',
 			specForwarding:
@@ -208,7 +211,7 @@ export default {
 			nativeSpecShape:
 				'Pass `FunctionSpec.{{name}}` one object literal with plain identifier keys and a string literal `name`. The spec graph checks read the function name from it.',
 			implShape:
-				"Call `FunctionImpl.make(schema, group, 'name', implementation)` with a string literal name. The spec graph checks pair an implementation with its spec by that name.",
+				"Call `FunctionImpl.make(group, 'name', implementation)` with a string literal name. The spec graph checks pair an implementation with its spec by that name.",
 			inlineImplementation:
 				'Pass a native implementation to `FunctionImpl.make` inline, or the Convex registration of a plain spec by its import. The registration rules read the handler form only inline, and accept an import only when the group is the default import of the sibling spec file, which reads no value from another module and either holds only plain specs or lists the function as library-created.',
 			eagerImplementation:
@@ -233,6 +236,20 @@ export default {
 		);
 		const isTestFile = TEST_MODULE.test(relativeFile);
 		const isSpecFile = context.filename.endsWith('.spec.ts');
+		const generatedServer = path.join(confectRoot, '_generated', 'server');
+
+		function constructorModule(source) {
+			if (source.startsWith('.')) {
+				const resolved = path.resolve(path.dirname(context.filename), source);
+				return resolved.replace(/\.[cm]?[jt]s$/, '') === generatedServer
+					? CONFECT_GENERATED_SERVER
+					: undefined;
+			}
+			if (GENERATED_SERVER_PACKAGE_PATH.test(source)) return CONFECT_GENERATED_SERVER;
+			return source !== CONFECT_GENERATED_SERVER && Object.hasOwn(CONFECT_CONSTRUCTORS, source)
+				? source
+				: undefined;
+		}
 
 		function isImportOf(identifier, source, name) {
 			const definition = findDefinition(context, identifier);
@@ -300,11 +317,13 @@ export default {
 					messageId: 'constructorSubpath',
 					data: { root: subpath[1], source }
 				});
-			} else if (Object.hasOwn(CONFECT_CONSTRUCTORS, source)) {
-				const names = CONFECT_CONSTRUCTORS[source];
+			} else if (constructorModule(source)) {
+				const names = CONFECT_CONSTRUCTORS[constructorModule(source)];
 				const exported =
 					node.type === 'ExportAllDeclaration'
-						? ['*']
+						? builderModule(source)
+							? []
+							: ['*']
 						: node.specifiers
 								.map((specifier) => specifier.local.name ?? specifier.local.value)
 								.filter((name) => names.includes(name));
@@ -538,11 +557,11 @@ export default {
 				return;
 			}
 			if (constructor === 'FunctionImpl') {
-				if (call.arguments.length !== 4 || !isStringLiteral(call.arguments[2])) {
+				if (call.arguments.length !== 3 || !isStringLiteral(call.arguments[1])) {
 					context.report({ node: call, messageId: 'implShape' });
 					return;
 				}
-				checkImplementation(call.arguments[1], call.arguments[2], call.arguments[3]);
+				checkImplementation(call.arguments[0], call.arguments[1], call.arguments[2]);
 				return;
 			}
 			if (NATIVE_SPECS.has(name)) {
@@ -588,11 +607,13 @@ export default {
 		function checkConfectImport(node, names) {
 			for (const specifier of node.specifiers) {
 				if (specifier.type === 'ImportNamespaceSpecifier') {
-					context.report({
-						node: specifier,
-						messageId: 'namespaceImport',
-						data: { module: node.source.value }
-					});
+					if (!builderModule(node.source.value)) {
+						context.report({
+							node: specifier,
+							messageId: 'namespaceImport',
+							data: { module: node.source.value }
+						});
+					}
 					continue;
 				}
 				if (specifier.type !== 'ImportSpecifier') continue;
@@ -642,7 +663,12 @@ export default {
 				for (const specifier of node.specifiers) {
 					if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') continue;
 					const root = CONSTRUCTOR_ROOTS.get(specifier.imported.name ?? specifier.imported.value);
-					if (root && root !== node.source.value && !subpath && node.importKind !== 'type') {
+					if (
+						root &&
+						root !== constructorModule(node.source.value) &&
+						!subpath &&
+						node.importKind !== 'type'
+					) {
 						context.report({
 							node: specifier,
 							messageId: 'constructorSubpath',
@@ -650,12 +676,11 @@ export default {
 						});
 					}
 				}
-				const confect = Object.hasOwn(CONFECT_CONSTRUCTORS, node.source.value)
-					? CONFECT_CONSTRUCTORS[node.source.value]
-					: undefined;
+				const constructors = constructorModule(node.source.value);
+				const confect = constructors ? CONFECT_CONSTRUCTORS[constructors] : undefined;
 				if (confect) {
 					checkConfectImport(node, confect);
-					return;
+					if (constructors !== CONFECT_GENERATED_SERVER) return;
 				}
 				const source = builderModule(node.source.value);
 				if (!source) return;

@@ -8,7 +8,7 @@
  * adminNotificationPreferences table.
  */
 
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import * as DateTime from 'effect/DateTime';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -20,7 +20,6 @@ import type {
 	QueryCtx as ConvexQueryCtx
 } from '../../../convex/_generated/server';
 import refs from '../../_generated/refs';
-import databaseSchema from '../../_generated/schema';
 import {
 	MutationCtx,
 	MutationRunner,
@@ -693,64 +692,64 @@ const getRecentUserMessages = (args: typeof RecentUserMessagesArgsSchema.Type) =
 			.map((msg) => msg._id);
 	});
 
-export default GroupImpl.make(databaseSchema, notifications).pipe(
+export default GroupImpl.make(notifications).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, notifications, 'cancelPendingNotification', (args) =>
+		FunctionImpl.make(notifications, 'cancelPendingNotification', (args) =>
 			Effect.gen(function* () {
 				return yield* cancelPendingNotification(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'claimNotificationForSending', (args) =>
+		FunctionImpl.make(notifications, 'claimNotificationForSending', (args) =>
 			Effect.gen(function* () {
 				return yield* claimNotificationForSending(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'deletePendingNotification', (args) =>
+		FunctionImpl.make(notifications, 'deletePendingNotification', (args) =>
 			Effect.gen(function* () {
 				return yield* deletePendingNotification(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'getMessageContents', (args) =>
+		FunctionImpl.make(notifications, 'getMessageContents', (args) =>
 			Effect.gen(function* () {
 				return yield* getMessageContents(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'getNotificationTargetEmails', (args) =>
+		FunctionImpl.make(notifications, 'getNotificationTargetEmails', (args) =>
 			Effect.gen(function* () {
 				return yield* getNotificationTargetEmails(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'getRecentUserMessages', (args) =>
+		FunctionImpl.make(notifications, 'getRecentUserMessages', (args) =>
 			Effect.gen(function* () {
 				return yield* getRecentUserMessages(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'getSupportThread', (args) =>
+		FunctionImpl.make(notifications, 'getSupportThread', (args) =>
 			Effect.gen(function* () {
 				return yield* getSupportThread(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'listLegacyNotificationClaims', (args) =>
+		FunctionImpl.make(notifications, 'listLegacyNotificationClaims', (args) =>
 			Effect.gen(function* () {
 				return yield* listLegacyNotificationClaims(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'recoverNotificationClaim', (args) =>
+		FunctionImpl.make(notifications, 'recoverNotificationClaim', (args) =>
 			Effect.gen(function* () {
 				return yield* recoverNotificationClaim(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'reschedulePendingNotification', (args) =>
+		FunctionImpl.make(notifications, 'reschedulePendingNotification', (args) =>
 			Effect.gen(function* () {
 				return yield* reschedulePendingNotification(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'scheduleAdminNotification', (args) =>
+		FunctionImpl.make(notifications, 'scheduleAdminNotification', (args) =>
 			Effect.gen(function* () {
 				return yield* scheduleAdminNotification(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notifications, 'sendPendingAdminNotification', (args) =>
+		FunctionImpl.make(notifications, 'sendPendingAdminNotification', (args) =>
 			Effect.gen(function* () {
 				return yield* sendPendingAdminNotification(args);
 			})

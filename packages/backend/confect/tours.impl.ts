@@ -1,12 +1,11 @@
 import type { GenericCtx } from '@convex-dev/better-auth';
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { components } from '../convex/_generated/api';
 import type { DataModel } from '../convex/_generated/dataModel';
 import type { QueryCtx as ConvexQueryCtx } from '../convex/_generated/server';
 import { Unauthenticated } from '../shared/effect/errors';
-import databaseSchema from './_generated/schema';
 import { MutationCtx, QueryCtx } from './_generated/services';
 import RequireUserImpl from './middleware/RequireUser.impl';
 import { CurrentUser } from './middleware/RequireUser.spec';
@@ -41,9 +40,9 @@ const tourRow = (ctx: Pick<ConvexQueryCtx, 'db'>, userId: string, tourId: TourId
 			.unique()
 	);
 
-export default GroupImpl.make(databaseSchema, tours).pipe(
+export default GroupImpl.make(tours).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, tours, 'status', ({ tourId, expectedUserId }) =>
+		FunctionImpl.make(tours, 'status', ({ tourId, expectedUserId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				const userId = yield* tourOwner(ctx, expectedUserId);
@@ -52,7 +51,7 @@ export default GroupImpl.make(databaseSchema, tours).pipe(
 				return row?.step === undefined ? null : { step: row.step };
 			})
 		),
-		FunctionImpl.make(databaseSchema, tours, 'progress', ({ tourId, step, expectedUserId }) =>
+		FunctionImpl.make(tours, 'progress', ({ tourId, step, expectedUserId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const userId = yield* tourOwner(ctx, expectedUserId);
@@ -66,7 +65,7 @@ export default GroupImpl.make(databaseSchema, tours).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, tours, 'finish', ({ tourId, outcome, expectedUserId }) =>
+		FunctionImpl.make(tours, 'finish', ({ tourId, outcome, expectedUserId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const userId = yield* tourOwner(ctx, expectedUserId);

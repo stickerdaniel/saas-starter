@@ -7,6 +7,7 @@ import { httpRouter, type RoutableMethod } from 'convex/server';
 import { httpAction } from '../convex/_generated/server';
 import { components } from '../convex/_generated/api';
 import refs from './_generated/refs';
+import logging from './dependencies';
 import { MutationRunner } from './_generated/services';
 import { handleAutumnWebhook } from './admin/customerNotifications/observe';
 import { authComponent, createAuth } from './authServer';
@@ -130,7 +131,7 @@ const mountExact = (
 	methods: readonly RoutableMethod[]
 ) => {
 	const handlers = new Map(
-		HttpRouter.make(routes)
+		HttpRouter.make(Layer.merge(routes, logging))
 			.getRoutes()
 			.map(([, method, handler]) => [method, handler])
 	);
@@ -165,7 +166,7 @@ mountExact(
 mountExact(ProtectedResourceMetadataRoutes, PROTECTED_RESOURCE_METADATA_PATHS, ['GET', 'OPTIONS']);
 mountExact(mcpRoutes(refs), [MCP_PATH], ['POST', 'GET', 'DELETE', 'OPTIONS']);
 
-for (const [path, method, handler] of HttpRouter.make(Layer.empty).getRoutes()) {
+for (const [path, method, handler] of HttpRouter.make(logging).getRoutes()) {
 	http.route({ pathPrefix: path.slice(0, -1), method, handler });
 }
 

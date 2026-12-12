@@ -1,7 +1,6 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from './_generated/schema';
 import { ActionCtx } from './_generated/services';
 import { createCustomer } from './autumn';
 import {
@@ -12,27 +11,27 @@ import {
 } from './autumnPurchase';
 import autumn from './autumn.spec';
 
-export default GroupImpl.make(databaseSchema, autumn).pipe(
+export default GroupImpl.make(autumn).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, autumn, 'attach', (args) =>
+		FunctionImpl.make(autumn, 'attach', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* ActionCtx;
 				return yield* Effect.promise(() => attachPurchase(ctx, args, purchaseCatalog));
 			})
 		),
-		FunctionImpl.make(databaseSchema, autumn, 'billingPortal', (args) =>
+		FunctionImpl.make(autumn, 'billingPortal', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* ActionCtx;
 				return yield* Effect.promise(() => openBillingPortal(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, autumn, 'checkout', (args) =>
+		FunctionImpl.make(autumn, 'checkout', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* ActionCtx;
 				return yield* Effect.promise(() => checkoutPurchase(ctx, args, purchaseCatalog));
 			})
 		),
-		FunctionImpl.make(databaseSchema, autumn, 'createCustomer', createCustomer)
+		FunctionImpl.make(autumn, 'createCustomer', createCustomer)
 	]),
 	GroupImpl.finalize
 );

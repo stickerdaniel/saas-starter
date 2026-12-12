@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
-import databaseSchema from '../_generated/schema';
 import { QueryCtx } from '../_generated/services';
 import { isClosed } from '../account/lifecycle';
 import { OrganizationRefusal } from '../errorCodecs';
@@ -31,9 +30,9 @@ const admitCaller = Effect.gen(function* () {
 	return yield* QueryCtx;
 });
 
-export default GroupImpl.make(databaseSchema, queries).pipe(
+export default GroupImpl.make(queries).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, queries, 'overview', () =>
+		FunctionImpl.make(queries, 'overview', () =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				const user = yield* CurrentUser;
@@ -62,7 +61,7 @@ export default GroupImpl.make(databaseSchema, queries).pipe(
 				};
 			})
 		),
-		FunctionImpl.make(databaseSchema, queries, 'invitation', ({ invitationId }) =>
+		FunctionImpl.make(queries, 'invitation', ({ invitationId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				const user = yield* CurrentUser;
@@ -107,7 +106,7 @@ export default GroupImpl.make(databaseSchema, queries).pipe(
 				};
 			})
 		),
-		FunctionImpl.make(databaseSchema, queries, 'detail', ({ organizationId }) =>
+		FunctionImpl.make(queries, 'detail', ({ organizationId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				const { _id: userId } = yield* CurrentUser;

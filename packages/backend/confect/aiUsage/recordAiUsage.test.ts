@@ -1,9 +1,10 @@
-import { Scheduler as ConfectScheduler, ConvexLogger } from '@confect/server';
+import { Scheduler as ConfectScheduler } from '@confect/server';
 import type { Scheduler as ConvexScheduler } from 'convex/server';
 import { getFunctionName } from 'convex/server';
 import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordAiUsage } from './record.impl';
+import logging from '../dependencies';
 
 const MODEL = { model: 'model-a', inputTokens: 3, outputTokens: 2, totalTokens: 5 };
 
@@ -27,7 +28,7 @@ function schedulerDouble(runAfter: (...args: unknown[]) => Promise<string>) {
 const run = (
 	effect: ReturnType<typeof recordAiUsage>,
 	layer: ReturnType<typeof schedulerDouble>['layer']
-) => Effect.runPromise(effect.pipe(Effect.provide([layer, ConvexLogger.layer])));
+) => Effect.runPromise(effect.pipe(Effect.provide([layer, logging])));
 
 afterEach(() => {
 	vi.restoreAllMocks();

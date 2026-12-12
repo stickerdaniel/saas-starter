@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { FunctionSpec, GroupSpec } from '@confect/core';
-import { FunctionImpl, GroupImpl, RegisteredFunctions } from '@confect/server';
+import { RegisteredFunctions } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
+import tableNames from '../_generated/tableNames';
 import { makeFunctionReference } from 'convex/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { components } from '../../convex/_generated/api';
-import databaseSchema from '../_generated/schema';
 import {
 	PASSWORD,
 	SITE_URL,
@@ -59,16 +60,16 @@ const membershipGroup = GroupSpec.make()
 const modules = {
 	'../convex/membershipProbe.ts': async () =>
 		RegisteredFunctions.buildForGroup<typeof membershipGroup>(
-			databaseSchema,
-			GroupImpl.make(databaseSchema, membershipGroup).pipe(
+			tableNames,
+			GroupImpl.make(membershipGroup).pipe(
 				Layer.provide([
-					FunctionImpl.make(databaseSchema, membershipGroup, 'current', () =>
+					FunctionImpl.make(membershipGroup, 'current', () =>
 						Effect.gen(function* () {
 							const { organizationId, role } = yield* CurrentOrganization;
 							return { organizationId, role };
 						})
 					),
-					FunctionImpl.make(databaseSchema, membershipGroup, 'touch', () =>
+					FunctionImpl.make(membershipGroup, 'touch', () =>
 						Effect.gen(function* () {
 							const { organizationId, role } = yield* CurrentOrganization;
 							return { organizationId, role };

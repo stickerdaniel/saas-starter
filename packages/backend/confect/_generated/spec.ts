@@ -1,190 +1,197 @@
-import { GroupSpec, Spec } from "@confect/core";
-import account_closure from "../account/closure.spec";
-import admin_auditLog_queries from "../admin/auditLog/queries.spec";
-import admin_customerNotifications_admission from "../admin/customerNotifications/admission.spec";
-import admin_customerNotifications_cancel from "../admin/customerNotifications/cancel.spec";
-import admin_customerNotifications_send from "../admin/customerNotifications/send.spec";
-import admin_founderWelcome_mutations from "../admin/founderWelcome/mutations.spec";
-import admin_founderWelcome_queries from "../admin/founderWelcome/queries.spec";
-import admin_journey_erasure from "../admin/journey/erasure.spec";
-import admin_journey_sources_aiChat from "../admin/journey/sources/aiChat.spec";
-import admin_journey_sources_community from "../admin/journey/sources/community.spec";
-import admin_journey_sources_support from "../admin/journey/sources/support.spec";
-import admin_mutations from "../admin/mutations.spec";
-import admin_notificationPreferences_index from "../admin/notificationPreferences/index.spec";
-import admin_notificationPreferences_mutations from "../admin/notificationPreferences/mutations.spec";
-import admin_notificationPreferences_queries from "../admin/notificationPreferences/queries.spec";
-import admin_queries from "../admin/queries.spec";
-import admin_support_mutations from "../admin/support/mutations.spec";
-import admin_support_notificationDelivery from "../admin/support/notificationDelivery.spec";
-import admin_support_notifications from "../admin/support/notifications.spec";
-import admin_support_queries from "../admin/support/queries.spec";
-import aiChat_activityMigration from "../aiChat/activityMigration.spec";
-import aiChat_files from "../aiChat/files.spec";
-import aiChat_messages from "../aiChat/messages.spec";
-import aiChat_threads from "../aiChat/threads.spec";
-import aiChat_titles from "../aiChat/titles.spec";
-import aiUsage_record from "../aiUsage/record.spec";
-import auth from "../auth.spec";
-import autumn from "../autumn.spec";
-import capabilities from "../capabilities.spec";
-import emails_events from "../emails/events.spec";
-import emails_founderEmailBilling from "../emails/founderEmailBilling.spec";
-import emails_founderEmailErasure from "../emails/founderEmailErasure.spec";
-import emails_founderEmailLedger from "../emails/founderEmailLedger.spec";
-import emails_founderEmails from "../emails/founderEmails.spec";
-import emails_founderIncidentDelivery from "../emails/founderIncidentDelivery.spec";
-import emails_founderIncidentDrafts from "../emails/founderIncidentDrafts.spec";
-import emails_founderIncidentSend from "../emails/founderIncidentSend.spec";
-import emails_send from "../emails/send.spec";
-import files_cleanup from "../files/cleanup.spec";
-import files_metadata from "../files/metadata.spec";
-import files_owners from "../files/owners.spec";
-import files_vacuum from "../files/vacuum.spec";
-import localDev from "../localDev.spec";
-import messages from "../messages.spec";
-import oauth_access from "../oauth/access.spec";
-import oauth_cleanup from "../oauth/cleanup.spec";
-import oauth_connections from "../oauth/connections.spec";
-import oauth_metadata from "../oauth/metadata.spec";
-import organizations_mutations from "../organizations/mutations.spec";
-import organizations_provisioningMigration from "../organizations/provisioningMigration.spec";
-import organizations_queries from "../organizations/queries.spec";
-import previewDev from "../previewDev.spec";
-import storage from "../storage.spec";
-import support_files from "../support/files.spec";
-import support_handoff from "../support/handoff.spec";
-import support_messages from "../support/messages.spec";
-import support_migration from "../support/migration.spec";
-import support_promptStore from "../support/promptStore.spec";
-import support_rateLimitAlerts from "../support/rateLimitAlerts.spec";
-import support_readState from "../support/readState.spec";
-import support_threads from "../support/threads.spec";
-import tests from "../tests.spec";
-import tours from "../tours.spec";
-import users from "../users.spec";
-import visitors_cleanup from "../visitors/cleanup.spec";
+import { GroupSpec as GroupSpec_, Spec } from "@confect/core";
+import account_closureSpec from "../account/closure.spec";
+import admin_auditLog_queriesSpec from "../admin/auditLog/queries.spec";
+import admin_customerNotifications_admissionSpec from "../admin/customerNotifications/admission.spec";
+import admin_customerNotifications_cancelSpec from "../admin/customerNotifications/cancel.spec";
+import admin_customerNotifications_sendSpec from "../admin/customerNotifications/send.spec";
+import admin_founderWelcome_mutationsSpec from "../admin/founderWelcome/mutations.spec";
+import admin_founderWelcome_queriesSpec from "../admin/founderWelcome/queries.spec";
+import admin_journey_erasureSpec from "../admin/journey/erasure.spec";
+import admin_journey_sources_aiChatSpec from "../admin/journey/sources/aiChat.spec";
+import admin_journey_sources_communitySpec from "../admin/journey/sources/community.spec";
+import admin_journey_sources_supportSpec from "../admin/journey/sources/support.spec";
+import admin_mutationsSpec from "../admin/mutations.spec";
+import admin_notificationPreferences_indexSpec from "../admin/notificationPreferences/index.spec";
+import admin_notificationPreferences_mutationsSpec from "../admin/notificationPreferences/mutations.spec";
+import admin_notificationPreferences_queriesSpec from "../admin/notificationPreferences/queries.spec";
+import admin_queriesSpec from "../admin/queries.spec";
+import admin_support_mutationsSpec from "../admin/support/mutations.spec";
+import admin_support_notificationDeliverySpec from "../admin/support/notificationDelivery.spec";
+import admin_support_notificationsSpec from "../admin/support/notifications.spec";
+import admin_support_queriesSpec from "../admin/support/queries.spec";
+import aiChat_activityMigrationSpec from "../aiChat/activityMigration.spec";
+import aiChat_filesSpec from "../aiChat/files.spec";
+import aiChat_messagesSpec from "../aiChat/messages.spec";
+import aiChat_threadsSpec from "../aiChat/threads.spec";
+import aiChat_titlesSpec from "../aiChat/titles.spec";
+import aiUsage_recordSpec from "../aiUsage/record.spec";
+import authSpec from "../auth.spec";
+import autumnSpec from "../autumn.spec";
+import capabilitiesSpec from "../capabilities.spec";
+import emails_eventsSpec from "../emails/events.spec";
+import emails_founderEmailBillingSpec from "../emails/founderEmailBilling.spec";
+import emails_founderEmailErasureSpec from "../emails/founderEmailErasure.spec";
+import emails_founderEmailLedgerSpec from "../emails/founderEmailLedger.spec";
+import emails_founderEmailsSpec from "../emails/founderEmails.spec";
+import emails_founderIncidentDeliverySpec from "../emails/founderIncidentDelivery.spec";
+import emails_founderIncidentDraftsSpec from "../emails/founderIncidentDrafts.spec";
+import emails_founderIncidentSendSpec from "../emails/founderIncidentSend.spec";
+import emails_sendSpec from "../emails/send.spec";
+import files_cleanupSpec from "../files/cleanup.spec";
+import files_metadataSpec from "../files/metadata.spec";
+import files_ownersSpec from "../files/owners.spec";
+import files_vacuumSpec from "../files/vacuum.spec";
+import localDevSpec from "../localDev.spec";
+import messagesSpec from "../messages.spec";
+import oauth_accessSpec from "../oauth/access.spec";
+import oauth_cleanupSpec from "../oauth/cleanup.spec";
+import oauth_connectionsSpec from "../oauth/connections.spec";
+import oauth_metadataSpec from "../oauth/metadata.spec";
+import organizations_mutationsSpec from "../organizations/mutations.spec";
+import organizations_provisioningMigrationSpec from "../organizations/provisioningMigration.spec";
+import organizations_queriesSpec from "../organizations/queries.spec";
+import previewDevSpec from "../previewDev.spec";
+import storageSpec from "../storage.spec";
+import support_filesSpec from "../support/files.spec";
+import support_handoffSpec from "../support/handoff.spec";
+import support_messagesSpec from "../support/messages.spec";
+import support_migrationSpec from "../support/migration.spec";
+import support_promptStoreSpec from "../support/promptStore.spec";
+import support_rateLimitAlertsSpec from "../support/rateLimitAlerts.spec";
+import support_readStateSpec from "../support/readState.spec";
+import support_threadsSpec from "../support/threads.spec";
+import testsSpec from "../tests.spec";
+import toursSpec from "../tours.spec";
+import usersSpec from "../users.spec";
+import visitors_cleanupSpec from "../visitors/cleanup.spec";
 
+/**
+ * Function contract for the application, assembled from its group specs. Use it
+ * to inspect the complete function tree without loading handler implementations
+ * or evaluating the functions' schema factories.
+ *
+ * @category models
+ */
 const spec: Spec.Spec<{
-  readonly account: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "account", never, GroupSpec.NamedAt<typeof account_closure, "closure">>, "account">;
-  readonly admin: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "admin", never, GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "auditLog", never, GroupSpec.NamedAt<typeof admin_auditLog_queries, "queries">>, "auditLog"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "customerNotifications", never, GroupSpec.NamedAt<typeof admin_customerNotifications_admission, "admission"> | GroupSpec.NamedAt<typeof admin_customerNotifications_cancel, "cancel"> | GroupSpec.NamedAt<typeof admin_customerNotifications_send, "send">>, "customerNotifications"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "founderWelcome", never, GroupSpec.NamedAt<typeof admin_founderWelcome_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_founderWelcome_queries, "queries">>, "founderWelcome"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "journey", never, GroupSpec.NamedAt<typeof admin_journey_erasure, "erasure"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "sources", never, GroupSpec.NamedAt<typeof admin_journey_sources_aiChat, "aiChat"> | GroupSpec.NamedAt<typeof admin_journey_sources_community, "community"> | GroupSpec.NamedAt<typeof admin_journey_sources_support, "support">>, "sources">>, "journey"> | GroupSpec.NamedAt<typeof admin_mutations, "mutations"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "notificationPreferences", never, GroupSpec.NamedAt<typeof admin_notificationPreferences_index, "index"> | GroupSpec.NamedAt<typeof admin_notificationPreferences_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_notificationPreferences_queries, "queries">>, "notificationPreferences"> | GroupSpec.NamedAt<typeof admin_queries, "queries"> | GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "support", never, GroupSpec.NamedAt<typeof admin_support_mutations, "mutations"> | GroupSpec.NamedAt<typeof admin_support_notificationDelivery, "notificationDelivery"> | GroupSpec.NamedAt<typeof admin_support_notifications, "notifications"> | GroupSpec.NamedAt<typeof admin_support_queries, "queries">>, "support">>, "admin">;
-  readonly aiChat: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "aiChat", never, GroupSpec.NamedAt<typeof aiChat_activityMigration, "activityMigration"> | GroupSpec.NamedAt<typeof aiChat_files, "files"> | GroupSpec.NamedAt<typeof aiChat_messages, "messages"> | GroupSpec.NamedAt<typeof aiChat_threads, "threads"> | GroupSpec.NamedAt<typeof aiChat_titles, "titles">>, "aiChat">;
-  readonly aiUsage: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "aiUsage", never, GroupSpec.NamedAt<typeof aiUsage_record, "record">>, "aiUsage">;
-  readonly auth: GroupSpec.NamedAt<typeof auth, "auth">;
-  readonly autumn: GroupSpec.NamedAt<typeof autumn, "autumn">;
-  readonly capabilities: GroupSpec.NamedAt<typeof capabilities, "capabilities">;
-  readonly emails: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "emails", never, GroupSpec.NamedAt<typeof emails_events, "events"> | GroupSpec.NamedAt<typeof emails_founderEmailBilling, "founderEmailBilling"> | GroupSpec.NamedAt<typeof emails_founderEmailErasure, "founderEmailErasure"> | GroupSpec.NamedAt<typeof emails_founderEmailLedger, "founderEmailLedger"> | GroupSpec.NamedAt<typeof emails_founderEmails, "founderEmails"> | GroupSpec.NamedAt<typeof emails_founderIncidentDelivery, "founderIncidentDelivery"> | GroupSpec.NamedAt<typeof emails_founderIncidentDrafts, "founderIncidentDrafts"> | GroupSpec.NamedAt<typeof emails_founderIncidentSend, "founderIncidentSend"> | GroupSpec.NamedAt<typeof emails_send, "send">>, "emails">;
-  readonly files: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "files", never, GroupSpec.NamedAt<typeof files_cleanup, "cleanup"> | GroupSpec.NamedAt<typeof files_metadata, "metadata"> | GroupSpec.NamedAt<typeof files_owners, "owners"> | GroupSpec.NamedAt<typeof files_vacuum, "vacuum">>, "files">;
-  readonly localDev: GroupSpec.NamedAt<typeof localDev, "localDev">;
-  readonly messages: GroupSpec.NamedAt<typeof messages, "messages">;
-  readonly oauth: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "oauth", never, GroupSpec.NamedAt<typeof oauth_access, "access"> | GroupSpec.NamedAt<typeof oauth_cleanup, "cleanup"> | GroupSpec.NamedAt<typeof oauth_connections, "connections"> | GroupSpec.NamedAt<typeof oauth_metadata, "metadata">>, "oauth">;
-  readonly organizations: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "organizations", never, GroupSpec.NamedAt<typeof organizations_mutations, "mutations"> | GroupSpec.NamedAt<typeof organizations_provisioningMigration, "provisioningMigration"> | GroupSpec.NamedAt<typeof organizations_queries, "queries">>, "organizations">;
-  readonly previewDev: GroupSpec.NamedAt<typeof previewDev, "previewDev">;
-  readonly storage: GroupSpec.NamedAt<typeof storage, "storage">;
-  readonly support: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "support", never, GroupSpec.NamedAt<typeof support_files, "files"> | GroupSpec.NamedAt<typeof support_handoff, "handoff"> | GroupSpec.NamedAt<typeof support_messages, "messages"> | GroupSpec.NamedAt<typeof support_migration, "migration"> | GroupSpec.NamedAt<typeof support_promptStore, "promptStore"> | GroupSpec.NamedAt<typeof support_rateLimitAlerts, "rateLimitAlerts"> | GroupSpec.NamedAt<typeof support_readState, "readState"> | GroupSpec.NamedAt<typeof support_threads, "threads">>, "support">;
-  readonly tests: GroupSpec.NamedAt<typeof tests, "tests">;
-  readonly tours: GroupSpec.NamedAt<typeof tours, "tours">;
-  readonly users: GroupSpec.NamedAt<typeof users, "users">;
-  readonly visitors: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "visitors", never, GroupSpec.NamedAt<typeof visitors_cleanup, "cleanup">>, "visitors">;
+  readonly account: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "account", never, GroupSpec_.NamedAt<typeof account_closureSpec, "closure">>, "account">;
+  readonly admin: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "admin", never, GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "auditLog", never, GroupSpec_.NamedAt<typeof admin_auditLog_queriesSpec, "queries">>, "auditLog"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "customerNotifications", never, GroupSpec_.NamedAt<typeof admin_customerNotifications_admissionSpec, "admission"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_cancelSpec, "cancel"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_sendSpec, "send">>, "customerNotifications"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "founderWelcome", never, GroupSpec_.NamedAt<typeof admin_founderWelcome_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_founderWelcome_queriesSpec, "queries">>, "founderWelcome"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "journey", never, GroupSpec_.NamedAt<typeof admin_journey_erasureSpec, "erasure"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "sources", never, GroupSpec_.NamedAt<typeof admin_journey_sources_aiChatSpec, "aiChat"> | GroupSpec_.NamedAt<typeof admin_journey_sources_communitySpec, "community"> | GroupSpec_.NamedAt<typeof admin_journey_sources_supportSpec, "support">>, "sources">>, "journey"> | GroupSpec_.NamedAt<typeof admin_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "notificationPreferences", never, GroupSpec_.NamedAt<typeof admin_notificationPreferences_indexSpec, "index"> | GroupSpec_.NamedAt<typeof admin_notificationPreferences_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_notificationPreferences_queriesSpec, "queries">>, "notificationPreferences"> | GroupSpec_.NamedAt<typeof admin_queriesSpec, "queries"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "support", never, GroupSpec_.NamedAt<typeof admin_support_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_support_notificationDeliverySpec, "notificationDelivery"> | GroupSpec_.NamedAt<typeof admin_support_notificationsSpec, "notifications"> | GroupSpec_.NamedAt<typeof admin_support_queriesSpec, "queries">>, "support">>, "admin">;
+  readonly aiChat: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "aiChat", never, GroupSpec_.NamedAt<typeof aiChat_activityMigrationSpec, "activityMigration"> | GroupSpec_.NamedAt<typeof aiChat_filesSpec, "files"> | GroupSpec_.NamedAt<typeof aiChat_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof aiChat_threadsSpec, "threads"> | GroupSpec_.NamedAt<typeof aiChat_titlesSpec, "titles">>, "aiChat">;
+  readonly aiUsage: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "aiUsage", never, GroupSpec_.NamedAt<typeof aiUsage_recordSpec, "record">>, "aiUsage">;
+  readonly auth: GroupSpec_.NamedAt<typeof authSpec, "auth">;
+  readonly autumn: GroupSpec_.NamedAt<typeof autumnSpec, "autumn">;
+  readonly capabilities: GroupSpec_.NamedAt<typeof capabilitiesSpec, "capabilities">;
+  readonly emails: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "emails", never, GroupSpec_.NamedAt<typeof emails_eventsSpec, "events"> | GroupSpec_.NamedAt<typeof emails_founderEmailBillingSpec, "founderEmailBilling"> | GroupSpec_.NamedAt<typeof emails_founderEmailErasureSpec, "founderEmailErasure"> | GroupSpec_.NamedAt<typeof emails_founderEmailLedgerSpec, "founderEmailLedger"> | GroupSpec_.NamedAt<typeof emails_founderEmailsSpec, "founderEmails"> | GroupSpec_.NamedAt<typeof emails_founderIncidentDeliverySpec, "founderIncidentDelivery"> | GroupSpec_.NamedAt<typeof emails_founderIncidentDraftsSpec, "founderIncidentDrafts"> | GroupSpec_.NamedAt<typeof emails_founderIncidentSendSpec, "founderIncidentSend"> | GroupSpec_.NamedAt<typeof emails_sendSpec, "send">>, "emails">;
+  readonly files: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "files", never, GroupSpec_.NamedAt<typeof files_cleanupSpec, "cleanup"> | GroupSpec_.NamedAt<typeof files_metadataSpec, "metadata"> | GroupSpec_.NamedAt<typeof files_ownersSpec, "owners"> | GroupSpec_.NamedAt<typeof files_vacuumSpec, "vacuum">>, "files">;
+  readonly localDev: GroupSpec_.NamedAt<typeof localDevSpec, "localDev">;
+  readonly messages: GroupSpec_.NamedAt<typeof messagesSpec, "messages">;
+  readonly oauth: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "oauth", never, GroupSpec_.NamedAt<typeof oauth_accessSpec, "access"> | GroupSpec_.NamedAt<typeof oauth_cleanupSpec, "cleanup"> | GroupSpec_.NamedAt<typeof oauth_connectionsSpec, "connections"> | GroupSpec_.NamedAt<typeof oauth_metadataSpec, "metadata">>, "oauth">;
+  readonly organizations: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "organizations", never, GroupSpec_.NamedAt<typeof organizations_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof organizations_provisioningMigrationSpec, "provisioningMigration"> | GroupSpec_.NamedAt<typeof organizations_queriesSpec, "queries">>, "organizations">;
+  readonly previewDev: GroupSpec_.NamedAt<typeof previewDevSpec, "previewDev">;
+  readonly storage: GroupSpec_.NamedAt<typeof storageSpec, "storage">;
+  readonly support: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "support", never, GroupSpec_.NamedAt<typeof support_filesSpec, "files"> | GroupSpec_.NamedAt<typeof support_handoffSpec, "handoff"> | GroupSpec_.NamedAt<typeof support_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof support_migrationSpec, "migration"> | GroupSpec_.NamedAt<typeof support_promptStoreSpec, "promptStore"> | GroupSpec_.NamedAt<typeof support_rateLimitAlertsSpec, "rateLimitAlerts"> | GroupSpec_.NamedAt<typeof support_readStateSpec, "readState"> | GroupSpec_.NamedAt<typeof support_threadsSpec, "threads">>, "support">;
+  readonly tests: GroupSpec_.NamedAt<typeof testsSpec, "tests">;
+  readonly tours: GroupSpec_.NamedAt<typeof toursSpec, "tours">;
+  readonly users: GroupSpec_.NamedAt<typeof usersSpec, "users">;
+  readonly visitors: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "visitors", never, GroupSpec_.NamedAt<typeof visitors_cleanupSpec, "cleanup">>, "visitors">;
 }> = Spec.fromGroups({
-  ["account"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["closure"]: account_closure,
+  ["account"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["closure"]: account_closureSpec,
   }),
-  ["admin"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["auditLog"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-      ["queries"]: admin_auditLog_queries,
+  ["admin"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["auditLog"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+      ["queries"]: admin_auditLog_queriesSpec,
     }),
-    ["customerNotifications"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-      ["admission"]: admin_customerNotifications_admission,
-      ["cancel"]: admin_customerNotifications_cancel,
-      ["send"]: admin_customerNotifications_send,
+    ["customerNotifications"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+      ["admission"]: admin_customerNotifications_admissionSpec,
+      ["cancel"]: admin_customerNotifications_cancelSpec,
+      ["send"]: admin_customerNotifications_sendSpec,
     }),
-    ["founderWelcome"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-      ["mutations"]: admin_founderWelcome_mutations,
-      ["queries"]: admin_founderWelcome_queries,
+    ["founderWelcome"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+      ["mutations"]: admin_founderWelcome_mutationsSpec,
+      ["queries"]: admin_founderWelcome_queriesSpec,
     }),
-    ["journey"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-      ["erasure"]: admin_journey_erasure,
-      ["sources"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-        ["aiChat"]: admin_journey_sources_aiChat,
-        ["community"]: admin_journey_sources_community,
-        ["support"]: admin_journey_sources_support,
+    ["journey"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+      ["erasure"]: admin_journey_erasureSpec,
+      ["sources"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+        ["aiChat"]: admin_journey_sources_aiChatSpec,
+        ["community"]: admin_journey_sources_communitySpec,
+        ["support"]: admin_journey_sources_supportSpec,
       }),
     }),
-    ["mutations"]: admin_mutations,
-    ["notificationPreferences"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-      ["index"]: admin_notificationPreferences_index,
-      ["mutations"]: admin_notificationPreferences_mutations,
-      ["queries"]: admin_notificationPreferences_queries,
+    ["mutations"]: admin_mutationsSpec,
+    ["notificationPreferences"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+      ["index"]: admin_notificationPreferences_indexSpec,
+      ["mutations"]: admin_notificationPreferences_mutationsSpec,
+      ["queries"]: admin_notificationPreferences_queriesSpec,
     }),
-    ["queries"]: admin_queries,
-    ["support"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-      ["mutations"]: admin_support_mutations,
-      ["notificationDelivery"]: admin_support_notificationDelivery,
-      ["notifications"]: admin_support_notifications,
-      ["queries"]: admin_support_queries,
+    ["queries"]: admin_queriesSpec,
+    ["support"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+      ["mutations"]: admin_support_mutationsSpec,
+      ["notificationDelivery"]: admin_support_notificationDeliverySpec,
+      ["notifications"]: admin_support_notificationsSpec,
+      ["queries"]: admin_support_queriesSpec,
     }),
   }),
-  ["aiChat"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["activityMigration"]: aiChat_activityMigration,
-    ["files"]: aiChat_files,
-    ["messages"]: aiChat_messages,
-    ["threads"]: aiChat_threads,
-    ["titles"]: aiChat_titles,
+  ["aiChat"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["activityMigration"]: aiChat_activityMigrationSpec,
+    ["files"]: aiChat_filesSpec,
+    ["messages"]: aiChat_messagesSpec,
+    ["threads"]: aiChat_threadsSpec,
+    ["titles"]: aiChat_titlesSpec,
   }),
-  ["aiUsage"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["record"]: aiUsage_record,
+  ["aiUsage"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["record"]: aiUsage_recordSpec,
   }),
-  ["auth"]: auth,
-  ["autumn"]: autumn,
-  ["capabilities"]: capabilities,
-  ["emails"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["events"]: emails_events,
-    ["founderEmailBilling"]: emails_founderEmailBilling,
-    ["founderEmailErasure"]: emails_founderEmailErasure,
-    ["founderEmailLedger"]: emails_founderEmailLedger,
-    ["founderEmails"]: emails_founderEmails,
-    ["founderIncidentDelivery"]: emails_founderIncidentDelivery,
-    ["founderIncidentDrafts"]: emails_founderIncidentDrafts,
-    ["founderIncidentSend"]: emails_founderIncidentSend,
-    ["send"]: emails_send,
+  ["auth"]: authSpec,
+  ["autumn"]: autumnSpec,
+  ["capabilities"]: capabilitiesSpec,
+  ["emails"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["events"]: emails_eventsSpec,
+    ["founderEmailBilling"]: emails_founderEmailBillingSpec,
+    ["founderEmailErasure"]: emails_founderEmailErasureSpec,
+    ["founderEmailLedger"]: emails_founderEmailLedgerSpec,
+    ["founderEmails"]: emails_founderEmailsSpec,
+    ["founderIncidentDelivery"]: emails_founderIncidentDeliverySpec,
+    ["founderIncidentDrafts"]: emails_founderIncidentDraftsSpec,
+    ["founderIncidentSend"]: emails_founderIncidentSendSpec,
+    ["send"]: emails_sendSpec,
   }),
-  ["files"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["cleanup"]: files_cleanup,
-    ["metadata"]: files_metadata,
-    ["owners"]: files_owners,
-    ["vacuum"]: files_vacuum,
+  ["files"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["cleanup"]: files_cleanupSpec,
+    ["metadata"]: files_metadataSpec,
+    ["owners"]: files_ownersSpec,
+    ["vacuum"]: files_vacuumSpec,
   }),
-  ["localDev"]: localDev,
-  ["messages"]: messages,
-  ["oauth"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["access"]: oauth_access,
-    ["cleanup"]: oauth_cleanup,
-    ["connections"]: oauth_connections,
-    ["metadata"]: oauth_metadata,
+  ["localDev"]: localDevSpec,
+  ["messages"]: messagesSpec,
+  ["oauth"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["access"]: oauth_accessSpec,
+    ["cleanup"]: oauth_cleanupSpec,
+    ["connections"]: oauth_connectionsSpec,
+    ["metadata"]: oauth_metadataSpec,
   }),
-  ["organizations"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["mutations"]: organizations_mutations,
-    ["provisioningMigration"]: organizations_provisioningMigration,
-    ["queries"]: organizations_queries,
+  ["organizations"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["mutations"]: organizations_mutationsSpec,
+    ["provisioningMigration"]: organizations_provisioningMigrationSpec,
+    ["queries"]: organizations_queriesSpec,
   }),
-  ["previewDev"]: previewDev,
-  ["storage"]: storage,
-  ["support"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["files"]: support_files,
-    ["handoff"]: support_handoff,
-    ["messages"]: support_messages,
-    ["migration"]: support_migration,
-    ["promptStore"]: support_promptStore,
-    ["rateLimitAlerts"]: support_rateLimitAlerts,
-    ["readState"]: support_readState,
-    ["threads"]: support_threads,
+  ["previewDev"]: previewDevSpec,
+  ["storage"]: storageSpec,
+  ["support"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["files"]: support_filesSpec,
+    ["handoff"]: support_handoffSpec,
+    ["messages"]: support_messagesSpec,
+    ["migration"]: support_migrationSpec,
+    ["promptStore"]: support_promptStoreSpec,
+    ["rateLimitAlerts"]: support_rateLimitAlertsSpec,
+    ["readState"]: support_readStateSpec,
+    ["threads"]: support_threadsSpec,
   }),
-  ["tests"]: tests,
-  ["tours"]: tours,
-  ["users"]: users,
-  ["visitors"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
-    ["cleanup"]: visitors_cleanup,
+  ["tests"]: testsSpec,
+  ["tours"]: toursSpec,
+  ["users"]: usersSpec,
+  ["visitors"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
+    ["cleanup"]: visitors_cleanupSpec,
   }),
 }) as typeof spec;
 

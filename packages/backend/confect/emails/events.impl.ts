@@ -1,8 +1,7 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import type { EmailEvent, EmailId } from '@convex-dev/resend';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import events from './events.spec';
 import { applyFounderIncidentEmailEvent } from './founderIncidentDelivery';
@@ -28,9 +27,9 @@ function logEvent(id: EmailId, event: EmailEvent) {
 	}
 }
 
-export default GroupImpl.make(databaseSchema, events).pipe(
+export default GroupImpl.make(events).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, events, 'handleEmailEvent', ({ id, event }) =>
+		FunctionImpl.make(events, 'handleEmailEvent', ({ id, event }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				yield* Effect.promise(() => applyFounderIncidentEmailEvent(ctx, { id, event }));

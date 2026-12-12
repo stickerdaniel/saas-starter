@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { components } from '../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import { otherOpenAdminExists, reopenRefusal, writeReopen } from '../account/closure';
 import { isClosed } from '../account/lifecycle';
@@ -93,9 +92,9 @@ const auditedAuthAction = (
 		return { success: true };
 	});
 
-export default GroupImpl.make(databaseSchema, mutations).pipe(
+export default GroupImpl.make(mutations).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, mutations, 'banUser', ({ userId, reason }) =>
+		FunctionImpl.make(mutations, 'banUser', ({ userId, reason }) =>
 			Effect.gen(function* () {
 				return yield* auditedAuthAction(
 					'ban_user',
@@ -106,14 +105,14 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'unbanUser', ({ userId }) =>
+		FunctionImpl.make(mutations, 'unbanUser', ({ userId }) =>
 			Effect.gen(function* () {
 				return yield* auditedAuthAction('unban_user', 'unban_user', userId, {}, (api, headers) =>
 					api.unbanUser({ body: { userId }, headers })
 				);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'reopenAccount', ({ userId }) =>
+		FunctionImpl.make(mutations, 'reopenAccount', ({ userId }) =>
 			Effect.gen(function* () {
 				const admin = yield* CurrentUser;
 				const user = yield* findUser('_id', userId);
@@ -134,7 +133,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return { success: true } as const;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'revokeUserSessions', ({ userId }) =>
+		FunctionImpl.make(mutations, 'revokeUserSessions', ({ userId }) =>
 			Effect.gen(function* () {
 				return yield* auditedAuthAction(
 					'revoke_user_sessions',
@@ -145,7 +144,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'setUserRole', ({ userId, role }) =>
+		FunctionImpl.make(mutations, 'setUserRole', ({ userId, role }) =>
 			Effect.gen(function* () {
 				const admin = yield* CurrentUser;
 				if (admin._id === userId) {
@@ -183,7 +182,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return { success: true };
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'seedFirstAdmin', ({ email }) =>
+		FunctionImpl.make(mutations, 'seedFirstAdmin', ({ email }) =>
 			Effect.gen(function* () {
 				if ((yield* findAdmins(1)).page.length > 0) {
 					return { success: false, code: ADMIN_ERROR_CODES.seedAdminExists } as const;

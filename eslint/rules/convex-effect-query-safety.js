@@ -2,6 +2,8 @@ import { resolveEffect } from 'eslint-plugin-saas-starter/effect-scope';
 import { findDefinition, specKind, walk } from '../confect-spec-kinds.js';
 import { RAW_REGISTRARS } from '../convex-registrars.js';
 
+const GENERATED_SERVER = /(^|\/)_generated\/server(\.[cm]?[jt]s)?$/;
+
 const TRANSACTIONAL_BUILDERS = new Set(
 	RAW_REGISTRARS.filter((name) => /(query|mutation)$/i.test(name))
 );
@@ -99,7 +101,7 @@ export default {
 			const definition = findDefinition(context, callee.object);
 			return (
 				definition?.type === 'ImportBinding' &&
-				definition.parent.source.value === '@confect/server' &&
+				GENERATED_SERVER.test(definition.parent.source.value) &&
 				definition.node.type === 'ImportSpecifier' &&
 				(definition.node.imported.name ?? definition.node.imported.value) === 'FunctionImpl'
 			);
@@ -122,7 +124,7 @@ export default {
 					return;
 				}
 				if (!isFunctionImplMake(node)) return;
-				const [, group, name, implementation] = node.arguments;
+				const [group, name, implementation] = node.arguments;
 				if (!isFunction(implementation)) return;
 				const kind = specKind(context, group, name);
 				if (kind === undefined || TRANSACTIONAL_SPEC.test(kind)) checkHandler(implementation);

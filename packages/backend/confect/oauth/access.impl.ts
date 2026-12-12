@@ -1,10 +1,9 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { components } from '../../convex/_generated/api';
-import databaseSchema from '../_generated/schema';
 import { isClosed } from '../account/lifecycle';
 import { QueryCtx } from '../_generated/services';
 import { createAuth } from '../authServer';
@@ -23,9 +22,9 @@ const TokenPayload = Schema.Struct({
 
 const decodePayload = Schema.decodeUnknownOption(TokenPayload);
 
-export default GroupImpl.make(databaseSchema, access).pipe(
+export default GroupImpl.make(access).pipe(
 	Layer.provide(
-		FunctionImpl.make(databaseSchema, access, 'verify', ({ token, audiences }) =>
+		FunctionImpl.make(access, 'verify', ({ token, audiences }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				const decoded = decodePayload(

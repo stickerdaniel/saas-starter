@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -7,7 +7,6 @@ import * as Schema from 'effect/Schema';
 import type { FunctionArgs } from 'convex/server';
 import { components } from '../../convex/_generated/api';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, Scheduler } from '../_generated/services';
 import cleanup from './cleanup.spec';
 import { deleteEpoch } from './grants';
@@ -68,9 +67,9 @@ const deleteClient = (client: typeof ClientRow.Type) =>
 		);
 	});
 
-export default GroupImpl.make(databaseSchema, cleanup).pipe(
+export default GroupImpl.make(cleanup).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, cleanup, 'deleteStaleClients', ({ cursor }) =>
+		FunctionImpl.make(cleanup, 'deleteStaleClients', ({ cursor }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const createdBefore = Date.now() - Duration.toMillis(STALE_CLIENT_AGE);
@@ -96,7 +95,7 @@ export default GroupImpl.make(databaseSchema, cleanup).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, cleanup, 'deleteExpiredTokens', () =>
+		FunctionImpl.make(cleanup, 'deleteExpiredTokens', () =>
 			Effect.gen(function* () {
 				const now = Date.now();
 				const accessTokens = yield* deletePage({
@@ -117,7 +116,7 @@ export default GroupImpl.make(databaseSchema, cleanup).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, cleanup, 'eraseUserGrants', ({ userId }) =>
+		FunctionImpl.make(cleanup, 'eraseUserGrants', ({ userId }) =>
 			Effect.gen(function* () {
 				const consents = yield* deletePage({
 					model: 'oauthConsent',

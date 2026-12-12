@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -7,7 +7,6 @@ import { components } from '../../../convex/_generated/api';
 import type { Doc, Id } from '../../../convex/_generated/dataModel';
 import { env, type MutationCtx as ConvexMutationCtx } from '../../../convex/_generated/server';
 import refs from '../../_generated/refs';
-import databaseSchema from '../../_generated/schema';
 import { MutationCtx, MutationRunner, QueryRunner } from '../../_generated/services';
 import { requireEnv } from '../../env';
 import { isTestEmail } from '../../emails/helpers';
@@ -278,39 +277,35 @@ const sendEpisode = <Data extends { journey: CustomerJourney | null }>(
 		});
 	});
 
-export default GroupImpl.make(databaseSchema, send).pipe(
+export default GroupImpl.make(send).pipe(
 	Layer.provide([
-		FunctionImpl.make(
-			databaseSchema,
-			send,
-			'enqueueRecipient',
-			({ to, subject, html, text, template }) =>
-				Effect.gen(function* () {
-					const emailConfiguration = getReadyEmailConfiguration();
-					if (!emailConfiguration) return yield* Effect.die(new Error('email_unavailable'));
-					const ctx = yield* MutationCtx;
-					return yield* Effect.promise(() =>
-						resend.sendEmail(ctx, {
-							from: emailConfiguration.sender,
-							to,
-							subject,
-							html,
-							text,
-							headers: [
-								{ name: 'X-Email-Category', value: 'stats' },
-								{ name: 'X-Email-Template', value: template }
-							]
-						})
-					);
-				})
+		FunctionImpl.make(send, 'enqueueRecipient', ({ to, subject, html, text, template }) =>
+			Effect.gen(function* () {
+				const emailConfiguration = getReadyEmailConfiguration();
+				if (!emailConfiguration) return yield* Effect.die(new Error('email_unavailable'));
+				const ctx = yield* MutationCtx;
+				return yield* Effect.promise(() =>
+					resend.sendEmail(ctx, {
+						from: emailConfiguration.sender,
+						to,
+						subject,
+						html,
+						text,
+						headers: [
+							{ name: 'X-Email-Category', value: 'stats' },
+							{ name: 'X-Email-Template', value: template }
+						]
+					})
+				);
+			})
 		),
-		FunctionImpl.make(databaseSchema, send, 'sendCancellation', ({ notificationId }) =>
+		FunctionImpl.make(send, 'sendCancellation', ({ notificationId }) =>
 			Effect.gen(function* () {
 				yield* sendEpisode(notificationId, CANCELLATION_EMAIL);
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, send, 'sendNewCustomer', ({ notificationId }) =>
+		FunctionImpl.make(send, 'sendNewCustomer', ({ notificationId }) =>
 			Effect.gen(function* () {
 				yield* sendEpisode(notificationId, NEW_CUSTOMER_EMAIL);
 				return null;
