@@ -10,13 +10,22 @@ import { commitTree, consumerSourcesAt, type Layout } from './convex-consumer-co
 import {
 	COMPAT_CASE_TIMEOUT_MS,
 	flatCheckout,
-	memberManifest,
 	readCompatInputs,
 	withLayoutFixture,
 	workspaceCheckout,
 	type CheckoutFiles,
 	type CompatInputs
 } from './__fixtures__/static-checks/compat-harness';
+import {
+	APP,
+	compatibilityFixtureEnv,
+	launcherCheckout,
+	LAUNCHED_FUNCTIONS,
+	LAUNCHER,
+	OWNER,
+	TWO_CONFIGS,
+	unresolvedSchedule
+} from './__fixtures__/static-checks/compat-cases';
 import { backendPaths, consumerReferencesIn } from '../packages/backend/scripts/convex-references';
 import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
 import { testExecutable } from '../packages/tooling/src/test-executable';
@@ -29,13 +38,6 @@ const FLAT_LAYOUT = {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'convex-consumer-compat.ts');
 const BUN = testExecutable('bun');
-
-function compatibilityFixtureEnv(): NodeJS.ProcessEnv {
-	const env = sanitizedGitEnv();
-	delete env.CI;
-	delete env.CONVEX_COMPAT_BASE;
-	return env;
-}
 
 describe('Convex consumer references', () => {
 	it('keeps a Unicode consumer path from the baseline commit', () => {
@@ -529,84 +531,6 @@ describe('Convex compatibility entrypoint', () => {
 	}, 30_000);
 });
 
-const users = (viewer: string | null) => {
-	const builders = [...new Set(['queryGeneric', ...(viewer ? [viewer] : [])])].sort();
-	return [
-		`import { ${builders.join(', ')} } from 'convex/server';`,
-		'',
-		...(viewer ? [`export const viewer = ${viewer}({ handler: async () => null });`] : []),
-		'export const settings = queryGeneric({ handler: async () => null });',
-		''
-	].join('\n');
-};
-
-const jobs = (
-	finish: boolean
-) => `import { ${finish ? 'internalMutationGeneric, ' : ''}mutationGeneric } from 'convex/server';
-import { internal } from './_generated/api';
-
-export const start = mutationGeneric({
-	handler: async (ctx) => {
-		await ctx.scheduler.runAfter(0, internal.jobs.finish, {});
-		return null;
-	}
-});
-${finish ? '\nexport const finish = internalMutationGeneric({ handler: async () => null });\n' : ''}`;
-
-const AUTUMN = `import { actionGeneric } from 'convex/server';
-
-export const check = actionGeneric({ handler: async () => null });
-`;
-
-const APP: CheckoutFiles = {
-	'src/lib/convex/users.ts': users('queryGeneric'),
-	'src/lib/convex/jobs.ts': jobs(true),
-	'src/lib/convex/autumn.ts': AUTUMN,
-	'src/routes/+page.ts': `import { api } from '#lib/convex/_generated/api.js';
-
-export const load = () => ({ viewer: api.users.viewer, billing: (api as any).autumn });
-`,
-	'src/routes/account/+page.svelte': `<script lang="ts">
-	import { useQuery } from 'convex-svelte';
-	import { api } from '#lib/convex/_generated/api.js';
-
-	const settings = useQuery(api.users.settings, {});
-</script>
-`
-};
-
-const unresolvedSchedule = [
-	'export const schedule = Effect.gen(function* () {',
-	'	const scheduler = yield* Scheduler;',
-	'	yield* scheduler.runAfter(Duration.zero, pickNew(), {});',
-	'});',
-	''
-].join('\n');
-
-type ConvexConfig = Record<string, unknown>;
-
-const OWNER = 'packages/backend/convex.json';
-const LAUNCHER = 'apps/web/convex.json';
-const LAUNCHED_FUNCTIONS = '../../packages/backend/convex/';
-const TWO_CONFIGS = `the working tree holds ${LAUNCHER} and ${OWNER}, so this check cannot tell which one is its backend.`;
-
-function launcherCheckout(
-	files: CheckoutFiles,
-	owner: (config: ConvexConfig) => ConvexConfig = (config) => config,
-	launcher: (owner: ConvexConfig) => ConvexConfig = (config) => ({
-		...config,
-		functions: LAUNCHED_FUNCTIONS
-	})
-): CheckoutFiles {
-	const checkout = workspaceCheckout(files);
-	const config = owner(JSON.parse(checkout[OWNER]!) as ConvexConfig);
-	return {
-		...checkout,
-		[OWNER]: JSON.stringify(config),
-		[LAUNCHER]: JSON.stringify(launcher(config))
-	};
-}
-
 describe('Convex compatibility fixture inputs', () => {
 	it('builds the same fixtures from a flat root and a workspace root', () => {
 		const directory = mkdtempSync(path.join(tmpdir(), 'convex-compat-inputs-'));
@@ -680,267 +604,6 @@ describe('Convex compatibility fixture inputs', () => {
 });
 
 describe('Convex compatibility across layouts', () => {
-	it(
-		'passes a flat baseline against a workspace head that only moves files',
-		() => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(flatCheckout(APP));
-				const baseline = fixture.commit('Baseline');
-				fixture.checkout(workspaceCheckout(APP));
-				fixture.commit('Move');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(0);
-				expect(output).toContain(
-					`convex-consumer-compat: ${baseline.slice(0, 8)} has the flat layout with its functions in src/lib/convex: 2 consumers, 3 scheduler modules.`
-				);
-				expect(output).toContain(
-					'convex-consumer-compat: the working tree has the workspace layout with its functions in packages/backend/convex: 2 consumers, 3 scheduler modules.'
-				);
-				expect(output).toContain('4 referenced functions still published unchanged.');
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it.each([
-		[
-			'a deletion',
-			{ 'src/lib/convex/users.ts': users(null) },
-			'users:viewer: no longer exported',
-			'src/routes/+page.ts'
-		],
-		[
-			'a kind change',
-			{ 'src/lib/convex/users.ts': users('mutationGeneric') },
-			'users:viewer: now a mutation, was a query',
-			'src/routes/+page.ts'
-		],
-		[
-			'a visibility change',
-			{ 'src/lib/convex/users.ts': users('internalQueryGeneric') },
-			'users:viewer: now internal, was public',
-			'src/routes/+page.ts'
-		],
-		[
-			'a namespace loss',
-			{ 'src/lib/convex/autumn.ts': null },
-			'autumn:check: no longer exported',
-			'src/routes/+page.ts'
-		],
-		[
-			'a scheduler target loss',
-			{ 'src/lib/convex/jobs.ts': jobs(false) },
-			'jobs:finish: no longer exported',
-			'src/lib/convex/jobs.ts'
-		]
-	] as const)(
-		'fails a workspace head with %s and names the old identifier',
-		(_label, change, fate, consumer) => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(flatCheckout(APP));
-				const baseline = fixture.commit('Baseline');
-				const head: Record<string, string> = { ...APP };
-				for (const [file, text] of Object.entries(change)) {
-					if (text === null) delete head[file];
-					else head[file] = text;
-				}
-				fixture.checkout(workspaceCheckout(head));
-				fixture.commit('Head');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(1);
-				expect(output).toContain(`  ${fate}`);
-				expect(output).toContain(`referenced at ${baseline.slice(0, 8)} from ${consumer}`);
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it(
-		'fails on a removal the workspace head has not committed',
-		() => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(flatCheckout(APP));
-				const baseline = fixture.commit('Baseline');
-				fixture.checkout(workspaceCheckout(APP));
-				fixture.commit('Move');
-				fixture.edit({ 'packages/backend/convex/users.ts': users(null) });
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(1);
-				expect(output).toContain('  users:viewer: no longer exported');
-				expect(output).toContain(`referenced at ${baseline.slice(0, 8)} from src/routes/+page.ts`);
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it.each([
-		['strict JSON', memberManifest('@repo/admin')],
-		['JSON with a comment and a trailing comma', '{\n\t/* admin */\n\t"name": "@repo/admin",\n}\n'],
-		['JSON that holds the name key twice', '{ "name": "@repo/admin", "name": "" }\n']
-	])(
-		'reads every app that a workspace baseline names, with its manifest in %s',
-		(_form, manifest) => {
-			withLayoutFixture((fixture) => {
-				const admin = {
-					'apps/admin/package.json': manifest,
-					'apps/admin/src/routes/+page.ts': `import { api } from '@repo/backend/convex/_generated/api';
-
-export const load = () => api.users.settings;
-`
-				};
-				const app = { ...APP, 'src/routes/account/+page.svelte': '<p>Account</p>\n' };
-				fixture.checkout({ ...workspaceCheckout(app), ...admin });
-				const baseline = fixture.commit('Baseline');
-				fixture.checkout({
-					...workspaceCheckout({
-						...app,
-						'src/lib/convex/users.ts': users('queryGeneric').replace(
-							/export const settings[^\n]*\n/,
-							''
-						)
-					}),
-					...admin
-				});
-				fixture.commit('Head');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(1);
-				expect(output).toContain(
-					`convex-consumer-compat: ${baseline.slice(0, 8)} has the workspace layout with its functions in packages/backend/convex: 3 consumers, 3 scheduler modules.`
-				);
-				expect(output).toContain('  users:settings: no longer exported');
-				expect(output).toContain(
-					`referenced at ${baseline.slice(0, 8)} from apps/admin/src/routes/+page.ts`
-				);
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it(
-		'reads a baseline without templateSetupVersion as flat',
-		() => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(
-					flatCheckout(APP, ({ templateSetupVersion: _version, ...manifest }) => manifest)
-				);
-				const baseline = fixture.commit('Baseline');
-				fixture.checkout(workspaceCheckout(APP));
-				fixture.commit('Move');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(0);
-				expect(output).toContain(`${baseline.slice(0, 8)} has the flat layout`);
-				expect(output).toContain('4 referenced functions still published unchanged.');
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it(
-		'keeps baseline install scripts away from the checked repository',
-		() => {
-			withLayoutFixture((fixture) => {
-				const plant =
-					"bun -e \"require('node:child_process').spawnSync('git', ['config', 'core.hooksPath', 'planted'])\"";
-				fixture.checkout(
-					flatCheckout(APP, (manifest) => ({ ...manifest, scripts: { postinstall: plant } }))
-				);
-				fixture.commit('Baseline');
-				fixture.edit({ 'README.md': 'head\n' });
-				fixture.commit('Head');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(0);
-				const hooksPath = spawnSync('git', ['config', '--local', '--get', 'core.hooksPath'], {
-					cwd: fixture.repository,
-					env: compatibilityFixtureEnv(),
-					encoding: 'utf8'
-				});
-				expect(hooksPath.stdout).toBe('');
-				const worktrees = spawnSync('git', ['worktree', 'list', '--porcelain'], {
-					cwd: fixture.repository,
-					env: compatibilityFixtureEnv(),
-					encoding: 'utf8'
-				});
-				expect(worktrees.stdout.match(/^worktree /gm)).toHaveLength(1);
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it(
-		'reads a workspace revision by the convex.json of its member, not one below it',
-		() => {
-			withLayoutFixture((fixture) => {
-				const nested = {
-					'packages/backend/scripts/__fixtures__/alt/convex.json': '{ "functions": "./" }\n',
-					'packages/backend/scripts/__fixtures__/alt/alt.ts': 'export const alt = 1;\n'
-				};
-				fixture.checkout({ ...workspaceCheckout(APP), ...nested });
-				const baseline = fixture.commit('Baseline');
-				fixture.edit({ 'README.md': 'head\n' });
-				fixture.commit('Head');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(0);
-				expect(output).toContain(
-					`${baseline.slice(0, 8)} has the workspace layout with its functions in packages/backend/convex`
-				);
-				expect(output).toContain('4 referenced functions still published unchanged.');
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it.each([
-		[
-			'a hidden directory that a wildcard matches',
-			{
-				'packages/.hidden/package.json': memberManifest('@repo/hidden'),
-				'packages/.hidden/convex.json': '{ "functions": "./" }\n',
-				'packages/.hidden/src/stray.ts': 'export const stray = 1;\n'
-			}
-		],
-		[
-			'a directory whose manifest has no name',
-			{
-				'packages/fixture/package.json': '{ "type": "module" }\n',
-				'packages/fixture/convex.json': '{ "functions": "./" }\n',
-				'packages/fixture/src/stray.ts': 'export const stray = 1;\n'
-			}
-		],
-		[
-			'a directory whose manifest has an empty name',
-			{
-				'packages/fixture/package.json': '{ "name": "" }\n',
-				'packages/fixture/convex.json': '{ "functions": "./" }\n',
-				'packages/fixture/src/stray.ts': 'export const stray = 1;\n'
-			}
-		]
-	])(
-		'takes no workspace member from %s',
-		(_title, stray) => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(flatCheckout(APP));
-				fixture.commit('Baseline');
-				fixture.checkout({ ...workspaceCheckout(APP), ...stray });
-				fixture.commit('Move');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(0);
-				expect(output).toContain(
-					'convex-consumer-compat: the working tree has the workspace layout with its functions in packages/backend/convex: 2 consumers, 3 scheduler modules.'
-				);
-				expect(output).toContain('4 referenced functions still published unchanged.');
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
 	it.each([
 		['flat', flatCheckout, 'src/lib/confect/pick.ts'],
 		['workspace', workspaceCheckout, 'packages/backend/confect/pick.ts']
@@ -1165,106 +828,6 @@ export const load = () => api.users.settings;
 				expect(status, output).toBe(1);
 				expect(output).toContain(`convex-consumer-compat: ${refusal}`);
 				expect(output).not.toContain('referenced functions still published unchanged');
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-});
-
-describe('Convex compatibility with a launcher config', () => {
-	const workspaceLine = (revision: string) =>
-		`convex-consumer-compat: ${revision} has the workspace layout with its functions in packages/backend/convex: 2 consumers, 3 scheduler modules.`;
-
-	it(
-		'passes a move that adds a launcher config, and the next commit that keeps it',
-		() => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(flatCheckout(APP));
-				fixture.commit('Baseline');
-				fixture.checkout(launcherCheckout(APP));
-				const move = fixture.commit('Move');
-
-				const moved = fixture.run();
-				expect(moved.status, moved.output).toBe(0);
-				expect(moved.output).toContain(workspaceLine('the working tree'));
-				expect(moved.output).toContain('4 referenced functions still published unchanged.');
-
-				fixture.edit({ 'README.md': 'next\n' });
-				fixture.commit('Next');
-
-				const next = fixture.run();
-				expect(next.status, next.output).toBe(0);
-				expect(next.output).toContain(workspaceLine(move.slice(0, 8)));
-				expect(next.output).toContain('4 referenced functions still published unchanged.');
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	it(
-		'passes a head that removes the launcher config of its baseline',
-		() => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(launcherCheckout(APP));
-				const baseline = fixture.commit('Baseline');
-				fixture.checkout(workspaceCheckout(APP));
-				fixture.commit('Head');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(0);
-				expect(output).toContain(workspaceLine(baseline.slice(0, 8)));
-				expect(output).toContain('4 referenced functions still published unchanged.');
-			});
-		},
-		COMPAT_CASE_TIMEOUT_MS
-	);
-
-	const launchedAs =
-		(functions: string) =>
-		(config: ConvexConfig): ConvexConfig => ({ ...config, functions });
-
-	it.each([
-		['./../../packages/backend/convex', undefined, launchedAs('./../../packages/backend/convex')],
-		['../../packages/backend/convex/', undefined, launchedAs('../../packages/backend/convex/')],
-		[
-			'../../packages/backend/a/../convex/',
-			undefined,
-			launchedAs('../../packages/backend/a/../convex/')
-		],
-		[
-			'beside a backend config without functions',
-			({ functions: _functions, ...config }: ConvexConfig) => config,
-			undefined
-		],
-		[
-			'beside a backend config with the functions entry /convex/',
-			launchedAs('/convex/'),
-			undefined
-		],
-		[
-			'with the settings of its backend config in another key order',
-			(config: ConvexConfig) => ({
-				...config,
-				codegen: { staticApi: false, staticDataModel: false }
-			}),
-			() => ({
-				codegen: { staticDataModel: false, staticApi: false },
-				functions: LAUNCHED_FUNCTIONS
-			})
-		]
-	] as const)(
-		'accepts a launcher config %s',
-		(_label, owner, launcher) => {
-			withLayoutFixture((fixture) => {
-				fixture.checkout(flatCheckout(APP));
-				fixture.commit('Baseline');
-				fixture.checkout(launcherCheckout(APP, owner, launcher));
-				fixture.commit('Head');
-
-				const { status, output } = fixture.run();
-				expect(status, output).toBe(0);
-				expect(output).toContain(workspaceLine('the working tree'));
-				expect(output).toContain('4 referenced functions still published unchanged.');
 			});
 		},
 		COMPAT_CASE_TIMEOUT_MS
