@@ -4,6 +4,13 @@ Sections after 0.3.2 come from the fragments in [changelog.d](changelog.d).
 
 <!-- towncrier release notes start -->
 
+## 0.3.3 (2026-12-12)
+
+### Bug Fixes
+
+- The default template revision is `fc3451d3212067b07fb3d5bce023cc35e8b683a9`. ([#1982](https://github.com/stickerdaniel/saas-starter/pull/1982))
+
+
 ## 0.3.2
 
 - The CLI requires Bun 1.4.0 or newer and names that version in its refusal. A project created with an older Bun failed `bun run build` with `Cannot find module '#lib/i18n/languages.js'`.
