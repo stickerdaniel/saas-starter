@@ -607,6 +607,53 @@
 			"manage_after": ".",
 			"failed": "No hemos podido completar la configuración de tu clave de acceso. Inténtalo de nuevo o configúrala más tarde en Configuración.",
 			"loading": "Preparándolo todo…"
+		},
+		"accept_invitation": {
+			"loading": "Cargando la invitación",
+			"title": "Únete a {organization}",
+			"invited_by": {
+				"member": "{inviter} te invitó como miembro.",
+				"admin": "{inviter} te invitó como administrador.",
+				"owner": "{inviter} te invitó como propietario."
+			},
+			"invited_as": {
+				"member": "Tienes una invitación como miembro.",
+				"admin": "Tienes una invitación como administrador.",
+				"owner": "Tienes una invitación como propietario."
+			},
+			"invited_by_only": "{inviter} te invitó.",
+			"role": {
+				"member": "Los miembros usan el espacio de trabajo de la organización.",
+				"admin": "Los administradores usan el espacio de trabajo de la organización y pueden invitar y eliminar miembros.",
+				"owner": "Los propietarios gestionan la organización y pueden eliminarla."
+			},
+			"accept": "Aceptar invitación",
+			"decline": "Rechazar",
+			"note": "Para {email}. Caduca el {date}.",
+			"switch_account": "Inicia sesión con otra cuenta",
+			"dashboard": "Ir a tu panel",
+			"joined": "Te uniste a {organization}.",
+			"declined": "Invitación rechazada.",
+			"not_found": {
+				"title": "Invitación no encontrada",
+				"description": "Esta invitación fue revocada o no existe."
+			},
+			"wrong_recipient": {
+				"title": "Esta invitación es para otra cuenta",
+				"description": "Inicia sesión con la dirección de correo a la que se envió la invitación."
+			},
+			"expired": {
+				"title": "Invitación caducada",
+				"description": "Pide a la persona que te invitó que te envíe una nueva invitación."
+			},
+			"closed": {
+				"title": "La invitación ya no está abierta",
+				"description": "Esta invitación ya fue aceptada, rechazada o revocada."
+			},
+			"load_failed": {
+				"title": "No se pudo cargar la invitación",
+				"description": "Recarga la página para intentarlo de nuevo."
+			}
 		}
 	},
 	"backend": {
@@ -1132,6 +1179,10 @@
 			"consent": {
 				"title": "Permitir acceso",
 				"description": "Permite que una app acceda a tu cuenta."
+			},
+			"accept_invitation": {
+				"title": "Aceptar invitación",
+				"description": "Únete a una organización a la que te invitaron."
 			}
 		},
 		"contact": {
@@ -1370,9 +1421,120 @@
 			"email": "Correo electrónico",
 			"password": "Contraseña",
 			"security": "Seguridad",
-			"apps": "Apps"
+			"apps": "Apps",
+			"organization": "Organización"
 		},
-		"title": "Configuración"
+		"title": "Configuración",
+		"organization": {
+			"loading": "Cargando la organización",
+			"load_failed": "No se pudo cargar la organización. Recarga la página para intentarlo de nuevo.",
+			"name": {
+				"title": "Nombre de la organización",
+				"description_first": "Empieza con tu propio nombre. Cámbialo por el de tu equipo o empresa.",
+				"description": "Los miembros y las personas invitadas ven este nombre.",
+				"save": "Guardar",
+				"saved": "Organización renombrada."
+			},
+			"invite": {
+				"title": "Invitar personas",
+				"description": "Introduce una o más direcciones de correo. Cada enlace de invitación funciona durante 48 horas.",
+				"addresses_label": "Direcciones de correo",
+				"placeholder": "nombre@empresa.com",
+				"role_label": "Rol de la invitación",
+				"send": "Enviar invitación",
+				"sent": "Invitación enviada a {email}.",
+				"failed": "No se pudo invitar a {email}. {reason}"
+			},
+			"invitations": {
+				"title": "Invitaciones pendientes",
+				"invited_by": "Invitado como {role} por {name}",
+				"invited_as": "Invitado como {role}",
+				"expires_hours": "{count, plural, one {Caduca en # hora} other {Caduca en # horas}}",
+				"expires_minutes": "{count, plural, one {Caduca en # minuto} other {Caduca en # minutos}}",
+				"expired": "Caducada",
+				"revoke": "Revocar",
+				"revoke_label": "Revocar la invitación de {email}",
+				"revoked": "Invitación de {email} revocada.",
+				"resend": "Reenviar",
+				"resend_label": "Reenviar la invitación a {email}",
+				"invite_again": "Invitar de nuevo",
+				"invite_again_label": "Invitar de nuevo: {email}",
+				"cleanup_failed": "Se envió una nueva invitación a {email}. La caducada sigue en la lista. Revócala para quitarla."
+			},
+			"roles": {
+				"member": {
+					"name": "Miembro",
+					"inline": "miembro",
+					"description": "Usa el espacio de trabajo de la organización."
+				},
+				"admin": {
+					"name": "Administrador",
+					"inline": "administrador",
+					"description": "Además invita y elimina miembros."
+				},
+				"owner": {
+					"name": "Propietario",
+					"inline": "propietario",
+					"description": "Además puede eliminar la organización."
+				}
+			},
+			"members": {
+				"title": "Miembros",
+				"description_alone": "Por ahora solo tú.",
+				"description": "{count, plural, one {# persona} other {# personas}} en {organization}.",
+				"you": "Tú",
+				"closed": "Cuenta cerrada",
+				"role_label": "{role}, rol de {name}",
+				"own_role_label": "{role}, tu rol",
+				"remove": "Eliminar",
+				"remove_label": "Eliminar a {name}",
+				"remove_item": "Eliminar de la organización",
+				"remove_title": "¿Eliminar a {name}?",
+				"remove_description": "{name} pierde el acceso a {organization} de inmediato.",
+				"remove_closed_description": "La cuenta está cerrada. Eliminarla solo borra la fila.",
+				"removed": "{name} eliminado.",
+				"role_changed": "{name} ahora es {role}.",
+				"cancel": "Cancelar"
+			},
+			"leave": {
+				"title": "Salir de la organización",
+				"description": "Pierdes el acceso de inmediato. Un propietario o administrador puede volver a invitarte.",
+				"blocked": "Eres el único propietario. Haz propietario a otro miembro antes de salir.",
+				"button": "Salir",
+				"dialog_title": "¿Salir de {organization}?",
+				"dialog_description": "Pierdes el acceso de inmediato. Un propietario o administrador puede volver a invitarte.",
+				"confirm": "Salir",
+				"done": "Saliste de {organization}."
+			},
+			"delete": {
+				"title": "Eliminar organización",
+				"description": "Elimina {organization} para {members, plural, one {su # miembro} other {sus # miembros}} y cancela {invitations, plural, one {# invitación pendiente} other {# invitaciones pendientes}}.",
+				"button": "Eliminar",
+				"dialog_title": "¿Eliminar {organization}?",
+				"dialog_description": "Esto elimina la organización para {members, plural, one {su # miembro} other {sus # miembros}} y cancela {invitations, plural, one {# invitación pendiente} other {# invitaciones pendientes}}. No se puede deshacer.",
+				"confirm": "Eliminar organización",
+				"done": "{organization} eliminada."
+			},
+			"errors": {
+				"disabled": "Las organizaciones están desactivadas.",
+				"impersonation": "Esto no está disponible mientras ves la app como otro usuario.",
+				"role": "Tu rol no permite esto.",
+				"not_member": "Ya no eres miembro de esta organización.",
+				"owner_required": "La organización necesita un propietario con una cuenta abierta.",
+				"failed": "No funcionó. Inténtalo de nuevo.",
+				"organization_not_found": "Esta organización ya no existe.",
+				"member_not_found": "Este miembro ya no está en la organización.",
+				"already_member": "Esta persona ya es miembro.",
+				"already_invited": "Esta dirección ya tiene una invitación abierta.",
+				"invitation_limit": "La organización alcanzó su límite de invitaciones.",
+				"invitation_not_found": "Esta invitación ya no existe.",
+				"wrong_recipient": "Esta invitación es para otra cuenta.",
+				"verify_email": "Primero verifica tu dirección de correo.",
+				"membership_limit": "La organización alcanzó su límite de miembros.",
+				"rate_limited": "{minutes, plural, one {Demasiadas invitaciones. Inténtalo de nuevo en # minuto.} other {Demasiadas invitaciones. Inténtalo de nuevo en # minutos.}}",
+				"network": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."
+			}
+		}
 	},
 	"support": {
 		"avatar": {

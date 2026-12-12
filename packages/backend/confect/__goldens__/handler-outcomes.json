@@ -384,6 +384,11 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
 	},
+	"organizations/queries:current": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATION_MEMBERSHIP_REQUIRED\"}"
+	},
 	"organizations/queries:detail": {
 		"anonymous": "ConvexError \"Unauthenticated\"",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",

@@ -223,6 +223,35 @@ describe('organization invitations', () => {
 		expect(sent.map((email) => email.to)).toEqual(['first@closure.test', 'first@closure.test']);
 	});
 
+	it('replaces an expired invitation with one live row when invited again', async () => {
+		const t = harness();
+		const { owner, organizationId } = await organizationOf(t);
+		const { invitationId: expired } = await invite(owner, organizationId, 'again@closure.test');
+		await setExpiry(t, expired, Date.now() - 1);
+
+		const { invitationId } = await invite(
+			owner,
+			organizationId,
+			'again@closure.test',
+			'member',
+			true
+		);
+		expect(invitationId).not.toBe(expired);
+		await owner.caller.mutation(mutations.cancelInvitation, { invitationId: expired });
+
+		const rows = await invitationRows(t, organizationId);
+		expect(rows.map(({ _id, status }) => [_id, status])).toEqual([
+			[expired, 'canceled'],
+			[invitationId, 'pending']
+		]);
+		expect(
+			(await owner.caller.query(queries.detail, { organizationId })).invitations.map(
+				({ id, email }) => [id, email]
+			)
+		).toEqual([[invitationId, 'again@closure.test']]);
+		expect(rows.find(({ _id }) => _id === invitationId)?.expiresAt).toBeGreaterThan(Date.now());
+	});
+
 	it('allows one address a burst of five invitation emails across organizations', async () => {
 		const t = harness();
 		const { owner, organizationId } = await organizationOf(t);

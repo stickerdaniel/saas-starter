@@ -7,6 +7,8 @@ import databaseSchema from '../_generated/schema';
 import { QueryCtx } from '../_generated/services';
 import { isClosed } from '../account/lifecycle';
 import { OrganizationRefusal } from '../errorCodecs';
+import RequireMembershipImpl from '../middleware/RequireMembership.impl';
+import { CurrentOrganization } from '../middleware/RequireMembership.spec';
 import RequireUserImpl from '../middleware/RequireUser.impl';
 import { CurrentUser } from '../middleware/RequireUser.spec';
 import {
@@ -16,6 +18,7 @@ import {
 	UserRow,
 	activeMembership,
 	allRows,
+	type ComponentReader,
 	eq,
 	findRow,
 	hasRole,
@@ -30,6 +33,68 @@ const admitCaller = Effect.gen(function* () {
 	if (!ORGANIZATION_CONFIG.collaboration) return yield* refuse('ORGANIZATIONS_DISABLED');
 	return yield* QueryCtx;
 });
+
+const organizationDetail = (ctx: Pick<ComponentReader, 'runQuery'>, caller: MemberRow) =>
+	Effect.gen(function* () {
+		const { organizationId } = caller;
+		const organization = yield* findRow(
+			ctx,
+			'organization',
+			[eq('_id', organizationId)],
+			OrganizationRow
+		);
+		if (Option.isNone(organization)) return yield* refuse('ORGANIZATION_NOT_FOUND');
+		const manages = hasRole(caller, ['owner', 'admin']);
+		const memberRows = yield* allRows(
+			ctx,
+			'member',
+			[eq('organizationId', organizationId)],
+			MemberRow
+		);
+		const members = yield* Effect.forEach(memberRows, (member) =>
+			findRow(ctx, 'user', [eq('_id', member.userId)], UserRow).pipe(
+				Effect.map(
+					Option.map((user) => ({
+						id: member._id,
+						userId: member.userId,
+						name: user.name,
+						image: user.image ?? null,
+						email: manages ? user.email : null,
+						role: member.role,
+						closed: isClosed(user),
+						createdAt: member.createdAt
+					}))
+				)
+			)
+		);
+		const invitations = manages
+			? yield* allRows(
+					ctx,
+					'invitation',
+					[eq('organizationId', organizationId), eq('status', 'pending')],
+					InvitationRow
+				)
+			: [];
+		return {
+			organization: {
+				id: organization.value._id,
+				name: organization.value.name,
+				slug: organization.value.slug,
+				logo: organization.value.logo ?? null,
+				createdAt: organization.value.createdAt
+			},
+			memberId: caller._id,
+			role: caller.role,
+			members: members.flatMap(Option.toArray),
+			invitations: invitations.map((invitation) => ({
+				id: invitation._id,
+				email: invitation.email,
+				role: invitation.role ?? null,
+				expiresAt: invitation.expiresAt,
+				inviterId: invitation.inviterId
+			}))
+		};
+	});
 
 export default GroupImpl.make(databaseSchema, queries).pipe(
 	Layer.provide([
@@ -107,71 +172,23 @@ export default GroupImpl.make(databaseSchema, queries).pipe(
 				};
 			})
 		),
+		FunctionImpl.make(databaseSchema, queries, 'current', () =>
+			Effect.gen(function* () {
+				const ctx = yield* admitCaller;
+				const { member } = yield* CurrentOrganization;
+				return yield* organizationDetail(ctx, member);
+			})
+		),
 		FunctionImpl.make(databaseSchema, queries, 'detail', ({ organizationId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				const { _id: userId } = yield* CurrentUser;
 				const caller = yield* requireOrganizationMember(ctx, userId, organizationId);
-				const organization = yield* findRow(
-					ctx,
-					'organization',
-					[eq('_id', organizationId)],
-					OrganizationRow
-				);
-				if (Option.isNone(organization)) return yield* refuse('ORGANIZATION_NOT_FOUND');
-				const manages = hasRole(caller, ['owner', 'admin']);
-				const memberRows = yield* allRows(
-					ctx,
-					'member',
-					[eq('organizationId', organizationId)],
-					MemberRow
-				);
-				const members = yield* Effect.forEach(memberRows, (member) =>
-					findRow(ctx, 'user', [eq('_id', member.userId)], UserRow).pipe(
-						Effect.map(
-							Option.map((user) => ({
-								id: member._id,
-								userId: member.userId,
-								name: user.name,
-								image: user.image ?? null,
-								email: manages ? user.email : null,
-								role: member.role,
-								closed: isClosed(user),
-								createdAt: member.createdAt
-							}))
-						)
-					)
-				);
-				const invitations = manages
-					? yield* allRows(
-							ctx,
-							'invitation',
-							[eq('organizationId', organizationId), eq('status', 'pending')],
-							InvitationRow
-						)
-					: [];
-				return {
-					organization: {
-						id: organization.value._id,
-						name: organization.value.name,
-						slug: organization.value.slug,
-						logo: organization.value.logo ?? null,
-						createdAt: organization.value.createdAt
-					},
-					memberId: caller._id,
-					role: caller.role,
-					members: members.flatMap(Option.toArray),
-					invitations: invitations.map((invitation) => ({
-						id: invitation._id,
-						email: invitation.email,
-						role: invitation.role ?? null,
-						expiresAt: invitation.expiresAt,
-						inviterId: invitation.inviterId
-					}))
-				};
+				return yield* organizationDetail(ctx, caller);
 			})
 		)
 	]),
+	Layer.provide(RequireMembershipImpl),
 	Layer.provide(RequireUserImpl),
 	GroupImpl.finalize
 );

@@ -607,6 +607,53 @@
 			"manage_after": ".",
 			"failed": "We couldn’t finish setting up your passkey. Try again, or set one up later in Settings.",
 			"loading": "Getting things ready…"
+		},
+		"accept_invitation": {
+			"loading": "Loading the invitation",
+			"title": "Join {organization}",
+			"invited_by": {
+				"member": "{inviter} invited you as a member.",
+				"admin": "{inviter} invited you as an admin.",
+				"owner": "{inviter} invited you as an owner."
+			},
+			"invited_as": {
+				"member": "You are invited as a member.",
+				"admin": "You are invited as an admin.",
+				"owner": "You are invited as an owner."
+			},
+			"invited_by_only": "{inviter} invited you.",
+			"role": {
+				"member": "Members use the organization's workspace.",
+				"admin": "Admins use the organization's workspace and can invite and remove members.",
+				"owner": "Owners manage the organization and can delete it."
+			},
+			"accept": "Accept invitation",
+			"decline": "Decline",
+			"note": "For {email}. Expires {date}.",
+			"switch_account": "Sign in with another account",
+			"dashboard": "Go to your dashboard",
+			"joined": "You joined {organization}.",
+			"declined": "Invitation declined.",
+			"not_found": {
+				"title": "Invitation not found",
+				"description": "This invitation was revoked or does not exist."
+			},
+			"wrong_recipient": {
+				"title": "This invitation is for another account",
+				"description": "Sign in with the email address the invitation was sent to."
+			},
+			"expired": {
+				"title": "Invitation expired",
+				"description": "Ask the person who invited you to send a new invitation."
+			},
+			"closed": {
+				"title": "Invitation no longer open",
+				"description": "This invitation was already accepted, declined or revoked."
+			},
+			"load_failed": {
+				"title": "The invitation could not be loaded",
+				"description": "Reload the page to try again."
+			}
 		}
 	},
 	"backend": {
@@ -1132,6 +1179,10 @@
 			"consent": {
 				"title": "Allow Access",
 				"description": "Allow an app to access your account."
+			},
+			"accept_invitation": {
+				"title": "Accept Invitation",
+				"description": "Join an organization you were invited to."
 			}
 		},
 		"contact": {
@@ -1370,9 +1421,120 @@
 			"email": "Email",
 			"password": "Password",
 			"security": "Security",
-			"apps": "Apps"
+			"apps": "Apps",
+			"organization": "Organization"
 		},
-		"title": "Settings"
+		"title": "Settings",
+		"organization": {
+			"loading": "Loading the organization",
+			"load_failed": "The organization could not be loaded. Reload the page to try again.",
+			"name": {
+				"title": "Organization name",
+				"description_first": "It starts as your own name. Change it to your team or company name.",
+				"description": "Members and invited people see this name.",
+				"save": "Save",
+				"saved": "Organization renamed."
+			},
+			"invite": {
+				"title": "Invite people",
+				"description": "Enter one or more email addresses. Each invitation link works for 48 hours.",
+				"addresses_label": "Email addresses",
+				"placeholder": "name@company.com",
+				"role_label": "Role for the invitation",
+				"send": "Send invite",
+				"sent": "Invitation sent to {email}.",
+				"failed": "Could not invite {email}. {reason}"
+			},
+			"invitations": {
+				"title": "Pending invitations",
+				"invited_by": "Invited as {role} by {name}",
+				"invited_as": "Invited as {role}",
+				"expires_hours": "{count, plural, one {Expires in # hour} other {Expires in # hours}}",
+				"expires_minutes": "{count, plural, one {Expires in # minute} other {Expires in # minutes}}",
+				"expired": "Expired",
+				"revoke": "Revoke",
+				"revoke_label": "Revoke the invitation for {email}",
+				"revoked": "Invitation for {email} revoked.",
+				"resend": "Resend",
+				"resend_label": "Resend the invitation to {email}",
+				"invite_again": "Invite again",
+				"invite_again_label": "Invite again: {email}",
+				"cleanup_failed": "A new invitation went to {email}. The expired one is still listed. Revoke it to remove it."
+			},
+			"roles": {
+				"member": {
+					"name": "Member",
+					"inline": "member",
+					"description": "Uses the organization's workspace."
+				},
+				"admin": {
+					"name": "Admin",
+					"inline": "admin",
+					"description": "Also invites and removes members."
+				},
+				"owner": {
+					"name": "Owner",
+					"inline": "owner",
+					"description": "Also deletes the organization."
+				}
+			},
+			"members": {
+				"title": "Members",
+				"description_alone": "Only you so far.",
+				"description": "{count, plural, one {# person} other {# people}} in {organization}.",
+				"you": "You",
+				"closed": "Closed account",
+				"role_label": "{role}, role of {name}",
+				"own_role_label": "{role}, your role",
+				"remove": "Remove",
+				"remove_label": "Remove {name}",
+				"remove_item": "Remove from organization",
+				"remove_title": "Remove {name}?",
+				"remove_description": "{name} loses access to {organization} right away.",
+				"remove_closed_description": "The account is closed. Removing it only clears the row.",
+				"removed": "{name} removed.",
+				"role_changed": "{name} is now {role}.",
+				"cancel": "Cancel"
+			},
+			"leave": {
+				"title": "Leave organization",
+				"description": "You lose access right away. An owner or admin can invite you again.",
+				"blocked": "You are the only owner. Make another member an owner before you leave.",
+				"button": "Leave",
+				"dialog_title": "Leave {organization}?",
+				"dialog_description": "You lose access right away. An owner or admin can invite you again.",
+				"confirm": "Leave",
+				"done": "You left {organization}."
+			},
+			"delete": {
+				"title": "Delete organization",
+				"description": "Removes {organization} for all {members, plural, one {# member} other {# members}} and cancels {invitations, plural, one {# pending invitation} other {# pending invitations}}.",
+				"button": "Delete",
+				"dialog_title": "Delete {organization}?",
+				"dialog_description": "This removes the organization for all {members, plural, one {# member} other {# members}} and cancels {invitations, plural, one {# pending invitation} other {# pending invitations}}. It cannot be undone.",
+				"confirm": "Delete organization",
+				"done": "{organization} deleted."
+			},
+			"errors": {
+				"disabled": "Organizations are turned off.",
+				"impersonation": "This is not available while you view the app as another user.",
+				"role": "Your role does not allow this.",
+				"not_member": "You are no longer a member of this organization.",
+				"owner_required": "The organization needs an owner with an open account.",
+				"failed": "That did not work. Try again.",
+				"organization_not_found": "This organization no longer exists.",
+				"member_not_found": "This member is no longer in the organization.",
+				"already_member": "This person is already a member.",
+				"already_invited": "This address already has an open invitation.",
+				"invitation_limit": "The organization has reached its invitation limit.",
+				"invitation_not_found": "This invitation no longer exists.",
+				"wrong_recipient": "This invitation is for another account.",
+				"verify_email": "Verify your email address first.",
+				"membership_limit": "The organization has reached its member limit.",
+				"rate_limited": "{minutes, plural, one {Too many invitations. Try again in # minute.} other {Too many invitations. Try again in # minutes.}}",
+				"network": "Could not reach the server. Check your connection and try again."
+			}
+		}
 	},
 	"support": {
 		"avatar": {

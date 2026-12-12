@@ -20,6 +20,7 @@ type ReportedPath<Id extends string> = ReportedSegments<Id> extends '' ? '/' : R
  */
 const ANALYTICS_ROUTES = {
 	'/[[lang]]/(marketing)': '/',
+	'/[[lang]]/(auth)/accept-invitation/[id]': '/accept-invitation/[id]',
 	'/[[lang]]/(auth)/email-verified': '/email-verified',
 	'/[[lang]]/(auth)/forgot-password': '/forgot-password',
 	'/[[lang]]/(auth)/oauth/consent': '/oauth/consent',
