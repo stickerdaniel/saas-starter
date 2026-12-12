@@ -100,7 +100,6 @@ interface SetupFlags {
 	address: Partial<AddressFields>;
 	email?: string;
 	docs?: DocsState;
-	/** The sets to remove, unique; `--without-tests` adds `tests`. */
 	without: PathSetName[];
 	archiveFiles?: string;
 }
@@ -251,7 +250,6 @@ Otherwise setup refuses before any write.`);
 	};
 }
 
-/** The sets of `--without` and `--without-tests` in argv order; a name twice or no set of this revision throws. */
 function omittedSets(tokens: NonNullable<ReturnType<typeof parseArgs>['tokens']>): PathSetName[] {
 	const sets: PathSetName[] = [];
 	for (const token of tokens) {
@@ -809,7 +807,6 @@ interface SetRemoval {
 	nextMarker: SyncMarker;
 }
 
-/** Each set in words: the test suite, or the set by its name. */
 function setWords(sets: readonly PathSetName[]): string {
 	const names = sets.map((set) => (set === 'tests' ? 'the test suite' : set));
 	return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;

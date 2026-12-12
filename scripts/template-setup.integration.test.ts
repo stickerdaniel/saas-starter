@@ -2698,7 +2698,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		const spelled = staged();
 		const short = staged();
 		const withoutTests = args(short.list);
-		const withoutSet = withoutTests.map((argument) =>
+		const withoutSet = args(spelled.list).map((argument) =>
 			argument === '--without-tests' ? '--without=tests' : argument
 		);
 

@@ -326,16 +326,11 @@ export async function runCli(
 	}
 }
 
-/** Each set in words: the test suite, or the set by its name. */
 function omittedNames(sets: readonly SetName[]): string {
 	const names = sets.map((set) => (set === TESTS ? 'the test suite' : set));
 	return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/**
- * Refuses a set that template revision `sha` does not offer: it is missing from `templateProfiles`,
- * or the revision's setup knows only `--without-tests`.
- */
 function assertOmittable(sets: readonly SetName[], archive: ValidatedArchive, sha: string): void {
 	for (const set of sets) {
 		if (!archive.profiles.includes(set)) {

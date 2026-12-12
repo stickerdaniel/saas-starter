@@ -255,21 +255,18 @@ export async function verifyBun(
 
 type InstallSteps = [string[], ...string[][]];
 
-/** The sets a project leaves out, with the list of the files the creator extracted. */
 export interface Omission {
 	readonly sets: readonly SetName[];
 	readonly archiveList: string;
 }
 
 interface SetupProtocol {
-	/** The flags that ask setup to leave out the sets of `omission`. */
 	readonly without: (omission: Omission) => string[];
 	readonly installs: (omitting: boolean) => InstallSteps;
 }
 
 const FROZEN_INSTALL = ['install', '--frozen-lockfile'];
 
-/** Every setup version reads `--without-tests`; a set other than `tests` needs `--without <set>`. */
 const withoutFlags = ({ sets, archiveList }: Omission) => [
 	...sets.map((set) => (set === TESTS ? '--without-tests' : `--without=${set}`)),
 	`--archive-files=${archiveList}`
@@ -290,7 +287,6 @@ const SETUP_PROTOCOLS = {
 	}
 } as const satisfies Record<TemplateSetupVersion, SetupProtocol>;
 
-/** `omission` asks setup to leave out its sets. */
 export function setupArguments(
 	options: ResolvedOptions,
 	version: TemplateSetupVersion,

@@ -40,7 +40,6 @@ Without --with-docs or --without-docs, the CLI asks, and --yes keeps the templat
 
 export class UsageError extends Error {}
 
-/** The name of a set of paths a template revision lets a project leave out, as its `templateProfiles` lists it. */
 export type SetName = string & { readonly __setName: unique symbol };
 
 const SET_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -48,7 +47,6 @@ const SET_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const isSetName = (value: unknown): value is SetName =>
 	typeof value === 'string' && SET_NAME.test(value);
 
-/** Whether `value` is a list of distinct set names, the shape of `templateProfiles`. */
 export function isSetNameList(value: unknown): value is SetName[] {
 	return Array.isArray(value) && value.every(isSetName) && new Set(value).size === value.length;
 }
@@ -77,7 +75,6 @@ export interface CliOptions {
 	yes: boolean;
 	trustTemplate: boolean;
 	skipInstall: boolean;
-	/** The sets to leave out, unique, in the order given; `--without-tests` adds `tests`. */
 	without: readonly SetName[];
 	docs?: DocsChoice;
 	dryRun: boolean;
@@ -181,7 +178,6 @@ export function parseCliOptions(args: string[]): CliOptions {
 	};
 }
 
-/** The set names of `--without` and `--without-tests` in argv order, each checked and unique. */
 function omittedSets(tokens: NonNullable<ReturnType<typeof parseArgs>['tokens']>): SetName[] {
 	const given = tokens.flatMap((token) =>
 		token.kind !== 'option'
