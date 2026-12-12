@@ -206,7 +206,7 @@
     },
     "packages/create-saas-starter": {
       "name": "create-saas-starter",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "bin": {
         "create-saas-starter": "dist/index.js",
       },
