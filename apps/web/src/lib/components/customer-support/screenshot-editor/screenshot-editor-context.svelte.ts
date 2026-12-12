@@ -16,6 +16,7 @@ import type {
 	CircleShape,
 	ArrowShape
 } from './types';
+import { randomHex } from '../../../utils/random-hex.ts';
 import {
 	DEFAULT_STROKE_COLOR,
 	DEFAULT_STROKE_WIDTH,
@@ -161,7 +162,7 @@ export class ScreenshotEditorState {
 	 */
 	createLineShape(x: number, y: number): LineShape {
 		return {
-			id: crypto.randomUUID(),
+			id: randomHex(16),
 			type: 'pen',
 			points: [x, y],
 			stroke: this.strokeColor,
@@ -177,7 +178,7 @@ export class ScreenshotEditorState {
 	 */
 	createRectShape(x: number, y: number): RectShape {
 		return {
-			id: crypto.randomUUID(),
+			id: randomHex(16),
 			type: 'rect',
 			x,
 			y,
@@ -195,7 +196,7 @@ export class ScreenshotEditorState {
 	 */
 	createCircleShape(x: number, y: number): CircleShape {
 		return {
-			id: crypto.randomUUID(),
+			id: randomHex(16),
 			type: 'circle',
 			x,
 			y,
@@ -213,7 +214,7 @@ export class ScreenshotEditorState {
 	 */
 	createArrowShape(x: number, y: number): ArrowShape {
 		return {
-			id: crypto.randomUUID(),
+			id: randomHex(16),
 			type: 'arrow',
 			points: [x, y, x, y],
 			stroke: this.strokeColor,
