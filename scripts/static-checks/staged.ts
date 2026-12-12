@@ -32,7 +32,11 @@ function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boole
 			if (depth === parts.length - 1 || variant === undefined || variant.isDirectory()) {
 				return false;
 			}
-			const stored = entries.find((entry) => entry.toLowerCase() === part.toLowerCase()) ?? part;
+			const stored =
+				entries.find((entry) => {
+					const stats = lstatSync(path.join(directory, entry));
+					return stats.ino === variant.ino && stats.dev === variant.dev;
+				}) ?? part;
 			return !indexPaths.has([...parts.slice(0, depth), stored].join('/'));
 		}
 		directory = path.join(directory, part);
