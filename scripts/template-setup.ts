@@ -48,7 +48,9 @@ import {
 } from './export-profile';
 import {
 	inPathSets,
+	isPathSetName,
 	isPathSetNameList,
+	pathSets,
 	type PathSetName,
 	type Tree
 } from '../packages/tooling/src/path-sets';
@@ -98,7 +100,8 @@ interface SetupFlags {
 	address: Partial<AddressFields>;
 	email?: string;
 	docs?: DocsState;
-	withoutTests: boolean;
+	/** The sets to remove, unique; `--without-tests` adds `tests`. */
+	without: PathSetName[];
 	archiveFiles?: string;
 }
 
@@ -108,9 +111,10 @@ interface SetupFlags {
  */
 function readFlags(): SetupFlags {
 	let values: Record<string, unknown>;
+	let tokens: NonNullable<ReturnType<typeof parseArgs>['tokens']>;
 	try {
 		// Unknown flags are likely typos and must fail before any file is written.
-		({ values } = parseArgs({
+		({ values, tokens = [] } = parseArgs({
 			args: process.argv.slice(2),
 			options: {
 				slug: { type: 'string' },
@@ -127,12 +131,14 @@ function readFlags(): SetupFlags {
 				email: { type: 'string' },
 				'with-docs': { type: 'boolean', default: false },
 				'without-docs': { type: 'boolean', default: false },
+				without: { type: 'string', multiple: true },
 				'without-tests': { type: 'boolean', default: false },
 				'archive-files': { type: 'string' },
 				help: { type: 'boolean', short: 'h', default: false }
 			},
 			strict: true,
-			allowPositionals: false
+			allowPositionals: false,
+			tokens: true
 		}));
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
@@ -154,9 +160,19 @@ function readFlags(): SetupFlags {
 		process.exit(1);
 	}
 
-	if (values['archive-files'] !== undefined && values['without-tests'] !== true) {
+	let without: PathSetName[];
+	try {
+		without = omittedSets(tokens);
+	} catch (error) {
 		console.error(
-			'Error: --archive-files works only with --without-tests.\nRun bun run setup --help to see the supported flags.'
+			`Error: ${errorMessage(error)}\nRun bun run setup --help to see the supported flags.`
+		);
+		process.exit(1);
+	}
+
+	if (values['archive-files'] !== undefined && without.length === 0) {
+		console.error(
+			'Error: --archive-files works only with --without <set> or --without-tests.\nRun bun run setup --help to see the supported flags.'
 		);
 		process.exit(1);
 	}
@@ -168,7 +184,7 @@ Usage:
   bun run setup                                          (interactive)
   bun run setup --slug <s> --repo <owner/name> --brand <s> [--company <s>] [--operator <s>]
                 [--street <s>] [--postal-code <s>] [--city <s>] [--country <CC>] [--email <user@domain.tld>]
-                [--with-docs | --without-docs] [--without-tests --archive-files <file>]
+                [--with-docs | --without-docs] [--without <set>]... [--without-tests] [--archive-files <file>]
 
 Flags:
   --slug           Worker slug (1-63 lowercase letters, numbers, or inner hyphens)
@@ -183,7 +199,8 @@ Flags:
   --email          Contact email in user@domain.tld form
   --with-docs      Publish the starter docs at /docs
   --without-docs   Publish no docs: /docs answers 404
-  --without-tests  Delete the test suite (see below)
+  --without        Delete the files of a set that templateProfiles offers; repeatable (see below)
+  --without-tests  Same as --without tests
   --archive-files  JSON list of the files create-saas-starter extracted (see below)
   -h, --help       Show this help
 
@@ -204,7 +221,9 @@ the starter pages or to none. Without either flag, setup keeps catalog.ts as it
 is; interactive mode asks while catalog.ts holds one of those two forms. Setup
 refuses either flag before any write when catalog.ts holds any other content.
 
---without-tests deletes the files of the test suite. Setup accepts it only from
+--without <set> deletes the files of that set, and --without tests the files of
+the test suite. Setup accepts it only for a set in templateProfiles of
+package.json, and only from
 create-saas-starter while it stages a new project: outside a Git repository,
 with the scaffold marker in phase setup, and with --archive-files <file>, a
 JSON list of the paths the creator extracted. The list lies outside the project
@@ -227,9 +246,33 @@ Otherwise setup refuses before any write.`);
 		),
 		email: normalizeFlag(values.email),
 		docs: values['with-docs'] === true ? 'on' : values['without-docs'] === true ? 'off' : undefined,
-		withoutTests: values['without-tests'] === true,
+		without,
 		archiveFiles: normalizeFlag(values['archive-files'])
 	};
+}
+
+/** The sets of `--without` and `--without-tests` in argv order; a name twice or no set of this revision throws. */
+function omittedSets(tokens: NonNullable<ReturnType<typeof parseArgs>['tokens']>): PathSetName[] {
+	const sets: PathSetName[] = [];
+	for (const token of tokens) {
+		if (token.kind !== 'option') continue;
+		if (token.name !== 'without' && token.name !== 'without-tests') continue;
+		const name = token.name === 'without-tests' ? 'tests' : (token.value ?? '').trim();
+		if (!isPathSetName(name)) {
+			throw new Error(
+				`--without ${JSON.stringify(name)} names no set of this template. Its sets are ${Object.keys(pathSets).join(', ')}.`
+			);
+		}
+		if (sets.includes(name)) {
+			throw new Error(
+				name === 'tests'
+					? '--without tests may only be provided once, and --without-tests means --without tests.'
+					: `--without ${name} may only be provided once.`
+			);
+		}
+		sets.push(name);
+	}
+	return sets;
 }
 
 const interactive = !!process.stdin.isTTY;
@@ -751,12 +794,12 @@ async function recordForkPoint(): Promise<void> {
 	}
 }
 
-const TESTS: readonly PathSetName[] = ['tests'];
 const LISTED_PATHS_SHOWN = 20;
 
 type SyncMarker = Record<string, unknown> & { omitted?: PathSetName[] };
 
-interface TestRemoval {
+interface SetRemoval {
+	sets: readonly PathSetName[];
 	tree: Tree;
 	files: string[];
 	holder: string;
@@ -766,13 +809,18 @@ interface TestRemoval {
 	nextMarker: SyncMarker;
 }
 
-const STAGING_ONLY =
-	'--without-tests removes the test suite only while create-saas-starter stages a new project.';
+/** Each set in words: the test suite, or the set by its name. */
+function setWords(sets: readonly PathSetName[]): string {
+	const names = sets.map((set) => (set === 'tests' ? 'the test suite' : set));
+	return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+const STAGING_ONLY = '--without removes a set only while create-saas-starter stages a new project.';
 
 function readArchiveList(file: string | undefined): string[] {
 	if (file === undefined) {
 		fail(
-			'--without-tests needs --archive-files, the list of the files create-saas-starter extracted. Setup deleted nothing.'
+			'--without needs --archive-files, the list of the files create-saas-starter extracted. Setup deleted nothing.'
 		);
 	}
 	let places: string[];
@@ -805,9 +853,10 @@ function readArchiveList(file: string | undefined): string[] {
 	}
 }
 
-function stagedTestFiles(
+function stagedSetFiles(
 	archiveList: string | undefined,
-	tree: Tree
+	tree: Tree,
+	sets: readonly PathSetName[]
 ): { files: string[]; holder: string } {
 	if (lstatSync(join(ROOT, '.git'), { throwIfNoEntry: false }) || isGitTopLevel()) {
 		fail(`${STAGING_ONLY} This directory is a Git repository, so setup deleted nothing.`);
@@ -832,7 +881,7 @@ function stagedTestFiles(
 	const extracted = new Set(readArchiveList(archiveList));
 	let files: string[];
 	try {
-		files = archiveFiles(ROOT).filter((path) => inPathSets(tree, path, TESTS));
+		files = archiveFiles(ROOT).filter((path) => inPathSets(tree, path, sets));
 	} catch (error) {
 		fail(`${errorMessage(error)}. Setup deleted nothing.`);
 	}
@@ -841,7 +890,7 @@ function stagedTestFiles(
 		const shown = foreign.slice(0, LISTED_PATHS_SHOWN).map((path) => `  ${path}`);
 		const more = foreign.length - shown.length;
 		fail(
-			'--without-tests deletes only files of the template archive. These test files are not in ' +
+			'--without deletes only files of the template archive. These files of the sets are not in ' +
 				`the list from --archive-files, so setup deleted nothing:\n${shown.join('\n')}` +
 				(more > 0 ? `\n  and ${more} more` : '')
 		);
@@ -874,26 +923,29 @@ function markerOmitsTests(): boolean {
 }
 
 /**
- * Decides before the first write whether setup may delete the test suite, and what it deletes:
+ * Decides before the first write whether setup may delete the files of `sets`, and what it deletes:
  * each regular file that the rule matches and that the creator's list names with the spelling the
  * walk of the root finds below real directories. Setup does not check that such a file still has
  * the bytes the creator wrote, and it does not guard against another process that changes the
  * tree while it runs.
  */
-async function planTestRemoval(
+async function planSetRemoval(
 	packageFile: CanonicalFile,
+	sets: readonly PathSetName[],
 	archiveList: string | undefined,
 	{ tree, creator }: SetupLayout
-): Promise<TestRemoval> {
+): Promise<SetRemoval> {
 	const profiles: unknown = JSON.parse(packageFile.source).templateProfiles;
-	if (!isPathSetNameList(profiles) || !profiles.includes('tests')) {
-		fail('--without-tests needs "tests" in templateProfiles of package.json');
+	for (const set of sets) {
+		if (!isPathSetNameList(profiles) || !profiles.includes(set)) {
+			fail(`--without ${set} needs "${set}" in templateProfiles of package.json`);
+		}
 	}
-	const { files, holder } = stagedTestFiles(archiveList, tree);
+	const { files, holder } = stagedSetFiles(archiveList, tree, sets);
 	let manifest: string;
-	let workspaceManifests: TestRemoval['workspaceManifests'];
+	let workspaceManifests: SetRemoval['workspaceManifests'];
 	try {
-		manifest = reduceManifest(packageFile.source, TESTS, tree.layout === 'flat' ? undefined : '');
+		manifest = reduceManifest(packageFile.source, sets, tree.layout === 'flat' ? undefined : '');
 		workspaceManifests =
 			tree.layout === 'flat'
 				? []
@@ -901,7 +953,7 @@ async function planTestRemoval(
 						.filter((workspace) => workspace !== '' && workspace !== `${creator.package}/`)
 						.map((workspace) => {
 							const file = inspectCanonicalFile(`${workspace}package.json`);
-							return { file, next: reduceManifest(file.source, TESTS, workspace) };
+							return { file, next: reduceManifest(file.source, sets, workspace) };
 						})
 						.filter(({ file, next }) => next !== file.source);
 	} catch (error) {
@@ -913,9 +965,10 @@ async function planTestRemoval(
 	} catch (error) {
 		fail(errorMessage(error));
 	}
-	const omitted = [...new Set([...(marker.value?.omitted ?? []), ...TESTS])];
+	const omitted = [...new Set([...(marker.value?.omitted ?? []), ...sets])];
 	if (marker.value) {
 		return {
+			sets,
 			tree,
 			files,
 			holder,
@@ -927,6 +980,7 @@ async function planTestRemoval(
 	}
 	const forkPoint = await creationForkPoint().catch(() => undefined);
 	return {
+		sets,
 		tree,
 		files,
 		holder,
@@ -936,25 +990,25 @@ async function planTestRemoval(
 	};
 }
 
-function deleteTestFiles(removal: TestRemoval): string[] {
+function deleteSetFiles(removal: SetRemoval): string[] {
 	try {
-		return deletePathSets(ROOT, removal.files, TESTS, removal.tree);
+		return deletePathSets(ROOT, removal.files, removal.sets, removal.tree);
 	} catch (error) {
 		if (!(error instanceof PathSetDeletionError)) throw error;
 		if (error.deleted.length === 0) fail(`${error.message}, so setup deleted nothing.`);
 		fail(
-			`${error.message}\nSetup deleted ${error.deleted.length} test files before it stopped. ` +
+			`${error.message}\nSetup deleted ${error.deleted.length} files of ${setWords(removal.sets)} before it stopped. ` +
 				'Run the same command again to finish.'
 		);
 	}
 }
 
 /** Merges `omitted` into the marker as setup's last write; every other field stays. */
-function writeSyncMarker(removal: TestRemoval): void {
+function writeSyncMarker(removal: SetRemoval): void {
 	const content = JSON.stringify(removal.nextMarker, null, '\t') + '\n';
 	if (removal.marker) replaceAtomically(removal.marker, content);
 	else writeFileSync(join(ROOT, UPSTREAM_SYNC_MARKER), content, { encoding: 'utf-8', flag: 'wx' });
-	console.log(`  recorded ${UPSTREAM_SYNC_MARKER} (omitted ${TESTS.join(', ')})`);
+	console.log(`  recorded ${UPSTREAM_SYNC_MARKER} (omitted ${setWords(removal.sets)})`);
 }
 
 function removeOwnedFile(path: string, errors: string[]): void {
@@ -2406,7 +2460,7 @@ async function main() {
 		address: addressFlags,
 		email: emailFlag,
 		docs: docsFlag,
-		withoutTests,
+		without,
 		archiveFiles: archiveList
 	} = readFlags();
 
@@ -2447,9 +2501,10 @@ async function main() {
 		);
 	}
 
-	const removal = withoutTests
-		? await planTestRemoval(packageFile, archiveList, layout)
-		: undefined;
+	const removal =
+		without.length > 0
+			? await planSetRemoval(packageFile, without, archiveList, layout)
+			: undefined;
 
 	const legalConfig = await readLegalConfig(legalConfigFile).catch((error: unknown) =>
 		fail(errorMessage(error))
@@ -2642,7 +2697,7 @@ async function main() {
 
 	console.log(`\nApplying: slug=${slug}, repo=${repo}, brand="${brand}", docs=${docs}\n`);
 
-	const deleted = removal && deleteTestFiles(removal);
+	const deleted = removal && deleteSetFiles(removal);
 
 	replaceLegalPair(legalConfigFile, nextLegalSource, legalDatesFile, nextLegalDates);
 	console.log('  updated legal.ts');
@@ -2690,14 +2745,14 @@ async function main() {
 
 	if (removal && deleted) {
 		console.log(
-			`\nDeleted ${deleted.length} test files. Template commit ${removal.holder} still holds them.`
+			`\nDeleted ${deleted.length} files of ${setWords(removal.sets)}. Template commit ${removal.holder} still holds them.`
 		);
 	}
 	const { guidance } = layout;
 	const steps = [
 		...(removal
 			? [
-					'Update bun.lock without the test dependencies: bun install',
+					`Update bun.lock without the dependencies of ${setWords(removal.sets)}: bun install`,
 					'Check the lockfile: bun install --frozen-lockfile'
 				]
 			: []),

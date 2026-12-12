@@ -4,13 +4,15 @@ import { realpathSync } from 'node:fs';
 import { rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateTemplateArchive } from './archive.js';
+import { validateTemplateArchive, type ValidatedArchive } from './archive.js';
 import {
 	CLI_VERSION,
 	HELP_TEXT,
 	parseCliOptions,
+	TESTS,
 	UsageError,
-	validateProvidedValues
+	validateProvidedValues,
+	type SetName
 } from './options.js';
 import {
 	chooseDocs,
@@ -25,7 +27,8 @@ import {
 	installSteps,
 	runSetupAndInstall,
 	setupArguments,
-	verifyBun
+	verifyBun,
+	type Omission
 } from './process.js';
 import {
 	createStagingTarget,
@@ -182,11 +185,7 @@ export async function runCli(
 		const archive = await validateTemplateArchive(compressed, resolved.sha);
 		throwIfAborted(controller.signal);
 		const { version } = archive.tree;
-		if (options.withoutTests && !archive.profiles.includes('tests')) {
-			throw new Error(
-				`Template revision ${resolved.sha} cannot leave out the test suite: its package.json has no "tests" in templateProfiles.`
-			);
-		}
+		assertOmittable(options.without, archive, resolved.sha);
 		validateArchiveTargetPaths(target.path, archive);
 		const setupOptions = {
 			...options,
@@ -226,15 +225,19 @@ export async function runCli(
 		recoveryPath = staging;
 		validateArchiveTargetPaths(staging, archive);
 		await writeArchive(staging, archive, controller.signal);
-		const archiveList = options.withoutTests ? await writeArchiveList(staging, archive) : undefined;
+		const omission: Omission | undefined =
+			options.without.length > 0
+				? { sets: options.without, archiveList: await writeArchiveList(staging, archive) }
+				: undefined;
+		const omitting = omission !== undefined;
 		phase = 'setup';
 		marker = await runtime.updateMarker(staging, marker, 'incomplete', phase);
 		recovery = [
-			options.withoutTests
-				? 'To repeat setup without the test suite, run these commands:'
+			omitting
+				? `To repeat setup without ${omittedNames(options.without)}, run these commands:`
 				: 'To repeat setup, run these commands:',
 			navigation(staging),
-			commandLine('bun', setupArguments(setupOptions, version, archiveList))
+			commandLine('bun', setupArguments(setupOptions, version, omission))
 		];
 
 		const state = await runtime.runSetupAndInstall({
@@ -243,19 +246,19 @@ export async function runCli(
 			target: staging,
 			options: setupOptions,
 			version,
-			archiveList,
+			omission,
 			signal: controller.signal,
 			onSetupComplete: async () => {
-				if (archiveList) {
-					await rm(archiveList, { force: true }).catch(() => {});
-					await rmdir(path.dirname(archiveList)).catch(() => {});
+				if (omission) {
+					await rm(omission.archiveList, { force: true }).catch(() => {});
+					await rmdir(path.dirname(omission.archiveList)).catch(() => {});
 				}
 				recovery = [
-					options.withoutTests
-						? 'Setup left out the test suite. To install the dependencies, run these commands:'
+					omitting
+						? `Setup left out ${omittedNames(options.without)}. To install the dependencies, run these commands:`
 						: 'To install the dependencies, run these commands:',
 					navigation(staging),
-					...installSteps(version, options.withoutTests, hasInfraPackage(staging)).map((args) =>
+					...installSteps(version, omitting, hasInfraPackage(staging)).map((args) =>
 						commandLine('bun', args)
 					)
 				];
@@ -279,7 +282,7 @@ export async function runCli(
 		io.stdout(`Created ${options.brand} at ${target.path}`);
 		io.stdout(navigation(target.path));
 		if (state === 'needs-install') {
-			const [first, ...checks] = installSteps(version, options.withoutTests);
+			const [first, ...checks] = installSteps(version, omitting);
 			io.stdout(`Run bun ${first.join(' ')} before starting the app.`);
 			for (const check of checks)
 				io.stdout(`Then run bun ${check.join(' ')} to check the lockfile.`);
@@ -320,6 +323,31 @@ export async function runCli(
 		return 1;
 	} finally {
 		removeInterruptListener();
+	}
+}
+
+/** Each set in words: the test suite, or the set by its name. */
+function omittedNames(sets: readonly SetName[]): string {
+	const names = sets.map((set) => (set === TESTS ? 'the test suite' : set));
+	return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * Refuses a set that template revision `sha` does not offer: it is missing from `templateProfiles`,
+ * or the revision's setup knows only `--without-tests`.
+ */
+function assertOmittable(sets: readonly SetName[], archive: ValidatedArchive, sha: string): void {
+	for (const set of sets) {
+		if (!archive.profiles.includes(set)) {
+			throw new Error(
+				`Template revision ${sha} cannot leave out ${omittedNames([set])}: its package.json has no ${JSON.stringify(set)} in templateProfiles.`
+			);
+		}
+		if (set !== TESTS && archive.tree.version === 2) {
+			throw new Error(
+				`Template revision ${sha} cannot leave out ${set}: its templateSetupVersion 2 setup removes only the test suite.`
+			);
+		}
 	}
 }
 
