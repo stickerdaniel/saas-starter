@@ -20,8 +20,16 @@ export const GENERIC_REGISTRARS = [
 	'httpActionGeneric'
 ];
 
+/** The module Confect generates with the implementation builders bound to the schema. */
+export const CONFECT_GENERATED_SERVER = 'confect/_generated/server';
+
 export const CONFECT_CONSTRUCTORS = {
 	'@confect/core': ['FunctionSpec', 'GroupSpec'],
+	[CONFECT_GENERATED_SERVER]: ['FunctionImpl', 'GroupImpl']
+};
+
+/** Packages that export the implementation builders without the schema binding. */
+export const CONFECT_UNBOUND_CONSTRUCTORS = {
 	'@confect/server': ['FunctionImpl', 'GroupImpl']
 };
 

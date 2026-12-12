@@ -1,8 +1,7 @@
 import type { GenericCtx } from '@convex-dev/better-auth';
-import { MiddlewareImpl } from '@confect/server';
+import { MiddlewareImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import type { DataModel } from '../../convex/_generated/dataModel';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { isClosed } from '../account/lifecycle';
 import { authComponent } from '../authServer';
@@ -26,7 +25,7 @@ export const actingUser = (userId: string) => (ctx: GenericCtx<DataModel>) =>
 		)
 	);
 
-export default MiddlewareImpl.makeByFunctionType(databaseSchema, RequireUser, {
+export default MiddlewareImpl.makeByFunctionType(RequireUser, {
 	query: (effect) => Effect.provideServiceEffect(effect, CurrentUser, QueryCtx.use(signedInUser)),
 	mutation: (effect) =>
 		Effect.provideServiceEffect(effect, CurrentUser, MutationCtx.use(signedInUser))

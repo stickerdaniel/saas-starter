@@ -1,8 +1,7 @@
 import type { GenericCtx } from '@convex-dev/better-auth';
-import { MiddlewareImpl } from '@confect/server';
+import { MiddlewareImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import type { DataModel } from '../../convex/_generated/dataModel';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { AdminAccessRequired } from '../errorCodecs';
 import RequireAdmin from './RequireAdmin.spec';
@@ -17,7 +16,7 @@ const signedInAdmin = (ctx: GenericCtx<DataModel>) =>
 		)
 	);
 
-export default MiddlewareImpl.makeByFunctionType(databaseSchema, RequireAdmin, {
+export default MiddlewareImpl.makeByFunctionType(RequireAdmin, {
 	query: (effect) => Effect.provideServiceEffect(effect, CurrentUser, QueryCtx.use(signedInAdmin)),
 	mutation: (effect) =>
 		Effect.provideServiceEffect(effect, CurrentUser, MutationCtx.use(signedInAdmin))

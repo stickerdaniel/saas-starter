@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { Doc } from '../../convex/_generated/dataModel';
@@ -6,7 +6,6 @@ import type {
 	MutationCtx as ConvexMutationCtx,
 	QueryCtx as ConvexQueryCtx
 } from '../../convex/_generated/server';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import promptStore from './promptStore.spec';
 
@@ -26,9 +25,9 @@ const deactivate = (db: ConvexMutationCtx['db'], rows: ReadonlyArray<Doc<'suppor
 		{ discard: true }
 	);
 
-export default GroupImpl.make(databaseSchema, promptStore).pipe(
+export default GroupImpl.make(promptStore).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, promptStore, 'getActive', ({ locale }) =>
+		FunctionImpl.make(promptStore, 'getActive', ({ locale }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				const active = yield* activePrompts(ctx.db);
@@ -37,7 +36,7 @@ export default GroupImpl.make(databaseSchema, promptStore).pipe(
 				return (exact ?? fallback ?? active[0])?.systemPrompt ?? null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, promptStore, 'savePrompt', ({ systemPrompt, locale, note }) =>
+		FunctionImpl.make(promptStore, 'savePrompt', ({ systemPrompt, locale, note }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const active = yield* activePrompts(ctx.db);
@@ -56,7 +55,7 @@ export default GroupImpl.make(databaseSchema, promptStore).pipe(
 				);
 			})
 		),
-		FunctionImpl.make(databaseSchema, promptStore, 'setActive', ({ id, active }) =>
+		FunctionImpl.make(promptStore, 'setActive', ({ id, active }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				if (active) {

@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { components } from '../../convex/_generated/api';
@@ -6,7 +6,6 @@ import type {
 	MutationCtx as ConvexMutationCtx,
 	QueryCtx as ConvexQueryCtx
 } from '../../convex/_generated/server';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { RateLimited } from '../../shared/effect/errors';
 import RequireUserImpl from '../middleware/RequireUser.impl';
@@ -133,26 +132,26 @@ async function backfillMetadata(ctx: ConvexMutationCtx) {
 	return { updated, total: records.length };
 }
 
-export default GroupImpl.make(databaseSchema, threads).pipe(
+export default GroupImpl.make(threads).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, threads, 'backfillThreadMetadata', () =>
+		FunctionImpl.make(threads, 'backfillThreadMetadata', () =>
 			Effect.gen(function* () {
 				return yield* withMutation(backfillMetadata);
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'createThread', () =>
+		FunctionImpl.make(threads, 'createThread', () =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				yield* limitThreadCreate(userId);
 				return yield* withMutation((ctx) => openThread(ctx, userId, false));
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'deleteStaleWarmThreads', () =>
+		FunctionImpl.make(threads, 'deleteStaleWarmThreads', () =>
 			Effect.gen(function* () {
 				return yield* withMutation(deleteStaleWarm);
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'deleteThread', ({ threadId }) =>
+		FunctionImpl.make(threads, 'deleteThread', ({ threadId }) =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* MutationCtx;
@@ -161,7 +160,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'getOrCreateWarmThread', () =>
+		FunctionImpl.make(threads, 'getOrCreateWarmThread', () =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const existing = yield* withMutation((ctx) => warmRecord(ctx, userId));
@@ -170,20 +169,20 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return yield* withMutation((ctx) => openThread(ctx, userId, true));
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'getWarmThread', () =>
+		FunctionImpl.make(threads, 'getWarmThread', () =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const record = yield* withQuery((ctx) => warmRecord(ctx, userId));
 				return record ? { threadId: record.threadId } : null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'listThreads', ({ limit }) =>
+		FunctionImpl.make(threads, 'listThreads', ({ limit }) =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				return yield* withQuery((ctx) => listOwnThreads(ctx, userId, limit ?? DEFAULT_LIST_LIMIT));
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'setThreadTitleIfEmpty', ({ threadId, title }) =>
+		FunctionImpl.make(threads, 'setThreadTitleIfEmpty', ({ threadId, title }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const record = yield* Effect.promise(() => threadRecord(ctx, threadId));
@@ -192,7 +191,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'updateThreadMetadata', (args) =>
+		FunctionImpl.make(threads, 'updateThreadMetadata', (args) =>
 			Effect.gen(function* () {
 				yield* withMutation((ctx) => patchMetadata(ctx, args));
 				return null;

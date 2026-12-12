@@ -1,8 +1,7 @@
-import { MiddlewareImpl } from '@confect/server';
+import { MiddlewareImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import type { QueryCtx as ConvexQueryCtx } from '../../convex/_generated/server';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { SupportRefusal, type SupportRefusalCode } from '../errorCodecs';
 import { SUPPORT_ERROR_CODES } from '../support/errors';
@@ -31,7 +30,7 @@ export const requireOwnedSupportThread = (db: ConvexQueryCtx['db'], threadId: st
 		return { supportThread, owner: owner.value };
 	});
 
-export default MiddlewareImpl.makeByFunctionType(databaseSchema, VisitorAccess, {
+export default MiddlewareImpl.makeByFunctionType(VisitorAccess, {
 	query: (effect) => Effect.provideServiceEffect(effect, SupportOwner, QueryCtx.use(supportOwner)),
 	mutation: (effect) =>
 		Effect.provideServiceEffect(effect, SupportOwner, MutationCtx.use(supportOwner))

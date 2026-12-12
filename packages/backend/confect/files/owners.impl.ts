@@ -1,10 +1,9 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, Scheduler } from '../_generated/services';
 import { ownerRow } from './owners';
 import owners from './owners.spec';
@@ -31,9 +30,9 @@ async function purgeWithin(ctx: ConvexMutationCtx, fileIds: readonly string[], b
 	return pending;
 }
 
-export default GroupImpl.make(databaseSchema, owners).pipe(
+export default GroupImpl.make(owners).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, owners, 'purge', ({ fileIds }) =>
+		FunctionImpl.make(owners, 'purge', ({ fileIds }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const pending = yield* Effect.promise(() => purgeWithin(ctx, fileIds, PURGE_BUDGET));
@@ -45,7 +44,7 @@ export default GroupImpl.make(databaseSchema, owners).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, owners, 'record', ({ fileId, ownerId }) =>
+		FunctionImpl.make(owners, 'record', ({ fileId, ownerId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const existing = yield* Effect.promise(() => ownerRow(ctx, fileId, ownerId));

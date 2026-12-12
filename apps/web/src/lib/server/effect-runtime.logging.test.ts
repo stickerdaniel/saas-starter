@@ -2,7 +2,7 @@
 /// <reference types="vite/client" />
 import { inspect } from 'node:util';
 import { FunctionSpec, GroupSpec } from '@confect/core';
-import { FunctionImpl, GroupImpl, HttpRouter, RegisteredFunctions } from '@confect/server';
+import { HttpRouter, RegisteredFunctions } from '@confect/server';
 import { convexTest } from 'convex-test';
 import { makeFunctionReference } from 'convex/server';
 import * as Cause from 'effect/Cause';
@@ -13,7 +13,9 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import schema from '@repo/backend/testing/convex/schema.ts';
-import databaseSchema from '@repo/backend/testing/confect/_generated/schema.ts';
+import { FunctionImpl, GroupImpl } from '@repo/backend/testing/confect/_generated/server.ts';
+import tableNames from '@repo/backend/testing/confect/_generated/tableNames.ts';
+import logging from '@repo/backend/testing/confect/dependencies.ts';
 import { convexModules } from '@repo/backend/testing/confect/convexTest.modules.ts';
 import { runServerEffect } from './effect-runtime';
 
@@ -64,25 +66,25 @@ const route = EffectHttpRouter.add('GET', '/log-probe', () =>
 const harness = () =>
 	convexTest(schema, {
 		...convexModules,
-		'../convex/http.ts': async () => ({ default: HttpRouter.make(route) }),
+		'../convex/http.ts': async () => ({ default: HttpRouter.make(Layer.merge(route, logging)) }),
 		'../convex/logProbe.ts': async () =>
 			RegisteredFunctions.buildForGroup<typeof probe>(
-				databaseSchema,
-				GroupImpl.make(databaseSchema, probe).pipe(
+				tableNames,
+				GroupImpl.make(probe).pipe(
 					Layer.provide([
-						FunctionImpl.make(databaseSchema, probe, 'query', () =>
+						FunctionImpl.make(probe, 'query', () =>
 							Effect.gen(function* () {
 								yield* logEveryLevel;
 								return null;
 							})
 						),
-						FunctionImpl.make(databaseSchema, probe, 'mutation', () =>
+						FunctionImpl.make(probe, 'mutation', () =>
 							Effect.gen(function* () {
 								yield* logEveryLevel;
 								return null;
 							})
 						),
-						FunctionImpl.make(databaseSchema, probe, 'action', () =>
+						FunctionImpl.make(probe, 'action', () =>
 							Effect.gen(function* () {
 								yield* logEveryLevel;
 								return null;
@@ -90,7 +92,8 @@ const harness = () =>
 						)
 					]),
 					GroupImpl.finalize
-				)
+				),
+				{ all: logging }
 			)
 	});
 

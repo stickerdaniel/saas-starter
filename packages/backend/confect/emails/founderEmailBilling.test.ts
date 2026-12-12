@@ -1,9 +1,9 @@
-import { ConvexLogger } from '@confect/server';
 import * as Effect from 'effect/Effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionCtx } from '../../convex/_generated/server';
 import { findWelcomeThread } from './founderEmailBilling';
 import { resend } from './resend';
+import logging from '../dependencies';
 
 vi.hoisted(() => vi.stubEnv('RESEND_API_KEY', 're_test'));
 
@@ -41,8 +41,7 @@ function stallingBody(signal: AbortSignal | null | undefined): Response {
 	return new Response(body, { status: 200 });
 }
 
-const find = () =>
-	Effect.runPromise(findWelcomeThread(ctx, USER_ID).pipe(Effect.provide(ConvexLogger.layer)));
+const find = () => Effect.runPromise(findWelcomeThread(ctx, USER_ID).pipe(Effect.provide(logging)));
 const signalOfResendRequest = () => network.mock.calls[0]?.[1].signal;
 
 beforeEach(() => {

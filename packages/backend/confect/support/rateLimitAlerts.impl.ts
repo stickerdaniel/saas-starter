@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import { calculateRateLimit, HOUR, MINUTE } from '@convex-dev/rate-limiter';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import { sendSupportRateLimitAlert } from '../emails/send';
 import { ANONYMOUS_GLOBAL_RATE_LIMIT_KEY, supportRateLimiter } from './rateLimit';
@@ -66,9 +65,9 @@ async function sampleBuckets(ctx: ConvexMutationCtx) {
 	return null;
 }
 
-export default GroupImpl.make(databaseSchema, rateLimitAlerts).pipe(
+export default GroupImpl.make(rateLimitAlerts).pipe(
 	Layer.provide(
-		FunctionImpl.make(databaseSchema, rateLimitAlerts, 'sampleAnonymousRateLimits', () =>
+		FunctionImpl.make(rateLimitAlerts, 'sampleAnonymousRateLimits', () =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => sampleBuckets(ctx));

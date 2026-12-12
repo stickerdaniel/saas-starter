@@ -1,7 +1,6 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from './_generated/schema';
 import { MutationCtx } from './_generated/services';
 import localDev from './localDev.spec';
 import { ensureSeededAdmin } from './seededAdmin';
@@ -14,9 +13,9 @@ const requiredSeedEnv = (name: string) =>
 			: Effect.die(new Error(`Missing required local seed environment variable: ${name}`));
 	});
 
-export default GroupImpl.make(databaseSchema, localDev).pipe(
+export default GroupImpl.make(localDev).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, localDev, 'ensureSeededAdmin', () =>
+		FunctionImpl.make(localDev, 'ensureSeededAdmin', () =>
 			Effect.gen(function* () {
 				if (process.env.LOCAL_CONVEX_DEV !== 'true') {
 					return yield* Effect.die(

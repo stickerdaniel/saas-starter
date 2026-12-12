@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import { generateText } from 'ai';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationRunner } from '../_generated/services';
 import { captureDirect, orModel } from '../aiUsage/capture';
 import { recordAiUsage } from '../aiUsage/record.impl';
@@ -52,9 +51,9 @@ const cleanTitle = (raw: string) => {
 	return title.length > MAX_TITLE_LENGTH ? title.slice(0, MAX_TITLE_LENGTH).trim() : title;
 };
 
-export default GroupImpl.make(databaseSchema, titles).pipe(
+export default GroupImpl.make(titles).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, titles, 'generateThreadTitle', (args) =>
+		FunctionImpl.make(titles, 'generateThreadTitle', (args) =>
 			Effect.gen(function* () {
 				const source = args.prompt.trim().slice(0, MAX_PROMPT_CHARS);
 				if (!source) return null;

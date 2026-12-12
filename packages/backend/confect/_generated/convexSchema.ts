@@ -1,76 +1,87 @@
-import { defineSchema as $defineSchema } from "convex/server";
-import { Table as $Table } from "@confect/server";
+import { defineSchema as defineSchema_ } from "convex/server";
+import { Table as Table_ } from "@confect/server";
 
-import accountActivity from "./tables/accountActivity";
-import adminAuditLogs from "./tables/adminAuditLogs";
-import adminNotificationPreferences from "./tables/adminNotificationPreferences";
-import adminProfiles from "./tables/adminProfiles";
-import adminSettings from "./tables/adminSettings";
-import aiChatHistoryMigration from "./tables/aiChatHistoryMigration";
-import aiChatMessageReceipts from "./tables/aiChatMessageReceipts";
-import aiChatThreads from "./tables/aiChatThreads";
-import aiUsage from "./tables/aiUsage";
-import customerNotifications from "./tables/customerNotifications";
-import dashboardCounters from "./tables/dashboardCounters";
-import emailEvents from "./tables/emailEvents";
-import fileMetadata from "./tables/fileMetadata";
-import fileOwners from "./tables/fileOwners";
-import founderEmailSends from "./tables/founderEmailSends";
-import founderIncidentDrafts from "./tables/founderIncidentDrafts";
-import founderIncidentEmails from "./tables/founderIncidentEmails";
-import founderWelcomeEmails from "./tables/founderWelcomeEmails";
-import historyMoves from "./tables/historyMoves";
-import internalUserNotes from "./tables/internalUserNotes";
-import journeyCaptureStarts from "./tables/journeyCaptureStarts";
-import messages from "./tables/messages";
-import oauthConnectionUses from "./tables/oauthConnectionUses";
-import oauthGrantEpochs from "./tables/oauthGrantEpochs";
-import organizationProvisioningMigration from "./tables/organizationProvisioningMigration";
-import passkeyNudgeDismissals from "./tables/passkeyNudgeDismissals";
-import pendingAdminNotifications from "./tables/pendingAdminNotifications";
-import personalEmailSuppressions from "./tables/personalEmailSuppressions";
-import productTours from "./tables/productTours";
-import supportAgentPrompts from "./tables/supportAgentPrompts";
-import supportMessageContexts from "./tables/supportMessageContexts";
-import supportNotificationReceipts from "./tables/supportNotificationReceipts";
-import supportRateLimitAlerts from "./tables/supportRateLimitAlerts";
-import supportThreads from "./tables/supportThreads";
-import visitorCleanup from "./tables/visitorCleanup";
+import accountActivityTable from "./tables/accountActivity";
+import adminAuditLogsTable from "./tables/adminAuditLogs";
+import adminNotificationPreferencesTable from "./tables/adminNotificationPreferences";
+import adminProfilesTable from "./tables/adminProfiles";
+import adminSettingsTable from "./tables/adminSettings";
+import aiChatHistoryMigrationTable from "./tables/aiChatHistoryMigration";
+import aiChatMessageReceiptsTable from "./tables/aiChatMessageReceipts";
+import aiChatThreadsTable from "./tables/aiChatThreads";
+import aiUsageTable from "./tables/aiUsage";
+import customerNotificationsTable from "./tables/customerNotifications";
+import dashboardCountersTable from "./tables/dashboardCounters";
+import emailEventsTable from "./tables/emailEvents";
+import fileMetadataTable from "./tables/fileMetadata";
+import fileOwnersTable from "./tables/fileOwners";
+import founderEmailSendsTable from "./tables/founderEmailSends";
+import founderIncidentDraftsTable from "./tables/founderIncidentDrafts";
+import founderIncidentEmailsTable from "./tables/founderIncidentEmails";
+import founderWelcomeEmailsTable from "./tables/founderWelcomeEmails";
+import historyMovesTable from "./tables/historyMoves";
+import internalUserNotesTable from "./tables/internalUserNotes";
+import journeyCaptureStartsTable from "./tables/journeyCaptureStarts";
+import messagesTable from "./tables/messages";
+import oauthConnectionUsesTable from "./tables/oauthConnectionUses";
+import oauthGrantEpochsTable from "./tables/oauthGrantEpochs";
+import organizationProvisioningMigrationTable from "./tables/organizationProvisioningMigration";
+import passkeyNudgeDismissalsTable from "./tables/passkeyNudgeDismissals";
+import pendingAdminNotificationsTable from "./tables/pendingAdminNotifications";
+import personalEmailSuppressionsTable from "./tables/personalEmailSuppressions";
+import productToursTable from "./tables/productTours";
+import supportAgentPromptsTable from "./tables/supportAgentPrompts";
+import supportMessageContextsTable from "./tables/supportMessageContexts";
+import supportNotificationReceiptsTable from "./tables/supportNotificationReceipts";
+import supportRateLimitAlertsTable from "./tables/supportRateLimitAlerts";
+import supportThreadsTable from "./tables/supportThreads";
+import visitorCleanupTable from "./tables/visitorCleanup";
 
-export default $defineSchema({
-  accountActivity: $Table.tableDefinition(accountActivity),
-  adminAuditLogs: $Table.tableDefinition(adminAuditLogs),
-  adminNotificationPreferences: $Table.tableDefinition(adminNotificationPreferences),
-  adminProfiles: $Table.tableDefinition(adminProfiles),
-  adminSettings: $Table.tableDefinition(adminSettings),
-  aiChatHistoryMigration: $Table.tableDefinition(aiChatHistoryMigration),
-  aiChatMessageReceipts: $Table.tableDefinition(aiChatMessageReceipts),
-  aiChatThreads: $Table.tableDefinition(aiChatThreads),
-  aiUsage: $Table.tableDefinition(aiUsage),
-  customerNotifications: $Table.tableDefinition(customerNotifications),
-  dashboardCounters: $Table.tableDefinition(dashboardCounters),
-  emailEvents: $Table.tableDefinition(emailEvents),
-  fileMetadata: $Table.tableDefinition(fileMetadata),
-  fileOwners: $Table.tableDefinition(fileOwners),
-  founderEmailSends: $Table.tableDefinition(founderEmailSends),
-  founderIncidentDrafts: $Table.tableDefinition(founderIncidentDrafts),
-  founderIncidentEmails: $Table.tableDefinition(founderIncidentEmails),
-  founderWelcomeEmails: $Table.tableDefinition(founderWelcomeEmails),
-  historyMoves: $Table.tableDefinition(historyMoves),
-  internalUserNotes: $Table.tableDefinition(internalUserNotes),
-  journeyCaptureStarts: $Table.tableDefinition(journeyCaptureStarts),
-  messages: $Table.tableDefinition(messages),
-  oauthConnectionUses: $Table.tableDefinition(oauthConnectionUses),
-  oauthGrantEpochs: $Table.tableDefinition(oauthGrantEpochs),
-  organizationProvisioningMigration: $Table.tableDefinition(organizationProvisioningMigration),
-  passkeyNudgeDismissals: $Table.tableDefinition(passkeyNudgeDismissals),
-  pendingAdminNotifications: $Table.tableDefinition(pendingAdminNotifications),
-  personalEmailSuppressions: $Table.tableDefinition(personalEmailSuppressions),
-  productTours: $Table.tableDefinition(productTours),
-  supportAgentPrompts: $Table.tableDefinition(supportAgentPrompts),
-  supportMessageContexts: $Table.tableDefinition(supportMessageContexts),
-  supportNotificationReceipts: $Table.tableDefinition(supportNotificationReceipts),
-  supportRateLimitAlerts: $Table.tableDefinition(supportRateLimitAlerts),
-  supportThreads: $Table.tableDefinition(supportThreads),
-  visitorCleanup: $Table.tableDefinition(visitorCleanup),
+/**
+ * Convex schema containing the validators and indexes for every application table.
+ * Use it for deployment or pass it to the test backend.
+ *
+ * **Gotchas**
+ *
+ * Importing this module constructs every table's deployment definition. Import
+ * individual handles from `_generated/tables` in function implementations.
+ *
+ * @category schemas
+ */
+export default defineSchema_({
+  accountActivity: Table_.tableDefinition(accountActivityTable),
+  adminAuditLogs: Table_.tableDefinition(adminAuditLogsTable),
+  adminNotificationPreferences: Table_.tableDefinition(adminNotificationPreferencesTable),
+  adminProfiles: Table_.tableDefinition(adminProfilesTable),
+  adminSettings: Table_.tableDefinition(adminSettingsTable),
+  aiChatHistoryMigration: Table_.tableDefinition(aiChatHistoryMigrationTable),
+  aiChatMessageReceipts: Table_.tableDefinition(aiChatMessageReceiptsTable),
+  aiChatThreads: Table_.tableDefinition(aiChatThreadsTable),
+  aiUsage: Table_.tableDefinition(aiUsageTable),
+  customerNotifications: Table_.tableDefinition(customerNotificationsTable),
+  dashboardCounters: Table_.tableDefinition(dashboardCountersTable),
+  emailEvents: Table_.tableDefinition(emailEventsTable),
+  fileMetadata: Table_.tableDefinition(fileMetadataTable),
+  fileOwners: Table_.tableDefinition(fileOwnersTable),
+  founderEmailSends: Table_.tableDefinition(founderEmailSendsTable),
+  founderIncidentDrafts: Table_.tableDefinition(founderIncidentDraftsTable),
+  founderIncidentEmails: Table_.tableDefinition(founderIncidentEmailsTable),
+  founderWelcomeEmails: Table_.tableDefinition(founderWelcomeEmailsTable),
+  historyMoves: Table_.tableDefinition(historyMovesTable),
+  internalUserNotes: Table_.tableDefinition(internalUserNotesTable),
+  journeyCaptureStarts: Table_.tableDefinition(journeyCaptureStartsTable),
+  messages: Table_.tableDefinition(messagesTable),
+  oauthConnectionUses: Table_.tableDefinition(oauthConnectionUsesTable),
+  oauthGrantEpochs: Table_.tableDefinition(oauthGrantEpochsTable),
+  organizationProvisioningMigration: Table_.tableDefinition(organizationProvisioningMigrationTable),
+  passkeyNudgeDismissals: Table_.tableDefinition(passkeyNudgeDismissalsTable),
+  pendingAdminNotifications: Table_.tableDefinition(pendingAdminNotificationsTable),
+  personalEmailSuppressions: Table_.tableDefinition(personalEmailSuppressionsTable),
+  productTours: Table_.tableDefinition(productToursTable),
+  supportAgentPrompts: Table_.tableDefinition(supportAgentPromptsTable),
+  supportMessageContexts: Table_.tableDefinition(supportMessageContextsTable),
+  supportNotificationReceipts: Table_.tableDefinition(supportNotificationReceiptsTable),
+  supportRateLimitAlerts: Table_.tableDefinition(supportRateLimitAlertsTable),
+  supportThreads: Table_.tableDefinition(supportThreadsTable),
+  visitorCleanup: Table_.tableDefinition(visitorCleanupTable),
 });

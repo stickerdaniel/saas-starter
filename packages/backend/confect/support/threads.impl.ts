@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as DateTime from 'effect/DateTime';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -14,7 +14,6 @@ import type {
 import { isEmailAddress } from '../../shared/effect/schema';
 import { normalizeSupportPageRoute } from '../../shared/shared/support-page-route';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx, QueryRunner, Scheduler } from '../_generated/services';
 import { authComponent } from '../authServer';
 import { SupportRefusal, type SupportRefusalCode } from '../errorCodecs';
@@ -251,14 +250,14 @@ const releaseStaleClaims = Effect.gen(function* () {
 	return released;
 });
 
-export default GroupImpl.make(databaseSchema, threads).pipe(
+export default GroupImpl.make(threads).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, threads, 'backfillThreadMetadata', () =>
+		FunctionImpl.make(threads, 'backfillThreadMetadata', () =>
 			Effect.gen(function* () {
 				return yield* withMutation(backfillThreadMetadata);
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'createThread', ({ title, pageUrl }) =>
+		FunctionImpl.make(threads, 'createThread', ({ title, pageUrl }) =>
 			Effect.gen(function* () {
 				const owner = yield* requireOwner;
 				return yield* withMutation(async (ctx) => {
@@ -274,7 +273,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				});
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'deleteEmptyThreads', () =>
+		FunctionImpl.make(threads, 'deleteEmptyThreads', () =>
 			Effect.gen(function* () {
 				const released = yield* releaseStaleClaims;
 				const ctx = yield* MutationCtx;
@@ -303,7 +302,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return { scheduled: page.length, released };
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'getAdminAvatars', () =>
+		FunctionImpl.make(threads, 'getAdminAvatars', () =>
 			Effect.gen(function* () {
 				return yield* withQuery(async (ctx) => {
 					const result = await ctx.runQuery(components.betterAuth.adapter.findMany, {
@@ -316,7 +315,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				});
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'getOrCreateWarmThread', (args) =>
+		FunctionImpl.make(threads, 'getOrCreateWarmThread', (args) =>
 			Effect.gen(function* () {
 				const pageUrl = normalizeSupportPageRoute(args.pageUrl);
 				const owner = yield* requireOwner;
@@ -352,7 +351,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				});
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'getThread', ({ threadId }) =>
+		FunctionImpl.make(threads, 'getThread', ({ threadId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				const { supportThread } = yield* requireOwnedSupportThread(ctx.db, threadId);
@@ -378,12 +377,12 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				};
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'getThreadLocale', ({ threadId }) =>
+		FunctionImpl.make(threads, 'getThreadLocale', ({ threadId }) =>
 			Effect.gen(function* () {
 				return yield* withQuery((ctx) => getThreadLocale(ctx, threadId));
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'listThreads', ({ paginationOpts }) =>
+		FunctionImpl.make(threads, 'listThreads', ({ paginationOpts }) =>
 			Effect.gen(function* () {
 				const owner = yield* SupportOwner;
 				if (Option.isNone(owner)) return { page: [], isDone: true, continueCursor: '' };
@@ -392,7 +391,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				);
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'sweepEmptyThread', ({ supportThreadId }) =>
+		FunctionImpl.make(threads, 'sweepEmptyThread', ({ supportThreadId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const supportThread = yield* Effect.promise(() =>
@@ -436,7 +435,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'syncUserProfile', (args) =>
+		FunctionImpl.make(threads, 'syncUserProfile', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				if (args.cursor !== undefined || args.endCursor !== undefined) {
@@ -466,13 +465,13 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'updateLastMessage', ({ threadId }) =>
+		FunctionImpl.make(threads, 'updateLastMessage', ({ threadId }) =>
 			Effect.gen(function* () {
 				yield* withMutation((ctx) => syncSupportLastMessage(ctx, threadId));
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'updateNotificationEmail', ({ threadId, email }) =>
+		FunctionImpl.make(threads, 'updateNotificationEmail', ({ threadId, email }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const { supportThread } = yield* requireOwnedSupportThread(ctx.db, threadId);
@@ -486,7 +485,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return true;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'updateThreadHandoff', (args) =>
+		FunctionImpl.make(threads, 'updateThreadHandoff', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const { supportThread } = yield* requireOwnedSupportThread(ctx.db, args.threadId);
@@ -506,7 +505,7 @@ export default GroupImpl.make(databaseSchema, threads).pipe(
 				return true;
 			})
 		),
-		FunctionImpl.make(databaseSchema, threads, 'updateThreadMetadata', (args) =>
+		FunctionImpl.make(threads, 'updateThreadMetadata', (args) =>
 			Effect.gen(function* () {
 				yield* withMutation((ctx) => updateThreadMetadata(ctx, args));
 				return null;

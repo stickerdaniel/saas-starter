@@ -1,15 +1,14 @@
 import type { EmailId } from '@convex-dev/resend';
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from '../../_generated/schema';
 import { MutationCtx } from '../../_generated/services';
 import { resend } from '../../emails/resend';
 import cancel from './cancel.spec';
 
-export default GroupImpl.make(databaseSchema, cancel).pipe(
+export default GroupImpl.make(cancel).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, cancel, 'cancelUnsentEmails', ({ emailIds }) =>
+		FunctionImpl.make(cancel, 'cancelUnsentEmails', ({ emailIds }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				for (const emailId of emailIds) {

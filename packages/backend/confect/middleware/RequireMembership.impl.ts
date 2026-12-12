@@ -1,7 +1,6 @@
-import { MiddlewareImpl } from '@confect/server';
+import { MiddlewareImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { OrganizationRefusal } from '../errorCodecs';
 import { activeMembership, type ComponentReader } from '../organizations/access';
@@ -25,7 +24,7 @@ const currentOrganization = (ctx: ComponentReader) =>
 		return { organizationId: member.organizationId, role: member.role, member };
 	});
 
-export default MiddlewareImpl.makeByFunctionType(databaseSchema, RequireMembership, {
+export default MiddlewareImpl.makeByFunctionType(RequireMembership, {
 	query: (effect) =>
 		Effect.provideServiceEffect(effect, CurrentOrganization, QueryCtx.use(currentOrganization)),
 	mutation: (effect) =>

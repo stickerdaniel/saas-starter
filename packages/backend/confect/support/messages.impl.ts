@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import { APICallError, RetryError, type FilePart, type UserContent } from 'ai';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -17,7 +17,6 @@ import type {
 } from '../../convex/_generated/server';
 import { RateLimited } from '../../shared/effect/errors';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import {
 	ActionCtx,
 	MutationCtx,
@@ -323,9 +322,9 @@ async function saveVisitorContent(
 	return result.messageId;
 }
 
-export default GroupImpl.make(databaseSchema, messages).pipe(
+export default GroupImpl.make(messages).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, messages, 'createAIResponse', (args) =>
+		FunctionImpl.make(messages, 'createAIResponse', (args) =>
 			Effect.gen(function* () {
 				if (!isSupportAiEnabled() || !(yield* aiConfigured)) {
 					return yield* handToTeam(args.threadId);
@@ -397,13 +396,13 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'createAssistantMessage', ({ threadId, text }) =>
+		FunctionImpl.make(messages, 'createAssistantMessage', ({ threadId, text }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => saveAssistantMessage(ctx, threadId, text));
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'ensureSupportTurnSettled', (args) =>
+		FunctionImpl.make(messages, 'ensureSupportTurnSettled', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const job = yield* Effect.promise(() =>
@@ -443,26 +442,26 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'getFileMetadataBatch', ({ urls }) =>
+		FunctionImpl.make(messages, 'getFileMetadataBatch', ({ urls }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				return yield* Effect.promise(() => getFileMetadataByUrls(ctx, urls));
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'getTurnOutcome', (turn) =>
+		FunctionImpl.make(messages, 'getTurnOutcome', (turn) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				return yield* Effect.promise(() => readTurnOutcome(ctx, turn));
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'listMessages', (args) =>
+		FunctionImpl.make(messages, 'listMessages', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				yield* requireThreadAccess(ctx, args.threadId);
 				return yield* Effect.promise(() => listVisitorMessages(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'sendMessage', (args) =>
+		FunctionImpl.make(messages, 'sendMessage', (args) =>
 			Effect.gen(function* () {
 				if (args.prompt.length > MAX_MESSAGE_LENGTH) {
 					return yield* refuse({

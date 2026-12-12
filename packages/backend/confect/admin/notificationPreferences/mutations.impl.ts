@@ -1,7 +1,6 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from '../../_generated/schema';
 import RequireAdminImpl from '../../middleware/RequireAdmin.impl';
 import {
 	addCustomRecipient,
@@ -12,29 +11,29 @@ import {
 } from './mutations';
 import mutations from './mutations.spec';
 
-export default GroupImpl.make(databaseSchema, mutations).pipe(
+export default GroupImpl.make(mutations).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, mutations, 'addCustomEmail', (args) =>
+		FunctionImpl.make(mutations, 'addCustomEmail', (args) =>
 			Effect.gen(function* () {
 				return yield* addCustomRecipient(args.email);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'removeCustomEmail', (args) =>
+		FunctionImpl.make(mutations, 'removeCustomEmail', (args) =>
 			Effect.gen(function* () {
 				return yield* removeCustomRecipient(args.email);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'syncAllAdminPreferences', () =>
+		FunctionImpl.make(mutations, 'syncAllAdminPreferences', () =>
 			Effect.gen(function* () {
 				return yield* syncAllAdmins;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'updatePreference', (args) =>
+		FunctionImpl.make(mutations, 'updatePreference', (args) =>
 			Effect.gen(function* () {
 				return yield* updateOnePreference(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'updatePreferences', (args) =>
+		FunctionImpl.make(mutations, 'updatePreferences', (args) =>
 			Effect.gen(function* () {
 				return yield* updateManyPreferences(args);
 			})

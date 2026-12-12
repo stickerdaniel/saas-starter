@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -7,7 +7,6 @@ import { components } from '../../../convex/_generated/api';
 import type { Doc } from '../../../convex/_generated/dataModel';
 import { env } from '../../../convex/_generated/server';
 import refs from '../../_generated/refs';
-import databaseSchema from '../../_generated/schema';
 import { MutationCtx, Scheduler } from '../../_generated/services';
 import { readFounderEmailActiveSince } from '../../emails/founderEmailConfig';
 import {
@@ -176,10 +175,9 @@ const admitFounderCancellation = (userId: string, current: Current | null, obser
  * scheduled cancellation also opens the founder cancellation email, whatever the
  * admin rows do.
  */
-export default GroupImpl.make(databaseSchema, admission).pipe(
+export default GroupImpl.make(admission).pipe(
 	Layer.provide([
 		FunctionImpl.make(
-			databaseSchema,
 			admission,
 			'admitObservation',
 			({ userId, firstPayment, current, observedAt }) =>

@@ -1,3 +1,15 @@
-import unnamed from "../../tables/oauthGrantEpochs";
+import oauthGrantEpochsTable from "../../tables/oauthGrantEpochs";
 
-export default unnamed("oauthGrantEpochs");
+/**
+ * Table handle for `oauthGrantEpochs`. Pass it to `reader.table` or `writer.table` to
+ * select this table without loading other application tables.
+ *
+ * **Details**
+ *
+ * `Fields` describes the user-defined fields; `Doc` also includes `_id` and
+ * `_creationTime`. Importing the handle does not evaluate its field-schema
+ * callback.
+ *
+ * @category schemas
+ */
+export default oauthGrantEpochsTable("oauthGrantEpochs");

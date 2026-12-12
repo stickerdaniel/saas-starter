@@ -1,3 +1,15 @@
-import unnamed from "../../tables/passkeyNudgeDismissals";
+import passkeyNudgeDismissalsTable from "../../tables/passkeyNudgeDismissals";
 
-export default unnamed("passkeyNudgeDismissals");
+/**
+ * Table handle for `passkeyNudgeDismissals`. Pass it to `reader.table` or `writer.table` to
+ * select this table without loading other application tables.
+ *
+ * **Details**
+ *
+ * `Fields` describes the user-defined fields; `Doc` also includes `_id` and
+ * `_creationTime`. Importing the handle does not evaluate its field-schema
+ * callback.
+ *
+ * @category schemas
+ */
+export default passkeyNudgeDismissalsTable("passkeyNudgeDismissals");

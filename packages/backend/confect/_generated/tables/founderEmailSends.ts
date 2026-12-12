@@ -1,3 +1,15 @@
-import unnamed from "../../tables/founderEmailSends";
+import founderEmailSendsTable from "../../tables/founderEmailSends";
 
-export default unnamed("founderEmailSends");
+/**
+ * Table handle for `founderEmailSends`. Pass it to `reader.table` or `writer.table` to
+ * select this table without loading other application tables.
+ *
+ * **Details**
+ *
+ * `Fields` describes the user-defined fields; `Doc` also includes `_id` and
+ * `_creationTime`. Importing the handle does not evaluate its field-schema
+ * callback.
+ *
+ * @category schemas
+ */
+export default founderEmailSendsTable("founderEmailSends");

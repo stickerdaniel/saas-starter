@@ -39,6 +39,7 @@ const actionCtx = (store: ReturnType<typeof createJourneyStore>) => ({
 	...store.actionCtx(),
 	runQuery: unmodelled,
 	runAction: unmodelled,
+	vectorSearch: unmodelled,
 	scheduler: {},
 	auth: {},
 	storage: {},

@@ -1,11 +1,10 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import type { FounderWelcomeConfig } from '../admin/founderWelcome/queries';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import { hasUsablePassword } from '../credentialAccounts';
 import { requireEnv } from '../env';
@@ -46,10 +45,9 @@ const skipWelcome = (
 		ctx.db.patch('founderWelcomeEmails', founderWelcomeId, { status: 'skipped', skippedReason })
 	).pipe(Effect.as(null));
 
-export default GroupImpl.make(databaseSchema, send).pipe(
+export default GroupImpl.make(send).pipe(
 	Layer.provide([
 		FunctionImpl.make(
-			databaseSchema,
 			send,
 			'sendAdminReplyNotification',
 			({ supportThreadId, email, adminName, messagePreview, threadId, pageUrl }) =>
@@ -98,7 +96,7 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 					return null;
 				})
 		),
-		FunctionImpl.make(databaseSchema, send, 'sendFounderWelcomeEmail', ({ founderWelcomeId }) =>
+		FunctionImpl.make(send, 'sendFounderWelcomeEmail', ({ founderWelcomeId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const row = yield* Effect.promise(() =>
@@ -168,7 +166,6 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 			})
 		),
 		FunctionImpl.make(
-			databaseSchema,
 			send,
 			'sendNewTicketAdminNotification',
 			({ email, isReopen, isBareHandoff, userName, messages, threadId }) =>
@@ -207,7 +204,6 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 				})
 		),
 		FunctionImpl.make(
-			databaseSchema,
 			send,
 			'sendNewUserSignupNotification',
 			({ userName, userEmail, signupMethod, signupTime }) =>
@@ -293,7 +289,6 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 				})
 		),
 		FunctionImpl.make(
-			databaseSchema,
 			send,
 			'sendOrganizationInvitationEmail',
 			({ email, invitationId, organizationName, inviterName, expiresAt }) =>
@@ -334,47 +329,42 @@ export default GroupImpl.make(databaseSchema, send).pipe(
 					return null;
 				})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			send,
-			'sendResetPasswordEmail',
-			({ email, resetUrl, userName, userId }) =>
-				Effect.gen(function* () {
-					if (shouldSkipTestEmail('sendResetPasswordEmail', email)) return null;
-					yield* Effect.sync(() => assertResendApiKey());
+		FunctionImpl.make(send, 'sendResetPasswordEmail', ({ email, resetUrl, userName, userId }) =>
+			Effect.gen(function* () {
+				if (shouldSkipTestEmail('sendResetPasswordEmail', email)) return null;
+				yield* Effect.sync(() => assertResendApiKey());
 
-					const ctx = yield* MutationCtx;
-					if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
-					const hasPassword = yield* Effect.promise(() => hasUsablePassword(ctx, userId));
-					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
-					const link = withPasswordLinkPurpose(resetUrl, hasPassword ? 'reset' : 'set');
-					const { html, text } = renderPasswordResetEmail(link, userName, locale, hasPassword);
-					const emailConfiguration = yield* Effect.sync(() => assertResendApiKey());
+				const ctx = yield* MutationCtx;
+				if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
+				const hasPassword = yield* Effect.promise(() => hasUsablePassword(ctx, userId));
+				const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
+				const link = withPasswordLinkPurpose(resetUrl, hasPassword ? 'reset' : 'set');
+				const { html, text } = renderPasswordResetEmail(link, userName, locale, hasPassword);
+				const emailConfiguration = yield* Effect.sync(() => assertResendApiKey());
 
-					yield* Effect.promise(() =>
-						resend.sendEmail(ctx, {
-							from: emailConfiguration.sender,
-							to: email,
-							subject: t(
-								locale,
-								hasPassword ? 'email.subject.reset_password' : 'email.subject.set_password'
-							),
-							html,
-							text,
-							headers: [
-								{ name: 'X-Email-Category', value: 'authentication' },
-								{
-									name: 'X-Email-Template',
-									value: hasPassword ? 'password-reset' : 'password-set'
-								}
-							]
-						})
-					);
-					return null;
-				})
+				yield* Effect.promise(() =>
+					resend.sendEmail(ctx, {
+						from: emailConfiguration.sender,
+						to: email,
+						subject: t(
+							locale,
+							hasPassword ? 'email.subject.reset_password' : 'email.subject.set_password'
+						),
+						html,
+						text,
+						headers: [
+							{ name: 'X-Email-Category', value: 'authentication' },
+							{
+								name: 'X-Email-Template',
+								value: hasPassword ? 'password-reset' : 'password-set'
+							}
+						]
+					})
+				);
+				return null;
+			})
 		),
 		FunctionImpl.make(
-			databaseSchema,
 			send,
 			'sendVerificationEmail',
 			({ email, verificationUrl, expiryMinutes, userId }) =>
