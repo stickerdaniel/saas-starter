@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import packageJson from '../package.json' with { type: 'json' };
 
 export const CLI_VERSION = packageJson.version;
-export const DEFAULT_TEMPLATE_SHA = '956dea278e1a081f08a88ee30bf3916d0df5551a';
+export const DEFAULT_TEMPLATE_SHA = 'fc3451d3212067b07fb3d5bce023cc35e8b683a9';
 
 export const HELP_TEXT = `create-saas-starter ${CLI_VERSION}
 

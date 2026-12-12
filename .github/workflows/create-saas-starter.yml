@@ -291,7 +291,7 @@ jobs:
         env:
           SUITE: ${{ matrix.suite }}
         run: |
-          if [ "$SUITE" = present ]; then test -f playwright.config.ts; else test ! -e playwright.config.ts; fi
+          if [ "$SUITE" = present ]; then test -f apps/web/playwright.config.ts; else test ! -e apps/web/playwright.config.ts; fi
       - name: Use the Bun this profile builds with, or the one packageManager names
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -308,7 +308,7 @@ jobs:
         working-directory: ${{ runner.temp }}/app
       - run: bun run knip
         working-directory: ${{ runner.temp }}/app
-      - run: bun run build
+      - run: bun run --filter @repo/web build
         working-directory: ${{ runner.temp }}/app
 
   # Releases publish the exact tarball the Current release tools entry packed
