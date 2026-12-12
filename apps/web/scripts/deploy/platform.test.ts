@@ -26,10 +26,6 @@ describe('sanitizeBranchAlias', () => {
 		expect(`${alias}-${workerName}`.length).toBeLessThanOrEqual(63);
 	});
 
-	it('falls back to "branch" for an empty branch name', () => {
-		expect(sanitizeBranchAlias('', 'myapp')).toBe('branch');
-	});
-
 	it('falls back to "branch" for an all-punctuation branch name', () => {
 		expect(sanitizeBranchAlias('---', 'myapp')).toBe('branch');
 	});

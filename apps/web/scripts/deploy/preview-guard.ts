@@ -77,14 +77,14 @@ export async function readMarker(
 		timeoutMs
 	});
 	throwIfStopped(result);
-	const value = result.stdout.replace(/\n$/, '');
 	const stderr = stripAnsi(result.stderr);
 	if (!result.ok) {
-		if (/\bDeploymentNotFound\b/.test(`${value}\n${stderr}`)) return { kind: 'deleted' };
+		if (/\bDeploymentNotFound\b/.test(`${result.stdout}\n${stderr}`)) return { kind: 'deleted' };
 		throw commandError(`Could not read ${MARKER} of preview ${name}.`, result);
 	}
+	if (stderr.includes(`Environment variable "${MARKER}" not found`)) return { kind: 'absent' };
+	const value = result.stdout.replace(/\n$/, '').split('\n').at(-1);
 	if (!value) {
-		if (stderr.includes(`Environment variable "${MARKER}" not found`)) return { kind: 'absent' };
 		throw new DeploymentError(
 			'command_failed',
 			`Reading ${MARKER} of preview ${name} printed no value.`

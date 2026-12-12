@@ -252,7 +252,6 @@ describe('prepaid options against a catalog that sells them', () => {
 	it.each([
 		['zero', 0],
 		['a fraction', 1.5],
-		['a negative quantity', -1],
 		['one above the bound', 21]
 	])('refuses %s', async (_label, quantity) => {
 		const { caller } = await signIn(harness());

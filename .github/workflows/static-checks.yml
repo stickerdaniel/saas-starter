@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 15
     env:
       MISSPELL_VERSION: v0.3.4
-      BUN_LINT_SHA256: b234d7b6e840c447cca574b2b9296734f105bb7039228fde57b826f289dac993
+      BUN_LINT_SHA256: a0e0a0b2ab38f7792c4421581e2774348cd63a673b68df62775bd7aa4fa3b638
       PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
       PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
     steps:
@@ -88,6 +88,7 @@ jobs:
             echo "Commit the regenerated file, or ignore it when it is build output." >&2
             exit 1
           fi
+      - run: bun install --frozen-lockfile --cwd infra
       # ESLint and Prettier take most of this job; this build's `bun lint` and `bun fmt`
       # run the same configs natively. The cache holds the archive, not the binary,
       # so the SHA-256 check below covers cached bytes too.
@@ -99,11 +100,11 @@ jobs:
           key: bun-lint-${{ env.BUN_LINT_SHA256 }}
       - name: Install Bun with native Svelte linting
         env:
-          # bun-linux-x64.zip of stickerdaniel/bun release svelte-lint-4622972d. The
+          # bun-linux-x64.zip of stickerdaniel/bun release svelte-lint-30f88ef2. The
           # github.com download link answered 502 and 503 for minutes during a GitHub
           # incident for unauthenticated users; this authenticated API asset endpoint
           # serves the same bytes.
-          URL: https://api.github.com/repos/stickerdaniel/bun/releases/assets/707718747
+          URL: https://api.github.com/repos/stickerdaniel/bun/releases/assets/866457326
           GH_TOKEN: ${{ github.token }}
           CACHE_HIT: ${{ steps.bun-lint-cache.outputs.cache-hit }}
         run: |
@@ -202,6 +203,20 @@ jobs:
             exit 1
           fi
 
+  knip:
+    name: Knip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
+      PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd infra
+      - run: bun scripts/static-checks.ts --ci --scope knip
+
   typecheck:
     name: Type Check
     runs-on: ubuntu-latest
@@ -213,6 +228,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd infra
       - run: bun scripts/static-checks.ts --ci --scope types
       - name: Run the Effect suites under Bun's test runner
         if: hashFiles('packages/backend/shared/effect/*.test.ts') != ''
@@ -221,6 +237,17 @@ jobs:
       - name: Check that every Vitest project runs in the unit shards
         if: hashFiles('scripts/workflow-artifacts.test.ts') != ''
         run: bun run test:root scripts/workflow-artifacts.test.ts -t 'runs every Vitest project as one complete set of shards'
+
+  deploy-stack:
+    name: Deploy Stack Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd infra
+      - run: bun run --cwd infra test
 
   browser-fixtures:
     name: Browser Fixtures

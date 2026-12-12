@@ -8,6 +8,7 @@ import { ConvexError } from 'convex/values';
 import { passkey } from '@better-auth/passkey';
 import { admin } from 'better-auth/plugins/admin';
 import { anonymous } from 'better-auth/plugins/anonymous';
+import { organization } from 'better-auth/plugins/organization';
 import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from 'better-auth';
 import {
 	APIError,
@@ -28,6 +29,12 @@ import {
 	resolveCaller
 } from './account/lifecycle';
 import { createOAuthProvider, mcpAccess } from './oauth/provider';
+import { DISABLED_ORGANIZATION_PATHS } from './organizations/httpPaths';
+import { startMembership } from './organizations/activeOrganization';
+import { organizationOptions } from './organizations/options';
+import { ensureOrganization } from './organizations/provisioning';
+import { organizationStartPreference } from './organizations/startPreference';
+import { eraseOrganizationMemberships } from './organizations/userDeletion';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
 import authSchema from '../convex-components/betterAuth/schema';
@@ -53,7 +60,9 @@ import {
 	deactivateAdminPreferencesHelper
 } from './admin/notificationPreferences/helpers';
 import { startJourneyErasure } from './admin/journey/erasure';
+import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
 import { SUPPORTED_LANGUAGES } from '@repo/product-config/src/i18n/languages.ts';
+import { TOUR_IDS } from './schemas/productTours';
 import { isVisitor } from './utils/visitor';
 import { passwordCommit } from './passwordCommit';
 
@@ -165,6 +174,7 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 			 */
 			onCreate: async (ctx, user) => {
 				if (isVisitor(user)) return;
+				await ensureOrganization(ctx, user);
 				const seededLocalAdmin = isLocalSeededAdmin(user);
 
 				await incrementCounter(ctx, 'totalUsers', 1);
@@ -249,7 +259,8 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 			 * Journey erasure covers customer-journey facts and admin customer email
 			 * rows. It retries a failing first page later and never blocks the
 			 * deletion. Founder email erasure also cancels pending sends and the
-			 * component emails not yet handed to Resend.
+			 * component emails not yet handed to Resend. Organization cleanup runs
+			 * in the deleting transaction, so its hooks still see the user.
 			 */
 			onDelete: async (ctx, user) => {
 				if (isVisitor(user)) return;
@@ -258,6 +269,11 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 					.withIndex('by_userId', (q) => q.eq('userId', user._id))
 					.unique();
 				if (passkeyDismissal) await ctx.db.delete('passkeyNudgeDismissals', passkeyDismissal._id);
+				const tourRows = await ctx.db
+					.query('productTours')
+					.withIndex('by_userId_and_tourId', (q) => q.eq('userId', user._id))
+					.take(TOUR_IDS.length);
+				for (const row of tourRows) await ctx.db.delete('productTours', row._id);
 				await incrementCounter(ctx, 'totalUsers', -1);
 				if (user.role === 'admin') {
 					await incrementCounter(ctx, 'adminCount', -1);
@@ -271,6 +287,7 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 				await ctx.scheduler.runAfter(0, internal.oauth.cleanup.eraseUserGrants, {
 					userId: user._id
 				});
+				await eraseOrganizationMemberships(ctx, user);
 			},
 
 			/**
@@ -632,6 +649,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 		// from those mutations are unaffected. See admin/adminHttpPaths.ts.
 		disabledPaths: [
 			...DISABLED_ADMIN_PATHS,
+			...DISABLED_ORGANIZATION_PATHS,
 			'/oauth2/delete-consent',
 			'/oauth2/update-consent',
 			'/oauth2/create-client',
@@ -642,6 +660,9 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			'/oauth2/get-clients'
 		],
 		database: guardedDatabase(ctx),
+		advanced: {
+			database: { defaultFindManyLimit: ORGANIZATION_CONFIG.membershipLimit }
+		},
 		user: {
 			additionalFields: {
 				locale: {
@@ -667,6 +688,14 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			}
 		},
 		databaseHooks: {
+			session: {
+				create: {
+					before: async (session) => {
+						const start = await startMembership(ctx, session.userId, organizationStartPreference);
+						if (start) return { data: { ...session, activeOrganizationId: start.organizationId } };
+					}
+				}
+			},
 			user: {
 				create: {
 					before: async (user, endpoint) => {
@@ -819,7 +848,8 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				adminRoles: ['admin']
 			}),
 			oauthProviderPlugin,
-			mcpAccess(oauthProviderPlugin)
+			mcpAccess(oauthProviderPlugin),
+			organization(organizationOptions(ctx))
 		]
 	} satisfies BetterAuthOptions;
 };

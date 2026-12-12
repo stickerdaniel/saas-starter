@@ -1160,14 +1160,6 @@ const REST_HELPER = [
  * run. The placement rule is checked rather than remembered.
  */
 describe('transientSourceProducers', () => {
-	it('accepts reading an existing source file', () => {
-		const source = `${CHECKOUT_ROOT}
-const html = readFileSync(path.join(repoRoot, 'src', 'app.html'), 'utf8');
-const shell = readFileSync(path.join(repoRoot, 'src/app.html'), 'utf8');
-const entries = readdirSync(path.join(repoRoot, 'src', 'lib'));`;
-		expect(transientSourceProducers(source)).toEqual([]);
-	});
-
 	it('reports a fixture created, written and removed under src/', () => {
 		const source = `${CHECKOUT_ROOT}
 const directory = path.join(repoRoot, 'src', '.probe');

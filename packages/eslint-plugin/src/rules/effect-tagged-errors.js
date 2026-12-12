@@ -18,7 +18,7 @@ export default {
 		schema: scopeSchema,
 		messages: {
 			errorSubclass:
-				"An `Error` subclass carries no `_tag`, so `Effect.catchTag` and the error codecs cannot select it. Extend `Data.TaggedError('Name')` from 'effect/Data', or reuse a shared error from src/lib/effect/errors.ts."
+				"An `Error` subclass carries no `_tag`, so `Effect.catchTag` and the error codecs cannot select it. Extend `Data.TaggedError('Name')` from 'effect/Data', or reuse a shared tagged error."
 		}
 	},
 	create(context) {

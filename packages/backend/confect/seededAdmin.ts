@@ -1,8 +1,15 @@
 import * as Effect from 'effect/Effect';
+import * as Struct from 'effect/Struct';
 import { components } from '../convex/_generated/api';
+import type { Doc } from '../convex/_generated/dataModel';
 import type { MutationCtx } from '../convex/_generated/server';
-import { readSeedUser } from '../convex-components/betterAuth/seedUser';
-import { syncAdminPreferences } from './admin/notificationPreferences/helpers';
+import { readSeedUser, type SeedUser } from '../convex-components/betterAuth/seedUser';
+import { isClosed } from './account/lifecycle';
+import {
+	isPreviewAdminEmail,
+	PREVIEW_ADMIN_MUTED_PREFERENCES,
+	syncAdminPreferences
+} from './admin/notificationPreferences/helpers';
 import { createAuth } from './authServer';
 
 type SeededAdmin = {
@@ -19,6 +26,28 @@ const findUserByEmail = (ctx: MutationCtx, email: string) =>
 			where: [{ field: 'email', operator: 'eq', value: email }]
 		})
 	).pipe(Effect.map(readSeedUser));
+
+const mutedInSync = (row: Doc<'adminNotificationPreferences'>) =>
+	Struct.keys(PREVIEW_ADMIN_MUTED_PREFERENCES).every(
+		(key) => row[key] === PREVIEW_ADMIN_MUTED_PREFERENCES[key]
+	);
+
+const preferencesInSync = (ctx: MutationCtx, user: SeedUser, email: string) =>
+	Effect.promise(() =>
+		ctx.db
+			.query('adminNotificationPreferences')
+			.withIndex('by_user', (q) => q.eq('userId', user._id))
+			.first()
+	).pipe(
+		Effect.map((row) =>
+			isClosed(user)
+				? row === null || !row.isAdminUser
+				: row !== null &&
+					row.email === email &&
+					row.isAdminUser &&
+					(!isPreviewAdminEmail(email) || mutedInSync(row))
+		)
+	);
 
 export const ensureSeededAdmin = (
 	ctx: MutationCtx,
@@ -54,7 +83,9 @@ export const ensureSeededAdmin = (
 			);
 		}
 
-		yield* Effect.promise(() => syncAdminPreferences(ctx, { userId: user._id, email }));
+		if (!(yield* preferencesInSync(ctx, user, email))) {
+			yield* Effect.promise(() => syncAdminPreferences(ctx, { userId: user._id, email }));
+		}
 
 		return {
 			created,

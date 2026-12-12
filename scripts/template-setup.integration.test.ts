@@ -962,54 +962,6 @@ describe.each(LAYOUTS)('template setup manifest preflight in the $name tree', (l
 		expect(existsSync(at(dir, '.github/workflows/create-saas-starter.yml'))).toBe(true);
 		expect(existsSync(at(dir, 'packages/create-saas-starter/package.json'))).toBe(true);
 	});
-
-	it.each(['test:cli:app', 'test:cli-app'])(
-		'keeps the distinct custom script %s across setup and rerun',
-		(name) => {
-			const dir = createFixture(layout);
-			const file = at(dir, 'package.json');
-			const manifest = JSON.parse(readFileSync(file, 'utf8'));
-			manifest.scripts[name] = 'echo app';
-			manifest.scripts.custom = `bun run ${name}`;
-			writeFileSync(file, JSON.stringify(manifest, null, '\t') + '\n');
-
-			const first = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-			expect(first.code, first.stderr).toBe(0);
-			const scripts = JSON.parse(readFileSync(file, 'utf8')).scripts;
-			expect(scripts[name]).toBe('echo app');
-			expect(scripts.custom).toBe(`bun run ${name}`);
-			expect(scripts).not.toHaveProperty('test:cli');
-			expect(existsSync(at(dir, 'packages/create-saas-starter'))).toBe(false);
-
-			const after = snapshot(dir);
-			const rerun = runSetup(dir, []);
-			expect(rerun.code, rerun.stderr).toBe(0);
-			expect(snapshot(dir)).toEqual(after);
-		}
-	);
-
-	it.each(['echo test:cli', 'printf test:cli'])(
-		'keeps the printed label in %s across setup and rerun',
-		(command) => {
-			const dir = createFixture(layout);
-			const file = at(dir, 'package.json');
-			const manifest = JSON.parse(readFileSync(file, 'utf8'));
-			manifest.scripts.custom = command;
-			writeFileSync(file, JSON.stringify(manifest, null, '\t') + '\n');
-
-			const first = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-			expect(first.code, first.stderr).toBe(0);
-			const scripts = JSON.parse(readFileSync(file, 'utf8')).scripts;
-			expect(scripts.custom).toBe(command);
-			expect(scripts).not.toHaveProperty('test:cli');
-			expect(existsSync(at(dir, 'packages/create-saas-starter'))).toBe(false);
-
-			const after = snapshot(dir);
-			const rerun = runSetup(dir, []);
-			expect(rerun.code, rerun.stderr).toBe(0);
-			expect(snapshot(dir)).toEqual(after);
-		}
-	);
 });
 
 describe.each(LAYOUTS)('template setup re-runs in the $name tree', (layout) => {
@@ -1248,8 +1200,7 @@ describe.each(LAYOUTS)('template setup quick start in the $name tree', (layout) 
 		expect(readme).toContain(
 			'seeded admin account.\n\n```bash\ngit clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs\nbun install\nbun run dev\n```'
 		);
-		expect(readme).not.toContain('gh repo create');
-		expect(readme).not.toContain('my-saas-product');
+		expect(readme).not.toContain('my-app');
 		expect(readme).not.toContain('Live demo!');
 		// A generated project neither creates itself again nor links the removed CLI package.
 		expect(readme).not.toContain('create saas-starter');
@@ -1271,19 +1222,6 @@ describe.each(LAYOUTS)('template setup quick start in the $name tree', (layout) 
 
 		expect(runSetup(dir, [...REQUIRED, ...IDENTITY]).code).toBe(0);
 		expect(readFileSync(at(dir, 'README.md'), 'utf-8')).toBe(readme);
-	});
-
-	it('keeps links to prefix-related repositories byte-identical', () => {
-		const dir = createFixture(layout);
-		const readme = at(dir, 'README.md');
-		const relatedLink = 'https://github.com/stickerdaniel/saas-starter-tools/issues/1';
-		writeFileSync(readme, `${readFileSync(readme, 'utf-8')}\n${relatedLink}\n`, 'utf-8');
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code, run.stderr).toBe(0);
-		const updated = readFileSync(readme, 'utf-8');
-		expect(updated).toContain(relatedLink);
-		expect(updated).toContain('https://github.com/northwind/northwind-labs/actions');
 	});
 
 	it('writes a literal strikethrough-looking brand and recognizes the end state', () => {
@@ -1315,37 +1253,6 @@ describe.each(LAYOUTS)('template setup quick start in the $name tree', (layout) 
 		);
 	});
 
-	it('keeps a foreign fenced demo while removing the template paragraph', () => {
-		const dir = createFixture(layout);
-		const readme = at(dir, 'README.md');
-		const foreignFence =
-			'```markdown\n> [Live demo!](https://vendor.example) Keep this example byte-identical.\n\n```\n\n';
-		writeFileSync(
-			readme,
-			readFileSync(readme, 'utf-8').replace('> [Live demo!]', foreignFence + '> [Live demo!]'),
-			'utf-8'
-		);
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code, run.stderr).toBe(0);
-		const updated = readFileSync(readme, 'utf-8');
-		expect(updated).toContain(foreignFence);
-		expect(updated.match(/Live demo!/g)).toHaveLength(1);
-		expect(updated).not.toContain('https://saas.daniel.sticker.name');
-	});
-
-	it('removes the live demo from a fully CRLF-encoded README', () => {
-		const dir = createFixture(layout);
-		const readme = at(dir, 'README.md');
-		writeFileSync(readme, readFileSync(readme, 'utf-8').replace(/\n/g, '\r\n'), 'utf-8');
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code, run.stderr).toBe(0);
-		const updated = readFileSync(readme, 'utf-8');
-		expect(updated).not.toContain('Live demo!');
-		expect(updated).not.toMatch(/[^\r]\n/);
-	});
-
 	it('keeps the root name in manifest and lockfile in sync', () => {
 		const dir = createFixture(layout);
 		expect(runSetup(dir, [...REQUIRED, ...IDENTITY]).code).toBe(0);
@@ -1364,71 +1271,7 @@ describe.each(LAYOUTS)('template setup quick start in the $name tree', (layout) 
 			)
 		);
 	});
-
-	it('keeps environment worker names byte-identical', () => {
-		const dir = createFixture(layout);
-		const wrangler = at(dir, 'wrangler.toml');
-		const environment = '\n[env.staging]\nname = "staging-worker" # keep me\n';
-		writeFileSync(wrangler, readFileSync(wrangler, 'utf-8') + environment, 'utf-8');
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code, run.stderr).toBe(0);
-		const updated = readFileSync(wrangler, 'utf-8');
-		expect(updated).toMatch(/^name = "northwind-labs"/m);
-		expect(updated.endsWith(environment)).toBe(true);
-	});
-
-	it('ignores root-looking syntax inside multiline TOML strings', () => {
-		const dir = createFixture(layout);
-		const wrangler = at(dir, 'wrangler.toml');
-		const stringValues = `description = """
-name = "basic-string"
-[example.basic]
-"""
-literal = '''
-name = "literal-string"
-[example.literal]
-'''
-`;
-		writeFileSync(wrangler, stringValues + readFileSync(wrangler, 'utf-8'), 'utf-8');
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code, run.stderr).toBe(0);
-		const updated = readFileSync(wrangler, 'utf-8');
-		expect(updated).toContain(stringValues);
-		expect(updated).toMatch(/^name = "northwind-labs" # TEMPLATE:/m);
-	});
 });
-
-describe.each(LAYOUTS)(
-	'template setup finds the runtime repository property in the $name tree',
-	(layout) => {
-		it('ignores comments, strings, and interface signatures around SITE_CONFIG', () => {
-			const dir = createFixture(layout);
-			const site = at(dir, 'src/lib/config/site.ts');
-			writeFileSync(
-				site,
-				readFileSync(site, 'utf-8')
-					.replace(
-						'export interface SiteConfig {',
-						"// githubSlug: 'comment/line'\nconst example = \"githubSlug: 'string/example'\";\n\nexport interface SiteConfig {\n\t/** githubSlug: 'comment/doc' */"
-					)
-					.replace(
-						"\tgithubSlug: 'stickerdaniel/saas-starter',",
-						"\t/*\n\t * githubSlug: 'comment/block'\n\t */\n\tgithubSlug: 'stickerdaniel/saas-starter',"
-					),
-				'utf-8'
-			);
-
-			const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-			expect(run.code, run.stderr).toBe(0);
-			const updated = readFileSync(site, 'utf-8');
-			expect(updated).toContain("githubSlug: 'northwind/northwind-labs'");
-			expect(updated).toContain("githubSlug: 'comment/block'");
-			expect(updated).toContain("githubSlug: 'string/example'");
-		});
-	}
-);
 
 describe.each(LAYOUTS)(
 	'template setup rejects input before writing in the $name tree',
@@ -1722,8 +1565,8 @@ describe.each(LAYOUTS)(
 			writeFileSync(
 				readme,
 				readFileSync(readme, 'utf-8').replace(
-					'gh repo create my-saas-product --template stickerdaniel/saas-starter --clone\ncd my-saas-product',
-					'git clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs'
+					/<!-- template-only -->\n\n```bash\nbun create[\s\S]*?<!-- \/template-only -->/,
+					'```bash\ngit clone https://github.com/northwind/northwind-labs.git\ncd ./northwind-labs\nbun install\nbun run dev\n```'
 				),
 				'utf-8'
 			);
@@ -1755,22 +1598,6 @@ describe.each(LAYOUTS)(
 			expect(rerun.code, rerun.stderr).toBe(0);
 			expect(rerun.stderr).not.toMatch(/Missing:/);
 			expect(snapshot(dir)).toEqual(afterFirst);
-		});
-
-		it('recognizes the previous bare cd form on a re-run', () => {
-			const dir = createFixture(layout);
-			expect(runSetup(dir, [...REQUIRED, ...IDENTITY]).code).toBe(0);
-			const readme = at(dir, 'README.md');
-			writeFileSync(
-				readme,
-				readFileSync(readme, 'utf-8').replace('cd ./northwind-labs', 'cd northwind-labs'),
-				'utf-8'
-			);
-
-			const rerun = runSetup(dir, []);
-			expect(rerun.code, rerun.stderr).toBe(0);
-			expect(rerun.stderr).not.toMatch(/Missing:/);
-			expect(readFileSync(readme, 'utf-8')).toContain('cd ./northwind-labs');
 		});
 
 		it('leaves a CRLF README byte-identical on a re-run', () => {
@@ -2101,61 +1928,6 @@ describe.each(LAYOUTS)(
 		);
 	}
 );
-
-describe.each(LAYOUTS)('template setup contact email end to end in the $name tree', (layout) => {
-	it.each([
-		'a@b@c.de',
-		'erste person@example.de',
-		'a@ex ample.de',
-		'a@example..de',
-		'a?subject=changed@example.de',
-		'a#fragment@example.de',
-		'a/path@example.de',
-		'a%20name@example.de',
-		'a@-example.de',
-		'a@example-.de',
-		`a@${'d'.repeat(64)}.de`
-	])('rejects %s before writing', (value) => {
-		const dir = createFixture(layout);
-		const before = snapshot(dir);
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY.slice(0, 6), '--email', value]);
-		expect(run.code).toBe(1);
-		expect(run.stderr).toMatch(/email must use the consumer-compatible user@domain\.tld subset/);
-		expect(snapshot(dir)).toEqual(before);
-	});
-
-	it('keeps plus, apostrophe, and Unicode in the supported subset', () => {
-		const dir = createFixture(layout);
-		const email = "jörg+o'connor@münchen.example";
-		expect(runSetup(dir, [...REQUIRED, ...IDENTITY.slice(0, 6), '--email', email]).code).toBe(0);
-
-		const imported = importLegalConfig(dir);
-		expect(imported.code, imported.stderr).toBe(0);
-		expect(imported.value?.config.email).toEqual({
-			user: "jörg+o'connor",
-			domain: 'münchen',
-			tld: 'example'
-		});
-		expect(imported.value?.mailto).toBe(email);
-	});
-
-	it('keeps a subdomain address split into three parts', () => {
-		const dir = createFixture(layout);
-		expect(
-			runSetup(dir, [...REQUIRED, ...IDENTITY.slice(0, 6), '--email', 'a@mail.example.com']).code
-		).toBe(0);
-
-		const imported = importLegalConfig(dir);
-		expect(imported.code, imported.stderr).toBe(0);
-		expect(imported.value?.config.email).toEqual({
-			user: 'a',
-			domain: 'mail',
-			tld: 'example.com'
-		});
-		expect(imported.value?.mailto).toBe('a@mail.example.com');
-	});
-});
 
 const CORE_FLAGS = [...REQUIRED, '--brand', 'Northwind Labs'];
 
@@ -2585,86 +2357,6 @@ describe.each(LAYOUTS)('template setup structural process guards in the $name tr
 		expect(run.stderr).toMatch(/LEGAL_CONFIG/);
 		expect(snapshot(dir)).toEqual(before);
 		expect(stagingArtifacts(dir)).toEqual([]);
-	});
-
-	it('rejects a foreign clone example when the real Quick Start candidate is missing', () => {
-		const dir = createFixture(layout);
-		const readme = at(dir, 'README.md');
-		const source = readFileSync(readme, 'utf-8')
-			.replace(
-				'gh repo create my-saas-product --template stickerdaniel/saas-starter --clone\ncd my-saas-product\nbun install\nbun run dev',
-				'mkdir my-saas-product\nbun install\nbun run dev'
-			)
-			.concat(
-				'\n## Unrelated Vendor Checkout\n\n```bash\ngit clone https://github.com/example/vendor-tool.git\ncd vendor-tool\nbun install\nbun run dev\n```\n'
-			);
-		writeFileSync(readme, source, 'utf-8');
-		const before = snapshot(dir);
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code).toBe(1);
-		expect(run.stderr).toMatch(/candidate/);
-		expect(snapshot(dir)).toEqual(before);
-		expect(stagingArtifacts(dir)).toEqual([]);
-	});
-
-	it('rejects multiple real live demo paragraphs before writes', () => {
-		const dir = createFixture(layout);
-		const readme = at(dir, 'README.md');
-		writeFileSync(
-			readme,
-			readFileSync(readme, 'utf-8').replace(
-				'## Why This Exists',
-				'> [Live demo!](https://another.example) Another template demo.\n\n## Why This Exists'
-			),
-			'utf-8'
-		);
-		const before = snapshot(dir);
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code).toBe(1);
-		expect(run.stderr).toMatch(/live demo.*found 2/i);
-		expect(run.stdout).not.toContain('Applying:');
-		expect(snapshot(dir)).toEqual(before);
-		expect(stagingArtifacts(dir)).toEqual([]);
-	});
-
-	it('rewrites repository URLs before closing punctuation in the public process', () => {
-		const dir = createFixture(layout);
-		const readme = at(dir, 'README.md');
-		const oldUrl = 'https://github.com/stickerdaniel/saas-starter';
-		const newUrl = 'https://github.com/northwind/northwind-labs';
-		const sentenceUrls = [
-			`${oldUrl}.)`,
-			`${oldUrl}."`,
-			`${oldUrl}.']`,
-			`${oldUrl}.git.)`,
-			`${oldUrl}.git."`,
-			`${oldUrl}.git.']`
-		].join('\n');
-		writeFileSync(
-			readme,
-			readFileSync(readme, 'utf-8').replace(
-				'## Why This Exists',
-				`${sentenceUrls}\n\n## Why This Exists`
-			),
-			'utf-8'
-		);
-
-		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
-		expect(run.code, run.stderr).toBe(0);
-		const afterFirst = readFileSync(readme, 'utf-8');
-		expect(afterFirst).not.toContain(oldUrl);
-		expect(afterFirst).toContain(`${newUrl}.)`);
-		expect(afterFirst).toContain(`${newUrl}."`);
-		expect(afterFirst).toContain(`${newUrl}.']`);
-		expect(afterFirst).toContain(`${newUrl}.git.)`);
-		expect(afterFirst).toContain(`${newUrl}.git."`);
-		expect(afterFirst).toContain(`${newUrl}.git.']`);
-
-		const rerun = runSetup(dir, []);
-		expect(rerun.code, rerun.stderr).toBe(0);
-		expect(readFileSync(readme, 'utf-8')).not.toContain(oldUrl);
 	});
 });
 

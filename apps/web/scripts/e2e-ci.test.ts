@@ -611,8 +611,13 @@ describe('preview metadata policies', () => {
 		);
 	});
 
-	it('keeps the generic check for configs without a build identity', () => {
-		expect(() => assertMetadata(version, backends, expected)).not.toThrow();
+	it('rejects an older Worker serving the same commit and backend', () => {
+		const versionId = uuid('a');
+		const config = { ...backends, versionId };
+		expect(() => assertMetadata(version, config, { ...expected, versionId })).not.toThrow();
+		expect(() =>
+			assertMetadata(version, { ...config, versionId: uuid('b') }, { ...expected, versionId })
+		).toThrow('Preview version changed');
 	});
 
 	describe('waiting for the accepted build', () => {
@@ -701,7 +706,7 @@ describe('preview metadata policies', () => {
 			const failing = preview([503, 503, 503, 503]);
 			expect(
 				await settle(waitForBuild(failing.sample, expected, { waitMs: 0, stableMs: 0 }), 2_000)
-			).toBe('HTTP 503');
+			).toMatch(/^HTTP 503 /);
 			expect(failing.fetcher).toHaveBeenCalledTimes(3);
 		});
 

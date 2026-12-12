@@ -23,6 +23,10 @@ export const cliOutput = {
 		stderr: `✖ Environment variable "PREVIEW_GENERATION" not found (on preview deployment ${name})\n`
 	}),
 	value: (value: string): Reply => ({ stdout: `${value}\n` }),
+	reconnected: (reply: Reply): Reply => ({
+		...reply,
+		stdout: `WebSocket closed with code 1006\nAttempting reconnect in 1208ms\nWebSocket reconnected at t=3.9s after disconnect due to closed with code 1006\n${reply.stdout ?? ''}`
+	}),
 	set: (variable: string, name: string): Reply => ({
 		stderr: `✔ Successfully set ${variable} (on preview deployment ${name})\n`
 	}),
@@ -106,6 +110,7 @@ export function previewModel(origin: string | null) {
 	const state = {
 		origin,
 		originFails: false,
+		reconnects: false,
 		/** The URL the CLI hands `--cmd` in CONVEX_URL. */
 		cmdUrl: (name: string) => `https://${name}.eu-west-1.convex.cloud`,
 		previews: new Map<string, Deployment>(),
@@ -221,7 +226,8 @@ export function previewModel(origin: string | null) {
 					const deployment = live(name);
 					if (!deployment) return cliOutput.deploymentNotFound(name);
 					const value = deployment.env.get('PREVIEW_GENERATION');
-					return value === undefined ? cliOutput.markerAbsent(name) : cliOutput.value(value);
+					const reply = value === undefined ? cliOutput.markerAbsent(name) : cliOutput.value(value);
+					return state.reconnects ? cliOutput.reconnected(reply) : reply;
 				});
 			}
 			if (args[1] === 'env' && args[2] === 'set' && args.includes('PREVIEW_GENERATION')) {

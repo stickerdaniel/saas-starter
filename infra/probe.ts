@@ -1,0 +1,345 @@
+import { appendFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { appRuntime, type AppStageInput } from './app.ts';
+import { DEPLOY_CREDENTIALS } from './credentials.ts';
+import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
+import { zoneInputs } from './inputs.ts';
+import { STACK_NAME } from './product.ts';
+import { resolveStage } from './stage.ts';
+
+export const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
+
+const PLATFORM_BINDINGS = [
+	'ASSETS',
+	'CF_VERSION_METADATA',
+	'PUBLIC_CONVEX_URL',
+	'PUBLIC_CONVEX_SITE_URL',
+	'__VARLOCK_ENV'
+] as const;
+
+const ALCHEMY_BINDINGS = [
+	'ALCHEMY_PHASE',
+	'ALCHEMY_WORKER_NAME',
+	'ALCHEMY_STACK_NAME',
+	'ALCHEMY_STAGE',
+	'ALCHEMY_CLOUDFLARE_ACCOUNT_ID'
+] as const;
+
+const PROBED_CREDENTIALS = [...DEPLOY_CREDENTIALS, 'TOLGEE_API_KEY', 'SENTRY_AUTH_TOKEN'] as const;
+
+const REQUEST_TIMEOUT_MS = 20_000;
+
+export const CHECKS = [
+	'version file',
+	'version id',
+	'landing page',
+	'auth health',
+	'missing asset',
+	'binding names',
+	'graph credentials'
+] as const;
+
+export type Check = (typeof CHECKS)[number];
+
+const ROUTE_CHECKS = [
+	'version file',
+	'version id',
+	'landing page',
+	'auth health'
+] as const satisfies readonly Check[];
+
+export interface Finding {
+	readonly check: Check;
+	readonly failure: string | undefined;
+}
+
+export interface StackOutputs {
+	readonly siteUrl: string;
+	readonly workerUrl: string;
+	readonly versionId: string;
+	readonly convexUrl: string;
+	readonly convexSiteUrl: string;
+}
+
+export interface ProbeDeps {
+	readonly env: NodeJS.ProcessEnv;
+	readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
+	readonly readState: (statePath: string, reveal: boolean) => Promise<unknown>;
+	readonly runtimeBindingNames: (input: AppStageInput) => readonly string[];
+	readonly cloudflareApi: string;
+	readonly routeWait: {
+		readonly deadlineMs: number;
+		readonly intervalMs: number;
+		readonly stableMs: number;
+	};
+	readonly sleep: (ms: number) => Promise<void>;
+	readonly now: () => number;
+}
+
+function probeArgs(args: readonly string[]) {
+	const { values } = parseArgs({
+		args: [...args],
+		options: {
+			stage: { type: 'string' },
+			sha: { type: 'string' },
+			'tolerate-binding': { type: 'string', multiple: true }
+		},
+		strict: true,
+		allowPositionals: false
+	});
+	if (!values.stage) throw new Error('--stage is required.');
+	if (!values.sha) throw new Error('--sha is required.');
+	return {
+		stage: values.stage,
+		sha: values.sha,
+		tolerated: new Set(values['tolerate-binding'] ?? [])
+	};
+}
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null;
+
+function stackOutputs(value: unknown): StackOutputs {
+	if (!isRecord(value)) throw new Error('The stage has no stack output.');
+	const text = (name: keyof StackOutputs) => {
+		const field = value[name];
+		if (typeof field !== 'string' || field === '')
+			throw new Error(`The stack output has no ${name}.`);
+		return field;
+	};
+	return {
+		siteUrl: text('siteUrl'),
+		workerUrl: text('workerUrl'),
+		versionId: text('versionId'),
+		convexUrl: text('convexUrl'),
+		convexSiteUrl: text('convexSiteUrl')
+	};
+}
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+	const value = env[name];
+	if (!value) throw new Error(`${name} is required.`);
+	return value;
+}
+
+const unwrapRedacted = (value: unknown): unknown =>
+	isRecord(value) && Object.keys(value).length === 1 && '__redacted__' in value
+		? value.__redacted__
+		: value;
+
+function serializedGraph(record: unknown): string {
+	const props = isRecord(record) ? record.props : undefined;
+	const env = isRecord(props) ? props.env : undefined;
+	const graph = unwrapRedacted(isRecord(env) ? env.__VARLOCK_ENV : undefined);
+	if (typeof graph !== 'string') throw new Error('The Worker state holds no __VARLOCK_ENV.');
+	try {
+		return JSON.stringify(JSON.parse(graph));
+	} catch {
+		throw new Error('__VARLOCK_ENV is no JSON graph.');
+	}
+}
+
+const failures = (problems: ReadonlyArray<string | false>) =>
+	problems.filter((problem): problem is string => problem !== false).join('; ') || undefined;
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export async function probe(
+	args: readonly string[],
+	deps: ProbeDeps
+): Promise<{
+	readonly outputs: StackOutputs;
+	readonly findings: readonly Finding[];
+	readonly tolerated: readonly string[];
+}> {
+	const { stage: name, sha, tolerated } = probeArgs(args);
+	let toleratedBound: readonly string[] = [];
+	const stage = resolveStage(name, zoneInputs(deps.env).zone, (_kind, platformUrl) => platformUrl);
+	const outputs = stackOutputs(await deps.readState(`${STACK_NAME}/${name}/output`, false));
+
+	const get = (pathname: string, timeoutMs = REQUEST_TIMEOUT_MS) =>
+		deps.fetch(new URL(pathname, outputs.workerUrl).href, {
+			headers: { 'cache-control': 'no-cache' },
+			redirect: 'manual',
+			keepalive: false,
+			signal: AbortSignal.timeout(timeoutMs)
+		});
+	const json = async (pathname: string, timeoutMs?: number) => {
+		const response = await get(pathname, timeoutMs);
+		if (!response.ok) throw new Error(`${pathname} answered ${response.status}.`);
+		return (await response.json()) as unknown;
+	};
+	const field = (value: unknown, key: string) => (isRecord(value) ? value[key] : undefined);
+
+	const compare = async (pathname: string, key: string, expected: string, timeoutMs: number) => {
+		const served = field(await json(pathname, timeoutMs), key);
+		return served === expected ? undefined : `serves ${String(served)}, expected ${expected}`;
+	};
+
+	const checks: Record<Check, (timeoutMs: number) => Promise<string | undefined>> = {
+		'version file': (timeoutMs) => compare('/_app/version.json', 'version', sha, timeoutMs),
+		'version id': (timeoutMs) =>
+			compare('/.well-known/e2e-config.json', 'versionId', outputs.versionId, timeoutMs),
+		'landing page': async (timeoutMs) => {
+			const response = await get('/en', timeoutMs);
+			const type = response.headers.get('content-type') ?? 'no content type';
+			const body = await response.text();
+			return response.status === 200 && type.includes('text/html') && /<html[\s>]/i.test(body)
+				? undefined
+				: `answered ${response.status} with ${type}`;
+		},
+		'auth health': async (timeoutMs) =>
+			field(await json('/api/auth/ok', timeoutMs), 'ok') === true
+				? undefined
+				: 'answered without ok: true',
+		'missing asset': async () => {
+			const response = await get(`/_app/immutable/chunks/probe-${crypto.randomUUID()}.js`);
+			await response.body?.cancel();
+			const cacheControl = response.headers.get('cache-control') ?? 'none';
+			const directives = cacheControl
+				.toLowerCase()
+				.split(',')
+				.map((part) => part.trim());
+			return response.status === 404 && directives.includes('no-store')
+				? undefined
+				: `answered ${response.status} with cache-control ${cacheControl}`;
+		},
+		'binding names': async () => {
+			const account = required(deps.env, 'CLOUDFLARE_ACCOUNT_ID');
+			const response = await deps.fetch(
+				`${deps.cloudflareApi}/accounts/${account}/workers/scripts/${stage.workerName}/settings`,
+				{
+					headers: { authorization: `Bearer ${required(deps.env, 'CLOUDFLARE_API_TOKEN')}` },
+					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+				}
+			);
+			if (!response.ok) return `Cloudflare answered ${response.status}`;
+			const bindings = field(field(await response.json(), 'result'), 'bindings');
+			if (!Array.isArray(bindings)) return 'Cloudflare listed no bindings';
+			const names = new Set(bindings.map((binding) => String(field(binding, 'name'))));
+			const expected = new Set([
+				...deps.runtimeBindingNames({ build: stage.build, origin: outputs.siteUrl, sha }),
+				...PLATFORM_BINDINGS,
+				...ALCHEMY_BINDINGS
+			]);
+			const extra = [...names].filter((bound) => !expected.has(bound));
+			toleratedBound = extra.filter((bound) => tolerated.has(bound)).sort();
+			const unexpected = extra.filter((bound) => !tolerated.has(bound));
+			const missing = [...expected].filter((name) => !names.has(name));
+			return failures([
+				unexpected.length > 0 && `unexpected ${unexpected.sort().join(', ')}`,
+				missing.length > 0 && `missing ${missing.join(', ')}`
+			]);
+		},
+		'graph credentials': async () => {
+			const graph = serializedGraph(await deps.readState(`${STACK_NAME}/${name}/Web`, true));
+			const probed = PROBED_CREDENTIALS.filter((credential) => deps.env[credential]);
+			if (probed.length === 0) return 'the environment holds no credential to look for';
+			const leaked = probed.filter((credential) => {
+				const value = deps.env[credential] ?? '';
+				return graph.includes(value) || graph.includes(JSON.stringify(value).slice(1, -1));
+			});
+			return leaked.length > 0 ? `holds the value of ${leaked.join(', ')}` : undefined;
+		}
+	};
+
+	const { deadlineMs, intervalMs, stableMs } = deps.routeWait;
+	const deadline = deps.now() + deadlineMs;
+	let routeFailures: ReadonlyMap<Check, string | undefined> = new Map([
+		['version id', `served the deployed version for less than ${stableMs / 1000}s`]
+	]);
+	let stableSince: number | undefined;
+	for (;;) {
+		const timeoutMs = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - deps.now()));
+		const round = new Map(
+			await Promise.all(
+				ROUTE_CHECKS.map(
+					async (check) => [check, await checks[check](timeoutMs).catch(errorMessage)] as const
+				)
+			)
+		);
+		const passed = [...round.values()].every((failure) => failure === undefined);
+		if (passed) stableSince ??= deps.now();
+		else [routeFailures, stableSince] = [round, undefined];
+		if (stableSince !== undefined && deps.now() - stableSince >= stableMs) {
+			routeFailures = round;
+			break;
+		}
+		if (deadline - deps.now() <= intervalMs) break;
+		await deps.sleep(intervalMs);
+	}
+
+	const findings: Finding[] = [];
+	for (const check of CHECKS) {
+		const failure = routeFailures.has(check)
+			? routeFailures.get(check)
+			: await checks[check](REQUEST_TIMEOUT_MS).catch(errorMessage);
+		findings.push({ check, failure });
+	}
+	return { outputs, findings, tolerated: toleratedBound };
+}
+
+async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
+	const child = Bun.spawn(
+		[...ALCHEMY_CLI, 'state', 'read', statePath, ...(reveal ? ['--reveal'] : [])],
+		{
+			cwd: INFRA_ROOT,
+			env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
+			stdin: 'ignore',
+			stdout: 'pipe',
+			stderr: 'inherit'
+		}
+	);
+	const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+	if (code !== 0) throw new Error(`alchemy state read ${statePath} exited with ${code}.`);
+	return stateJson(statePath, text);
+}
+
+export const STATE_READ_ENV = {
+	ALCHEMY_LOG_FORMAT: 'pretty',
+	ALCHEMY_LOG_LEVEL: 'none',
+	FORCE_COLOR: '0'
+} as const;
+
+export function stateJson(statePath: string, stdout: string): unknown {
+	try {
+		return JSON.parse(stdout) as unknown;
+	} catch {
+		throw new Error(`alchemy state read ${statePath} printed no JSON.`);
+	}
+}
+
+export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
+	env,
+	fetch: (url, init) => fetch(url, init),
+	readState: (statePath, reveal) => alchemyState(env, statePath, reveal),
+	runtimeBindingNames: (input) => {
+		const { vars, secrets } = appRuntime(input);
+		return [...Object.keys(vars), ...Object.keys(secrets)];
+	},
+	cloudflareApi: CLOUDFLARE_API,
+	routeWait: { deadlineMs: 180_000, intervalMs: 3_000, stableMs: 60_000 },
+	sleep: (ms) => Bun.sleep(ms),
+	now: Date.now
+});
+
+if (import.meta.main) {
+	try {
+		const { outputs, findings, tolerated } = await probe(
+			process.argv.slice(2),
+			processDeps(process.env)
+		);
+		for (const { check, failure } of findings)
+			console.log(failure === undefined ? `ok    ${check}` : `FAIL  ${check}: ${failure}`);
+		if (tolerated.length > 0) console.log(`note  binding names: tolerated ${tolerated.join(', ')}`);
+		if (findings.some((finding) => finding.failure !== undefined)) process.exitCode = 1;
+		else if (process.env.GITHUB_OUTPUT)
+			appendFileSync(
+				process.env.GITHUB_OUTPUT,
+				`site-url=${outputs.siteUrl}\nconvex-url=${outputs.convexUrl}\nconvex-site-url=${outputs.convexSiteUrl}\nversion-id=${outputs.versionId}\n`
+			);
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exitCode = 1;
+	}
+}

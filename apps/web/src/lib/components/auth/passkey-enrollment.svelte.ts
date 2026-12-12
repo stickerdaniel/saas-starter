@@ -5,9 +5,13 @@ import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 import { toast } from 'svelte-sonner';
 import { authClient } from '#lib/auth-client.js';
 import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
-import { pendingPasskeyNudge } from '#lib/hooks/passkey-nudge.svelte.ts';
-import type { PendingOAuthProvider } from '#lib/hooks/last-auth-method.svelte.ts';
+import { passkeyNudgeLookup, pendingPasskeyNudge } from '#lib/hooks/passkey-nudge.svelte.ts';
+import {
+	pendingOAuthProvider,
+	type PendingOAuthProvider
+} from '#lib/hooks/last-auth-method.svelte.ts';
 import { getPasskeyDevice } from '#lib/utils/passkey-device.js';
+import { claim } from '#lib/interruptions.svelte.ts';
 import { addPasskey, suggestPasskeyName } from './passkey-registration';
 import {
 	claimPasskeyNudge,
@@ -111,6 +115,8 @@ export class PasskeyEnrollment {
 export class PasskeyNudgeClaim {
 	#auth = useAuth();
 	#offer = $state<{ user: PasskeyNudgeUser; provider: PendingOAuthProvider } | null>(null);
+	#interruption;
+	#claiming: string | null = null;
 	readonly enrollment = new PasskeyEnrollment(
 		() => this.offer?.user ?? null,
 		() => this.dismiss()
@@ -118,23 +124,40 @@ export class PasskeyNudgeClaim {
 
 	constructor(enabled: () => boolean) {
 		const client = useConvexClient();
+		this.#interruption = claim('passkey', () => {
+			if (this.offer) return 'show';
+			const undecided =
+				pendingOAuthProvider.current || passkeyNudgeLookup.running || pendingPasskeyNudge.current;
+			return enabled() && undecided ? 'pending' : 'none';
+		});
+		const blocked = $derived(this.#interruption.ahead.length > 0);
+		// Claiming marks the offer as seen: it starts only with no higher interruption ahead, and
+		// a started claim keeps its result so the visibility gate can hold the card instead.
 		$effect(() => {
 			const pending = pendingPasskeyNudge.current;
 			if (!enabled() || this.#auth.isLoading || !this.#auth.isAuthenticated || !pending) return;
-			let cancelled = false;
-			void claimPasskeyNudge(client, pending.sessionId).then((user) => {
-				if (cancelled) return;
-				pendingPasskeyNudge.current = null;
+			if (blocked || this.#claiming === pending.sessionId) return;
+			const session = pending.sessionId;
+			this.#claiming = session;
+			void claimPasskeyNudge(client, session).then((user) => {
+				if (this.#claiming !== session) return;
+				this.#claiming = null;
+				if (pendingPasskeyNudge.current?.sessionId === session) pendingPasskeyNudge.current = null;
 				if (user && this.#auth.isAuthenticated) this.#offer = { user, provider: pending.provider };
 			});
-			return () => {
-				cancelled = true;
-			};
+		});
+		$effect(() => () => {
+			this.#claiming = null;
 		});
 	}
 
 	get offer() {
 		return this.#auth.isAuthenticated ? this.#offer : null;
+	}
+
+	/** The offer waits while a higher interruption, such as the consent banner, shows. */
+	get shows() {
+		return this.#interruption.shows;
 	}
 
 	async create() {

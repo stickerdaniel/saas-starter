@@ -27,6 +27,7 @@ import { LEGAL_CONFIG } from '@repo/product-config/src/config/legal.ts';
 import {
 	renderVerificationEmail,
 	renderPasswordResetEmail,
+	renderOrganizationInvitationEmail,
 	renderAdminReplyNotificationEmail,
 	renderNewTicketAdminNotificationEmail,
 	renderNewUserSignupNotificationEmail,
@@ -74,6 +75,7 @@ const verificationUrl = 'https://app.example.com/verify?token=a1&next=/app';
 const resetUrl = 'https://app.example.com/reset?token=a1&next=/app';
 // Differs from every expiry the other cases pass, so a renderer ignoring the caller's value fails.
 const expiryMinutes = 45;
+const invitationUrl = 'https://app.example.com/en/accept-invitation/inv_7?from=mail&x=1';
 const deepLink = 'https://app.example.com/support?thread=7&view=full';
 const adminDashboardLink = 'https://app.example.com/admin/support?ticket=7&tab=open';
 const messagePreview = `It's <b>fixed</b> & "done"`;
@@ -124,6 +126,32 @@ const RENDERERS: RendererCase[] = [
 			s.reset_password.expiry,
 			s.reset_password.disclaimer
 		],
+		values: []
+	},
+	{
+		name: 'renderOrganizationInvitationEmail',
+		render: (locale) =>
+			renderOrganizationInvitationEmail(
+				{
+					invitationUrl,
+					organizationName: markupName,
+					inviterName: `Ada <Admin>`,
+					expiryHours: 48
+				},
+				locale
+			),
+		action: { href: invitationUrl, text: (s) => s.organization_invitation.button },
+		copy: (s) => {
+			const names = { organizationName: markupName, inviterName: `Ada <Admin>` };
+			return [
+				s.badge.organization,
+				fill(s.organization_invitation.title, names),
+				fill(s.organization_invitation.description, names),
+				fill(s.organization_invitation.intro, names),
+				fill(s.organization_invitation.expiry, { hours: 48 }),
+				s.organization_invitation.disclaimer
+			];
+		},
 		values: []
 	},
 	{

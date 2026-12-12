@@ -2,15 +2,15 @@
 	"columns": ["visibility", "kind", "args digest", "returns digest"],
 	"modules": {
 		"account/closure": {
-			"admit": ["internal", "mutation", "5151b7eb8536aa97", "207ab7da372b0993"],
-			"close": ["internal", "action", "5151b7eb8536aa97", "9f51aa529cfbcd8c"],
-			"commit": ["internal", "mutation", "5151b7eb8536aa97", "aa2dc0f012998335"],
+			"admit": ["internal", "mutation", "3b83ee450a3cde21", "bb0ebf54086bdde4"],
+			"closeAccount": ["public", "action", "3b83ee450a3cde21", "e8ddb8fa54788c02"],
+			"commit": ["internal", "mutation", "3b83ee450a3cde21", "2e28068746c2820f"],
 			"continueCleanup": ["internal", "mutation", "3b83ee450a3cde21", "bcde375ebd4cbacf"]
 		},
 		"admin/auditLog/queries": {
-			"getAuditLogCount": ["public", "query", "251201ea748b17a4", "cddf8275afa15408"],
-			"listAuditLogs": ["public", "query", "589d71e5403843de", "231a2758f35068d5"],
-			"resolveAuditLogLastPage": ["public", "query", "50843e98420df362", "057bb8c475eaeb7e"],
+			"getAuditLogCount": ["public", "query", "7007d72b130860d8", "cddf8275afa15408"],
+			"listAuditLogs": ["public", "query", "57a27e7c5e71f924", "217ae2be5635ae39"],
+			"resolveAuditLogLastPage": ["public", "query", "644863d775dae027", "057bb8c475eaeb7e"],
 			"resolveAuditLogUser": ["public", "query", "3b83ee450a3cde21", "3f2be43c82e6bef4"]
 		},
 		"admin/customerNotifications/admission": {
@@ -296,6 +296,12 @@
 				"f9da563fead0fb98",
 				"bcde375ebd4cbacf"
 			],
+			"sendOrganizationInvitationEmail": [
+				"internal",
+				"mutation",
+				"0e13ddaf4e0a997d",
+				"bcde375ebd4cbacf"
+			],
 			"sendResetPasswordEmail": ["internal", "mutation", "04201227d7ffff59", "bcde375ebd4cbacf"],
 			"sendVerificationEmail": ["internal", "mutation", "c3bcf9db80bf806b", "bcde375ebd4cbacf"]
 		},
@@ -340,6 +346,29 @@
 		},
 		"oauth/metadata": {
 			"authorizationServer": ["internal", "query", "5151b7eb8536aa97", "e627abcc79e4377f"]
+		},
+		"organizations/mutations": {
+			"acceptInvitation": ["public", "mutation", "d193361ba5362bed", "b21345538722cfa9"],
+			"cancelInvitation": ["public", "mutation", "d193361ba5362bed", "bcde375ebd4cbacf"],
+			"create": ["public", "mutation", "284d6cabb9a05804", "b21345538722cfa9"],
+			"invite": ["public", "mutation", "8115db039ce85b18", "d193361ba5362bed"],
+			"leave": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
+			"rejectInvitation": ["public", "mutation", "d193361ba5362bed", "bcde375ebd4cbacf"],
+			"remove": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
+			"removeMember": ["public", "mutation", "dba641d499807788", "bcde375ebd4cbacf"],
+			"setActive": ["public", "mutation", "8e073a8acadd20ee", "bcde375ebd4cbacf"],
+			"update": ["public", "mutation", "8b41155a8d751efb", "bcde375ebd4cbacf"],
+			"updateMemberRole": ["public", "mutation", "95f86de58b3aa72c", "bcde375ebd4cbacf"]
+		},
+		"organizations/provisioningMigration": {
+			"runPage": ["internal", "mutation", "e27944dc9e0b64d7", "bcde375ebd4cbacf"],
+			"start": ["internal", "mutation", "5151b7eb8536aa97", "016db72088fb47ff"],
+			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338"]
+		},
+		"organizations/queries": {
+			"detail": ["public", "query", "b21345538722cfa9", "256b5215547f3163"],
+			"invitation": ["public", "query", "d193361ba5362bed", "2253def7b7fd74f7"],
+			"overview": ["public", "query", "5151b7eb8536aa97", "c2b208468e6f89b3"]
 		},
 		"previewDev": {
 			"ensurePreviewAdmin": ["internal", "mutation", "5151b7eb8536aa97", "1c49ae7253550e23"]
@@ -421,6 +450,7 @@
 				"676c5280e30ed951",
 				"5574bbcc80efe9f8"
 			],
+			"deleteAgentThread": ["internal", "mutation", "7f3f856a82776c16", "bcde375ebd4cbacf"],
 			"deleteAiChatHistoryRows": ["public", "mutation", "0e666c15799c3f54", "bcde375ebd4cbacf"],
 			"deleteAuditLogRows": ["public", "mutation", "7ab1d66c2742c08b", "bcde375ebd4cbacf"],
 			"deleteOwnedFixture": ["public", "mutation", "c753ddfe54361b77", "519fb59a7a2d1268"],
@@ -430,7 +460,7 @@
 				"f748f8126c8bbb1d",
 				"bcde375ebd4cbacf"
 			],
-			"deleteTestUser": ["public", "mutation", "fc1e15266873dd30", "f8161d1521478928"],
+			"deleteTestUser": ["public", "action", "fc1e15266873dd30", "f8161d1521478928"],
 			"findOwnedTestData": ["public", "query", "20847d0c62478868", "e8555c1cf526f496"],
 			"getAuthUserIdByEmail": ["public", "mutation", "fc1e15266873dd30", "376c7d0747f6cfdd"],
 			"getPasswordResetToken": ["public", "mutation", "fc1e15266873dd30", "c14b71aa2f8a5a56"],
@@ -452,8 +482,12 @@
 				"038f29651bb733e0",
 				"de0ea8e3b4328065"
 			],
-			"verifyAccessToken": ["public", "query", "cd9c36af5340bdb0", "47c3af49d5bbfcfa"],
 			"verifyTestUserEmail": ["public", "mutation", "fc1e15266873dd30", "ea8b91484616e13d"]
+		},
+		"tours": {
+			"finish": ["public", "mutation", "0c878673d69abcd0", "bcde375ebd4cbacf"],
+			"progress": ["public", "mutation", "bbcf0d72740b3c4a", "bcde375ebd4cbacf"],
+			"status": ["public", "query", "13db955dcb328da6", "1caad1ee005d33fd"]
 		},
 		"users": {
 			"dismissPasskeyNudge": ["public", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],

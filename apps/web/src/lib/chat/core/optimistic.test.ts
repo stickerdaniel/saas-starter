@@ -9,6 +9,20 @@ import type { OptimisticLocalStore } from 'convex/browser';
 import type { ListMessagesArgs } from './optimistic.js';
 
 describe('createOptimisticMessage', () => {
+	it('creates distinct ids outside a secure context', () => {
+		const { getRandomValues } = crypto;
+		vi.stubGlobal('crypto', { getRandomValues: getRandomValues.bind(crypto) });
+		try {
+			const first = createOptimisticMessage('thread-123', 'user', 'Hello', 0);
+			const second = createOptimisticMessage('thread-123', 'user', 'Hello', 1);
+
+			expect(first.id).toMatch(/^temp_/);
+			expect(second.id).not.toBe(first.id);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('creates a user message with required fields', () => {
 		const msg = createOptimisticMessage('thread-123', 'user', 'Hello', 0);
 
@@ -30,18 +44,6 @@ describe('createOptimisticMessage', () => {
 		expect(msg.text).toBe('Hi there');
 		expect(msg.order).toBe(1);
 		expect(msg.message).toEqual({ role: 'assistant', content: 'Hi there' });
-	});
-
-	it('merges custom metadata with optimistic flag', () => {
-		const msg = createOptimisticMessage('thread-123', 'assistant', 'Hi', 0, {
-			metadata: { provider: 'human', customField: 'value' }
-		});
-
-		expect(msg.metadata).toEqual({
-			provider: 'human',
-			customField: 'value',
-			optimistic: true
-		});
 	});
 
 	it('prevents caller from overriding optimistic flag', () => {
@@ -109,33 +111,6 @@ describe('createOptimisticUpdate', () => {
 
 	it('no-ops when query result is undefined', () => {
 		getQueryMock.mockReturnValue(undefined);
-
-		const updateFn = createOptimisticUpdate(mockQuery, queryArgs, 'user', 'Hello');
-		updateFn(mockStore);
-
-		expect(setQueryMock).not.toHaveBeenCalled();
-	});
-
-	it('no-ops when query result is null', () => {
-		getQueryMock.mockReturnValue(null);
-
-		const updateFn = createOptimisticUpdate(mockQuery, queryArgs, 'user', 'Hello');
-		updateFn(mockStore);
-
-		expect(setQueryMock).not.toHaveBeenCalled();
-	});
-
-	it('no-ops when query result has no page array', () => {
-		getQueryMock.mockReturnValue({ something: 'else' });
-
-		const updateFn = createOptimisticUpdate(mockQuery, queryArgs, 'user', 'Hello');
-		updateFn(mockStore);
-
-		expect(setQueryMock).not.toHaveBeenCalled();
-	});
-
-	it('no-ops when page is not an array', () => {
-		getQueryMock.mockReturnValue({ page: 'not an array' });
 
 		const updateFn = createOptimisticUpdate(mockQuery, queryArgs, 'user', 'Hello');
 		updateFn(mockStore);

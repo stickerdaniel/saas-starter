@@ -1,4 +1,4 @@
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from './utils/test';
 import { waitForAuthenticated } from './utils/auth';
 
@@ -15,9 +15,6 @@ import { waitForAuthenticated } from './utils/auth';
  */
 
 const NOTES = 'Attachment restore regression notes.\n';
-
-/** The AI chat upload route, served by the Convex site URL rather than by a route in this repo. */
-const STORAGE_UPLOAD = /\/uploads\/aiChat\?/;
 
 function chip(page: Page) {
 	return page.getByTestId('attachment-chip').first();
@@ -50,20 +47,5 @@ test.describe('AI chat attachment restore', () => {
 
 		await expect(chip(page)).toContainText('restored.txt', { timeout: 15000 });
 		await expect(chip(page)).not.toHaveAttribute('data-upload-failed', '');
-	});
-
-	test('a transfer that never finished is not offered back', async ({ page }) => {
-		// Its bytes were in memory and nothing reached the server, so a tile after
-		// the reload would stand for a file that does not exist.
-		await page.route(STORAGE_UPLOAD, (_route: Route) => {
-			// Deliberately unanswered: an upload that neither finishes nor fails.
-		});
-		await attachNotes(page, 'in-flight.txt');
-		await expect(chip(page).getByRole('progressbar')).toBeVisible({ timeout: 15000 });
-
-		await page.reload();
-		await waitForAuthenticated(page);
-		await expect(page.locator('textarea')).toBeVisible({ timeout: 10000 });
-		await expect(page.getByTestId('attachment-chip')).toHaveCount(0);
 	});
 });

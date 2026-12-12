@@ -38,14 +38,4 @@ describe('versionProblems', () => {
 			'vite: 8.3.8 in package.json overrides; 8.3.9 in apps/web/package.json devDependencies'
 		]);
 	});
-
-	it('passes a peer range beside an exact pin and the two Knip versions', () => {
-		const manifests = new Map<string, Manifest>([
-			['package.json', { devDependencies: { eslint: '10.14.0' } }],
-			['packages/eslint-plugin/package.json', { peerDependencies: { eslint: '^10.14.0' } }],
-			['apps/web/package.json', { devDependencies: { knip: '6.42.1' } }],
-			['packages/create-saas-starter/package.json', { devDependencies: { knip: '6.46.1' } }]
-		]);
-		expect(versionProblems(manifests)).toEqual([]);
-	});
 });

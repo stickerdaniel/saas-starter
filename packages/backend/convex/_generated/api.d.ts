@@ -58,6 +58,9 @@ import type * as oauth_access from "../oauth/access.js";
 import type * as oauth_cleanup from "../oauth/cleanup.js";
 import type * as oauth_connections from "../oauth/connections.js";
 import type * as oauth_metadata from "../oauth/metadata.js";
+import type * as organizations_mutations from "../organizations/mutations.js";
+import type * as organizations_provisioningMigration from "../organizations/provisioningMigration.js";
+import type * as organizations_queries from "../organizations/queries.js";
 import type * as previewDev from "../previewDev.js";
 import type * as storage from "../storage.js";
 import type * as support_files from "../support/files.js";
@@ -69,6 +72,7 @@ import type * as support_rateLimitAlerts from "../support/rateLimitAlerts.js";
 import type * as support_readState from "../support/readState.js";
 import type * as support_threads from "../support/threads.js";
 import type * as tests from "../tests.js";
+import type * as tours from "../tours.js";
 import type * as users from "../users.js";
 import type * as visitors_cleanup from "../visitors/cleanup.js";
 
@@ -129,6 +133,9 @@ declare const fullApi: ApiFromModules<{
   "oauth/cleanup": typeof oauth_cleanup;
   "oauth/connections": typeof oauth_connections;
   "oauth/metadata": typeof oauth_metadata;
+  "organizations/mutations": typeof organizations_mutations;
+  "organizations/provisioningMigration": typeof organizations_provisioningMigration;
+  "organizations/queries": typeof organizations_queries;
   previewDev: typeof previewDev;
   storage: typeof storage;
   "support/files": typeof support_files;
@@ -140,6 +147,7 @@ declare const fullApi: ApiFromModules<{
   "support/readState": typeof support_readState;
   "support/threads": typeof support_threads;
   tests: typeof tests;
+  tours: typeof tours;
   users: typeof users;
   "visitors/cleanup": typeof visitors_cleanup;
 }>;

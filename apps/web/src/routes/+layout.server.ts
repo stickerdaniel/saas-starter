@@ -1,5 +1,5 @@
 import type { LayoutServerLoad } from './$types';
-import { docsPublished } from '#lib/docs/publication.js';
+import { docsPublished, gettingStartedPath } from '#lib/docs/publication.js';
 import {
 	resolveAuthLayoutData,
 	resolvePublicAuthLayoutData
@@ -21,6 +21,8 @@ export const load: LayoutServerLoad = async (event) => {
 		// Forwarded to Sidebar.Provider so the authenticated shell renders the
 		// correct open/collapsed state on first paint.
 		sidebarOpen: event.locals.sidebarOpen,
-		docsPublished
+		threadListOpen: event.locals.threadListOpen,
+		docsPublished,
+		gettingStartedPath
 	};
 };

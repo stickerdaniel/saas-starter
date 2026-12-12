@@ -41,21 +41,20 @@ const ESLINT_PROJECT: CommandInvocation = {
 };
 const OXLINT: CommandInvocation = { command: 'bun', args: ['oxlint'] };
 /** The whole-project lint commands a GitHub Actions lint run starts right after sync. */
-const PROJECT_LINTERS: CommandInvocation[] = [
-	ESLINT_PROJECT,
-	OXLINT,
-	...knipRunsIn([
-		'apps/web',
-		'packages/backend',
-		'packages/ui',
-		'packages/emails',
-		'packages/product-config',
-		'packages/tooling',
-		'packages/eslint-plugin',
-		'packages/create-saas-starter',
-		''
-	])
-];
+const LINT_LINTERS: CommandInvocation[] = [ESLINT_PROJECT, OXLINT];
+/** The knip runs of a knip scope, in step order. */
+const KNIP_LINTERS = knipRunsIn([
+	'apps/web',
+	'packages/backend',
+	'packages/ui',
+	'packages/emails',
+	'packages/product-config',
+	'packages/tooling',
+	'packages/eslint-plugin',
+	'packages/create-saas-starter',
+	''
+]);
+const PROJECT_LINTERS: CommandInvocation[] = [...LINT_LINTERS, ...KNIP_LINTERS];
 /** Every checker clone links this repository's packages, so this is the clone's varlock. */
 const INSTALLED_VARLOCK = (
 	JSON.parse(readFileSync(path.join(ROOT, 'node_modules/varlock/package.json'), 'utf8')) as {
@@ -266,9 +265,10 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			return {
 				status: result.status,
 				output: `${result.stdout}${result.stderr}`,
-				order: [PRETTIER_PROJECT, ...PROJECT_LINTERS].map((invocation) =>
+				order: [PRETTIER_PROJECT, ...LINT_LINTERS].map((invocation) =>
 					indexOfInvocation(log, invocation)
-				)
+				),
+				knip: KNIP_LINTERS.map((invocation) => indexOfInvocation(log, invocation))
 			};
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
@@ -285,22 +285,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 	// Early starts are POSIX-only, so on Windows the same run keeps every linter at its step.
 	it('starts the project linters right after sync in a GitHub Actions lint run', () => {
-		const { status, output, order } = runSlowFormatterLint(true);
+		const { status, output, order, knip } = runSlowFormatterLint(true);
 		const [prettier, ...linters] = order;
-		const headers = [
-			'Code formatting',
-			'ESLint',
-			'oxlint',
-			'web knip',
-			'backend knip',
-			'ui knip',
-			'emails knip',
-			'product-config knip',
-			'tooling knip',
-			'eslint-plugin knip',
-			'create-saas-starter knip',
-			'root knip'
-		];
+		const headers = ['Code formatting', 'ESLint', 'oxlint', 'Workspace graph'];
 
 		expect(status, output).toBe(0);
 		if (process.platform === 'win32') {
@@ -310,8 +297,84 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		}
 		const positions = headers.map((header) => output.indexOf(`. ${header}\n`));
 		expect(positions).toEqual(positions.toSorted((left, right) => left - right));
+		expect(knip).toEqual(KNIP_LINTERS.map(() => -1));
 		expect(output).toContain('All checks passed!');
 	}, 45_000);
+
+	/**
+	 * Runs a full CI knip scope whose first knip run takes 1.5 s. The recorder logs a command
+	 * when it ends, so a knip run started beside the first one is logged before it.
+	 */
+	function runSlowFirstKnip(githubActions: boolean) {
+		const checkout = createCheckerClone();
+		checkout.env.GITHUB_ACTIONS = String(githubActions);
+		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
+			command: 'bun',
+			args: ['run', 'knip', '--no-progress'],
+			cwd: 'apps/web',
+			status: 0,
+			delayMs: 1_500
+		});
+		try {
+			const result = runChecker(checkout, ['--ci', '--scope', 'knip']);
+			const log = withKnipDirectories(
+				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+			);
+			return {
+				status: result.status,
+				output: `${result.stdout}${result.stderr}`,
+				lint: LINT_LINTERS.map((invocation) => indexOfInvocation(log, invocation)),
+				order: KNIP_LINTERS.map((invocation) => indexOfInvocation(log, invocation))
+			};
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}
+
+	it('runs the knip projects one after another outside GitHub Actions', () => {
+		const { status, output, lint, order } = runSlowFirstKnip(false);
+
+		expect(status, output).toBe(0);
+		expect(lint).toEqual(LINT_LINTERS.map(() => -1));
+		expect(order.every((position) => position >= 0)).toBe(true);
+		expect(order).toEqual(order.toSorted((left, right) => left - right));
+	}, 45_000);
+
+	// Early starts are POSIX-only, so on Windows the same run keeps every knip run at its step.
+	it('starts every knip project at once in a GitHub Actions knip run', () => {
+		const { status, output, lint, order } = runSlowFirstKnip(true);
+		const [first, ...rest] = order;
+
+		expect(status, output).toBe(0);
+		expect(lint).toEqual(LINT_LINTERS.map(() => -1));
+		if (process.platform === 'win32') {
+			expect(order).toEqual(order.toSorted((left, right) => left - right));
+		} else {
+			expect(rest.every((position) => position >= 0 && position < first!)).toBe(true);
+		}
+		expect(output).toContain('All checks passed!');
+	}, 45_000);
+
+	it.each([
+		['staged mode', ['--ci', '--scope', 'knip', '--staged']],
+		['an explicit file', ['--ci', '--scope', 'knip', 'README.md']]
+	])(
+		'rejects %s in a knip scope before any command runs',
+		(_label, args) => {
+			const checkout = createCheckerClone();
+			try {
+				const result = runChecker(checkout, args);
+				const output = `${result.stdout}${result.stderr}`;
+
+				expect(result.status, output).toBe(1);
+				expect(output).toContain('--scope knip only supports a full-project run');
+				expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toEqual([]);
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		30_000
+	);
 
 	it.each([['types'], ['format']])(
 		'starts no lint command in a GitHub Actions %s scope',
@@ -373,7 +436,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			stderr: `knip${escape}]0;fixture${bell}\n`
 		});
 		try {
-			const result = runChecker(checkout, ['--ci', '--scope', 'lint']);
+			const result = runChecker(checkout, ['--ci', '--scope', 'knip']);
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(23);
@@ -403,6 +466,7 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				knipRunsIn([
 					'',
 					'apps/web',
+					'infra',
 					'packages/backend',
 					'packages/emails',
 					'packages/eslint-plugin',

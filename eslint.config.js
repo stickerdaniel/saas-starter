@@ -7,7 +7,6 @@ import js from '@eslint/js';
 import convexPlugin from '@convex-dev/eslint-plugin';
 import svelte from 'eslint-plugin-svelte';
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
-import { ESLint } from 'eslint';
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
@@ -35,6 +34,7 @@ import convexCanonicalRegistrationRule from './eslint/rules/convex-canonical-reg
 import convexAccessFirstRule from './eslint/rules/convex-access-first.js';
 import convexEffectQuerySafetyRule from './eslint/rules/convex-effect-query-safety.js';
 import confectDefinitionImportsRule from './eslint/rules/confect-definition-imports.js';
+import convexModulePathRule from './eslint/rules/convex-module-path.js';
 import noSourceTextReadRule from './eslint/rules/no-source-text-read.js';
 import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';
 import stateFieldInitialValueRule from './eslint/rules/state-field-initial-value.js';
@@ -61,6 +61,8 @@ const CONFECT_PUBLIC_FUNCTIONS = {
 		'The support widget shows admin names and avatars to every visitor.',
 	'support/files:getAttachmentText':
 		'Anonymous visitors preview text attachments; the preview rate limit bounds each owner.',
+	'account/closure:closeAccount':
+		'Its first step, admit, requires an open admin session that is no impersonation before any billing read.',
 	'aiChat/files:getAttachmentText':
 		'Its first step, checkPreviewAccess, requires a session and spends a preview token before any fetch.',
 	'support/messages:getFileMetadataBatch':
@@ -94,7 +96,6 @@ const CONFECT_PUBLIC_FUNCTIONS = {
 			'seedAiChatHistoryRows',
 			'seedAuditLogRows',
 			'seedSupportNotificationClaim',
-			'verifyAccessToken',
 			'verifyTestUserEmail'
 		].map((name) => [
 			`tests:${name}`,
@@ -111,10 +112,6 @@ const CONVEX_RUNTIME_DIRS = [
 ];
 const convexRuntimeFiles = CONVEX_RUNTIME_DIRS.map((dir) => `${dir}/**/*.ts`);
 const convexRuntimeTrees = CONVEX_RUNTIME_DIRS.map((dir) => `${dir}/**`);
-const { language: eslintJsLanguage } = await new ESLint({
-	cwd: import.meta.dirname,
-	overrideConfigFile: true
-}).calculateConfigForFile(import.meta.filename);
 const FONTLESS_RUNTIME_IMPORT = {
 	name: 'fontless/runtime',
 	message:
@@ -246,6 +243,7 @@ const localPlugin = {
 		'convex-access-first': convexAccessFirstRule,
 		'convex-effect-query-safety': convexEffectQuerySafetyRule,
 		'confect-definition-imports': confectDefinitionImportsRule,
+		'convex-module-path': convexModulePathRule,
 		'no-source-text-read': noSourceTextReadRule,
 		'require-session-store-cleanup': requireSessionStoreCleanupRule,
 		'state-field-initial-value': stateFieldInitialValueRule
@@ -458,6 +456,21 @@ export default defineConfig(
 						message: WEB_STORAGE_MESSAGE
 					})),
 					checkGlobalObject: true
+				}
+			]
+		}
+	},
+	{
+		files: ['apps/web/src/**/*.{ts,js,svelte}'],
+		ignores: ['**/*.test.ts'],
+		rules: {
+			'no-restricted-properties': [
+				'error',
+				{
+					object: 'crypto',
+					property: 'randomUUID',
+					message:
+						'Browsers define crypto.randomUUID only in secure contexts. Use randomHex from #lib/utils/random-hex.ts.'
 				}
 			]
 		}
@@ -1379,16 +1392,6 @@ export default defineConfig(
 			'@typescript-eslint/no-empty-object-type': 'off'
 		}
 	},
-	// Bun lint parses .ts natively with empty TypeScript node maps. An aliased ESLint JS
-	// language hands these files to installed ESLint, whose typescript-eslint parser fills
-	// the maps that @convex-dev/no-time-or-random-in-queries reads.
-	{
-		files: convexRuntimeFiles,
-		language: 'lint-via-eslint/js',
-		plugins: {
-			'lint-via-eslint': { meta: { namespace: 'js' }, languages: { js: eslintJsLanguage } }
-		}
-	},
 	// Convex best-practice rules; v2 ships an ESLint 9 flat config
 	...convexPlugin.configs.recommended.map((config) => ({
 		...config,
@@ -1493,6 +1496,15 @@ export default defineConfig(
 		},
 		rules: {
 			'local/confect-definition-imports': 'error'
+		}
+	},
+	{
+		files: ['packages/backend/convex/**/*.{ts,js}'],
+		plugins: {
+			local: localPlugin
+		},
+		rules: {
+			'local/convex-module-path': 'error'
 		}
 	},
 	{

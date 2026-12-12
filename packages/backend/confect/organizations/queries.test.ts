@@ -1,0 +1,119 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, components } from '../../convex/_generated/api';
+import { HOUR, closeAccount, stubAuthEnv } from '../account/lifecycle.fixtures';
+import {
+	addMember,
+	createOrganization,
+	harness,
+	refusal,
+	signedIn,
+	type Harness
+} from './organizations.fixtures';
+
+vi.mock('@repo/product-config/src/config/organizations.ts', () => ({
+	ORGANIZATION_CONFIG: { collaboration: true, organizationLimit: 10, membershipLimit: 100 }
+}));
+
+beforeEach(() => {
+	stubAuthEnv();
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
+});
+
+const queries = api.organizations.queries;
+
+const invite = (t: Harness, organizationId: string, inviterId: string, email: string) =>
+	t.mutation(components.betterAuth.adapter.create, {
+		input: {
+			model: 'invitation',
+			data: {
+				organizationId,
+				email,
+				role: 'member',
+				status: 'pending',
+				expiresAt: Date.now() + 48 * HOUR,
+				createdAt: Date.now(),
+				inviterId
+			}
+		}
+	});
+
+async function organizationWithPeople(t: Harness) {
+	const owner = await signedIn(t);
+	const organizationId = await createOrganization(owner);
+	const member = await signedIn(t);
+	const closed = await signedIn(t);
+	await addMember(t, organizationId, member.id, 'member');
+	await addMember(t, organizationId, closed.id, 'admin');
+	await closeAccount(t, closed.id);
+	await invite(t, organizationId, owner.id, 'invited@closure.test');
+	return { organizationId, owner, member, closed };
+}
+
+describe('organization queries', () => {
+	it('lists the caller organizations with role and the active one', async () => {
+		const t = harness();
+		const owner = await signedIn(t);
+		const first = await createOrganization(owner);
+		const second = await createOrganization(owner);
+		const member = await signedIn(t);
+		await addMember(t, first, member.id, 'member');
+
+		const ownerView = await owner.caller.query(queries.overview, {});
+		const memberView = await member.caller.query(queries.overview, {});
+
+		expect(ownerView.organizations.map(({ id, role }) => [id, role])).toEqual([
+			[first, 'owner'],
+			[second, 'owner']
+		]);
+		expect(ownerView.activeOrganizationId).toBe(second);
+		expect(memberView.organizations.map(({ id, role }) => [id, role])).toEqual([[first, 'member']]);
+		expect(memberView.activeOrganizationId).toBeNull();
+	});
+
+	it('shows member emails and pending invitations to an owner', async () => {
+		const t = harness();
+		const { organizationId, owner, member, closed } = await organizationWithPeople(t);
+
+		const view = await owner.caller.query(queries.detail, { organizationId });
+
+		expect(view.role).toBe('owner');
+		expect(
+			view.members.map(({ userId, email, role, closed }) => [userId, email, role, closed])
+		).toEqual([
+			[owner.id, owner.email, 'owner', false],
+			[member.id, member.email, 'member', false],
+			[closed.id, closed.email, 'admin', true]
+		]);
+		expect(view.invitations.map(({ email }) => email)).toEqual(['invited@closure.test']);
+	});
+
+	it('hides member emails and invitations from a plain member', async () => {
+		const t = harness();
+		const { organizationId, member } = await organizationWithPeople(t);
+
+		const view = await member.caller.query(queries.detail, { organizationId });
+
+		expect(view.role).toBe('member');
+		expect(view.members.map(({ email }) => email)).toEqual([null, null, null]);
+		expect(view.members.map(({ closed }) => closed)).toEqual([false, false, true]);
+		expect(view.invitations).toEqual([]);
+	});
+
+	it('refuses the detail of an organization to a non-member', async () => {
+		const t = harness();
+		const { organizationId } = await organizationWithPeople(t);
+		const stranger = await signedIn(t);
+
+		expect(await refusal(stranger.caller.query(queries.detail, { organizationId }))).toEqual({
+			code: 'USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION'
+		});
+	});
+});

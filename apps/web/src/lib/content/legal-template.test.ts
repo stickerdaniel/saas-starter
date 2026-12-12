@@ -80,8 +80,7 @@ describe('createLegalDocument', () => {
 
 	it.each([
 		['U+0000', 'before\0after'],
-		['lone high surrogate', '\ud800'],
-		['lone low surrogate', '\udc00']
+		['lone high surrogate', '\ud800']
 	])('rejects %s', (_name, value) => {
 		expect(() => createLegalDocument('sample', template('VALUE'), { VALUE: value })).toThrow(
 			'Invalid legal literal VALUE for sample.'

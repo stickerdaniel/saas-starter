@@ -2,6 +2,7 @@
 	import { getTranslate } from '@tolgee/svelte';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { cn, type WithElementRef } from '#lib/utils.js';
+	import type { ComponentProps } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { SIDEBAR_WIDTH_MOBILE } from './constants.js';
 	import { useSidebar } from './context.svelte.ts';
@@ -13,6 +14,7 @@
 		side = 'left',
 		variant = 'sidebar',
 		collapsible = 'offcanvas',
+		mobileSheetContentProps,
 		class: className,
 		children,
 		...restProps
@@ -20,6 +22,10 @@
 		side?: 'left' | 'right';
 		variant?: 'sidebar' | 'floating' | 'inset';
 		collapsible?: 'offcanvas' | 'icon' | 'none';
+		mobileSheetContentProps?: Pick<
+			ComponentProps<typeof Sheet.Content>,
+			'onEscapeKeydown' | 'onInteractOutside' | 'onCloseAutoFocus'
+		>;
 	} = $props();
 
 	const sidebar = useSidebar();
@@ -51,6 +57,7 @@
 			)}
 			style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
 			{side}
+			{...mobileSheetContentProps}
 		>
 			<Sheet.Header class="sr-only">
 				<Sheet.Title>{$t('aria.sidebar')}</Sheet.Title>

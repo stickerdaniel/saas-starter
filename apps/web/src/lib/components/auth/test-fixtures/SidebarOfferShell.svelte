@@ -1,6 +1,12 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { claim } from '#lib/interruptions.svelte.ts';
 	import SidebarPasskeyOffer from '../sidebar-passkey-offer.svelte';
 	import { PasskeyNudgeClaim } from '../passkey-enrollment.svelte.ts';
+	let { banner = false }: { banner?: boolean } = $props();
+	// Stands in for the consent banner, which outranks the offer.
+	let bannerOpen = $state(untrack(() => banner));
+	const consent = claim('consent', () => (bannerOpen ? 'show' : 'none'));
 	// Owned here like the app shell owns it, so the card can remount around it.
 	const nudge = new PasskeyNudgeClaim(() => true);
 	// Stands in for the sidebar switching between the desktop rail and the mobile sheet.
@@ -8,4 +14,7 @@
 </script>
 
 <button type="button" onclick={() => (cardMounted = !cardMounted)}>Remount card</button>
-{#if nudge.offer && cardMounted}<SidebarPasskeyOffer {nudge} />{/if}
+<button type="button" onclick={() => (bannerOpen = false)}>Close banner</button>
+<button type="button" onclick={() => (bannerOpen = true)}>Open banner</button>
+<output data-testid="consent-behind">{consent.behind}</output>
+{#if nudge.shows && cardMounted}<SidebarPasskeyOffer {nudge} />{/if}

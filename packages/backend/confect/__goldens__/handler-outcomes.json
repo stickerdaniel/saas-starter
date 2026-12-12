@@ -1,4 +1,9 @@
 {
+	"account/closure:closeAccount": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ADMIN_ACCESS_REQUIRED\"}"
+	},
 	"admin/auditLog/queries:getAuditLogCount": {
 		"anonymous": "ConvexError \"Unauthenticated\"",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
@@ -324,6 +329,76 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ok"
 	},
+	"organizations/mutations:acceptInvitation": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:cancelInvitation": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:create": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:invite": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:leave": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:rejectInvitation": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:remove": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:removeMember": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:setActive": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:update": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/mutations:updateMemberRole": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/queries:detail": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/queries:invitation": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
+	"organizations/queries:overview": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"ORGANIZATIONS_DISABLED\"}"
+	},
 	"support/files:getAttachmentText": {
 		"anonymous": "ConvexError {\"code\":\"SUPPORT_AUTHENTICATION_REQUIRED\"}",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
@@ -504,15 +579,25 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "Error Unauthorized: Invalid test secret"
 	},
-	"tests:verifyAccessToken": {
-		"anonymous": "Error Unauthorized: Invalid test secret",
-		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "Error Unauthorized: Invalid test secret"
-	},
 	"tests:verifyTestUserEmail": {
 		"anonymous": "Error Unauthorized: Invalid test secret",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "Error Unauthorized: Invalid test secret"
+	},
+	"tours:finish": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError \"Unauthenticated\""
+	},
+	"tours:progress": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError \"Unauthenticated\""
+	},
+	"tours:status": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError \"Unauthenticated\""
 	},
 	"users:dismissPasskeyNudge": {
 		"anonymous": "ConvexError \"Unauthenticated\"",

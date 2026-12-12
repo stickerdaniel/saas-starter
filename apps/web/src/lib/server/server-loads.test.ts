@@ -333,14 +333,15 @@ describe('the settings load', () => {
 describe('the root layout load', () => {
 	it('returns the viewer, the capabilities and the session hint', async () => {
 		await expect(
-			rootLayoutLoad(fakeEvent({ token: JWT, sidebarOpen: true }))
+			rootLayoutLoad(fakeEvent({ token: JWT, sidebarOpen: true, threadListOpen: false }))
 		).resolves.toMatchObject({
 			authState: { isAuthenticated: true, hasSession: false },
 			viewer: VIEWER,
 			capabilities: USABILITY,
 			autumnState: { customer: null },
 			hasAuthSession: false,
-			sidebarOpen: true
+			sidebarOpen: true,
+			threadListOpen: false
 		});
 	});
 

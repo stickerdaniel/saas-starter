@@ -8,7 +8,10 @@
 			"impersonate": "Impersonate",
 			"revoke_sessions": "Revoke Sessions",
 			"set_role": "Set Role",
-			"unban": "Unban User"
+			"unban": "Unban User",
+			"close_account": "Close Account",
+			"reopen_account": "Reopen Account",
+			"reopen_available_at": "Available at {time}"
 		},
 		"audit_log": {
 			"action": {
@@ -17,7 +20,9 @@
 				"revoke_sessions": "Revoke sessions",
 				"set_role": "Set role",
 				"stop_impersonation": "Stop impersonation",
-				"unban_user": "Unban user"
+				"unban_user": "Unban user",
+				"close_account": "Close account",
+				"reopen_account": "Reopen account"
 			},
 			"column": {
 				"action": "Action",
@@ -62,7 +67,21 @@
 			"set_role_description": "Are you sure you want to change the role of {email} to {role}?",
 			"set_role_title": "Change User Role",
 			"unban_description": "Are you sure you want to unban {email}? They will regain access to the app.",
-			"unban_title": "Unban User"
+			"unban_title": "Unban User",
+			"close_title": "Close this account?",
+			"close_signed_out": "{name} is signed out on every device.",
+			"close_apps": "Connected apps lose access.",
+			"close_data": "Profile, files and support history stay stored.",
+			"close_reopen": "You can reopen the account {minutes} minutes after closing at the earliest.",
+			"close_confirm": "Close account",
+			"subscription_title": "{name} has an active subscription",
+			"subscription_description": "Cancel the subscription before you close the account.",
+			"dismiss": "Close",
+			"reopen_title": "Reopen this account?",
+			"reopen_description": "{name} keeps the same password, passkeys and linked accounts. An active ban stays in place.",
+			"reopen_confirm": "Reopen account",
+			"close_paid_time": "Paid time left on a cancelled subscription is lost.",
+			"reopen_banned": "{name} stays banned and can sign in again only after the ban is lifted."
 		},
 		"metrics": {
 			"active_sessions": "Active (24h)",
@@ -309,7 +328,9 @@
 				"status_failed": "Failed to update status: {message}",
 				"status_updated": "Status updated",
 				"unban_failed": "Failed to unban user: {message}",
-				"unbanned": "User has been unbanned"
+				"unbanned": "User has been unbanned",
+				"closed": "Account closed",
+				"reopened": "Account reopened"
 			},
 			"unnamed": "Unnamed",
 			"unverified": "Unverified",
@@ -319,8 +340,20 @@
 				"cannot_change_own_role": "You cannot change your own role.",
 				"user_not_found": "The user no longer exists.",
 				"last_admin": "The last administrator cannot be demoted.",
-				"unknown": "The administrator action could not be completed."
-			}
+				"unknown": "The administrator action could not be completed.",
+				"close_rate_limited": "Too many closures. Try again later.",
+				"billing_unavailable": "Billing could not be checked. Try again.",
+				"cleanup_pending": "Cleanup is still running. Try again in a few minutes.",
+				"reopen_too_early": "You can reopen this account at {time}.",
+				"cannot_close_own_account": "You cannot close your own account.",
+				"account_already_closed": "This account is already closed.",
+				"account_not_closed": "This account is not closed.",
+				"organization_owner_required": "Another owner must take over this account's organizations before it closes.",
+				"impersonation_not_allowed": "Stop impersonating before you close an account.",
+				"signed_out": "Your session has ended. Sign in again.",
+				"reopen_not_yet": "This account cannot be reopened yet. Try again later."
+			},
+			"closed": "Closed"
 		}
 	},
 	"ai_chat": {
@@ -365,6 +398,32 @@
 			"community_chat": "Community Chat",
 			"show_more": "Show more"
 		},
+		"tour": {
+			"back": "Back",
+			"done": "Done",
+			"next": "Next",
+			"progress": "Step {step} of {total}: {title}",
+			"save_failed": "The tour could not be saved, so it may start again next time.",
+			"skip": "Skip",
+			"steps": {
+				"admin_panel": {
+					"body": "The Admin Panel holds users, support and settings.",
+					"title": "Run the app"
+				},
+				"ai_chat": {
+					"body": "Start a conversation here. Your earlier conversations stay listed below.",
+					"title": "Ask the AI assistant"
+				},
+				"community_chat": {
+					"body": "Community Chat is the shared room for everyone who uses the app.",
+					"title": "Talk with your community"
+				},
+				"user_menu": {
+					"body": "Settings, billing and sign out live in this menu. You can restart this tour here at any time.",
+					"title": "Your account"
+				}
+			}
+		},
 		"user_menu": {
 			"billing": "Billing",
 			"impersonation_stop_failed": "Failed to stop impersonation",
@@ -373,6 +432,7 @@
 			"pro_badge": "Pro",
 			"settings": "Settings",
 			"stop_impersonating": "Stop Impersonating",
+			"take_tour": "Take the tour",
 			"upgrade_pro": "Upgrade to Pro"
 		}
 	},
@@ -465,7 +525,8 @@
 			"signup_disabled": "Sign up is disabled",
 			"signup_failed": "Failed to create account",
 			"too_many_attempts": "Too many attempts. Try again later.",
-			"user_already_exists": "An account with this email already exists"
+			"user_already_exists": "An account with this email already exists",
+			"account_closed": "This account is closed. Contact support to reopen it."
 		},
 		"reset_password": {
 			"back_to_signin": "Back to sign in",
@@ -720,7 +781,8 @@
 			"alert": "Alert",
 			"auth": "Auth",
 			"stats": "Stats",
-			"support": "Support"
+			"support": "Support",
+			"organization": "Organization"
 		},
 		"body": {
 			"handoff_no_messages": "The user asked to talk to a human.",
@@ -886,7 +948,8 @@
 			"support_reply": "New reply to your support request",
 			"ticket_new": "New support ticket from {userName}",
 			"ticket_reopened": "Support ticket reopened by {userName}",
-			"verify": "Verify your email"
+			"verify": "Verify your email",
+			"organization_invitation": "{inviterName} invited you to {organizationName}"
 		},
 		"verification": {
 			"button": "Verify Email",
@@ -896,6 +959,15 @@
 			"intro": "Thanks for signing up. Verify your email address to complete your registration.",
 			"preview": "Verify your email address",
 			"title": "Verify your email"
+		},
+		"organization_invitation": {
+			"title": "Join {organizationName}",
+			"description": "{inviterName} invited you to join {organizationName}.",
+			"preview": "{inviterName} invited you to {organizationName}",
+			"intro": "Accept the invitation to work with your team in {organizationName}. Sign in or create an account with this email address first.",
+			"button": "Accept invitation",
+			"expiry": "This invitation expires in {hours} hours.",
+			"disclaimer": "If you did not expect this invitation, you can ignore this email."
 		}
 	},
 	"error_page": {
@@ -921,8 +993,8 @@
 	"hero": {
 		"companies_note": "(logos I found online)",
 		"companies_text": "Powering tomorrow's best teams",
-		"cta": "Start Building",
-		"cta_demo": "Request a demo",
+		"cta": "Read the docs",
+		"cta_live_chat": "Try the live chat",
 		"description": "Sign-in and billing are done. Your first customers get a welcome email, a support chat and the “sorry, that one was us” email.",
 		"logo_alt": "{name} Logo",
 		"tagline": "Built for the day\nafter launch."

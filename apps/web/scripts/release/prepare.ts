@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { confectPreflight } from '@repo/backend/scripts/confect-codegen.ts';
 import { parseGateArgs, runGate } from './cli';
-import { validateConvexEnv } from './convex-env';
+import { validateConvexEnv, type ManagedConvexEnv } from './convex-env';
 import {
 	checkAborted,
 	DeploymentError,
@@ -19,6 +19,7 @@ const GENERATED_INPUTS = ['@repo/emails/src/generated/index.ts'] as const;
 
 export interface PrepareOptions {
 	readonly production: ConvexTarget | null;
+	readonly managed?: ManagedConvexEnv;
 	readonly confectPreflight?: typeof confectPreflight;
 	readonly exists?: (path: string) => boolean;
 }
@@ -36,7 +37,8 @@ export async function prepare(
 	options: PrepareOptions
 ): Promise<void> {
 	checkAborted(execution.signal);
-	if (options.production) await validateConvexEnv(options.production, 'production', execution);
+	if (options.production)
+		await validateConvexEnv(options.production, 'production', execution, options.managed);
 	checkAborted(execution.signal);
 	const emails = await execution.run({
 		command: 'bun',
@@ -64,12 +66,24 @@ export async function prepare(
 
 export function prepareOptions(args: readonly string[], env: NodeJS.ProcessEnv): PrepareOptions {
 	const values = parseGateArgs(args, {
-		'validate-production': { type: 'boolean', default: false }
+		'validate-production': { type: 'boolean', default: false },
+		'key-deployment': { type: 'boolean', default: false },
+		'managed-site-url': { type: 'string' }
 	});
+	const siteUrl = values['managed-site-url'];
+	if (!values['validate-production']) {
+		if (values['key-deployment'] || siteUrl)
+			throw new DeploymentError(
+				'configuration',
+				'--key-deployment and --managed-site-url apply only with --validate-production.'
+			);
+		return { production: null };
+	}
 	return {
-		production: values['validate-production']
-			? (selfHostedTarget(env) ?? hostedTarget(env, { kind: 'production' }))
-			: null
+		production:
+			selfHostedTarget(env) ??
+			hostedTarget(env, values['key-deployment'] ? { kind: 'keyed' } : { kind: 'production' }),
+		...(siteUrl && { managed: { SITE_URL: siteUrl, CAPABILITY_PROFILE: 'production' } })
 	};
 }
 

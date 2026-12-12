@@ -1,6 +1,5 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
-import { VerifiedAccess, VerifyArgs } from './oauth/access.spec';
 import {
 	AiChatThreadIds,
 	AuditLogIds,
@@ -14,6 +13,7 @@ import {
 	CreateTestAdminUserReturns,
 	CreateUnreadAnonymousSupportReplyArgs,
 	CreateUnreadAnonymousSupportReplyReturns,
+	DeleteAgentThreadArgs,
 	DeleteAiChatHistoryRowsArgs,
 	DeleteAuditLogRowsArgs,
 	DeleteOwnedFixtureArgs,
@@ -48,6 +48,13 @@ export default GroupSpec.make()
 			name: 'cleanupAnonymousSupportThreads',
 			args: () => CleanupAnonymousSupportThreadsArgs.fields,
 			returns: () => CleanupAnonymousSupportThreadsReturns
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'deleteAgentThread',
+			args: () => DeleteAgentThreadArgs.fields,
+			returns: () => Schema.Null
 		})
 	)
 	.addFunction(
@@ -107,7 +114,7 @@ export default GroupSpec.make()
 		})
 	)
 	.addFunction(
-		FunctionSpec.publicMutation({
+		FunctionSpec.publicAction({
 			name: 'deleteTestUser',
 			args: () => DeleteTestUserArgs.fields,
 			returns: () => DeleteTestUserReturns
@@ -188,13 +195,6 @@ export default GroupSpec.make()
 			name: 'seedSupportNotificationClaim',
 			args: () => SeedSupportNotificationClaimArgs.fields,
 			returns: () => SeedSupportNotificationClaimReturns
-		})
-	)
-	.addFunction(
-		FunctionSpec.publicQuery({
-			name: 'verifyAccessToken',
-			args: () => ({ secret: Schema.String, ...VerifyArgs.fields }),
-			returns: () => VerifiedAccess
 		})
 	)
 	.addFunction(

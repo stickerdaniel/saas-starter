@@ -1,7 +1,4 @@
-import type { FunctionReference } from 'convex/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { freshSurfaceOf } from '../../scripts/convex-surface';
-import { internal } from '../../convex/_generated/api';
 import type { FounderWelcomeConfig } from '../admin/founderWelcome/queries';
 import { founderIncidentRegistry } from './founderIncidentRegistry';
 import { queueFounderIncidentEmail } from '../../convex/emails/founderIncidentSend';
@@ -9,12 +6,6 @@ import type { FounderIncidentQueueResult, FounderIncidentRenderer } from './foun
 import { resend } from './resend';
 
 const testIncident = '__application_binding_test__';
-const generatedReference: FunctionReference<
-	'mutation',
-	'internal',
-	{ userId: string; incident: string },
-	FounderIncidentQueueResult
-> = internal.emails.founderIncidentSend.queueFounderIncidentEmail;
 
 type IncidentHandler = {
 	_handler: (
@@ -22,10 +13,6 @@ type IncidentHandler = {
 		args: { userId: string; incident: string }
 	) => Promise<FounderIncidentQueueResult>;
 };
-
-// Generating and type-checking the api of the whole Convex tree takes about 8 s on an idle host.
-// Vitest collects the file without a timeout, so the surface test only reads the result.
-const surface = await freshSurfaceOf(`${__dirname}/../../convex`);
 
 const handler = (queueFounderIncidentEmail as unknown as IncidentHandler)._handler;
 const mutableRegistry = founderIncidentRegistry as Record<string, FounderIncidentRenderer>;
@@ -93,14 +80,6 @@ afterEach(() => {
 });
 
 describe('founder incident application binding', () => {
-	it('publishes the internal single-recipient mutation', () => {
-		expect(generatedReference).toBeDefined();
-		expect(surface.get('emails/founderIncidentSend:queueFounderIncidentEmail')).toEqual({
-			kind: 'mutation',
-			visibility: 'internal'
-		});
-	});
-
 	it('rejects the reserved test key before database or auth access', async () => {
 		const db = { query: vi.fn(), insert: vi.fn() };
 		const runQuery = vi.fn();

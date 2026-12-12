@@ -1,6 +1,6 @@
 import { createFunctionHandle } from 'convex/server';
 import { components, internal } from '../convex/_generated/api';
-import type { MutationCtx, QueryCtx } from '../convex/_generated/server';
+import type { ActionCtx, MutationCtx, QueryCtx } from '../convex/_generated/server';
 import { incrementCounter } from './admin/counters';
 import { aiChatRateLimiter } from './aiChat/rateLimit';
 import { getAiChatSidebarActivityAt } from './aiChat/visibility';
@@ -10,6 +10,7 @@ import type {
 	CreateAnonymousSupportThreadArgs,
 	CreateTestAdminUserArgs,
 	CreateUnreadAnonymousSupportReplyArgs,
+	DeleteAgentThreadArgs,
 	DeleteAiChatHistoryRowsArgs,
 	DeleteAuditLogRowsArgs,
 	DeleteTestUserArgs,
@@ -536,8 +537,19 @@ export const cleanupAnonymousSupportThreads = async (
 			if (contexts.length < SUPPORT_MESSAGE_CONTEXT_DELETE_BATCH) break;
 		}
 
+		// The component's first deletion page reads a stream's open delta range, which a
+		// reply still streaming writes to every 100 ms, so deleting in this transaction
+		// fails on OCC. Once this aborts and commits, no delta lands and the scheduled
+		// deletion reads a closed range.
 		try {
-			await supportAgent.deleteThreadAsync(ctx, { threadId, pageSize: 100 });
+			const streams = await ctx.runQuery(components.agent.streams.list, { threadId });
+			for (const { streamId } of streams) {
+				await ctx.runMutation(components.agent.streams.abort, {
+					streamId,
+					reason: 'E2E cleanup'
+				});
+			}
+			await ctx.scheduler.runAfter(0, internal.tests.deleteAgentThread, { threadId });
 			deletedAgentThreads++;
 		} catch {
 			console.warn({ code: 'anonymous_thread_delete_failed', threadId });
@@ -561,9 +573,30 @@ export const cleanupAnonymousSupportThreads = async (
 	};
 };
 
-// globalTeardown deletes each run's fresh test users with their accounts and sessions
-export const deleteTestUser = async (
+export const deleteAgentThread = async (
 	ctx: MutationCtx,
+	{ threadId }: typeof DeleteAgentThreadArgs.Type
+) => {
+	await supportAgent.deleteThreadAsync(ctx, { threadId, pageSize: 100 });
+	return null;
+};
+
+/**
+ * Rows one component call deletes from a set. Each deleted session runs the
+ * app's delete trigger as a nested mutation, whose time counts against the
+ * system timeout of that call, so a session page stays small.
+ */
+const TEST_USER_PAGE = 100;
+const TEST_USER_SESSION_PAGE = 10;
+
+/**
+ * Deletes a test user with its accounts, sessions, verifications and passkeys.
+ * Runs as an action: every component call commits as its own transaction with
+ * its own time and row budget, so the work per transaction stays bounded however
+ * many rows the user has collected.
+ */
+export const deleteTestUser = async (
+	ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>,
 	{ email }: typeof DeleteTestUserArgs.Type
 ) => {
 	const user = await ctx.runQuery(components.betterAuth.adapter.findOne, {
@@ -579,40 +612,30 @@ export const deleteTestUser = async (
 	// keeps its dashboard counts, journey records and impersonation audit.
 	const onDeleteHandle = await createFunctionHandle(internal.auth.onDelete);
 
-	// Page through deletions with the component's own cursor. `deleteMany` reports
-	// `count` and `isDone`, and an unindexed `where` makes them diverge: the scan
-	// stops after a fixed number of source rows, so a page can match nothing and
-	// still not be the last one. Continuing on a zero count is what makes the
-	// unindexed pass below terminate at the right place instead of the first page.
+	// Every `where` below is indexed, so a page from the front either deletes rows
+	// or proves the set empty. Restarting at the front after each page keeps no
+	// cursor across transactions that each changed the set.
 	// The page callback keeps its literal model at the call site, which is what lets
 	// the component's per-model `where` validator narrow.
-	const deleteAll = async (
-		deletePage: (
-			cursor: string | null
-		) => Promise<{ count: number; isDone: boolean; continueCursor: string }>
-	) => {
+	const deleteAll = async (deletePage: () => Promise<{ count: number }>) => {
 		let deleted = 0;
-		let cursor: string | null = null;
-		let isDone = false;
-		while (!isDone) {
-			const result = await deletePage(cursor);
-			deleted += result.count;
-			isDone = result.isDone;
-			cursor = result.continueCursor;
+		for (;;) {
+			const { count } = await deletePage();
+			if (count === 0) return deleted;
+			deleted += count;
 		}
-		return deleted;
 	};
 
-	const accountsDeleted = await deleteAll((cursor) =>
+	const accountsDeleted = await deleteAll(() =>
 		ctx.runMutation(components.betterAuth.adapter.deleteMany, {
 			input: { model: 'account', where: [{ field: 'userId', value: user._id }] },
-			paginationOpts: { numItems: 100, cursor }
+			paginationOpts: { numItems: TEST_USER_PAGE, cursor: null }
 		})
 	);
-	const sessionsDeleted = await deleteAll((cursor) =>
+	const sessionsDeleted = await deleteAll(() =>
 		ctx.runMutation(components.betterAuth.adapter.deleteMany, {
 			input: { model: 'session', where: [{ field: 'userId', value: user._id }] },
-			paginationOpts: { numItems: 100, cursor },
+			paginationOpts: { numItems: TEST_USER_SESSION_PAGE, cursor: null },
 			onDeleteHandle
 		})
 	);
@@ -623,27 +646,26 @@ export const deleteTestUser = async (
 	// is consumed or looked up after expiry, so a suite that requests a reset without
 	// completing it would leave them behind for the lifetime of the backend.
 	// Both passes are indexed: `value` carries a custom index in the local schema
-	// for this one, because an unindexed scan here shares the caller's
-	// transaction budget and would fail the whole cleanup on a backend that has
-	// collected enough rows.
+	// for this one, because an unindexed page would scan the table's oldest rows
+	// and could return no match while matches remain.
 	const verificationsDeleted =
-		(await deleteAll((cursor) =>
+		(await deleteAll(() =>
 			ctx.runMutation(components.betterAuth.adapter.deleteMany, {
 				input: { model: 'verification', where: [{ field: 'value', value: user._id }] },
-				paginationOpts: { numItems: 100, cursor }
+				paginationOpts: { numItems: TEST_USER_PAGE, cursor: null }
 			})
 		)) +
-		(await deleteAll((cursor) =>
+		(await deleteAll(() =>
 			ctx.runMutation(components.betterAuth.adapter.deleteMany, {
 				input: { model: 'verification', where: [{ field: 'identifier', value: email }] },
-				paginationOpts: { numItems: 100, cursor }
+				paginationOpts: { numItems: TEST_USER_PAGE, cursor: null }
 			})
 		));
 
-	await deleteAll((cursor) =>
+	await deleteAll(() =>
 		ctx.runMutation(components.betterAuth.adapter.deleteMany, {
 			input: { model: 'passkey', where: [{ field: 'userId', value: user._id }] },
-			paginationOpts: { numItems: 100, cursor }
+			paginationOpts: { numItems: TEST_USER_PAGE, cursor: null }
 		})
 	);
 

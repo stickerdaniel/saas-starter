@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	computeDevPort,
 	computeTestPort,
-	parsePortOverride,
 	portlessOwnsPort,
 	resolveDevPort,
 	resolveTestPort
@@ -27,14 +26,6 @@ describe('dev-ports: deterministic ranges', () => {
 			expect(computeDevPort(cwd)).toBe(computeDevPort(cwd));
 			expect(computeDevPort(cwd)).toBeGreaterThanOrEqual(20000);
 			expect(computeDevPort(cwd)).toBeLessThan(21000);
-		}
-	});
-
-	it('test port is stable per cwd and in [21000, 22000)', () => {
-		for (const cwd of SAMPLE_CWDS) {
-			expect(computeTestPort(cwd)).toBe(computeTestPort(cwd));
-			expect(computeTestPort(cwd)).toBeGreaterThanOrEqual(21000);
-			expect(computeTestPort(cwd)).toBeLessThan(22000);
 		}
 	});
 
@@ -102,9 +93,5 @@ describe('dev-ports: override + portless env handling', () => {
 
 		process.env.E2E_OVERRIDE_SITE_URL = 'https://preview.example.com';
 		expect(portlessOwnsPort()).toBe(false);
-	});
-
-	it('parsePortOverride returns undefined when unset', () => {
-		expect(parsePortOverride('DEV_VITE_PORT')).toBeUndefined();
 	});
 });

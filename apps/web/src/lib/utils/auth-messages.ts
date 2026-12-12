@@ -55,6 +55,9 @@ const ERROR_CODE_MAP: Record<string, string> = {
 	CREDENTIAL_ACCOUNT_UNUSABLE: 'auth.messages.credential_account_unusable',
 	IMPERSONATION_NOT_ALLOWED: 'auth.messages.impersonation_not_allowed',
 
+	// A closed account is refused at password and passkey sign-in.
+	ACCOUNT_CLOSED: 'auth.messages.account_closed',
+
 	// Server errors
 	FAILED_TO_CREATE_USER: 'auth.messages.signup_failed',
 	FAILED_TO_CREATE_SESSION: 'auth.messages.generic_error',
@@ -83,7 +86,8 @@ const OAUTH_CALLBACK_ERROR_MAP: Record<string, string> = {
 	// holding an unverified provider identity for an address they do not own.
 	// It still earns a key of its own: the generic failure offers no way out and
 	// sends the user round the same loop forever.
-	account_not_linked: 'auth.messages.account_not_linked'
+	account_not_linked: 'auth.messages.account_not_linked',
+	account_closed: 'auth.messages.account_closed'
 };
 
 /**

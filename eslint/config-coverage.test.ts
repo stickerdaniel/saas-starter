@@ -445,20 +445,6 @@ describe('registration ratchet through the flat config', () => {
 		).toEqual([]);
 	}, 60_000);
 
-	it('refuses a listed route registered through a forwarding helper', async () => {
-		expect(
-			await ratchetReports(
-				`import { httpRouter } from 'convex/server';
-				import { httpAction } from '../convex/_generated/server';
-				const http = httpRouter();
-				const nested = { route(config: { path: string; method: 'POST'; handler: ReturnType<typeof httpAction> }) { http.route({ ...config, path: '/other' }); } };
-				nested.route({ path: '/resend-webhook', method: 'POST', handler: httpAction(async () => new Response(null)) });
-				export default http;`,
-				'packages/backend/confect/http.ts'
-			)
-		).toEqual(['unlistedHttpRoute']);
-	}, 60_000);
-
 	it('refuses a library group forwarded under another group name', async () => {
 		expect(
 			await ratchetReports(

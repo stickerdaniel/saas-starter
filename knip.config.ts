@@ -25,7 +25,7 @@ export default {
 			],
 			project: ['*.{js,ts}', 'scripts/**/*.ts', 'eslint/**/*.{js,ts}'],
 			ignore: ['scripts/__fixtures__/**'],
-			ignoreDependencies: ['@oxlint/plugins', 'postcss-value-parser'],
+			ignoreDependencies: ['postcss-value-parser'],
 			ignoreBinaries: ['scripts/static-checks.ts', 'mkfifo']
 		},
 		'apps/web': {
@@ -78,6 +78,10 @@ export default {
 			...PACKAGE,
 			project: ['src/**/*.ts', 'test-setup/**/*.ts'],
 			ignoreBinaries: ['mkfifo']
+		},
+		infra: {
+			entry: ['alchemy.run.ts', 'deploy.ts', 'probe.ts', 'provider-push.ts'],
+			project: ['**/*.ts']
 		},
 		'packages/eslint-plugin': {
 			...PACKAGE,

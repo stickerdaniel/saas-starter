@@ -2,7 +2,6 @@
 
 import type { ConvexClient } from 'convex/browser';
 import type { FunctionReference } from 'convex/server';
-import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import type {
 	SendMessageOptions,
@@ -14,7 +13,7 @@ import type {
 import { DEFAULT_CHAT_CONFIG } from '@repo/backend/shared/chat/core/types.ts';
 import { StreamCacheManager } from './stream-cache.js';
 import { createOptimisticUpdate, type ListMessagesArgs } from './optimistic.js';
-import { SendOwnership, type SendClaim } from './send-ownership.js';
+import { SendOwnership } from './send-ownership.js';
 import {
 	ChatConversation,
 	type AwaitedTurn,
@@ -24,16 +23,6 @@ import { ChatCommandError, type ChatCommandErrorCode } from './chat-command-erro
 
 export type ChatCoreErrorCode = ChatCommandErrorCode | 'send_failed' | 'create_thread_failed';
 type CreateThreadArgs = CreateThreadOptions & Record<string, unknown>;
-
-type Empty = Record<never, never>;
-
-type ChatSendOp = Data.TaggedEnum<{
-	Idle: Empty;
-	Locked: Empty;
-	CreatingThread: Empty;
-	Sending: { readonly threadId: string };
-}>;
-const ChatSendOp = Data.taggedEnum<ChatSendOp>();
 
 const mutate = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
 	Effect.tryPromise({ try: run, catch: (error) => error });
@@ -76,7 +65,7 @@ export class ChatCore implements ChatSessionPort {
 	isNewConversation: boolean;
 
 	isLoading = $state(false);
-	#op = $state.raw<ChatSendOp>(ChatSendOp.Idle());
+	isSending = $state(false);
 
 	error = $state<ChatCoreErrorCode | null>(null);
 
@@ -111,15 +100,6 @@ export class ChatCore implements ChatSessionPort {
 
 	get threadId(): string | null {
 		return this.#conversation.threadId;
-	}
-
-	get isSending(): boolean {
-		return this.#op._tag !== 'Idle';
-	}
-
-	set isSending(sending: boolean) {
-		if (!sending) this.#op = ChatSendOp.Idle();
-		else if (this.#op._tag === 'Idle') this.#op = ChatSendOp.Locked();
 	}
 
 	get hasThread(): boolean {
@@ -174,12 +154,8 @@ export class ChatCore implements ChatSessionPort {
 
 	#supersede(): void {
 		this.#ownership.supersede();
-		this.#op = ChatSendOp.Idle();
+		this.isSending = false;
 		this.awaitedTurn = null;
-	}
-
-	#enter(claim: SendClaim, from: ChatSendOp['_tag'], next: ChatSendOp): void {
-		if (this.#ownership.owns(claim) && this.#op._tag === from) this.#op = next;
 	}
 
 	/**
@@ -219,10 +195,7 @@ export class ChatCore implements ChatSessionPort {
 
 		const program = Effect.gen({ self: this }, function* () {
 			let threadId = this.threadId;
-			if (threadId) {
-				this.#enter(claim, 'Locked', ChatSendOp.Sending({ threadId }));
-			} else {
-				this.#enter(claim, 'Locked', ChatSendOp.CreatingThread());
+			if (!threadId) {
 				failureCode = 'create_thread_failed';
 				const createThread = api.createThread;
 				if (!createThread) {
@@ -244,7 +217,6 @@ export class ChatCore implements ChatSessionPort {
 				// pagination cursors
 				this.#conversation.assign(threadId);
 				this.isNewConversation = false;
-				this.#enter(claim, 'CreatingThread', ChatSendOp.Sending({ threadId }));
 				failureCode = 'send_failed';
 			}
 

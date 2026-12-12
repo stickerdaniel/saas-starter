@@ -22,7 +22,6 @@ import {
 	aliasMap,
 	checkTotality,
 	classifyTarget,
-	compareCodeUnits,
 	compareEdges,
 	extensionRefusals,
 	forbiddenPairs,
@@ -120,22 +119,6 @@ describe('apply-layout --check', () => {
 		expect(result.stdout).toContain('2 tracked paths, 1 unmapped paths');
 		expect(result.stdout).toContain('unmapped: stray/notes.md');
 		expect(result.status).toBe(1);
-	});
-
-	it('maps a product root that the product adds in its extension', () => {
-		const extension = extensionOf([{ from: 'voice/', to: 'apps/voice/', owner: 'voice' }]);
-		const root = repository({
-			'src/app.ts': '',
-			'voice/server.ts': '',
-			'.upstream-sync.layout.ts': extension
-		});
-		expect(layout(root, '--check')).toMatchObject({
-			status: 0,
-			stdout: '3 tracked paths, 0 unmapped paths\n'
-		});
-		expect(layout(root, '--renames').stdout.split('\n')).toContain(
-			'voice/server.ts\tapps/voice/server.ts'
-		);
 	});
 
 	it('refuses a product rule whose destination leaves the checkout', () => {
@@ -322,10 +305,6 @@ describe('stylesheet targets of the move', () => {
 });
 
 describe('the orderings of the mapper', () => {
-	it('orders by code units, so upper case comes before lower case', () => {
-		expect(['b', 'B', 'a', 'Z'].sort(compareCodeUnits)).toEqual(['B', 'Z', 'a', 'b']);
-	});
-
 	it('lists forbidden pairs in code unit order, whatever order the edges come in', () => {
 		const edge = (from: string): ImportEdge => ({
 			from,
@@ -548,23 +527,6 @@ describe('apply-layout plans', () => {
 		expect(layout(root, '--specifiers').stdout.trim().split('\n').sort()).toEqual([
 			'apps/web/src/routes/page.ts\t../lib/convex/_generated/dataModel\t@repo/backend/convex/_generated/dataModel.d.ts',
 			'packages/backend/confect/templates.ts\t../emails/generated/index.js\t@repo/emails/src/generated/index.ts'
-		]);
-	});
-
-	it('plans the same rewrite for a TSX importer as for a TS importer', () => {
-		const load = "export const load = () => import('../src/lib/config/site');\n";
-		const root = repository({
-			'package.json': '{}',
-			'.upstream-sync.layout.ts': extensionOf([
-				{ from: 'desktop/', to: 'apps/desktop/', owner: 'desktop' }
-			]),
-			'src/lib/config/site.ts': '',
-			'desktop/entry.ts': load,
-			'desktop/entry.tsx': `export const Hint = () => <p>Press \` to open</p>;\n${load}`
-		});
-		expect(layout(root, '--specifiers').stdout.trim().split('\n').sort()).toEqual([
-			'apps/desktop/entry.ts\t../src/lib/config/site\t@repo/product-config/src/config/site.ts',
-			'apps/desktop/entry.tsx\t../src/lib/config/site\t@repo/product-config/src/config/site.ts'
 		]);
 	});
 
@@ -1009,6 +971,14 @@ describe('a test follows its subject', () => {
 			to: 'apps/web/src/lib/config/legal.test.ts',
 			owner: 'web',
 			rule: expect.objectContaining({ from: 'src/' })
+		});
+	});
+
+	it('keeps the deploy stack at the root', () => {
+		expect(createMoveTable(BASE_RULES).place('infra/patches/a.patch')).toEqual({
+			to: 'infra/patches/a.patch',
+			owner: 'root',
+			rule: expect.objectContaining({ from: 'infra/' })
 		});
 	});
 

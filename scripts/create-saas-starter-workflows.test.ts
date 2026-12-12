@@ -125,6 +125,13 @@ function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow)
 	expect(normalizedCondition(gate)).toBe(MAIN_ONLY);
 	expect(gate.permissions).toEqual({ contents: 'read' });
 
+	const release = jobs['github-release']!;
+	expect(release.needs).toEqual(['release-gate', 'publish']);
+	expect(release.permissions).toEqual({ contents: 'write' });
+	expect(release.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(false);
+	const writers = Object.entries(jobs).filter(([, job]) => job.permissions?.contents === 'write');
+	expect(writers.map(([id]) => id)).toEqual(['github-release']);
+
 	for (const [id, job] of Object.entries(jobs)) {
 		if (id === 'publish') continue;
 		expect(job.permissions ?? {}).not.toHaveProperty('id-token');
@@ -762,14 +769,6 @@ describe('the inputs of a root test', () => {
 	])('refuses the imports of %s', (seed, message) => {
 		expect(() => sourcesImportedFrom([seed], checkout)).toThrow(message);
 	});
-
-	it('selects an input by a glob of a path filter', () => {
-		expect(
-			['apps/web/package.json', 'apps/package.json', 'packages/ui/package.json'].map((input) =>
-				selects(['apps/*/package.json', 'packages/**'], input)
-			)
-		).toEqual([true, false, true]);
-	});
 });
 
 describe('created project check', () => {
@@ -796,7 +795,7 @@ describe('created project check', () => {
 			expect(createdProjectSetupArguments(CREATED_PROJECT)).toEqual(
 				setupArguments(options, version)
 			);
-			expect(CREATED_PROJECT_INSTALLS[version]).toEqual(installSteps(version, false));
+			expect(CREATED_PROJECT_INSTALLS[version]).toEqual(installSteps(version, false, true));
 		}
 	);
 });

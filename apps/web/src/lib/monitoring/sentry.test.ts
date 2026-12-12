@@ -45,6 +45,10 @@ vi.mock('@sentry/sveltekit', async (importOriginal) => {
 
 import { loadSentry, loadSentryHandle } from './sentry';
 
+// loadSentry() imports the SDK, about 700 files. Under CPU load that outlasts a test's
+// timeout, and Vitest does not time the file's collection.
+await import('@sentry/sveltekit');
+
 function reportedEvents(): Sentry.Event[] {
 	return envelopes.flatMap(([, items]) =>
 		items

@@ -11,6 +11,7 @@ export default {
 ["sendFounderWelcomeEmail"]: RegisteredConvexFunction.register({ ...definitions["sendFounderWelcomeEmail"], handler: forward(definitions["sendFounderWelcomeEmail"].handler) }),
 ["sendNewTicketAdminNotification"]: RegisteredConvexFunction.register({ ...definitions["sendNewTicketAdminNotification"], handler: forward(definitions["sendNewTicketAdminNotification"].handler) }),
 ["sendNewUserSignupNotification"]: RegisteredConvexFunction.register({ ...definitions["sendNewUserSignupNotification"], handler: forward(definitions["sendNewUserSignupNotification"].handler) }),
+["sendOrganizationInvitationEmail"]: RegisteredConvexFunction.register({ ...definitions["sendOrganizationInvitationEmail"], handler: forward(definitions["sendOrganizationInvitationEmail"].handler) }),
 ["sendResetPasswordEmail"]: RegisteredConvexFunction.register({ ...definitions["sendResetPasswordEmail"], handler: forward(definitions["sendResetPasswordEmail"].handler) }),
 ["sendVerificationEmail"]: RegisteredConvexFunction.register({ ...definitions["sendVerificationEmail"], handler: forward(definitions["sendVerificationEmail"].handler) }),
 } as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../emails/send.spec")["default"]>;

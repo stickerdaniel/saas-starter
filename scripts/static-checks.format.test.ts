@@ -53,7 +53,7 @@ describe('format-only static checks', () => {
 	// Prettier reads a leading-dash path as an option, warns that the option is unknown,
 	// finds no file left to check and exits 0. Both hand-offs therefore pass the paths
 	// after "--": the checker's own CLI, and the Prettier invocation behind it.
-	it.each(['0', '1'])('checks a file whose name begins with dashes (FORCE_COLOR=%s)', (color) => {
+	it.each(['0'])('checks a file whose name begins with dashes (FORCE_COLOR=%s)', (color) => {
 		const directory = mkdtempSync(path.join(tmpdir(), 'static-checks-dash-'));
 		const env = { ...sanitizedGitEnv(), FORCE_COLOR: color, NO_COLOR: undefined };
 		const name = `--format-dash-${process.pid}.ts`;

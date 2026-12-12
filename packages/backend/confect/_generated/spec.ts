@@ -47,6 +47,9 @@ import oauth_access from "../oauth/access.spec";
 import oauth_cleanup from "../oauth/cleanup.spec";
 import oauth_connections from "../oauth/connections.spec";
 import oauth_metadata from "../oauth/metadata.spec";
+import organizations_mutations from "../organizations/mutations.spec";
+import organizations_provisioningMigration from "../organizations/provisioningMigration.spec";
+import organizations_queries from "../organizations/queries.spec";
 import previewDev from "../previewDev.spec";
 import storage from "../storage.spec";
 import support_files from "../support/files.spec";
@@ -58,6 +61,7 @@ import support_rateLimitAlerts from "../support/rateLimitAlerts.spec";
 import support_readState from "../support/readState.spec";
 import support_threads from "../support/threads.spec";
 import tests from "../tests.spec";
+import tours from "../tours.spec";
 import users from "../users.spec";
 import visitors_cleanup from "../visitors/cleanup.spec";
 
@@ -74,10 +78,12 @@ const spec: Spec.Spec<{
   readonly localDev: GroupSpec.NamedAt<typeof localDev, "localDev">;
   readonly messages: GroupSpec.NamedAt<typeof messages, "messages">;
   readonly oauth: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "oauth", never, GroupSpec.NamedAt<typeof oauth_access, "access"> | GroupSpec.NamedAt<typeof oauth_cleanup, "cleanup"> | GroupSpec.NamedAt<typeof oauth_connections, "connections"> | GroupSpec.NamedAt<typeof oauth_metadata, "metadata">>, "oauth">;
+  readonly organizations: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "organizations", never, GroupSpec.NamedAt<typeof organizations_mutations, "mutations"> | GroupSpec.NamedAt<typeof organizations_provisioningMigration, "provisioningMigration"> | GroupSpec.NamedAt<typeof organizations_queries, "queries">>, "organizations">;
   readonly previewDev: GroupSpec.NamedAt<typeof previewDev, "previewDev">;
   readonly storage: GroupSpec.NamedAt<typeof storage, "storage">;
   readonly support: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "support", never, GroupSpec.NamedAt<typeof support_files, "files"> | GroupSpec.NamedAt<typeof support_handoff, "handoff"> | GroupSpec.NamedAt<typeof support_messages, "messages"> | GroupSpec.NamedAt<typeof support_migration, "migration"> | GroupSpec.NamedAt<typeof support_promptStore, "promptStore"> | GroupSpec.NamedAt<typeof support_rateLimitAlerts, "rateLimitAlerts"> | GroupSpec.NamedAt<typeof support_readState, "readState"> | GroupSpec.NamedAt<typeof support_threads, "threads">>, "support">;
   readonly tests: GroupSpec.NamedAt<typeof tests, "tests">;
+  readonly tours: GroupSpec.NamedAt<typeof tours, "tours">;
   readonly users: GroupSpec.NamedAt<typeof users, "users">;
   readonly visitors: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "visitors", never, GroupSpec.NamedAt<typeof visitors_cleanup, "cleanup">>, "visitors">;
 }> = Spec.fromGroups({
@@ -157,6 +163,11 @@ const spec: Spec.Spec<{
     ["connections"]: oauth_connections,
     ["metadata"]: oauth_metadata,
   }),
+  ["organizations"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
+    ["mutations"]: organizations_mutations,
+    ["provisioningMigration"]: organizations_provisioningMigration,
+    ["queries"]: organizations_queries,
+  }),
   ["previewDev"]: previewDev,
   ["storage"]: storage,
   ["support"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
@@ -170,6 +181,7 @@ const spec: Spec.Spec<{
     ["threads"]: support_threads,
   }),
   ["tests"]: tests,
+  ["tours"]: tours,
   ["users"]: users,
   ["visitors"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
     ["cleanup"]: visitors_cleanup,

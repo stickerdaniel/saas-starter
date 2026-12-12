@@ -2,6 +2,7 @@
 // serialization into bounded, numbered parts. Runtime-neutral, like redact.ts.
 
 import { redactCredentials, redactText } from './redact';
+import { randomHex } from '../utils/random-hex.ts';
 
 export type DescribedError = {
 	name: string;
@@ -87,11 +88,8 @@ const UNSERIALIZABLE = '[unserializable]';
 // fields repeated beside its chunk are.
 const ID_CHARS = 256;
 
-/** 16 hex digits from the platform CSPRNG, available in every runtime that imports this. */
 export function newDiagnosticId(): string {
-	const bytes = new Uint8Array(8);
-	crypto.getRandomValues(bytes);
-	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+	return randomHex(8);
 }
 
 // A repeated reference reads as `[circular]` too: cheaper than tracking the

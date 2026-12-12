@@ -1,6 +1,15 @@
 import { LEGAL_CONFIG } from '@repo/product-config/src/config/legal.ts';
+import en from '@repo/product-config/src/i18n/en.json';
+import { gettingStartedPath } from '#lib/docs/publication.js';
 import { markdownText } from '#lib/markdown/literals.js';
+import { authPageURL } from '#lib/utils/url.js';
 import type { MarketingMarkdownDocument } from '#lib/markdown/types.js';
+
+const liveChat = {
+	label: en.hero.cta_live_chat,
+	href: authPageURL('/en/signup', '/en/app/community-chat'),
+	description: 'Create an account and open the community chat'
+};
 
 export const marketingMarkdown: MarketingMarkdownDocument = {
 	title: 'Built for the Day After Launch',
@@ -65,15 +74,22 @@ export const marketingMarkdown: MarketingMarkdownDocument = {
 			]
 		},
 		{
-			heading: 'Primary call to action',
-			paragraphs: ['The primary action on the page is sign-up for the starter experience.'],
-			links: [
-				{
-					label: 'Start building',
-					href: '/en/signup',
-					description: 'Create an account and enter the product flow'
-				}
-			]
+			heading: 'Calls to action',
+			paragraphs: [
+				gettingStartedPath
+					? 'The primary action opens the Getting started docs. The secondary action opens sign-up and continues to the community chat.'
+					: 'The primary action opens sign-up and continues to the community chat.'
+			],
+			links: gettingStartedPath
+				? [
+						{
+							label: en.hero.cta,
+							href: `/en${gettingStartedPath}`,
+							description: 'Create, run and rebrand a project'
+						},
+						liveChat
+					]
+				: [liveChat]
 		}
 	]
 };

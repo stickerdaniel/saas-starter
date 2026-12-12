@@ -1,12 +1,12 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
 
-export const VerifyArgs = Schema.Struct({
+const VerifyArgs = Schema.Struct({
 	token: Schema.String,
 	audiences: Schema.Array(Schema.String)
 });
 
-export const VerifiedAccess = Schema.NullOr(
+const VerifiedAccess = Schema.NullOr(
 	Schema.Struct({
 		userId: Schema.String,
 		clientId: Schema.String,

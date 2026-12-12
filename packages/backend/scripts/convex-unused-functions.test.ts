@@ -7,14 +7,6 @@ const notes = [
 ];
 
 describe('unused Convex functions', () => {
-	it('report a function nothing references', () => {
-		expect(
-			unusedFunctions(notes, [
-				{ file: 'src/routes/notes.svelte', source: 'useQuery(api.notes.list, {});' }
-			])
-		).toEqual(['notes:remove']);
-	});
-
 	it('count a reference through the Confect refs', () => {
 		expect(
 			unusedFunctions(notes, [

@@ -8,6 +8,7 @@
 import type { OptimisticLocalStore } from 'convex/browser';
 import type { FunctionReference } from 'convex/server';
 import type { ChatMessage, Attachment } from '@repo/backend/shared/chat/core/types.ts';
+import { randomHex } from '../../utils/random-hex.ts';
 
 export interface ListMessagesArgs {
 	threadId: string | null;
@@ -62,7 +63,7 @@ export function createOptimisticMessage(
 	order: number,
 	options?: OptimisticMessageOptions
 ): ChatMessage {
-	const messageId = `temp_${crypto.randomUUID()}`;
+	const messageId = `temp_${randomHex(16)}`;
 
 	return {
 		id: messageId,

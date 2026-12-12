@@ -10,6 +10,9 @@ const CATALOGS = 'src/i18n/';
 const SCRIPTS: Route = { paths: [{ under: 'scripts/', name: /\.ts$/ }] };
 const ENGLISH_POLICY_BUNDLE = { file: 'scripts/english-policy/pr-metadata.bundle.mjs' };
 const SKILL_TYPES = '.agents/skills/tsconfig.json';
+const INFRA_PACKAGE = 'infra';
+const INFRA = `${INFRA_PACKAGE}/`;
+const INFRA_TYPES = `${INFRA}tsconfig.json`;
 
 const ownCheck = (
 	runsIn: StarterWorkspace,
@@ -128,7 +131,12 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 			routes: {
 				misspell: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
 				eslint: { ...EVERY_PATH, except: [ENGLISH_POLICY_BUNDLE] },
-				'svelte-check': EVERY_PATH,
+				'svelte-check': { ...EVERY_PATH, except: [{ under: INFRA }] },
+				'infra-types': {
+					paths: [
+						{ under: INFRA, name: /(?:^|\/)(?:package\.json|bun\.lock|tsconfig\.json)$|\.ts$/ }
+					]
+				},
 				'skill-types': {
 					paths: [
 						{ file: SKILL_TYPES },
@@ -151,6 +159,9 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 		},
 		'cli-types': { 'create-saas-starter': CREATOR_TYPES, tooling: ownCheck('tooling') },
 		'skill-types': { root: { runsIn: 'root', config: SKILL_TYPES, args: ['run', 'check:skills'] } },
+		'infra-types': {
+			root: { runsIn: 'root', config: INFRA_TYPES, args: ['run', '--cwd', INFRA, 'check'] }
+		},
 		'script-types': {
 			web: { runsIn: 'web', config: 'scripts/tsconfig.json', args: ['run', 'check:scripts'] },
 			backend: ownCheck('backend', ['run', 'check:types']),
@@ -162,8 +173,8 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 			backend: { runsIn: 'backend', config: 'convex/tsconfig.json', args: ['run', 'check:convex'] }
 		}
 	},
-	lintProjects: Object.fromEntries(
-		(Object.keys(WORKSPACES) as StarterWorkspace[]).map((workspace) => {
+	lintProjects: Object.fromEntries([
+		...(Object.keys(WORKSPACES) as StarterWorkspace[]).map((workspace) => {
 			const project: LintProject<StarterWorkspace> = {
 				title: `${workspace} knip`,
 				runsIn: workspace,
@@ -171,9 +182,19 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 				args: ['run', 'knip', '--no-progress'],
 				...(workspace === 'create-saas-starter' && { needsCreatorPackage: true })
 			};
-			return [`${workspace} knip`, project];
-		})
-	),
+			return [`${workspace} knip`, project] as const;
+		}),
+		[
+			'infra knip',
+			{
+				title: 'infra knip',
+				runsIn: 'root',
+				startedBy: ['root'],
+				startedUnder: INFRA,
+				args: ['run', '--cwd', INFRA_PACKAGE, 'knip', '--no-progress']
+			}
+		] as const
+	]),
 	tasks: {
 		'svelte-kit sync': { runsIn: 'web', args: ['svelte-kit', 'sync'] },
 		'build-emails': { runsIn: 'emails', args: ['scripts/build-emails.ts'] },

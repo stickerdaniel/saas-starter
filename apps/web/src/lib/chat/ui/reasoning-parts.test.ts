@@ -20,11 +20,6 @@ describe('active streaming content', () => {
 		expect(getActiveStreamingPartIndex(parts, true)).toBe(0);
 	});
 
-	it.each(metadata)('keeps reasoning active through $type metadata', (tail) => {
-		const parts = [{ type: 'reasoning', text: 'still thinking' }, tail] as MessagePart[];
-		expect(getActiveStreamingReasoningIndex(parts, true)).toBe(0);
-	});
-
 	it.each(['text', 'reasoning'] as const)(
 		'does not keep completed $type active through metadata',
 		(type) => {
@@ -62,10 +57,6 @@ describe('active streaming content', () => {
 		] as MessagePart[];
 		expect(getActiveStreamingPartIndex(parts, true)).toBe(-1);
 		expect(getActiveStreamingReasoningIndex(parts, true)).toBe(-1);
-	});
-
-	it('returns no active content after completion', () => {
-		expect(getActiveStreamingPartIndex([{ type: 'text', text: 'done' }], false)).toBe(-1);
 	});
 });
 

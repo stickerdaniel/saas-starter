@@ -1,6 +1,6 @@
 # Getting started
 
-Create a project, run it locally, and rebrand it. Decide first how the project should receive later starter changes: [Choose an update model](update-models.md).
+Create a project, run it locally, and rebrand it. [Receive starter updates](update-models.md) explains how the project receives later starter changes.
 
 ## Quick Start
 
@@ -9,19 +9,10 @@ Start the app with a local Convex backend and a seeded admin account.
 Create a project with the CLI. It downloads a pinned template revision, runs `bun run setup` with your branding, and installs dependencies:
 
 ```bash
-npm create saas-starter@latest my-app
+bun create saas-starter@latest my-app
 ```
 
-Alternatively, use `bun create saas-starter@latest my-app` or `npx create-saas-starter@latest my-app`. See the [CLI README](https://github.com/stickerdaniel/saas-starter/blob/main/packages/create-saas-starter/README.md) for options and requirements. When it finishes, run `bun run dev` inside `my-app`. The project includes the starter's test suite, and `--without-tests` leaves it out. The CLI asks whether to publish the starter docs at `/docs`, and `--without-docs` turns them off.
-
-To create a GitHub template repository instead, run the commands below and then [rebrand it](#rebrand-the-template):
-
-```bash
-gh repo create my-saas-product --template stickerdaniel/saas-starter --clone
-cd my-saas-product
-bun install
-bun run dev
-```
+See the [CLI README](https://github.com/stickerdaniel/saas-starter/blob/main/packages/create-saas-starter/README.md) for options and requirements. When it finishes, run `bun run dev` inside `my-app`. The project includes the starter's test suite, and `--without-tests` leaves it out. The CLI asks whether to publish the starter docs at `/docs`, and `--without-docs` turns them off.
 
 Visit the URL printed by `bun run dev` (a stable per-project port) and sign in:
 

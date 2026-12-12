@@ -120,9 +120,6 @@ const WINDOWS_LIFECYCLE_DEPENDENCIES = [
 	'apps/web/scripts/svelte-kit-sync-lock.test.ts',
 	'packages/backend/scripts/checkout-lock.ts',
 	'packages/backend/scripts/checkout-lock.test.ts',
-	'packages/backend/scripts/confect-codegen.ts',
-	'packages/backend/scripts/confect-codegen.closure.test.ts',
-	'packages/backend/scripts/confect-codegen.fixtures.ts',
 	'scripts/terminal-output.ts',
 	'packages/tooling/src/test-executable.ts',
 	'scripts/__fixtures__/static-checks/command-recorder.ts',
@@ -136,6 +133,7 @@ const LINTED_SOURCE = 'packages/tooling/src/test-executable.ts';
 const EVERY_KNIP_PROJECT = [
 	'',
 	'apps/web',
+	'infra',
 	'packages/backend',
 	'packages/create-saas-starter',
 	'packages/emails',
@@ -432,11 +430,6 @@ describe('Windows lifecycle workflow coverage', () => {
 			scripts: Record<string, string>;
 		};
 		expect(runnerCommand(WINDOWS_LIFECYCLE_VITEST, scripts)).toContain(STANDALONE_CONFIG);
-	});
-	it('reads the command of a root runner behind its package script', () => {
-		const scripts = { 'test:root': `vitest ${STANDALONE_CONFIG} --run` };
-		expect(runnerCommand('bun run test:root', scripts)).toBe(scripts['test:root']);
-		expect(runnerCommand('bun run test:root', {})).toBeUndefined();
 	});
 	it('lists every line of a workflow that installs dependencies', () => {
 		expect(
@@ -792,14 +785,10 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 	it.each([
 		['the full CI gate', ['--ci'], undefined, EVERY_KNIP_PROJECT],
-		['the full-project lint scope', ['--ci', '--scope', 'lint'], undefined, EVERY_KNIP_PROJECT],
-		['a named lint file', ['--ci', '--scope', 'lint', 'README.md'], undefined, ['']],
-		[
-			'a nonempty files-from stream',
-			['--ci', '--scope', 'lint', '--files-from', '-'],
-			'README.md\0',
-			['']
-		]
+		['the full-project knip scope', ['--ci', '--scope', 'knip'], undefined, EVERY_KNIP_PROJECT],
+		['a named file', ['--ci', 'README.md'], undefined, ['']],
+		['a named deploy stack file', ['--ci', 'infra/stage.ts'], undefined, ['', 'infra']],
+		['a nonempty files-from stream', ['--ci', '--files-from', '-'], 'README.md\0', ['']]
 	] as const)(
 		'runs each selected Knip project once in %s',
 		(_label, args, input, directories) => {
@@ -1249,8 +1238,6 @@ describe('subprocess working directories', { concurrent: false }, () => {
 				BUN,
 				[
 					path.join(checkout.repository, 'scripts/__fixtures__/static-checks/layout-driver.ts'),
-					'--scope',
-					'lint',
 					probe
 				],
 				{ cwd: checkout.repository, env: checkout.env, encoding: 'utf8' }

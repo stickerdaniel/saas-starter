@@ -620,21 +620,6 @@ describe('sendMessage routing between the agent and the team', () => {
 		);
 	});
 
-	// The email prompt in the widget renders against this message, and without
-	// it an anonymous visitor gets no reply at all on their first report.
-	it('acknowledges the first message that reaches the team', async () => {
-		aiEnabledMock.mockReturnValue(false);
-		givenThread({ isWarm: true, isHandedOff: false });
-
-		await sendHandler._handler(makeCtx(), { threadId: 't1', prompt: 'the map is blank' });
-
-		const calls = saveMessageMock.mock.calls;
-		expect(calls[calls.length - 1][1].message).toEqual({
-			role: 'assistant',
-			content: 'translated'
-		});
-	});
-
 	// The denormalized fields drive the admin list preview and the search index
 	// built from it. This sentence is identical on every new ticket, so syncing
 	// it would leave the inbox a column of the same text with the report itself

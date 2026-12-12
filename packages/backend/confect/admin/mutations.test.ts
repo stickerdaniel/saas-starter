@@ -74,27 +74,6 @@ describe('seedFirstAdmin', () => {
 		syncAdminPreferencesMock.mockResolvedValue(undefined);
 	});
 
-	it('checks one indexed admin before looking up the target user', async () => {
-		const { ctx, runQuery, runMutation } = makeCtx({
-			admins: [{ _id: 'existing-admin' }],
-			user: null
-		});
-
-		await expect(
-			seedFirstAdminHandler._handler(ctx, { email: 'missing@example.com' })
-		).resolves.toEqual({
-			success: false,
-			code: ADMIN_ERROR_CODES.seedAdminExists
-		});
-		expect(runQuery).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
-			model: 'user',
-			where: [{ field: 'role', operator: 'eq', value: 'admin' }],
-			paginationOpts: { cursor: null, numItems: 1 }
-		});
-		expect(runMutation).not.toHaveBeenCalled();
-		expect(syncAdminPreferencesMock).not.toHaveBeenCalled();
-	});
-
 	it('promotes the target user and syncs notification preferences', async () => {
 		const user = { _id: 'user_1', email: 'admin@example.com' };
 		const { ctx, runQuery, runMutation, counters } = makeCtx({ admins: [], user });
@@ -128,20 +107,6 @@ describe('seedFirstAdmin', () => {
 		await expect(seedFirstAdminHandler._handler(ctx, { email: 'admin@example.com' })).rejects.toBe(
 			defect
 		);
-	});
-
-	it('propagates provider update failures unchanged', async () => {
-		const defect = new Error('update failed');
-		const { ctx } = makeCtx({
-			admins: [],
-			user: { _id: 'user_1', email: 'admin@example.com' },
-			updateError: defect
-		});
-
-		await expect(seedFirstAdminHandler._handler(ctx, { email: 'admin@example.com' })).rejects.toBe(
-			defect
-		);
-		expect(syncAdminPreferencesMock).not.toHaveBeenCalled();
 	});
 
 	it('propagates notification preference failures unchanged', async () => {

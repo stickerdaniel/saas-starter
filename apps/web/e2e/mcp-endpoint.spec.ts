@@ -54,7 +54,6 @@ const Messages = Schema.Struct({
 	)
 });
 const Posted = Schema.Struct({ messageId: Schema.String });
-const Consent = Schema.Struct({ referenceId: Schema.String });
 const ResourceMetadata = Schema.Struct({ scopes_supported: Schema.Array(Schema.String) });
 const JsonRpcError = Schema.Struct({
 	jsonrpc: Schema.Literal('2.0'),
@@ -422,29 +421,6 @@ test('a token issued for another resource or without one gets 401', async ({ pag
 	}
 });
 
-test('the access check accepts only the audiences its caller names', async ({ page, request }) => {
-	const metadata = await fetchMetadata(request);
-	const mcp = resourceOf(metadata);
-	await signedIn(page, 'mcp-verify');
-	const clientId = await registerClient(request, metadata, 'MCP verify client');
-	const { access_token: token } = await connectByRequest(page, metadata, clientId);
-	const { consentId } = await connectionOf(page, clientId);
-	const consent = await page.request.get(`${siteUrl()}/api/auth/oauth2/get-consent`, {
-		params: { id: consentId }
-	});
-	expect(consent.status()).toBe(200);
-	const { referenceId } = Schema.decodeUnknownSync(Consent)(await consent.json());
-	const verify = (audiences: string[]) =>
-		convexClient().query(api.tests.verifyAccessToken, {
-			secret: testSecret(),
-			token,
-			audiences
-		});
-
-	expect(await verify([`${siteUrl()}/api/auth/oauth2/userinfo`])).toBeNull();
-	expect(await verify([mcp])).toMatchObject({ audience: mcp, grant: referenceId });
-});
-
 test('Revoke ends the token and a new authorization works again', async ({ page, request }) => {
 	const metadata = await fetchMetadata(request);
 	const mcp = resourceOf(metadata);
@@ -509,7 +485,7 @@ test('an ended session, a ban and a deletion each end the token', async ({
 	expect(await listStatus(request, mcp, banned.token)).toBe(401);
 
 	const deleted = await sessionless('mcp-deleted');
-	const removal = await convexClient().mutation(api.tests.deleteTestUser, {
+	const removal = await convexClient().action(api.tests.deleteTestUser, {
 		email: deleted.account.email,
 		secret: testSecret()
 	});

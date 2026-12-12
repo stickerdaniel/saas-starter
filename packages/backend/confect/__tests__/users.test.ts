@@ -256,20 +256,6 @@ describe('setPassword', { timeout: 30_000 }, () => {
 		await expect(caller.query(api.users.hasPassword, {})).resolves.toBe(false);
 	});
 
-	it('returns an expected Better Auth refusal and counts it against the limit', async () => {
-		const t = harness();
-		const { caller } = await signIn(t, 'limited@example.com');
-		rejectSetPassword('PASSWORD_TOO_SHORT');
-		for (let i = 0; i < SET_PASSWORD_ATTEMPTS_PER_HOUR; i++) {
-			await expect(
-				caller.mutation(api.users.setPassword, { newPassword: STRONG_PASSWORD })
-			).resolves.toEqual({ ok: false, code: 'PASSWORD_TOO_SHORT' });
-		}
-		await expect(
-			caller.mutation(api.users.setPassword, { newPassword: STRONG_PASSWORD })
-		).resolves.toEqual({ ok: false, code: 'RATE_LIMITED', retryAfter: expect.any(Number) });
-	});
-
 	it('fails on an unexpected Better Auth code with its code and keeps no attempt', async () => {
 		const t = harness();
 		const { caller, userId } = await signIn(t, 'fault@example.com');

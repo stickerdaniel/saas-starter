@@ -8,7 +8,10 @@
 			"impersonate": "Identität annehmen",
 			"revoke_sessions": "Sitzungen widerrufen",
 			"set_role": "Rolle ändern",
-			"unban": "Sperre aufheben"
+			"unban": "Sperre aufheben",
+			"close_account": "Konto schließen",
+			"reopen_account": "Konto wieder öffnen",
+			"reopen_available_at": "Verfügbar ab {time}"
 		},
 		"audit_log": {
 			"action": {
@@ -17,7 +20,9 @@
 				"revoke_sessions": "Sitzungen widerrufen",
 				"set_role": "Rolle festlegen",
 				"stop_impersonation": "Identität verlassen",
-				"unban_user": "Sperre aufheben"
+				"unban_user": "Sperre aufheben",
+				"close_account": "Konto schließen",
+				"reopen_account": "Konto wieder öffnen"
 			},
 			"column": {
 				"action": "Aktion",
@@ -62,7 +67,21 @@
 			"set_role_description": "Möchtest du die Rolle von {email} wirklich auf {role} ändern?",
 			"set_role_title": "Benutzerrolle ändern",
 			"unban_description": "Möchtest du die Sperre für {email} wirklich aufheben? Der Zugriff wird wiederhergestellt.",
-			"unban_title": "Sperre aufheben"
+			"unban_title": "Sperre aufheben",
+			"close_title": "Dieses Konto schließen?",
+			"close_signed_out": "{name} wird auf allen Geräten abgemeldet.",
+			"close_apps": "Verbundene Apps verlieren den Zugriff.",
+			"close_data": "Profil, Dateien und Support-Verlauf bleiben gespeichert.",
+			"close_reopen": "Du kannst das Konto frühestens {minutes} Minuten nach dem Schließen wieder öffnen.",
+			"close_confirm": "Konto schließen",
+			"subscription_title": "{name} hat ein aktives Abonnement",
+			"subscription_description": "Kündige das Abonnement, bevor du das Konto schließt.",
+			"dismiss": "Schließen",
+			"reopen_title": "Dieses Konto wieder öffnen?",
+			"reopen_description": "{name} behält Passwort, Passkeys und verknüpfte Konten. Eine aktive Sperre bleibt bestehen.",
+			"reopen_confirm": "Konto wieder öffnen",
+			"close_paid_time": "Bezahlte Restlaufzeit eines gekündigten Abos verfällt.",
+			"reopen_banned": "{name} bleibt gesperrt und kann sich erst nach Aufhebung der Sperre wieder anmelden."
 		},
 		"metrics": {
 			"active_sessions": "Aktiv (24h)",
@@ -309,7 +328,9 @@
 				"status_failed": "Status konnte nicht aktualisiert werden: {message}",
 				"status_updated": "Status aktualisiert",
 				"unban_failed": "Sperre konnte nicht aufgehoben werden: {message}",
-				"unbanned": "Benutzersperre wurde aufgehoben"
+				"unbanned": "Benutzersperre wurde aufgehoben",
+				"closed": "Konto geschlossen",
+				"reopened": "Konto wieder geöffnet"
 			},
 			"unnamed": "Ohne Namen",
 			"unverified": "Nicht verifiziert",
@@ -319,8 +340,20 @@
 				"cannot_change_own_role": "Du kannst deine eigene Rolle nicht ändern.",
 				"user_not_found": "Der Benutzer existiert nicht mehr.",
 				"last_admin": "Der letzte Administrator kann nicht herabgestuft werden.",
-				"unknown": "Die Administratoraktion konnte nicht abgeschlossen werden."
-			}
+				"unknown": "Die Administratoraktion konnte nicht abgeschlossen werden.",
+				"close_rate_limited": "Zu viele Schließungen. Versuche es später erneut.",
+				"billing_unavailable": "Die Abrechnung konnte nicht geprüft werden. Versuche es erneut.",
+				"cleanup_pending": "Die Bereinigung läuft noch. Versuche es in ein paar Minuten erneut.",
+				"reopen_too_early": "Du kannst dieses Konto ab {time} wieder öffnen.",
+				"cannot_close_own_account": "Du kannst dein eigenes Konto nicht schließen.",
+				"account_already_closed": "Dieses Konto ist bereits geschlossen.",
+				"account_not_closed": "Dieses Konto ist nicht geschlossen.",
+				"organization_owner_required": "Bevor dieses Konto schließt, muss ein anderer Inhaber seine Organisationen übernehmen.",
+				"impersonation_not_allowed": "Beende die Identitätsübernahme, bevor du ein Konto schließt.",
+				"signed_out": "Deine Sitzung ist beendet. Melde dich erneut an.",
+				"reopen_not_yet": "Dieses Konto kann noch nicht wieder geöffnet werden. Versuche es später erneut."
+			},
+			"closed": "Geschlossen"
 		}
 	},
 	"ai_chat": {
@@ -365,6 +398,32 @@
 			"community_chat": "Community-Chat",
 			"show_more": "Mehr anzeigen"
 		},
+		"tour": {
+			"back": "Zurück",
+			"done": "Fertig",
+			"next": "Weiter",
+			"progress": "Schritt {step} von {total}: {title}",
+			"save_failed": "Die Tour konnte nicht gespeichert werden und startet vielleicht beim nächsten Mal erneut.",
+			"skip": "Überspringen",
+			"steps": {
+				"admin_panel": {
+					"body": "Im Admin-Bereich findest du Nutzer, Support und Einstellungen.",
+					"title": "Verwalte die App"
+				},
+				"ai_chat": {
+					"body": "Starte hier ein Gespräch. Deine früheren Gespräche bleiben darunter aufgelistet.",
+					"title": "Frag den KI-Assistenten"
+				},
+				"community_chat": {
+					"body": "Der Community-Chat ist der gemeinsame Raum für alle, die die App nutzen.",
+					"title": "Sprich mit deiner Community"
+				},
+				"user_menu": {
+					"body": "Einstellungen, Abrechnung und Abmelden findest du in diesem Menü. Hier kannst du die Tour jederzeit neu starten.",
+					"title": "Dein Konto"
+				}
+			}
+		},
 		"user_menu": {
 			"billing": "Abrechnung",
 			"impersonation_stop_failed": "Identitätswechsel konnte nicht beendet werden",
@@ -373,6 +432,7 @@
 			"pro_badge": "Pro",
 			"settings": "Einstellungen",
 			"stop_impersonating": "Identitätswechsel beenden",
+			"take_tour": "Tour starten",
 			"upgrade_pro": "Auf Pro upgraden"
 		}
 	},
@@ -465,7 +525,8 @@
 			"signup_disabled": "Registrierung ist deaktiviert",
 			"signup_failed": "Konto konnte nicht erstellt werden",
 			"too_many_attempts": "Zu viele Versuche. Versuch es später noch mal.",
-			"user_already_exists": "Ein Konto mit dieser E-Mail existiert bereits"
+			"user_already_exists": "Ein Konto mit dieser E-Mail existiert bereits",
+			"account_closed": "Dieses Konto ist geschlossen. Wende dich an den Support, um es wieder zu öffnen."
 		},
 		"reset_password": {
 			"back_to_signin": "Zurück zur Anmeldung",
@@ -720,7 +781,8 @@
 			"alert": "Warnung",
 			"auth": "Authentifizierung",
 			"stats": "Statistiken",
-			"support": "Support"
+			"support": "Support",
+			"organization": "Organisation"
 		},
 		"body": {
 			"handoff_no_messages": "Der Nutzer möchte mit einem Menschen sprechen.",
@@ -886,7 +948,8 @@
 			"support_reply": "Neue Antwort auf deine Support-Anfrage",
 			"ticket_new": "Neues Support-Ticket von {userName}",
 			"ticket_reopened": "Support-Ticket wiedereröffnet von {userName}",
-			"verify": "E-Mail-Adresse bestätigen"
+			"verify": "E-Mail-Adresse bestätigen",
+			"organization_invitation": "{inviterName} hat dich zu {organizationName} eingeladen"
 		},
 		"verification": {
 			"button": "E-Mail bestätigen",
@@ -896,6 +959,15 @@
 			"intro": "Danke für deine Registrierung. Bestätige deine E-Mail-Adresse, um die Registrierung abzuschließen.",
 			"preview": "Bestätige deine E-Mail-Adresse",
 			"title": "E-Mail-Adresse bestätigen"
+		},
+		"organization_invitation": {
+			"title": "Tritt {organizationName} bei",
+			"description": "{inviterName} hat dich eingeladen, {organizationName} beizutreten.",
+			"preview": "{inviterName} hat dich zu {organizationName} eingeladen",
+			"intro": "Nimm die Einladung an, um mit deinem Team in {organizationName} zu arbeiten. Melde dich dafür mit dieser E-Mail-Adresse an oder erstelle ein Konto.",
+			"button": "Einladung annehmen",
+			"expiry": "Diese Einladung läuft in {hours} Stunden ab.",
+			"disclaimer": "Falls du diese Einladung nicht erwartet hast, kannst du diese E-Mail ignorieren."
 		}
 	},
 	"error_page": {
@@ -921,8 +993,8 @@
 	"hero": {
 		"companies_note": "(Logos aus dem Internet)",
 		"companies_text": "Antrieb für die besten Teams von morgen",
-		"cta": "Jetzt starten",
-		"cta_demo": "Demo anfordern",
+		"cta": "Dokumentation lesen",
+		"cta_live_chat": "Live-Chat ausprobieren",
 		"description": "Login und Billing sind fertig. Deine ersten Kunden bekommen eine Willkommensmail, einen Support-Chat und die „Sorry, das waren wir“-Mail.",
 		"logo_alt": "{name}-Logo",
 		"tagline": "Gebaut für den Tag\nnach dem Launch."

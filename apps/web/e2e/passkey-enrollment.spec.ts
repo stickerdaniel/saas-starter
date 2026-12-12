@@ -7,6 +7,7 @@ import { resolveSiteUrl } from './utils/site-url';
 import { submitSignInForm, waitForAuthenticated } from './utils/auth';
 import { getPreviewBypass } from './utils/preview-bypass';
 import { ownTestEmail } from './utils/owned-test-data';
+import { completeAppTour } from './utils/tour';
 
 // Cheaper layers rejected because: the authenticated route handoff, browser
 // WebAuthn ceremony, and persisted registration must agree on the deployed
@@ -98,7 +99,7 @@ test('offers, registers and uses a passkey while preserving the destination', as
 			await page.evaluate(() => JSON.parse(localStorage.getItem('auth:last-auth-method') ?? 'null'))
 		).toBe('passkey');
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });
 
@@ -141,7 +142,7 @@ test('remembers Not now on another browser for the same account', async ({ page,
 			await otherBrowser.close();
 		}
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });
 
@@ -236,7 +237,7 @@ test('signs in with a passkey into an authenticated destination', async ({ page 
 			)
 			.toBe(true);
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });
 
@@ -258,6 +259,7 @@ test('keeps the OAuth offer in the sidebar across the mobile breakpoint', async 
 			data: { email, password }
 		});
 		expect(signin.ok()).toBe(true);
+		await completeAppTour(page.request);
 		await page.setViewportSize({ width: 1440, height: 900 });
 		// The Google callback lands with this marker already stored; a real provider round trip is
 		// out of reach. Seeding only this document keeps any other hydrating page from consuming it.
@@ -274,6 +276,6 @@ test('keeps the OAuth offer in the sidebar across the mobile breakpoint', async 
 		await page.getByRole('button', { name: 'Not now', exact: true }).click();
 		await expect(name).toHaveCount(0);
 	} finally {
-		await client().mutation(api.tests.deleteTestUser, { email, secret: secret() });
+		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
 });

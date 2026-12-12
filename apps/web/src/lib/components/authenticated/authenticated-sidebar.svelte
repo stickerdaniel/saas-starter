@@ -9,7 +9,8 @@
 	import { T } from '@tolgee/svelte';
 	import type { NavItem, NavSubItem, SidebarConfig, User } from './types';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
-	import { persisted } from '#lib/storage/persisted.svelte.ts';
+	import { page } from '$app/state';
+	import { THREAD_LIST_COOKIE_MAX_AGE, THREAD_LIST_COOKIE_NAME } from './thread-list-state.ts';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import SidebarThreadList from './sidebar-thread-list.svelte';
 	import * as Kbd from '@repo/ui/src/components/ui/kbd/index.ts';
@@ -25,19 +26,27 @@
 		onLoadMoreThreads?: () => void;
 		/** Rendered at the top of the footer, above the footer links */
 		footerStart?: Snippet;
+		onStartTour?: () => () => void;
 	}
 
 	let {
+		ref = $bindable(null),
 		config,
 		user,
 		threadSubItems,
 		threadsHasMore = false,
 		onLoadMoreThreads,
 		footerStart,
+		onStartTour,
 		...restProps
 	}: Props = $props();
 
-	const aiChatOpen = persisted('ai-chat-threads-open', true);
+	let threadListOpen = $state(page.data.threadListOpen ?? true);
+
+	function setThreadListOpen(open: boolean) {
+		threadListOpen = open;
+		document.cookie = `${THREAD_LIST_COOKIE_NAME}=${open}; path=/; max-age=${THREAD_LIST_COOKIE_MAX_AGE}`;
+	}
 </script>
 
 {#snippet navItemBody(item: NavItem)}
@@ -84,7 +93,7 @@
 	</span>
 {/snippet}
 
-<Sidebar.Root collapsible="offcanvas" {...restProps}>
+<Sidebar.Root bind:ref collapsible="offcanvas" {...restProps}>
 	<Sidebar.Header>
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
@@ -139,8 +148,8 @@
 						{#if item.collapsible}
 							<!-- Collapsible nav item: main button navigates, chevron toggles -->
 							<Collapsible.Root
-								open={aiChatOpen.current}
-								onOpenChange={(open) => (aiChatOpen.current = open)}
+								open={threadListOpen}
+								onOpenChange={setThreadListOpen}
 								class="group/collapsible"
 							>
 								{#snippet child({ props })}
@@ -208,7 +217,7 @@
 			<!-- Thread list only renders the currently loaded page; hasMore/onLoadMoreThreads
 				 come from the owning listThreads query so "Show more" reflects the real
 				 backend count instead of a client-only slice. -->
-			{#if aiChatOpen.current}
+			{#if threadListOpen}
 				<SidebarThreadList
 					items={threadSubItems ?? []}
 					hasMore={threadsHasMore}
@@ -227,7 +236,7 @@
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton class="relative" onclick={() => haptic.trigger('light')}>
 								{#snippet child({ props })}
-									<a href={resolve(link.url)} {...props}>
+									<a href={resolve(link.url)} data-tour={link.tourAnchor} {...props}>
 										<link.icon />
 										<span class="min-w-0 truncate"><T keyName={link.translationKey} /></span>
 										{#if link.kbd}
@@ -242,7 +251,10 @@
 			</Sidebar.Menu>
 		{/if}
 		{#if user}
-			<NavUser user={{ name: user.name, email: user.email, avatar: user.image || '' }} />
+			<NavUser
+				user={{ name: user.name, email: user.email, avatar: user.image || '' }}
+				{onStartTour}
+			/>
 		{/if}
 	</Sidebar.Footer>
 </Sidebar.Root>

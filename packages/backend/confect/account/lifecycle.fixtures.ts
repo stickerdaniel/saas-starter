@@ -21,8 +21,11 @@ export const RESOURCE = `${CONVEX_SITE_URL}/mcp`;
 export const PASSWORD = 'Closure-Correct-Horse-9';
 export const HOUR = 60 * 60 * 1000;
 
-export const harness = () => {
-	const t = convexTest(schema, convexModules);
+export const harness = ({
+	modules = {},
+	...options
+}: { transactionLimits?: boolean; modules?: typeof convexModules } = {}) => {
+	const t = convexTest({ schema, modules: { ...convexModules, ...modules }, ...options });
 	t.registerComponent('betterAuth', authSchema, betterAuthModules);
 	agentComponent.register(t);
 	rateLimiterComponent.register(t);
@@ -40,7 +43,14 @@ let users = 0;
 
 export async function createUser(
 	t: Harness,
-	options: { email?: string; password?: string; emailVerified?: boolean; role?: string } = {}
+	options: {
+		email?: string;
+		password?: string;
+		emailVerified?: boolean;
+		role?: string;
+		isAnonymous?: boolean;
+		image?: string;
+	} = {}
 ) {
 	const now = Date.now();
 	const email = options.email ?? `user-${++users}@closure.test`;
@@ -52,6 +62,8 @@ export async function createUser(
 				email,
 				emailVerified: options.emailVerified ?? true,
 				role: options.role ?? 'user',
+				...(options.isAnonymous ? { isAnonymous: true } : {}),
+				...(options.image ? { image: options.image } : {}),
 				createdAt: now,
 				updatedAt: now
 			}
@@ -78,7 +90,7 @@ export async function createUser(
 export async function createSession(
 	t: Harness,
 	userId: string,
-	options: { impersonatedBy?: string; token?: string } = {}
+	options: { impersonatedBy?: string; token?: string; activeOrganizationId?: string } = {}
 ) {
 	const now = Date.now();
 	const token = options.token ?? crypto.randomUUID();
@@ -91,7 +103,10 @@ export async function createSession(
 				expiresAt: now + 24 * HOUR,
 				createdAt: now,
 				updatedAt: now,
-				...(options.impersonatedBy ? { impersonatedBy: options.impersonatedBy } : {})
+				...(options.impersonatedBy ? { impersonatedBy: options.impersonatedBy } : {}),
+				...(options.activeOrganizationId
+					? { activeOrganizationId: options.activeOrganizationId }
+					: {})
 			}
 		}
 	})) as { _id: string };

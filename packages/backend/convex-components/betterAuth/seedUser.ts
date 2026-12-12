@@ -4,7 +4,8 @@ const SeedUser = Schema.Struct({
 	_id: Schema.String,
 	email: Schema.String,
 	role: Schema.optional(Schema.NullOr(Schema.String)),
-	emailVerified: Schema.optional(Schema.NullOr(Schema.Boolean))
+	emailVerified: Schema.optional(Schema.NullOr(Schema.Boolean)),
+	closedAt: Schema.optional(Schema.NullOr(Schema.Number))
 });
 
 export type SeedUser = typeof SeedUser.Type;

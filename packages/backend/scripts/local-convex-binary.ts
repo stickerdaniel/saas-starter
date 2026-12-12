@@ -1,28 +1,28 @@
 import type { ConvexLocalOptions } from 'convex-vite-plugin';
 
 export const LOCAL_CONVEX_BINARY_VERSION =
-	'precompiled-2026-11-14-d63233b' satisfies `precompiled-${string}`;
+	'precompiled-2026-12-11-e6ab18c' satisfies `precompiled-${string}`;
 
 export const LOCAL_CONVEX_BINARY_ASSETS = {
-	'precompiled-2026-11-14-d63233b/convex-local-backend-aarch64-apple-darwin.zip': {
-		id: 745930886,
-		digest: 'sha256:3f8b74226cfb1b021bc20d1bec7cf7d049916e1778f16c41452d17fa920ca00d'
+	'precompiled-2026-12-11-e6ab18c/convex-local-backend-aarch64-apple-darwin.zip': {
+		id: 864870916,
+		digest: 'sha256:56ee5aa9e64abdd4b3d819bc2f5d278147a3c2db4cb92027304645773deaefc9'
 	},
-	'precompiled-2026-11-14-d63233b/convex-local-backend-x86_64-apple-darwin.zip': {
-		id: 745953130,
-		digest: 'sha256:7f9ab5989f461ba5a0dd49bfcea34655426e5954195321f25308fa4373add9b2'
+	'precompiled-2026-12-11-e6ab18c/convex-local-backend-x86_64-apple-darwin.zip': {
+		id: 865018606,
+		digest: 'sha256:9a147e2d7e05320a7d1ce216d67f97de33fd150e91528df6441283eadbeacf45'
 	},
-	'precompiled-2026-11-14-d63233b/convex-local-backend-aarch64-unknown-linux-gnu.zip': {
-		id: 745921459,
-		digest: 'sha256:e97dee77af7d08e59bc12f308e2fef865e55dcb7e3af81a2cdc3048bf2016baa'
+	'precompiled-2026-12-11-e6ab18c/convex-local-backend-aarch64-unknown-linux-gnu.zip': {
+		id: 864863970,
+		digest: 'sha256:5d10d3757e2268dff79658b22ed3b8db49f462f658cf8f986d325e5e5d1d5f21'
 	},
-	'precompiled-2026-11-14-d63233b/convex-local-backend-x86_64-unknown-linux-gnu.zip': {
-		id: 745916938,
-		digest: 'sha256:a7d2ce90600ea364c9e9f8398f55c4615def226637ea355b142113bb6b66cd20'
+	'precompiled-2026-12-11-e6ab18c/convex-local-backend-x86_64-unknown-linux-gnu.zip': {
+		id: 864863365,
+		digest: 'sha256:88b9ca3c9aaad840a42ea286d7df28d043af43f0c4fb58a21c80e5d9ed31af3e'
 	},
-	'precompiled-2026-11-14-d63233b/convex-local-backend-x86_64-pc-windows-msvc.zip': {
-		id: 745943415,
-		digest: 'sha256:28065363a75a3e69a34ea4525d92dd40de3ba4e10c09216f489c6913422abfe6'
+	'precompiled-2026-12-11-e6ab18c/convex-local-backend-x86_64-pc-windows-msvc.zip': {
+		id: 864926126,
+		digest: 'sha256:6c8c4eca22c5ec56e3b8655c3b4bb6f08a2a231711c71b17ace6d07f3728b00f'
 	}
 } satisfies Record<
 	`${typeof LOCAL_CONVEX_BINARY_VERSION}/convex-local-backend-${string}.zip`,

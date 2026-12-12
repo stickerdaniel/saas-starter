@@ -146,6 +146,7 @@ export const CleanupAnonymousSupportThreadsReturns = Schema.Struct({
 	deletedSupportThreads: Schema.Number,
 	deletedAgentThreads: Schema.Number
 });
+export const DeleteAgentThreadArgs = Schema.Struct({ threadId: Schema.String });
 
 export const DeleteTestUserArgs = Schema.Struct(ByEmail);
 export const DeleteTestUserReturns = Schema.Struct({

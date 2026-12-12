@@ -1,7 +1,9 @@
-import type { TextStreamPart, ToolSet } from 'ai';
-import type { StreamDelta } from '@convex-dev/agent/validators';
+import type { UIMessageChunk } from 'ai';
 import type { UIMessage } from '@convex-dev/agent';
-import { deriveUIMessagesFromTextStreamParts } from '@repo/backend/shared/chat/core/stream-materialization.ts';
+import {
+	blankUIMessage,
+	updateFromUIMessageChunks
+} from '@repo/backend/shared/chat/core/stream-materialization.ts';
 import { transformToDisplayMessage } from '../../src/lib/chat/core/display-message-processor.ts';
 import { StreamCacheManager } from '../../src/lib/chat/core/stream-cache.ts';
 import type { ChatMessage } from '@repo/backend/shared/chat/core/types.ts';
@@ -9,14 +11,14 @@ import type { MaterializedAssistant } from './types.ts';
 
 /**
  * Run collected stream parts through the SAME pipeline the live chat UI uses
- * (deriveUIMessagesFromTextStreamParts -> transformToDisplayMessage). A capability
+ * (updateFromUIMessageChunks -> transformToDisplayMessage). A capability
  * only counts as passing if its reasoning/tool/text parts survive this transform
  * in the shape the app renders, not just if the raw bytes arrived.
  */
-export function materializeFromStreamParts(
-	streamParts: Array<TextStreamPart<ToolSet>>,
+export async function materializeFromStreamParts(
+	chunks: UIMessageChunk[],
 	streamId = 'eval-stream-1'
-): MaterializedAssistant {
+): Promise<MaterializedAssistant> {
 	const streamMessage = {
 		streamId,
 		status: 'finished' as const,
@@ -24,20 +26,10 @@ export function materializeFromStreamParts(
 		stepOrder: 0,
 		agentName: 'model-eval'
 	};
-	const delta: StreamDelta = {
-		streamId,
-		start: 0,
-		end: streamParts.length,
-		parts: streamParts as StreamDelta['parts']
-	};
-
-	const [uiMessages] = deriveUIMessagesFromTextStreamParts(
-		'model-eval-thread',
-		[streamMessage],
-		[],
-		[delta]
+	const uiMessage = await updateFromUIMessageChunks(
+		blankUIMessage(streamMessage, 'model-eval-thread'),
+		chunks
 	);
-	const uiMessage = uiMessages[0]!;
 
 	const persisted: ChatMessage = {
 		id: 'eval-assistant-1',

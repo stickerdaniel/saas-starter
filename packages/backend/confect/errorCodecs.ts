@@ -17,6 +17,7 @@ import {
 } from './admin/notificationPreferences/errors';
 import { FOUNDER_INCIDENT_REFUSALS } from './emails/founderIncidentErrors';
 import { FILE_ERROR_CODES } from './files/errors';
+import type { OrganizationErrorCode } from './organizations/errors';
 import { SUPPORT_ERROR_CODES } from './support/errors';
 
 const wireCodec = <Wire extends Schema.Top, Fields, Error extends object>(
@@ -56,6 +57,10 @@ const ADMIN_REFUSAL_CODES = [
 	ADMIN_ERROR_CODES.userNotFound,
 	ADMIN_ERROR_CODES.lastAdmin,
 	ADMIN_ERROR_CODES.accountNotClosed,
+	ADMIN_ERROR_CODES.accountAlreadyClosed,
+	ADMIN_ERROR_CODES.cannotCloseOwnAccount,
+	ADMIN_ERROR_CODES.impersonationNotAllowed,
+	ADMIN_ERROR_CODES.organizationOwnerRequired,
 	ADMIN_ERROR_CODES.seedAdminExists,
 	'ADMIN_CANNOT_BAN_SELF',
 	'ADMIN_ACTION_NOT_ALLOWED',
@@ -310,4 +315,50 @@ export const FounderIncidentRefusalCodec = wireCodec(
 	FounderIncidentRefusalWire,
 	(reason) => ({ reason }),
 	({ reason }) => reason
+);
+
+export const ORGANIZATION_REFUSAL_CODES = [
+	'ORGANIZATIONS_DISABLED',
+	'IMPERSONATION_NOT_ALLOWED',
+	'ORGANIZATION_ROLE_REQUIRED',
+	'ORGANIZATION_MEMBERSHIP_REQUIRED',
+	'OPEN_OWNER_REQUIRED',
+	'ORGANIZATION_ACTION_FAILED',
+	'USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION',
+	'YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION',
+	'YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS',
+	'ORGANIZATION_ALREADY_EXISTS',
+	'ORGANIZATION_SLUG_ALREADY_TAKEN',
+	'ORGANIZATION_NOT_FOUND',
+	'MEMBER_NOT_FOUND',
+	'ROLE_NOT_FOUND',
+	'YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION',
+	'YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_ORGANIZATION',
+	'YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER',
+	'YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER',
+	'YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER',
+	'YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER',
+	'YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION',
+	'YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE',
+	'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION',
+	'USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION',
+	'INVITATION_LIMIT_REACHED',
+	'INVITATION_NOT_FOUND',
+	'YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION',
+	'EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION',
+	'YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION',
+	'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED'
+] as const satisfies readonly OrganizationErrorCode[];
+
+export type OrganizationRefusalCode = (typeof ORGANIZATION_REFUSAL_CODES)[number];
+
+export class OrganizationRefusal extends Data.TaggedError('OrganizationRefusal')<{
+	readonly code: OrganizationRefusalCode;
+}> {}
+
+export const OrganizationRefusalCodec = wireCodec(
+	OrganizationRefusal,
+	Schema.Struct({ code: Schema.Literals(ORGANIZATION_REFUSAL_CODES) }),
+	({ code }) => ({ code }),
+	({ code }) => ({ code })
 );

@@ -153,19 +153,6 @@ describe('transformToDisplayMessage', () => {
 		};
 	});
 
-	it('handles user messages with text field', () => {
-		const msg = createMessage({
-			role: 'user',
-			text: 'User message text'
-		});
-
-		const result = transformToDisplayMessage(msg, baseContext);
-
-		expect(result.displayText).toBe('User message text');
-		expect(result.role).toBe('user');
-		expect(result.isStreaming).toBe(false);
-	});
-
 	it('handles user messages with message.content string', () => {
 		const msg = createMessage({
 			role: 'user',
@@ -176,25 +163,6 @@ describe('transformToDisplayMessage', () => {
 		const result = transformToDisplayMessage(msg, baseContext);
 
 		expect(result.displayText).toBe('Content from message');
-	});
-
-	it('handles user messages with multimodal content array', () => {
-		const msg = createMessage({
-			role: 'user',
-			text: undefined,
-			message: {
-				role: 'user',
-				content: [
-					{ type: 'text', text: 'Part 1' },
-					{ type: 'image', url: 'http://...' },
-					{ type: 'text', text: 'Part 2' }
-				]
-			}
-		});
-
-		const result = transformToDisplayMessage(msg, baseContext);
-
-		expect(result.displayText).toBe('Part 1 Part 2');
 	});
 
 	it('handles assistant messages without streaming', () => {

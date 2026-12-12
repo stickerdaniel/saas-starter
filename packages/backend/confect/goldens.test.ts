@@ -1,13 +1,10 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
-import { readFileSync } from 'node:fs';
-import { HttpRouter } from '@confect/server';
 import {
 	httpRouter,
 	ROUTABLE_HTTP_METHODS,
 	type HttpRouter as ConvexHttpRouter
 } from 'convex/server';
-import * as Layer from 'effect/Layer';
 import { describe, expect, it } from 'vitest';
 import nativeRouter from '../convex/http';
 import { convexModules } from './convexTest.modules';
@@ -246,21 +243,6 @@ describe('Convex goldens', () => {
 
 describe('the HTTP route golden', () => {
 	const routes = nativeRouter.getRoutes().filter(([path]) => path !== CONFECT_CATCH_ALL);
-	const committedRoutes: unknown = JSON.parse(
-		readFileSync(new URL(golden('http-routes.json'), import.meta.url), 'utf8')
-	);
-
-	it('accepts the application routes behind the complete Confect catch-all', () => {
-		expect(routesGolden(withRoutes(HttpRouter.make(Layer.empty), routes))).toEqual(committedRoutes);
-	});
-
-	it('rejects a Confect router without an application route', () => {
-		const withoutInline = routes.filter(([path]) => path !== '/files/inline');
-
-		expect(routesGolden(withRoutes(HttpRouter.make(Layer.empty), withoutInline))).not.toEqual(
-			committedRoutes
-		);
-	});
 
 	it('rejects a catch-all for only some methods', () => {
 		const [[, , handler]] = routes;

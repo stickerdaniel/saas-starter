@@ -126,14 +126,6 @@ describe('a visitor session', () => {
 		await expect(failure(call(caller))).resolves.toBe('Unauthenticated');
 	});
 
-	it('is refused where an account session passes', async () => {
-		const t = harness();
-		const account = await signIn(t, 'account');
-		await expect(account.caller.query(api.users.viewer, {})).resolves.toMatchObject({
-			_id: account.userId
-		});
-	});
-
 	it('is refused as the target of listAs, sendAs and viewerAs', async () => {
 		const t = harness();
 		const { userId } = await signIn(t, 'visitor');

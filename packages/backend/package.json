@@ -11,6 +11,7 @@
 	"exports": {
 		"./.env-convex.schema": "./.env-convex.schema",
 		"./autumn.config.ts": "./autumn.config.ts",
+		"./confect/account/reopenCooldown.ts": "./confect/account/reopenCooldown.ts",
 		"./confect/admin/auditLog/queries.ts": "./confect/admin/auditLog/queries.ts",
 		"./confect/admin/notificationPreferences/errors.ts": "./confect/admin/notificationPreferences/errors.ts",
 		"./confect/admin/notificationPreferences/queries.ts": "./confect/admin/notificationPreferences/queries.ts",
@@ -72,7 +73,6 @@
 	"scripts": {
 		"generate": "bun run confect:codegen && bun scripts/generate-convex.ts",
 		"confect:codegen": "bun scripts/confect-codegen.ts",
-		"check:confect-parity": "bun scripts/confect-parity.ts schema profiles rows",
 		"generate:content": "bun scripts/generate-authored-content.ts",
 		"check:convex": "bun run generate:content && tsc -p convex/tsconfig.json --noEmit",
 		"test:bun": "bun test ./shared/effect/lifetime.test.ts ./shared/effect/clock.test.ts ./shared/effect/retry.test.ts ./shared/effect/scheduler.test.ts",
@@ -80,7 +80,6 @@
 		"check": "bun run check:convex && bun run check:types",
 		"check:types": "tsc -p tsconfig.json --noEmit",
 		"lint": "bun run --cwd ../.. eslint:workspace packages/backend --cache-location packages/backend/.eslintcache && bun run --cwd ../.. oxlint:workspace packages/backend",
-		"lint:convex": "bun run --cwd ../.. oxlint:workspace packages/backend",
 		"knip": "knip --directory ../.. --workspace packages/backend",
 		"test": "vitest --run --passWithNoTests && bun run test:bun",
 		"test:files": "vitest --run"

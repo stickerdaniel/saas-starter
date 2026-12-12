@@ -5,9 +5,10 @@ Deploy via [Cloudflare Workers](https://developers.cloudflare.com/workers/) with
 ## 1. Create Worker
 
 - Rename `name` in `apps/web/wrangler.toml` to your project name
-- Run `bunx varlock-wrangler deploy` (first deploy creates the Worker)
+- CF dashboard > Workers & Pages > Create application > Hello World template, with that name as the Worker name
+- The first production Workers Build replaces the template with the app; it needs the variables from [Production deployment](production.md)
 
-`varlock-wrangler` is a thin wrapper around `wrangler` that resolves the env schema and uploads it to the Worker: non-sensitive values become Worker vars, `@sensitive` ones become Worker secrets, and a `__VARLOCK_ENV` secret carries the resolved graph that the SSR bundle reads at boot. The Cloudflare build embeds no env in the bundle, so resolved secrets never land in the Worker script (which is API-readable and archived per version). Deploying with plain `wrangler` would upload a Worker with no env at all. The other adapters (Vercel, adapter-node) have no upload step, so there the resolved env is still serialized into the bundle, with `@sensitive` values stripped out of it (`apps/web/scripts/strip-varlock-secrets.ts`).
+`varlock-wrangler` is a thin wrapper around `wrangler` that resolves the env schema and uploads it to the Worker: non-sensitive values become Worker vars, `@sensitive` ones become Worker secrets, and a `__VARLOCK_ENV` secret carries the resolved graph that the SSR bundle reads at boot. The Cloudflare build embeds no env in the bundle, so resolved secrets never land in the Worker script (which is API-readable and archived per version). Deploying with plain `wrangler` would upload a Worker with no env at all. Items tagged `@tag(deploy)` in `apps/web/.env.schema`, such as the Convex deploy keys and the Convex management token, stay off the Worker: both deploy scripts run `varlock-wrangler` with `_VARLOCK_FILTER=!#deploy`, and `cf-prod-deploy.ts` deletes any tagged secret still on the Worker after each production deploy. A bare `bunx wrangler deploy` or `bunx varlock-wrangler deploy` skips both steps, so the Workers Builds deploy commands in step 3 must be these scripts. The other adapters (Vercel, adapter-node) have no upload step, so there the resolved env is still serialized into the bundle, with `@sensitive` values stripped out of it (`apps/web/scripts/strip-varlock-secrets.ts`).
 
 ## 2. Connect repo
 

@@ -25,9 +25,11 @@ export type JourneyCaptureStartsDoc = Document.Document<typeof schemaDefinition,
 export type MessagesDoc = Document.Document<typeof schemaDefinition, "messages">;
 export type OauthConnectionUsesDoc = Document.Document<typeof schemaDefinition, "oauthConnectionUses">;
 export type OauthGrantEpochsDoc = Document.Document<typeof schemaDefinition, "oauthGrantEpochs">;
+export type OrganizationProvisioningMigrationDoc = Document.Document<typeof schemaDefinition, "organizationProvisioningMigration">;
 export type PasskeyNudgeDismissalsDoc = Document.Document<typeof schemaDefinition, "passkeyNudgeDismissals">;
 export type PendingAdminNotificationsDoc = Document.Document<typeof schemaDefinition, "pendingAdminNotifications">;
 export type PersonalEmailSuppressionsDoc = Document.Document<typeof schemaDefinition, "personalEmailSuppressions">;
+export type ProductToursDoc = Document.Document<typeof schemaDefinition, "productTours">;
 export type SupportAgentPromptsDoc = Document.Document<typeof schemaDefinition, "supportAgentPrompts">;
 export type SupportMessageContextsDoc = Document.Document<typeof schemaDefinition, "supportMessageContexts">;
 export type SupportNotificationReceiptsDoc = Document.Document<typeof schemaDefinition, "supportNotificationReceipts">;
@@ -60,9 +62,11 @@ export interface Docs {
   messages: MessagesDoc;
   oauthConnectionUses: OauthConnectionUsesDoc;
   oauthGrantEpochs: OauthGrantEpochsDoc;
+  organizationProvisioningMigration: OrganizationProvisioningMigrationDoc;
   passkeyNudgeDismissals: PasskeyNudgeDismissalsDoc;
   pendingAdminNotifications: PendingAdminNotificationsDoc;
   personalEmailSuppressions: PersonalEmailSuppressionsDoc;
+  productTours: ProductToursDoc;
   supportAgentPrompts: SupportAgentPromptsDoc;
   supportMessageContexts: SupportMessageContextsDoc;
   supportNotificationReceipts: SupportNotificationReceiptsDoc;

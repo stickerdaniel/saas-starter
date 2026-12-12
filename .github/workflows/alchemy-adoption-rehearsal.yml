@@ -1,0 +1,681 @@
+name: Alchemy Adoption Rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: Rehearsal to run
+        type: choice
+        options:
+          - adoption
+          - diagnostics
+          - shape
+          - recovery
+        default: adoption
+      phase:
+        description: Recovery rehearsal phase on stage shadow
+        type: choice
+        options:
+          - baseline
+          - fail
+          - clean
+          - destroy
+        default: baseline
+
+permissions: {}
+
+concurrency:
+  group: deploy-shadow
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  rehearsal:
+    name: Adoption rehearsal
+    if: inputs.rehearsal == 'adoption' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: &job-timeout 90
+    environment:
+      name: preview
+      deployment: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_SEND_ERROR_REPORTS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
+      PAIR_WORKER: saas-starter
+      PAIR_ORIGIN: https://saas-starter.${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}.workers.dev
+    steps:
+      - name: Check the preview account and the pristine pair
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN_SET: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN != '' }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          PAIR_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          if [ "$CONVEX_ACCESS_TOKEN_SET" != true ]; then
+            echo "::error::Set ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN in Preview."
+            exit 1
+          fi
+          : "${CONVEX_PROJECT_ID:?Set ALCHEMY_PAIR_CONVEX_PROJECT_ID in Preview}"
+          : "${WORKERS_SUBDOMAIN:?Set ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN in Preview}"
+          : "${PAIR_DEPLOY_KEY:?Set ALCHEMY_PAIR_CONVEX_DEPLOY_KEY in Preview}"
+          echo "::add-mask::$PAIR_DEPLOY_KEY"
+          deployment=${PAIR_DEPLOY_KEY#prod:}
+          deployment=${deployment%%|*}
+          if [[ "$PAIR_DEPLOY_KEY" != prod:*'|'?* || -z "$deployment" ]]; then
+            echo "::error::ALCHEMY_PAIR_CONVEX_DEPLOY_KEY must be a production deploy key, prod:<deployment>|<key>."
+            exit 1
+          fi
+          accounts=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts)
+          if [ "$(jq '.result | length' <<<"$accounts")" != 1 ] ||
+            [ "$(jq -r '.result[0].id' <<<"$accounts")" != "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The preview token must reach exactly one account, the one in ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$PAIR_WORKER")
+          if [ "$status" != 404 ]; then
+            echo "::error::Worker $PAIR_WORKER answered $status in the preview account; the rehearsal runs once, on a pristine pair."
+            exit 1
+          fi
+
+      - name: Generate the snapshot key
+        run: |
+          key=$(openssl rand -hex 32)
+          echo "::add-mask::$key"
+          echo "REHEARSAL_HMAC_KEY=$key" >> "$GITHUB_ENV"
+          mkdir -m 700 "$RUNNER_TEMP/rehearsal"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Seed the pair's Convex environment
+        working-directory: apps/web
+        env: &old-build
+          WORKERS_CI: '1'
+          WORKERS_CI_BRANCH: main
+          WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+          SITE_URL: ${{ env.PAIR_ORIGIN }}
+          WORKERS_NAME: ${{ env.PAIR_WORKER }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+        run: |
+          secret=$(openssl rand -base64 32)
+          echo "::add-mask::$secret"
+          printf '%s' "$secret" | bunx convex env set BETTER_AUTH_SECRET
+          bunx convex env set SITE_URL "$SITE_URL"
+          bunx convex env set AUTUMN_SECRET_KEY am_sk_rehearsal_no_billing
+          bunx convex env set OPENROUTER_API_KEY sk-or-rehearsal-no-chat
+          bunx convex env set RESEND_API_KEY re_rehearsal_no_delivery
+          bunx convex env set AUTH_EMAIL rehearsal@example.com
+          bunx convex env set EMAIL_ASSET_URL https://assets.example.com
+
+      - name: Build with the old path for the first deploy
+        working-directory: apps/web
+        env: *old-build
+        run: |
+          bunx varlock run -- bun scripts/deploy.ts 2>&1 | tee "$RUNNER_TEMP/rehearsal/first-build.log"
+          url=$(sed -n 's/^PUBLIC_CONVEX_URL: \(https:[^[:space:]]*\).*/\1/p' "$RUNNER_TEMP/rehearsal/first-build.log" | head -n 1)
+          site=$(sed -n 's/^PUBLIC_CONVEX_SITE_URL: \(https:[^[:space:]]*\).*/\1/p' "$RUNNER_TEMP/rehearsal/first-build.log" | head -n 1)
+          : "${url:?The build printed no PUBLIC_CONVEX_URL}"
+          : "${site:?The build printed no PUBLIC_CONVEX_SITE_URL}"
+          { echo "PAIR_CONVEX_URL=$url"; echo "PAIR_CONVEX_SITE_URL=$site"; } >> "$GITHUB_ENV"
+
+      - name: Create the pair Worker with its env
+        working-directory: apps/web
+        env:
+          WORKERS_CI: '1'
+          WORKERS_CI_BRANCH: main
+          WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
+          SITE_URL: ${{ env.PAIR_ORIGIN }}
+          WORKERS_NAME: ${{ env.PAIR_WORKER }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: PUBLIC_CONVEX_URL="$PAIR_CONVEX_URL" PUBLIC_CONVEX_SITE_URL="$PAIR_CONVEX_SITE_URL" bunx varlock-wrangler deploy
+
+      - name: Bind the production credential names to the pair Worker
+        working-directory: apps/web
+        env: &cloudflare
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for name in CONVEX_DEPLOY_KEY CONVEX_MANAGEMENT_TOKEN CONVEX_PREVIEW_DEPLOY_KEY; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            printf '%s' "$value" | bunx wrangler secret put "$name"
+          done
+
+      - name: Build with the old path
+        working-directory: apps/web
+        env: *old-build
+        run: bunx varlock run -- bun scripts/deploy.ts
+
+      - name: Deploy with the old path
+        working-directory: apps/web
+        env: &old-upload
+          WORKERS_CI: '1'
+          WORKERS_CI_BRANCH: main
+          WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler deploy
+
+      - name: Bind the pair's Convex URLs as secrets
+        working-directory: apps/web
+        env: *cloudflare
+        run: |
+          printf '%s' "$PAIR_CONVEX_URL" | bunx wrangler secret put PUBLIC_CONVEX_URL
+          printf '%s' "$PAIR_CONVEX_SITE_URL" | bunx wrangler secret put PUBLIC_CONVEX_SITE_URL
+
+      - name: Check the pair after the old path
+        run: bun infra/rehearsal.ts http --origin "$PAIR_ORIGIN" --sha "$GITHUB_SHA"
+
+      - name: Plant hand-made items
+        working-directory: apps/web
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          bunx convex run aiUsage/record:insert '{"feature":"ai_chat","threadId":"rehearsal-run2","models":[{"model":"rehearsal/no-provider","inputTokens":0,"outputTokens":0,"totalTokens":0}]}'
+          hand=$(openssl rand -hex 32)
+          echo "::add-mask::$hand"
+          printf '%s' "$hand" | bunx convex env set REHEARSAL_HAND_SET
+          bunx convex env set SITE_URL https://rehearsal-conflict.example.com
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          printf '%s' "$secret" | bunx wrangler secret put REHEARSAL_SECRET
+
+      - name: Snapshot A
+        env: &observe
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+        run: bun infra/rehearsal.ts snapshot --out "$RUNNER_TEMP/rehearsal/A.json"
+
+      - name: Adopt the pair with the stack
+        env: &stack
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          CF_API_TOKEN: rehearsal-sentinel-cf-api-token-${{ github.run_id }}
+          CF_PURGE_TOKEN: rehearsal-sentinel-cf-purge-token-${{ github.run_id }}
+          CONVEX_DEPLOY_KEY: rehearsal-sentinel-convex-deploy-key-${{ github.run_id }}
+          CONVEX_PREVIEW_DEPLOY_KEY: rehearsal-sentinel-convex-preview-deploy-key-${{ github.run_id }}
+          CONVEX_MANAGEMENT_TOKEN: rehearsal-sentinel-convex-management-token-${{ github.run_id }}
+          SENTRY_AUTH_TOKEN: rehearsal-sentinel-sentry-auth-token-${{ github.run_id }}
+        run: bun infra/deploy.ts --stage prod --adopt 2>&1 | tee "$RUNNER_TEMP/rehearsal/stack.log"
+
+      - name: Probe the adopted pair
+        id: probe
+        continue-on-error: true
+        env: *stack
+        run: >-
+          bun infra/probe.ts --stage prod --sha "$GITHUB_SHA"
+          --tolerate-binding CONVEX_DEPLOY_KEY
+          --tolerate-binding CONVEX_MANAGEMENT_TOKEN
+          --tolerate-binding CONVEX_PREVIEW_DEPLOY_KEY
+          --tolerate-binding REHEARSAL_SECRET
+
+      - name: Snapshot B
+        env: *observe
+        run: bun infra/rehearsal.ts snapshot --out "$RUNNER_TEMP/rehearsal/B.json"
+
+      - name: Build with the old path for the rollback
+        working-directory: apps/web
+        env: *old-build
+        run: bunx varlock run -- bun scripts/deploy.ts
+
+      - name: Deploy with the old path for the rollback
+        working-directory: apps/web
+        env: *old-upload
+        run: bunx wrangler deploy
+
+      - name: Check the pair after the rollback
+        id: rollback-check
+        continue-on-error: true
+        run: bun infra/rehearsal.ts http --origin "$PAIR_ORIGIN" --sha "$GITHUB_SHA"
+
+      - name: Snapshot C
+        env: *observe
+        run: bun infra/rehearsal.ts snapshot --out "$RUNNER_TEMP/rehearsal/C.json"
+
+      - name: Compare the snapshots
+        env:
+          PROBE_OUTCOME: ${{ steps.probe.outcome }}
+          ROLLBACK_CHECK_OUTCOME: ${{ steps.rollback-check.outcome }}
+        run: >-
+          bun infra/rehearsal.ts compare --dir "$RUNNER_TEMP/rehearsal" --origin "$PAIR_ORIGIN"
+          --probe "$PROBE_OUTCOME" --http "$ROLLBACK_CHECK_OUTCOME"
+
+  diagnostics:
+    name: Diagnostics rehearsal
+    if: inputs.rehearsal == 'diagnostics' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: *job-timeout
+    environment:
+      name: preview
+      deployment: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      PAIR_WORKER: saas-starter
+    steps:
+      - name: Check the preview account and the adopted pair
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          accounts=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts)
+          if [ "$(jq '.result | length' <<<"$accounts")" != 1 ] ||
+            [ "$(jq -r '.result[0].id' <<<"$accounts")" != "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The preview token must reach exactly one account, the one in ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$PAIR_WORKER")
+          if [ "$status" != 200 ]; then
+            echo "::error::Worker $PAIR_WORKER answered $status in the preview account; the rehearsal needs the adopted pair."
+            exit 1
+          fi
+
+      - name: Create the marker
+        id: marker
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/diagnostics"
+          umask 077
+          printf 'run3-marker-%s-%s-%s' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$(openssl rand -hex 8)" \
+            >"$RUNNER_TEMP/diagnostics/marker"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Check the pair's stack state
+        env: &state
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: bun infra/diagnostics.ts pair --dir "$RUNNER_TEMP/diagnostics"
+
+      - name: Plant a row that only the real schema accepts
+        id: plant
+        working-directory: apps/web
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          args=$(jq -nc --rawfile provider "$dir/marker" \
+            '{feature: "ai_chat", threadId: "rehearsal-run3", models: [{model: "rehearsal/no-provider", provider: $provider, inputTokens: 0, outputTokens: 0, totalTokens: 0}]}')
+          if ! bunx convex run aiUsage/record:insert "$args" >"$dir/plant.log" 2>&1; then
+            echo "::error::convex run aiUsage/record:insert failed."
+            exit 1
+          fi
+
+      - name: Drop the provider field from the checked-out schema
+        run: |
+          file=packages/backend/confect/tables/aiUsage.ts
+          line='provider: Schema.optional(Schema.String),'
+          if [ "$(grep -cF "$line" "$file")" != 1 ]; then
+            echo "::error::$file must declare the provider field once."
+            exit 1
+          fi
+          grep -vF "$line" "$file" >"$RUNNER_TEMP/aiUsage.ts"
+          mv "$RUNNER_TEMP/aiUsage.ts" "$file"
+          (cd packages/backend && bun scripts/confect-codegen.ts)
+          if [ "$(git diff --name-only)" != "$file" ]; then
+            echo "::error::The schema change touched files other than $file."
+            exit 1
+          fi
+
+      - name: Push the schema directly
+        working-directory: packages/backend
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.ALCHEMY_PAIR_CONVEX_DEPLOY_KEY }}
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          bunx convex deploy --yes >"$dir/control.log" 2>&1 && code=0 || code=$?
+          echo "$code" >"$dir/control.exit"
+          bun ../../infra/diagnostics.ts control --dir "$dir"
+
+      - name: Deploy the schema with the stack
+        id: treatment
+        env: *stack
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          echo 'Stack deploy with the schema that lacks the provider field.' >>"$GITHUB_STEP_SUMMARY"
+          bun infra/deploy.ts --stage prod 2>&1 | tee "$dir/treatment.log" && code=0 || code=$?
+          echo "$code" >"$dir/treatment.exit"
+          bun infra/diagnostics.ts treatment --dir "$dir"
+
+      - name: Push the schema through the provider with its default output tail
+        env:
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          bun infra/provider-push.ts >"$dir/provider.log" 2>&1 && code=0 || code=$?
+          echo "$code" >"$dir/provider.exit"
+          bun infra/diagnostics.ts provider --dir "$dir"
+
+      - name: Check the stack state after the failed deploy
+        if: ${{ !cancelled() && steps.treatment.outcome == 'success' }}
+        env: *state
+        run: bun infra/diagnostics.ts failed-state --dir "$RUNNER_TEMP/diagnostics"
+
+      - name: Restore the schema and deploy with the stack
+        id: recovery
+        if: always() && steps.plant.outcome == 'success'
+        env: *stack
+        run: |
+          dir="$RUNNER_TEMP/diagnostics"
+          git checkout -- packages/backend
+          bun infra/deploy.ts --stage prod && code=0 || code=$?
+          echo "$code" >"$dir/recovery.exit"
+          exit "$code"
+
+      - name: Probe the recovered pair
+        if: always() && steps.recovery.outcome == 'success'
+        env: *stack
+        run: |
+          bun infra/probe.ts --stage prod --sha "$GITHUB_SHA" \
+            --tolerate-binding CONVEX_DEPLOY_KEY \
+            --tolerate-binding CONVEX_MANAGEMENT_TOKEN \
+            --tolerate-binding CONVEX_PREVIEW_DEPLOY_KEY \
+            --tolerate-binding REHEARSAL_SECRET && code=0 || code=$?
+          echo "$code" >"$RUNNER_TEMP/diagnostics/probe.exit"
+          exit "$code"
+
+      - name: Check the stack state after the recovery
+        if: always() && steps.plant.outcome == 'success'
+        env: *state
+        run: bun infra/diagnostics.ts recovery --dir "$RUNNER_TEMP/diagnostics"
+
+      - name: Summarize
+        if: always() && steps.marker.outcome == 'success'
+        run: bun infra/diagnostics.ts summary --dir "$RUNNER_TEMP/diagnostics"
+
+  shape:
+    name: Shape rehearsal
+    if: inputs.rehearsal == 'shape' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: *job-timeout
+    environment:
+      name: preview
+      deployment: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_SEND_ERROR_REPORTS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
+      PAIR_WORKER: saas-starter
+      PAIR_ORIGIN: https://saas-starter.${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}.workers.dev
+    steps:
+      - name: Check the preview account, the adopted pair and the Sentry names
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          SENTRY_AUTH_TOKEN_SET: ${{ secrets.ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN != '' }}
+          SENTRY_DSN_SET: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN != '' }}
+          SENTRY_ORG: ${{ vars.ALCHEMY_SHAPE_SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.ALCHEMY_SHAPE_SENTRY_PROJECT }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          : "${WORKERS_SUBDOMAIN:?Set ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN in Preview}"
+          if [ "$SENTRY_AUTH_TOKEN_SET" != true ]; then
+            echo "::error::Set ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN in Preview."
+            exit 1
+          fi
+          if [ "$SENTRY_DSN_SET" != true ]; then
+            echo "::error::Set ALCHEMY_SHAPE_SENTRY_DSN in Preview."
+            exit 1
+          fi
+          : "${SENTRY_ORG:?Set ALCHEMY_SHAPE_SENTRY_ORG in Preview}"
+          : "${SENTRY_PROJECT:?Set ALCHEMY_SHAPE_SENTRY_PROJECT in Preview}"
+          accounts=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts)
+          if [ "$(jq '.result | length' <<<"$accounts")" != 1 ] ||
+            [ "$(jq -r '.result[0].id' <<<"$accounts")" != "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The preview token must reach exactly one account, the one in ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$PAIR_WORKER")
+          if [ "$status" != 200 ]; then
+            echo "::error::Worker $PAIR_WORKER answered $status in the preview account; the rehearsal needs the adopted pair."
+            exit 1
+          fi
+
+      - name: Create the work directory
+        id: dir
+        run: mkdir -m 700 "$RUNNER_TEMP/shape"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Check the pair's stack state
+        env: *state
+        run: bun infra/diagnostics.ts pair --dir "$RUNNER_TEMP/shape"
+
+      - name: Measure the old path without a deploy
+        working-directory: apps/web
+        env:
+          WORKERS_CI: '1'
+          WORKERS_CI_BRANCH: main
+          WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
+          SITE_URL: ${{ env.PAIR_ORIGIN }}
+          WORKERS_NAME: ${{ env.PAIR_WORKER }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          PUBLIC_SENTRY_DSN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN }}
+          SENTRY_AUTH_TOKEN: ''
+          PUBLIC_POSTHOG_API_KEY: &posthog-key phc_rehearsal_no_capture
+          PUBLIC_POSTHOG_HOST: &posthog-host https://posthog.rehearsal.invalid
+          PUBLIC_POSTHOG_ALLOWED_HOSTS: &posthog-hosts ${{ env.PAIR_WORKER }}.${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}.workers.dev
+        run: |
+          dir="$RUNNER_TEMP/shape"
+          bunx varlock run -- bun run build
+          bunx wrangler deploy --dry-run --outdir "$dir/old" 2>&1 | tee "$dir/old.log"
+          rm -rf .svelte-kit/output .svelte-kit/cloudflare .svelte-kit/cloudflare-tmp
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The old-path build changed the checkout."
+            exit 1
+          fi
+          bun ../../infra/shape.ts old --dir "$dir"
+
+      - name: Deploy the production shape with the stack
+        id: stack
+        env: &shape-stack
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PAIR_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          CF_API_TOKEN: rehearsal-sentinel-cf-api-token-${{ github.run_id }}
+          CF_PURGE_TOKEN: rehearsal-sentinel-cf-purge-token-${{ github.run_id }}
+          CONVEX_DEPLOY_KEY: rehearsal-sentinel-convex-deploy-key-${{ github.run_id }}
+          CONVEX_PREVIEW_DEPLOY_KEY: rehearsal-sentinel-convex-preview-deploy-key-${{ github.run_id }}
+          CONVEX_MANAGEMENT_TOKEN: rehearsal-sentinel-convex-management-token-${{ github.run_id }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN }}
+          PUBLIC_SENTRY_DSN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN }}
+          SENTRY_ORG: ${{ vars.ALCHEMY_SHAPE_SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.ALCHEMY_SHAPE_SENTRY_PROJECT }}
+          PUBLIC_POSTHOG_API_KEY: *posthog-key
+          PUBLIC_POSTHOG_HOST: *posthog-host
+          PUBLIC_POSTHOG_ALLOWED_HOSTS: *posthog-hosts
+        run: |
+          dir="$RUNNER_TEMP/shape"
+          echo 'Stack deploy with the production feature set.' >>"$GITHUB_STEP_SUMMARY"
+          bun infra/deploy.ts --stage prod 2>&1 | tee "$dir/stack.log" && code=0 || code=$?
+          echo "$code" >"$dir/deploy.exit"
+          bun infra/shape.ts stack --dir "$dir"
+
+      - name: Probe the pair
+        if: always() && steps.stack.outcome != 'skipped'
+        env: *shape-stack
+        run: |
+          bun infra/probe.ts --stage prod --sha "$GITHUB_SHA" \
+            --tolerate-binding CONVEX_DEPLOY_KEY \
+            --tolerate-binding CONVEX_MANAGEMENT_TOKEN \
+            --tolerate-binding CONVEX_PREVIEW_DEPLOY_KEY \
+            --tolerate-binding REHEARSAL_SECRET && code=0 || code=$?
+          echo "$code" >"$RUNNER_TEMP/shape/probe.exit"
+          exit "$code"
+
+      - name: Check the pair over HTTP
+        if: always() && steps.stack.outcome != 'skipped'
+        run: |
+          bun infra/rehearsal.ts http --origin "$PAIR_ORIGIN" --sha "$GITHUB_SHA" && code=0 || code=$?
+          echo "$code" >"$RUNNER_TEMP/shape/http.exit"
+          exit "$code"
+
+      - name: Check the served pages and client assets
+        if: always() && steps.stack.outcome != 'skipped'
+        env:
+          PUBLIC_SENTRY_DSN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_DSN }}
+        run: bun infra/shape.ts serve --dir "$RUNNER_TEMP/shape" --origin "$PAIR_ORIGIN"
+
+      - name: Check that the Sentry token stayed out
+        if: always() && steps.stack.outcome != 'skipped'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.ALCHEMY_SHAPE_SENTRY_AUTH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+        run: bun infra/shape.ts token --dir "$RUNNER_TEMP/shape"
+
+      - name: Summarize
+        if: always() && steps.dir.outcome == 'success'
+        run: bun infra/shape.ts summary --dir "$RUNNER_TEMP/shape"
+
+  recovery:
+    name: Recovery rehearsal
+    if: inputs.rehearsal == 'recovery' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: *job-timeout
+    environment:
+      name: preview
+      deployment: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      VERCEL: ''
+      NODE_OPTIONS: --max-old-space-size=4096
+      STAGE: shadow
+      PHASE: ${{ inputs.phase }}
+    steps:
+      - name: Check the Preview environment
+        env: &recovery-zone
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.ALCHEMY_PREVIEW_CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN }}
+          AUTH_E2E_TEST_SECRET: ${{ secrets.ALCHEMY_PREVIEW_AUTH_E2E_TEST_SECRET }}
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          CF_API_TOKEN: shadow-sentinel-cf-api-token-${{ github.run_id }}
+          CF_PURGE_TOKEN: shadow-sentinel-cf-purge-token-${{ github.run_id }}
+          CONVEX_DEPLOY_KEY: shadow-sentinel-convex-deploy-key-${{ github.run_id }}
+          CONVEX_PREVIEW_DEPLOY_KEY: shadow-sentinel-convex-preview-deploy-key-${{ github.run_id }}
+          CONVEX_MANAGEMENT_TOKEN: shadow-sentinel-convex-management-token-${{ github.run_id }}
+          SENTRY_AUTH_TOKEN: shadow-sentinel-sentry-auth-token-${{ github.run_id }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set ALCHEMY_PREVIEW_CLOUDFLARE_API_TOKEN in Preview}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set ALCHEMY_PREVIEW_CLOUDFLARE_ACCOUNT_ID in Preview}"
+          : "${CONVEX_ACCESS_TOKEN:?Set ALCHEMY_PREVIEW_CONVEX_ACCESS_TOKEN in Preview}"
+          : "${CONVEX_PROJECT_ID:?Set ALCHEMY_PREVIEW_CONVEX_PROJECT_ID in Preview}"
+          : "${WORKERS_SUBDOMAIN:?Set ALCHEMY_PREVIEW_WORKERS_SUBDOMAIN in Preview}"
+          : "${AUTH_E2E_TEST_SECRET:?Set ALCHEMY_PREVIEW_AUTH_E2E_TEST_SECRET in Preview}"
+
+      - name: Create the work directory
+        run: mkdir -m 700 "$RUNNER_TEMP/recovery"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Run the recovery phase
+        env: *recovery-zone
+        run: exec bun infra/recovery.ts "$PHASE" --stage "$STAGE" --dir "$RUNNER_TEMP/recovery" --sha "$GITHUB_SHA"

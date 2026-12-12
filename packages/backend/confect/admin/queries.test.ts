@@ -141,15 +141,6 @@ describe('listUsers offset paths', () => {
 		expect(last.items.map((user) => user.providers)).toEqual([['google']]);
 		expect(last).toMatchObject({ continueCursor: null, isDone: true });
 	});
-
-	it('restarts a garbage offset cursor at the first page', async () => {
-		const result = await listUsersHandler(offsetCtx(), {
-			numItems: 2,
-			providerFilter: 'github',
-			cursor: 'garbage'
-		});
-		expect(result.items.map((user) => user.id)).toEqual(['u1', 'u3']);
-	});
 });
 
 describe('listUsers adapter path', () => {

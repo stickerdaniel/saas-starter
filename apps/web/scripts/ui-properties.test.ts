@@ -591,10 +591,6 @@ describe('classifyRun without a plant', () => {
 		expect(classifyRun(facts({}))).toEqual({ outcome: 'completed' });
 	});
 
-	it('records a finding on exit 2', () => {
-		expect(classifyRun(facts({ exitCode: 2 }))).toEqual({ outcome: 'finding' });
-	});
-
 	it('keeps a finding when the dev server reloaded the page', () => {
 		expect(classifyRun(facts({ exitCode: 2, reloaded: true }))).toEqual({ outcome: 'finding' });
 	});
@@ -684,13 +680,6 @@ describe('classifyRun without a plant', () => {
 describe('classifyRun with a plant', () => {
 	const reported = plant('noReportedClientErrors');
 	const marked = `{"False":"Error: ${reported.marker}"}`;
-
-	it('finds the plant in the first violating state, with its marker', () => {
-		const summary = { ...clean, violations: [violation(15, reported.name, marked)] };
-		expect(classifyRun(facts({ exitCode: 2, plant: reported, summary }))).toEqual({
-			outcome: 'plant-found'
-		});
-	});
 
 	it('finds the plant beside another property in the same state', () => {
 		const summary = {

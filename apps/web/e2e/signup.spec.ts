@@ -36,7 +36,7 @@ test.describe('Signup form', () => {
 		if (!testSecret || !client) return;
 
 		try {
-			await client.mutation(api.tests.deleteTestUser, {
+			await client.action(api.tests.deleteTestUser, {
 				email: signupEmail,
 				secret: testSecret
 			});
@@ -45,9 +45,13 @@ test.describe('Signup form', () => {
 		}
 	});
 
-	test('signup form creates an account that can sign in once verified', async ({ page }) => {
+	// public-landing.spec.ts checks that the live chat button on the landing links here.
+	test('signup with a redirect creates an account that opens it once verified', async ({
+		page
+	}) => {
+		const chat = '/en/app/community-chat';
 		ownTestEmail(signupEmail, 'userEmails');
-		await page.goto('/signup');
+		await page.goto(`/en/signup?redirectTo=${encodeURIComponent(chat)}`);
 		await page.waitForLoadState('domcontentloaded');
 
 		// Inputs stay disabled until hydration completes (isFormDisabled in SignUpForm)
@@ -57,16 +61,25 @@ test.describe('Signup form', () => {
 		await page.getByTestId('signup-name-input').fill('Signup Form User');
 		await page.getByTestId('signup-email-input').fill(signupEmail);
 		await page.getByTestId('signup-password-input').fill(TEST_PASSWORD);
+		const submission = page.waitForRequest(
+			(request) => request.url().includes('/sign-up/email') && request.method() === 'POST'
+		);
 		await page.getByTestId('signup-button').click();
 
 		// Successful signup swaps the form for the verification step
 		await expect(page.getByTestId('signup-verification-step')).toBeVisible({ timeout: 15000 });
 		await expect(page.getByTestId('auth-error')).toHaveCount(0);
 
+		// The verification email links to this callback, which forwards the verified
+		// account to the chat. Read the field alone so a failure never prints the password.
+		expect((await submission).postDataJSON().callbackURL).toBe(
+			`/en/email-verified?redirectTo=${encodeURIComponent(chat)}`
+		);
+
 		// The account now exists, so the verification step returns to sign in rather
 		// than reopening a signup form that can only fail with a duplicate account.
 		await page.getByRole('link', { name: 'Back to login' }).click();
-		await expect(page).toHaveURL(/\/en\/signin$/);
+		await expect(page).toHaveURL(`/en/signin?redirectTo=${encodeURIComponent(chat)}`);
 		await expect(page.getByTestId('email-input')).toHaveValue(signupEmail);
 
 		// Verify the email out of band (the real flow clicks a link in the verification email)
@@ -83,5 +96,6 @@ test.describe('Signup form', () => {
 		await page.getByTestId('signin-button').click();
 
 		await waitForAuthenticated(page);
+		await expect(page).toHaveURL(chat);
 	});
 });

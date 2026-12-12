@@ -15,8 +15,9 @@
 
 import { buildCommit, readBranchHead } from './release/branch-head';
 import { reportCliFailure, withCliSignals } from './release/cli';
-import { createDeploymentExecution, DeploymentError, requireCommand } from './release/execution';
+import { createDeploymentExecution, DeploymentError } from './release/execution';
 import { sanitizeBranchAlias } from './deploy/platform';
+import { uploadWorker } from './deploy/worker-upload';
 
 export async function main(execution = createDeploymentExecution()): Promise<void> {
 	const branch = execution.env.WORKERS_CI_BRANCH;
@@ -42,10 +43,7 @@ export async function main(execution = createDeploymentExecution()): Promise<voi
 			);
 		}
 	}
-	requireCommand(
-		await execution.run({ command: 'bunx', args, output: 'inherit' }),
-		'Cloudflare version upload failed.'
-	);
+	await uploadWorker(execution, args, 'Cloudflare version upload failed.');
 }
 
 export async function runCloudflareDeployCli(

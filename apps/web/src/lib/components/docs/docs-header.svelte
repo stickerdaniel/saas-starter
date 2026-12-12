@@ -23,6 +23,7 @@
 	import { localizedHref } from '#lib/utils/i18n.js';
 	import DocsMobileNav from './docs-mobile-nav.svelte';
 	import GithubIcon from '#lib/components/icons/github-icon.svelte';
+	import Logo from '#lib/components/icons/logo.svelte';
 
 	let {
 		sections,
@@ -61,8 +62,9 @@
 		<div class="hidden items-center lg:flex">
 			<a
 				href={resolve(homePath)}
-				class="me-2 inline-flex h-8 items-center pe-2.5 font-semibold tracking-tight"
+				class="me-2 inline-flex h-8 items-center gap-2 ps-2.75 pe-2.5 font-semibold tracking-tight"
 			>
+				<Logo class="size-5" />
 				{LEGAL_CONFIG.brandName}
 			</a>
 			<nav class="flex items-center">

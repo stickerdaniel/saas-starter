@@ -1,0 +1,392 @@
+import { afterAll, describe, expect, it, spyOn } from 'bun:test';
+import { probe, processDeps, stateJson, type Check, type ProbeDeps } from './probe.ts';
+
+const SHA = 'c'.repeat(40);
+const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
+const ACCOUNT = '0123456789abcdef0123456789abcdef';
+const CONVEX_URL = 'https://shadow-1.convex.cloud';
+const CONVEX_SITE_URL = 'https://shadow-1.convex.site';
+const RUNTIME_BINDINGS = ['AUTH_E2E_TEST_SECRET', 'PUBLIC_SITE_URL', 'VARLOCK_ENV'];
+
+const ENV = {
+	CLOUDFLARE_API_TOKEN: 'preview-zone-cloudflare-token',
+	CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
+	CONVEX_ACCESS_TOKEN: 'preview-zone-convex-team-token',
+	CONVEX_DEPLOY_KEY: 'sentinel-convex-deploy-key',
+	SENTRY_AUTH_TOKEN: 'sentinel-sentry-auth-token',
+	WORKERS_SUBDOMAIN: 'zone',
+	CONVEX_PROJECT_ID: '7'
+};
+
+interface Binding {
+	readonly name: string;
+	readonly type: string;
+	readonly text?: string;
+}
+
+interface Stage {
+	routes: Record<string, (port: number) => Response>;
+	bindings: Binding[];
+	graph: { config: Record<string, { value: string; isSensitive: boolean }> };
+}
+
+const json = (body: unknown, init?: ResponseInit) => Response.json(body, init);
+const discovery = (versionId = VERSION_ID) =>
+	json({ sourceSha: SHA, convexUrl: CONVEX_URL, convexSiteUrl: CONVEX_SITE_URL, versionId });
+
+function healthyStage(): Stage {
+	return {
+		routes: {
+			'/_app/version.json': () => json({ version: SHA }),
+			'/.well-known/e2e-config.json': () => discovery(),
+			'/en': () =>
+				new Response('<!doctype html><html lang="en"><head></head><body></body></html>', {
+					headers: { 'content-type': 'text/html' }
+				}),
+			'/api/auth/ok': () => json({ ok: true }),
+			'/_app/immutable/': () =>
+				new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+		},
+		bindings: [
+			{ name: 'ASSETS', type: 'assets' },
+			{ name: 'CF_VERSION_METADATA', type: 'version_metadata' },
+			{ name: '__VARLOCK_ENV', type: 'secret_text' },
+			{ name: 'AUTH_E2E_TEST_SECRET', type: 'secret_text' },
+			{ name: 'PUBLIC_CONVEX_URL', type: 'plain_text', text: CONVEX_URL },
+			{ name: 'PUBLIC_CONVEX_SITE_URL', type: 'plain_text', text: CONVEX_SITE_URL },
+			{ name: 'PUBLIC_SITE_URL', type: 'plain_text', text: 'https://saas-starter-shadow.zone' },
+			{ name: 'VARLOCK_ENV', type: 'plain_text', text: 'preview' },
+			{ name: 'ALCHEMY_PHASE', type: 'plain_text', text: 'runtime' },
+			{ name: 'ALCHEMY_WORKER_NAME', type: 'plain_text', text: 'saas-starter-shadow' },
+			{ name: 'ALCHEMY_STACK_NAME', type: 'plain_text', text: 'SaasStarter' },
+			{ name: 'ALCHEMY_STAGE', type: 'plain_text', text: 'shadow' },
+			{ name: 'ALCHEMY_CLOUDFLARE_ACCOUNT_ID', type: 'plain_text', text: ACCOUNT }
+		],
+		graph: {
+			config: {
+				VARLOCK_ENV: { value: 'preview', isSensitive: false },
+				PUBLIC_CONVEX_URL: { value: CONVEX_URL, isSensitive: false },
+				AUTH_E2E_TEST_SECRET: { value: 'e2e-test-secret', isSensitive: true }
+			}
+		}
+	};
+}
+
+const servers: Array<{ stop: (force: boolean) => void }> = [];
+afterAll(() => {
+	for (const server of servers) server.stop(true);
+});
+
+function serve(stage: Stage) {
+	const server = Bun.serve({
+		port: 0,
+		fetch(request, server) {
+			const { pathname } = new URL(request.url);
+			if (
+				pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/saas-starter-shadow/settings`
+			)
+				return request.headers.get('authorization') === `Bearer ${ENV.CLOUDFLARE_API_TOKEN}`
+					? json({
+							success: true,
+							errors: [],
+							messages: [],
+							result: { bindings: stage.bindings, compatibility_date: '2026-03-31' }
+						})
+					: json({ success: false, errors: [{ code: 10000 }] }, { status: 403 });
+			const route =
+				stage.routes[pathname] ??
+				(pathname.startsWith('/_app/immutable/') ? stage.routes['/_app/immutable/'] : undefined);
+			return route
+				? route(server.requestIP(request)?.port ?? 0)
+				: new Response('Not Found', { status: 404 });
+		}
+	});
+	servers.push(server);
+	return server.url.origin;
+}
+
+async function run(stage: Stage, extraArgs: readonly string[] = []) {
+	const origin = serve(stage);
+	let now = 0;
+	const deps: ProbeDeps = {
+		env: ENV,
+		fetch: (url, init) => fetch(url, init),
+		readState: async (path, reveal) => {
+			if (path === 'SaasStarter/shadow/output')
+				return {
+					siteUrl: origin,
+					workerUrl: origin,
+					versionId: VERSION_ID,
+					convexUrl: CONVEX_URL,
+					convexSiteUrl: CONVEX_SITE_URL,
+					sha: SHA
+				};
+			if (path === 'SaasStarter/shadow/Web') {
+				const graph = JSON.stringify(stage.graph);
+				return {
+					fqn: 'Web',
+					status: 'created',
+					props: {
+						name: 'saas-starter-shadow',
+						env: {
+							PUBLIC_CONVEX_URL: CONVEX_URL,
+							__VARLOCK_ENV: { __redacted__: reveal ? graph : '<redacted>' }
+						}
+					},
+					bindings: []
+				};
+			}
+			throw new Error(`${path}: path does not exist`);
+		},
+		runtimeBindingNames: () => RUNTIME_BINDINGS,
+		cloudflareApi: `${origin}/client/v4`,
+		routeWait: { deadlineMs: 200_000, intervalMs: 20_000, stableMs: 60_000 },
+		sleep: async (ms) => {
+			now += ms;
+		},
+		now: () => now
+	};
+	const result = await probe(['--stage', 'shadow', '--sha', SHA, ...extraArgs], deps);
+	const failed = result.findings.filter((finding) => finding.failure !== undefined);
+	const text = JSON.stringify(result.findings);
+	for (const value of Object.values(ENV).filter((value) => value.length > 8))
+		expect(text).not.toContain(value);
+	return { failed, outputs: result.outputs, tolerated: result.tolerated, elapsedMs: now };
+}
+
+const unrouted = () =>
+	new Response('Not Found', {
+		status: 404,
+		headers: { 'content-type': 'text/html; charset=UTF-8' }
+	});
+
+function stallFirst(stage: Stage, pathname: string, misses: number) {
+	const route = stage.routes[pathname] ?? unrouted;
+	stage.routes[pathname] = (port) => (misses-- > 0 ? unrouted() : route(port));
+}
+
+describe('shadow stage probe', () => {
+	it('passes a healthy stage and hands the stack output to the E2E suite', async () => {
+		const { failed, outputs } = await run(healthyStage());
+		expect(failed).toEqual([]);
+		expect(outputs).toMatchObject({ convexUrl: CONVEX_URL, versionId: VERSION_ID });
+	});
+
+	it('passes the version id only after a stable streak on new connections', async () => {
+		const stage = healthyStage();
+		const versions = [VERSION_ID, 'previous-version'];
+		const ports: number[] = [];
+		stage.routes['/.well-known/e2e-config.json'] = (port) => {
+			ports.push(port);
+			return discovery(versions.shift());
+		};
+		const { failed, elapsedMs } = await run(stage);
+		expect(failed).toEqual([]);
+		expect(versions).toEqual([]);
+		expect(elapsedMs).toBeGreaterThanOrEqual(40_000 + 60_000);
+		expect(new Set(ports).size).toBe(ports.length);
+	});
+
+	it('fails a stage that keeps alternating with the last mismatch at the deadline', async () => {
+		const stage = healthyStage();
+		let reads = 0;
+		stage.routes['/.well-known/e2e-config.json'] = () =>
+			discovery(reads++ % 2 === 0 ? VERSION_ID : 'previous-version');
+		const { failed, elapsedMs } = await run(stage);
+		expect(failed).toEqual([
+			{ check: 'version id', failure: `serves previous-version, expected ${VERSION_ID}` }
+		]);
+		expect(elapsedMs).toBeGreaterThanOrEqual(180_000);
+	});
+
+	it('waits for both the version file and discovery through a cold rollout', async () => {
+		const stage = healthyStage();
+		const versions = ['d'.repeat(40), SHA];
+		const responses = [new Response(null, { status: 503 }), discovery()];
+		stage.routes['/_app/version.json'] = () => json({ version: versions.shift() ?? SHA });
+		stage.routes['/.well-known/e2e-config.json'] = () => responses.shift() ?? discovery();
+		expect((await run(stage)).failed).toEqual([]);
+		expect(versions).toEqual([]);
+		expect(responses).toEqual([]);
+	});
+
+	it('passes once /en and /api/auth/ok are reachable after a fresh create', async () => {
+		const stage = healthyStage();
+		stallFirst(stage, '/en', 2);
+		stallFirst(stage, '/api/auth/ok', 2);
+		expect((await run(stage)).failed).toEqual([]);
+	});
+
+	it('reports the final route failure when no full retry interval remains', async () => {
+		const stage = healthyStage();
+		const responses = [
+			new Response(null, { status: 500, headers: { 'content-type': 'text/plain' } })
+		];
+		stage.routes['/en'] = () => responses.shift() ?? unrouted();
+		const { failed, elapsedMs } = await run(stage);
+		expect(failed).toEqual([
+			{ check: 'landing page', failure: 'answered 404 with text/html; charset=UTF-8' }
+		]);
+		expect(elapsedMs).toBeGreaterThanOrEqual(180_000);
+	});
+
+	const faults: Array<[Check, string, (stage: Stage) => void, RegExp]> = [
+		[
+			'version file',
+			'serves another commit',
+			(stage) => (stage.routes['/_app/version.json'] = () => json({ version: 'd'.repeat(40) })),
+			/serves d{40}, expected c{40}/
+		],
+		[
+			'version id',
+			'keeps serving the previous version',
+			(stage) =>
+				(stage.routes['/.well-known/e2e-config.json'] = () => discovery('previous-version')),
+			/serves previous-version/
+		],
+		[
+			'landing page',
+			'fails to render /en',
+			(stage) =>
+				(stage.routes['/en'] = () =>
+					new Response('<!doctype html><html lang="en"><body>Internal Error</body></html>', {
+						status: 500,
+						headers: { 'content-type': 'text/html' }
+					})),
+			/answered 500 with text\/html/
+		],
+		[
+			'auth health',
+			'has no auth route',
+			(stage) => delete stage.routes['/api/auth/ok'],
+			/answered 404/
+		],
+		[
+			'missing asset',
+			'caches a missing immutable asset',
+			(stage) =>
+				(stage.routes['/_app/immutable/'] = () =>
+					new Response('Not Found', {
+						status: 404,
+						headers: { 'cache-control': 'public, max-age=31536000, immutable' }
+					})),
+			/cache-control public, max-age=31536000, immutable/
+		],
+		[
+			'binding names',
+			'lacks the configured auth binding',
+			(stage) => (stage.bindings = stage.bindings.filter((b) => b.name !== 'AUTH_E2E_TEST_SECRET')),
+			/missing AUTH_E2E_TEST_SECRET/
+		],
+		[
+			'missing asset',
+			'returns a server error for a missing immutable asset',
+			(stage) =>
+				(stage.routes['/_app/immutable/'] = () =>
+					new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } })),
+			/answered 503/
+		],
+		[
+			'binding names',
+			'binds a deploy credential',
+			(stage) => stage.bindings.push({ name: 'CONVEX_DEPLOY_KEY', type: 'secret_text' }),
+			/unexpected CONVEX_DEPLOY_KEY/
+		],
+		[
+			'binding names',
+			'lacks the version metadata binding',
+			(stage) => (stage.bindings = stage.bindings.filter((b) => b.name !== 'CF_VERSION_METADATA')),
+			/missing CF_VERSION_METADATA/
+		],
+		[
+			'graph credentials',
+			'carries a sentinel credential in the graph',
+			(stage) =>
+				(stage.graph.config.CONVEX_DEPLOY_KEY = {
+					value: ENV.CONVEX_DEPLOY_KEY,
+					isSensitive: true
+				}),
+			/holds the value of CONVEX_DEPLOY_KEY/
+		]
+	];
+
+	it('passes a tolerated extra binding and reports its name', async () => {
+		const stage = healthyStage();
+		stage.bindings.push({ name: 'REHEARSAL_SECRET', type: 'secret_text' });
+		const { failed, tolerated } = await run(stage, [
+			'--tolerate-binding',
+			'REHEARSAL_SECRET',
+			'--tolerate-binding',
+			'CONVEX_DEPLOY_KEY'
+		]);
+		expect(failed).toEqual([]);
+		expect(tolerated).toEqual(['REHEARSAL_SECRET']);
+	});
+
+	it('still fails an extra binding outside the tolerated names', async () => {
+		const stage = healthyStage();
+		stage.bindings.push(
+			{ name: 'REHEARSAL_SECRET', type: 'secret_text' },
+			{ name: 'CONVEX_MANAGEMENT_TOKEN', type: 'secret_text' }
+		);
+		const { failed } = await run(stage, ['--tolerate-binding', 'REHEARSAL_SECRET']);
+		expect(failed).toEqual([
+			{ check: 'binding names', failure: 'unexpected CONVEX_MANAGEMENT_TOKEN' }
+		]);
+	});
+
+	it.each(faults)('fails %s when the stage %s', async (check, _case, plant, message) => {
+		const stage = healthyStage();
+		plant(stage);
+		const { failed } = await run(stage);
+		expect(failed.map((finding) => finding.check)).toEqual([check]);
+		expect(failed[0]?.failure).toMatch(message);
+	});
+});
+
+const CLI_LOGGER = `
+import * as Effect from 'effect/Effect';
+import * as Console from 'effect/Console';
+import { ConsoleLogLive } from './node_modules/alchemy/src/Cli/GlobalLog.ts';
+import { captureStdoutAround } from './node_modules/alchemy/src/Cli/JsonConsole.ts';
+const log = Effect.logInfo('Cloudflare: using environment variables\\nsecond line').pipe(
+	Effect.annotateLogs('detail', 'annotation')
+);
+await Effect.runPromise(
+	captureStdoutAround(Effect.andThen(log, Console.log(JSON.stringify({ versionId: 'v1' }, null, 2)))).pipe(
+		Effect.provide(ConsoleLogLive)
+	)
+);
+`;
+
+describe('alchemy state read output', () => {
+	it.each([
+		['json', '0'],
+		['pretty', '3']
+	])('reads the JSON under ALCHEMY_LOG_FORMAT=%s and FORCE_COLOR=%s', async (format, color) => {
+		const spawn = Bun.spawn;
+		const cli = spyOn(Bun, 'spawn').mockImplementation(((
+			_: unknown,
+			options: Parameters<typeof spawn>[1]
+		) => spawn([process.execPath, '-e', CLI_LOGGER], options)) as typeof Bun.spawn);
+		try {
+			const ambient = {
+				...process.env,
+				ALCHEMY_LOG_FORMAT: format,
+				ALCHEMY_LOG_LEVEL: 'debug',
+				FORCE_COLOR: color
+			};
+			expect(await processDeps(ambient).readState('SaasStarter/shadow/Web', true)).toEqual({
+				versionId: 'v1'
+			});
+		} finally {
+			cli.mockRestore();
+		}
+	});
+
+	it('rejects output with a log line before the JSON', () => {
+		expect(() =>
+			stateJson('SaasStarter/shadow/output', '[16:44:17.374] INFO: Cloudflare\nnull\n')
+		).toThrow('alchemy state read SaasStarter/shadow/output printed no JSON.');
+	});
+});

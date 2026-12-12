@@ -74,6 +74,7 @@ describe('deployment pipeline', () => {
 			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
+			'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:start',
 			'config',
 			'bun run build'
 		]);
@@ -108,6 +109,7 @@ describe('deployment pipeline', () => {
 			'bunx convex env list --include-values --deployment-name preview-backend',
 			'bunx convex run --deployment-name preview-backend previewDev:ensurePreviewAdmin',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
+			'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:start',
 			'config',
 			'bun run build',
 			'bunx convex env get PREVIEW_GENERATION --deployment-name preview-backend'
@@ -165,6 +167,7 @@ describe('deployment pipeline', () => {
 			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
+			'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:start',
 			'config',
 			'bun run build'
 		]);
@@ -177,6 +180,7 @@ describe('deployment pipeline', () => {
 			'codegen',
 			'bun x convex deploy',
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
+			'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:start',
 			'config',
 			'bun run build'
 		]);
@@ -225,6 +229,45 @@ describe('deployment pipeline', () => {
 		expect(h.events).not.toContain('bun run build');
 		expect(h.writeConfig).not.toHaveBeenCalled();
 	});
+	it('builds only after organization provisioning reads complete', async () => {
+		vi.useFakeTimers();
+		try {
+			const provisioning = (status: () => string) => (request: SpawnRequest) =>
+				request.args.some((arg) => arg.startsWith('organizations/provisioningMigration:'))
+					? { stdout: JSON.stringify({ version: 1, status: status(), processed: 250 }) }
+					: defaultReply(request);
+			const running = harness(
+				productionEnv,
+				provisioning(() => 'running')
+			);
+			const refused = expect(main(running.execution, running.options)).rejects.toThrow(
+				'Organization provisioning migration has not completed'
+			);
+			await vi.runAllTimersAsync();
+			await refused;
+			expect(running.events).not.toContain('bun run build');
+			expect(running.writeConfig).not.toHaveBeenCalled();
+
+			let polls = 0;
+			const finishing = harness(
+				productionEnv,
+				provisioning(() => (++polls < 3 ? 'running' : 'complete'))
+			);
+			const built = main(finishing.execution, finishing.options);
+			await vi.runAllTimersAsync();
+			await built;
+			expect(
+				finishing.events.filter((event) => event.includes('organizations/provisioningMigration:'))
+			).toEqual([
+				'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:start',
+				'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:status',
+				'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:status'
+			]);
+			expect(finishing.events.at(-1)).toBe('bun run build');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 	it('reports once and sets the failure exit code at the entry boundary', async () => {
 		const saved = process.exitCode ?? 0;
 		try {
@@ -272,18 +315,6 @@ describe('deployment pipeline', () => {
 
 describe('release gates around the push', () => {
 	const push = 'bun x convex deploy';
-
-	it('runs every preparation step before the push', async () => {
-		const h = harness();
-		await main(h.execution, h.options);
-		const pushedAt = h.events.indexOf(push);
-		const preparation = ['bunx convex env list --include-values --prod', EMAILS, 'codegen'];
-		expect(pushedAt).toBeGreaterThan(-1);
-		for (const step of preparation) {
-			expect(h.events).toContain(step);
-			expect(h.events.indexOf(step)).toBeLessThan(pushedAt);
-		}
-	});
 
 	it('fails before the push when the email generation fails', async () => {
 		const h = harness(productionEnv, (request) =>

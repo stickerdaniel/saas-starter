@@ -1,13 +1,10 @@
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './utils/test';
-import { servedByDevServer } from './utils/dev-server';
 
 // Cheaper layers rejected because: the menu's chunk loads on first activation,
 // and only a browser orders the real pointer, touch and key events against a
-// chunk that is still on the network, moves focus, and runs the reload app.html
-// performs when that chunk fails. A request never opens a menu.
-
-type SentinelWindow = Window & { __reloadSentinel?: boolean };
+// chunk that is still on the network and moves focus. A request never opens a
+// menu.
 
 /** A light prerendered page with the marketing header. */
 const PAGE = '/en/privacy';
@@ -120,12 +117,6 @@ async function expectOpensOnceAfterRelease(page: Page, activation: Activation) {
 	await expect(languageTrigger(page)).toBeFocused();
 }
 
-test('the language menu loads once the page is idle', async ({ page }) => {
-	await openPage(page);
-
-	await expect(languageTrigger(page)).toHaveAttribute('data-dropdown-menu-trigger', '');
-});
-
 test.describe('language menu on first activation', () => {
 	test.beforeEach(async ({ page }) => {
 		await page.addInitScript(() => {
@@ -165,42 +156,6 @@ test.describe('language menu on first activation', () => {
 				keyboard: false,
 				start: (page) => languageTrigger(page).tap()
 			});
-		});
-	});
-
-	test.describe('when its chunk fails', () => {
-		test('reloads the page once', async ({ page }) => {
-			await openPage(page);
-			test.skip(
-				await servedByDevServer(page),
-				'Vite fires vite:preloadError only from the preload helper of a build'
-			);
-			let failing = true;
-			page.on('request', (request) => {
-				if (request.isNavigationRequest()) failing = false;
-			});
-			await page.route('**/*', (route) =>
-				failing && route.request().resourceType() === 'script'
-					? route.abort('failed')
-					: route.fallback()
-			);
-			await page.evaluate(() => {
-				(window as SentinelWindow).__reloadSentinel = true;
-			});
-
-			// Hovering starts the load; this page has no other chunk to load.
-			await languageTrigger(page).hover();
-
-			await expect
-				.poll(() =>
-					page.evaluate(() => sessionStorage.getItem('sk:preload-reloaded')).catch(() => null)
-				)
-				.toBe('1');
-			await expect
-				.poll(() =>
-					page.evaluate(() => (window as SentinelWindow).__reloadSentinel).catch(() => true)
-				)
-				.toBeUndefined();
 		});
 	});
 });

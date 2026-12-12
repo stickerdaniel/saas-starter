@@ -14,6 +14,10 @@
  * responses are `Cache-Control: public, no-cache` so new shells do not persist
  * across deploys.
  *
+ * Wrangler copies every secret of the latest Worker version into the next one, so a
+ * secret that an older, unfiltered upload added survives the filtered deploy. The deploy
+ * therefore deletes each Worker secret whose name is a `@tag(deploy)` item.
+ *
  * Set as the production deploy command in CF Workers Builds dashboard.
  * The purge is a no-op unless both CF_PURGE_TOKEN and CF_ZONE_ID are set, so forks
  * without a custom domain keep plain deploy behavior.
@@ -29,19 +33,13 @@ import {
 	checkAborted,
 	createDeploymentExecution,
 	DeploymentError,
-	requestJson,
-	requireCommand
+	requestJson
 } from './release/execution';
+import { pruneDeploySecrets, uploadWorker } from './deploy/worker-upload';
 
 export async function main(execution = createDeploymentExecution()): Promise<void> {
-	requireCommand(
-		await execution.run({
-			command: 'bunx',
-			args: ['varlock-wrangler', 'deploy'],
-			output: 'inherit'
-		}),
-		'Cloudflare deployment failed.'
-	);
+	await uploadWorker(execution, ['varlock-wrangler', 'deploy'], 'Cloudflare deployment failed.');
+	await pruneDeploySecrets(execution);
 	const token = execution.env.CF_PURGE_TOKEN;
 	const zoneId = execution.env.CF_ZONE_ID;
 	if (!token || !zoneId) {

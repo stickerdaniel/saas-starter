@@ -10,10 +10,19 @@
  */
 
 import { components } from '../../../convex/_generated/api';
+import type { Doc } from '../../../convex/_generated/dataModel';
 import type { MutationCtx } from '../../../convex/_generated/server';
 import { isClosed } from '../../account/lifecycle';
 
 export const PREVIEW_ADMIN_EMAIL = 'admin@preview.dev';
+
+export const PREVIEW_ADMIN_MUTED_PREFERENCES = {
+	notifyNewSupportTickets: false,
+	notifyUserReplies: false,
+	notifyNewSignups: false,
+	notifyNewCustomers: false,
+	notifyCancellations: false
+} as const satisfies Partial<Doc<'adminNotificationPreferences'>>;
 
 function normalizeNotificationEmail(email: string): string {
 	return email.trim().toLowerCase();
@@ -68,15 +77,7 @@ export async function syncAdminPreferences(
 	const now = Date.now();
 	const email = normalizeNotificationEmail(args.email);
 	const receivesAdminNotifications = !isPreviewAdminEmail(email);
-	const previewAdminPatch = receivesAdminNotifications
-		? {}
-		: {
-				notifyNewSupportTickets: false,
-				notifyUserReplies: false,
-				notifyNewSignups: false,
-				notifyNewCustomers: false,
-				notifyCancellations: false
-			};
+	const previewAdminPatch = receivesAdminNotifications ? {} : PREVIEW_ADMIN_MUTED_PREFERENCES;
 
 	// Check if preference already exists for this user
 	const existing = await ctx.db

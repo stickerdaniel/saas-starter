@@ -25,9 +25,11 @@ import journeyCaptureStarts from "./tables/journeyCaptureStarts";
 import messages from "./tables/messages";
 import oauthConnectionUses from "./tables/oauthConnectionUses";
 import oauthGrantEpochs from "./tables/oauthGrantEpochs";
+import organizationProvisioningMigration from "./tables/organizationProvisioningMigration";
 import passkeyNudgeDismissals from "./tables/passkeyNudgeDismissals";
 import pendingAdminNotifications from "./tables/pendingAdminNotifications";
 import personalEmailSuppressions from "./tables/personalEmailSuppressions";
+import productTours from "./tables/productTours";
 import supportAgentPrompts from "./tables/supportAgentPrompts";
 import supportMessageContexts from "./tables/supportMessageContexts";
 import supportNotificationReceipts from "./tables/supportNotificationReceipts";
@@ -60,9 +62,11 @@ export default $defineSchema({
   messages: $Table.tableDefinition(messages),
   oauthConnectionUses: $Table.tableDefinition(oauthConnectionUses),
   oauthGrantEpochs: $Table.tableDefinition(oauthGrantEpochs),
+  organizationProvisioningMigration: $Table.tableDefinition(organizationProvisioningMigration),
   passkeyNudgeDismissals: $Table.tableDefinition(passkeyNudgeDismissals),
   pendingAdminNotifications: $Table.tableDefinition(pendingAdminNotifications),
   personalEmailSuppressions: $Table.tableDefinition(personalEmailSuppressions),
+  productTours: $Table.tableDefinition(productTours),
   supportAgentPrompts: $Table.tableDefinition(supportAgentPrompts),
   supportMessageContexts: $Table.tableDefinition(supportMessageContexts),
   supportNotificationReceipts: $Table.tableDefinition(supportNotificationReceipts),

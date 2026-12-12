@@ -1,0 +1,144 @@
+import type { Owner } from '../../.agents/skills/upstream-sync/layout/v3';
+import { startProseWorkers } from '../english-policy/workers';
+import { checkBannedPatterns } from './banned-patterns';
+import type { LintProject } from './layout';
+import { checkFormatting } from './prettier';
+import { checkEnglishProse, checkLiteralControlCharacters, englishProseFiles } from './prose';
+import { runCommand, startCommand, type CommandLine } from './process';
+import { printHeader } from './report';
+import { commandLine, type CheckRun } from './run';
+import { checkSpelling } from './spelling';
+
+type LintProjectState = 'no named file' | 'no creator package' | 'starts';
+
+/** Each whole-project linter of the layout, and whether this run starts it. */
+function lintProjectsOf<O extends Owner>(run: CheckRun<O>) {
+	const { layout, mode, ledgerInputs } = run;
+	const startedByNamedFile = ({ startedBy, startedUnder = '' }: LintProject<Owner>) =>
+		ledgerInputs.some(
+			(file) => file.startsWith(startedUnder) && startedBy.includes(layout.ownerOf(file))
+		);
+	return Object.entries(layout.lintProjects).map(([name, project]) => {
+		const state: LintProjectState =
+			mode !== 'full' && !startedByNamedFile(project)
+				? 'no named file'
+				: project.needsCreatorPackage && run.creatorState === 'absent'
+					? 'no creator package'
+					: 'starts';
+		return { name, project, line: commandLine(layout, project), state } as const;
+	});
+}
+
+/**
+ * A full CI run only asserts, so no check in it writes a file another one reads. The
+ * project-wide linters and the English prose workers start before their steps and run beside
+ * the checks before them; each still reports, and earns ledger credit, at its own step. Other
+ * runs stay sequential: a fix run rewrites files that knip and oxlint read. An early exit kills
+ * the started process groups, which Windows lacks, and a cancelled run leaves them to the
+ * disposable GitHub Actions job, so a local `--ci` run stays sequential too.
+ */
+function startsEarly<O extends Owner>(run: CheckRun<O>): boolean {
+	return (
+		run.ciMode &&
+		run.mode === 'full' &&
+		process.platform !== 'win32' &&
+		process.env.GITHUB_ACTIONS === 'true'
+	);
+}
+
+function startEarly<O extends Owner>(
+	run: CheckRun<O>,
+	projectEslint: CommandLine,
+	oxlint: CommandLine
+) {
+	if (!startsEarly(run)) return undefined;
+	return {
+		eslint: startCommand(...projectEslint),
+		oxlint: startCommand(...oxlint),
+		prose: startProseWorkers(
+			englishProseFiles(run.fullExistingPaths, run.routed.proseKind),
+			2,
+			run.atRoot.cwd
+		)
+	};
+}
+
+/** Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph. */
+export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
+	const { ledger, atRoot, scopedMode } = run;
+	// CI points this at a Bun build whose `bun lint` runs this ESLint config with the
+	// Svelte rules in native code: https://github.com/stickerdaniel/bun/releases
+	const bunLint = process.env.BUN_LINT_BINARY;
+	const eslintFixArgs = run.assertMode ? [] : ['--fix'];
+	const projectEslint: CommandLine = bunLint
+		? [bunLint, ['lint', '--no-script', '--flavor=eslint', ...eslintFixArgs, '.'], atRoot]
+		: ['bun', ['eslint', '.', '--concurrency', '2', ...eslintFixArgs], atRoot];
+	const oxlint: CommandLine = ['bun', ['oxlint'], atRoot];
+	const early = startEarly(run, projectEslint, oxlint);
+
+	await checkSpelling(run);
+	await checkBannedPatterns(run);
+	await checkLiteralControlCharacters(run);
+	await checkEnglishProse(run, early?.prose);
+	await checkFormatting(run);
+
+	printHeader(run.step++, 'ESLint');
+	{
+		const files = ledger.filesFor('eslint');
+		if (!scopedMode) {
+			await (early?.eslint.finish() ?? runCommand(...projectEslint));
+			ledger.ran('eslint');
+		} else if (files.length > 0) {
+			await runCommand('bun', ['eslint', ...eslintFixArgs, ...files], atRoot);
+			ledger.ran('eslint', files.length);
+		} else {
+			console.log('No JS/TS/Svelte files to lint');
+			ledger.ran('eslint', 0);
+		}
+	}
+	console.log('\n');
+
+	printHeader(run.step++, 'oxlint');
+	await (early?.oxlint.finish() ?? runCommand(...oxlint));
+	ledger.ran('oxlint');
+	console.log('\n');
+
+	printHeader(run.step++, 'Workspace graph');
+	await runCommand('bun', ['scripts/check-workspace-graph.ts'], atRoot);
+	ledger.ran('workspace graph');
+	console.log('\n');
+}
+
+/** Knip group: each whole-project knip run of the layout. */
+export async function runKnipChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
+	const { ledger } = run;
+	const lintProjects = lintProjectsOf(run);
+	// knip: unused files, exports and dependencies. Whole-project like oxlint and, like
+	// oxlint, never counted by the ledger toward work on the caller's files. It needs the
+	// generated email module from `bun install`'s postinstall, which CI runs first.
+	// The staged pre-commit gate skips it: knip reads the working tree, so an untracked
+	// scratch file would block an unrelated commit, and the hook stays a fast staged
+	// lint. The pre-push file run and CI's knip scope still fail on new dead code.
+	if (run.mode === 'staged') return;
+	const early = startsEarly(run)
+		? new Map(
+				lintProjects.flatMap(({ name, line, state }) =>
+					state === 'starts' ? [[name, startCommand(...line)] as const] : []
+				)
+			)
+		: undefined;
+	for (const { name, project, line, state } of lintProjects) {
+		printHeader(run.step++, project.title);
+		if (state === 'no named file') {
+			console.log(`No named file of ${project.startedBy.join(', ')}`);
+			ledger.skipped(name, 'no named file of its owners');
+		} else if (state === 'no creator package') {
+			console.log('Generated project has no creator package');
+			ledger.skipped(name, 'creator package removed by setup');
+		} else {
+			await (early?.get(name)?.finish() ?? runCommand(...line));
+			ledger.ran(name);
+		}
+		console.log('\n');
+	}
+}

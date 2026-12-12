@@ -34,18 +34,6 @@ describe('tool UI boundary adapter', () => {
 			});
 		}
 	);
-	it('accepts SDK 7 dynamic tool parts', () => {
-		expect(
-			toToolRenderPart({
-				type: 'dynamic-tool',
-				toolName: 'runtime-tool',
-				state: 'output-available',
-				toolCallId: 'dynamic-1',
-				input: {},
-				output: 'done'
-			})
-		).toMatchObject({ type: 'dynamic-tool', toolCallId: 'dynamic-1', output: 'done' });
-	});
 	it.each(['answer', 42, true, null, ['one'], { value: 'one' }].map((value) => [value]))(
 		'preserves the SDK output %j',
 		(output) => {

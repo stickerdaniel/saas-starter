@@ -5,10 +5,9 @@
  * cap, counting the files of pending sends.
  *
  * Each case renders ChatInput with the props its surface passes: AI chat
- * (`app/ai-chat/thread-chat.svelte`), the visitor support widget and the same
- * widget after a handoff to a human (`customer-support/feedback-widget.svelte`),
- * and admin support (`admin/support/thread-chat.svelte`), each in the full and
- * the compact layout.
+ * (`app/ai-chat/thread-chat.svelte`) and the support widget after a handoff to
+ * a human (`customer-support/feedback-widget.svelte`), each in the full and the
+ * compact layout.
  *
  * The importing test file declares the module mocks: `svelte` as its client
  * runtime, `esm-env`, the haptic hook, `./ChatAttachments.svelte`,
@@ -42,10 +41,6 @@ const profile: UploadProfile = {
 const surfaces = [
 	{ surface: 'AI chat' as const, props: { showFileButton: true, showHandoffButton: false } },
 	{
-		surface: 'visitor support' as const,
-		props: { showCameraButton: true, showFileButton: true, showHandoffButton: true }
-	},
-	{
 		surface: 'human handoff' as const,
 		props: {
 			showCameraButton: true,
@@ -53,8 +48,7 @@ const surfaces = [
 			showHandoffButton: true,
 			isHumanOnly: true
 		}
-	},
-	{ surface: 'admin support' as const, props: { showFileButton: true } }
+	}
 ];
 export const layouts = [
 	{ layout: 'full', compact: false },

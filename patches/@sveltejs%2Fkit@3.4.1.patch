@@ -1,0 +1,19 @@
+diff --git a/src/runtime/server/fetch.js b/src/runtime/server/fetch.js
+index 004a518dbeebfe0f27711d32c4ceb00dcd1d699a..d1ea4d170284a22323e9b1de815a941ab2ea6782 100644
+--- a/src/runtime/server/fetch.js
++++ b/src/runtime/server/fetch.js
+@@ -81,9 +81,11 @@ export function create_fetch({ event, state, get_cookie_header, set_internal })
+ 
+ 				// handle fetch requests for static assets. e.g. prebaked data, etc.
+ 				// we need to support everything the browser's fetch supports
+-				const filename = (
+-					decoded.startsWith(paths.assets) ? decoded.slice(paths.assets.length) : decoded
+-				).slice(1);
++				const pathname = decoded.startsWith(paths.assets)
++					? decoded.slice(paths.assets.length)
++					: decoded;
++				const filename =
++					__SVELTEKIT_DEV__ && pathname.startsWith('/@fs') ? pathname : pathname.slice(1);
+ 				const filename_html = `${filename}/index.html`; // path may also match path/index.html
+ 
+ 				const is_asset = manifest.assets.has(filename) || filename in manifest.server_assets;

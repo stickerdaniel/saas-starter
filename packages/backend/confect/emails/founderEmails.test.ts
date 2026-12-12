@@ -351,17 +351,6 @@ const feedbackSends = () =>
 	founderSends().filter((email) => template(email) === 'founder-feedback');
 
 describe('founder welcome email', () => {
-	it('welcomes signups as the contact person', async () => {
-		const t = harness();
-		await contactWith(t);
-		const userId = await signUp(t);
-		await drainScheduled(t);
-
-		expect(founderSends().map(template)).toEqual(['founder-welcome']);
-		expect(founderSends()[0]!.from).toBe('Sam <founder@example.com>');
-		expect((await welcomeRows(t, userId))[0]).toMatchObject({ status: 'sent' });
-	});
-
 	it('welcomes an OAuth signup 30 minutes after the account is created', async () => {
 		const t = harness();
 		await contactWith(t);

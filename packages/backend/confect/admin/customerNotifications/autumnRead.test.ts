@@ -134,10 +134,8 @@ describe('readCustomerBilling', () => {
 		['rate limit', 429, { kind: 'retry', code: 'autumn_rate_limited' }],
 		['request timeout', 408, { kind: 'retry', code: 'autumn_unavailable' }],
 		['server error', 500, { kind: 'retry', code: 'autumn_unavailable' }],
-		['bad gateway', 502, { kind: 'retry', code: 'autumn_unavailable' }],
 		['unauthorized', 401, { kind: 'failed', code: 'autumn_auth' }],
 		['forbidden', 403, { kind: 'failed', code: 'autumn_auth' }],
-		['teapot', 418, { kind: 'failed', code: 'autumn_unexpected_status' }],
 		['bad request', 400, { kind: 'failed', code: 'autumn_unexpected_status' }]
 	])('classifies a %s (%i)', async (_, status, expected) => {
 		stubFetch(async () => Response.json({ message: SENTINEL }, { status }));

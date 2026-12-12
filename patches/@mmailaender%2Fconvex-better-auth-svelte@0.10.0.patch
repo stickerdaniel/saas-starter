@@ -1,5 +1,5 @@
 diff --git a/dist/svelte/client.svelte.js b/dist/svelte/client.svelte.js
-index f69905e481b7a6a4cd1dac0ae2b79a1d33b7b0d0..8b901b66798a438a818f60e6fe6b638cb6021ef7 100644
+index f69905e481b7a6a4cd1dac0ae2b79a1d33b7b0d0..b23a37ae9ef78f10769fe6759a75587902444205 100644
 --- a/dist/svelte/client.svelte.js
 +++ b/dist/svelte/client.svelte.js
 @@ -4,8 +4,10 @@ import { beforeNavigate } from '$app/navigation';
@@ -15,3 +15,21 @@ index f69905e481b7a6a4cd1dac0ae2b79a1d33b7b0d0..8b901b66798a438a818f60e6fe6b638c
  /* -------------------------------------------------------------------------- */
  /*                          Public entrypoint                                 */
  /* -------------------------------------------------------------------------- */
+@@ -238,9 +240,16 @@ function createSvelteAuthClientBrowser({ authClient, convexUrl, convexClient: pa
+     const fetchAccessToken = makeFetchAccessTokenBrowser(authClient, () => sessionData, () => authOperationPending, () => authOpSettledPromise, logVerbose);
+     // 3. Delegate entire auth state machine to setupAuth
+     const serverState = getServerState?.();
++    // setupAuth re-runs client.setAuth whenever a value it reads changes, so it
++    // reads only the session id. A refetch of the same session keeps the Convex
++    // token handshake, where a superseded handshake would resume the socket
++    // before the next one has a token. Sign-in, sign-out and a replaced session
++    // (a password change, impersonation) restart it, so the socket never keeps
++    // a deleted session's token.
++    const sessionId = $derived(sessionData?.session.id ?? null);
+     setupAuth(() => ({
+         isLoading: sessionPending,
+-        isAuthenticated: !!sessionData,
++        isAuthenticated: sessionId !== null,
+         fetchAccessToken
+     }), serverState ? { initialState: { isAuthenticated: serverState.isAuthenticated } } : undefined);
+     // 4. Set additional context for our enhanced useAuth (fetchAccessToken)

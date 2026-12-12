@@ -6,7 +6,7 @@ Guides for building a product on this template, from the first local run to prod
 
 - [Introduction](introduction.md): why you can build on it, the feedback loop after launch, and how template updates reach your product.
 - [Getting started](getting-started.md): create a project, run it locally, use a Convex cloud dev deployment, and rebrand it.
-- [Choose an update model](update-models.md): CLI copy, shared-history clone, or fork, and how template changes and fixes travel between them.
+- [Receive starter updates](update-models.md): how template changes reach a CLI project or an existing clone or fork, and how fixes travel back.
 - [Deployment](deployment/README.md): preview deployments per pull request, Cloudflare Workers, Vercel, production, self-hosting, and custom domains.
 - [Features](features/README.md): what each feature does for your product and where its code starts.
 - [Environment variables](reference/environment.md): every variable and where it needs to be set.

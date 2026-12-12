@@ -3,6 +3,7 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getPreviewBypass } from '../e2e/utils/preview-bypass';
+import { httpFailure } from './http-failure';
 import { required } from '@repo/tooling/src/required.ts';
 
 export function shardCount(value: string | undefined): number {
@@ -183,7 +184,7 @@ export async function fetchJson(
 	});
 	const read = async () => {
 		const response = await fetcher(url, { ...init, signal: controller.signal });
-		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		if (!response.ok) throw new Error(await httpFailure(response));
 		const body = await response.text();
 		try {
 			return JSON.parse(body) as unknown;
@@ -376,8 +377,13 @@ function servedRevision(version: unknown): string {
 export function assertMetadata(
 	version: unknown,
 	config: unknown,
-	expected: { sha: string; convexUrl: string; convexSiteUrl: string }
+	expected: { sha: string; convexUrl: string; convexSiteUrl: string; versionId?: string }
 ) {
+	const servedVersion = (config as { versionId?: unknown } | null | undefined)?.versionId;
+	if (expected.versionId !== undefined && servedVersion !== expected.versionId)
+		throw new RevisionMismatch(
+			`Preview version changed: served ${JSON.stringify(servedVersion ?? null).slice(0, 80)}, expected ${expected.versionId}`
+		);
 	if (
 		!version ||
 		typeof version !== 'object' ||
@@ -420,12 +426,7 @@ export function assertBuildMetadata(
 	const served = (config ?? {}) as {
 		sourceSha?: unknown;
 		buildUuid?: unknown;
-		versionId?: unknown;
 	};
-	if (expected.versionId !== undefined && served.versionId !== expected.versionId)
-		throw new RevisionMismatch(
-			`Preview version changed: served ${JSON.stringify(served.versionId ?? null).slice(0, 80)}, expected ${expected.versionId}`
-		);
 	if (served.sourceSha !== expected.sha || served.buildUuid !== expected.buildUuid) {
 		const [uuid, source] = [served.buildUuid, served.sourceSha].map((value) =>
 			JSON.stringify(value ?? null).slice(0, 80)
@@ -642,7 +643,10 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 			`matrix=${JSON.stringify(matrix)}\ncount=${count}\nbackend-key=${backendKey(process.env.PUBLIC_CONVEX_URL!)}\n`
 		);
 	} else if (mode === 'check') {
-		assertMetadata(...(await metadata()), expectedTarget());
+		assertMetadata(...(await metadata()), {
+			...expectedTarget(),
+			versionId: process.env.E2E_VERSION_ID || undefined
+		});
 	} else if (mode === 'check-cf-build') {
 		await waitForBuild(
 			metadata,

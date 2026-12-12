@@ -27,9 +27,9 @@
 //
 // Worker accounts. A project that sets `signedInAs` gives each worker process
 // its own user ("E2E Test User") and admin, so no two workers share a session,
-// an upload budget or a support history. The worker creates both on first use,
-// signs each in through the form and saves the browser state; every context then
-// starts signed in as the `signedInAs` account. A spec reads the credentials
+// an upload budget or a support history. The worker creates both on first use
+// (locally, before its first test), signs each in through the form and saves the browser state; every context then
+// starts signed in as the `signedInAs` account with the app tour completed. A spec reads the credentials
 // from `workerAccounts`, and an explicit `test.use({ storageState })` still
 // wins, so anonymous specs stay anonymous:
 //
@@ -50,6 +50,7 @@ import {
 } from '@playwright/test';
 import { createTestAccount, runnerSecrets, signInAsTestUser } from './auth';
 import { ownedRunId, ownTestEmail } from './owned-test-data';
+import { completeAppTour } from './tour';
 import {
 	appEntryName,
 	failedAppRequest,
@@ -157,6 +158,7 @@ async function saveSignedInState(browser: Browser, account: WorkerAccount, worke
 	try {
 		await collectInto(context, collector);
 		await signInAsTestUser(await context.newPage(), account);
+		await completeAppTour(context.request);
 		await context.storageState({ path: account.storageState });
 	} catch (error) {
 		if (!collector.appRequestFailures.length) throw error;
@@ -264,8 +266,10 @@ export const test = base.extend<ClientErrorFixtures, WorkerAccountFixtures>({
 		// Two sign-ups and two form sign-ins. Locally the first sign-in pays the
 		// cold route compile: observed 2026-10-15, the sign-in HTML arrived after
 		// 25.7 s, and /app compiles next. Each sign-in gets SIGN_IN_TIMEOUT_MS, the
-		// 90 s it had as a setup project.
-		{ scope: 'worker', timeout: 180_000 }
+		// 90 s it had as a setup project. Locally every worker provisions before its
+		// first test, so a spec that signs in anonymously inside its own 30 s budget
+		// never meets that compile.
+		{ scope: 'worker', timeout: 180_000, auto: !process.env.CI }
 	],
 	workerAccounts: [
 		async ({ provisionedAccounts }, use) => {

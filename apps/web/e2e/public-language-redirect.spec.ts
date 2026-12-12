@@ -15,26 +15,6 @@ test.describe('bare-path language redirect', () => {
 		expect(response.headers()['location']).toMatch(/\/de\/pricing$/);
 	});
 
-	test('falls back to Accept-Language when no cookie is set', async ({ request }) => {
-		const response = await request.get('/pricing', {
-			maxRedirects: 0,
-			headers: { 'Accept-Language': 'fr-FR,fr;q=0.9' }
-		});
-
-		expect(response.status()).toBe(307);
-		expect(response.headers()['location']).toMatch(/\/fr\/pricing$/);
-	});
-
-	test('the cookie beats a conflicting Accept-Language header', async ({ request }) => {
-		const response = await request.get('/pricing', {
-			maxRedirects: 0,
-			headers: { Cookie: 'lang_pref=de', 'Accept-Language': 'fr' }
-		});
-
-		expect(response.status()).toBe(307);
-		expect(response.headers()['location']).toMatch(/\/de\/pricing$/);
-	});
-
 	test('a tampered cookie is ignored and Accept-Language is used', async ({ request }) => {
 		const response = await request.get('/pricing', {
 			maxRedirects: 0,

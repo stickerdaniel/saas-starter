@@ -48,9 +48,22 @@ export function cliRequest(request: SpawnRequest): SpawnRequest {
 
 export function defaultReply(spawned: SpawnRequest): Reply {
 	const request = cliRequest(spawned);
-	if (request.args.some((arg) => arg.startsWith('aiChat/activityMigration:'))) {
+	if (
+		request.args.some(
+			(arg) =>
+				arg.startsWith('aiChat/activityMigration:') ||
+				arg.startsWith('organizations/provisioningMigration:')
+		)
+	) {
 		return { stdout: JSON.stringify({ version: 1, status: 'complete', processed: 0 }) };
 	}
+	if (request.args[0] === 'varlock' && request.args[1] === 'load') {
+		const config = request.args.includes('--filter')
+			? { CONVEX_DEPLOY_KEY: {} }
+			: { PUBLIC_CONVEX_URL: {} };
+		return { stdout: JSON.stringify({ config }) };
+	}
+	if (request.args[0] === 'wrangler' && request.args[1] === 'secret') return { stdout: '[]' };
 	if (request.args[0] === 'convex' && request.args[1] === 'deploy') {
 		return {
 			stderr: '✔ Deployed Convex functions to https://preview-backend.eu-west-1.convex.cloud\n'

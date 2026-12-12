@@ -37,7 +37,6 @@ afterEach(async () => {
 describe('the docs Markdown', () => {
 	it.each([
 		['a link', '- [ ] Read [the code page](/en/docs/reference/code)', ['Read the code page']],
-		['emphasis', '- [ ] **Bold task** with _more_ text', ['Bold task with more text']],
 		['inline code', '- [x] Run `bun run build` first', ['Run bun run build first']],
 		['an image', '- [ ] Compare ![the logo](/logo.svg) here', ['Compare the logo here']],
 		[

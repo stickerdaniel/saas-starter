@@ -1,8 +1,14 @@
-<script>
+<script lang="ts">
 	import { T, getTranslate } from '@tolgee/svelte';
 	import { localizedHref } from '#lib/utils/i18n.js';
+	import { authPageURL } from '#lib/utils/url.js';
+
+	let { gettingStartedPath }: { gettingStartedPath: string | undefined } = $props();
 
 	const { t } = getTranslate();
+	const liveChatHref = $derived(
+		authPageURL(localizedHref('/signup'), localizedHref('/app/community-chat'))
+	);
 
 	import { Marquee } from '#lib/components/spell/marquee/index.js';
 	import ProgressiveBlur from '../magic/ProgressiveBlur.svelte';
@@ -33,13 +39,20 @@
 					<div
 						class="mt-12 flex flex-col items-center justify-center gap-2 sm:flex-row lg:justify-start"
 					>
-						<HeroFiveCta emphasis="primary" href={localizedHref('/signup')}>
-							<span class="text-nowrap"><T keyName="hero.cta" /></span>
-							<LearnMoreChevron class="ml-1" />
-						</HeroFiveCta>
-						<HeroFiveCta emphasis="demo" href="?support=open" data-sveltekit-reset="false">
-							<span class="text-nowrap"><T keyName="hero.cta_demo" /></span>
-						</HeroFiveCta>
+						{#if gettingStartedPath}
+							<HeroFiveCta emphasis="primary" href={localizedHref(gettingStartedPath)}>
+								<span class="text-nowrap"><T keyName="hero.cta" /></span>
+								<LearnMoreChevron class="ml-1" />
+							</HeroFiveCta>
+							<HeroFiveCta emphasis="secondary" href={liveChatHref}>
+								<span class="text-nowrap"><T keyName="hero.cta_live_chat" /></span>
+							</HeroFiveCta>
+						{:else}
+							<HeroFiveCta emphasis="primary" href={liveChatHref}>
+								<span class="text-nowrap"><T keyName="hero.cta_live_chat" /></span>
+								<LearnMoreChevron class="ml-1" />
+							</HeroFiveCta>
+						{/if}
 					</div>
 				</div>
 			</div>

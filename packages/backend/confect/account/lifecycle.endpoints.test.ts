@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { createHash, randomBytes } from 'node:crypto';
+import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
 import { authComponent } from '../authServer';
-import { REOPEN_COOLDOWN_MS } from './closure';
+import { appRateLimiter } from '../rateLimit';
+import { REOPEN_COOLDOWN_MS } from './reopenCooldown';
 import {
 	HOUR,
 	PASSWORD,
@@ -37,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
+	vi.unstubAllGlobals();
 });
 
 const post = (body: unknown, cookie?: string, headers: Record<string, string> = {}) => ({
@@ -85,6 +88,73 @@ const ban = (t: Harness, userId: string) =>
 	});
 
 const sessionRows = (t: Harness, userId: string) => rawRows(t, 'session', 'userId', userId);
+
+describe('closing an account through an impersonation session', () => {
+	const refusal = (call: Promise<unknown>) =>
+		call.then(
+			(value) => ({ resolved: value }),
+			(error: unknown) => (error instanceof ConvexError ? error.data : String(error))
+		);
+
+	it('refuses the session an admin impersonates with, also after its user became an admin', async () => {
+		vi.stubEnv('CAPABILITY_PROFILE', 'local');
+		vi.stubEnv('AUTUMN_SECRET_KEY', undefined);
+		const t = harness();
+		const impersonator = await createUser(t, { role: 'admin', password: PASSWORD });
+		const impersonated = await createUser(t);
+		const promoter = await createUser(t, { role: 'admin' });
+		const target = await createUser(t);
+		const started = await t.fetch(
+			'/api/auth/admin/impersonate-user',
+			post({ userId: impersonated.id }, await cookieSession(t, impersonator.email))
+		);
+		expect(started.status).toBe(200);
+		const [session] = (await sessionRows(t, impersonated.id)).filter(
+			(row) => row.impersonatedBy === impersonator.id
+		);
+		const caller = t.withIdentity({ subject: impersonated.id, sessionId: session!._id });
+		const billing = vi.fn<typeof fetch>(async () => new Response('{}', { status: 404 }));
+		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_closure');
+		vi.stubGlobal('fetch', billing);
+		const close = () =>
+			refusal(caller.action(api.account.closure.closeAccount, { userId: target.id }));
+		expect(await close()).toEqual({ code: 'ADMIN_ACCESS_REQUIRED' });
+
+		const promoterSession = await createSession(t, promoter.id);
+		await t
+			.withIdentity({ subject: promoter.id, sessionId: promoterSession.id })
+			.mutation(api.admin.mutations.setUserRole, { userId: impersonated.id, role: 'admin' });
+		expect((await rawRows(t, 'user', '_id', impersonated.id))[0]?.role).toBe('admin');
+		expect(await sessionRows(t, impersonated.id)).toContainEqual(
+			expect.objectContaining({ _id: session!._id, impersonatedBy: impersonator.id })
+		);
+
+		expect(await close()).toEqual({ code: 'ADMIN_IMPERSONATION_NOT_ALLOWED' });
+		expect(
+			await refusal(caller.mutation(internal.account.closure.commit, { userId: target.id }))
+		).toEqual({ code: 'ADMIN_IMPERSONATION_NOT_ALLOWED' });
+		expect(billing).not.toHaveBeenCalled();
+		expect(
+			await t.run(
+				async (ctx) =>
+					(await appRateLimiter.getValue(ctx, 'closeAccount', { key: impersonated.id })).value
+			)
+		).toBe(5);
+		expect((await rawRows(t, 'user', '_id', target.id))[0]?.closedAt ?? null).toBeNull();
+		expect(
+			await t.run((ctx) =>
+				ctx.db
+					.query('oauthGrantEpochs')
+					.withIndex('by_userId', (q) => q.eq('userId', target.id))
+					.unique()
+			)
+		).toBeNull();
+		const jobs = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
+		expect(jobs.map((job) => job.name)).not.toContain('account/closure:continueCleanup');
+		const audit = await t.run((ctx) => ctx.db.query('adminAuditLogs').take(100));
+		expect(audit.filter((row) => row.action === 'close_account')).toEqual([]);
+	});
+});
 
 describe('session resolution of a closed account', () => {
 	it('returns no session by cookie or bearer and refuses a Convex token', async () => {
@@ -815,20 +885,20 @@ describe('authority after a close and a reopen', () => {
 		vi.stubEnv('CAPABILITY_PROFILE', 'local');
 		vi.stubEnv('AUTUMN_SECRET_KEY', undefined);
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		const admin = await createUser(t, { role: 'admin' });
+		const adminSession = await createSession(t, admin.id);
 		try {
-			const session = await createSession(t, user.id);
+			await createSession(t, user.id);
 			await expect(
 				t
-					.withIdentity({ subject: user.id, sessionId: session.id })
-					.action(internal.account.closure.close, {})
-			).resolves.toEqual({ ok: true });
+					.withIdentity({ subject: admin.id, sessionId: adminSession.id })
+					.action(api.account.closure.closeAccount, { userId: user.id })
+			).resolves.toEqual({ success: true });
 			await t.finishAllScheduledFunctions(vi.runAllTimers);
 		} finally {
 			vi.useRealTimers();
 		}
 		await closeAccount(t, user.id, Date.now() - REOPEN_COOLDOWN_MS);
-		const admin = await createUser(t, { role: 'admin' });
-		const adminSession = await createSession(t, admin.id);
 		await expect(
 			t
 				.withIdentity({ subject: admin.id, sessionId: adminSession.id })

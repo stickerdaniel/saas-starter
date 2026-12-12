@@ -19,6 +19,10 @@ import { ActiveUploads } from '#lib/hooks/active-uploads.svelte.ts';
 import { updated } from './test-fixtures/updated-state.svelte.ts';
 import UploadGuardNoticeHarness from './test-fixtures/UploadGuardNoticeHarness.svelte';
 
+// The toaster chunk loads on the first toast. Transforming it cold under CPU load
+// outlasts a waitFor, and Vitest does not time the file's collection.
+await import('@repo/ui/testing/src/components/ui/sonner/sonner.svelte');
+
 let component: ReturnType<typeof mount> | undefined;
 
 afterEach(async () => {

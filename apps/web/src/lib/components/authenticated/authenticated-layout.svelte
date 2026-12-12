@@ -9,7 +9,7 @@
 	import AuthConnectionFallback from './auth-connection-fallback.svelte';
 	import { ScrollArea } from '@repo/ui/src/components/ui/scroll-area/index.ts';
 	import type { Snippet } from 'svelte';
-	import type { NavSubItem, SidebarConfig, User } from './types';
+	import type { NavSubItem, ShellTour, SidebarConfig, User } from './types';
 	import { onMount } from 'svelte';
 
 	interface Props {
@@ -27,6 +27,7 @@
 		onLoadMoreThreads?: () => void;
 		/** Persisted sidebar open/collapsed state, read server-side for a flash-free first paint */
 		sidebarOpen?: boolean;
+		tour?: ShellTour;
 	}
 
 	let {
@@ -39,8 +40,11 @@
 		threadSubItems,
 		threadsHasMore = false,
 		onLoadMoreThreads,
-		sidebarOpen
+		sidebarOpen,
+		tour
 	}: Props = $props();
+
+	let sidebarElement = $state<HTMLElement | null>(null);
 
 	const passkeyNudge = new PasskeyNudgeClaim(() => routePrefix === 'app');
 
@@ -69,10 +73,15 @@
 		<Sidebar.Provider
 			open={sidebarOpen}
 			{afterNavigate}
+			holdMobileOpen={tour?.holdsMobileSheet}
 			style="--sidebar-width: calc(var(--spacing) * 72); --header-height: calc(var(--spacing) * 12);"
 			class="h-full overflow-hidden"
 		>
+			{@render tour?.bridge({ sidebarElement })}
 			<AuthenticatedSidebar
+				bind:ref={sidebarElement}
+				mobileSheetContentProps={tour?.sheetContentProps}
+				onStartTour={tour?.requestStart}
 				variant="inset"
 				config={sidebarConfig}
 				{user}
@@ -81,7 +90,7 @@
 				{onLoadMoreThreads}
 			>
 				{#snippet footerStart()}
-					{#if passkeyNudge.offer}
+					{#if passkeyNudge.shows}
 						<SidebarPasskeyOffer nudge={passkeyNudge} />
 					{/if}
 				{/snippet}

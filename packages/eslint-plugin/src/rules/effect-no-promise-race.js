@@ -7,7 +7,7 @@ export default {
 		schema: scopeSchema,
 		messages: {
 			promiseRace:
-				'Promise.race leaves the losing promise running and its timer armed. Use `within(effect, duration, onTimeout)` from src/lib/effect/timeout.ts or `Effect.race`, which interrupt the loser.'
+				'Promise.race leaves the losing promise running and its timer armed. Use `Effect.timeout`, `Effect.race` or a shared helper built on them, which interrupt the loser.'
 		}
 	},
 	create(context) {

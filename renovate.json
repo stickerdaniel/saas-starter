@@ -1,6 +1,10 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["config:best-practices"],
+	"extends": [
+		"config:best-practices",
+		"github>stickerdaniel/pr-guardrails#e18297c227d30246a2fde18526802ec7626f55d9"
+	],
+	"description": "pr-guardrails v1.3.0",
 	"schedule": ["before 6am on Monday"],
 	"updateNotScheduled": false,
 	"lockFileMaintenance": {
@@ -51,6 +55,7 @@
 			"groupName": "all non-major dependencies",
 			"groupSlug": "all-minor-patch",
 			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
 				"!effect",
 				"!/^@effect//",
 				"!/^@confect//",
@@ -78,7 +83,6 @@
 				"eslint-config-prettier",
 				"globals",
 				"oxlint",
-				"@oxlint/plugins",
 				"knip",
 				"svelte-check"
 			],
@@ -113,6 +117,7 @@
 			"groupName": "all major dependencies",
 			"groupSlug": "all-major",
 			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
 				"!effect",
 				"!/^@effect//",
 				"!/^@confect//",
@@ -272,6 +277,7 @@
 			"description": "Pin updates stay outside the regular upgrade groups so a delayed group update does not also block pinning. While version ranges remain in the manifest, OSV matching can still miss the installed vulnerable version. The two ecosystem groups receive their own pin branches.",
 			"matchUpdateTypes": ["pin"],
 			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
 				"!effect",
 				"!/^@effect//",
 				"!/^@confect//",
@@ -334,6 +340,17 @@
 			"matchJsonata": ["isVulnerabilityAlert = true"],
 			"prBodyNotes": [
 				"Bun installs no release that is younger than three days (`minimumReleaseAge` in `bunfig.toml`). If this pull request shows an artifact error for such a release, list the package in `minimumReleaseAgeExcludes` in `bunfig.toml` on this branch, run `bun install`, and commit `bunfig.toml` together with `bun.lock`. Remove the entry once the release is three days old."
+			]
+		},
+		{
+			"description": "infra/ is the deploy stack: a standalone package with its own bun.lock and bunfig.toml, outside the root workspaces. Its packages move as one reviewed branch, after the global groups, so the Effect group of the app does not take its effect. A bump of an Alchemy package or of @distilled.cloud/convex changes the key of its patch, so the branch re-creates or drops each file in infra/patches/ and passes bun run --cwd infra test before it merges.",
+			"matchFileNames": ["infra/package.json"],
+			"groupName": "deploy stack",
+			"groupSlug": "deploy-stack",
+			"rangeStrategy": "pin",
+			"automerge": false,
+			"prBodyNotes": [
+				"This branch updates `infra/package.json` and its own lockfile `infra/bun.lock`, not the root `bun.lock`. Bun installs it with `bun install --frozen-lockfile --cwd infra` and refuses a release younger than three days through `infra/bunfig.toml`. Each Alchemy bump re-creates the patches in `infra/patches/`; `bun run --cwd infra test` decides whether each part is still needed."
 			]
 		}
 	]

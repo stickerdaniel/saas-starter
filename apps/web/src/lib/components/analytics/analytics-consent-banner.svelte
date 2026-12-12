@@ -1,3 +1,18 @@
+<script lang="ts" module>
+	import type { AnalyticsConfig } from '#lib/analytics/config.js';
+	import type { AnalyticsState } from '#lib/analytics/controller.js';
+	import type { Want } from '#lib/interruptions.svelte.ts';
+
+	export function consentWant(
+		config: AnalyticsConfig,
+		state: Pick<AnalyticsState, 'status' | 'bannerOpen'>
+	): Want {
+		if (!config.enabled) return 'none';
+		if (state.bannerOpen) return 'show';
+		return state.status === 'pending' ? 'pending' : 'none';
+	}
+</script>
+
 <script lang="ts">
 	import { T, getTranslate } from '@tolgee/svelte';
 	import { untrack } from 'svelte';
@@ -9,11 +24,17 @@
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
 	import * as Card from '@repo/ui/src/components/ui/card/index.ts';
 	import { analyticsPreferencesContext } from '#lib/analytics/preferences.svelte.ts';
+	import { claim } from '#lib/interruptions.svelte.ts';
 	import { localizedHref } from '#lib/utils/i18n.js';
 
 	const preferences = analyticsPreferencesContext.get();
 	const { t } = getTranslate();
-	const open = $derived(preferences.state.enabled && preferences.state.bannerOpen);
+	const want = $derived(consentWant(preferences.config, preferences.state));
+	// The banner keeps its claim while its element exists, fade-out included, so a lower
+	// interruption such as the passkey offer never appears under it.
+	let present = $state(false);
+	const interruption = claim('consent', () => (present ? 'show' : want));
+	const open = $derived(want === 'show' && interruption.ahead.length === 0);
 
 	function allow(): void {
 		if (!preferences.allow()) toast.error($t('analytics.consent.storage_failed'));
@@ -23,9 +44,18 @@
 		if (!preferences.decline()) toast.error($t('analytics.consent.decline_storage_failed'));
 	}
 
-	// Escape dismisses only a reopened banner; a first visit still needs a choice.
+	// Escape dismisses only a reopened banner; a first visit still needs a choice. The
+	// banner consumes the Escape it handles so later window listeners leave it alone.
 	function onkeydown(event: KeyboardEvent): void {
-		if (open && event.key === 'Escape') preferences.close();
+		if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
+		if (preferences.state.status === 'pending') return;
+		event.preventDefault();
+		preferences.close();
+	}
+
+	function holdClaim(): () => void {
+		present = true;
+		return () => (present = false);
 	}
 
 	// Reopened by the visitor: move focus to the choice they asked for. A first visit
@@ -36,7 +66,8 @@
 
 	// Toast-style rise: fade, short upward travel, slight scale and a cross-blur.
 	// Svelte runs the same css() backwards for the outro, so entering and leaving
-	// differ only in their parameters. Under reduced motion only the fade remains.
+	// differ only in their parameters. Under reduced motion only the fade remains. A banner
+	// that yields to a higher interruption leaves at once, so the two never share the screen.
 	function rise(
 		_node: Element,
 		{ duration, y, scale, blur }: { duration: number; y: number; scale: number; blur: number }
@@ -62,7 +93,8 @@
 	<div
 		class="fixed inset-x-5 bottom-20 z-50 scroll-lock-inset origin-bottom-left rounded-xl shadow-lg sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-sm"
 		in:rise={{ duration: 350, y: 16, scale: 0.97, blur: 2 }}
-		out:rise={{ duration: 200, y: 8, scale: 0.98, blur: 2 }}
+		out:rise={{ duration: interruption.ahead.length > 0 ? 0 : 200, y: 8, scale: 0.98, blur: 2 }}
+		{@attach holdClaim}
 	>
 		<Card.Root
 			{@attach focusWhenReopened}

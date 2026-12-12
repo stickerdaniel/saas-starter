@@ -187,7 +187,7 @@ test.describe('Admin Users Table', () => {
 
 		for (const email of createdSeedEmails) {
 			try {
-				await client.mutation(api.tests.deleteTestUser, {
+				await client.action(api.tests.deleteTestUser, {
 					email,
 					secret: testSecret
 				});

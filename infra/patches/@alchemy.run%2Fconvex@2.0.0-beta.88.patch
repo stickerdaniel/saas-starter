@@ -1,0 +1,139 @@
+diff --git a/lib/Functions.d.ts b/lib/Functions.d.ts
+index b9c05fa..4ea32f2 100644
+--- a/lib/Functions.d.ts
++++ b/lib/Functions.d.ts
+@@ -59,6 +59,14 @@ export type FunctionsProps = FunctionsTarget & {
+      * @default true
+      */
+     memo?: MemoOptions | boolean;
++    /**
++     * How many of the last lines of `convex deploy` output a failed push keeps
++     * in its error. The error reaches the terminal, the run log under
++     * `.alchemy/log` and telemetry, so `0` keeps the output out of all of them,
++     * for example when a schema check prints stored documents.
++     * @default 20
++     */
++    outputTail?: number;
+ };
+ export interface FunctionsAttributes {
+     /** The URL the functions were pushed to. */
+diff --git a/src/EnvironmentVariables.ts b/src/EnvironmentVariables.ts
+index dcbd530..81a8e61 100644
+--- a/src/EnvironmentVariables.ts
++++ b/src/EnvironmentVariables.ts
+@@ -110,6 +110,10 @@ export const EnvironmentVariablesProvider = () =>
+           Effect.catchTag("AuthConfigMissingEnvironmentVariable", () =>
+             session.note("Left variables in place: the pushed auth config reads them."),
+           ),
++          // Nor one the app definition (`convex.config.ts`) declares required.
++          Effect.catchTag("RequiredEnvironmentVariable", () =>
++            session.note("Left variables in place: the app definition requires them."),
++          ),
+         );
+       }),
+     }),
+diff --git a/src/Functions.ts b/src/Functions.ts
+index 315fd66..cfe185a 100644
+--- a/src/Functions.ts
++++ b/src/Functions.ts
+@@ -83,6 +83,14 @@ export type FunctionsProps = FunctionsTarget & {
+    * @default true
+    */
+   memo?: MemoOptions | boolean;
++  /**
++   * How many of the last lines of `convex deploy` output a failed push keeps
++   * in its error. The error reaches the terminal, the run log under
++   * `.alchemy/log` and telemetry, so `0` keeps the output out of all of them,
++   * for example when a schema check prints stored documents.
++   * @default 20
++   */
++  outputTail?: number;
+ };
+ 
+ export interface FunctionsAttributes {
+@@ -446,6 +454,7 @@ export const FunctionsProvider = () =>
+                 rootDir: news.rootDir,
+                 target,
+                 secrets: secretsOf(news.env),
++                outputTail: news.outputTail,
+               }).pipe(
+                 Effect.provide(services),
+                 // Keep the deployment in step with state: the push error is
+@@ -499,6 +508,10 @@ export const FunctionsProvider = () =>
+             Effect.catchTag("AuthConfigMissingEnvironmentVariable", () =>
+               session.note("Left variables in place: the pushed auth config reads them."),
+             ),
++            // Nor one the app definition (`convex.config.ts`) declares required.
++            Effect.catchTag("RequiredEnvironmentVariable", () =>
++              session.note("Left variables in place: the app definition requires them."),
++            ),
+           );
+         }),
+       };
+diff --git a/src/internal/push.ts b/src/internal/push.ts
+index 200f8d6..de81dea 100644
+--- a/src/internal/push.ts
++++ b/src/internal/push.ts
+@@ -60,17 +60,23 @@ export const cliEnvironment = (
+     ),
+   );
+ 
+-/** The last lines of `output`, without colour codes and with every secret replaced. */
+-export const redactOutput = (output: string, secrets: ReadonlyArray<string>): string =>
+-  redactText(
+-    stripVTControlCharacters(output),
+-    secrets.filter((secret) => secret.length >= MIN_SECRET_LENGTH),
+-    "[REDACTED]",
+-  )
+-    .split(/\r?\n|\r/)
+-    .filter((line) => line.trim() !== "")
+-    .slice(-TAIL_LINES)
+-    .join("\n");
++/** The last `lines` lines of `output`, without colour codes and with every secret replaced. */
++export const redactOutput = (
++  output: string,
++  secrets: ReadonlyArray<string>,
++  lines = TAIL_LINES,
++): string =>
++  lines <= 0
++    ? ""
++    : redactText(
++        stripVTControlCharacters(output),
++        secrets.filter((secret) => secret.length >= MIN_SECRET_LENGTH),
++        "[REDACTED]",
++      )
++        .split(/\r?\n|\r/)
++        .filter((line) => line.trim() !== "")
++        .slice(-lines)
++        .join("\n");
+ 
+ const envFileOf = (target: PushTarget) =>
+   target.kind === "cloud"
+@@ -90,6 +96,8 @@ export const runConvexDeploy = Effect.fn(function* (input: {
+   readonly target: PushTarget;
+   /** More values to keep out of the error text, such as secret variables. */
+   readonly secrets: ReadonlyArray<string>;
++  /** How many output lines a failure keeps. */
++  readonly outputTail?: number | undefined;
+ }) {
+   const fs = yield* FileSystem.FileSystem;
+   const path = yield* Path.Path;
+@@ -129,14 +137,15 @@ export const runConvexDeploy = Effect.fn(function* (input: {
+ 
+   const actual = parseDeployedUrl(result.output);
+   if (result.exitCode !== 0 || actual === undefined) {
+-    const outputTail = redactOutput(result.output, secrets);
++    const outputTail = redactOutput(result.output, secrets, input.outputTail);
++    const last = outputTail === "" ? "" : ` Last output:\n${outputTail}`;
+     return yield* new CodePushFailed({
+       exitCode: result.exitCode,
+       outputTail,
+       message:
+         result.exitCode === 0
+-          ? `convex deploy exited 0 but never said where it pushed. Last output:\n${outputTail}`
+-          : `convex deploy failed with exit code ${result.exitCode}. Last output:\n${outputTail}`,
++          ? `convex deploy exited 0 but never said where it pushed.${last}`
++          : `convex deploy failed with exit code ${result.exitCode}.${last}`,
+     });
+   }
+   if (actual !== expected) {

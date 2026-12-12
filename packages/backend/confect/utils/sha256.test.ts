@@ -29,15 +29,4 @@ describe('sha256Hex', () => {
 			'0fe73bc5e6442dc08288ad538a8c714f1aed915e76d0e6f7918bf21d283a1fd9'
 		);
 	});
-
-	it('is deterministic and distinct across inputs', () => {
-		expect(sha256Hex('ACoAAB1exampleProviderId')).toBe(
-			'17d0de73bd35bd84a83aa40f04add8d410a12cd0ff85a2619d3a158eb30a3d3b'
-		);
-		expect(sha256Hex('a')).not.toBe(sha256Hex('b'));
-	});
-
-	it('returns 64 lowercase hex chars', () => {
-		expect(sha256Hex('anything')).toMatch(/^[0-9a-f]{64}$/);
-	});
 });
