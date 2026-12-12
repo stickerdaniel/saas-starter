@@ -418,17 +418,30 @@ index f94f821bfc625a3d896c5c1c779c42ea52bc039d..4f18baa7300f46a1aa400340ed3e75f3
    binaryCacheDir?: string | undefined;
    /** How long to use a cached binary before checking for updates in milliseconds (defaults to 7 days) */
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd78947d3e566e 100644
+index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..df81c308820f9559196f60acb00a25a9c0869e7a 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -1,5 +1,6 @@
+@@ -1,11 +1,19 @@
  import { a as matchPattern, i as findUnusedPortSync, n as computeStateId, r as debounce, t as ConvexBackend, u as generateKeyPair } from "./backend-CgypcZjo.mjs";
  import * as fs from "node:fs";
 +import { randomUUID } from "node:crypto";
  import * as path from "node:path";
  import { createLogger } from "vite";
  
-@@ -17,6 +18,45 @@ function loadPersistedKeys(keysPath) {
+ //#region src/index.ts
+ const logger = createLogger("info", { prefix: "[convex]" });
+ let runningBackend = null;
++let backendOwner = null;
++let backendLifecycle = Promise.resolve();
++function serializeBackendLifecycle(task) {
++	const result = backendLifecycle.then(task);
++	backendLifecycle = result.catch(() => {});
++	return result;
++}
+ const BACKEND_INIT_DELAY_MS = 500;
+ let exitHandlersRegistered = false;
+ function loadPersistedKeys(keysPath) {
+@@ -17,6 +25,45 @@ function loadPersistedKeys(keysPath) {
  	} catch {}
  	return null;
  }
@@ -474,7 +487,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd7894
  function savePersistedKeys(keysPath, keys) {
  	const dir = path.dirname(keysPath);
  	fs.mkdirSync(dir, { recursive: true });
-@@ -65,26 +105,28 @@ function convexLocal(options = {}) {
+@@ -65,26 +112,28 @@ function convexLocal(options = {}) {
  		const ignored = ignorePatterns.some((p) => matchPattern(relativePath, p));
  		return matches && !ignored;
  	};
@@ -507,29 +520,49 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd7894
  		} finally {
  			isDeploying = false;
  			if (pendingDeploy) {
-@@ -101,18 +143,17 @@ function convexLocal(options = {}) {
+@@ -101,20 +150,23 @@ function convexLocal(options = {}) {
  	logger.info(`Using ports: backend=${port}, siteProxy=${siteProxyPort}`, { timestamp: true });
  	const stateId = computeStateId(projectDir, options.stateIdSuffix);
  	const backendDir = path.join(projectDir, ".convex", stateId);
-+	const startup = createStartupReporter(projectDir, backendUrl);
++	const owner = Symbol("convex-local");
++	const superseded = () => backendOwner !== owner;
++	const reporter = createStartupReporter(projectDir, backendUrl);
++	const startup = {
++		enabled: reporter.enabled,
++		succeed: () => {
++			if (!superseded()) reporter.succeed();
++		},
++		fail: () => {
++			if (!superseded()) reporter.fail();
++		}
++	};
  	return {
  		name: "vite-plugin-convex-local",
  		enforce: "pre",
  		config(config, env) {
  			if (env.command !== "serve") return;
- 			if (runningBackend?.process?.pid) {
+-			if (runningBackend?.process?.pid) {
 -				const pid = runningBackend.process.pid;
-+				const staleBackend = runningBackend;
- 				runningBackend = null;
- 				setImmediate(() => {
+-				runningBackend = null;
+-				setImmediate(() => {
 -					try {
 -						process.kill(pid, "SIGKILL");
 -					} catch {}
-+					staleBackend.stop(false);
- 				});
- 			}
+-				});
+-			}
  			return { define: {
-@@ -125,6 +166,7 @@ function convexLocal(options = {}) {
+ 				...config.define,
+ 				"import.meta.env.VITE_CONVEX_URL": JSON.stringify(backendUrl),
+@@ -122,9 +174,16 @@ function convexLocal(options = {}) {
+ 			} };
+ 		},
+ 		configureServer(server) {
++			backendOwner = owner;
++			serializeBackendLifecycle(async () => {
++				const staleBackend = runningBackend;
++				runningBackend = null;
++				await staleBackend?.stop(false);
++			});
  			if (!exitHandlersRegistered) {
  				exitHandlersRegistered = true;
  				const handleExit = () => {
@@ -537,7 +570,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd7894
  					if (runningBackend?.process?.pid) try {
  						process.kill(runningBackend.process.pid, "SIGKILL");
  					} catch {}
-@@ -133,6 +175,7 @@ function convexLocal(options = {}) {
+@@ -133,6 +192,7 @@ function convexLocal(options = {}) {
  				process.once("SIGINT", handleExit);
  				process.once("SIGTERM", handleExit);
  			}
@@ -545,7 +578,15 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd7894
  			const handleFileChange = (filePath) => {
  				if (shouldWatch(filePath)) {
  					const relativePath = filePath.startsWith(projectDir) ? filePath.slice(projectDir.length + 1) : filePath;
-@@ -192,8 +235,16 @@ function convexLocal(options = {}) {
+@@ -147,6 +207,7 @@ function convexLocal(options = {}) {
+ 			server.watcher.on("unlink", handleFileChange);
+ 			const startBackendInit = (vitePort, resolvedUrls) => {
+ 				(async () => {
++					if (superseded()) return;
+ 					try {
+ 						const keysPath = path.join(backendDir, "keys.json");
+ 						const stateExists = fs.existsSync(backendDir);
+@@ -192,26 +253,50 @@ function convexLocal(options = {}) {
  							deployTimeout,
  							healthCheckTimeout,
  							binaryVersion: options.binaryVersion,
@@ -563,10 +604,19 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd7894
  						}, logger);
  						backend.backendDir = backendDir;
  						const isResume = stateExists && !options.reset;
-@@ -201,17 +252,27 @@ function convexLocal(options = {}) {
- 						await backend.spawn(backendDir);
- 						runningBackend = backend;
+-						logger.info(isResume ? `Resuming backend from existing state (${stateId})...` : `Starting fresh backend (${stateId})...`, { timestamp: true });
+-						await backend.spawn(backendDir);
+-						runningBackend = backend;
++						const spawned = await serializeBackendLifecycle(async () => {
++							if (superseded()) return false;
++							logger.info(isResume ? `Resuming backend from existing state (${stateId})...` : `Starting fresh backend (${stateId})...`, { timestamp: true });
++							await backend.spawn(backendDir);
++							runningBackend = backend;
++							return true;
++						});
++						if (!spawned) return;
  						await backend.waitForReady();
++						if (superseded()) return;
 +						const envVarsToRemove = [];
  						if (options.envVars) {
  							const envVars = typeof options.envVars === "function" ? await options.envVars({
@@ -593,7 +643,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd7894
  						if (options.onReady && options.onReady.length > 0) {
  							logger.info(`Running ${options.onReady.length} startup function(s)...`, { timestamp: true });
  							for (const fn of options.onReady) try {
-@@ -220,15 +281,18 @@ function convexLocal(options = {}) {
+@@ -220,15 +305,19 @@ function convexLocal(options = {}) {
  								logger.info(`${fn.name} completed`, { timestamp: true });
  							} catch (error) {
  								const errMsg = error instanceof Error ? error.message : String(error);
@@ -608,6 +658,7 @@ index 9fae259bd780fd2cb930f4c9f74eef80b3a73b88..1ed5b0c3c7173b40fd34831a76cd7894
  						const backendUrl$1 = `http://localhost:${backend.port}`;
  						logger.info(`Backend ready at ${backendUrl$1}`, { timestamp: true });
  					} catch (error) {
++						if (superseded()) return;
 +						startup.fail();
  						logger.error(`Backend initialization failed: ${String(error)}`, { timestamp: true });
  					}
