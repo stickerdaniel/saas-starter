@@ -8,7 +8,7 @@ import {
 	type ChildCommand
 } from '@repo/tooling/src/windows-job.ts';
 import type { TemplateSetupVersion } from './archive.js';
-import { DOCS_FLAGS } from './options.js';
+import { DOCS_FLAGS, TESTS, type SetName } from './options.js';
 import type { ResolvedOptions } from './prompts.js';
 
 const MINIMUM_BUN_VERSION = [1, 4, 0] as const;
@@ -255,15 +255,23 @@ export async function verifyBun(
 
 type InstallSteps = [string[], ...string[][]];
 
+/** The sets a project leaves out, with the list of the files the creator extracted. */
+export interface Omission {
+	readonly sets: readonly SetName[];
+	readonly archiveList: string;
+}
+
 interface SetupProtocol {
-	/** The flags that ask setup to leave out the test suite, given the list of extracted files. */
-	readonly withoutTests: (archiveList: string) => string[];
-	readonly installs: (withoutTests: boolean) => InstallSteps;
+	/** The flags that ask setup to leave out the sets of `omission`. */
+	readonly without: (omission: Omission) => string[];
+	readonly installs: (omitting: boolean) => InstallSteps;
 }
 
 const FROZEN_INSTALL = ['install', '--frozen-lockfile'];
-const withoutTestsFlags = (archiveList: string) => [
-	'--without-tests',
+
+/** Every setup version reads `--without-tests`; a set other than `tests` needs `--without <set>`. */
+const withoutFlags = ({ sets, archiveList }: Omission) => [
+	...sets.map((set) => (set === TESTS ? '--without-tests' : `--without=${set}`)),
 	`--archive-files=${archiveList}`
 ];
 
@@ -273,20 +281,20 @@ const withoutTestsFlags = (archiveList: string) => [
  */
 const SETUP_PROTOCOLS = {
 	2: {
-		withoutTests: withoutTestsFlags,
-		installs: (withoutTests) => (withoutTests ? [['install'], FROZEN_INSTALL] : [FROZEN_INSTALL])
+		without: withoutFlags,
+		installs: (omitting) => (omitting ? [['install'], FROZEN_INSTALL] : [FROZEN_INSTALL])
 	},
 	3: {
-		withoutTests: withoutTestsFlags,
+		without: withoutFlags,
 		installs: () => [['install'], FROZEN_INSTALL]
 	}
 } as const satisfies Record<TemplateSetupVersion, SetupProtocol>;
 
-/** `archiveList`, the list of extracted files, asks setup to leave out the test suite. */
+/** `omission` asks setup to leave out its sets. */
 export function setupArguments(
 	options: ResolvedOptions,
 	version: TemplateSetupVersion,
-	archiveList?: string
+	omission?: Omission
 ): string[] {
 	const args = ['run', 'setup'];
 	for (const [flag, value] of [
@@ -304,7 +312,7 @@ export function setupArguments(
 		if (value !== undefined) args.push(`${flag}=${value}`);
 	}
 	if (options.docs !== undefined) args.push(`--${DOCS_FLAGS[options.docs]}`);
-	if (archiveList !== undefined) args.push(...SETUP_PROTOCOLS[version].withoutTests(archiveList));
+	if (omission !== undefined) args.push(...SETUP_PROTOCOLS[version].without(omission));
 	return args;
 }
 
@@ -316,10 +324,10 @@ export const hasInfraPackage = (target: string): boolean =>
 /** The Bun arguments that install a project, in order; a rewritten bun.lock comes before its check. */
 export function installSteps(
 	version: TemplateSetupVersion,
-	withoutTests: boolean,
+	omitting: boolean,
 	withInfra = false
 ): InstallSteps {
-	const [first, ...rest] = SETUP_PROTOCOLS[version].installs(withoutTests);
+	const [first, ...rest] = SETUP_PROTOCOLS[version].installs(omitting);
 	return withInfra ? [first, ...rest, INFRA_INSTALL] : [first, ...rest];
 }
 
@@ -329,7 +337,7 @@ export async function runSetupAndInstall(input: {
 	target: string;
 	options: ResolvedOptions;
 	version: TemplateSetupVersion;
-	archiveList?: string;
+	omission?: Omission;
 	signal: AbortSignal;
 	onSetupComplete: () => Promise<void>;
 	run?: typeof runProcess;
@@ -338,7 +346,7 @@ export async function runSetupAndInstall(input: {
 	const setup = await run(
 		{
 			command: input.bun,
-			args: setupArguments(input.options, input.version, input.archiveList),
+			args: setupArguments(input.options, input.version, input.omission),
 			env: input.environment
 		},
 		{ cwd: input.target, env: input.environment, signal: input.signal }
@@ -349,7 +357,7 @@ export async function runSetupAndInstall(input: {
 	if (input.options.skipInstall) return 'needs-install';
 	for (const args of installSteps(
 		input.version,
-		input.archiveList !== undefined,
+		input.omission !== undefined,
 		hasInfraPackage(input.target)
 	)) {
 		const install = await run(

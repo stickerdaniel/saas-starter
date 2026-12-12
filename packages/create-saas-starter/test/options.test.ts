@@ -212,11 +212,39 @@ describe('parseCliOptions', () => {
 	});
 
 	it.each([
+		{ argv: [], without: [] },
+		{ argv: ['--without-tests'], without: ['tests'] },
+		{ argv: ['--without', 'tests'], without: ['tests'] },
+		{ argv: ['--without', 'a-chat', '--without=b2'], without: ['a-chat', 'b2'] },
+		{ argv: ['--without', 'a-chat', '--without-tests'], without: ['a-chat', 'tests'] }
+	])('reads the sets $without to leave out from $argv', ({ argv, without }) => {
+		expect(parseCliOptions(argv).without).toEqual(without);
+	});
+
+	it.each([
+		[['--without', 'a-chat', '--without', 'a-chat'], '--without a-chat may only be provided once.'],
+		[
+			['--without', 'tests', '--without-tests'],
+			'--without tests may only be provided once, and --without-tests means --without tests.'
+		],
+		[['--without-tests', '--without-tests'], '--without-tests may only be provided once.'],
+		[['--without='], '--without must not be empty.'],
+		[['--without', 'A_Chat'], '--without "A_Chat" is no set name.'],
+		[['--without', '-chat'], /argument is ambiguous|is no set name/]
+	])('refuses the omission %j', (argv, message) => {
+		expect(() => parseCliOptions(argv)).toThrow(message);
+	});
+
+	it.each([
 		[['--unknown'], /Unknown option/],
 		[['one', 'two'], /Only one target/],
 		[['--repo', 'owner/one', '--repo', 'owner/two'], /only be provided once/],
 		[['-h', '--help'], /only be provided once/],
-		[['--slug', ''], /must not be empty/]
+		[['--slug', ''], /must not be empty/],
+		[['--ref='], /must not be empty/],
+		[['--ref', 'one', '--ref', 'two'], /only be provided once/],
+		[['--yes=false'], /does not take an argument/],
+		[['-v'], /Unknown option/]
 	])('rejects invalid argv %#', (argv, message) => {
 		expect(() => parseCliOptions(argv)).toThrow(message);
 	});

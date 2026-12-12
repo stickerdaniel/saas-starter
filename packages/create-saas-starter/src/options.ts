@@ -26,7 +26,8 @@ Options:
   --yes                     Disable interactive prompts
   --trust-template          Trust the resolved template revision
   --skip-install            Run setup but leave dependencies uninstalled
-  --without-tests           Leave out the template's test suite
+  --without <set>           Leave out a set the template offers; repeatable
+  --without-tests           Same as --without tests
   --with-docs               Publish the starter docs at /docs
   --without-docs            Publish no docs at /docs
   --dry-run                 Validate locally without side effects
@@ -38,6 +39,21 @@ The source is fixed to stickerdaniel/saas-starter. Existing paths are never over
 Without --with-docs or --without-docs, the CLI asks, and --yes keeps the template default.`;
 
 export class UsageError extends Error {}
+
+/** The name of a set of paths a template revision lets a project leave out, as its `templateProfiles` lists it. */
+export type SetName = string & { readonly __setName: unique symbol };
+
+const SET_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export const isSetName = (value: unknown): value is SetName =>
+	typeof value === 'string' && SET_NAME.test(value);
+
+/** Whether `value` is a list of distinct set names, the shape of `templateProfiles`. */
+export function isSetNameList(value: unknown): value is SetName[] {
+	return Array.isArray(value) && value.every(isSetName) && new Set(value).size === value.length;
+}
+
+export const TESTS = 'tests' as SetName;
 
 export const DOCS_FLAGS = { on: 'with-docs', off: 'without-docs' } as const;
 
@@ -61,7 +77,8 @@ export interface CliOptions {
 	yes: boolean;
 	trustTemplate: boolean;
 	skipInstall: boolean;
-	withoutTests: boolean;
+	/** The sets to leave out, unique, in the order given; `--without-tests` adds `tests`. */
+	without: readonly SetName[];
 	docs?: DocsChoice;
 	dryRun: boolean;
 	help: boolean;
@@ -105,6 +122,7 @@ export function parseCliOptions(args: string[]): CliOptions {
 				yes: { type: 'boolean' },
 				'trust-template': { type: 'boolean' },
 				'skip-install': { type: 'boolean' },
+				without: { type: 'string', multiple: true },
 				'without-tests': { type: 'boolean' },
 				'with-docs': { type: 'boolean' },
 				'without-docs': { type: 'boolean' },
@@ -125,6 +143,7 @@ export function parseCliOptions(args: string[]): CliOptions {
 	for (const token of parsed.tokens ?? []) {
 		if (token.kind !== 'option') continue;
 		const name = token.name === 'h' ? 'help' : token.name;
+		if (name === 'without') continue;
 		if (seen.has(name)) throw new UsageError(`--${name} may only be provided once.`);
 		seen.add(name);
 	}
@@ -154,12 +173,44 @@ export function parseCliOptions(args: string[]): CliOptions {
 		yes: values.yes === true,
 		trustTemplate: values['trust-template'] === true,
 		skipInstall: values['skip-install'] === true,
-		withoutTests: values['without-tests'] === true,
+		without: omittedSets(parsed.tokens ?? []),
 		docs: values['with-docs'] === true ? 'on' : values['without-docs'] === true ? 'off' : undefined,
 		dryRun: values['dry-run'] === true,
 		help: values.help === true,
 		version: values.version === true
 	};
+}
+
+/** The set names of `--without` and `--without-tests` in argv order, each checked and unique. */
+function omittedSets(tokens: NonNullable<ReturnType<typeof parseArgs>['tokens']>): SetName[] {
+	const given = tokens.flatMap((token) =>
+		token.kind !== 'option'
+			? []
+			: token.name === 'without-tests'
+				? ['tests']
+				: token.name === 'without'
+					? [token.value ?? '']
+					: []
+	);
+	const sets: SetName[] = [];
+	for (const raw of given) {
+		const name = raw.trim();
+		if (name === '') throw new UsageError('--without must not be empty.');
+		if (!isSetName(name)) {
+			throw new UsageError(
+				`--without ${JSON.stringify(name)} is no set name. A set name uses lowercase letters, numbers, and inner hyphens.`
+			);
+		}
+		if (sets.includes(name)) {
+			throw new UsageError(
+				name === TESTS
+					? '--without tests may only be provided once, and --without-tests means --without tests.'
+					: `--without ${name} may only be provided once.`
+			);
+		}
+		sets.push(name);
+	}
+	return sets;
 }
 
 export function isValidSlug(value: string): boolean {

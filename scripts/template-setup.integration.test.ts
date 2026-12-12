@@ -2664,7 +2664,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		expect([...SUITE, ...KEPT].filter((rel) => existsSync(at(dir, rel)))).toEqual(KEPT);
 		expect(marker(dir)).toEqual({ forkPoint: TEMPLATE_SHA, omitted: ['tests'] });
 		expect(run.stdout).toContain(
-			`Deleted 3 test files. Template commit ${TEMPLATE_SHA} still holds them.`
+			`Deleted 3 files of the test suite. Template commit ${TEMPLATE_SHA} still holds them.`
 		);
 		const pkg = JSON.parse(readFileSync(testSetManifest(dir), 'utf-8'));
 		expect(pkg.scripts).not.toHaveProperty('test:e2e');
@@ -2694,6 +2694,50 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		expect(readFileSync(at(dir, 'wrangler.toml'), 'utf-8')).toMatch(/^name = "northwind-labs"/m);
 	});
 
+	it('deletes the same files for --without tests as for --without-tests', () => {
+		const spelled = staged();
+		const short = staged();
+		const withoutTests = args(short.list);
+		const withoutSet = withoutTests.map((argument) =>
+			argument === '--without-tests' ? '--without=tests' : argument
+		);
+
+		const runs = [setup(spelled.dir, withoutSet), setup(short.dir, withoutTests)];
+
+		for (const run of runs) expect(run.code, run.stderr).toBe(0);
+		const present = (dir: string) => [...SUITE, ...KEPT].filter((rel) => existsSync(at(dir, rel)));
+		expect(present(spelled.dir)).toEqual(present(short.dir));
+		expect(readFileSync(testSetManifest(spelled.dir), 'utf-8')).toBe(
+			readFileSync(testSetManifest(short.dir), 'utf-8')
+		);
+		expect(marker(spelled.dir)).toEqual(marker(short.dir));
+	});
+
+	it.for([
+		{
+			label: 'a set named twice',
+			extra: ['--without=tests'],
+			message:
+				'--without tests may only be provided once, and --without-tests means --without tests.'
+		},
+		{
+			label: 'a set this template does not have',
+			extra: ['--without=demo-chat'],
+			message: '--without "demo-chat" names no set of this template.'
+		}
+	])('refuses $label before any write', ({ extra, message }) => {
+		const { dir, list } = staged();
+		const before = readFileSync(testSetManifest(dir), 'utf-8');
+
+		const run = setup(dir, [...args(list), ...extra]);
+
+		expect(run.code).toBe(1);
+		expect(run.stderr).toContain(message);
+		expect(SUITE.filter((rel) => !existsSync(at(dir, rel)))).toEqual([]);
+		expect(readFileSync(testSetManifest(dir), 'utf-8')).toBe(before);
+		expect(marker(dir)).toBeUndefined();
+	});
+
 	it('refuses in a Git repository even with the template as its remote', () => {
 		const { dir, list } = staged();
 		git(dir, ['init', '-q', '-b', 'main']);
@@ -2706,7 +2750,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 
 		expect(run.code).toBe(1);
 		expect(run.stderr).toContain(
-			'--without-tests removes the test suite only while create-saas-starter stages a new project. This directory is a Git repository, so setup deleted nothing.'
+			'--without removes a set only while create-saas-starter stages a new project. This directory is a Git repository, so setup deleted nothing.'
 		);
 		expect(tree(dir)).toEqual(before);
 	});
@@ -2850,7 +2894,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		[
 			'without --archive-files',
 			() => undefined,
-			'--without-tests needs --archive-files, the list of the files create-saas-starter extracted. Setup deleted nothing.'
+			'--without needs --archive-files, the list of the files create-saas-starter extracted. Setup deleted nothing.'
 		],
 		[
 			'with a list that is no array of strings',
@@ -2904,7 +2948,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 
 		expect(run.code).toBe(1);
 		expect(run.stderr).toContain(
-			`--without-tests deletes only files of the template archive. These test files are not in the list from --archive-files, so setup deleted nothing:\n  ${layout.place('e2e/mine.spec.ts')}\n  node_modules/vendor/ours.test.js\n`
+			`--without deletes only files of the template archive. These files of the sets are not in the list from --archive-files, so setup deleted nothing:\n  ${layout.place('e2e/mine.spec.ts')}\n  node_modules/vendor/ours.test.js\n`
 		);
 		expect(tree(dir)).toEqual(before);
 	});
@@ -2939,7 +2983,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 
 		const refused = setup(dir, args());
 		expect(refused.code).toBe(1);
-		expect(refused.stderr).toContain('--without-tests needs --archive-files');
+		expect(refused.stderr).toContain('--without needs --archive-files');
 		expect(tree(dir)).toEqual(before);
 
 		const run = setup(dir, args(list));
@@ -2958,7 +3002,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		const run = setup(dir, args(list));
 
 		expect(run.code, run.stderr).toBe(0);
-		expect(run.stdout).toContain('Deleted 1 test files.');
+		expect(run.stdout).toContain('Deleted 1 files of the test suite.');
 		expect(readFileSync(join(outside, 'public.spec.ts'), 'utf-8')).toBe('outside\n');
 		expect(lstatSync(at(dir, 'e2e')).isDirectory()).toBe(false);
 	});
@@ -2970,7 +3014,9 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		const run = setup(dir, [...REQUIRED, ...IDENTITY, '--archive-files', list]);
 
 		expect(run.code).toBe(1);
-		expect(run.stderr).toContain('--archive-files works only with --without-tests.');
+		expect(run.stderr).toContain(
+			'--archive-files works only with --without <set> or --without-tests.'
+		);
 		expect(run.stdout).not.toContain('Applying:');
 		expect(tree(dir)).toEqual(before);
 	});
@@ -2986,7 +3032,7 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		expect(installLines(full.stdout)).toEqual([]);
 		expect(reduced.stdout).not.toMatch(/test:unit|test:e2e|snapshots/);
 		expect(installLines(reduced.stdout)).toEqual([
-			'  1. Update bun.lock without the test dependencies: bun install',
+			'  1. Update bun.lock without the dependencies of the test suite: bun install',
 			'  2. Check the lockfile: bun install --frozen-lockfile'
 		]);
 
