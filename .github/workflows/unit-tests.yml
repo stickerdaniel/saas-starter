@@ -28,8 +28,8 @@ jobs:
       # jobs. Every project in vite.config.ts needs one complete 1..count set here, which
       # scripts/workflow-artifacts.test.ts checks. An app shard spends most of its time on
       # jsdom setup, imports and transforms, which shrink with fewer files per shard. Vitest
-      # places files by a hash of their path; scripts/vitest-sequencer.ts deals the 15 heavy
-      # tooling suites in snake order instead, one or two per tooling shard.
+      # places files by a hash of their path; scripts/vitest-sequencer.ts deals the heavy
+      # tooling suites in snake order instead.
       matrix:
         include:
           - { workspace: apps/web, script: 'test:files', project: app, shard: 1, count: 8 }
