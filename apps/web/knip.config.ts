@@ -18,6 +18,7 @@ export default {
 
 		// The jsrepo CLI loads its config by file name.
 		'jsrepo.config.ts',
+		'src/lib/docs/starter-pages.ts',
 
 		// Convex backend: every export is an entry point consumed by the Convex runtime
 		// The local Better Auth component: Convex deploys every module in it as well
