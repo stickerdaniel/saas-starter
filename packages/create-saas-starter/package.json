@@ -53,13 +53,13 @@
 	},
 	"devDependencies": {
 		"@repo/tooling": "workspace:*",
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"knip": "6.51.0",
 		"typescript": "6.0.3",
 		"vitest": "5.1.2"
 	},
 	"dependencies": {
 		"@clack/prompts": "1.9.0",
-		"tar": "8.0.5"
+		"tar": "8.1.7"
 	}
 }
