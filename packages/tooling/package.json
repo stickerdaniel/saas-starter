@@ -23,9 +23,9 @@
 		"test:files": "vitest --run"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"bun-types": "1.4.5",
-		"jsdom": "31.0.1",
+		"jsdom": "31.1.0",
 		"knip": "6.42.1",
 		"typescript": "6.0.3",
 		"vitest": "5.1.2"
