@@ -1,23 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import {
-	chmodSync,
-	mkdtempSync,
-	existsSync,
-	lstatSync,
-	mkdirSync,
-	rmSync,
-	writeFileSync
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CHECKER_SPAWN_TIMEOUT } from './__fixtures__/static-checks/checker-harness';
+import { APP, compatibilityFixtureEnv } from './__fixtures__/static-checks/compat-cases';
 import {
 	COMPAT_CASE_TIMEOUT_MS,
 	COMPAT_CHILD_TIMEOUT_MS,
-	createCheckerClone,
-	createCheckerTree
+	createCheckerTree,
+	flatCheckout,
+	withLayoutFixture
 } from './__fixtures__/static-checks/compat-harness';
 import { isolatedGitEnv, sanitizedGitEnv } from '../packages/tooling/src/git-context';
 import { compatibilityInvocation } from './static-checks';
@@ -190,28 +184,22 @@ describe('Convex compatibility static-check entrypoint', { timeout: CHECKER_SPAW
 	it.skipIf(process.platform === 'win32')(
 		'protects the direct checker from rewritten ancestry and external checkout configuration',
 		() => {
-			const checkout = createCheckerClone();
-			const env = sanitizedGitEnv();
-			// The fixture below is the checker's entire history. `CI` and `CONVEX_COMPAT_BASE`
-			// survive the scrub by design and would each steer it at a different baseline.
-			delete env.CI;
-			delete env.CONVEX_COMPAT_BASE;
-			const foreignRepository = path.join(checkout.directory, 'foreign-repository');
-			const git = (args: string[], childEnv = env) =>
-				spawnSync('git', ['-c', 'core.useReplaceRefs=true', ...args], {
-					cwd: checkout.repository,
-					env: childEnv,
-					encoding: 'utf8'
-				});
-			const foreignGit = (args: string[]) =>
-				spawnSync('git', args, { cwd: foreignRepository, env, encoding: 'utf8' });
-			try {
-				const modules = path.join(checkout.repository, 'node_modules');
-				expect(lstatSync(modules).isDirectory()).toBe(true);
-				expect(existsSync(path.join(modules, '$app'))).toBe(false);
-				expect(
-					existsSync(path.join(checkout.repository, 'packages/eslint-plugin/node_modules'))
-				).toBe(true);
+			withLayoutFixture((fixture) => {
+				// The fixture below is the checker's entire history. `CI` and `CONVEX_COMPAT_BASE`
+				// survive the scrub by design and would each steer it at a different baseline.
+				const env = compatibilityFixtureEnv();
+				const directory = path.dirname(fixture.repository);
+				const foreignRepository = path.join(directory, 'foreign-repository');
+				const git = (args: string[], childEnv = env) =>
+					spawnSync('git', ['-c', 'core.useReplaceRefs=true', ...args], {
+						cwd: fixture.repository,
+						env: childEnv,
+						encoding: 'utf8'
+					});
+				const foreignGit = (args: string[]) =>
+					spawnSync('git', args, { cwd: foreignRepository, env, encoding: 'utf8' });
+				fixture.checkout(flatCheckout(APP));
+				fixture.commit('Lockfile');
 				mkdirSync(foreignRepository, { recursive: true });
 				expect(foreignGit(['init', '--quiet', '--initial-branch=main']).status).toBe(0);
 				expect(foreignGit(['config', 'core.hooksPath', 'original-hooks']).status).toBe(0);
@@ -239,13 +227,13 @@ describe('Convex compatibility static-check entrypoint', { timeout: CHECKER_SPAW
 				expect(git(['replace', head, replacement]).status).toBe(0);
 				expect(git(['rev-parse', 'HEAD~1']).status).not.toBe(0);
 
-				const hookDirectory = path.join(checkout.directory, 'hooks');
-				const marker = path.join(checkout.directory, 'post-checkout-ran');
-				const filterMarker = path.join(checkout.directory, 'smudge-filter-ran');
-				const filter = path.join(checkout.directory, 'smudge-filter');
-				const attributes = path.join(checkout.directory, 'global-attributes');
-				const template = path.join(checkout.directory, 'template');
-				const config = path.join(checkout.directory, 'global.gitconfig');
+				const hookDirectory = path.join(directory, 'hooks');
+				const marker = path.join(directory, 'post-checkout-ran');
+				const filterMarker = path.join(directory, 'smudge-filter-ran');
+				const filter = path.join(directory, 'smudge-filter');
+				const attributes = path.join(directory, 'global-attributes');
+				const template = path.join(directory, 'template');
+				const config = path.join(directory, 'global.gitconfig');
 				mkdirSync(hookDirectory, { recursive: true });
 				writeFileSync(
 					path.join(hookDirectory, 'post-checkout'),
@@ -272,16 +260,12 @@ describe('Convex compatibility static-check entrypoint', { timeout: CHECKER_SPAW
 					GIT_TEMPLATE_DIR: template,
 					GIT_TEST_ASSUME_DIFFERENT_OWNER: '1'
 				};
-				const result = spawnSync(
-					BUN,
-					[path.join(checkout.repository, 'scripts', 'convex-consumer-compat.ts')],
-					{
-						cwd: checkout.repository,
-						env: childEnv,
-						encoding: 'utf8',
-						timeout: COMPAT_CHILD_TIMEOUT_MS
-					}
-				);
+				const result = spawnSync(BUN, [path.join(ROOT, 'scripts', 'convex-consumer-compat.ts')], {
+					cwd: fixture.repository,
+					env: childEnv,
+					encoding: 'utf8',
+					timeout: COMPAT_CHILD_TIMEOUT_MS
+				});
 				const output = `${result.stdout}${result.stderr}`;
 				expect(result.status, output).toBe(0);
 				expect(output).toContain('referenced functions still published unchanged');
@@ -291,9 +275,7 @@ describe('Convex compatibility static-check entrypoint', { timeout: CHECKER_SPAW
 				expect(foreignGit(['config', '--get', 'core.hooksPath']).stdout.trim()).toBe(
 					'original-hooks'
 				);
-			} finally {
-				rmSync(checkout.directory, { recursive: true, force: true });
-			}
+			});
 		},
 		COMPAT_CASE_TIMEOUT_MS
 	);
