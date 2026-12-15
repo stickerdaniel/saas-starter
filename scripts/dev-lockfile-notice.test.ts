@@ -163,7 +163,6 @@ type Command = {
 type DevCase = {
 	repository: string;
 	started: Command[];
-	touched: Map<string, Buffer>;
 };
 
 const outputLine = (line: string) => line.replace(WORKSPACE_PREFIX, '').trimEnd();
@@ -266,7 +265,6 @@ async function waitUntilGone(pids: number[]): Promise<number[]> {
 
 function rewrite(dev: DevCase, file: string, contents: Buffer | string): void {
 	const absolute = path.join(dev.repository, file);
-	if (!dev.touched.has(absolute)) dev.touched.set(absolute, readFileSync(absolute));
 	const temporary = path.join(
 		path.dirname(absolute),
 		`${path.extname(absolute)}-${randomBytes(8).toString('hex')}.tmp`
@@ -276,19 +274,16 @@ function rewrite(dev: DevCase, file: string, contents: Buffer | string): void {
 }
 
 function original(dev: DevCase, file: string): Buffer {
-	const absolute = path.join(dev.repository, file);
-	return dev.touched.get(absolute) ?? readFileSync(absolute);
+	return readFileSync(path.join(dev.repository, file));
 }
 
 function remove(dev: DevCase, file: string): void {
 	const absolute = path.join(dev.repository, file);
-	if (!dev.touched.has(absolute)) dev.touched.set(absolute, readFileSync(absolute));
 	rmSync(absolute);
 }
 
 function linkToCopy(dev: DevCase, file: string): void {
 	const absolute = path.join(dev.repository, file);
-	if (!dev.touched.has(absolute)) dev.touched.set(absolute, readFileSync(absolute));
 	const target = `${absolute}.target`;
 	renameSync(absolute, target);
 	symlinkSync(target, absolute);
@@ -306,7 +301,7 @@ async function stopCase(dev: DevCase): Promise<void> {
 
 function privateCase(onTestFinished: TestContext['onTestFinished']): DevCase {
 	const checkout = createPrivateCheckout('dev-lockfile-notice-', ROOT);
-	const dev: DevCase = { repository: checkout.repository, started: [], touched: new Map() };
+	const dev: DevCase = { repository: checkout.repository, started: [] };
 	onTestFinished(async () => {
 		try {
 			await stopCase(dev);
