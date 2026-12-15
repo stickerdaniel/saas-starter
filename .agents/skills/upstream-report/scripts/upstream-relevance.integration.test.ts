@@ -36,6 +36,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const itWithGitWrapper = it.runIf(process.platform !== 'win32');
 const itWithPosixPaths = it.runIf(process.platform !== 'win32');
 
+const CASE_TIMEOUT_MS = 30_000;
+
 // Reftable ref storage only exists from Git 2.45 onwards, so the fixture that
 // needs it cannot be built on older toolchains.
 const itWithReftable = it.runIf(reftableSupported());
@@ -899,7 +901,7 @@ function init(root: string, objectFormat: 'sha1' | 'sha256' = 'sha1'): void {
 	git(root, ['config', 'commit.gpgsign', 'false']);
 }
 
-describe('upstream-relevance (integration)', { timeout: 30_000 }, () => {
+describe('upstream-relevance (integration)', { timeout: CASE_TIMEOUT_MS }, () => {
 	let tmp: string;
 	let upstream!: string;
 	let fork!: string;
@@ -963,11 +965,11 @@ describe('upstream-relevance (integration)', { timeout: 30_000 }, () => {
 		// `origin/main` must exist for the default base; point it at the fork's
 		// own base commit the way a real remote trunk would be.
 		markBase(fork);
-	});
+	}, CASE_TIMEOUT_MS);
 
 	afterEach(() => {
 		rmSync(tmp, { recursive: true, force: true });
-	});
+	}, CASE_TIMEOUT_MS);
 
 	it('isolates fixture Git commands from user and system config', () => {
 		const env = fixtureGitEnv();
