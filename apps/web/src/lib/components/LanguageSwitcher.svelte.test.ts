@@ -317,6 +317,7 @@ describe('LanguageSwitcher', () => {
 			trigger().dispatchEvent(
 				new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
 			);
+			await settle();
 			const english = await vi.waitFor(() => {
 				const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
 					(node) => node.textContent?.trim() === 'English'
