@@ -89,9 +89,10 @@ describe('Convex compatibility with a launcher config', () => {
 				...config,
 				codegen: { staticApi: false, staticDataModel: false }
 			}),
-			() => ({
+			({ functions: _functions, codegen: _codegen, ...settings }: ConvexConfig) => ({
 				codegen: { staticDataModel: false, staticApi: false },
-				functions: LAUNCHED_FUNCTIONS
+				functions: LAUNCHED_FUNCTIONS,
+				...settings
 			})
 		]
 	] as const)(
