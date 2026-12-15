@@ -14,8 +14,11 @@ import {
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { usePrivateCheckout } from '../packages/tooling/src/private-checkout';
+import { describe, expect, it, type TestContext } from 'vitest';
+import {
+	createPrivateCheckout,
+	removePrivateCheckout
+} from '../packages/tooling/src/private-checkout';
 import { testExecutable } from '../packages/tooling/src/test-executable';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,8 +41,6 @@ const RUNS = {
 const WORKSPACE_PREFIX = /^@repo\/web [\w:]+: /;
 
 type Script = keyof typeof RUNS;
-
-const checkout = usePrivateCheckout('dev-lockfile-notice-', ROOT);
 
 const viteStandIn = `import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -154,13 +155,22 @@ type Command = {
 	waitFor: (match: (line: string) => boolean, ms: number, fault: string) => Promise<void>;
 };
 
-const started: Command[] = [];
+/**
+ * One private checkout per case: the runner watches every named file in its checkout, so two
+ * cases that share one would each see the other's edits. Separate checkouts let the cases run
+ * concurrently.
+ */
+type DevCase = {
+	repository: string;
+	started: Command[];
+	touched: Map<string, Buffer>;
+};
 
 const outputLine = (line: string) => line.replace(WORKSPACE_PREFIX, '').trimEnd();
 
-function startCommand(script: Script, env: NodeJS.ProcessEnv): Command {
+function startCommand(dev: DevCase, script: Script, env: NodeJS.ProcessEnv): Command {
 	const child = spawn(testExecutable('bun'), RUNS[script], {
-		cwd: checkout().repository,
+		cwd: dev.repository,
 		env,
 		detached: true,
 		stdio: ['ignore', 'pipe', 'pipe']
@@ -204,7 +214,7 @@ function startCommand(script: Script, env: NodeJS.ProcessEnv): Command {
 			check();
 		});
 	const command = { child, lines, exited, waitFor };
-	started.push(command);
+	dev.started.push(command);
 	return command;
 }
 
@@ -241,8 +251,8 @@ async function stop(command: Command): Promise<void> {
 	}
 }
 
-function standInPids(): number[] {
-	const directory = path.join(checkout().repository, 'apps', 'web', '.stand-in');
+function standInPids(dev: DevCase): number[] {
+	const directory = path.join(dev.repository, 'apps', 'web', '.stand-in');
 	return readdirSync(directory).map(Number);
 }
 
@@ -254,11 +264,9 @@ async function waitUntilGone(pids: number[]): Promise<number[]> {
 	return pids.filter(alive);
 }
 
-const touched = new Map<string, Buffer>();
-
-function rewrite(file: string, contents: Buffer | string): void {
-	const absolute = path.join(checkout().repository, file);
-	if (!touched.has(absolute)) touched.set(absolute, readFileSync(absolute));
+function rewrite(dev: DevCase, file: string, contents: Buffer | string): void {
+	const absolute = path.join(dev.repository, file);
+	if (!dev.touched.has(absolute)) dev.touched.set(absolute, readFileSync(absolute));
 	const temporary = path.join(
 		path.dirname(absolute),
 		`${path.extname(absolute)}-${randomBytes(8).toString('hex')}.tmp`
@@ -267,49 +275,48 @@ function rewrite(file: string, contents: Buffer | string): void {
 	renameSync(temporary, absolute);
 }
 
-function original(file: string): Buffer {
-	const absolute = path.join(checkout().repository, file);
-	return touched.get(absolute) ?? readFileSync(absolute);
+function original(dev: DevCase, file: string): Buffer {
+	const absolute = path.join(dev.repository, file);
+	return dev.touched.get(absolute) ?? readFileSync(absolute);
 }
 
-function remove(file: string): void {
-	const absolute = path.join(checkout().repository, file);
-	if (!touched.has(absolute)) touched.set(absolute, readFileSync(absolute));
+function remove(dev: DevCase, file: string): void {
+	const absolute = path.join(dev.repository, file);
+	if (!dev.touched.has(absolute)) dev.touched.set(absolute, readFileSync(absolute));
 	rmSync(absolute);
 }
 
-const linked = new Map<string, string>();
-
-function linkToCopy(file: string): void {
-	const absolute = path.join(checkout().repository, file);
-	if (!touched.has(absolute)) touched.set(absolute, readFileSync(absolute));
+function linkToCopy(dev: DevCase, file: string): void {
+	const absolute = path.join(dev.repository, file);
+	if (!dev.touched.has(absolute)) dev.touched.set(absolute, readFileSync(absolute));
 	const target = `${absolute}.target`;
-	linked.set(absolute, target);
 	renameSync(absolute, target);
 	symlinkSync(target, absolute);
 }
 
-beforeAll(() => {
-	prepareFixture(checkout().repository);
-});
-
-afterEach(async () => {
-	const commands = started.splice(0);
-	for (const command of commands) await stop(command);
-	const directory = path.join(checkout().repository, 'apps', 'web', '.stand-in');
-	const left = await waitUntilGone(standInPids());
+async function stopCase(dev: DevCase): Promise<void> {
+	for (const command of dev.started) await stop(command);
+	const left = await waitUntilGone(standInPids(dev));
 	for (const pid of left) process.kill(pid, 'SIGKILL');
-	for (const entry of readdirSync(directory)) rmSync(path.join(directory, entry));
-	for (const [link, target] of linked) {
-		rmSync(link, { force: true });
-		rmSync(target, { force: true });
-	}
-	linked.clear();
-	for (const [file, contents] of touched) writeFileSync(file, contents);
-	touched.clear();
 	expect(left).toEqual([]);
-	expect(commands.filter(({ child }) => child.pid !== undefined && alive(child.pid))).toEqual([]);
-});
+	expect(dev.started.filter(({ child }) => child.pid !== undefined && alive(child.pid))).toEqual(
+		[]
+	);
+}
+
+function privateCase(onTestFinished: TestContext['onTestFinished']): DevCase {
+	const checkout = createPrivateCheckout('dev-lockfile-notice-', ROOT);
+	const dev: DevCase = { repository: checkout.repository, started: [], touched: new Map() };
+	onTestFinished(async () => {
+		try {
+			await stopCase(dev);
+		} finally {
+			removePrivateCheckout(checkout);
+		}
+	});
+	prepareFixture(checkout.repository);
+	return dev;
+}
 
 function standIns(lines: readonly string[]) {
 	return lines
@@ -328,16 +335,17 @@ function standIns(lines: readonly string[]) {
 const noticeOf = (file: string) => (line: string) =>
 	line === `[confect-dev] ${file} changed. Restart the dev server to apply it.`;
 
-async function startReady(script: Script, ready: RegExp): Promise<Command> {
-	const command = startCommand(script, await fixtureEnv());
+async function startReady(dev: DevCase, script: Script, ready: RegExp): Promise<Command> {
+	const command = startCommand(dev, script, await fixtureEnv());
 	await command.waitFor(
 		(line) => ready.test(line),
 		READY_MS,
 		`Fixture fault: ${script} never printed the runner's readiness line`
 	);
 	rewrite(
+		dev,
 		'packages/backend/package.json',
-		Buffer.concat([original('packages/backend/package.json'), Buffer.from('\n')])
+		Buffer.concat([original(dev, 'packages/backend/package.json'), Buffer.from('\n')])
 	);
 	await command.waitFor(
 		noticeOf('package.json'),
@@ -347,29 +355,35 @@ async function startReady(script: Script, ready: RegExp): Promise<Command> {
 	return command;
 }
 
-async function expectOneLockfileNotice(script: Script, ready: RegExp): Promise<Command> {
-	const command = await startReady(script, ready);
+async function expectOneLockfileNotice(
+	dev: DevCase,
+	script: Script,
+	ready: RegExp
+): Promise<Command> {
+	const command = await startReady(dev, script, ready);
 	const notices = () => command.lines.filter((line) => line === LOCKFILE_NOTICE).length;
-	const lockfile = original('bun.lock');
+	const lockfile = original(dev, 'bun.lock');
 
-	rewrite('bun.lock', lockfile);
+	rewrite(dev, 'bun.lock', lockfile);
 	rewrite(
+		dev,
 		'packages/backend/convex.json',
-		Buffer.concat([original('packages/backend/convex.json'), Buffer.from('\n')])
+		Buffer.concat([original(dev, 'packages/backend/convex.json'), Buffer.from('\n')])
 	);
 	await command.waitFor(noticeOf('convex.json'), NOTICE_MS, `${script} gave no convex.json notice`);
 	expect(notices(), 'a rewrite with the same bytes').toBe(0);
 
-	rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
+	rewrite(dev, 'bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
 	await command.waitFor(
 		(line) => line === LOCKFILE_NOTICE,
 		NOTICE_MS,
 		`${script} gave no bun.lock notice`
 	);
-	rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n\n')]));
+	rewrite(dev, 'bun.lock', Buffer.concat([lockfile, Buffer.from('\n\n')]));
 	rewrite(
+		dev,
 		'apps/web/vite.config.ts',
-		Buffer.concat([original('apps/web/vite.config.ts'), Buffer.from('\n')])
+		Buffer.concat([original(dev, 'apps/web/vite.config.ts'), Buffer.from('\n')])
 	);
 	await command.waitFor(
 		noticeOf('../../apps/web/vite.config.ts'),
@@ -389,68 +403,73 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 		]);
 	});
 
-	it(
+	it.concurrent(
 		'dev gives one notice',
-		async () => {
-			const command = await expectOneLockfileNotice('dev', LOCAL_READY);
+		async ({ onTestFinished }) => {
+			const dev = privateCase(onTestFinished);
+			const command = await expectOneLockfileNotice(dev, 'dev', LOCAL_READY);
 			expect(standIns(command.lines)).toContainEqual(
 				expect.objectContaining({
 					command: 'vite',
 					lifecycle: 'dev',
 					restartFiles: '../../bun.lock',
-					cwd: path.join(checkout().repository, 'apps/web')
+					cwd: path.join(dev.repository, 'apps/web')
 				})
 			);
 		},
 		CASE_MS
 	);
 
-	it(
+	it.concurrent(
 		'dev:test gives one notice',
-		async () => {
-			const command = await expectOneLockfileNotice('dev:test', LOCAL_READY);
+		async ({ onTestFinished }) => {
+			const dev = privateCase(onTestFinished);
+			const command = await expectOneLockfileNotice(dev, 'dev:test', LOCAL_READY);
 			expect(standIns(command.lines)).toContainEqual(
 				expect.objectContaining({
 					command: 'vite',
 					lifecycle: 'dev:test',
 					restartFiles: '../../bun.lock',
-					cwd: path.join(checkout().repository, 'apps/web')
+					cwd: path.join(dev.repository, 'apps/web')
 				})
 			);
 		},
 		CASE_MS
 	);
 
-	it(
+	it.concurrent(
 		'dev:backend:cloud gives one notice',
-		async () => {
-			const command = await expectOneLockfileNotice('dev:backend:cloud', CLOUD_READY);
+		async ({ onTestFinished }) => {
+			const dev = privateCase(onTestFinished);
+			const command = await expectOneLockfileNotice(dev, 'dev:backend:cloud', CLOUD_READY);
 			expect(standIns(command.lines)).toContainEqual(
 				expect.objectContaining({
 					command: 'convex',
-					cwd: path.join(checkout().repository, 'apps/web')
+					cwd: path.join(dev.repository, 'apps/web')
 				})
 			);
 		},
 		CASE_MS
 	);
 
-	it(
+	it.concurrent(
 		'dev starts without bun.lock and gives one notice when the file appears',
-		async () => {
-			const lockfile = original('bun.lock');
-			remove('bun.lock');
-			const command = await startReady('dev', LOCAL_READY);
-			rewrite('bun.lock', lockfile);
+		async ({ onTestFinished }) => {
+			const dev = privateCase(onTestFinished);
+			const lockfile = original(dev, 'bun.lock');
+			remove(dev, 'bun.lock');
+			const command = await startReady(dev, 'dev', LOCAL_READY);
+			rewrite(dev, 'bun.lock', lockfile);
 			await command.waitFor(
 				(line) => line === LOCKFILE_NOTICE,
 				NOTICE_MS,
 				'dev gave no notice for the new bun.lock'
 			);
-			rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
+			rewrite(dev, 'bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
 			rewrite(
+				dev,
 				'apps/web/vite.config.ts',
-				Buffer.concat([original('apps/web/vite.config.ts'), Buffer.from('\n')])
+				Buffer.concat([original(dev, 'apps/web/vite.config.ts'), Buffer.from('\n')])
 			);
 			await command.waitFor(
 				noticeOf('../../apps/web/vite.config.ts'),
@@ -462,13 +481,14 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 		CASE_MS
 	);
 
-	it(
+	it.concurrent(
 		'dev gives a notice when a save replaces a symlinked bun.lock',
-		async () => {
-			const lockfile = original('bun.lock');
-			linkToCopy('bun.lock');
-			const command = await startReady('dev', LOCAL_READY);
-			rewrite('bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
+		async ({ onTestFinished }) => {
+			const dev = privateCase(onTestFinished);
+			const lockfile = original(dev, 'bun.lock');
+			linkToCopy(dev, 'bun.lock');
+			const command = await startReady(dev, 'dev', LOCAL_READY);
+			rewrite(dev, 'bun.lock', Buffer.concat([lockfile, Buffer.from('\n')]));
 			await command.waitFor(
 				(line) => line === LOCKFILE_NOTICE,
 				NOTICE_MS,
@@ -478,10 +498,11 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 		CASE_MS
 	);
 
-	it(
+	it.concurrent(
 		'dev:cloud gives one notice and starts the frontend child with the variable',
-		async () => {
-			const command = await expectOneLockfileNotice('dev:cloud', CLOUD_READY);
+		async ({ onTestFinished }) => {
+			const dev = privateCase(onTestFinished);
+			const command = await expectOneLockfileNotice(dev, 'dev:cloud', CLOUD_READY);
 			await command.waitFor(
 				(line) => standIns([line]).some(({ command }) => command === 'vite'),
 				READY_MS,
@@ -492,7 +513,7 @@ describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev co
 					command: 'vite',
 					lifecycle: 'dev:frontend',
 					restartFiles: '../../bun.lock',
-					cwd: path.join(checkout().repository, 'apps/web')
+					cwd: path.join(dev.repository, 'apps/web')
 				})
 			);
 		},
