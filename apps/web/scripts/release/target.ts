@@ -63,15 +63,6 @@ export function hostedTarget(env: NodeJS.ProcessEnv, deployment: HostedDeploymen
 	return { kind: 'hosted', deployKey, deployment };
 }
 
-export function deployedTarget(env: NodeJS.ProcessEnv, name: string | null): ConvexTarget {
-	if (!name)
-		throw new DeploymentError(
-			'configuration',
-			'Every gate after the push requires the deployed Convex target.'
-		);
-	return hostedTarget(env, { kind: 'named', name });
-}
-
 export function selectedDeployment(
 	production: boolean,
 	name: string | undefined,

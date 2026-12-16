@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandHarness as harness } from './__fixtures__/execution';
 import { prepareAiChatHistory, prepareOrganizations } from './migrations';
-import { deployedTarget } from './target';
+import { hostedTarget } from './target';
 
-const target = deployedTarget({}, 'curious-lark-703');
+const target = hostedTarget({}, { kind: 'named', name: 'curious-lark-703' });
 
 describe('AI history migration preflight', () => {
 	afterEach(() => vi.useRealTimers());
 	it('uses the returned deployment target instead of the shell target', async () => {
 		const h = harness({ CONVEX_DEPLOYMENT: 'dev:wrong-target' });
-		await prepareAiChatHistory(deployedTarget(h.execution.env, 'curious-lark-703'), h.execution);
+		await prepareAiChatHistory(
+			hostedTarget(h.execution.env, { kind: 'named', name: 'curious-lark-703' }),
+			h.execution
+		);
 		expect(h.events).toEqual([
 			'bunx convex run --deployment-name curious-lark-703 aiChat/activityMigration:start'
 		]);
@@ -20,11 +23,6 @@ describe('AI history migration preflight', () => {
 		expect(h.events).toEqual([
 			'bunx convex run --deployment-name curious-lark-703 organizations/provisioningMigration:start'
 		]);
-	});
-	it('rejects a missing target before executing any command', async () => {
-		const h = harness();
-		expect(() => deployedTarget(h.execution.env, null)).toThrow('requires the deployed');
-		expect(h.events).toEqual([]);
 	});
 	it.each([
 		'not json',

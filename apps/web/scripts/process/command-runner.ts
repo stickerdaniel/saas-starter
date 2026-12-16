@@ -150,13 +150,14 @@ function defaultCreateTimer(callback: () => void, ms: number): CommandTimer {
 	return { cancel: () => clearTimeout(timer) };
 }
 
-function spawnCommand(request: SpawnRequest, ownProcessGroup: boolean): SpawnedCommand {
+/** A separate process group lets timeout/abort terminate descendants on POSIX. */
+function defaultSpawn(request: SpawnRequest): SpawnedCommand {
 	const child = nodeSpawn(request.command, [...request.args], {
 		cwd: request.cwd,
 		env: request.env,
 		shell: false,
 		windowsHide: true,
-		detached: ownProcessGroup,
+		detached: process.platform !== 'win32',
 		stdio:
 			request.output === 'inherit' ? ['inherit', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe']
 	});
@@ -187,19 +188,6 @@ function spawnCommand(request: SpawnRequest, ownProcessGroup: boolean): SpawnedC
 			child.unref();
 		}
 	};
-}
-
-/** A separate process group lets timeout/abort terminate descendants on POSIX. */
-function defaultSpawn(request: SpawnRequest): SpawnedCommand {
-	return spawnCommand(request, process.platform !== 'win32');
-}
-
-/**
- * Starts a command in the caller's process group, so a signal to that group
- * reaches the command and every descendant it starts.
- */
-export function spawnInCallerGroup(request: SpawnRequest): SpawnedCommand {
-	return spawnCommand(request, false);
 }
 
 function defaultKillProcessTree(child: SpawnedCommand, signal: NodeJS.Signals): void {
