@@ -1277,10 +1277,19 @@ name = "staging-worker"
 	});
 
 	it('renames the Worker in the stack product config of the workspace tree', () => {
-		const source = readFileSync(new URL('../infra/product.ts', import.meta.url), 'utf8');
-		expect(replaceWorkerNameSource('infra/product.ts', source, 'northwind-labs')).toBe(
-			source.replace("name: 'saas-starter'", "name: 'northwind-labs'")
+		const source = readFileSync(new URL('../infra/product.ts', import.meta.url), 'utf8').split(
+			'\n'
 		);
+		const renamed = replaceWorkerNameSource(
+			'infra/product.ts',
+			source.join('\n'),
+			'northwind-labs'
+		).split('\n');
+
+		expect(renamed).toHaveLength(source.length);
+		expect(renamed.filter((line, index) => line !== source[index])).toEqual([
+			"\tname: 'northwind-labs',"
+		]);
 	});
 
 	it('fails before writes when the product config names no Worker', () => {
