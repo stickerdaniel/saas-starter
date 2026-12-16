@@ -18,12 +18,11 @@ function run(
 	name: string,
 	file: string,
 	conclusion: WorkflowRun['conclusion'],
-	options: { created?: string; event?: string; status?: string; suite?: number } = {}
+	options: { created?: string; status?: string; suite?: number } = {}
 ): WorkflowRun {
 	return {
 		name,
 		path: file.startsWith('dynamic/') ? file : `.github/workflows/${file}`,
-		event: options.event ?? 'pull_request',
 		status: options.status ?? 'completed',
 		conclusion,
 		created_at: options.created ?? '2026-12-04T21:47:00Z',
@@ -164,14 +163,13 @@ describe('required verdict', () => {
 		expect(evaluate(head).state).toBe('failure');
 	});
 
-	it('keeps a failed run when a later run of another event skips on the same workflow', () => {
+	it('keeps a failed run when a later sibling run of the workflow skips', () => {
 		const head = greenHead();
 		const failedDeploy = run('Deploy', 'deploy.yml', 'failure', {
 			created: '2026-12-16T00:00:00Z'
 		});
 		const skippedTarget = run('Deploy', 'deploy.yml', 'skipped', {
-			created: '2026-12-16T00:00:01Z',
-			event: 'pull_request_target'
+			created: '2026-12-16T00:00:01Z'
 		});
 		head.runs = [staticChecks, metadata, reducedExport, codeql, failedDeploy, skippedTarget];
 		head.checkRuns.push(job(failedDeploy, 'Production shape / Deploy shape', 'failure'));
@@ -179,6 +177,17 @@ describe('required verdict', () => {
 			state: 'failure',
 			description: 'Failed: Production shape / Deploy shape'
 		});
+	});
+
+	it('passes when a newer run of the workflow passes after a cancelled manual run', () => {
+		const head = greenHead();
+		const dispatched = run('Deploy', 'deploy.yml', 'cancelled', {
+			created: '2026-12-04T21:40:00Z'
+		});
+		head.runs.push(dispatched);
+		head.checkRuns.push(job(dispatched, 'Production / Deploy prod', 'cancelled'));
+
+		expect(evaluate(head).state).toBe('success');
 	});
 
 	it('judges a rerun job by its newest attempt', () => {

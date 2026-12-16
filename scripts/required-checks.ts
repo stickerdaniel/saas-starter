@@ -16,7 +16,6 @@ type Conclusion =
 export interface WorkflowRun {
 	name: string;
 	path: string;
-	event: string;
 	status: string;
 	conclusion: Conclusion;
 	created_at: string;
@@ -79,6 +78,8 @@ function newest<T>(items: readonly T[], key: (item: T) => string, after: (a: T, 
 	return [...kept.values()];
 }
 
+const skipped = (run: WorkflowRun) => run.conclusion === 'skipped';
+
 function describe(label: string, names: readonly string[]): string {
 	const text = `${label}: ${[...new Set(names)].join(', ')}`;
 	return text.length <= DESCRIPTION_LIMIT ? text : `${text.slice(0, DESCRIPTION_LIMIT - 1)}…`;
@@ -90,8 +91,8 @@ export function evaluate(head: HeadChecks): Verdict {
 
 	const runs = newest(
 		head.runs.filter((run) => run.path !== OWN_WORKFLOW),
-		(run) => `${run.path}/${run.event}`,
-		(a, b) => a.created_at > b.created_at
+		(run) => run.path,
+		(a, b) => (skipped(a) === skipped(b) ? a.created_at > b.created_at : skipped(b))
 	);
 	const current = new Map(runs.map((run) => [run.check_suite_id, run]));
 
