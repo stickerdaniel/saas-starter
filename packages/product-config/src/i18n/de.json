@@ -1438,17 +1438,19 @@
 				"saved": "Organisation umbenannt."
 			},
 			"invite": {
-				"title": "Personen einladen",
-				"description": "Gib eine oder mehrere E-Mail-Adressen ein. Jeder Einladungslink gilt 48 Stunden.",
-				"addresses_label": "E-Mail-Adressen",
+				"open": "Mitglied einladen",
+				"title": "Zu {organization} einladen",
+				"description": "Wir schicken einen Link per E-Mail, der 48 Stunden gilt.",
+				"email_label": "E-Mail",
 				"placeholder": "name@firma.de",
-				"role_label": "Rolle für die Einladung",
-				"send": "Einladen",
+				"role_label": "Rolle",
+				"send": "Einladung senden",
 				"sent": "Einladung an {email} gesendet.",
 				"failed": "{email} konnte nicht eingeladen werden. {reason}"
 			},
 			"invitations": {
 				"title": "Offene Einladungen",
+				"description": "Jeder Einladungslink gilt 48 Stunden.",
 				"invited_by": "Eingeladen als {role} von {name}",
 				"invited_as": "Eingeladen als {role}",
 				"expires_hours": "{count, plural, one {Läuft in # Stunde ab} other {Läuft in # Stunden ab}}",
@@ -1487,7 +1489,6 @@
 				"you": "Du",
 				"closed": "Geschlossenes Konto",
 				"role_label": "{role}, Rolle von {name}",
-				"own_role_label": "{role}, deine Rolle",
 				"remove": "Entfernen",
 				"remove_label": "{name} entfernen",
 				"remove_item": "Aus der Organisation entfernen",

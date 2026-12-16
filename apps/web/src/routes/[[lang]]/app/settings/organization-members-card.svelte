@@ -15,6 +15,7 @@
 	import { userInitials } from '#lib/utils/user-initials.js';
 	import { isRole, type OrganizationRole } from '#lib/organizations/roles.js';
 	import OrganizationRoleOption from './organization-role-option.svelte';
+	import OrganizationInviteDialog from './organization-invite-dialog.svelte';
 	import {
 		grantableRoles,
 		isManager,
@@ -137,6 +138,11 @@
 				})}
 			{/if}
 		</Card.Description>
+		{#if isManager(detail.role)}
+			<Card.Action>
+				<OrganizationInviteDialog {detail} />
+			</Card.Action>
+		{/if}
 	</Card.Header>
 	<Card.Content>
 		<ul class="flex flex-col divide-y">
@@ -176,20 +182,8 @@
 						</Button>
 					{:else if managed}
 						{@render roleTrigger(member)}
-					{:else if own && isManager(detail.role)}
-						<Button
-							variant="outline"
-							size="sm"
-							disabled
-							aria-label={$t('settings.organization.members.own_role_label', {
-								role: roleName(member.role)
-							})}
-						>
-							{roleName(member.role)}
-							<ChevronDownIcon data-icon="inline-end" class="text-muted-foreground" />
-						</Button>
 					{:else}
-						<span class="text-muted-foreground">{roleName(member.role)}</span>
+						<span class="text-sm">{roleName(member.role)}</span>
 					{/if}
 				</li>
 			{/each}

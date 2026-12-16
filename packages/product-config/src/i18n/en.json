@@ -1438,17 +1438,19 @@
 				"saved": "Organization renamed."
 			},
 			"invite": {
-				"title": "Invite people",
-				"description": "Enter one or more email addresses. Each invitation link works for 48 hours.",
-				"addresses_label": "Email addresses",
+				"open": "Invite member",
+				"title": "Invite to {organization}",
+				"description": "We email them a link that works for 48 hours.",
+				"email_label": "Email",
 				"placeholder": "name@company.com",
-				"role_label": "Role for the invitation",
-				"send": "Send invite",
+				"role_label": "Role",
+				"send": "Send invitation",
 				"sent": "Invitation sent to {email}.",
 				"failed": "Could not invite {email}. {reason}"
 			},
 			"invitations": {
 				"title": "Pending invitations",
+				"description": "Each invitation link works for 48 hours.",
 				"invited_by": "Invited as {role} by {name}",
 				"invited_as": "Invited as {role}",
 				"expires_hours": "{count, plural, one {Expires in # hour} other {Expires in # hours}}",
@@ -1487,7 +1489,6 @@
 				"you": "You",
 				"closed": "Closed account",
 				"role_label": "{role}, role of {name}",
-				"own_role_label": "{role}, your role",
 				"remove": "Remove",
 				"remove_label": "Remove {name}",
 				"remove_item": "Remove from organization",

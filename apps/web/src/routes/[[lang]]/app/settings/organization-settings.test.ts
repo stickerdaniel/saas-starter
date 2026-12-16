@@ -16,33 +16,36 @@ const NOW = Date.UTC(2026, 11, 11, 12);
 
 type Handler = (args: Record<string, unknown>) => Promise<unknown>;
 const convex = vi.hoisted(() => ({
-	detail: undefined as unknown,
 	handlers: {} as Record<string, Handler>,
 	calls: [] as Array<[string, Record<string, unknown>]>
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
-vi.mock('convex-svelte', () => ({
-	useConvexClient: () => ({
-		mutation: (reference: FunctionReference<'mutation'>, args: Record<string, unknown>) => {
-			const name = getFunctionName(reference).split(':')[1] ?? '';
-			convex.calls.push([name, args]);
-			const handler = convex.handlers[name];
-			return handler ? handler(args) : Promise.resolve(null);
-		}
-	}),
-	useQuery: () => ({
-		get data() {
-			return convex.detail;
-		},
-		error: undefined,
-		isStale: false,
-		isLoading: false
-	})
-}));
+vi.mock('convex-svelte', async () => {
+	const { organizationQuery } = await import('./test-fixtures/organization-query.svelte.ts');
+	return {
+		useConvexClient: () => ({
+			mutation: (reference: FunctionReference<'mutation'>, args: Record<string, unknown>) => {
+				const name = getFunctionName(reference).split(':')[1] ?? '';
+				convex.calls.push([name, args]);
+				const handler = convex.handlers[name];
+				return handler ? handler(args) : Promise.resolve(null);
+			}
+		}),
+		useQuery: () => ({
+			get data() {
+				return organizationQuery.data;
+			},
+			error: undefined,
+			isStale: false,
+			isLoading: false
+		})
+	};
+});
 vi.mock('svelte-sonner', () => ({ toast }));
 
 import OrganizationSettingsHarness from './test-fixtures/OrganizationSettingsHarness.svelte';
+import { organizationQuery } from './test-fixtures/organization-query.svelte.ts';
 
 type Member = OrganizationDetail['members'][number];
 type Invitation = OrganizationDetail['invitations'][number];
@@ -95,7 +98,7 @@ function organization(
 let component: ReturnType<typeof mount> | undefined;
 
 async function render(detail: OrganizationDetail) {
-	convex.detail = detail;
+	organizationQuery.data = detail;
 	component = mount(OrganizationSettingsHarness, { target: document.body });
 	await tick();
 	await vi.waitFor(() => expect(document.body.textContent).toContain('Members'));
@@ -119,6 +122,12 @@ function row(content: string) {
 	return found;
 }
 
+function roleText(name: string) {
+	const found = row(name);
+	expect(buttons(found)).toEqual([]);
+	return found.lastElementChild?.textContent?.trim();
+}
+
 const refused = (code: string) => () => Promise.reject(new ConvexError({ code }));
 const flush = async () => {
 	for (let step = 0; step < 5; step++) await tick();
@@ -133,19 +142,21 @@ beforeEach(() => {
 afterEach(async () => {
 	if (component) await unmount(component);
 	component = undefined;
+	organizationQuery.data = undefined;
 	document.body.replaceChildren();
 	vi.useRealTimers();
 	vi.clearAllMocks();
 });
 
 describe('organization settings views', () => {
-	it('shows an owner the name field, the invite form and every manager control', async () => {
+	it('shows an owner the name field, Invite member and every manager control', async () => {
 		await render(organization('owner', [ada('owner'), grace, linus, mira]));
 
 		expect(document.querySelector<HTMLInputElement>('input')?.value).toBe('Northwind Studio');
-		expect(text()).toContain('Invite people');
+		expect(button('Invite member')).toBeDefined();
+		expect(document.querySelector('input[inputmode="email"]')).toBeNull();
 		expect(text()).toContain('4 people in Northwind Studio.');
-		expect(button('Owner, your role')?.disabled).toBe(true);
+		expect(roleText('Ada Lovelace')).toBe('Owner');
 		expect(button('Admin, role of Grace Hopper')).toBeDefined();
 		expect(button('Member, role of Linus Park')).toBeDefined();
 		expect(button('Remove Mira Chen')).toBeDefined();
@@ -168,11 +179,10 @@ describe('organization settings views', () => {
 		const owner = person('olga', 'Olga Owner', 'owner');
 		await render(organization('admin', [owner, ada('admin'), linus]));
 
-		expect(text()).toContain('Invite people');
-		expect(button('Owner, role of Olga Owner')).toBeUndefined();
-		expect(row('Olga Owner').textContent).toContain('Owner');
+		expect(button('Invite member')).toBeDefined();
+		expect(roleText('Olga Owner')).toBe('Owner');
 		expect(button('Member, role of Linus Park')).toBeDefined();
-		expect(button('Admin, your role')?.disabled).toBe(true);
+		expect(roleText('Ada Lovelace')).toBe('Admin');
 		expect(text()).not.toContain('Delete organization');
 		expect(button('Leave')?.disabled).toBe(false);
 	});
@@ -185,9 +195,10 @@ describe('organization settings views', () => {
 
 		expect(document.querySelector('input')).toBeNull();
 		expect(text()).toContain('Northwind Studio');
-		expect(text()).not.toContain('Invite people');
+		expect(button('Invite member')).toBeUndefined();
 		expect(buttons().filter((candidate) => candidate.getAttribute('aria-label'))).toEqual([]);
-		expect(row('Olga Owner').textContent).toContain('Owner');
+		expect(roleText('Olga Owner')).toBe('Owner');
+		expect(roleText('Ada Lovelace')).toBe('Member');
 		expect(button('Leave')?.disabled).toBe(false);
 		expect(text()).not.toContain('Delete organization');
 	});
@@ -278,6 +289,70 @@ describe('pending invitations', () => {
 });
 
 describe('sending invitations', () => {
+	const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+	async function openInvite() {
+		button('Invite member')!.click();
+		await vi.waitFor(() => expect(dialog()).not.toBeNull());
+	}
+
+	async function invite(addresses: string) {
+		await openInvite();
+		const input = dialog()!.querySelector<HTMLInputElement>('input')!;
+		input.value = addresses;
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		await tick();
+		button('Send invitation', dialog()!)!.click();
+		return input;
+	}
+
+	it('opens a dialog named after the organization with the role hint', async () => {
+		await render(organization('owner', [ada('owner')]));
+		await openInvite();
+
+		expect(dialog()!.textContent).toContain('Invite to Northwind Studio');
+		expect(dialog()!.textContent).toContain('We email them a link that works for 48 hours.');
+		expect(dialog()!.textContent).toContain("Uses the organization's workspace.");
+		expect(button('Send invitation', dialog()!)?.disabled).toBe(true);
+	});
+
+	it('closes the dialog and lists the new invitation in its own card', async () => {
+		convex.handlers.invite = (args) => {
+			organizationQuery.data = organization(
+				'owner',
+				[ada('owner')],
+				[invitation('new', String(args.email), 'member', NOW + 48 * HOUR)]
+			);
+			return Promise.resolve({ invitationId: 'new' });
+		};
+		await render(organization('owner', [ada('owner')]));
+		expect(text()).not.toContain('Pending invitations');
+
+		await invite('alex@x.test');
+
+		await vi.waitFor(() => expect(dialog()).toBeNull());
+		expect(toast.success).toHaveBeenCalledWith('Invitation sent to alex@x.test.');
+		expect(text()).toContain('Pending invitations');
+		expect(text()).toContain('Each invitation link works for 48 hours.');
+		expect(row('alex@x.test').textContent).toContain('Invited as member by Ada Lovelace');
+	});
+
+	it('keeps the dialog open with the refused address and its error', async () => {
+		convex.handlers.invite = refused('USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION');
+		await render(organization('owner', [ada('owner')]));
+
+		const input = await invite('taken@x.test');
+
+		await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+		expect(toast.error).toHaveBeenCalledWith(
+			'Could not invite taken@x.test. This address already has an open invitation.'
+		);
+		await flush();
+		expect(dialog()).not.toBeNull();
+		expect(input.value).toBe('taken@x.test');
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+
 	it('sends each address once in order and keeps only the refused one', async () => {
 		convex.handlers.invite = (args) =>
 			args.email === 'b@x.test'
@@ -285,11 +360,7 @@ describe('sending invitations', () => {
 				: Promise.resolve({ invitationId: 'new' });
 		await render(organization('owner', [ada('owner')]));
 
-		const input = document.querySelector<HTMLInputElement>('input[inputmode="email"]')!;
-		input.value = 'a@x.test, B@x.test, b@x.test';
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-		await tick();
-		button('Send invite')!.click();
+		const input = await invite('a@x.test, B@x.test, b@x.test');
 		await vi.waitFor(() => expect(input.value).toBe('b@x.test'));
 
 		expect(convex.calls).toEqual([
@@ -297,10 +368,24 @@ describe('sending invitations', () => {
 			['invite', { organizationId: 'org', email: 'b@x.test', role: 'member' }]
 		]);
 		expect(toast.error).toHaveBeenCalledOnce();
-		expect(toast.error).toHaveBeenCalledWith(
-			'Could not invite b@x.test. This address already has an open invitation.'
-		);
 		expect(toast.success).toHaveBeenCalledWith('Invitation sent to a@x.test.');
+		expect(dialog()).not.toBeNull();
+	});
+
+	it('removes the pending card once the last invitation is revoked', async () => {
+		convex.handlers.cancelInvitation = () => {
+			organizationQuery.data = organization('owner', [ada('owner')]);
+			return Promise.resolve(null);
+		};
+		await render(
+			organization('owner', [ada('owner')], [invitation('i1', 'sam@x.test', 'member', NOW + HOUR)])
+		);
+		expect(text()).toContain('Pending invitations');
+
+		button('Revoke the invitation for sam@x.test')!.click();
+
+		await vi.waitFor(() => expect(text()).not.toContain('Pending invitations'));
+		expect(toast.success).toHaveBeenCalledWith('Invitation for sam@x.test revoked.');
 	});
 });
 

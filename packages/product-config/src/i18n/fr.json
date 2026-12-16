@@ -1438,17 +1438,19 @@
 				"saved": "Organisation renommée."
 			},
 			"invite": {
-				"title": "Inviter des personnes",
-				"description": "Saisis une ou plusieurs adresses e-mail. Chaque lien d'invitation fonctionne pendant 48 heures.",
-				"addresses_label": "Adresses e-mail",
+				"open": "Inviter un membre",
+				"title": "Inviter dans {organization}",
+				"description": "Nous lui envoyons par e-mail un lien valable 48 heures.",
+				"email_label": "E-mail",
 				"placeholder": "nom@entreprise.com",
-				"role_label": "Rôle de l'invitation",
+				"role_label": "Rôle",
 				"send": "Envoyer l'invitation",
 				"sent": "Invitation envoyée à {email}.",
 				"failed": "Impossible d'inviter {email}. {reason}"
 			},
 			"invitations": {
 				"title": "Invitations en attente",
+				"description": "Chaque lien d'invitation fonctionne pendant 48 heures.",
 				"invited_by": "Invité comme {role} par {name}",
 				"invited_as": "Invité comme {role}",
 				"expires_hours": "{count, plural, one {Expire dans # heure} other {Expire dans # heures}}",
@@ -1487,7 +1489,6 @@
 				"you": "Toi",
 				"closed": "Compte fermé",
 				"role_label": "{role}, rôle de {name}",
-				"own_role_label": "{role}, ton rôle",
 				"remove": "Retirer",
 				"remove_label": "Retirer {name}",
 				"remove_item": "Retirer de l'organisation",
