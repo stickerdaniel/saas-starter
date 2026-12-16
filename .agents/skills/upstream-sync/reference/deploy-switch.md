@@ -42,8 +42,8 @@ Run each command from the repository root unless a directory is named.
 9. Check the project's preview default variables in the Convex dashboard: `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `AUTH_EMAIL`, `EMAIL_ASSET_URL`, `AUTUMN_SECRET_KEY`, `OPENROUTER_API_KEY`, `PREVIEW_ADMIN_PASSWORD`, and `AUTH_E2E_TEST_SECRET` with the environment's value.
 10. Open the pull request. Its `Preview` run deploys `pr-<number>` and runs E2E while the old builder still builds it too. A green run is the proof on the new path.
 11. Freeze merges into `main`. Wait until no Workers Builds or Vercel build of `main` is active.
-12. Disable the old builder: disconnect Workers Builds from the Worker (Settings > Builds) and the Vercel Git integration.
-13. Required checks: `required` stays the required check. A fork that requires `E2E Tests` or `Lighthouse` directly keeps those names: the `Report preview` job posts both.
+12. Disable the old builder: disable Workers Builds builds (Settings > Builds) and keep the connection until the first production deploy is verified, then disconnect. Disable the Vercel Git builds.
+13. Required checks: `required` stays the one required check.
 14. Set the variable `DEPLOY_ADOPT=1` in `production`, then merge. The push to `main` deploys `prod` with `--adopt`.
 15. Verify: `/_app/version.json` on the production origin names the merge commit, `/.well-known/e2e-config.json` names the Worker version the job printed, and the Convex production deployment keeps its name.
 16. Delete `DEPLOY_ADOPT` and end the freeze.
