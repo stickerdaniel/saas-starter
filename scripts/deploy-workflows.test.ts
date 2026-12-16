@@ -255,6 +255,38 @@ describe('stage probe', () => {
 	});
 });
 
+describe('preview report', () => {
+	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
+	const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
+	const reported = required(
+		deploy.jobs.report?.steps?.find((step) => step.env?.SITE_URL !== undefined)?.env,
+		'the report env'
+	).SITE_URL;
+	const called = (stage.on.workflow_call as { outputs: Record<string, { value: string }> }).outputs[
+		'site-url'
+	]?.value;
+	const probed = (stage.jobs.deploy as Job & { outputs: Record<string, string> }).outputs[
+		'site-url'
+	];
+
+	it.each([
+		['a pull request', 'https://same-repo-pr-7.zone.workers.dev'],
+		['a fork pull request target', 'https://fork-pr-7.zone.workers.dev']
+	] as const)('names the site that the probe of %s read from the stage', (event, site) => {
+		const steps = { probe: { outputs: { 'site-url': site } } };
+		const jobs = { deploy: { outputs: { 'site-url': interpolate(probed, { steps }) } } };
+		const output = interpolate(called, { jobs });
+		const needs = {
+			'pull-request': {
+				outputs: { 'site-url': event === 'a pull request' ? output : '' }
+			},
+			fork: { outputs: { 'site-url': event === 'a pull request' ? '' : output } }
+		};
+
+		expect(interpolate(reported, { ...contexts(event), needs })).toBe(site);
+	});
+});
+
 describe('stage writers', () => {
 	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
 	const cleanup = required(workflows.get('.github/workflows/preview-cleanup.yml'), 'cleanup');

@@ -32,6 +32,8 @@ on:
       CF_ACCESS_CLIENT_ID:
       CF_ACCESS_CLIENT_SECRET:
     outputs:
+      site-url:
+        value: ${{ jobs.deploy.outputs.site-url }}
       e2e:
         value: ${{ jobs.verdict.outputs.e2e }}
       lighthouse:

@@ -49,7 +49,7 @@ A self-hosted Convex backend reads `ISOLATE_MAX_USER_HEAP_SIZE` and `ISOLATE_MAX
 | `CLOUDFLARE_ACCOUNT_ID`        | secret   | Cloudflare account id of the zone                                                                                |      ✓       |             ✓             |
 | `CONVEX_ACCESS_TOKEN`          | secret   | Convex team access token of the team that owns the project                                                       |      ✓       |             ✓             |
 | `CONVEX_PROJECT_ID`            | variable | Numeric Convex project id                                                                                        |      ✓       |             ✓             |
-| `WORKERS_SUBDOMAIN`            | variable | The account's `workers.dev` subdomain; also a repository variable for the preview comment                        |      ✓       |             ✓             |
+| `WORKERS_SUBDOMAIN`            | variable | The account's `workers.dev` subdomain                                                                            |      ✓       |             ✓             |
 | `SITE_URL`                     | variable | Production frontend origin; the stack sets `PUBLIC_SITE_URL` and Convex `SITE_URL` from it. Unset, `workers.dev` |      ○       |                           |
 | `DEPLOY_ADOPT`                 | variable | Set for one run to adopt an existing Worker and deployment of the same name (`--adopt`)                          |      ○       |                           |
 | `TOLGEE_API_KEY`               | secret   | Tolgee CLI key for the deploy-time sync (skips when unset)                                                       |      ○       |             ○             |

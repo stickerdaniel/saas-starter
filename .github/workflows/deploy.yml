@@ -127,9 +127,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/web/playwright.config.ts
-            infra/product.ts
           sparse-checkout-cone-mode: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - name: Report the preview
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,7 +137,7 @@ jobs:
           STAGE_RESULT: ${{ github.event_name == 'pull_request' && needs.pull-request.result || needs.fork.result }}
           E2E: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.e2e || needs.fork.outputs.e2e }}
           LIGHTHOUSE: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.lighthouse || needs.fork.outputs.lighthouse }}
-          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
+          SITE_URL: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.site-url || needs.fork.outputs.site-url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -163,12 +161,10 @@ jobs:
             verdict 'E2E Tests' "$E2E"
             verdict Lighthouse "$LIGHTHOUSE"
           fi
-          if [ "$STAGE_RESULT" != success ]; then exit 0; fi
-          product=$(bun -e 'import("./infra/product.ts").then((m) => process.stdout.write(m.PRODUCT.name))')
-          url="https://${product}-pr-${PR_NUMBER}.${WORKERS_SUBDOMAIN}.workers.dev"
+          if [ "$STAGE_RESULT" != success ] || [ -z "$SITE_URL" ]; then exit 0; fi
           marker='<!-- deploy-preview-url -->'
           body=$(printf '%s\n## Preview\n\n| Commit | URL | Run |\n| - | - | - |\n| %s | %s | [Deploy](%s) |\n' \
-            "$marker" "${HEAD_SHA:0:7}" "$url" "$RUN_URL")
+            "$marker" "${HEAD_SHA:0:7}" "$SITE_URL" "$RUN_URL")
           comment=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
             --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
           if [ -n "$comment" ]; then

@@ -1155,11 +1155,6 @@ describe.skipIf(process.platform === 'win32')('preview status writer', () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-writer-'));
 		try {
 			const log = path.join(dir, 'gh.log');
-			fs.mkdirSync(path.join(dir, 'infra'));
-			fs.writeFileSync(
-				path.join(dir, 'infra/product.ts'),
-				"export const PRODUCT = { name: 'starter' } as const;\n"
-			);
 			fs.writeFileSync(
 				path.join(dir, 'gh'),
 				[
@@ -1184,7 +1179,7 @@ describe.skipIf(process.platform === 'win32')('preview status writer', () => {
 						STAGE_RESULT: 'success',
 						E2E: 'success',
 						LIGHTHOUSE: 'success',
-						WORKERS_SUBDOMAIN: 'zone',
+						SITE_URL: 'https://renamed-pr-1276.zone.workers.dev',
 						RUN_URL: 'https://example.test/run',
 						PULL: `open ${NEWER_HEAD}`,
 						...env
@@ -1218,7 +1213,11 @@ describe.skipIf(process.platform === 'win32')('preview status writer', () => {
 			expect(call).toContain('state=success');
 		}
 		expect(result.comments).toHaveLength(2);
-		expect(result.text).toContain('https://starter-pr-1276.zone.workers.dev');
+		expect(result.text).toContain('https://renamed-pr-1276.zone.workers.dev');
+	});
+
+	it('posts no preview comment when the stage names no site', () => {
+		expect(post({ SITE_URL: '' })).toMatchObject({ status: 0, comments: [] });
 	});
 
 	it.each([
