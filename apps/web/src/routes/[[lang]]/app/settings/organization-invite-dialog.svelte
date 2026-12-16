@@ -69,7 +69,7 @@
 			</Button>
 		{/snippet}
 	</Dialog.Trigger>
-	<Dialog.Content>
+	<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto wrap-anywhere">
 		<Dialog.Header>
 			<Dialog.Title>
 				{$t('settings.organization.invite.title', { organization: detail.organization.name })}
@@ -106,7 +106,12 @@
 							if (isRole(value)) role = value;
 						}}
 					>
-						<Select.Trigger id="{id}-role" class="w-full" disabled={sending}>
+						<Select.Trigger
+							id="{id}-role"
+							class="w-full"
+							aria-describedby="{id}-role-hint"
+							disabled={sending}
+						>
 							{$t(`settings.organization.roles.${role}.name`)}
 						</Select.Trigger>
 						<Select.Content>
@@ -120,7 +125,7 @@
 							{/each}
 						</Select.Content>
 					</Select.Root>
-					<Field.Description>
+					<Field.Description id="{id}-role-hint">
 						<T keyName={`settings.organization.roles.${role}.description`} />
 					</Field.Description>
 				</Field.Field>
