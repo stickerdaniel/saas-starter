@@ -33,7 +33,7 @@ The stack adopts the existing production Worker and Convex production deployment
 8. In the Convex dashboard, check the project's preview default variables: `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `AUTH_EMAIL`, `EMAIL_ASSET_URL`, `AUTUMN_SECRET_KEY`, `OPENROUTER_API_KEY`, `PREVIEW_ADMIN_PASSWORD`, and `AUTH_E2E_TEST_SECRET` with the environment's value.
 9. Open the pull request and wait for a green `Preview` run (it deploys `pr-<number>` and runs E2E).
 10. Freeze merges into `main`. Wait until no Workers Builds or Vercel build of `main` is active.
-11. Disable Workers Builds builds (Settings > Builds); disconnect only after the first production deploy is verified. Disable the Vercel Git builds.
+11. Disable Workers Builds builds: give each trigger the build watch path exclude `*` (Settings > Builds); disconnect only after the first production deploy is verified. Disable the Vercel Git builds. To clear the pull request's stale failed `Workers Builds` check, push a commit that changes a file.
 12. Leave `required` as the only required check.
 13. Set the `production` variable `DEPLOY_ADOPT=1`, then merge. The push to `main` deploys `prod` with `--adopt`.
 14. Verify: `/_app/version.json` on the production origin names the merge commit, `/.well-known/e2e-config.json` names the Worker version the job printed, and the Convex production deployment keeps its name.
