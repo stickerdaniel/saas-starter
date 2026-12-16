@@ -27,9 +27,9 @@ Tests and checks should name the invariant, not mirror a current file list unles
 
 ## Deployment
 
-Deployment is push-driven through `.github/workflows/deploy.yml`, which runs the Alchemy stack in `infra/` with the credentials of a GitHub environment. Never run `convex deploy`, `bun infra/deploy.ts` or `alchemy deploy` locally against a stage a workflow run may be writing.
+Deployment is push-driven through `.github/workflows/deploy.yml` and the stack in `infra/`.
 
-The stack uploads the Worker's environment as bindings: `apps/web/scripts/release/deploy-env.ts` lists the runtime items, and every other schema item stays off the Worker. Never embed resolved sensitive values into the Worker bundle. Adapter-node embeds the resolved manifest; keep the Varlock secret-stripping guard intact.
+Only the items in `RUNTIME_ITEMS` of `apps/web/scripts/release/deploy-env.ts` reach the Worker. Never embed resolved sensitive values into the Worker bundle; keep the Varlock secret-stripping guard intact.
 
 ## Environment tooling
 
