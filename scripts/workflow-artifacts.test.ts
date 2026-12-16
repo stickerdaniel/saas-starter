@@ -1180,6 +1180,7 @@ describe.skipIf(process.platform === 'win32')('preview status writer', () => {
 						E2E: 'success',
 						LIGHTHOUSE: 'success',
 						SITE_URL: 'https://renamed-pr-1276.zone.workers.dev',
+						WORKERS_SUBDOMAIN: 'zone',
 						RUN_URL: 'https://example.test/run',
 						PULL: `open ${NEWER_HEAD}`,
 						...env
@@ -1194,6 +1195,7 @@ describe.skipIf(process.platform === 'win32')('preview status writer', () => {
 				status: result.status,
 				posts: calls.filter((call) => call.includes('/statuses/')),
 				comments: calls.filter((call) => call.includes('/comments')),
+				stdout: result.stdout,
 				text
 			};
 		} finally {
@@ -1216,8 +1218,25 @@ describe.skipIf(process.platform === 'win32')('preview status writer', () => {
 		expect(result.text).toContain('https://renamed-pr-1276.zone.workers.dev');
 	});
 
-	it('posts no preview comment when the stage names no site', () => {
-		expect(post({ SITE_URL: '' })).toMatchObject({ status: 0, comments: [] });
+	it.each([
+		['an off-site URL', 'https://evil.example/pr-1276'],
+		['a Worker on another account', 'https://renamed-pr-1276.other.workers.dev'],
+		[
+			'a URL followed by a newline and Markdown',
+			'https://renamed-pr-1276.zone.workers.dev\n[Open](https://evil.example)'
+		],
+		['a URL with a path', 'https://renamed-pr-1276.zone.workers.dev/en'],
+		['no URL', '']
+	])('keeps the preview comment and posts both verdicts for %s', (_case, site) => {
+		const result = post({ SITE_URL: site });
+
+		expect(result).toMatchObject({ status: 0, comments: [] });
+		expect(result.posts).toEqual([
+			expect.stringContaining('context=E2E Tests'),
+			expect.stringContaining('context=Lighthouse')
+		]);
+		expect(result.stdout).toContain('::warning::');
+		expect(result.text).not.toContain('evil.example');
 	});
 
 	it.each([

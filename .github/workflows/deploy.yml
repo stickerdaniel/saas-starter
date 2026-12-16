@@ -138,6 +138,7 @@ jobs:
           E2E: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.e2e || needs.fork.outputs.e2e }}
           LIGHTHOUSE: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.lighthouse || needs.fork.outputs.lighthouse }}
           SITE_URL: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.site-url || needs.fork.outputs.site-url }}
+          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -161,7 +162,14 @@ jobs:
             verdict 'E2E Tests' "$E2E"
             verdict Lighthouse "$LIGHTHOUSE"
           fi
-          if [ "$STAGE_RESULT" != success ] || [ -z "$SITE_URL" ]; then exit 0; fi
+          if [ "$STAGE_RESULT" != success ]; then exit 0; fi
+          label=${SITE_URL#https://}
+          label=${label%".${WORKERS_SUBDOMAIN}.workers.dev"}
+          if [[ ! "$WORKERS_SUBDOMAIN" =~ ^[a-z0-9-]{1,63}$ || ! "$label" =~ ^[a-z0-9-]{1,63}$ ]] ||
+            [ "$SITE_URL" != "https://${label}.${WORKERS_SUBDOMAIN}.workers.dev" ]; then
+            echo '::warning::The stage reported no workers.dev URL of this account; the preview comment stays unchanged.'
+            exit 0
+          fi
           marker='<!-- deploy-preview-url -->'
           body=$(printf '%s\n## Preview\n\n| Commit | URL | Run |\n| - | - | - |\n| %s | %s | [Deploy](%s) |\n' \
             "$marker" "${HEAD_SHA:0:7}" "$SITE_URL" "$RUN_URL")

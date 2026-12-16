@@ -47,6 +47,8 @@ Each environment needs these values. The deploy job fails with `Set <name> in th
 | `CONVEX_PROJECT_ID`     | variable | Numeric project id (`curl -H "Authorization: Bearer $CONVEX_ACCESS_TOKEN" https://api.convex.dev/v1/teams/{teamId}/list_projects`)    |
 | `WORKERS_SUBDOMAIN`     | variable | The account's `workers.dev` subdomain, e.g. `daniel-ce4`                                                                              |
 
+Set `WORKERS_SUBDOMAIN` once more as a repository variable: the job that writes the preview comment runs without an environment and posts only a `workers.dev` URL on that subdomain. In the isolated configuration, that is the preview account's subdomain.
+
 The other names the workflows read are optional and listed in the [environment reference](../reference/environment.md#github-environments).
 
 ## 4. Set Convex default env vars for previews
