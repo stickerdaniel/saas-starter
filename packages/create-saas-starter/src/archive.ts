@@ -446,10 +446,35 @@ interface ArchiveContract {
 	};
 }
 
+function workspaceContract<Version extends number>(version: Version, workerFile: string) {
+	return {
+		requiredFiles: [
+			'package.json',
+			'bun.lock',
+			'scripts/template-setup.ts',
+			workerFile,
+			'README.md',
+			'packages/product-config/src/config/site.ts',
+			'packages/product-config/src/config/legal.ts',
+			'apps/web/src/lib/content/legal-content-dates.ts',
+			'apps/web/src/lib/content/legal-metadata.ts',
+			'apps/web/src/app.html',
+			'apps/web/static/manifest.webmanifest',
+			'packages/backend/convex.json',
+			'packages/backend/convex/_generated/api.d.ts'
+		],
+		docsCatalog: 'apps/web/src/lib/docs/catalog.ts',
+		requiredWorkspaces: ['apps/web'],
+		tree: (input: ContractInput) =>
+			({ version, workspaces: workspaceMembers(input, version) }) as const
+	} as const;
+}
+
 /**
  * The contract of each `templateSetupVersion`: the files setup reads and the tree the creator
- * admits. Version 3 holds the version 2 files at their workspace paths, with the stack product
- * config in place of wrangler.toml and the four files that its setup and its first install read.
+ * admits. Version 3 holds the version 2 files at their workspace paths, with the four files that
+ * its setup and its first install read. Version 4 names the Worker in the stack product config
+ * in place of wrangler.toml.
  */
 export const ARCHIVE_CONTRACTS = {
 	2: {
@@ -468,26 +493,8 @@ export const ARCHIVE_CONTRACTS = {
 		requiredWorkspaces: [],
 		tree: () => ({ version: 2 }) as const
 	},
-	3: {
-		requiredFiles: [
-			'package.json',
-			'bun.lock',
-			'scripts/template-setup.ts',
-			'infra/product.ts',
-			'README.md',
-			'packages/product-config/src/config/site.ts',
-			'packages/product-config/src/config/legal.ts',
-			'apps/web/src/lib/content/legal-content-dates.ts',
-			'apps/web/src/lib/content/legal-metadata.ts',
-			'apps/web/src/app.html',
-			'apps/web/static/manifest.webmanifest',
-			'packages/backend/convex.json',
-			'packages/backend/convex/_generated/api.d.ts'
-		],
-		docsCatalog: 'apps/web/src/lib/docs/catalog.ts',
-		requiredWorkspaces: ['apps/web'],
-		tree: (input: ContractInput) => ({ version: 3, workspaces: workspaceMembers(input) }) as const
-	}
+	3: workspaceContract(3, 'apps/web/wrangler.toml'),
+	4: workspaceContract(4, 'infra/product.ts')
 } as const satisfies Record<number, ArchiveContract>;
 
 export type TemplateSetupVersion = keyof typeof ARCHIVE_CONTRACTS;
@@ -527,9 +534,12 @@ const DEPENDENCY_FIELDS = [
  * below `<dir>` that holds one, except a dot directory. Each pattern needs a member, members need
  * distinct names, and each `workspace:` dependency of a member names a member.
  */
-function workspaceMembers({ revision, manifest, entries }: ContractInput): string[] {
+function workspaceMembers(
+	{ revision, manifest, entries }: ContractInput,
+	version: number
+): string[] {
 	function refuse(detail: string): never {
-		throw new Error(`Template revision ${revision} with templateSetupVersion 3 ${detail}`);
+		throw new Error(`Template revision ${revision} with templateSetupVersion ${version} ${detail}`);
 	}
 	const manifests = new Map(
 		entries
@@ -634,7 +644,7 @@ function validateTemplateContract(
 	const version = manifest.templateSetupVersion;
 	if (!isTemplateSetupVersion(version)) {
 		throw new Error(
-			`Template revision ${revision} declares templateSetupVersion ${JSON.stringify(version)}, and create-saas-starter ${CLI_VERSION} reads only ${Object.keys(ARCHIVE_CONTRACTS).join(' and ')}.`
+			`Template revision ${revision} declares templateSetupVersion ${JSON.stringify(version)}, and create-saas-starter ${CLI_VERSION} reads only ${Object.keys(ARCHIVE_CONTRACTS).join(', ')}.`
 		);
 	}
 	const setup = isRecord(manifest.scripts) ? manifest.scripts.setup : undefined;

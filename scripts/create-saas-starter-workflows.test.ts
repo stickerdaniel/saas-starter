@@ -798,7 +798,7 @@ describe('the inputs of a root test', () => {
 });
 
 describe('created project check', () => {
-	const SETUP_VERSIONS = [2, 3] as const;
+	const SETUP_VERSIONS = [2, 3, 4] as const;
 
 	it('covers every setup version the creator reads', () => {
 		const versions = SETUP_VERSIONS.map(String);

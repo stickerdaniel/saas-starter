@@ -126,7 +126,7 @@ export function validTemplateEntries(): TarFixtureEntry[] {
 	];
 }
 
-/** The members of the version 3 fixture, each with the names it declares as `workspace:*`. */
+/** The members of the workspace fixture, each with the names it declares as `workspace:*`. */
 export const WORKSPACE_MEMBERS = {
 	'apps/web': {
 		name: '@repo/web',
@@ -157,11 +157,14 @@ function memberManifests(): TarFixtureEntry[] {
 	}));
 }
 
-/** The valid version 3 template: each file its contract requires, and a manifest per member. */
-export function workspaceTemplateEntries(): TarFixtureEntry[] {
-	const required = ARCHIVE_CONTRACTS[3].requiredFiles.map((path) => ({
+/** The valid workspace template of `version`: each file its contract requires, and a manifest per member. */
+export function workspaceTemplateEntries(version: 3 | 4 = 4): TarFixtureEntry[] {
+	const required = ARCHIVE_CONTRACTS[version].requiredFiles.map((path) => ({
 		path: `root/${path}`,
-		data: path === 'package.json' ? workspaceManifest({}) : `fixture ${path}\n`
+		data:
+			path === 'package.json'
+				? workspaceManifest({ templateSetupVersion: version })
+				: `fixture ${path}\n`
 	}));
 	return [...required, ...memberManifests()];
 }
@@ -184,10 +187,10 @@ export function changedEntries(
 	return [...kept, ...added];
 }
 
-/** The root manifest of the version 3 fixture with `fields` replaced. */
+/** The root manifest of the version 4 fixture with `fields` replaced. */
 export function workspaceManifest(fields: Record<string, unknown>): string {
 	return JSON.stringify({
-		templateSetupVersion: 3,
+		templateSetupVersion: 4,
 		scripts: { setup: 'bun scripts/template-setup.ts' },
 		workspaces: ['apps/*', 'packages/*'],
 		...fields

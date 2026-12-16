@@ -339,7 +339,7 @@ function setupVersionsOf(kind: Layout['kind']): readonly number[] {
 		case 'flat':
 			return [1, 2];
 		case 'workspace':
-			return [3];
+			return [3, 4];
 	}
 }
 

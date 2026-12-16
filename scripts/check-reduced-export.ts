@@ -39,7 +39,7 @@ import { SETUP_LAYOUTS, setupLayoutOf, type TemplateSetupVersion } from './templ
 import { inventoryViolations, type Inventory } from './inventory-violations';
 
 const sets: readonly PathSetName[] = ['tests'];
-const { tree } = SETUP_LAYOUTS[3];
+const { tree } = SETUP_LAYOUTS[4];
 const BACKEND = 'packages/backend';
 const codegenRoots = [`${BACKEND}/convex`, `${BACKEND}/confect/_generated`];
 const INVENTORY_READER = `${BACKEND}/scripts/backend-inventory.ts`;
@@ -50,7 +50,8 @@ const INFRA_INSTALL = ['install', '--frozen-lockfile', '--cwd', 'infra'];
 
 export const CREATED_PROJECT_INSTALLS = {
 	2: [FROZEN_INSTALL, INFRA_INSTALL],
-	3: [['install'], FROZEN_INSTALL, INFRA_INSTALL]
+	3: [['install'], FROZEN_INSTALL, INFRA_INSTALL],
+	4: [['install'], FROZEN_INSTALL, INFRA_INSTALL]
 } as const satisfies Record<TemplateSetupVersion, ReadonlyArray<readonly string[]>>;
 
 interface CoreOptions {

@@ -304,7 +304,7 @@ describe('stage writers', () => {
 });
 
 describe('project without tests', () => {
-	const { tree } = SETUP_LAYOUTS[3];
+	const { tree } = SETUP_LAYOUTS[4];
 	const kept = trackedFiles(root).filter((path) => !inPathSets(tree, path, ['tests']));
 	const present = (path: string) =>
 		kept.some((file) => file === path || file.startsWith(`${path}/`));

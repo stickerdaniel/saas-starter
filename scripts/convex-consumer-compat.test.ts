@@ -606,7 +606,19 @@ describe('Convex compatibility fixture inputs', () => {
 describe('Convex compatibility across layouts', () => {
 	it.each([
 		['flat', flatCheckout, 'src/lib/confect/pick.ts'],
-		['workspace', workspaceCheckout, 'packages/backend/confect/pick.ts']
+		['workspace', workspaceCheckout, 'packages/backend/confect/pick.ts'],
+		[
+			'version 4 workspace',
+			(files: CheckoutFiles) => {
+				const checkout = workspaceCheckout(files);
+				const manifest = JSON.parse(checkout['package.json']!);
+				return {
+					...checkout,
+					'package.json': JSON.stringify({ ...manifest, templateSetupVersion: 4 })
+				};
+			},
+			'packages/backend/confect/pick.ts'
+		]
 	] as const)(
 		'fails a %s head whose scheduled target does not resolve',
 		(_layout, checkout, file) => {

@@ -36,7 +36,7 @@ const starterWorkspaces = Object.keys(WORKSPACES) as StarterWorkspace[];
 
 const place = (path: string) =>
 	path === SETUP_LAYOUTS[2].files.worker
-		? SETUP_LAYOUTS[3].files.worker
+		? SETUP_LAYOUTS[4].files.worker
 		: BASE_TABLE.place(path)?.to;
 
 function tableArchive(omit?: string) {
@@ -63,17 +63,20 @@ function tableArchive(omit?: string) {
 }
 
 describe('the creator as a consumer of the version 3 table', () => {
-	it('names each version 3 file where the table places its flat file, with the stack product config for wrangler.toml', () => {
+	it('names each version 3 file where the table places its flat file, and version 4 the stack product config for wrangler.toml', () => {
 		const flat = [...ARCHIVE_CONTRACTS[2].requiredFiles, ...VERSION_3_INPUTS];
 
-		expect(flat.map(place)).toEqual([...ARCHIVE_CONTRACTS[3].requiredFiles]);
+		expect(flat.map((path) => BASE_TABLE.place(path)?.to)).toEqual([
+			...ARCHIVE_CONTRACTS[3].requiredFiles
+		]);
+		expect(flat.map(place)).toEqual([...ARCHIVE_CONTRACTS[4].requiredFiles]);
 	});
 
 	it('validates the archive the table makes of the flat fixture, and version 2 refuses it', async () => {
 		const validated = await validateTemplateArchive(tarGz(tableArchive()), REVISION);
 
 		expect(validated.tree).toEqual({
-			version: 3,
+			version: 4,
 			workspaces: starterWorkspaces
 				.flatMap((workspace) => (WORKSPACES[workspace].name ? [WORKSPACES[workspace].root] : []))
 				.map((root) => root.slice(0, -1))
@@ -122,7 +125,7 @@ describe('the creator as a consumer of the version 3 table', () => {
 		);
 		let setupVerdict = 'admitted';
 		try {
-			removeMaintainerCliScripts(JSON.parse(manifest), SETUP_LAYOUTS[3]);
+			removeMaintainerCliScripts(JSON.parse(manifest), SETUP_LAYOUTS[4]);
 		} catch {
 			setupVerdict = 'refused';
 		}

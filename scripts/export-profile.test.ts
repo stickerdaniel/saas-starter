@@ -18,9 +18,9 @@ interface Subject {
 	readonly workspace?: WorkspaceRoot;
 }
 
-const V3_FIXTURE = join(import.meta.dirname, '__fixtures__', 'template-setup', 'v3');
+const WORKSPACE_FIXTURE = join(import.meta.dirname, '__fixtures__', 'template-setup', 'v4');
 const v3 = (workspace: WorkspaceRoot): Subject => ({
-	file: join(V3_FIXTURE, workspace, 'package.json'),
+	file: join(WORKSPACE_FIXTURE, workspace, 'package.json'),
 	workspace
 });
 const read = ({ file }: Subject) => readFileSync(file, 'utf8');

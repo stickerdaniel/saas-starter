@@ -102,29 +102,29 @@ afterAll(() => {
 /** A fixture tree: the flat tree of version 2, or the workspace tree the move table makes of it. */
 interface FixtureLayout {
 	readonly name: 'flat' | 'workspace';
-	readonly version: 2 | 3;
+	readonly version: 2 | 4;
 	/** Where the flat path `path`, a file or a directory, lies in this tree. */
 	readonly place: (path: string) => string;
 	readonly manifest: (text: string) => string;
 }
 
-const V3_FIXTURE = 'scripts/__fixtures__/template-setup/v3';
-const V3_FILES = ['apps/web/package.json', SETUP_LAYOUTS[3].files.worker] as const;
+const WORKSPACE_FIXTURE = 'scripts/__fixtures__/template-setup/v4';
+const WORKSPACE_FILES = ['apps/web/package.json', SETUP_LAYOUTS[4].files.worker] as const;
 const FLAT_WORKER = SETUP_LAYOUTS[2].files.worker;
 
 const LAYOUTS: readonly FixtureLayout[] = [
 	{ name: 'flat', version: 2, place: (path) => path, manifest: (text) => text },
 	{
 		name: 'workspace',
-		version: 3,
+		version: 4,
 		place: (path) => {
-			if (path === FLAT_WORKER) return SETUP_LAYOUTS[3].files.worker;
+			if (path === FLAT_WORKER) return SETUP_LAYOUTS[4].files.worker;
 			const file = BASE_TABLE.place(path)?.to;
 			if (file) return file;
 			const directory = BASE_TABLE.place(`${path}/`)?.to;
 			return directory ? directory.slice(0, -1) : path;
 		},
-		manifest: () => readFileSync(join(ROOT, V3_FIXTURE, 'package.json'), 'utf-8')
+		manifest: () => readFileSync(join(ROOT, WORKSPACE_FIXTURE, 'package.json'), 'utf-8')
 	}
 ];
 
@@ -159,7 +159,7 @@ let workspaceSpecifiers: SpecifierChange[] | undefined;
 
 /**
  * Moves the flat fixture `dir` to the workspace tree: each path goes where the move table places it,
- * each import the move breaks gets its planned specifier, the root manifest declares version 3 and
+ * each import the move breaks gets its planned specifier, the root manifest declares version 4 and
  * its workspace patterns, each starter workspace gets a manifest, and the stack product config
  * replaces wrangler.toml.
  */
@@ -185,9 +185,9 @@ function moveToWorkspaceTree(dir: string, manifest: FixtureLayout['manifest']): 
 		join(dir, 'package.json'),
 		manifest(readFileSync(join(dir, 'package.json'), 'utf-8'))
 	);
-	for (const file of V3_FILES) {
+	for (const file of WORKSPACE_FILES) {
 		mkdirSync(dirname(join(dir, file)), { recursive: true });
-		cpSync(join(ROOT, V3_FIXTURE, file), join(dir, file));
+		cpSync(join(ROOT, WORKSPACE_FIXTURE, file), join(dir, file));
 	}
 	for (const { root, name } of Object.values(WORKSPACES)) {
 		if (name === null || existsSync(join(dir, root, 'package.json'))) continue;
@@ -670,18 +670,19 @@ describe.each(LAYOUTS)('template setup removes maintainer files in the $name tre
 		expect(existsSync(at(dir, SETUP_INTEGRATION_SUITE))).toBe(false);
 		expect(existsSync(at(dir, NEIGHBOR_ROOT_TEST))).toBe(true);
 		const pkg = JSON.parse(readFileSync(at(dir, 'package.json'), 'utf8'));
-		const v3Scripts = layout.version === 3 ? JSON.parse(layout.manifest('')).scripts : undefined;
+		const workspaceScripts =
+			layout.version === 4 ? JSON.parse(layout.manifest('')).scripts : undefined;
 		expect(pkg.templateSetupVersion).toBe(layout.version);
 		expect(pkg.scripts.setup).toBe('bun scripts/template-setup.ts');
 		expect(pkg.scripts.postinstall).toBe(
 			layout.version === 2
 				? 'bun run generate:content && bun svelte-kit sync && varlock codegen && varlock codegen --path .env-convex.schema && bun run build:emails'
-				: v3Scripts?.postinstall
+				: workspaceScripts?.postinstall
 		);
 		expect(pkg.scripts.test).toBe(
 			layout.version === 2
 				? 'bun run test:e2e && bun run test:unit && bun run test:upstream-report'
-				: v3Scripts?.test
+				: workspaceScripts?.test
 		);
 		for (const name of ['install:cli', 'check:cli', 'test:cli', 'build:cli', 'test:cli:packed']) {
 			expect(pkg.scripts).not.toHaveProperty(name);
@@ -1065,6 +1066,30 @@ mock.module('fs', () => ({
 		expect(readme).toContain('git clone https://github.com/northwind/northwind-cloud.git');
 		expect(readme).toContain('cd ./northwind-cloud');
 		expect(readme).not.toContain('northwind-labs');
+	});
+});
+
+describe('template setup in a version 3 workspace tree', () => {
+	it('renames the Worker in apps/web/wrangler.toml', () => {
+		const dir = createFixture(LAYOUTS[1]!);
+		const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8'));
+		writeFileSync(
+			join(dir, 'package.json'),
+			`${JSON.stringify({ ...manifest, templateSetupVersion: 3 }, null, '\t')}\n`
+		);
+		rmSync(join(dir, dirname(SETUP_LAYOUTS[4].files.worker)), { recursive: true });
+		cpSync(
+			join(ROOT, 'scripts/__fixtures__/template-setup', FLAT_WORKER),
+			join(dir, SETUP_LAYOUTS[3].files.worker)
+		);
+
+		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
+
+		expect(run.code, run.stderr).toBe(0);
+		expect(run.stdout).toContain('updated wrangler.toml');
+		expect(readFileSync(join(dir, SETUP_LAYOUTS[3].files.worker), 'utf-8')).toMatch(
+			/^name = "northwind-labs"/m
+		);
 	});
 });
 

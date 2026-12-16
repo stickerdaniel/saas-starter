@@ -22,7 +22,7 @@ describe('the starter pages', () => {
 	});
 
 	it('link only to source files and directories that a project created without tests keeps', () => {
-		const { creator, tree } = SETUP_LAYOUTS[3];
+		const { creator, tree } = SETUP_LAYOUTS[4];
 		const removed = (file: string) =>
 			inPathSets(tree, file, ['tests']) ||
 			file === creator.workflow ||

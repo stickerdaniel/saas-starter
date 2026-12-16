@@ -49,8 +49,7 @@ describe('template setup layouts', () => {
 		const placed = (paths: Record<string, string>) =>
 			Object.fromEntries(Object.entries(paths).map(([key, path]) => [key, place(path)]));
 
-		const { worker: _worker, ...files } = flat.files;
-		expect({ ...placed(files), worker: 'infra/product.ts' }).toEqual(workspace.files);
+		expect(placed(flat.files)).toEqual(workspace.files);
 		expect(placed(flat.guidance)).toEqual(workspace.guidance);
 		const { rootTests, ...creator } = flat.creator;
 		expect({ ...placed(creator), rootTests: rootTests.map(place) }).toEqual(workspace.creator);
@@ -60,18 +59,28 @@ describe('template setup layouts', () => {
 		});
 	});
 
-	it.each([4, '3', undefined])('refuses a manifest with templateSetupVersion %j', (version) => {
+	it('names the Worker of version 4 in the stack product config and keeps the rest of version 3', () => {
+		const { worker, ...files } = SETUP_LAYOUTS[4].files;
+		const { worker: wrangler, ...workspaceFiles } = SETUP_LAYOUTS[3].files;
+
+		expect([wrangler, worker]).toEqual(['apps/web/wrangler.toml', 'infra/product.ts']);
+		expect(files).toEqual(workspaceFiles);
+		expect(setupLayoutOf({ templateSetupVersion: 4 })).toBe(SETUP_LAYOUTS[4]);
+		expect(setupLayoutOf({ templateSetupVersion: 3 })).toBe(SETUP_LAYOUTS[3]);
+	});
+
+	it.each([5, '4', undefined])('refuses a manifest with templateSetupVersion %j', (version) => {
 		expect(() => setupLayoutOf({ templateSetupVersion: version })).toThrow(
-			`package.json declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only 2 and 3`
+			`package.json declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only 2, 3, 4`
 		);
 	});
 
-	it('admits the two workspace patterns in version 3 and refuses the creator in either form', () => {
+	it('admits the two workspace patterns in version 4 and refuses the creator in either form', () => {
 		const manifest = {
 			scripts: { postinstall: 'bun run build', test: 'bun run test:unit' },
 			workspaces: ['apps/*', 'packages/*']
 		};
-		const workspace = SETUP_LAYOUTS[3];
+		const workspace = SETUP_LAYOUTS[4];
 
 		expect(removeMaintainerCliScripts(manifest, workspace)).toMatchObject({
 			workspaces: ['apps/*', 'packages/*']

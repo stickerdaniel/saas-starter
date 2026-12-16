@@ -421,6 +421,41 @@ const CREATOR = {
 
 const LITERAL_WORKSPACE = /^[\w.-]+(?:\/[\w.-]+)*$/;
 
+const WORKSPACE_LAYOUT = {
+	tree: {
+		layout: 'workspace',
+		workspaces: [
+			'apps/web/',
+			'packages/backend/',
+			'packages/ui/',
+			'packages/emails/',
+			'packages/product-config/',
+			'packages/tooling/',
+			'packages/eslint-plugin/',
+			'packages/create-saas-starter/'
+		]
+	},
+	workspacePattern: /^[\w.-]+(?:\/[\w.-]+)*(?:\/\*)?$/,
+	files: {
+		...ROOT_FILES,
+		worker: 'apps/web/wrangler.toml',
+		site: 'packages/product-config/src/config/site.ts',
+		legal: 'packages/product-config/src/config/legal.ts',
+		legalDates: 'apps/web/src/lib/content/legal-content-dates.ts',
+		webManifest: 'apps/web/static/manifest.webmanifest',
+		appHtml: 'apps/web/src/app.html',
+		docsCatalog: 'apps/web/src/lib/docs/catalog.ts'
+	},
+	creator: CREATOR,
+	guidance: {
+		logo: 'apps/web/static/logo.svg',
+		catalogs: 'packages/product-config/src/i18n/*.json',
+		legalCopy: 'apps/web/src/lib/content/legal/*.md',
+		llms: 'apps/web/src/lib/content/llms.txt',
+		supportInstructions: 'packages/backend/confect/support/instructions.txt'
+	}
+} as const satisfies SetupLayout;
+
 export const SETUP_LAYOUTS = {
 	2: {
 		tree: { layout: 'flat' },
@@ -444,39 +479,10 @@ export const SETUP_LAYOUTS = {
 			supportInstructions: 'src/lib/confect/support/instructions.txt'
 		}
 	},
-	3: {
-		tree: {
-			layout: 'workspace',
-			workspaces: [
-				'apps/web/',
-				'packages/backend/',
-				'packages/ui/',
-				'packages/emails/',
-				'packages/product-config/',
-				'packages/tooling/',
-				'packages/eslint-plugin/',
-				'packages/create-saas-starter/'
-			]
-		},
-		workspacePattern: /^[\w.-]+(?:\/[\w.-]+)*(?:\/\*)?$/,
-		files: {
-			...ROOT_FILES,
-			worker: 'infra/product.ts',
-			site: 'packages/product-config/src/config/site.ts',
-			legal: 'packages/product-config/src/config/legal.ts',
-			legalDates: 'apps/web/src/lib/content/legal-content-dates.ts',
-			webManifest: 'apps/web/static/manifest.webmanifest',
-			appHtml: 'apps/web/src/app.html',
-			docsCatalog: 'apps/web/src/lib/docs/catalog.ts'
-		},
-		creator: CREATOR,
-		guidance: {
-			logo: 'apps/web/static/logo.svg',
-			catalogs: 'packages/product-config/src/i18n/*.json',
-			legalCopy: 'apps/web/src/lib/content/legal/*.md',
-			llms: 'apps/web/src/lib/content/llms.txt',
-			supportInstructions: 'packages/backend/confect/support/instructions.txt'
-		}
+	3: WORKSPACE_LAYOUT,
+	4: {
+		...WORKSPACE_LAYOUT,
+		files: { ...WORKSPACE_LAYOUT.files, worker: 'infra/product.ts' }
 	}
 } as const satisfies Record<number, SetupLayout>;
 
@@ -494,7 +500,7 @@ export function setupLayoutOf(manifest: unknown): SetupLayout {
 			: undefined;
 	if (!isTemplateSetupVersion(version)) {
 		throw new Error(
-			`${MANIFEST} declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only ${Object.keys(SETUP_LAYOUTS).join(' and ')}`
+			`${MANIFEST} declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only ${Object.keys(SETUP_LAYOUTS).join(', ')}`
 		);
 	}
 	return SETUP_LAYOUTS[version];
@@ -617,7 +623,7 @@ export function referencesMaintainerCli(command: string): boolean {
 /**
  * Setup removes the creator package, so no root workspace may name it. A version 2 lockfile is
  * installed frozen, so a glob such as `packages/*` would leave it listing a removed workspace; a
- * version 3 project reconciles its lockfile after setup, and its patterns need no edit.
+ * workspace project reconciles its lockfile after setup, and its patterns need no edit.
  */
 function assertWorkspacesOutsideCreator(workspaces: unknown, layout: SetupLayout): void {
 	const creator = layout.creator.package;
