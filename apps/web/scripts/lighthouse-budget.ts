@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -131,6 +131,7 @@ const versionUrl = (base: string) => new URL('/_app/version.json', base);
 type RequestHeaders = Readonly<Record<string, string>>;
 
 interface ExtraHeaders {
+	readonly directory: string;
 	readonly file: string;
 	readonly values: readonly string[];
 }
@@ -140,29 +141,65 @@ function accessHeaders(env: NodeJS.ProcessEnv): RequestHeaders {
 	return id && secret ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
 }
 
-function withExtraHeaders<T>(
+async function withExtraHeaders<T>(
 	headers: RequestHeaders,
-	use: (extra: ExtraHeaders | undefined) => T
-): T {
+	use: (extra: ExtraHeaders | undefined) => Promise<T>
+): Promise<T> {
 	const values = Object.values(headers);
 	if (values.length === 0) return use(undefined);
 	const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lighthouse-headers-'));
+	const remove = () => fs.rmSync(directory, { recursive: true, force: true });
+	const stop = (signal: NodeJS.Signals) => {
+		remove();
+		process.exit(128 + os.constants.signals[signal]);
+	};
+	process.once('SIGTERM', stop).once('SIGINT', stop);
 	try {
 		const file = path.join(directory, 'headers.json');
 		fs.writeFileSync(file, JSON.stringify(headers), { mode: 0o600 });
-		return use({ file, values });
+		return await use({ directory, file, values });
 	} finally {
-		fs.rmSync(directory, { recursive: true, force: true });
+		process.off('SIGTERM', stop).off('SIGINT', stop);
+		remove();
 	}
 }
 
-function redact(files: readonly string[], values: readonly string[]) {
-	const secrets = values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
-	for (const file of files.filter((each) => fs.existsSync(each))) {
-		const text = fs.readFileSync(file, 'utf8');
-		const clean = secrets.reduce((out, secret) => out.replaceAll(secret, '[redacted]'), text);
-		if (clean !== text) fs.writeFileSync(file, clean);
+function moveScrubbed(names: readonly string[], extra: ExtraHeaders, outDir: string) {
+	const secrets = extra.values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
+	for (const name of names) {
+		const raw = path.join(extra.directory, name);
+		if (!fs.existsSync(raw)) continue;
+		const text = fs.readFileSync(raw, 'utf8');
+		fs.rmSync(raw);
+		fs.writeFileSync(
+			path.join(outDir, name),
+			secrets.reduce((out, secret) => out.replaceAll(secret, '[redacted]'), text)
+		);
 	}
+}
+
+interface AttemptResult {
+	readonly status: number | null;
+	readonly signal: NodeJS.Signals | null;
+	readonly error?: Error;
+}
+
+function runLighthouse(args: readonly string[], timeoutMs: number): Promise<AttemptResult> {
+	return new Promise((resolve) => {
+		const child = spawn(process.execPath, args, {
+			env: { ...process.env, ...LIGHTHOUSE_ENV },
+			stdio: ['ignore', 'inherit', 'inherit']
+		});
+		const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+		child.once('error', (error) => {
+			clearTimeout(timer);
+			resolve({ status: null, signal: null, error });
+		});
+		child.once('exit', (status, signal) => {
+			clearTimeout(timer);
+			resolve({ status, signal });
+		});
+	});
 }
 
 export const lighthouseArgs = (
@@ -185,28 +222,28 @@ export const lighthouseArgs = (
 	'--quiet'
 ];
 
-function audit(
+async function audit(
 	url: string,
 	formFactor: FormFactor,
 	run: number,
 	outDir: string,
 	deadline: number,
 	extra: ExtraHeaders | undefined
-): Sample {
+): Promise<Sample> {
 	for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 		const remaining = deadline - Date.now();
 		if (remaining < MIN_ATTEMPT_MS)
 			throw new Error(`deadline reached before ${formFactor} run ${run}, attempt ${attempt}`);
-		const base = path.join(outDir, `${formFactor}-${run}-${attempt}`);
-		const report = `${base}.report.json`;
-		const outputs = [report, `${base}.report.html`];
-		for (const output of outputs) fs.rmSync(output, { force: true });
-		const result = spawnSync(process.execPath, lighthouseArgs(url, formFactor, base, extra?.file), {
-			env: { ...process.env, ...LIGHTHOUSE_ENV },
-			stdio: ['ignore', 'inherit', 'inherit'],
-			timeout: Math.min(ATTEMPT_MS, remaining)
-		});
-		if (extra) redact(outputs, extra.values);
+		const name = `${formFactor}-${run}-${attempt}`;
+		const outputs = [`${name}.report.json`, `${name}.report.html`];
+		for (const directory of [outDir, extra?.directory].filter((each) => each !== undefined))
+			for (const output of outputs) fs.rmSync(path.join(directory, output), { force: true });
+		const result = await runLighthouse(
+			lighthouseArgs(url, formFactor, path.join(extra?.directory ?? outDir, name), extra?.file),
+			Math.min(ATTEMPT_MS, remaining)
+		);
+		if (extra) moveScrubbed(outputs, extra, outDir);
+		const report = path.join(outDir, outputs[0]!);
 		const sample = fs.existsSync(report) ? readSample(report, url) : 'no report';
 		const outcome =
 			result.status === 0
@@ -376,20 +413,22 @@ async function main(): Promise<{ markdown: string; description: string; passed: 
 	);
 	fs.mkdirSync(values.out, { recursive: true });
 
-	const results = withExtraHeaders(access, (extra) =>
-		(Object.keys(FORM_FACTORS) as FormFactor[]).map((formFactor) => {
-			const samples = Array.from({ length: runs }, (_, index) =>
-				audit(url, formFactor, index + 1, values.out, deadline, extra)
-			);
+	const results = await withExtraHeaders(access, async (extra) => {
+		const measuredForms = [];
+		for (const formFactor of Object.keys(FORM_FACTORS) as FormFactor[]) {
+			const samples: Sample[] = [];
+			for (let run = 1; run <= runs; run++)
+				samples.push(await audit(url, formFactor, run, values.out, deadline, extra));
 			const measured = summarize(samples);
-			return {
+			measuredForms.push({
 				formFactor,
 				measured,
 				failures: breaches(measured, budget[formFactor]),
 				markdown: table(formFactor, samples, budget[formFactor])
-			};
-		})
-	);
+			});
+		}
+		return measuredForms;
+	});
 
 	const failures = results.flatMap(({ formFactor, failures }) =>
 		failures.map((failure) => `${formFactor} ${failure}`)

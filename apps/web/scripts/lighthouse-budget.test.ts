@@ -1,9 +1,11 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
@@ -161,6 +163,10 @@ const report = JSON.stringify({
 });
 fs.writeFileSync(base + '.report.html', '<script>window.__LIGHTHOUSE_JSON__ = ' + report + ';</script>');
 fs.writeFileSync(base + '.report.json', report);
+if (process.env.STAND_IN_HOLD) {
+	fs.writeFileSync(process.env.STAND_IN_HOLD, String(process.pid));
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);
+}
 `;
 
 async function serveRegistry(name: string, version: string, tarball: Buffer) {
@@ -213,34 +219,31 @@ async function withStandIn(use: (budget: Budget) => Promise<void>) {
 		const inherited = Object.entries(process.env).filter(
 			([key]) => !key.toLowerCase().startsWith('npm_') && !key.startsWith('CF_ACCESS_')
 		);
+		const command = (args: readonly string[]) => [
+			join(repoRoot, 'scripts/lighthouse-budget.ts'),
+			...args,
+			'--runs',
+			'1',
+			'--out',
+			'reports'
+		];
+		const environment = (env: Record<string, string>) => ({
+			...Object.fromEntries(inherited),
+			BUN_CONFIG_HTTP_IDLE_TIMEOUT: '300',
+			BUN_CONFIG_REGISTRY: `${registry.origin}/`,
+			BUN_INSTALL_CACHE_DIR: join(work, 'cache'),
+			TMPDIR: work,
+			...env
+		});
 		try {
 			await use({
+				work,
 				registry: `${registry.origin}/`,
 				report: (file) => readFileSync(join(work, 'reports', file), 'utf8'),
 				run: (args, env = {}) =>
-					run(
-						bun,
-						[
-							join(repoRoot, 'scripts/lighthouse-budget.ts'),
-							...args,
-							'--runs',
-							'1',
-							'--out',
-							'reports'
-						],
-						{
-							cwd: work,
-							timeout: 50_000,
-							env: {
-								...Object.fromEntries(inherited),
-								BUN_CONFIG_HTTP_IDLE_TIMEOUT: '300',
-								BUN_CONFIG_REGISTRY: `${registry.origin}/`,
-								BUN_INSTALL_CACHE_DIR: join(work, 'cache'),
-								TMPDIR: work,
-								...env
-							}
-						}
-					)
+					run(bun, command(args), { cwd: work, timeout: 50_000, env: environment(env) }),
+				start: (args, env) =>
+					spawn(bun, command(args), { cwd: work, env: environment(env), stdio: 'ignore' })
 			});
 		} finally {
 			registry.close();
@@ -251,12 +254,22 @@ async function withStandIn(use: (budget: Budget) => Promise<void>) {
 }
 
 interface Budget {
+	readonly work: string;
 	readonly registry: string;
 	readonly report: (file: string) => string;
 	readonly run: (
 		args: readonly string[],
 		env?: Record<string, string>
 	) => Promise<{ stdout: string; stderr: string }>;
+	readonly start: (args: readonly string[], env: Record<string, string>) => ChildProcess;
+}
+
+async function until(ready: () => boolean, timeoutMs = 40_000) {
+	const deadline = Date.now() + timeoutMs;
+	while (!ready()) {
+		if (Date.now() > deadline) throw new Error('timed out');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
 }
 
 async function serveBehindAccess(access: { id: string; secret: string }, sha: string) {
@@ -295,6 +308,45 @@ describe('audit attempt', () => {
 			).toBeLessThanOrEqual(ATTEMPT_MS);
 		});
 	});
+
+	it.each(['SIGKILL', 'SIGTERM'] as const)(
+		'leaves no Access value in the upload folder when %s stops the audit after Lighthouse wrote its reports',
+		async (signal) => {
+			const sha = 'e'.repeat(40);
+			const access = { id: 'client-id-4f2a.access', secret: 'client-secret-9c1e0b7d' };
+			const site = await serveBehindAccess(access, sha);
+			let standIn: number | undefined;
+			try {
+				await withStandIn(async (budget) => {
+					const marker = join(budget.work, 'stand-in.pid');
+					const wrapper = budget.start(['--url', site.origin, '--expect-sha', sha], {
+						CF_ACCESS_CLIENT_ID: access.id,
+						CF_ACCESS_CLIENT_SECRET: access.secret,
+						STAND_IN_HOLD: marker
+					});
+					const exited = new Promise((resolve) => wrapper.once('exit', resolve));
+					await until(() => existsSync(marker) && readFileSync(marker, 'utf8') !== '');
+					standIn = Number(readFileSync(marker, 'utf8'));
+
+					wrapper.kill(signal);
+					await exited;
+
+					for (const name of readdirSync(join(budget.work, 'reports'))) {
+						const text = readFileSync(join(budget.work, 'reports', name), 'utf8');
+						expect(text).not.toContain(access.id);
+						expect(text).not.toContain(access.secret);
+					}
+					if (signal === 'SIGTERM')
+						expect(
+							readdirSync(budget.work).filter((name) => name.startsWith('lighthouse-headers-'))
+						).toEqual([]);
+				});
+			} finally {
+				if (standIn !== undefined) process.kill(standIn, 'SIGKILL');
+				site.close();
+			}
+		}
+	);
 
 	it('checks and audits a preview behind Cloudflare Access with the service token', async () => {
 		const sha = 'e'.repeat(40);
