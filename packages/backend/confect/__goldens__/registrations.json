@@ -366,6 +366,7 @@
 			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338"]
 		},
 		"organizations/queries": {
+			"current": ["public", "query", "5151b7eb8536aa97", "256b5215547f3163"],
 			"detail": ["public", "query", "b21345538722cfa9", "256b5215547f3163"],
 			"invitation": ["public", "query", "d193361ba5362bed", "2253def7b7fd74f7"],
 			"overview": ["public", "query", "5151b7eb8536aa97", "c2b208468e6f89b3"]

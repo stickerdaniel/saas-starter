@@ -17,6 +17,11 @@ describe('reportedPath', () => {
 		expect(reportedPath('/en/docsx')).toBe(NOT_FOUND_PATH);
 	});
 
+	it('reports an invitation link by its template and never the invitation id', () => {
+		expect(reportedPath('/en/accept-invitation/x')).toBe('/en/accept-invitation/[id]');
+		expect(reportedPath('/de/accept-invitation/k57abc123')).toBe('/de/accept-invitation/[id]');
+	});
+
 	it('reports everything else as the 404 path', () => {
 		for (const path of [
 			'/en/jane-doe',

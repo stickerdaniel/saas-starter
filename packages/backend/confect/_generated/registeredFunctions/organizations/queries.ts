@@ -16,6 +16,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  * @internal
  */
 export default {
+["current"]: RegisteredConvexFunction.register({ ...definitions["current"], handler: forward(definitions["current"].handler) }),
 ["detail"]: RegisteredConvexFunction.register({ ...definitions["detail"], handler: forward(definitions["detail"].handler) }),
 ["invitation"]: RegisteredConvexFunction.register({ ...definitions["invitation"], handler: forward(definitions["invitation"].handler) }),
 ["overview"]: RegisteredConvexFunction.register({ ...definitions["overview"], handler: forward(definitions["overview"].handler) }),

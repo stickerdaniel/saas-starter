@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "2b11e84ab70839a7",
+	"digest": "ec85366f4da9cc33",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -255,6 +255,7 @@
 			"status": ["internal", "query", "Convex", "Confect"]
 		},
 		"organizations/queries": {
+			"current": ["public", "query", "Convex", "Confect"],
 			"detail": ["public", "query", "Convex", "Confect"],
 			"invitation": ["public", "query", "Convex", "Confect"],
 			"overview": ["public", "query", "Convex", "Confect"]

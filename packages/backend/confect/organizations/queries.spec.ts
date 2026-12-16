@@ -1,6 +1,7 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
 import { OrganizationRefusalCodec } from '../errorCodecs';
+import RequireMembership from '../middleware/RequireMembership.spec';
 import RequireUser from '../middleware/RequireUser.spec';
 
 const OrganizationSummary = Schema.Struct({
@@ -54,6 +55,16 @@ const Invitation = Schema.Struct({
 });
 
 export default GroupSpec.make()
+	.addFunction(
+		FunctionSpec.publicQuery({
+			name: 'current',
+			args: () => ({}),
+			returns: () => Detail,
+			error: () => OrganizationRefusalCodec
+		})
+			.middleware(RequireUser)
+			.middleware(RequireMembership)
+	)
 	.addFunction(
 		FunctionSpec.publicQuery({
 			name: 'detail',
