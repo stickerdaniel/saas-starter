@@ -16,6 +16,7 @@ type Conclusion =
 export interface WorkflowRun {
 	name: string;
 	path: string;
+	event: string;
 	status: string;
 	conclusion: Conclusion;
 	created_at: string;
@@ -89,7 +90,7 @@ export function evaluate(head: HeadChecks): Verdict {
 
 	const runs = newest(
 		head.runs.filter((run) => run.path !== OWN_WORKFLOW),
-		(run) => run.path,
+		(run) => `${run.path}/${run.event}`,
 		(a, b) => a.created_at > b.created_at
 	);
 	const current = new Map(runs.map((run) => [run.check_suite_id, run]));
