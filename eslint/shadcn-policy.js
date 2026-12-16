@@ -83,6 +83,7 @@ const arbitraryValueExceptions = [
 	'transition-[width,height]',
 	'transition-[width,height,padding]',
 	'transition-[margin,opacity]',
+	'transition-[margin,border-radius,box-shadow]',
 	'transition-[left,right,width]',
 	'transition-[transform,width]',
 	'transition-[transform,width,height]',

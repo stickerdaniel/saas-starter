@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import type { Member, Organization } from 'better-auth/plugins/organization';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -6,7 +6,6 @@ import * as Option from 'effect/Option';
 import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
 import { internal } from '../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import { authComponent, createAuth } from '../authServer';
 import { OrganizationRefusal } from '../errorCodecs';
@@ -110,9 +109,9 @@ const organizationName = (ctx: ConvexMutationCtx, organizationId: string) =>
 		)
 	);
 
-export default GroupImpl.make(databaseSchema, mutations).pipe(
+export default GroupImpl.make(mutations).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, mutations, 'acceptInvitation', ({ invitationId }) =>
+		FunctionImpl.make(mutations, 'acceptInvitation', ({ invitationId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				const { member } = yield* callBetterAuth(ctx, (api, headers) =>
@@ -122,7 +121,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return { organizationId: member.organizationId };
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'cancelInvitation', ({ invitationId }) =>
+		FunctionImpl.make(mutations, 'cancelInvitation', ({ invitationId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				const { _id: userId } = yield* CurrentUser;
@@ -140,7 +139,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'create', ({ name, slug, logo }) =>
+		FunctionImpl.make(mutations, 'create', ({ name, slug, logo }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				const created = yield* callBetterAuth(ctx, (api, headers) =>
@@ -149,40 +148,36 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return { organizationId: created.id };
 			})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			mutations,
-			'invite',
-			({ organizationId, email, role, resend }) =>
-				Effect.gen(function* () {
-					const { ctx } = yield* admitMember(organizationId);
-					const inviter = yield* CurrentUser;
-					for (const [name, key] of [
-						['organizationInvitationSender', inviter._id],
-						['organizationInvitationEmail', email.trim().toLowerCase()]
-					] as const) {
-						const status = yield* Effect.promise(() => appRateLimiter.limit(ctx, name, { key }));
-						if (!status.ok) {
-							return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
-						}
+		FunctionImpl.make(mutations, 'invite', ({ organizationId, email, role, resend }) =>
+			Effect.gen(function* () {
+				const { ctx } = yield* admitMember(organizationId);
+				const inviter = yield* CurrentUser;
+				for (const [name, key] of [
+					['organizationInvitationSender', inviter._id],
+					['organizationInvitationEmail', email.trim().toLowerCase()]
+				] as const) {
+					const status = yield* Effect.promise(() => appRateLimiter.limit(ctx, name, { key }));
+					if (!status.ok) {
+						return yield* Effect.fail(new RateLimited({ retryAfter: status.retryAfter }));
 					}
-					const invitation = yield* callBetterAuth(ctx, (api, headers) =>
-						api.createInvitation({ body: { organizationId, email, role, resend }, headers })
-					);
-					const name = yield* organizationName(ctx, organizationId);
-					yield* Effect.promise((): Promise<null> =>
-						ctx.runMutation(internal.emails.send.sendOrganizationInvitationEmail, {
-							email: invitation.email,
-							invitationId: invitation.id,
-							organizationName: name,
-							inviterName: inviter.name,
-							expiresAt: new Date(invitation.expiresAt).getTime()
-						})
-					);
-					return { invitationId: invitation.id };
-				})
+				}
+				const invitation = yield* callBetterAuth(ctx, (api, headers) =>
+					api.createInvitation({ body: { organizationId, email, role, resend }, headers })
+				);
+				const name = yield* organizationName(ctx, organizationId);
+				yield* Effect.promise((): Promise<null> =>
+					ctx.runMutation(internal.emails.send.sendOrganizationInvitationEmail, {
+						email: invitation.email,
+						invitationId: invitation.id,
+						organizationName: name,
+						inviterName: inviter.name,
+						expiresAt: new Date(invitation.expiresAt).getTime()
+					})
+				);
+				return { invitationId: invitation.id };
+			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'rejectInvitation', ({ invitationId }) =>
+		FunctionImpl.make(mutations, 'rejectInvitation', ({ invitationId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* admitCaller;
 				yield* callBetterAuth(ctx, (api, headers) =>
@@ -191,7 +186,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'update', ({ organizationId, ...data }) =>
+		FunctionImpl.make(mutations, 'update', ({ organizationId, ...data }) =>
 			Effect.gen(function* () {
 				const { ctx } = yield* admitMember(organizationId);
 				yield* callBetterAuth(ctx, (api, headers) =>
@@ -200,7 +195,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'remove', ({ organizationId }) =>
+		FunctionImpl.make(mutations, 'remove', ({ organizationId }) =>
 			Effect.gen(function* () {
 				const { ctx } = yield* admitMember(organizationId);
 				const members = yield* allRows(
@@ -219,7 +214,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'setActive', ({ organizationId }) =>
+		FunctionImpl.make(mutations, 'setActive', ({ organizationId }) =>
 			Effect.gen(function* () {
 				const ctx =
 					organizationId === null ? yield* admitCaller : (yield* admitMember(organizationId)).ctx;
@@ -229,7 +224,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'removeMember', ({ organizationId, memberId }) =>
+		FunctionImpl.make(mutations, 'removeMember', ({ organizationId, memberId }) =>
 			Effect.gen(function* () {
 				const { ctx } = yield* admitMember(organizationId);
 				const target = yield* memberInOrganization(ctx, organizationId, memberId);
@@ -242,7 +237,7 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, mutations, 'leave', ({ organizationId }) =>
+		FunctionImpl.make(mutations, 'leave', ({ organizationId }) =>
 			Effect.gen(function* () {
 				const { ctx, member } = yield* admitMember(organizationId);
 				const subject = yield* removalSubject(ctx, member);
@@ -257,21 +252,17 @@ export default GroupImpl.make(databaseSchema, mutations).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			mutations,
-			'updateMemberRole',
-			({ organizationId, memberId, role }) =>
-				Effect.gen(function* () {
-					const { ctx } = yield* admitMember(organizationId);
-					const target = yield* memberInOrganization(ctx, organizationId, memberId);
-					if (Option.isNone(target)) return yield* refuse('MEMBER_NOT_FOUND');
-					yield* callBetterAuth(ctx, (api, headers) =>
-						api.updateMemberRole({ body: { organizationId, memberId, role }, headers })
-					);
-					if (hasRole(target.value, ['owner'])) yield* assertOpenOwner(ctx, organizationId);
-					return null;
-				})
+		FunctionImpl.make(mutations, 'updateMemberRole', ({ organizationId, memberId, role }) =>
+			Effect.gen(function* () {
+				const { ctx } = yield* admitMember(organizationId);
+				const target = yield* memberInOrganization(ctx, organizationId, memberId);
+				if (Option.isNone(target)) return yield* refuse('MEMBER_NOT_FOUND');
+				yield* callBetterAuth(ctx, (api, headers) =>
+					api.updateMemberRole({ body: { organizationId, memberId, role }, headers })
+				);
+				if (hasRole(target.value, ['owner'])) yield* assertOpenOwner(ctx, organizationId);
+				return null;
+			})
 		)
 	]),
 	Layer.provide(RequireUserImpl),

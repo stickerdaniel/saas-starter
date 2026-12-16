@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as DateTime from 'effect/DateTime';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -11,7 +11,6 @@ import type {
 	QueryCtx as ConvexQueryCtx
 } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx, Scheduler } from '../_generated/services';
 import { AccountUser, ensureOrganization } from './provisioning';
 import provisioningMigration from './provisioningMigration.spec';
@@ -79,9 +78,9 @@ async function provisionPage(ctx: ConvexMutationCtx, state: Migration, cursor: s
 	};
 }
 
-export default GroupImpl.make(databaseSchema, provisioningMigration).pipe(
+export default GroupImpl.make(provisioningMigration).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, provisioningMigration, 'start', () =>
+		FunctionImpl.make(provisioningMigration, 'start', () =>
 			Effect.gen(function* () {
 				const existing = yield* withMutation(readMigration);
 				const scheduler = yield* Scheduler;
@@ -115,13 +114,13 @@ export default GroupImpl.make(databaseSchema, provisioningMigration).pipe(
 				return progress({ version: 1, status, processed: 0 });
 			})
 		),
-		FunctionImpl.make(databaseSchema, provisioningMigration, 'status', () =>
+		FunctionImpl.make(provisioningMigration, 'status', () =>
 			Effect.gen(function* () {
 				const state = yield* QueryCtx.use((ctx) => Effect.promise(() => readMigration(ctx)));
 				return state ? progress(state) : null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, provisioningMigration, 'runPage', (args) =>
+		FunctionImpl.make(provisioningMigration, 'runPage', (args) =>
 			Effect.gen(function* () {
 				const state = yield* withMutation((ctx) =>
 					ctx.db.get('organizationProvisioningMigration', args.id)

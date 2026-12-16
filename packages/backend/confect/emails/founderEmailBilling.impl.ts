@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { Id } from '../../convex/_generated/dataModel';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { ActionCtx, MutationRunner, QueryRunner } from '../_generated/services';
 import { readCustomerBilling } from '../admin/customerNotifications/autumnRead';
 import {
@@ -50,10 +49,9 @@ const isPending = (sendId: Id<'founderEmailSends'>) =>
 		)
 	);
 
-export default GroupImpl.make(databaseSchema, founderEmailBilling).pipe(
+export default GroupImpl.make(founderEmailBilling).pipe(
 	Layer.provide([
 		FunctionImpl.make(
-			databaseSchema,
 			founderEmailBilling,
 			'resolveFounderCancellationBilling',
 			({ sendId, userId, attempt }) =>
@@ -72,31 +70,27 @@ export default GroupImpl.make(databaseSchema, founderEmailBilling).pipe(
 					return null;
 				})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			founderEmailBilling,
-			'resolveFounderFeedbackBilling',
-			({ sendId, userId }) =>
-				Effect.gen(function* () {
-					if (!(yield* isPending(sendId))) return null;
-					const read = yield* readCustomerBilling(userId);
-					const billing = classifyFeedbackBilling(read, Date.now());
-					if (billing === 'billing_unknown')
-						yield* Effect.logWarning({ code: 'founder_feedback_billing_unknown' });
-					const ctx = yield* ActionCtx;
-					const thread =
-						billing === 'not_subscribed' ? yield* findWelcomeThread(ctx, userId) : undefined;
-					const mutations = yield* MutationRunner;
-					yield* deliverVerdict(
+		FunctionImpl.make(founderEmailBilling, 'resolveFounderFeedbackBilling', ({ sendId, userId }) =>
+			Effect.gen(function* () {
+				if (!(yield* isPending(sendId))) return null;
+				const read = yield* readCustomerBilling(userId);
+				const billing = classifyFeedbackBilling(read, Date.now());
+				if (billing === 'billing_unknown')
+					yield* Effect.logWarning({ code: 'founder_feedback_billing_unknown' });
+				const ctx = yield* ActionCtx;
+				const thread =
+					billing === 'not_subscribed' ? yield* findWelcomeThread(ctx, userId) : undefined;
+				const mutations = yield* MutationRunner;
+				yield* deliverVerdict(
+					sendId,
+					mutations.runMutation(refs.internal.emails.founderEmails.sendFounderFeedbackEmail, {
 						sendId,
-						mutations.runMutation(refs.internal.emails.founderEmails.sendFounderFeedbackEmail, {
-							sendId,
-							billing,
-							...(thread && { thread })
-						})
-					);
-					return null;
-				})
+						billing,
+						...(thread && { thread })
+					})
+				);
+				return null;
+			})
 		)
 	]),
 	GroupImpl.finalize

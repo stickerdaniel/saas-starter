@@ -1,113 +1,124 @@
-import { DatabaseSchema as $DatabaseSchema } from "@confect/server";
+import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
 
-import accountActivity from "./tables/accountActivity";
-import adminAuditLogs from "./tables/adminAuditLogs";
-import adminNotificationPreferences from "./tables/adminNotificationPreferences";
-import adminProfiles from "./tables/adminProfiles";
-import adminSettings from "./tables/adminSettings";
-import aiChatHistoryMigration from "./tables/aiChatHistoryMigration";
-import aiChatMessageReceipts from "./tables/aiChatMessageReceipts";
-import aiChatThreads from "./tables/aiChatThreads";
-import aiUsage from "./tables/aiUsage";
-import customerNotifications from "./tables/customerNotifications";
-import dashboardCounters from "./tables/dashboardCounters";
-import emailEvents from "./tables/emailEvents";
-import fileMetadata from "./tables/fileMetadata";
-import fileOwners from "./tables/fileOwners";
-import founderEmailSends from "./tables/founderEmailSends";
-import founderIncidentDrafts from "./tables/founderIncidentDrafts";
-import founderIncidentEmails from "./tables/founderIncidentEmails";
-import founderWelcomeEmails from "./tables/founderWelcomeEmails";
-import historyMoves from "./tables/historyMoves";
-import internalUserNotes from "./tables/internalUserNotes";
-import journeyCaptureStarts from "./tables/journeyCaptureStarts";
-import messages from "./tables/messages";
-import oauthConnectionUses from "./tables/oauthConnectionUses";
-import oauthGrantEpochs from "./tables/oauthGrantEpochs";
-import organizationProvisioningMigration from "./tables/organizationProvisioningMigration";
-import passkeyNudgeDismissals from "./tables/passkeyNudgeDismissals";
-import pendingAdminNotifications from "./tables/pendingAdminNotifications";
-import personalEmailSuppressions from "./tables/personalEmailSuppressions";
-import productTours from "./tables/productTours";
-import supportAgentPrompts from "./tables/supportAgentPrompts";
-import supportMessageContexts from "./tables/supportMessageContexts";
-import supportNotificationReceipts from "./tables/supportNotificationReceipts";
-import supportRateLimitAlerts from "./tables/supportRateLimitAlerts";
-import supportThreads from "./tables/supportThreads";
-import visitorCleanup from "./tables/visitorCleanup";
+import accountActivityTable from "./tables/accountActivity";
+import adminAuditLogsTable from "./tables/adminAuditLogs";
+import adminNotificationPreferencesTable from "./tables/adminNotificationPreferences";
+import adminProfilesTable from "./tables/adminProfiles";
+import adminSettingsTable from "./tables/adminSettings";
+import aiChatHistoryMigrationTable from "./tables/aiChatHistoryMigration";
+import aiChatMessageReceiptsTable from "./tables/aiChatMessageReceipts";
+import aiChatThreadsTable from "./tables/aiChatThreads";
+import aiUsageTable from "./tables/aiUsage";
+import customerNotificationsTable from "./tables/customerNotifications";
+import dashboardCountersTable from "./tables/dashboardCounters";
+import emailEventsTable from "./tables/emailEvents";
+import fileMetadataTable from "./tables/fileMetadata";
+import fileOwnersTable from "./tables/fileOwners";
+import founderEmailSendsTable from "./tables/founderEmailSends";
+import founderIncidentDraftsTable from "./tables/founderIncidentDrafts";
+import founderIncidentEmailsTable from "./tables/founderIncidentEmails";
+import founderWelcomeEmailsTable from "./tables/founderWelcomeEmails";
+import historyMovesTable from "./tables/historyMoves";
+import internalUserNotesTable from "./tables/internalUserNotes";
+import journeyCaptureStartsTable from "./tables/journeyCaptureStarts";
+import messagesTable from "./tables/messages";
+import oauthConnectionUsesTable from "./tables/oauthConnectionUses";
+import oauthGrantEpochsTable from "./tables/oauthGrantEpochs";
+import organizationProvisioningMigrationTable from "./tables/organizationProvisioningMigration";
+import passkeyNudgeDismissalsTable from "./tables/passkeyNudgeDismissals";
+import pendingAdminNotificationsTable from "./tables/pendingAdminNotifications";
+import personalEmailSuppressionsTable from "./tables/personalEmailSuppressions";
+import productToursTable from "./tables/productTours";
+import supportAgentPromptsTable from "./tables/supportAgentPrompts";
+import supportMessageContextsTable from "./tables/supportMessageContexts";
+import supportNotificationReceiptsTable from "./tables/supportNotificationReceipts";
+import supportRateLimitAlertsTable from "./tables/supportRateLimitAlerts";
+import supportThreadsTable from "./tables/supportThreads";
+import visitorCleanupTable from "./tables/visitorCleanup";
 
-const databaseSchema: $DatabaseSchema.DatabaseSchema<{
-  readonly accountActivity: typeof accountActivity;
-  readonly adminAuditLogs: typeof adminAuditLogs;
-  readonly adminNotificationPreferences: typeof adminNotificationPreferences;
-  readonly adminProfiles: typeof adminProfiles;
-  readonly adminSettings: typeof adminSettings;
-  readonly aiChatHistoryMigration: typeof aiChatHistoryMigration;
-  readonly aiChatMessageReceipts: typeof aiChatMessageReceipts;
-  readonly aiChatThreads: typeof aiChatThreads;
-  readonly aiUsage: typeof aiUsage;
-  readonly customerNotifications: typeof customerNotifications;
-  readonly dashboardCounters: typeof dashboardCounters;
-  readonly emailEvents: typeof emailEvents;
-  readonly fileMetadata: typeof fileMetadata;
-  readonly fileOwners: typeof fileOwners;
-  readonly founderEmailSends: typeof founderEmailSends;
-  readonly founderIncidentDrafts: typeof founderIncidentDrafts;
-  readonly founderIncidentEmails: typeof founderIncidentEmails;
-  readonly founderWelcomeEmails: typeof founderWelcomeEmails;
-  readonly historyMoves: typeof historyMoves;
-  readonly internalUserNotes: typeof internalUserNotes;
-  readonly journeyCaptureStarts: typeof journeyCaptureStarts;
-  readonly messages: typeof messages;
-  readonly oauthConnectionUses: typeof oauthConnectionUses;
-  readonly oauthGrantEpochs: typeof oauthGrantEpochs;
-  readonly organizationProvisioningMigration: typeof organizationProvisioningMigration;
-  readonly passkeyNudgeDismissals: typeof passkeyNudgeDismissals;
-  readonly pendingAdminNotifications: typeof pendingAdminNotifications;
-  readonly personalEmailSuppressions: typeof personalEmailSuppressions;
-  readonly productTours: typeof productTours;
-  readonly supportAgentPrompts: typeof supportAgentPrompts;
-  readonly supportMessageContexts: typeof supportMessageContexts;
-  readonly supportNotificationReceipts: typeof supportNotificationReceipts;
-  readonly supportRateLimitAlerts: typeof supportRateLimitAlerts;
-  readonly supportThreads: typeof supportThreads;
-  readonly visitorCleanup: typeof visitorCleanup;
-}> = $DatabaseSchema.make({
-  accountActivity,
-  adminAuditLogs,
-  adminNotificationPreferences,
-  adminProfiles,
-  adminSettings,
-  aiChatHistoryMigration,
-  aiChatMessageReceipts,
-  aiChatThreads,
-  aiUsage,
-  customerNotifications,
-  dashboardCounters,
-  emailEvents,
-  fileMetadata,
-  fileOwners,
-  founderEmailSends,
-  founderIncidentDrafts,
-  founderIncidentEmails,
-  founderWelcomeEmails,
-  historyMoves,
-  internalUserNotes,
-  journeyCaptureStarts,
-  messages,
-  oauthConnectionUses,
-  oauthGrantEpochs,
-  organizationProvisioningMigration,
-  passkeyNudgeDismissals,
-  pendingAdminNotifications,
-  personalEmailSuppressions,
-  productTours,
-  supportAgentPrompts,
-  supportMessageContexts,
-  supportNotificationReceipts,
-  supportRateLimitAlerts,
-  supportThreads,
-  visitorCleanup,
+/**
+ * Registry of all application table handles. Import its type when a service or
+ * helper needs the full database model.
+ *
+ * **Gotchas**
+ *
+ * A value import loads every table module. In handlers, import individual handles
+ * from `_generated/tables` instead.
+ *
+ * @category schemas
+ */
+const databaseSchema: DatabaseSchema_.DatabaseSchema<{
+  readonly accountActivity: typeof accountActivityTable;
+  readonly adminAuditLogs: typeof adminAuditLogsTable;
+  readonly adminNotificationPreferences: typeof adminNotificationPreferencesTable;
+  readonly adminProfiles: typeof adminProfilesTable;
+  readonly adminSettings: typeof adminSettingsTable;
+  readonly aiChatHistoryMigration: typeof aiChatHistoryMigrationTable;
+  readonly aiChatMessageReceipts: typeof aiChatMessageReceiptsTable;
+  readonly aiChatThreads: typeof aiChatThreadsTable;
+  readonly aiUsage: typeof aiUsageTable;
+  readonly customerNotifications: typeof customerNotificationsTable;
+  readonly dashboardCounters: typeof dashboardCountersTable;
+  readonly emailEvents: typeof emailEventsTable;
+  readonly fileMetadata: typeof fileMetadataTable;
+  readonly fileOwners: typeof fileOwnersTable;
+  readonly founderEmailSends: typeof founderEmailSendsTable;
+  readonly founderIncidentDrafts: typeof founderIncidentDraftsTable;
+  readonly founderIncidentEmails: typeof founderIncidentEmailsTable;
+  readonly founderWelcomeEmails: typeof founderWelcomeEmailsTable;
+  readonly historyMoves: typeof historyMovesTable;
+  readonly internalUserNotes: typeof internalUserNotesTable;
+  readonly journeyCaptureStarts: typeof journeyCaptureStartsTable;
+  readonly messages: typeof messagesTable;
+  readonly oauthConnectionUses: typeof oauthConnectionUsesTable;
+  readonly oauthGrantEpochs: typeof oauthGrantEpochsTable;
+  readonly organizationProvisioningMigration: typeof organizationProvisioningMigrationTable;
+  readonly passkeyNudgeDismissals: typeof passkeyNudgeDismissalsTable;
+  readonly pendingAdminNotifications: typeof pendingAdminNotificationsTable;
+  readonly personalEmailSuppressions: typeof personalEmailSuppressionsTable;
+  readonly productTours: typeof productToursTable;
+  readonly supportAgentPrompts: typeof supportAgentPromptsTable;
+  readonly supportMessageContexts: typeof supportMessageContextsTable;
+  readonly supportNotificationReceipts: typeof supportNotificationReceiptsTable;
+  readonly supportRateLimitAlerts: typeof supportRateLimitAlertsTable;
+  readonly supportThreads: typeof supportThreadsTable;
+  readonly visitorCleanup: typeof visitorCleanupTable;
+}> = DatabaseSchema_.make({
+  accountActivity: accountActivityTable,
+  adminAuditLogs: adminAuditLogsTable,
+  adminNotificationPreferences: adminNotificationPreferencesTable,
+  adminProfiles: adminProfilesTable,
+  adminSettings: adminSettingsTable,
+  aiChatHistoryMigration: aiChatHistoryMigrationTable,
+  aiChatMessageReceipts: aiChatMessageReceiptsTable,
+  aiChatThreads: aiChatThreadsTable,
+  aiUsage: aiUsageTable,
+  customerNotifications: customerNotificationsTable,
+  dashboardCounters: dashboardCountersTable,
+  emailEvents: emailEventsTable,
+  fileMetadata: fileMetadataTable,
+  fileOwners: fileOwnersTable,
+  founderEmailSends: founderEmailSendsTable,
+  founderIncidentDrafts: founderIncidentDraftsTable,
+  founderIncidentEmails: founderIncidentEmailsTable,
+  founderWelcomeEmails: founderWelcomeEmailsTable,
+  historyMoves: historyMovesTable,
+  internalUserNotes: internalUserNotesTable,
+  journeyCaptureStarts: journeyCaptureStartsTable,
+  messages: messagesTable,
+  oauthConnectionUses: oauthConnectionUsesTable,
+  oauthGrantEpochs: oauthGrantEpochsTable,
+  organizationProvisioningMigration: organizationProvisioningMigrationTable,
+  passkeyNudgeDismissals: passkeyNudgeDismissalsTable,
+  pendingAdminNotifications: pendingAdminNotificationsTable,
+  personalEmailSuppressions: personalEmailSuppressionsTable,
+  productTours: productToursTable,
+  supportAgentPrompts: supportAgentPromptsTable,
+  supportMessageContexts: supportMessageContextsTable,
+  supportNotificationReceipts: supportNotificationReceiptsTable,
+  supportRateLimitAlerts: supportRateLimitAlertsTable,
+  supportThreads: supportThreadsTable,
+  visitorCleanup: visitorCleanupTable,
 });
 
 export default databaseSchema;

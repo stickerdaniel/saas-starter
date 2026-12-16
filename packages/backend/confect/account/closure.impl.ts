@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { components } from '../../convex/_generated/api';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, MutationRunner } from '../_generated/services';
 import { readCustomerBilling } from '../admin/customerNotifications/autumnRead';
 import { ADMIN_ERROR_CODES } from '../admin/errors';
@@ -57,9 +56,9 @@ const closingAdmission = (actor: { _id: string }, userId: string) =>
 		return target;
 	});
 
-export default GroupImpl.make(databaseSchema, closure).pipe(
+export default GroupImpl.make(closure).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, closure, 'admit', ({ userId }) =>
+		FunctionImpl.make(closure, 'admit', ({ userId }) =>
 			Effect.gen(function* () {
 				const actor = yield* CurrentUser;
 				yield* closingAdmission(actor, userId);
@@ -70,7 +69,7 @@ export default GroupImpl.make(databaseSchema, closure).pipe(
 				return limit.ok ? ({ ok: true } as const) : ({ ok: false, code: 'RATE_LIMITED' } as const);
 			})
 		),
-		FunctionImpl.make(databaseSchema, closure, 'closeAccount', ({ userId }) =>
+		FunctionImpl.make(closure, 'closeAccount', ({ userId }) =>
 			Effect.gen(function* () {
 				const mutations = yield* MutationRunner;
 				const admitted = yield* mutations
@@ -85,7 +84,7 @@ export default GroupImpl.make(databaseSchema, closure).pipe(
 				return { success: true } as const;
 			})
 		),
-		FunctionImpl.make(databaseSchema, closure, 'commit', ({ userId }) =>
+		FunctionImpl.make(closure, 'commit', ({ userId }) =>
 			Effect.gen(function* () {
 				const actor = yield* CurrentUser;
 				const target = yield* closingAdmission(actor, userId);
@@ -105,7 +104,7 @@ export default GroupImpl.make(databaseSchema, closure).pipe(
 				return { ok: true } as const;
 			})
 		),
-		FunctionImpl.make(databaseSchema, closure, 'continueCleanup', ({ userId }) =>
+		FunctionImpl.make(closure, 'continueCleanup', ({ userId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				yield* Effect.promise(() => continueCleanup(ctx, userId));

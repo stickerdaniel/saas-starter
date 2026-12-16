@@ -33,7 +33,8 @@ export default {
 			project: web.project,
 			ignore: web.ignore,
 			ignoreDependencies: web.ignoreDependencies,
-			ignoreBinaries: web.ignoreBinaries
+			ignoreBinaries: web.ignoreBinaries,
+			ignoreIssues: web.ignoreIssues
 		},
 		'packages/backend': {
 			...PACKAGE,

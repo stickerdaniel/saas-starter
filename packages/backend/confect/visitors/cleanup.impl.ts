@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import { createFunctionHandle } from 'convex/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -8,7 +8,6 @@ import * as Schema from 'effect/Schema';
 import { components, internal } from '../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, Scheduler } from '../_generated/services';
 import { requeueVisitor } from './cleanup';
 import cleanup from './cleanup.spec';
@@ -93,9 +92,9 @@ async function deleteVisitor(
 	});
 }
 
-export default GroupImpl.make(databaseSchema, cleanup).pipe(
+export default GroupImpl.make(cleanup).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, cleanup, 'deleteStaleVisitors', () =>
+		FunctionImpl.make(cleanup, 'deleteStaleVisitors', () =>
 			Effect.gen(function* () {
 				// Visitors are walked in `updatedAt` order from a stored watermark, so a
 				// visitor kept for its support history is read once, not on every run.

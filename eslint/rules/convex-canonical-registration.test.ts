@@ -102,7 +102,9 @@ const config = [
 		files: ['**/*.ts'],
 		languageOptions: { parser },
 		plugins: { local: { rules: { 'convex-canonical-registration': rule } } },
-		rules: { 'local/convex-canonical-registration': 'error' as const }
+		rules: {
+			'local/convex-canonical-registration': ['error' as const, { confectDirectory: '.' }]
+		}
 	}
 ];
 
@@ -195,8 +197,8 @@ describe('convex-canonical-registration', () => {
 		],
 		[
 			'a namespace import of Confect',
-			`import * as Confect from '@confect/server';
-			export const f = Confect.FunctionImpl.make(databaseSchema, notes, 'list', list);`,
+			`import * as Confect from './_generated/server';
+			export const f = Confect.FunctionImpl.make(notes, 'list', list);`,
 			'namespaceImport'
 		],
 		[
@@ -251,8 +253,8 @@ describe('convex-canonical-registration', () => {
 		],
 		[
 			'an implementation named by a variable',
-			`import { FunctionImpl } from '@confect/server';
-			export const f = FunctionImpl.make(databaseSchema, notes, name, list);`,
+			`import { FunctionImpl } from './_generated/server';
+			export const f = FunctionImpl.make(notes, name, list);`,
 			'implShape'
 		]
 	])('reports %s', (_label, code, messageId) => {
@@ -299,12 +301,12 @@ describe('convex-canonical-registration', () => {
 		],
 		[
 			'a Confect group implementation',
-			`import { FunctionImpl, GroupImpl } from '@confect/server';
+			`import { FunctionImpl, GroupImpl } from './_generated/server';
 			import * as Layer from 'effect/Layer';
 			import { list } from './notes';
 			import notes from './notes.spec';
-			export default GroupImpl.make(databaseSchema, notes).pipe(
-				Layer.provide([FunctionImpl.make(databaseSchema, notes, 'list', list)]),
+			export default GroupImpl.make(notes).pipe(
+				Layer.provide([FunctionImpl.make(notes, 'list', list)]),
 				GroupImpl.finalize
 			);`
 		],
@@ -328,9 +330,9 @@ describe('convex-canonical-registration', () => {
 
 	describe('a native implementation', () => {
 		const implementation = (handler: string, extra = "import * as Effect from 'effect/Effect';") =>
-			messageIds(`import { FunctionImpl } from '@confect/server';
+			messageIds(`import { FunctionImpl } from './_generated/server';
 			${extra}
-			export const f = FunctionImpl.make(databaseSchema, notes, 'list', ${handler});`);
+			export const f = FunctionImpl.make(notes, 'list', ${handler});`);
 
 		it.each([
 			['an Effect.gen', '() => Effect.gen(function* () { return yield* Effect.succeed(null); })'],
@@ -452,47 +454,47 @@ describe('convex-canonical-registration', () => {
 			['a name the spec file does not declare', 'notes', 'other']
 		])('reports an imported implementation of %s', (_label, spec, name) => {
 			expect(
-				messageIds(`import { FunctionImpl } from '@confect/server';
+				messageIds(`import { FunctionImpl } from './_generated/server';
 				import { list } from './factories';
 				import notes from './${spec}.spec';
-				export const f = FunctionImpl.make(databaseSchema, notes, '${name}', list);`)
+				export const f = FunctionImpl.make(notes, '${name}', list);`)
 			).toEqual(['inlineImplementation']);
 		});
 
 		it('reports an imported implementation for a group its spec file re-exports from another module', () => {
 			expect(
-				messageIds(`import { FunctionImpl } from '@confect/server';
+				messageIds(`import { FunctionImpl } from './_generated/server';
 				import { list } from './factories';
 				import { nativeGroup } from './barrel.spec';
-				export const f = FunctionImpl.make(databaseSchema, nativeGroup, 'list', list);`)
+				export const f = FunctionImpl.make(nativeGroup, 'list', list);`)
 			).toEqual(['inlineImplementation']);
 		});
 
 		it('reports an imported implementation whose name has another kind in a second group of its spec file', () => {
 			expect(
-				messageIds(`import { FunctionImpl } from '@confect/server';
+				messageIds(`import { FunctionImpl } from './_generated/server';
 				import { list } from './factories';
 				import { nativeGroup } from './mixed.spec';
-				export const f = FunctionImpl.make(databaseSchema, nativeGroup, 'list', list);`)
+				export const f = FunctionImpl.make(nativeGroup, 'list', list);`)
 			).toEqual(['inlineImplementation']);
 		});
 
 		it('reports an imported implementation whose spec file it cannot read', () => {
 			expect(
-				messageIds(`import { FunctionImpl } from '@confect/server';
+				messageIds(`import { FunctionImpl } from './_generated/server';
 				import { list } from './notes';
 				import notes from './missing.spec';
-				export const f = FunctionImpl.make(databaseSchema, notes, 'list', list);`)
+				export const f = FunctionImpl.make(notes, 'list', list);`)
 			).toEqual(['inlineImplementation']);
 		});
 
 		it('passes an imported implementation from a spec file with a specifier-level type import', () => {
 			expect(
 				messageIds(
-					`import { FunctionImpl } from '@confect/server';
+					`import { FunctionImpl } from './_generated/server';
 				import { list } from './notes';
 				import notes from './typed.spec';
-				export const f = FunctionImpl.make(databaseSchema, notes, 'list', list);`,
+				export const f = FunctionImpl.make(notes, 'list', list);`,
 					'typed.impl.ts'
 				)
 			).toEqual([]);
@@ -501,10 +503,10 @@ describe('convex-canonical-registration', () => {
 		it('reports an imported implementation for the plain-only group of another spec file', () => {
 			expect(
 				messageIds(
-					`import { FunctionImpl } from '@confect/server';
+					`import { FunctionImpl } from './_generated/server';
 				import { list } from './notes';
 				import notes from './notes.spec';
-				export const f = FunctionImpl.make(databaseSchema, notes, 'list', list);`,
+				export const f = FunctionImpl.make(notes, 'list', list);`,
 					'probe.impl.ts'
 				)
 			).toEqual(['inlineImplementation']);
@@ -549,11 +551,12 @@ describe('convex-canonical-registration library functions', () => {
 
 	const imported = (
 		name: string,
-		spec = './library.spec'
-	) => `import { FunctionImpl } from '@confect/server';
+		spec = './library.spec',
+		server = './_generated/server'
+	) => `import { FunctionImpl } from '${server}';
 		import { ${name} } from './library';
 		import library from '${spec}';
-		export const f = FunctionImpl.make(databaseSchema, library, '${name}', ${name});`;
+		export const f = FunctionImpl.make(library, '${name}', ${name});`;
 
 	it('passes a listed plain function in a group with a native spec', () => {
 		expect(libraryMessageIds(imported('onCreate'), ['library:onCreate'])).toEqual([]);
@@ -562,7 +565,7 @@ describe('convex-canonical-registration library functions', () => {
 	it('passes a listed plain function of a nested group by its path', () => {
 		expect(
 			libraryMessageIds(
-				imported('onCreate', './library.spec'),
+				imported('onCreate', './library.spec', '../_generated/server'),
 				['nested/library:onCreate'],
 				'nested/library.impl.ts'
 			)
@@ -586,10 +589,10 @@ describe('convex-canonical-registration library functions', () => {
 	it('reports a listed function of a subgroup its spec file exports by name', () => {
 		expect(
 			libraryMessageIds(
-				`import { FunctionImpl } from '@confect/server';
+				`import { FunctionImpl } from './_generated/server';
 				import { onCreate } from './library';
 				import { sub } from './grouped.spec';
-				export const f = FunctionImpl.make(databaseSchema, sub, 'onCreate', onCreate);`,
+				export const f = FunctionImpl.make(sub, 'onCreate', onCreate);`,
 				['grouped:onCreate']
 			)
 		).toEqual(['inlineImplementation']);
@@ -776,14 +779,27 @@ describe('convex-canonical-registration ratchet', () => {
 		).toEqual(['unlistedHttpRoute']);
 	});
 
+	it('passes the generated server imported through a workspace package path', () => {
+		expect(
+			ratchetMessageIds(
+				`import { FunctionImpl } from '@repo/backend/testing/confect/_generated/server.ts';`,
+				'confect/__tests__/probe.test.ts'
+			)
+		).toEqual([]);
+	});
+
 	it.each([
 		['a constructor subpath', `import * as FunctionSpec from '@confect/core/FunctionSpec';`],
 		['a constructor from a local module', `import { FunctionImpl } from './constructors';`],
 		['a re-exported constructor', `export { FunctionSpec } from '@confect/core';`],
-		['a re-exported package root', `export * from '@confect/server';`]
+		['a re-exported generated server', `export * from './_generated/server';`],
+		['a constructor from the unbound package', `import { FunctionImpl } from '@confect/server';`],
+		['a namespace import of the unbound package', `import * as Confect from '@confect/server';`],
+		['a re-exported unbound package', `export * from '@confect/server';`],
+		['a re-exported unbound constructor', `export { FunctionImpl } from '@confect/server';`]
 	])('reports %s', (_label, code) => {
 		expect(ratchetMessageIds(code, 'confect/helpers.ts')).toEqual([
-			expect.stringMatching(/^(constructorSubpath|reexport)$/)
+			expect.stringMatching(/^(constructorSubpath|reexport|namespaceImport)$/)
 		]);
 	});
 

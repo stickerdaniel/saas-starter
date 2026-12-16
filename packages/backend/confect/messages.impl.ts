@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -8,7 +8,6 @@ import { components } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import type { MutationCtx as ConvexMutationCtx } from '../convex/_generated/server';
 import refs from './_generated/refs';
-import databaseSchema from './_generated/schema';
 import { MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
 import { ensureCaptureStart } from './admin/journey/capture';
 import { checkAndCountUsage } from './autumn';
@@ -127,9 +126,9 @@ const settleMessage = (ctx: ConvexMutationCtx, messageId: Id<'messages'>) =>
 		await ensureCaptureStart(ctx, 'community');
 	});
 
-export default GroupImpl.make(databaseSchema, messages).pipe(
+export default GroupImpl.make(messages).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, messages, 'admitOutageMessage', ({ messageId }) =>
+		FunctionImpl.make(messages, 'admitOutageMessage', ({ messageId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const message = yield* unsettledMessageOfLiveAuthor(ctx, messageId);
@@ -142,42 +141,38 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			messages,
-			'enforceAndTrackMessageUsage',
-			({ userId, messageId }) =>
-				Effect.gen(function* () {
-					const outcome = yield* Effect.promise(() =>
-						checkAndCountUsage({ customerId: userId, featureId: 'messages' })
-					);
-					const mutations = yield* MutationRunner;
-					yield* mutations
-						.runMutation(
-							outcome === 'counted'
-								? refs.internal.messages.markMessageSettled
-								: outcome === 'unavailable'
-									? refs.internal.messages.admitOutageMessage
-									: refs.internal.messages.removeMessage,
-							{ messageId }
-						)
-						.pipe(Effect.catchTag('SchemaError', Effect.die));
-					return null;
-				})
+		FunctionImpl.make(messages, 'enforceAndTrackMessageUsage', ({ userId, messageId }) =>
+			Effect.gen(function* () {
+				const outcome = yield* Effect.promise(() =>
+					checkAndCountUsage({ customerId: userId, featureId: 'messages' })
+				);
+				const mutations = yield* MutationRunner;
+				yield* mutations
+					.runMutation(
+						outcome === 'counted'
+							? refs.internal.messages.markMessageSettled
+							: outcome === 'unavailable'
+								? refs.internal.messages.admitOutageMessage
+								: refs.internal.messages.removeMessage,
+						{ messageId }
+					)
+					.pipe(Effect.catchTag('SchemaError', Effect.die));
+				return null;
+			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'list', () =>
+		FunctionImpl.make(messages, 'list', () =>
 			Effect.gen(function* () {
 				const { _id } = yield* CurrentUser;
 				return yield* listMessages(_id);
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'listAs', ({ userId }) =>
+		FunctionImpl.make(messages, 'listAs', ({ userId }) =>
 			Effect.gen(function* () {
 				const { _id } = yield* QueryCtx.use(actingUser(userId));
 				return yield* listMessages(_id);
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'markMessageSettled', ({ messageId }) =>
+		FunctionImpl.make(messages, 'markMessageSettled', ({ messageId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				if (yield* unsettledMessageOfLiveAuthor(ctx, messageId)) {
@@ -186,7 +181,7 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'removeMessage', ({ messageId }) =>
+		FunctionImpl.make(messages, 'removeMessage', ({ messageId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const message = yield* Effect.promise(() => ctx.db.get('messages', messageId));
@@ -194,12 +189,12 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'send', ({ body }) =>
+		FunctionImpl.make(messages, 'send', ({ body }) =>
 			Effect.gen(function* () {
 				return yield* sendMessage(body);
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'sendAs', ({ userId, body }) =>
+		FunctionImpl.make(messages, 'sendAs', ({ userId, body }) =>
 			Effect.gen(function* () {
 				const user = yield* MutationCtx.use(actingUser(userId));
 				return yield* Effect.provideService(sendMessage(body), CurrentUser, user);

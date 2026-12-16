@@ -1,7 +1,9 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import { FunctionSpec, GroupSpec } from '@confect/core';
-import { FunctionImpl, GroupImpl, RegisteredFunctions } from '@confect/server';
+import { RegisteredFunctions } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
+import tableNames from '../_generated/tableNames';
 import { convexTest } from 'convex-test';
 import { makeFunctionReference } from 'convex/server';
 import { ConvexError, type Value } from 'convex/values';
@@ -13,7 +15,6 @@ import { describe, expect, it } from 'vitest';
 import { components } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
-import databaseSchema from '../_generated/schema';
 import { ADMIN_ERROR_CODES, createAdminError } from '../admin/errors';
 import {
 	NOTIFICATION_EMAIL_ALREADY_EXISTS,
@@ -121,20 +122,20 @@ const modules = {
 	...convexModules,
 	'../convex/policyProbe/user.ts': async () =>
 		RegisteredFunctions.buildForGroup<typeof userGroup>(
-			databaseSchema,
-			GroupImpl.make(databaseSchema, userGroup).pipe(
+			tableNames,
+			GroupImpl.make(userGroup).pipe(
 				Layer.provide([
-					FunctionImpl.make(databaseSchema, userGroup, 'whoami', () =>
+					FunctionImpl.make(userGroup, 'whoami', () =>
 						Effect.gen(function* () {
 							return (yield* CurrentUser)._id;
 						})
 					),
-					FunctionImpl.make(databaseSchema, userGroup, 'touch', () =>
+					FunctionImpl.make(userGroup, 'touch', () =>
 						Effect.gen(function* () {
 							return (yield* CurrentUser)._id;
 						})
 					),
-					FunctionImpl.make(databaseSchema, userGroup, 'marked', () =>
+					FunctionImpl.make(userGroup, 'marked', () =>
 						Effect.gen(function* () {
 							handled.push('marked');
 							return (yield* CurrentUser)._id;
@@ -147,10 +148,10 @@ const modules = {
 		),
 	'../convex/policyProbe/user/child.ts': async () =>
 		RegisteredFunctions.buildForGroup<typeof childGroup>(
-			databaseSchema,
-			GroupImpl.make(databaseSchema, childGroup).pipe(
+			tableNames,
+			GroupImpl.make(childGroup).pipe(
 				Layer.provide(
-					FunctionImpl.make(databaseSchema, childGroup, 'open', () =>
+					FunctionImpl.make(childGroup, 'open', () =>
 						Effect.gen(function* () {
 							return yield* Effect.succeed('open');
 						})
@@ -161,10 +162,10 @@ const modules = {
 		),
 	'../convex/policyProbe/admin.ts': async () =>
 		RegisteredFunctions.buildForGroup<typeof adminGroup>(
-			databaseSchema,
-			GroupImpl.make(databaseSchema, adminGroup).pipe(
+			tableNames,
+			GroupImpl.make(adminGroup).pipe(
 				Layer.provide(
-					FunctionImpl.make(databaseSchema, adminGroup, 'whoami', () =>
+					FunctionImpl.make(adminGroup, 'whoami', () =>
 						Effect.gen(function* () {
 							return (yield* CurrentUser)._id;
 						})
@@ -176,10 +177,10 @@ const modules = {
 		),
 	'../convex/policyProbe/visitor.ts': async () =>
 		RegisteredFunctions.buildForGroup<typeof visitorGroup>(
-			databaseSchema,
-			GroupImpl.make(databaseSchema, visitorGroup).pipe(
+			tableNames,
+			GroupImpl.make(visitorGroup).pipe(
 				Layer.provide(
-					FunctionImpl.make(databaseSchema, visitorGroup, 'owner', () =>
+					FunctionImpl.make(visitorGroup, 'owner', () =>
 						Effect.gen(function* () {
 							return Option.match(yield* SupportOwner, {
 								onNone: () => 'none',
@@ -194,35 +195,35 @@ const modules = {
 		),
 	'../convex/policyProbe/wire.ts': async () =>
 		RegisteredFunctions.buildForGroup<typeof wireGroup>(
-			databaseSchema,
-			GroupImpl.make(databaseSchema, wireGroup).pipe(
+			tableNames,
+			GroupImpl.make(wireGroup).pipe(
 				Layer.provide([
-					FunctionImpl.make(databaseSchema, wireGroup, 'admin', ({ refusal }) =>
+					FunctionImpl.make(wireGroup, 'admin', ({ refusal }) =>
 						Effect.gen(function* () {
 							return yield* Effect.fail(refusal);
 						})
 					),
-					FunctionImpl.make(databaseSchema, wireGroup, 'rateLimited', ({ refusal }) =>
+					FunctionImpl.make(wireGroup, 'rateLimited', ({ refusal }) =>
 						Effect.gen(function* () {
 							return yield* Effect.fail(refusal);
 						})
 					),
-					FunctionImpl.make(databaseSchema, wireGroup, 'auth', ({ refusal }) =>
+					FunctionImpl.make(wireGroup, 'auth', ({ refusal }) =>
 						Effect.gen(function* () {
 							return yield* Effect.fail(refusal);
 						})
 					),
-					FunctionImpl.make(databaseSchema, wireGroup, 'file', ({ refusal }) =>
+					FunctionImpl.make(wireGroup, 'file', ({ refusal }) =>
 						Effect.gen(function* () {
 							return yield* Effect.fail(refusal);
 						})
 					),
-					FunctionImpl.make(databaseSchema, wireGroup, 'notificationPreference', ({ refusal }) =>
+					FunctionImpl.make(wireGroup, 'notificationPreference', ({ refusal }) =>
 						Effect.gen(function* () {
 							return yield* Effect.fail(refusal);
 						})
 					),
-					FunctionImpl.make(databaseSchema, wireGroup, 'support', ({ refusal }) =>
+					FunctionImpl.make(wireGroup, 'support', ({ refusal }) =>
 						Effect.gen(function* () {
 							return yield* Effect.fail(refusal);
 						})

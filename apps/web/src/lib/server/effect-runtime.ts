@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
 import { MixedScheduler } from 'effect/Scheduler';
-import { consoleLogging } from '#lib/effect/console-logging.js';
+import { consoleLogging } from '@repo/backend/shared/effect/console-logging.ts';
 
 export class ServerRequest extends Context.Service<ServerRequest, RequestEvent>()(
 	'ServerRequest'

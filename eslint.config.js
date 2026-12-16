@@ -461,6 +461,21 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['apps/web/src/**/*.{ts,js,svelte}'],
+		ignores: ['**/*.test.ts'],
+		rules: {
+			'no-restricted-properties': [
+				'error',
+				{
+					object: 'crypto',
+					property: 'randomUUID',
+					message:
+						'Browsers define crypto.randomUUID only in secure contexts. Use randomHex from #lib/utils/random-hex.ts.'
+				}
+			]
+		}
+	},
+	{
 		files: [
 			'apps/web/src/**/*.{ts,js,svelte}',
 			'packages/backend/confect/**/*.{ts,js,svelte}',

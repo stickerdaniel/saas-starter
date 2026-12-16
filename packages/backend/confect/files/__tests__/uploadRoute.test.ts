@@ -1,7 +1,9 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import { FunctionSpec, GroupSpec } from '@confect/core';
-import { FunctionImpl, GroupImpl, RegisteredFunctions } from '@confect/server';
+import { RegisteredFunctions } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
+import tableNames from '../../_generated/tableNames';
 import { convexTest } from 'convex-test';
 import filesControl from '@gilhrpenner/convex-files-control/test';
 import {
@@ -19,7 +21,6 @@ import { api, components } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import authSchema from '../../../convex-components/betterAuth/schema';
 import { allowedMimeTypes, UPLOAD_PROFILES } from '../../../shared/uploads/profiles';
-import databaseSchema from '../../_generated/schema';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
 import { authComponent } from '../../authServer';
@@ -118,10 +119,10 @@ const failingRecordModules = {
 	[ownersModulePath]: async () => ({
 		...((await loadOwners()) as object),
 		...RegisteredFunctions.buildForGroup<typeof failingOwners>(
-			databaseSchema,
-			GroupImpl.make(databaseSchema, failingOwners).pipe(
+			tableNames,
+			GroupImpl.make(failingOwners).pipe(
 				Layer.provide(
-					FunctionImpl.make(databaseSchema, failingOwners, 'record', () =>
+					FunctionImpl.make(failingOwners, 'record', () =>
 						Effect.gen(function* () {
 							return yield* Effect.die(new Error('Owner record failed'));
 						})

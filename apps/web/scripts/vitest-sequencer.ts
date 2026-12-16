@@ -3,8 +3,8 @@ import { BaseSequencer, type TestSequencerConstructor, type TestSpecification } 
 import { toolingTestSettings } from '#repo/tooling/src/vitest-settings.ts';
 
 export const HEAVY_TOOLING_SUITES = [
-	'scripts/playwright-selection.test.ts',
-	'scripts/third-party-licenses/kit-build.test.ts'
+	'scripts/third-party-licenses/kit-build.test.ts',
+	'scripts/playwright-selection.test.ts'
 ];
 
 /**

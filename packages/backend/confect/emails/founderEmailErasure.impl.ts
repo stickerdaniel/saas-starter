@@ -1,8 +1,7 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, MutationRunner } from '../_generated/services';
 import {
 	cancelPendingSend,
@@ -14,20 +13,16 @@ import {
 } from './founderEmailErasure';
 import founderEmailErasure from './founderEmailErasure.spec';
 
-export default GroupImpl.make(databaseSchema, founderEmailErasure).pipe(
+export default GroupImpl.make(founderEmailErasure).pipe(
 	Layer.provide([
-		FunctionImpl.make(
-			databaseSchema,
-			founderEmailErasure,
-			'continueFounderEmailErasure',
-			({ userId, attempt }) =>
-				Effect.gen(function* () {
-					const ctx = yield* MutationCtx;
-					yield* Effect.promise(() => runErasurePage(ctx, userId, attempt));
-					return null;
-				})
+		FunctionImpl.make(founderEmailErasure, 'continueFounderEmailErasure', ({ userId, attempt }) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				yield* Effect.promise(() => runErasurePage(ctx, userId, attempt));
+				return null;
+			})
 		),
-		FunctionImpl.make(databaseSchema, founderEmailErasure, 'eraseFounderEmailPage', ({ userId }) =>
+		FunctionImpl.make(founderEmailErasure, 'eraseFounderEmailPage', ({ userId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const welcomes = yield* Effect.promise(() => welcomeRows(ctx, userId).take(ROWS_PER_PAGE));

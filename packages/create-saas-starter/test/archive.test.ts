@@ -362,7 +362,7 @@ describe('validateTemplateArchive', () => {
 		}
 	});
 
-	it.each(['Link', 'CharacterDevice', 'BlockDevice', 'FIFO'] as const)(
+	it.each(['Link', 'CharacterDevice', 'BlockDevice', 'FIFO', 'SparseFile'] as const)(
 		'rejects %s entries',
 		async (type) => {
 			await expect(
@@ -371,14 +371,11 @@ describe('validateTemplateArchive', () => {
 		}
 	);
 
-	it.each(['TapeVolumeHeader', 'SparseFile'] as const)(
-		'rejects %s entries the tar parser skips',
-		async (type) => {
-			await expect(validates([{ path: `root/bad-${type}`, type }])).rejects.toThrow(
-				/ignored an archive entry/
-			);
-		}
-	);
+	it('rejects TapeVolumeHeader entries the tar parser skips', async () => {
+		await expect(
+			validates([{ path: 'root/bad-TapeVolumeHeader', type: 'TapeVolumeHeader' }])
+		).rejects.toThrow(/ignored an archive entry/);
+	});
 
 	it('rejects unknown and dangling aliases', async () => {
 		await expect(

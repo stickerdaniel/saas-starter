@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, Scheduler } from '../_generated/services';
 import { costOf } from '../pricing/prices';
 import { sumOptional } from './capture';
@@ -98,9 +97,9 @@ export const recordAiUsage = (args: typeof UsageEventArgsSchema.Type) =>
 				)
 			);
 
-export default GroupImpl.make(databaseSchema, record).pipe(
+export default GroupImpl.make(record).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, record, 'insert', (args) =>
+		FunctionImpl.make(record, 'insert', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				yield* Effect.promise(() => ctx.db.insert('aiUsage', usageRow(args, Date.now())));

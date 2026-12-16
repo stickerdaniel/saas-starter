@@ -1,10 +1,9 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { Doc } from '../convex/_generated/dataModel';
 import refs from './_generated/refs';
-import databaseSchema from './_generated/schema';
 import { ActionCtx, MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
 import { appRateLimiter } from './rateLimit';
 import type {
@@ -146,131 +145,131 @@ const deleteOwnedFixture = ({ fixture }: typeof DeleteOwnedFixtureArgs.Type) =>
 		}
 	});
 
-export default GroupImpl.make(databaseSchema, tests).pipe(
+export default GroupImpl.make(tests).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, tests, 'cleanupAnonymousSupportThreads', (args) =>
+		FunctionImpl.make(tests, 'cleanupAnonymousSupportThreads', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => cleanupAnonymousSupportThreads(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'deleteAgentThread', (args) =>
+		FunctionImpl.make(tests, 'deleteAgentThread', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => deleteAgentThread(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'cleanupTestData', (args) =>
+		FunctionImpl.make(tests, 'cleanupTestData', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => cleanupTestData(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'createAnonymousSupportThread', (args) =>
+		FunctionImpl.make(tests, 'createAnonymousSupportThread', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => createAnonymousSupportThread(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'createTestAdminUser', (args) =>
+		FunctionImpl.make(tests, 'createTestAdminUser', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => createTestAdminUser(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'createUnreadAnonymousSupportReply', (args) =>
+		FunctionImpl.make(tests, 'createUnreadAnonymousSupportReply', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => createUnreadAnonymousSupportReply(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'deleteAiChatHistoryRows', (args) =>
+		FunctionImpl.make(tests, 'deleteAiChatHistoryRows', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => deleteAiChatHistoryRows(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'deleteAuditLogRows', (args) =>
+		FunctionImpl.make(tests, 'deleteAuditLogRows', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => deleteAuditLogRows(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'deleteOwnedFixture', (args) =>
+		FunctionImpl.make(tests, 'deleteOwnedFixture', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				return yield* deleteOwnedFixture(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'deleteSupportNotificationFixture', (args) =>
+		FunctionImpl.make(tests, 'deleteSupportNotificationFixture', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				return yield* deleteSupportNotificationFixture(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'deleteTestUser', (args) =>
+		FunctionImpl.make(tests, 'deleteTestUser', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* ActionCtx;
 				return yield* Effect.promise(() => deleteTestUser(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'findOwnedTestData', (args) =>
+		FunctionImpl.make(tests, 'findOwnedTestData', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* QueryCtx;
 				return yield* Effect.promise(() => findOwnedTestData(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'getAuthUserIdByEmail', (args) =>
+		FunctionImpl.make(tests, 'getAuthUserIdByEmail', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => getAuthUserIdByEmail(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'getPasswordResetToken', (args) =>
+		FunctionImpl.make(tests, 'getPasswordResetToken', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => getPasswordResetToken(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'getSupportThreadsByUserId', (args) =>
+		FunctionImpl.make(tests, 'getSupportThreadsByUserId', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => getSupportThreadsByUserId(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'health', (args) =>
+		FunctionImpl.make(tests, 'health', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				return { ok: true };
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'recoverSupportNotificationFixture', (args) =>
+		FunctionImpl.make(tests, 'recoverSupportNotificationFixture', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => recoverSupportNotificationFixture(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'resetAiChatFileUploadLimit', (args) =>
+		FunctionImpl.make(tests, 'resetAiChatFileUploadLimit', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => resetAiChatFileUploadLimit(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'resetOAuthRegistrationLimit', (args) =>
+		FunctionImpl.make(tests, 'resetOAuthRegistrationLimit', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
@@ -278,27 +277,27 @@ export default GroupImpl.make(databaseSchema, tests).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'seedAiChatHistoryRows', (args) =>
+		FunctionImpl.make(tests, 'seedAiChatHistoryRows', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => seedAiChatHistoryRows(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'seedAuditLogRows', (args) =>
+		FunctionImpl.make(tests, 'seedAuditLogRows', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => seedAuditLogRows(ctx, args));
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'seedSupportNotificationClaim', (args) =>
+		FunctionImpl.make(tests, 'seedSupportNotificationClaim', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				return yield* seedSupportNotificationClaim(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, tests, 'verifyTestUserEmail', (args) =>
+		FunctionImpl.make(tests, 'verifyTestUserEmail', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
 				const ctx = yield* MutationCtx;

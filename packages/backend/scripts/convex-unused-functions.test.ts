@@ -22,6 +22,14 @@ describe('unused Convex functions', () => {
 		).toEqual([]);
 	});
 
+	it('count a module handed over as a whole', () => {
+		expect(
+			unusedFunctions(notes, [
+				{ file: 'src/lib/confect/authServer.ts', source: 'const callbacks = internal.notes;' }
+			])
+		).toEqual([]);
+	});
+
 	it('ignore the generated declarations, tests and e2e specs', () => {
 		expect(
 			unusedFunctions(notes, [

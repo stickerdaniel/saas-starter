@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import { ConvexError } from 'convex/values';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -8,7 +8,6 @@ import * as Schema from 'effect/Schema';
 import * as val from 'valibot';
 import type { QueryCtx as ConvexQueryCtx } from '../convex/_generated/server';
 import { passwordValidation } from '../shared/schemas/password';
-import databaseSchema from './_generated/schema';
 import { sessionRefusal } from './account/closure';
 import { MutationCtx, QueryCtx } from './_generated/services';
 import { authComponent, createAuth } from './authServer';
@@ -42,9 +41,9 @@ const passkeyNudgeDismissal = (ctx: Pick<ConvexQueryCtx, 'db'>, userId: string) 
 			.unique()
 	);
 
-export default GroupImpl.make(databaseSchema, users).pipe(
+export default GroupImpl.make(users).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, users, 'dismissPasskeyNudge', () =>
+		FunctionImpl.make(users, 'dismissPasskeyNudge', () =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* MutationCtx;
@@ -62,21 +61,21 @@ export default GroupImpl.make(databaseSchema, users).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, users, 'getPasskeyNudgeDismissal', () =>
+		FunctionImpl.make(users, 'getPasskeyNudgeDismissal', () =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const dismissal = yield* passkeyNudgeDismissal(yield* QueryCtx, userId);
 				return dismissal?.deferredUntil ?? 0;
 			})
 		),
-		FunctionImpl.make(databaseSchema, users, 'hasPassword', () =>
+		FunctionImpl.make(users, 'hasPassword', () =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* QueryCtx;
 				return yield* Effect.promise(() => hasUsablePassword(ctx, userId));
 			})
 		),
-		FunctionImpl.make(databaseSchema, users, 'setPassword', ({ newPassword }) =>
+		FunctionImpl.make(users, 'setPassword', ({ newPassword }) =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* MutationCtx;
@@ -122,12 +121,12 @@ export default GroupImpl.make(databaseSchema, users).pipe(
 				);
 			})
 		),
-		FunctionImpl.make(databaseSchema, users, 'viewer', () =>
+		FunctionImpl.make(users, 'viewer', () =>
 			Effect.gen(function* () {
 				return yield* CurrentUser;
 			})
 		),
-		FunctionImpl.make(databaseSchema, users, 'viewerAs', ({ userId }) =>
+		FunctionImpl.make(users, 'viewerAs', ({ userId }) =>
 			Effect.gen(function* () {
 				return yield* QueryCtx.use(actingUser(userId));
 			})

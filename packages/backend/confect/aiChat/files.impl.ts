@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, MutationRunner } from '../_generated/services';
 import { FileRefusal } from '../errorCodecs';
 import { fetchAttachmentText } from '../files/attachmentText';
@@ -31,9 +30,9 @@ const limitUser = (ctx: ConvexMutationCtx, { name, code }: FileBucket) =>
 		return key;
 	});
 
-export default GroupImpl.make(databaseSchema, files).pipe(
+export default GroupImpl.make(files).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, files, 'authorizeUpload', () =>
+		FunctionImpl.make(files, 'authorizeUpload', () =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				return yield* limitUser(ctx, {
@@ -42,7 +41,7 @@ export default GroupImpl.make(databaseSchema, files).pipe(
 				});
 			})
 		),
-		FunctionImpl.make(databaseSchema, files, 'checkPreviewAccess', () =>
+		FunctionImpl.make(files, 'checkPreviewAccess', () =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				yield* limitUser(ctx, {
@@ -52,7 +51,7 @@ export default GroupImpl.make(databaseSchema, files).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, files, 'getAttachmentText', ({ url, locale }) =>
+		FunctionImpl.make(files, 'getAttachmentText', ({ url, locale }) =>
 			Effect.gen(function* () {
 				const mutations = yield* MutationRunner;
 				yield* mutations

@@ -1,8 +1,7 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import type { EmailId } from '@convex-dev/resend';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx } from '../_generated/services';
 import {
 	mergeFounderIncidentDeliveryStatus,
@@ -11,10 +10,9 @@ import {
 import founderIncidentDelivery from './founderIncidentDelivery.spec';
 import { resend } from './resend';
 
-export default GroupImpl.make(databaseSchema, founderIncidentDelivery).pipe(
+export default GroupImpl.make(founderIncidentDelivery).pipe(
 	Layer.provide([
 		FunctionImpl.make(
-			databaseSchema,
 			founderIncidentDelivery,
 			'reconcileFounderIncidentEmailDelivery',
 			({ userId, incident }) =>

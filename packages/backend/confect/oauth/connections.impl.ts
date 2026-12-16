@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -7,7 +7,6 @@ import * as Schema from 'effect/Schema';
 import type { GenericDatabaseReader } from 'convex/server';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
-import databaseSchema from '../_generated/schema';
 import { isClosed } from '../account/lifecycle';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import RequireUserImpl from '../middleware/RequireUser.impl';
@@ -56,15 +55,15 @@ const clientNames = (clientIds: readonly string[]) =>
 		return new Map(clients.map((client) => [client.clientId, client.name ?? null] as const));
 	});
 
-export default GroupImpl.make(databaseSchema, connections).pipe(
+export default GroupImpl.make(connections).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, connections, 'epoch', ({ userId }) =>
+		FunctionImpl.make(connections, 'epoch', ({ userId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				return yield* Effect.promise(() => currentEpoch(ctx.db, userId));
 			})
 		),
-		FunctionImpl.make(databaseSchema, connections, 'list', ({ paginationOpts }) =>
+		FunctionImpl.make(connections, 'list', ({ paginationOpts }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				const { _id: userId } = yield* CurrentUser;
@@ -99,12 +98,12 @@ export default GroupImpl.make(databaseSchema, connections).pipe(
 				};
 			})
 		),
-		FunctionImpl.make(databaseSchema, connections, 'endpoint', () =>
+		FunctionImpl.make(connections, 'endpoint', () =>
 			Effect.gen(function* () {
 				return yield* Effect.sync(() => ({ url: mcpResourceUrl() }));
 			})
 		),
-		FunctionImpl.make(databaseSchema, connections, 'revoke', ({ consentId }) =>
+		FunctionImpl.make(connections, 'revoke', ({ consentId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const { _id: userId } = yield* CurrentUser;
@@ -130,7 +129,7 @@ export default GroupImpl.make(databaseSchema, connections).pipe(
 				return { revoked: true };
 			})
 		),
-		FunctionImpl.make(databaseSchema, connections, 'recordUse', ({ userId, clientId, grant, at }) =>
+		FunctionImpl.make(connections, 'recordUse', ({ userId, clientId, grant, at }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const consent = yield* Effect.promise(() =>

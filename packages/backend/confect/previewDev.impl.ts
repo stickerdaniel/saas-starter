@@ -1,14 +1,13 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from './_generated/schema';
 import { MutationCtx } from './_generated/services';
 import previewDev from './previewDev.spec';
 import { ensureSeededAdmin } from './seededAdmin';
 
-export default GroupImpl.make(databaseSchema, previewDev).pipe(
+export default GroupImpl.make(previewDev).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, previewDev, 'ensurePreviewAdmin', () =>
+		FunctionImpl.make(previewDev, 'ensurePreviewAdmin', () =>
 			Effect.gen(function* () {
 				if (process.env.LOCAL_CONVEX_DEV === 'true') {
 					return yield* Effect.die(

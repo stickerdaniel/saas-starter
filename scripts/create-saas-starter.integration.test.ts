@@ -45,7 +45,7 @@ function options(overrides: Partial<ResolvedOptions> = {}): ResolvedOptions {
 		yes: true,
 		trustTemplate: true,
 		skipInstall: false,
-		withoutTests: false,
+		without: [],
 		dryRun: false,
 		...overrides
 	};

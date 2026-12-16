@@ -813,7 +813,8 @@
 			"important": "Important",
 			"warning": "Avertissement",
 			"caution": "Attention"
-		}
+		},
+		"breadcrumb": "Docs"
 	},
 	"email": {
 		"admin_reply": {
@@ -1222,6 +1223,7 @@
 		"dashboard": "Tableau de bord",
 		"get_started": "Commencer",
 		"home": "Accueil",
+		"live_demo": "Essayer la démo",
 		"login": "Connexion",
 		"pricing": "Tarifs",
 		"signup": "S'inscrire"

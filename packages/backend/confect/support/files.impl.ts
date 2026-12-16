@@ -1,10 +1,9 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, MutationRunner } from '../_generated/services';
 import { RateLimited } from '../../shared/effect/errors';
 import { SupportRefusal } from '../errorCodecs';
@@ -31,23 +30,23 @@ const limitOwner = (
 		return owner.value;
 	});
 
-export default GroupImpl.make(databaseSchema, files).pipe(
+export default GroupImpl.make(files).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, files, 'authorizeUpload', () =>
+		FunctionImpl.make(files, 'authorizeUpload', () =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const owner = yield* limitOwner(ctx, 'supportFileUploadAnon');
 				return owner.ownerId;
 			})
 		),
-		FunctionImpl.make(databaseSchema, files, 'checkPreviewAccess', () =>
+		FunctionImpl.make(files, 'checkPreviewAccess', () =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				yield* limitOwner(ctx, 'supportFilePreviewAnon');
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, files, 'getAttachmentText', ({ url, locale }) =>
+		FunctionImpl.make(files, 'getAttachmentText', ({ url, locale }) =>
 			Effect.gen(function* () {
 				const mutations = yield* MutationRunner;
 				yield* mutations

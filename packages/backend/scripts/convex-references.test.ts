@@ -685,10 +685,9 @@ describe('scheduled targets under src/lib/confect', () => {
 	});
 });
 
-const GROUP_IMPL_IMPORTS = `import { FunctionImpl, GroupImpl } from '@confect/server';
+const GROUP_IMPL_IMPORTS = `import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from '../_generated/schema';
 import notifications from './notifications.spec';
 `;
 
@@ -707,10 +706,10 @@ export default GroupSpec.make()${functions.join('')};
 function notificationsImpl(names: readonly string[]): string {
 	const layers = names.map(
 		(name) =>
-			`\tLayer.provide(FunctionImpl.make(databaseSchema, notifications, '${name}', () => Effect.succeed(null))),`
+			`\tLayer.provide(FunctionImpl.make(notifications, '${name}', () => Effect.succeed(null))),`
 	);
 	return `${GROUP_IMPL_IMPORTS}
-export default GroupImpl.make(databaseSchema, notifications).pipe(
+export default GroupImpl.make(notifications).pipe(
 ${layers.join('\n')}
 	GroupImpl.finalize
 );

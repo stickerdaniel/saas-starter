@@ -13,7 +13,11 @@ export const HEAVY_TOOLING_SUITES = [
 	'scripts/static-checks.processes.test.ts',
 	'scripts/static-checks.knip-types.test.ts',
 	'scripts/template-setup.integration.test.ts',
-	'scripts/static-checks.test.ts'
+	'scripts/static-checks.test.ts',
+	'scripts/convex-consumer-compat.baseline.test.ts',
+	'scripts/convex-consumer-compat.workspace-head.test.ts',
+	'scripts/convex-consumer-compat.launcher.test.ts',
+	'scripts/convex-consumer-compat.test.ts'
 ];
 
 export const HeavySuiteSequencer = heavySuiteSequencer(HEAVY_TOOLING_SUITES);

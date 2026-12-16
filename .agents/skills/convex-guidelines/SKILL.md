@@ -13,7 +13,7 @@ A function in `packages/backend/confect/` is registered as a native Confect spec
 
 ### HTTP Endpoint Syntax
 
-- HTTP endpoints are defined in `packages/backend/confect/http.ts` and served through the Confect `HttpRouter`; `httpAction` stays only on the paths in `PLAIN_HTTP_ROUTES` (`eslint/convex-registrars.js`). The router there is a plain Convex `httpRouter()`: register every route on it first, then append the catch-all routes of `HttpRouter.make(Layer.empty).getRoutes()` from `@confect/server` last, because Better Auth registers `/.well-known/openid-configuration` only when no route matches it. The route golden in `packages/backend/confect/__goldens__/http-routes.json` lists the routes sorted and fails when that route is missing. `convex/http.ts` in the example below is the plain Convex form:
+- HTTP endpoints are defined in `packages/backend/confect/http.ts` and served through the Confect `HttpRouter`; `httpAction` stays only on the paths in `PLAIN_HTTP_ROUTES` (`eslint/convex-registrars.js`). The router there is a plain Convex `httpRouter()`: register every route on it first, then append the catch-all routes of `HttpRouter.make(logging).getRoutes()` from `@confect/server` last, because Better Auth registers `/.well-known/openid-configuration` only when no route matches it. The route golden in `packages/backend/confect/__goldens__/http-routes.json` lists the routes sorted and fails when that route is missing. `convex/http.ts` in the example below is the plain Convex form:
 
 ```typescript
 import { httpRouter } from 'convex/server';

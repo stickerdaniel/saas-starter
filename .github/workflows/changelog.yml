@@ -24,7 +24,7 @@ jobs:
         package: [create-saas-starter, eslint-plugin]
     steps:
       - name: Check the changelog fragment
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
         with:
           check: fragment
           fragment-paths: packages/${{ matrix.package }}
@@ -45,16 +45,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Fold a test fragment
+        if: hashFiles(format('packages/{0}/package.json', matrix.package)) != ''
         working-directory: packages/${{ matrix.package }}
         run: |
           printf '%s\n' 'A throwaway entry proves that the release notes of this branch pass the gate.' > changelog.d/0.fix.md
           uvx --from towncrier==26.9.0 towncrier build --version 0.0.0 --yes
 
       - name: Check the folded release notes
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        if: hashFiles(format('packages/{0}/package.json', matrix.package)) != ''
+        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
         with:
           check: release-notes
           release-version: 0.0.0

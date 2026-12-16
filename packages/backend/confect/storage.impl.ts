@@ -1,8 +1,7 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { components } from '../convex/_generated/api';
-import databaseSchema from './_generated/schema';
 import { MutationCtx } from './_generated/services';
 import { FileRefusal } from './errorCodecs';
 import { FILE_ERROR_CODES } from './files/errors';
@@ -12,9 +11,9 @@ import { appRateLimiter } from './rateLimit';
 import storage from './storage.spec';
 import { RateLimited } from '../shared/effect/errors';
 
-export default GroupImpl.make(databaseSchema, storage).pipe(
+export default GroupImpl.make(storage).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, storage, 'authorizeUpload', () =>
+		FunctionImpl.make(storage, 'authorizeUpload', () =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const { _id: key } = yield* CurrentUser;
@@ -27,38 +26,34 @@ export default GroupImpl.make(databaseSchema, storage).pipe(
 				return key;
 			})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			storage,
-			'finalizeProfileImage',
-			({ storageId, uploadToken }) =>
-				Effect.gen(function* () {
-					const ctx = yield* MutationCtx;
-					const { _id: userId } = yield* CurrentUser;
-					yield* Effect.promise(() =>
-						ctx.runMutation(components.convexFilesControl.upload.finalizeUpload, {
-							uploadToken,
-							storageId,
-							accessKeys: [userId],
-							expiresAt: null
-						})
+		FunctionImpl.make(storage, 'finalizeProfileImage', ({ storageId, uploadToken }) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				const { _id: userId } = yield* CurrentUser;
+				yield* Effect.promise(() =>
+					ctx.runMutation(components.convexFilesControl.upload.finalizeUpload, {
+						uploadToken,
+						storageId,
+						accessKeys: [userId],
+						expiresAt: null
+					})
+				);
+				const grant = yield* Effect.promise(() =>
+					ctx.runMutation(components.convexFilesControl.download.createDownloadGrant, {
+						storageId,
+						maxUses: null,
+						expiresAt: null,
+						shareableLink: true
+					})
+				);
+				const siteUrl = process.env.CONVEX_SITE_URL;
+				if (!siteUrl) {
+					return yield* Effect.fail(
+						new FileRefusal({ refusal: { code: FILE_ERROR_CODES.storageUnavailable } })
 					);
-					const grant = yield* Effect.promise(() =>
-						ctx.runMutation(components.convexFilesControl.download.createDownloadGrant, {
-							storageId,
-							maxUses: null,
-							expiresAt: null,
-							shareableLink: true
-						})
-					);
-					const siteUrl = process.env.CONVEX_SITE_URL;
-					if (!siteUrl) {
-						return yield* Effect.fail(
-							new FileRefusal({ refusal: { code: FILE_ERROR_CODES.storageUnavailable } })
-						);
-					}
-					return `${siteUrl}/files/inline?token=${grant.downloadToken}`;
-				})
+				}
+				return `${siteUrl}/files/inline?token=${grant.downloadToken}`;
+			})
 		)
 	]),
 	Layer.provide(RequireUserImpl),

@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as DateTime from 'effect/DateTime';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -9,7 +9,6 @@ import type {
 	QueryCtx as ConvexQueryCtx
 } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx, Scheduler } from '../_generated/services';
 import activityMigration from './activityMigration.spec';
 import { getAiChatSidebarActivityAt } from './visibility';
@@ -68,9 +67,9 @@ async function migratePage(ctx: ConvexMutationCtx, state: Migration, cursor: str
 	};
 }
 
-export default GroupImpl.make(databaseSchema, activityMigration).pipe(
+export default GroupImpl.make(activityMigration).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, activityMigration, 'start', (args) =>
+		FunctionImpl.make(activityMigration, 'start', (args) =>
 			Effect.gen(function* () {
 				const existing = yield* withMutation(readMigration);
 				const scheduler = yield* Scheduler;
@@ -104,13 +103,13 @@ export default GroupImpl.make(databaseSchema, activityMigration).pipe(
 				return progress({ version: 1, status, processed: 0 });
 			})
 		),
-		FunctionImpl.make(databaseSchema, activityMigration, 'status', () =>
+		FunctionImpl.make(activityMigration, 'status', () =>
 			Effect.gen(function* () {
 				const state = yield* QueryCtx.use((ctx) => Effect.promise(() => readMigration(ctx)));
 				return state ? progress(state) : null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, activityMigration, 'runPage', (args) =>
+		FunctionImpl.make(activityMigration, 'runPage', (args) =>
 			Effect.gen(function* () {
 				const state = yield* withMutation((ctx) => ctx.db.get('aiChatHistoryMigration', args.id));
 				if (!state || state.status !== 'running' || state.cursor !== args.cursor) return null;

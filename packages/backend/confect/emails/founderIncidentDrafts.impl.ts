@@ -1,9 +1,8 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { Doc } from '../../convex/_generated/dataModel';
 import type { QueryCtx as ConvexQueryCtx } from '../../convex/_generated/server';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import {
 	enqueueFounderIncidentEmail,
@@ -78,42 +77,33 @@ const requireDraft = (ctx: ConvexQueryCtx, incident: string) =>
 		return draft;
 	});
 
-export default GroupImpl.make(databaseSchema, founderIncidentDrafts).pipe(
+export default GroupImpl.make(founderIncidentDrafts).pipe(
 	Layer.provide([
-		FunctionImpl.make(
-			databaseSchema,
-			founderIncidentDrafts,
-			'previewDraft',
-			({ incident, userId }) =>
-				Effect.gen(function* () {
-					const ctx = yield* QueryCtx;
-					const draft = yield* requireDraft(ctx, incident);
-					return yield* prepareDraft(ctx, draft, userId);
-				})
+		FunctionImpl.make(founderIncidentDrafts, 'previewDraft', ({ incident, userId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* QueryCtx;
+				const draft = yield* requireDraft(ctx, incident);
+				return yield* prepareDraft(ctx, draft, userId);
+			})
+		),
+		FunctionImpl.make(founderIncidentDrafts, 'queueDraft', ({ incident, userId, approvalDigest }) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				const draft = yield* requireDraft(ctx, incident);
+				if (yield* Effect.promise(() => findFounderIncidentEmail(ctx, incident, userId))) {
+					return { status: 'already_processed' as const };
+				}
+				const preview = yield* prepareDraft(ctx, draft, userId);
+				if (preview.status === 'skipped') return preview;
+				if (preview.approvalDigest !== approvalDigest) {
+					return yield* refuseFounderIncident(FOUNDER_INCIDENT_REFUSALS.approvalMismatch);
+				}
+				return yield* Effect.promise(() =>
+					enqueueFounderIncidentEmail(ctx, incident, userId, preview)
+				);
+			})
 		),
 		FunctionImpl.make(
-			databaseSchema,
-			founderIncidentDrafts,
-			'queueDraft',
-			({ incident, userId, approvalDigest }) =>
-				Effect.gen(function* () {
-					const ctx = yield* MutationCtx;
-					const draft = yield* requireDraft(ctx, incident);
-					if (yield* Effect.promise(() => findFounderIncidentEmail(ctx, incident, userId))) {
-						return { status: 'already_processed' as const };
-					}
-					const preview = yield* prepareDraft(ctx, draft, userId);
-					if (preview.status === 'skipped') return preview;
-					if (preview.approvalDigest !== approvalDigest) {
-						return yield* refuseFounderIncident(FOUNDER_INCIDENT_REFUSALS.approvalMismatch);
-					}
-					return yield* Effect.promise(() =>
-						enqueueFounderIncidentEmail(ctx, incident, userId, preview)
-					);
-				})
-		),
-		FunctionImpl.make(
-			databaseSchema,
 			founderIncidentDrafts,
 			'saveDraft',
 			({ incident, expectedRevision, templates }) =>

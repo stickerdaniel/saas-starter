@@ -454,14 +454,13 @@ describe('registration ratchet through the flat config', () => {
 		).toEqual(['specForwarding']);
 		expect(
 			await ratchetReports(
-				`import { FunctionImpl, GroupImpl } from '@confect/server';
+				`import { FunctionImpl, GroupImpl } from './_generated/server';
 				import * as Layer from 'effect/Layer';
-				import databaseSchema from './_generated/schema';
 				import probe from './probe.spec';
 				import { sub } from './autumn.spec';
 				import { attach } from './autumn';
-				export default GroupImpl.make(databaseSchema, probe).pipe(
-					Layer.provide(FunctionImpl.make(databaseSchema, sub, 'attach', attach)),
+				export default GroupImpl.make(probe).pipe(
+					Layer.provide(FunctionImpl.make(sub, 'attach', attach)),
 					GroupImpl.finalize
 				);`,
 				'packages/backend/confect/probe.impl.ts'
@@ -473,7 +472,7 @@ describe('registration ratchet through the flat config', () => {
 		const chain: Array<[string, string]> = [
 			[
 				`import { FunctionSpec } from '@confect/core';
-				import { FunctionImpl } from '@confect/server';
+				import { FunctionImpl } from '../confect/_generated/server';
 				export { FunctionSpec as FS, FunctionImpl as FI };`,
 				'packages/backend/convex-components/constructors.ts'
 			],
@@ -490,13 +489,12 @@ describe('registration ratchet through the flat config', () => {
 			],
 			[
 				`import { FI } from '../convex-components/constructors2';
-				import { GroupImpl } from '@confect/server';
+				import { GroupImpl } from './_generated/server';
 				import * as Layer from 'effect/Layer';
-				import databaseSchema from './_generated/schema';
 				import probe from './probe.spec';
 				import { attach } from './autumn';
-				export default GroupImpl.make(databaseSchema, probe).pipe(
-					Layer.provide(FI.make(databaseSchema, probe, 'attach', attach)),
+				export default GroupImpl.make(probe).pipe(
+					Layer.provide(FI.make(probe, 'attach', attach)),
 					GroupImpl.finalize
 				);`,
 				'packages/backend/confect/probe.impl.ts'

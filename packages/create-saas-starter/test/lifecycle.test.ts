@@ -386,7 +386,7 @@ describe('template profiles', () => {
 
 	it.for([
 		{ label: 'a repeated name', profiles: '["tests","tests"]' },
-		{ label: 'an unknown name', profiles: '["demo"]' },
+		{ label: 'a name that is no set name', profiles: '["Demo_Chat"]' },
 		{ label: 'a string', profiles: '"tests"' },
 		{ label: 'a number', profiles: '[1]' },
 		{
@@ -614,6 +614,62 @@ describe('template profiles', () => {
 			expect(run.installs).toEqual([['install'], ['install', '--frozen-lockfile']]);
 		}
 	);
+
+	it('leaves out two sets this CLI never saw when a version 3 revision offers them', async ({
+		signal
+	}) => {
+		const entries = changedEntries(workspaceTemplateEntries(), {
+			'package.json': workspaceManifest({ templateProfiles: ['tests', 'demo-chat', 'ai-demo'] })
+		});
+		const run = await runProfile(signal, entries, [
+			'--without',
+			'demo-chat',
+			'--without',
+			'ai-demo',
+			'--skip-install'
+		]);
+
+		expect(run.code).toBe(0);
+		expect(run.setup.slice(-3)).toEqual([
+			'--without=demo-chat',
+			'--without=ai-demo',
+			`--archive-files=${run.list}`
+		]);
+		expect(run.setup).not.toContain('--without-tests');
+		expect(run.messages).toContain('Run bun install before starting the app.');
+	});
+
+	it.for([
+		{
+			label: 'a set the revision does not offer',
+			profiles: ['tests'],
+			version: 3,
+			args: ['--without', 'demo-chat'],
+			message: `Error: Template revision ${DEFAULT_TEMPLATE_SHA} cannot leave out demo-chat: its package.json has no "demo-chat" in templateProfiles.`
+		},
+		{
+			label: 'a set other than tests on a version 2 revision',
+			profiles: ['tests', 'demo-chat'],
+			version: 2,
+			args: ['--without', 'demo-chat'],
+			message: `Error: Template revision ${DEFAULT_TEMPLATE_SHA} cannot leave out demo-chat: its templateSetupVersion 2 setup removes only the test suite.`
+		}
+	])('refuses $label before any write and names the set', async (given, { signal }) => {
+		const { parent, messages, cli } = await fixtureIo(signal);
+		const entries =
+			given.version === 3
+				? changedEntries(workspaceTemplateEntries(), {
+						'package.json': workspaceManifest({ templateProfiles: given.profiles })
+					})
+				: templateWithProfiles(JSON.stringify(given.profiles));
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(responseFromBuffer(tarGz(entries)));
+		const createStagingTarget = vi.fn(async () => 'unused');
+
+		await expect(cli(argumentsForProject(given.args), { createStagingTarget })).resolves.toBe(1);
+		expect(createStagingTarget).not.toHaveBeenCalled();
+		await expect(readdir(parent)).resolves.toEqual([]);
+		expect(messages).toEqual([given.message]);
+	});
 
 	it.for([
 		{

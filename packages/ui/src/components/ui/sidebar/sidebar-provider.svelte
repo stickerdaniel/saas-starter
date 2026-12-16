@@ -4,8 +4,11 @@
 	import { untrack } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import {
+		SIDEBAR_CLOSE_MS,
 		SIDEBAR_COOKIE_MAX_AGE,
 		SIDEBAR_COOKIE_NAME,
+		SIDEBAR_EASE,
+		SIDEBAR_OPEN_MS,
 		SIDEBAR_WIDTH,
 		SIDEBAR_WIDTH_ICON
 	} from './constants.js';
@@ -41,6 +44,8 @@
 		}
 	});
 
+	const duration = $derived(sidebar.open ? SIDEBAR_OPEN_MS : SIDEBAR_CLOSE_MS);
+
 	untrack(() => afterNavigate)(({ from, to }) => {
 		const pathnameChanged = from !== null && from.url.pathname !== to?.url.pathname;
 		if (!pathnameChanged && holdMobileOpen?.()) return;
@@ -55,9 +60,9 @@
 <Tooltip.Provider delayDuration={0}>
 	<div
 		data-slot="sidebar-wrapper"
-		style="--sidebar-width: {SIDEBAR_WIDTH}; --sidebar-width-icon: {SIDEBAR_WIDTH_ICON}; {style}"
+		style="--sidebar-width: {SIDEBAR_WIDTH}; --sidebar-width-icon: {SIDEBAR_WIDTH_ICON}; --sidebar-duration: {duration}ms; --sidebar-ease: {SIDEBAR_EASE}; {style}"
 		class={cn(
-			'group/sidebar-wrapper flex min-h-svh-below-notices w-full has-data-[variant=inset]:bg-sidebar',
+			'group/sidebar-wrapper flex min-h-svh-below-notices w-full has-data-[variant=inset]:bg-sidebar motion-reduce:[--sidebar-duration:0ms]!',
 			className
 		)}
 		bind:this={ref}

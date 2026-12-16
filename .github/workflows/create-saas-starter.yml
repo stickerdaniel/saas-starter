@@ -1,5 +1,11 @@
 name: create-saas-starter
 
+# A run on main whose tested tarball has a version npm does not have publishes
+# it. When only the GitHub release fails, rerun the failed jobs: a new run or a
+# rerun of all jobs skips the published version and creates no release. The
+# release job publishes the notes artifact of its own run, kept 90 days; the
+# release gate's step summary records its id and sha256. Once that run cannot
+# be rerun, no release comes from a later commit.
 on:
   push:
     branches: [main]
@@ -129,6 +135,8 @@ concurrency:
 jobs:
   verify:
     name: ${{ matrix.name }}
+    outputs:
+      projects: ${{ steps.profiles.outputs.projects }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -157,7 +165,7 @@ jobs:
             release_gate_test: required
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
       # The artifact entry builds the release tarball, which must not come from
@@ -217,6 +225,9 @@ jobs:
         run: bun run --cwd packages/create-saas-starter test:packed
         env:
           CREATE_SAAS_STARTER_ARTIFACT_DIR: ${{ runner.temp }}/create-saas-starter-artifact
+      - id: profiles
+        if: matrix.artifact == true
+        run: bun packages/create-saas-starter/scripts/project-matrix.ts >> "$GITHUB_OUTPUT"
       - if: matrix.artifact == true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -235,29 +246,20 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - profile: without tests
-            flag: --without-tests
-            suite: absent
-            build_bun: ''
-          - profile: with tests
-            flag: ''
-            suite: present
-            build_bun: 1.4.0
+      matrix: ${{ fromJSON(needs.verify.outputs.projects) }}
     env:
       HUSKY: '0'
       PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
       PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
       PUBLIC_SITE_URL: https://app.example.com
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.14.0
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.0
+          bun-version: 1.4.5
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: create-saas-starter-${{ github.sha }}
@@ -266,7 +268,8 @@ jobs:
         timeout-minutes: 10
         env:
           RELEASE_DIR: ${{ runner.temp }}/release
-          FLAG: ${{ matrix.flag }}
+          OMITTED: ${{ toJSON(matrix.omitted) }}
+          REVISION: ${{ matrix.revision }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -278,14 +281,17 @@ jobs:
             exit 1
           }
           cd "$RUNNER_TEMP"
+          mapfile -t flags < <(jq -r '.[] | "--without=\(.)"' <<< "$OMITTED")
           npx --yes --package "$tarball" create-saas-starter app \
-            --slug app --repo owner/app --brand App --yes --trust-template ${FLAG:+"$FLAG"}
+            --slug app --repo owner/app --brand App --yes --trust-template "${flags[@]}"
+          jq -e --arg sha "$REVISION" --argjson sets "$OMITTED" \
+            '.forkPoint == $sha and (.omitted // []) == $sets' app/.upstream-sync.json
       - name: Check the test suite is ${{ matrix.suite }}
         working-directory: ${{ runner.temp }}/app
         env:
           SUITE: ${{ matrix.suite }}
         run: |
-          if [ "$SUITE" = present ]; then test -f playwright.config.ts; else test ! -e playwright.config.ts; fi
+          if [ "$SUITE" = present ]; then test -f apps/web/playwright.config.ts; else test ! -e apps/web/playwright.config.ts; fi
       - name: Use the Bun this profile builds with, or the one packageManager names
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -302,7 +308,7 @@ jobs:
         working-directory: ${{ runner.temp }}/app
       - run: bun run knip
         working-directory: ${{ runner.temp }}/app
-      - run: bun run build
+      - run: bun run --filter @repo/web build
         working-directory: ${{ runner.temp }}/app
 
   # Releases publish the exact tarball the Current release tools entry packed
@@ -324,13 +330,15 @@ jobs:
       publish: ${{ steps.gate.outputs.publish }}
       version: ${{ steps.gate.outputs.version }}
       sha256: ${{ steps.gate.outputs.sha256 }}
+      notes-artifact-id: ${{ steps.notes.outputs.notes-artifact-id }}
+      notes-sha256: ${{ steps.notes.outputs.notes-sha256 }}
     steps:
       # Full history: the default template commit must be an ancestor of main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.14.0
           package-manager-cache: false
@@ -473,16 +481,21 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # A leftover fragment, a missing section or an entry over 90 characters
-      # stops the release here, before the publish job.
-      - name: Check the release notes
+      # stops the release here, before the publish job. The compare link starts
+      # at the highest lower create-saas-starter@ tag in this history.
+      - name: Compose the release notes
+        id: notes
         if: steps.gate.outputs.publish == 'true'
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
         with:
           check: release-notes
           release-version: ${{ steps.gate.outputs.version }}
+          release-tag: create-saas-starter@${{ steps.gate.outputs.version }}
+          previous-tag: auto
           changelog: packages/create-saas-starter/CHANGELOG.md
           fragment-directory: packages/create-saas-starter/changelog.d
           notes-file: ${{ runner.temp }}/notes.md
+          notes-artifact: release-notes
 
   # This job holds the npm trusted publishing identity, so it runs no
   # repository code: no checkout, no install, only the artifact download, a
@@ -507,7 +520,7 @@ jobs:
     permissions:
       id-token: write # Required for npm trusted publishing
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.14.0
           registry-url: https://registry.npmjs.org
@@ -542,3 +555,18 @@ jobs:
             echo
             echo "Tarball sha256: \`$SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Holds the only write token and runs no repository code. The shared job tags
+  # the published commit and releases the notes the release gate recorded.
+  github-release:
+    needs: [release-gate, publish]
+    permissions:
+      contents: write
+    uses: stickerdaniel/pr-guardrails/.github/workflows/github-release.yml@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+    with:
+      tag: create-saas-starter@${{ needs.release-gate.outputs.version }}
+      commit: ${{ github.sha }}
+      mode: create
+      notes-artifact-id: ${{ needs.release-gate.outputs.notes-artifact-id }}
+      notes-sha256: ${{ needs.release-gate.outputs.notes-sha256 }}
+      latest: 'false'

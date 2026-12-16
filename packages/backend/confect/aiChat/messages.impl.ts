@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import { abortStream, saveMessages } from '@convex-dev/agent';
 import type { FilePart, UserContent } from 'ai';
 import * as Duration from 'effect/Duration';
@@ -16,7 +16,6 @@ import type {
 } from '../../convex/_generated/server';
 import { RateLimited } from '../../shared/effect/errors';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { ActionCtx, MutationCtx, QueryCtx, Scheduler } from '../_generated/services';
 import { ensureCaptureStart } from '../admin/journey/capture';
 import { makeAgentUsageSink } from '../aiUsage/agentUsage';
@@ -243,15 +242,15 @@ async function storeReplyPreview(ctx: ConvexActionCtx, args: ReplyArgs, text: st
 	});
 }
 
-export default GroupImpl.make(databaseSchema, messages).pipe(
+export default GroupImpl.make(messages).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, messages, 'admitOutageTurn', ({ userId }) =>
+		FunctionImpl.make(messages, 'admitOutageTurn', ({ userId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(() => admitOutageTurn(ctx, userId));
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'createAIResponse', (args) =>
+		FunctionImpl.make(messages, 'createAIResponse', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* ActionCtx;
 				const turn = yield* Effect.promise(() => startTurn(ctx, args));
@@ -276,13 +275,13 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'getFileMetadataBatch', ({ urls }) =>
+		FunctionImpl.make(messages, 'getFileMetadataBatch', ({ urls }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				return yield* Effect.promise(() => getFileMetadataByUrls(ctx, urls));
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'listMessages', (args) =>
+		FunctionImpl.make(messages, 'listMessages', (args) =>
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* QueryCtx;
@@ -296,7 +295,7 @@ export default GroupImpl.make(databaseSchema, messages).pipe(
 				);
 			})
 		),
-		FunctionImpl.make(databaseSchema, messages, 'sendMessage', (args) =>
+		FunctionImpl.make(messages, 'sendMessage', (args) =>
 			Effect.gen(function* () {
 				if (args.prompt.length > MAX_MESSAGE_LENGTH) {
 					return yield* Effect.fail(

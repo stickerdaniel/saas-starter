@@ -9,6 +9,20 @@ import type { OptimisticLocalStore } from 'convex/browser';
 import type { ListMessagesArgs } from './optimistic.js';
 
 describe('createOptimisticMessage', () => {
+	it('creates distinct ids outside a secure context', () => {
+		const { getRandomValues } = crypto;
+		vi.stubGlobal('crypto', { getRandomValues: getRandomValues.bind(crypto) });
+		try {
+			const first = createOptimisticMessage('thread-123', 'user', 'Hello', 0);
+			const second = createOptimisticMessage('thread-123', 'user', 'Hello', 1);
+
+			expect(first.id).toMatch(/^temp_/);
+			expect(second.id).not.toBe(first.id);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('creates a user message with required fields', () => {
 		const msg = createOptimisticMessage('thread-123', 'user', 'Hello', 0);
 

@@ -17,14 +17,22 @@ import { fail } from './report';
  * alone is not enough: on a case-insensitive filesystem the old spelling of a case-only rename,
  * of the file or of a parent directory, resolves to the new path. Each directory listing holds
  * the stored name, which also keeps a recreated hard link to a surviving file visible where an
- * inode comparison would hide it. A directory at the removed path, or a file in place of one
- * of its parent directories, holds none of the removed bytes once the final index tracks that
+ * inode comparison would hide it. A directory at the removed path, or a file or symlink in place
+ * of one of its parent directories, holds none of the removed bytes once the final index tracks that
  * replacement; an unstaged replacement still counts, because checks would read files the
  * commit omits. Windows reports a path below a file as ENOENT rather than ENOTDIR, so both
  * codes look for the replaced parent.
  */
 function removedPathOnDisk(file: string, indexPaths: ReadonlySet<string>): boolean {
 	const parts = file.split('/');
+	let parent = REPO_ROOT;
+	for (const [depth, part] of parts.slice(0, -1).entries()) {
+		if (!readdirSync(parent).includes(part)) break;
+		parent = path.join(parent, part);
+		const parentStats = lstatSync(parent);
+		if (parentStats.isSymbolicLink()) return !indexPaths.has(parts.slice(0, depth + 1).join('/'));
+		if (!parentStats.isDirectory()) break;
+	}
 	let stats;
 	try {
 		stats = lstatSync(path.join(REPO_ROOT, file));

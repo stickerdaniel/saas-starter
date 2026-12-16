@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveAnalyticsConfig } from '#lib/analytics/config.ts';
+import { AnalyticsController } from '#lib/analytics/controller.ts';
+import { loadPosthog } from '#lib/analytics/posthog.ts';
+import { installNetworkRecorder, resetBrowserStores } from '#lib/analytics/testing/sdk-harness.ts';
 import type { AdmissionSignals } from './admission.svelte.ts';
 import type { TourOutcome, TourStatus, TourStepId } from './tours';
 
 vi.mock('$app/env', () => ({ browser: true }));
+
+const net = installNetworkRecorder();
 
 const SHELL = `
 	<button data-sidebar="trigger">Toggle</button>
@@ -27,7 +33,8 @@ async function freshDocument() {
 	const { AppTour } = await import('./tour-controller.svelte.ts');
 	const { APP_SHELL_TOUR } = await import('./tours');
 	const reload = await import('#lib/hooks/document-reload.js');
-	return { admission, AppTour, APP_SHELL_TOUR, reload };
+	const analytics = await import('#lib/analytics/client.ts');
+	return { admission, AppTour, APP_SHELL_TOUR, reload, analytics };
 }
 
 type Loaded = Awaited<ReturnType<typeof freshDocument>>;
@@ -716,5 +723,242 @@ describe('resuming an abandoned run', () => {
 		expect(tour.step?.id).toBe('ai-chat');
 		expect(api.finishFailed).not.toHaveBeenCalled();
 		expect(api.rows.get('ada')).toEqual({ step: 'community-chat' });
+	});
+});
+
+const admin: AdmissionSignals = {
+	...member,
+	session: { userId: 'ada', role: 'admin', impersonated: false }
+};
+
+const analyticsControllers: AnalyticsController[] = [];
+
+function analyticsController(apiHost = 'https://eu.i.posthog.com') {
+	const controller = new AnalyticsController({
+		config: resolveAnalyticsConfig(
+			{ apiKey: 'phc_tour', apiHost, allowedHosts: 'localhost' },
+			'localhost'
+		),
+		stores: { localStorage, sessionStorage, document, hostname: 'localhost', secure: false },
+		getLocalStorage: () => localStorage,
+		getSessionStorage: () => sessionStorage,
+		cookies: { read: () => document.cookie, write: (cookie) => (document.cookie = cookie) },
+		loadSdk: loadPosthog,
+		scheduleIdle: (task) => {
+			const id = setTimeout(task, 0);
+			return () => clearTimeout(id);
+		},
+		setTimer: () => () => {},
+		nowSeconds: () => Math.floor(Date.now() / 1000),
+		location: () => window.location,
+		notifyOtherTabs: () => {}
+	});
+	analyticsControllers.push(controller);
+	return controller;
+}
+
+async function tracked(options: { signals?: AdmissionSignals; mobile?: boolean } = {}) {
+	const loaded = await freshDocument();
+	const controller = analyticsController();
+	const capture = vi.spyOn(controller, 'capture').mockImplementation(() => {});
+	loaded.analytics.setAnalyticsController(controller);
+	const shell = setup(loaded, options);
+	if (options.signals === admin) shell.setIdentity({ userId: 'ada', role: 'admin', session: 's1' });
+	const events = () =>
+		capture.mock.calls.map(([event, properties]): Record<string, string | number | boolean> => ({
+			event,
+			...properties
+		}));
+	const named = (name: string) => events().filter((event) => event.event === name);
+	return { ...shell, reload: loaded.reload, events, named };
+}
+
+type Tracked = Awaited<ReturnType<typeof tracked>>;
+
+const runProperties = {
+	tour_id: 'app-shell',
+	trigger: 'auto',
+	step_count: 3,
+	role_scope: 'member'
+};
+
+describe('tour analytics', () => {
+	afterEach(() => {
+		for (const controller of analyticsControllers.splice(0)) controller.dispose();
+	});
+
+	it('sends a start, one view per step and one finish for a completed run', async () => {
+		const shell = await tracked();
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		shell.tour.next();
+		shell.tour.next();
+		shell.tour.next();
+		expect(shell.events()).toEqual([
+			{ event: 'product_tour_started', ...runProperties },
+			{ event: 'product_tour_step_viewed', ...runProperties, step_number: 1 },
+			{ event: 'product_tour_step_viewed', ...runProperties, step_number: 2 },
+			{ event: 'product_tour_step_viewed', ...runProperties, step_number: 3 },
+			{ event: 'product_tour_finished', ...runProperties, outcome: 'completed', step_number: 3 }
+		]);
+	});
+
+	it('sends no step view on Back or on a revisited step', async () => {
+		const shell = await tracked();
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		shell.tour.next();
+		shell.tour.back();
+		shell.tour.next();
+		shell.tour.next();
+		shell.tour.back();
+		shell.tour.back();
+		shell.tour.next();
+		expect(shell.named('product_tour_step_viewed').map((event) => event.step_number)).toEqual([
+			1, 2, 3
+		]);
+	});
+
+	it('scopes a menu restart by role and finishes at the step the user left', async () => {
+		const shell = await tracked({ signals: admin });
+		shell.tour.giveWay();
+		shell.tour.requestStart()();
+		await vi.waitFor(() => expect(shell.tour.run?.phase).toBe('showing'));
+		shell.tour.next();
+		shell.tour.dismiss();
+		const admin_run = { tour_id: 'app-shell', trigger: 'menu', step_count: 4, role_scope: 'admin' };
+		expect(shell.events()).toEqual([
+			{ event: 'product_tour_started', ...admin_run },
+			{ event: 'product_tour_step_viewed', ...admin_run, step_number: 1 },
+			{ event: 'product_tour_step_viewed', ...admin_run, step_number: 2 },
+			{ event: 'product_tour_finished', ...admin_run, outcome: 'dismissed', step_number: 2 }
+		]);
+	});
+
+	it('sends the finish once when the server rejects it', async () => {
+		const shell = await tracked();
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		shell.api.finish.mockRejectedValue(new Error('rejected'));
+		shell.tour.dismiss();
+		await vi.waitFor(() => expect(shell.api.finishFailed).toHaveBeenCalledOnce());
+		expect(shell.named('product_tour_finished')).toEqual([
+			{ event: 'product_tour_finished', ...runProperties, outcome: 'dismissed', step_number: 1 }
+		]);
+	});
+
+	it('sends one finish when Escape and a navigation follow each other', async () => {
+		const shell = await tracked({ mobile: true });
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		const escape = () =>
+			shell.tour.sheetContentProps.onEscapeKeydown?.(
+				new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+			);
+		escape();
+		escape();
+		shell.tour.navigated(true);
+		shell.tour.dismiss();
+		expect(shell.named('product_tour_finished')).toHaveLength(1);
+	});
+
+	it('sends a dismissed finish when an accepted navigation ends the run', async () => {
+		const shell = await tracked();
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		shell.tour.navigated(false);
+		expect(shell.named('product_tour_finished')).toEqual([]);
+		shell.tour.navigated(true);
+		expect(shell.named('product_tour_finished')).toEqual([
+			{ event: 'product_tour_finished', ...runProperties, outcome: 'dismissed', step_number: 1 }
+		]);
+	});
+
+	it.each([
+		['the session changes', (shell: Tracked) => shell.tour.identityChanged('bea:s2')],
+		[
+			'the navigation reloads the document',
+			(shell: Tracked) => {
+				shell.reload.markDocumentReload();
+				shell.tour.navigated(true);
+			}
+		],
+		['the tour surface disappears', (shell: Tracked) => shell.tour.lost()]
+	])('sends no finish when %s', async (_, end) => {
+		const shell = await tracked();
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		end(shell);
+		expect(shell.tour.run).toBeNull();
+		expect(shell.events().map((event) => event.event)).toEqual([
+			'product_tour_started',
+			'product_tour_step_viewed'
+		]);
+	});
+
+	it('sends nothing for a run that never shows its first step', async () => {
+		vi.useFakeTimers({ toFake: ['performance'] });
+		document.querySelector('#user-menu-trigger')!.remove();
+		const shell = await tracked();
+		await settle(shell.admit, () => shell.tour.run?.phase === 'preparing');
+		vi.advanceTimersByTime(2500);
+		await vi.waitFor(() =>
+			expect(document.documentElement.dataset.tourAdmission).toBe('skipped-anchors')
+		);
+		vi.useRealTimers();
+		shell.tour.dismiss();
+		expect(shell.events()).toEqual([]);
+	});
+});
+
+describe('tour analytics through the real controller', () => {
+	beforeEach(() => {
+		net.reset();
+		resetBrowserStores();
+		window.history.replaceState(null, '', '/en/app/community-chat');
+	});
+
+	afterEach(() => {
+		for (const controller of analyticsControllers.splice(0)) controller.dispose();
+		resetBrowserStores();
+	});
+
+	async function completedRun(controller?: AnalyticsController) {
+		const loaded = await freshDocument();
+		if (controller) {
+			controller.setAuth({ kind: 'user', userId: 'ada' });
+			controller.setRoute('/[[lang]]/app/community-chat', '/en/app/community-chat');
+			controller.start();
+			loaded.analytics.setAnalyticsController(controller);
+		}
+		const shell = setup(loaded);
+		await settle(shell.admit, () => shell.tour.run?.phase === 'showing');
+		shell.tour.next();
+		shell.tour.next();
+		shell.tour.next();
+		await net.flush();
+		return shell;
+	}
+
+	it('sends the tour events once the visitor allowed analytics', async () => {
+		const controller = analyticsController();
+		controller.setAuth({ kind: 'user', userId: 'ada' });
+		controller.setRoute('/[[lang]]/app/community-chat', '/en/app/community-chat');
+		controller.start();
+		controller.grant();
+		await vi.waitFor(() => expect(controller.isAdmitted()).toBe(true), { timeout: 5000 });
+		await completedRun(controller);
+		const started = net.events.filter((event) => event.event === 'product_tour_started');
+		expect(started).toHaveLength(1);
+		expect(started[0]?.properties).toMatchObject(runProperties);
+	});
+
+	it('sends nothing and still completes after the visitor declined', async () => {
+		document.cookie = 'analytics_consent=v1.denied; Path=/';
+		const controller = analyticsController();
+		const { api } = await completedRun(controller);
+		expect(controller.state.status).toBe('denied');
+		expect(api.finish).toHaveBeenCalledExactlyOnceWith('ada', 'completed');
+		expect(net.urls).toEqual([]);
+	});
+
+	it('sends nothing and still completes when analytics is not configured', async () => {
+		const { api } = await completedRun();
+		expect(api.finish).toHaveBeenCalledExactlyOnceWith('ada', 'completed');
+		expect(net.urls).toEqual([]);
 	});
 });

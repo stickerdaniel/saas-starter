@@ -40,7 +40,7 @@ import { withRetry } from '../../effect/retry';
 import { within } from '$lib/effect/timeout';
 import { withRetry as retryOther } from './retry';
 import { mutation, query, action, internalAction } from './_generated/server';
-import { FunctionImpl } from '@confect/server';
+import { FunctionImpl } from '../_generated/server';
 import notes from './notes.spec';
 import missing from './missing.spec';
 `;
@@ -55,7 +55,7 @@ const registered = (builder: string, statement: string) =>
 	`export const f = ${builder}({ args: {}, handler: async (ctx) => { const program = ${statement}; return null; } });`;
 
 const implemented = (name: string, step: string, group = 'notes') =>
-	`export const f = FunctionImpl.make(databaseSchema, ${group}, '${name}', () => Effect.gen(function* () { yield* ${step}; return null; }));`;
+	`export const f = FunctionImpl.make(${group}, '${name}', () => Effect.gen(function* () { yield* ${step}; return null; }));`;
 
 describe('convex-effect-query-safety', () => {
 	it.each([

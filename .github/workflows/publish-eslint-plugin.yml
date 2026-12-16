@@ -4,7 +4,10 @@ name: Publish eslint-plugin-saas-starter
 # packages/eslint-plugin/package.json publishes it. A dispatch on main reruns
 # a publish that failed; a published version only reports itself. When only
 # the GitHub release fails, rerun the failed jobs: a new run or a rerun of all
-# jobs skips the published version and creates no release.
+# jobs skips the published version and creates no release. The release job
+# publishes the notes artifact of its own run, kept 90 days; the pack job's step
+# summary records its id and sha256. Once that run cannot be rerun, no release
+# comes from a later commit.
 on:
   push:
     branches: [main]
@@ -27,7 +30,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       dist-tag: ${{ steps.version.outputs.dist-tag }}
       sha256: ${{ steps.pack.outputs.sha256 }}
-      notes: ${{ steps.notes.outputs.notes }}
+      notes-artifact-id: ${{ steps.notes.outputs.notes-artifact-id }}
+      notes-sha256: ${{ steps.notes.outputs.notes-sha256 }}
     defaults:
       run:
         working-directory: packages/eslint-plugin
@@ -35,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.14.0
           package-manager-cache: false
@@ -68,27 +72,21 @@ jobs:
             echo "dist-tag=$dist_tag"
           } >> "$GITHUB_OUTPUT"
       # A leftover fragment, a missing section or an entry over 90 characters
-      # stops the release here, before the publish job.
-      - name: Check the release notes
+      # stops the release here, before the publish job. The compare link starts
+      # at the highest lower eslint-plugin-saas-starter@ tag in this history.
+      - name: Compose the release notes
+        id: notes
         if: steps.version.outputs.publish == 'true'
-        uses: stickerdaniel/pr-guardrails@4b915d99be86195c99cdd2938a2d6c4dfba84934 # v1.2.0
+        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
         with:
           check: release-notes
           release-version: ${{ steps.version.outputs.version }}
+          release-tag: eslint-plugin-saas-starter@${{ steps.version.outputs.version }}
+          previous-tag: auto
           changelog: packages/eslint-plugin/CHANGELOG.md
           fragment-directory: packages/eslint-plugin/changelog.d
           notes-file: ${{ runner.temp }}/notes.md
-      - name: Hand the notes to the release job
-        id: notes
-        if: steps.version.outputs.publish == 'true'
-        run: |
-          set -euo pipefail
-          delimiter="notes-$(openssl rand -hex 16)"
-          {
-            echo "notes<<$delimiter"
-            cat "$RUNNER_TEMP/notes.md"
-            echo "$delimiter"
-          } >> "$GITHUB_OUTPUT"
+          notes-artifact: release-notes
       - name: Pack and check the tarball contents
         id: pack
         if: steps.version.outputs.publish == 'true'
@@ -151,7 +149,7 @@ jobs:
     permissions:
       id-token: write # Required for npm provenance and trusted publishing
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.14.0
           registry-url: https://registry.npmjs.org
@@ -184,32 +182,18 @@ jobs:
           npm publish "$tarball" --access public --tag "$DIST_TAG" --ignore-scripts --registry https://registry.npmjs.org/
           echo "Published eslint-plugin-saas-starter@$VERSION with dist-tag $DIST_TAG" >> "$GITHUB_STEP_SUMMARY"
 
-  # Holds the only write token and runs no repository code: no checkout.
-  # It tags the commit that published, so a rerun of this job alone finds
-  # the release it already created.
+  # Holds the only write token and runs no repository code. The shared job tags
+  # the published commit and releases the notes the pack job recorded.
   github-release:
-    name: Create the eslint-plugin-saas-starter release
     needs: [pack, publish]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: eslint-plugin-saas-starter@${{ needs.pack.outputs.version }}
-      DIST_TAG: ${{ needs.pack.outputs.dist-tag }}
-      NOTES: ${{ needs.pack.outputs.notes }}
-      SHA: ${{ github.sha }}
-    steps:
-      - name: Create the GitHub release from the changelog section
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "$TAG already has a release"
-            exit 0
-          fi
-          printf '%s\n' "$NOTES" >"$RUNNER_TEMP/notes.md"
-          prerelease=()
-          [ "$DIST_TAG" = latest ] || prerelease=(--prerelease)
-          gh release create "$TAG" --target "$SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest=false "${prerelease[@]}"
+    uses: stickerdaniel/pr-guardrails/.github/workflows/github-release.yml@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+    with:
+      tag: eslint-plugin-saas-starter@${{ needs.pack.outputs.version }}
+      commit: ${{ github.sha }}
+      mode: create
+      notes-artifact-id: ${{ needs.pack.outputs.notes-artifact-id }}
+      notes-sha256: ${{ needs.pack.outputs.notes-sha256 }}
+      latest: 'false'
+      prerelease: ${{ needs.pack.outputs.dist-tag != 'latest' }}

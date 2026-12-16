@@ -1,4 +1,4 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -6,7 +6,6 @@ import * as Option from 'effect/Option';
 import { components } from '../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { isClosed } from '../account/lifecycle';
 import { MutationCtx, Scheduler } from '../_generated/services';
 import { SupportRefusal, type SupportRefusalCode } from '../errorCodecs';
@@ -143,9 +142,9 @@ const ownerProfile = (ownerId: string, isVisitor: boolean) =>
 		return yield* Effect.promise(() => getSupportOwnerProfile(ctx, ownerId, isVisitor));
 	});
 
-export default GroupImpl.make(databaseSchema, migration).pipe(
+export default GroupImpl.make(migration).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, migration, 'claimLegacyThreads', ({ legacyUserId }) =>
+		FunctionImpl.make(migration, 'claimLegacyThreads', ({ legacyUserId }) =>
 			Effect.gen(function* () {
 				const owner = yield* SupportOwner;
 				if (Option.isNone(owner)) {
@@ -163,12 +162,12 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 				return { migratedCount: moved.migratedCount };
 			})
 		),
-		FunctionImpl.make(databaseSchema, migration, 'migrateAnonymousTickets', () =>
+		FunctionImpl.make(migration, 'migrateAnonymousTickets', () =>
 			Effect.gen(function* () {
 				return yield* refuse(SUPPORT_ERROR_CODES.anonymousUserInvalid);
 			})
 		),
-		FunctionImpl.make(databaseSchema, migration, 'linkVisitor', ({ visitorId, accountId }) =>
+		FunctionImpl.make(migration, 'linkVisitor', ({ visitorId, accountId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
 				const account = yield* Effect.promise(() =>
@@ -190,7 +189,7 @@ export default GroupImpl.make(databaseSchema, migration).pipe(
 				return { migratedCount: moved.migratedCount };
 			})
 		),
-		FunctionImpl.make(databaseSchema, migration, 'moveHistory', ({ fromId, toId }) =>
+		FunctionImpl.make(migration, 'moveHistory', ({ fromId, toId }) =>
 			Effect.gen(function* () {
 				const profile = yield* ownerProfile(toId, false);
 				yield* moveOwnership(fromId, { id: toId, ...profile });

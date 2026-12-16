@@ -47,6 +47,7 @@ import { INLINE_STYLE_THRESHOLD } from './scripts/inline-styles';
 import {
 	jsdomAnimationFrameSetup,
 	sharedTestSettings,
+	svelteDomInitAlias,
 	toolingTestSettings
 } from '#repo/tooling/src/vitest-settings.ts';
 import { HeavySuiteSequencer } from './scripts/vitest-sequencer.ts';
@@ -254,6 +255,11 @@ export default defineConfig(async ({ command, mode }) => {
 		// https://github.com/get-convex/convex-backend/issues/312
 		process.env.ISOLATE_MAX_USER_HEAP_SIZE ??= '134217728';
 		process.env.ISOLATE_MAX_HEAP_EXTRA_SIZE ??= '134217728';
+		// Write conflicts during the first deploy make the backend's index worker back off,
+		// by default up to 30 s per retry. `convex deploy` waits for every index backfill,
+		// so those waits can push a fresh start past the deploy timeout. A one-second cap
+		// keeps the retries short on a backend that serves no other load.
+		process.env.INDEX_WORKERS_MAX_BACKOFF ??= '1000';
 
 		plugins.push(
 			{
@@ -565,6 +571,7 @@ export default defineConfig(async ({ command, mode }) => {
 				},
 				{
 					extends: true as const,
+					resolve: { alias: [svelteDomInitAlias(import.meta.url)] },
 					test: {
 						name: 'app',
 						environment: 'jsdom',

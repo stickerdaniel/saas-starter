@@ -31,6 +31,16 @@ vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => ({ isLoading: false, isAuthenticated: true })
 }));
 
+// Vitest times each test but not the file's collection. Transforming this graph cold
+// takes seconds under CPU load, so the first page() must not be the one to do it.
+await Promise.all([
+	import('./tour-bridge.svelte'),
+	import('../test-fixtures/ConsentEscapeHarness.svelte'),
+	import('#lib/analytics/preferences.svelte.ts'),
+	import('./tour-controller.svelte.ts'),
+	import('./tours')
+]);
+
 const SHELL = `<div data-slot="sidebar-inner"><div data-sidebar="content"><a href="/c" data-testid="sidebar-nav-community-chat">Community</a><a href="/a" data-testid="sidebar-nav-ai-chat">AI</a></div><button id="user-menu-trigger">Ada</button></div>`;
 
 let svelte: typeof Svelte;

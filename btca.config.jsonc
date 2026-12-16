@@ -705,7 +705,7 @@
 			"name": "effect",
 			"url": "https://github.com/Effect-TS/effect",
 			"branch": "main",
-			"tag": "effect@4.1.7",
+			"tag": "effect@4.2.1",
 			"specialNotes": "Effect 4 monorepo: packages/effect holds effect and its subpath modules, packages/vitest holds @effect/vitest. Read files with git show <tag>:<path>."
 		},
 		{

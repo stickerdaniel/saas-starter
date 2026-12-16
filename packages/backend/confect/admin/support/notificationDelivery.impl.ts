@@ -1,11 +1,10 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../../_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { internal } from '../../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../../convex/_generated/server';
 import refs from '../../_generated/refs';
-import databaseSchema from '../../_generated/schema';
 import { MutationCtx, Scheduler } from '../../_generated/services';
 import notificationDelivery from './notificationDelivery.spec';
 import type { ReceiptCleanupArgsSchema, RecipientEnqueueArgsSchema } from './schemas';
@@ -78,14 +77,14 @@ const cleanupNotificationReceipts = ({
 		return null;
 	});
 
-export default GroupImpl.make(databaseSchema, notificationDelivery).pipe(
+export default GroupImpl.make(notificationDelivery).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, notificationDelivery, 'cleanupReceipts', (args) =>
+		FunctionImpl.make(notificationDelivery, 'cleanupReceipts', (args) =>
 			Effect.gen(function* () {
 				return yield* cleanupNotificationReceipts(args);
 			})
 		),
-		FunctionImpl.make(databaseSchema, notificationDelivery, 'enqueueRecipient', (args) =>
+		FunctionImpl.make(notificationDelivery, 'enqueueRecipient', (args) =>
 			Effect.gen(function* () {
 				return yield* enqueueNotificationRecipient(args);
 			})

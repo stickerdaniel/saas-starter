@@ -1,4 +1,5 @@
 import {
+	cpSync,
 	existsSync,
 	linkSync,
 	mkdirSync,
@@ -6,6 +7,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync
 } from 'node:fs';
 import path from 'node:path';
@@ -162,6 +164,49 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				mkdirSync(path.dirname(path.join(checkout.repository, added)), { recursive: true });
 				writeFileSync(path.join(checkout.repository, added), original);
 				if (staged) runFixtureGit(checkout.repository, ['add', '--', added]);
+				const result = runChecker(checkout, ['--staged', '--scope', 'types']);
+				const output = `${result.stdout}${result.stderr}`;
+
+				if (staged) {
+					expect(result.status, output).toBe(0);
+					expect(output).not.toContain('Staged file contents differ from the worktree');
+				} else {
+					expect(result.status, output).toBe(1);
+					expect(output).toContain('Staged file contents differ from the worktree');
+				}
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		45_000
+	);
+
+	it.skipIf(process.platform === 'win32').each([
+		{ staged: true, shadowed: false },
+		{ staged: false, shadowed: false },
+		{ staged: true, shadowed: true }
+	])(
+		'checks a directory replaced by a symlink to a tracked copy, staged $staged, removed file shadowed by a directory $shadowed',
+		({ staged, shadowed }) => {
+			const checkout = createCheckerClone();
+			const directory = 'apps/web/src/lib/billing';
+			const copy = 'docs/billing';
+			try {
+				const repository = checkout.repository;
+				cpSync(path.join(repository, directory), path.join(repository, copy), {
+					recursive: true
+				});
+				if (shadowed) {
+					const shadow = path.join(repository, copy, 'checkout-result.ts');
+					rmSync(shadow);
+					mkdirSync(shadow);
+					writeFileSync(path.join(shadow, 'index.txt'), 'shadow\n');
+				}
+				runFixtureGit(repository, ['add', '--', copy]);
+				runFixtureGit(repository, ['rm', '--quiet', '--cached', '-r', '--', directory]);
+				rmSync(path.join(repository, directory), { recursive: true });
+				symlinkSync('../../../../docs/billing', path.join(repository, directory));
+				if (staged) runFixtureGit(repository, ['add', '--', directory]);
 				const result = runChecker(checkout, ['--staged', '--scope', 'types']);
 				const output = `${result.stdout}${result.stderr}`;
 

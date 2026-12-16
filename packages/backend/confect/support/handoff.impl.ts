@@ -1,11 +1,10 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { Doc } from '../../convex/_generated/dataModel';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import refs from '../_generated/refs';
-import databaseSchema from '../_generated/schema';
 import { MutationCtx, QueryRunner, Scheduler } from '../_generated/services';
 import handoff from './handoff.spec';
 import {
@@ -58,9 +57,9 @@ export const settleUnanswered = (turn: UnansweredTurn) =>
 		}
 	});
 
-export default GroupImpl.make(databaseSchema, handoff).pipe(
+export default GroupImpl.make(handoff).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, handoff, 'internalSetHandoff', ({ threadId, acknowledge }) =>
+		FunctionImpl.make(handoff, 'internalSetHandoff', ({ threadId, acknowledge }) =>
 			Effect.gen(function* () {
 				const supportThread = yield* withMutation((ctx) => findSupportThread(ctx, threadId));
 				if (!supportThread) {
@@ -71,7 +70,7 @@ export default GroupImpl.make(databaseSchema, handoff).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(databaseSchema, handoff, 'settleUnansweredTurn', (turn) =>
+		FunctionImpl.make(handoff, 'settleUnansweredTurn', (turn) =>
 			Effect.gen(function* () {
 				yield* settleUnanswered(turn);
 				return null;

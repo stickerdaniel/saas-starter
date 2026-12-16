@@ -16,7 +16,7 @@ const methods = {
 	None: 'log'
 } as const satisfies Record<LogLevel.LogLevel, 'log' | 'debug' | 'warn' | 'error'>;
 
-export const consoleLogger = Logger.make(({ fiber, logLevel, message, cause }) => {
+const consoleLogger = Logger.make(({ fiber, logLevel, message, cause }) => {
 	const args: readonly unknown[] = Array.isArray(message) ? message : [message];
 	const out = fiber.getRef(Console.Console);
 	out[methods[logLevel]](...args, ...(cause.reasons.length > 0 ? [cause] : []));
@@ -29,9 +29,7 @@ export const consoleLogging = Layer.merge(
 			Logger.CurrentLoggers,
 			(loggers) =>
 				new Set(
-					Array.from(loggers, (logger) =>
-						logger === Logger.defaultLogger ? consoleLogger : logger
-					)
+					Array.from(loggers, (logger) => (logger === Logger.tracerLogger ? logger : consoleLogger))
 				)
 		)
 	),

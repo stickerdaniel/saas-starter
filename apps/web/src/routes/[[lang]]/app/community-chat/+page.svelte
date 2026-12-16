@@ -19,6 +19,7 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import ProgressiveBlur from '#blocks/magic/ProgressiveBlur.svelte';
 	import { FadeOnLoad } from '#lib/utils/fade-on-load.svelte.ts';
+	import { randomHex } from '#lib/utils/random-hex.ts';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import MessageQuotaBanner from '#lib/components/message-quota-banner.svelte';
 	import { MAX_MESSAGE_LENGTH } from '@repo/backend/shared/chat/core/types.ts';
@@ -164,7 +165,7 @@
 						store.setQuery(api.messages.list, {}, [
 							...current,
 							{
-								_id: `temp_${crypto.randomUUID()}` as Id<'messages'>,
+								_id: `temp_${randomHex(16)}` as Id<'messages'>,
 								_creationTime: Date.now(),
 								userId: viewer.data!._id,
 								body: bodyToSend,

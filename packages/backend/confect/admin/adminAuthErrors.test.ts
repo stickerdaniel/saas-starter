@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APIError } from 'better-auth/api';
-import { ConvexLogger } from '@confect/server';
 import { ConvexError } from 'convex/values';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -8,10 +7,11 @@ import * as Exit from 'effect/Exit';
 import * as Schema from 'effect/Schema';
 import { AdminRefusal, AdminRefusalCodec } from '../errorCodecs';
 import { adminAuthApi, normalizeAdminAuthError, type AdminAuthOperation } from './adminAuthErrors';
+import logging from '../dependencies';
 
 const runAdminAuthApi = async (operation: AdminAuthOperation, call: () => Promise<unknown>) => {
 	const exit = await Effect.runPromiseExit(
-		adminAuthApi(operation, call).pipe(Effect.provide(ConvexLogger.layer))
+		adminAuthApi(operation, call).pipe(Effect.provide(logging))
 	);
 	if (Exit.isSuccess(exit)) return;
 	const error = Cause.squash(exit.cause);

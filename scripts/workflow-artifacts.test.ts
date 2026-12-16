@@ -34,6 +34,8 @@ import {
  * Forks extend DIAGNOSTIC_ARTIFACT_PREFIXES with the name prefixes of their own
  * diagnostic artifacts and list deployment-critical artifacts (e.g. release
  * manifests) in LONG_LIVED_ARTIFACT_PREFIXES so they may keep MAX_RETENTION_DAYS.
+ * A release job publishes a RELEASE_WITNESS_ARTIFACTS file unchanged, and its
+ * digest proves the published body for WITNESS_RETENTION_DAYS.
  */
 
 // Short-lived reports, including retries hidden by an overall successful run.
@@ -43,8 +45,11 @@ const DIAGNOSTIC_ARTIFACT_PREFIXES = ['e2e-', 'lighthouse-'];
 // audit evidence). They may upload unconditionally and keep the maximum.
 const LONG_LIVED_ARTIFACT_PREFIXES = ['create-saas-starter-', 'eslint-plugin-saas-starter-'];
 
+const RELEASE_WITNESS_ARTIFACTS = ['release-notes'];
+
 const DIAGNOSTIC_RETENTION_DAYS = 7;
 const MAX_RETENTION_DAYS = 30;
+const WITNESS_RETENTION_DAYS = 90;
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const WORKFLOWS_DIR = path.join(REPO_ROOT, '.github/workflows');
@@ -83,6 +88,9 @@ function uploadSteps(file: string, source: string): UploadStep[] {
 
 const named = (prefixes: readonly string[], artifactName: string) =>
 	prefixes.some((prefix) => artifactName.startsWith(prefix));
+
+const maximumRetention = (artifactName: string) =>
+	RELEASE_WITNESS_ARTIFACTS.includes(artifactName) ? WITNESS_RETENTION_DAYS : MAX_RETENTION_DAYS;
 
 const workflows = fs
 	.readdirSync(WORKFLOWS_DIR)
@@ -170,7 +178,9 @@ describe('workflow artifact retention', () => {
 		for (const upload of uploads) {
 			const label = `${upload.file}: ${upload.stepName}`;
 			expect(upload.retentionDays, `${label} must declare retention-days`).not.toBeNull();
-			expect(upload.retentionDays!, label).toBeLessThanOrEqual(MAX_RETENTION_DAYS);
+			expect(upload.retentionDays!, label).toBeLessThanOrEqual(
+				maximumRetention(upload.artifactName!)
+			);
 		}
 	});
 
@@ -187,10 +197,11 @@ describe('workflow artifact retention', () => {
 			const label = `${upload.file}: ${upload.stepName} (${upload.artifactName})`;
 			const known =
 				named(DIAGNOSTIC_ARTIFACT_PREFIXES, upload.artifactName!) ||
-				named(LONG_LIVED_ARTIFACT_PREFIXES, upload.artifactName!);
+				named(LONG_LIVED_ARTIFACT_PREFIXES, upload.artifactName!) ||
+				RELEASE_WITNESS_ARTIFACTS.includes(upload.artifactName!);
 			expect(
 				known,
-				`${label}: add its name prefix to DIAGNOSTIC_ARTIFACT_PREFIXES or LONG_LIVED_ARTIFACT_PREFIXES`
+				`${label}: add its name prefix to DIAGNOSTIC_ARTIFACT_PREFIXES or LONG_LIVED_ARTIFACT_PREFIXES, or its name to RELEASE_WITNESS_ARTIFACTS`
 			).toBe(true);
 		}
 	});

@@ -14,6 +14,10 @@ vi.mock('$app/env/public', () => ({
 	}
 }));
 
+// loadSentry() imports the SDK, about 700 files. Under CPU load that outlasts a test's
+// timeout, and Vitest does not time the file's collection.
+await import('@sentry/sveltekit');
+
 // The real SDK sends to a local ingest, so the assertions read the envelopes
 // exactly as the wire carries them.
 const envelopes: string[] = [];

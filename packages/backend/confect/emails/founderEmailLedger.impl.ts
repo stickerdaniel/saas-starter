@@ -1,13 +1,12 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
+import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import databaseSchema from '../_generated/schema';
 import { QueryCtx } from '../_generated/services';
 import founderEmailLedger from './founderEmailLedger.spec';
 
-export default GroupImpl.make(databaseSchema, founderEmailLedger).pipe(
+export default GroupImpl.make(founderEmailLedger).pipe(
 	Layer.provide([
-		FunctionImpl.make(databaseSchema, founderEmailLedger, 'getSentFounderWelcome', ({ userId }) =>
+		FunctionImpl.make(founderEmailLedger, 'getSentFounderWelcome', ({ userId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* QueryCtx;
 				const row = yield* Effect.promise(() =>
@@ -20,16 +19,12 @@ export default GroupImpl.make(databaseSchema, founderEmailLedger).pipe(
 				return { emailId: row.emailId, subject: row.subject };
 			})
 		),
-		FunctionImpl.make(
-			databaseSchema,
-			founderEmailLedger,
-			'isFounderEmailSendPending',
-			({ sendId }) =>
-				Effect.gen(function* () {
-					const ctx = yield* QueryCtx;
-					const row = yield* Effect.promise(() => ctx.db.get('founderEmailSends', sendId));
-					return row?.status === 'scheduled';
-				})
+		FunctionImpl.make(founderEmailLedger, 'isFounderEmailSendPending', ({ sendId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* QueryCtx;
+				const row = yield* Effect.promise(() => ctx.db.get('founderEmailSends', sendId));
+				return row?.status === 'scheduled';
+			})
 		)
 	]),
 	GroupImpl.finalize

@@ -237,13 +237,12 @@ export const pathSets = {
 
 export type PathSetName = keyof typeof pathSets;
 
+export const isPathSetName = (value: unknown): value is PathSetName =>
+	typeof value === 'string' && Object.hasOwn(pathSets, value);
+
 /** Whether `value` is a list of distinct set names, as `templateProfiles` and a marker's `omitted` hold. */
 export function isPathSetNameList(value: unknown): value is PathSetName[] {
-	return (
-		Array.isArray(value) &&
-		new Set(value).size === value.length &&
-		value.every((name) => typeof name === 'string' && Object.hasOwn(pathSets, name))
-	);
+	return Array.isArray(value) && new Set(value).size === value.length && value.every(isPathSetName);
 }
 
 /** The workspace of `tree` whose directory holds the repository path `path`, and the path inside it. */
