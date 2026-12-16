@@ -268,6 +268,10 @@ export async function runCli(
 		});
 		throwIfAborted(controller.signal);
 		if (state === 'ready') recovery = [];
+		const pendingInstall =
+			state === 'needs-install'
+				? installSteps(version, omitting, hasInfraPackage(staging))
+				: undefined;
 		phase = 'complete';
 		marker = await runtime.updateMarker(staging, marker, state, phase);
 		throwIfAborted(controller.signal);
@@ -281,8 +285,11 @@ export async function runCli(
 
 		io.stdout(`Created ${options.brand} at ${target.path}`);
 		io.stdout(navigation(target.path));
-		if (state === 'needs-install') {
-			const [first, ...checks] = installSteps(version, omitting);
+		if (pendingInstall) {
+			const [first, ...checks] = pendingInstall;
+			io.stdout(
+				'If others could have changed this project, do not run the commands below. Create a fresh copy from a trusted revision in a private directory.'
+			);
 			io.stdout(`Run bun ${first.join(' ')} before starting the app.`);
 			for (const check of checks)
 				io.stdout(`Then run bun ${check.join(' ')} to check the lockfile.`);
