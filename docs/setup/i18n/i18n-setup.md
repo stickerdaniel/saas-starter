@@ -8,7 +8,7 @@ This template includes **many translation keys that exceed Tolgee Cloud's free t
 
 ### Option 1: Skip Tolgee Entirely (Easiest)
 
-No Tolgee account needed. Edit translation files directly in `src/i18n/{lang}.json` and commit them. Every deploy builds from the committed JSON files and never calls Tolgee.
+No Tolgee account needed. Edit translation files directly in `packages/product-config/src/i18n/{lang}.json` and commit them. Every deploy builds from the committed JSON files and never calls Tolgee.
 
 - In-context editing (Alt+Click) is not available without Tolgee
 - Translation management is done through your editor and version control
@@ -34,10 +34,10 @@ Self-hosting gives you unlimited keys and full control. The easiest way is using
    	"format": "JSON_TOLGEE",
    	"patterns": ["src/**/*.{ts,svelte}"],
    	"push": {
-   		"filesTemplate": "./src/i18n/{languageTag}.json"
+   		"filesTemplate": "./packages/product-config/src/i18n/{languageTag}.json"
    	},
    	"pull": {
-   		"path": "./src/i18n"
+   		"path": "./packages/product-config/src/i18n"
    	}
    }
    ```
@@ -240,7 +240,7 @@ bunx tolgee sync
 The CLI is already installed and configured with:
 
 - **Config:** `.tolgeerc` (committed, holds `apiUrl`, format, and push/pull paths, no secrets)
-- **Translations:** `src/i18n/{language}.json` files
+- **Translations:** `packages/product-config/src/i18n/{language}.json` files
 
 The API key is never stored in the config file. The Tolgee CLI reads it from the `TOLGEE_API_KEY` env var, which varlock loads for the `i18n:*` scripts, so set that in `.env.local` before running any CLI command.
 
@@ -251,11 +251,11 @@ The API key is never stored in the config file. The Tolgee CLI reads it from the
 1. Add `<T keyName="..." defaultValue="..." />` in your code
 2. Run dev server: `bun run dev`
 3. Alt+Click on text to edit translations in-browser
-4. Pull translations: `bunx tolgee pull`
+4. Pull translations with `bunx tolgee pull` and commit the changed files
 
 **Option B: Push Local Files**
 
-1. Edit `src/i18n/{language}.json` files locally
+1. Edit `packages/product-config/src/i18n/{language}.json` files locally
 2. Push to cloud: `bunx tolgee push`
 3. View/edit in Tolgee Cloud dashboard
 
@@ -265,7 +265,7 @@ The API key is never stored in the config file. The Tolgee CLI reads it from the
 2. Extract keys: `bunx tolgee extract`
 3. Push to cloud: `bunx tolgee push`
 4. Translate in Tolgee Cloud
-5. Pull for production: `bunx tolgee pull`
+5. Pull translations with `bunx tolgee pull` and commit the changed files
 
 ### Example Translation Files
 
@@ -355,7 +355,7 @@ const tolgee = Tolgee()
 	});
 ```
 
-The `apiUrl`/`apiKey` options are only read in development for in-context editing, so to keep these files current, pull the latest translations before building:
+The `apiUrl`/`apiKey` options are only read in development for in-context editing, so to keep these files current, pull the latest translations and commit them before a release:
 
 ```bash
 bun run --filter @repo/web i18n:pull
