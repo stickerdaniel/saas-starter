@@ -26,6 +26,7 @@ interface Binding {
 
 interface Stage {
 	routes: Record<string, (port: number) => Response>;
+	access?: { readonly id: string; readonly secret: string };
 	bindings: Binding[];
 	graph: { config: Record<string, { value: string; isSensitive: boolean }> };
 }
@@ -93,6 +94,15 @@ function serve(stage: Stage) {
 							result: { bindings: stage.bindings, compatibility_date: '2026-03-31' }
 						})
 					: json({ success: false, errors: [{ code: 10000 }] }, { status: 403 });
+			if (
+				stage.access &&
+				(request.headers.get('cf-access-client-id') !== stage.access.id ||
+					request.headers.get('cf-access-client-secret') !== stage.access.secret)
+			)
+				return new Response('Forbidden', {
+					status: 403,
+					headers: { 'content-type': 'text/plain' }
+				});
 			const route =
 				stage.routes[pathname] ??
 				(pathname.startsWith('/_app/immutable/') ? stage.routes['/_app/immutable/'] : undefined);
@@ -105,11 +115,15 @@ function serve(stage: Stage) {
 	return server.url.origin;
 }
 
-async function run(stage: Stage, extraArgs: readonly string[] = []) {
+async function run(
+	stage: Stage,
+	extraArgs: readonly string[] = [],
+	env: Record<string, string> = ENV
+) {
 	const origin = serve(stage);
 	let now = 0;
 	const deps: ProbeDeps = {
-		env: ENV,
+		env,
 		fetch: (url, init) => fetch(url, init),
 		readState: async (path, reveal) => {
 			if (path === 'SaasStarter/shadow/output')
@@ -149,7 +163,7 @@ async function run(stage: Stage, extraArgs: readonly string[] = []) {
 	const result = await probe(['--stage', 'shadow', '--sha', SHA, ...extraArgs], deps);
 	const failed = result.findings.filter((finding) => finding.failure !== undefined);
 	const text = JSON.stringify(result.findings);
-	for (const value of Object.values(ENV).filter((value) => value.length > 8))
+	for (const value of Object.values(env).filter((value) => value.length > 8))
 		expect(text).not.toContain(value);
 	return { failed, outputs: result.outputs, tolerated: result.tolerated, elapsedMs: now };
 }
@@ -170,6 +184,21 @@ describe('shadow stage probe', () => {
 		const { failed, outputs } = await run(healthyStage());
 		expect(failed).toEqual([]);
 		expect(outputs).toMatchObject({ convexUrl: CONVEX_URL, versionId: VERSION_ID });
+	});
+
+	it('reaches an Access-protected stage with the service token the environment holds', async () => {
+		const access = { id: 'access-client-id.access', secret: 'access-client-secret-4b1f' };
+		const stage = { ...healthyStage(), access };
+
+		expect((await run(stage)).failed.map(({ check }) => check)).toEqual([
+			'version file',
+			'version id',
+			'landing page',
+			'auth health',
+			'missing asset'
+		]);
+		const env = { ...ENV, CF_ACCESS_CLIENT_ID: access.id, CF_ACCESS_CLIENT_SECRET: access.secret };
+		expect((await run(stage, [], env)).failed).toEqual([]);
 	});
 
 	it('passes the version id only after a stable streak on new connections', async () => {

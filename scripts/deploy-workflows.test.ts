@@ -243,6 +243,18 @@ const group = (job: Job, event: EventName, matrix: ExpressionValue = {}) => {
 	};
 };
 
+describe('stage probe', () => {
+	it('sends the Access service token that the browser lanes send', () => {
+		const stage = readWorkflow(root, STAGE_WORKFLOW);
+		const probe = stage.jobs.deploy?.steps?.find((step) => step.id === 'probe');
+
+		expect(probe?.env).toMatchObject({
+			CF_ACCESS_CLIENT_ID: '${{ secrets.CF_ACCESS_CLIENT_ID }}',
+			CF_ACCESS_CLIENT_SECRET: '${{ secrets.CF_ACCESS_CLIENT_SECRET }}'
+		});
+	});
+});
+
 describe('stage writers', () => {
 	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
 	const cleanup = required(workflows.get('.github/workflows/preview-cleanup.yml'), 'cleanup');

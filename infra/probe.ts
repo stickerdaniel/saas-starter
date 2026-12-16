@@ -157,9 +157,14 @@ export async function probe(
 	const stage = resolveStage(name, zoneInputs(deps.env).zone, (_kind, platformUrl) => platformUrl);
 	const outputs = stackOutputs(await deps.readState(`${STACK_NAME}/${name}/output`, false));
 
+	const { CF_ACCESS_CLIENT_ID: accessId, CF_ACCESS_CLIENT_SECRET: accessSecret } = deps.env;
+	const accessHeaders: Record<string, string> =
+		accessId && accessSecret
+			? { 'CF-Access-Client-Id': accessId, 'CF-Access-Client-Secret': accessSecret }
+			: {};
 	const get = (pathname: string, timeoutMs = REQUEST_TIMEOUT_MS) =>
 		deps.fetch(new URL(pathname, outputs.workerUrl).href, {
-			headers: { 'cache-control': 'no-cache' },
+			headers: { 'cache-control': 'no-cache', ...accessHeaders },
 			redirect: 'manual',
 			keepalive: false,
 			signal: AbortSignal.timeout(timeoutMs)

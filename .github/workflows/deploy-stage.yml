@@ -140,6 +140,8 @@ jobs:
           PUBLIC_POSTHOG_HOST: ${{ vars.PUBLIC_POSTHOG_HOST }}
           PUBLIC_POSTHOG_ALLOWED_HOSTS: ${{ vars.PUBLIC_POSTHOG_ALLOWED_HOSTS }}
           PUBLIC_SNAPDOM_PROXY_URL: ${{ vars.PUBLIC_SNAPDOM_PROXY_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: bun infra/deploy.ts --stage "$STAGE" ${DEPLOY_ADOPT:+--adopt}
 
       - name: Probe stage ${{ inputs.stage }}
