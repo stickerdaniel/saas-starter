@@ -310,6 +310,8 @@ jobs:
           URL: ${{ needs.deploy.outputs.site-url }}
           HEAD_SHA: ${{ inputs.sha }}
           CHANGED_FILES: ${{ steps.changes.outputs.files }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           reason=
           if [ -z "$URL" ]; then reason="the stage did not pass its probe"; fi

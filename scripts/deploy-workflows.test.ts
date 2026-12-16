@@ -243,15 +243,25 @@ const group = (job: Job, event: EventName, matrix: ExpressionValue = {}) => {
 	};
 };
 
-describe('stage probe', () => {
-	it('sends the Access service token that the browser lanes send', () => {
-		const stage = readWorkflow(root, STAGE_WORKFLOW);
+describe('Access service token', () => {
+	const stage = readWorkflow(root, STAGE_WORKFLOW);
+	const ACCESS_ENV = {
+		CF_ACCESS_CLIENT_ID: '${{ secrets.CF_ACCESS_CLIENT_ID }}',
+		CF_ACCESS_CLIENT_SECRET: '${{ secrets.CF_ACCESS_CLIENT_SECRET }}'
+	};
+
+	it('reaches the stage probe', () => {
 		const probe = stage.jobs.deploy?.steps?.find((step) => step.id === 'probe');
 
-		expect(probe?.env).toMatchObject({
-			CF_ACCESS_CLIENT_ID: '${{ secrets.CF_ACCESS_CLIENT_ID }}',
-			CF_ACCESS_CLIENT_SECRET: '${{ secrets.CF_ACCESS_CLIENT_SECRET }}'
-		});
+		expect(probe?.env).toMatchObject(ACCESS_ENV);
+	});
+
+	it('reaches the landing page audit', () => {
+		const audit = stage.jobs.lighthouse?.steps?.find((step) =>
+			step.run?.includes('scripts/lighthouse-budget.ts')
+		);
+
+		expect(audit?.env).toMatchObject(ACCESS_ENV);
 	});
 });
 

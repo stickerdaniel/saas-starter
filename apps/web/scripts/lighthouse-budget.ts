@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { inPathSets, type Tree } from '@repo/tooling/src/path-sets.ts';
@@ -127,7 +128,49 @@ function readSample(file: string, url: string): Sample | string {
 
 const versionUrl = (base: string) => new URL('/_app/version.json', base);
 
-export const lighthouseArgs = (url: string, formFactor: FormFactor, outputPath: string) => [
+type RequestHeaders = Readonly<Record<string, string>>;
+
+interface ExtraHeaders {
+	readonly file: string;
+	readonly values: readonly string[];
+}
+
+function accessHeaders(env: NodeJS.ProcessEnv): RequestHeaders {
+	const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = env;
+	return id && secret ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
+}
+
+function withExtraHeaders<T>(
+	headers: RequestHeaders,
+	use: (extra: ExtraHeaders | undefined) => T
+): T {
+	const values = Object.values(headers);
+	if (values.length === 0) return use(undefined);
+	const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lighthouse-headers-'));
+	try {
+		const file = path.join(directory, 'headers.json');
+		fs.writeFileSync(file, JSON.stringify(headers), { mode: 0o600 });
+		return use({ file, values });
+	} finally {
+		fs.rmSync(directory, { recursive: true, force: true });
+	}
+}
+
+function redact(files: readonly string[], values: readonly string[]) {
+	const secrets = values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
+	for (const file of files.filter((each) => fs.existsSync(each))) {
+		const text = fs.readFileSync(file, 'utf8');
+		const clean = secrets.reduce((out, secret) => out.replaceAll(secret, '[redacted]'), text);
+		if (clean !== text) fs.writeFileSync(file, clean);
+	}
+}
+
+export const lighthouseArgs = (
+	url: string,
+	formFactor: FormFactor,
+	outputPath: string,
+	extraHeadersFile?: string
+) => [
 	'x',
 	LIGHTHOUSE,
 	url,
@@ -138,6 +181,7 @@ export const lighthouseArgs = (url: string, formFactor: FormFactor, outputPath: 
 	'--output=html',
 	`--output-path=${outputPath}`,
 	`--chrome-flags=${CHROME_FLAGS.join(' ')}`,
+	...(extraHeadersFile ? [`--extra-headers=${extraHeadersFile}`] : []),
 	'--quiet'
 ];
 
@@ -146,7 +190,8 @@ function audit(
 	formFactor: FormFactor,
 	run: number,
 	outDir: string,
-	deadline: number
+	deadline: number,
+	extra: ExtraHeaders | undefined
 ): Sample {
 	for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 		const remaining = deadline - Date.now();
@@ -154,12 +199,14 @@ function audit(
 			throw new Error(`deadline reached before ${formFactor} run ${run}, attempt ${attempt}`);
 		const base = path.join(outDir, `${formFactor}-${run}-${attempt}`);
 		const report = `${base}.report.json`;
-		for (const output of [report, `${base}.report.html`]) fs.rmSync(output, { force: true });
-		const result = spawnSync(process.execPath, lighthouseArgs(url, formFactor, base), {
+		const outputs = [report, `${base}.report.html`];
+		for (const output of outputs) fs.rmSync(output, { force: true });
+		const result = spawnSync(process.execPath, lighthouseArgs(url, formFactor, base, extra?.file), {
 			env: { ...process.env, ...LIGHTHOUSE_ENV },
 			stdio: ['ignore', 'inherit', 'inherit'],
 			timeout: Math.min(ATTEMPT_MS, remaining)
 		});
+		if (extra) redact(outputs, extra.values);
 		const sample = fs.existsSync(report) ? readSample(report, url) : 'no report';
 		const outcome =
 			result.status === 0
@@ -200,11 +247,11 @@ function readChangedFiles(file: string): string[] {
 	return files;
 }
 
-async function servedVersion(origin: string): Promise<unknown> {
+async function servedVersion(origin: string, headers: RequestHeaders): Promise<unknown> {
 	const url = versionUrl(origin);
 	const response = await fetch(url, {
 		redirect: 'error',
-		headers: { 'cache-control': 'no-cache' },
+		headers,
 		signal: AbortSignal.timeout(20_000)
 	});
 	if (!response.ok) throw new Error(`${url.href} returned ${await httpFailure(response)}`);
@@ -250,13 +297,17 @@ export async function waitForWarmServer(
 }
 
 /** Milliseconds until the headers of `url` arrive on a new connection, or Infinity for a failed request. */
-async function timeToHeaders(url: string, timeoutMs: number): Promise<number> {
+async function timeToHeaders(
+	url: string,
+	timeoutMs: number,
+	headers: RequestHeaders
+): Promise<number> {
 	const started = performance.now();
 	try {
 		const response = await fetch(url, {
 			keepalive: false,
 			redirect: 'error',
-			headers: { 'cache-control': 'no-cache' },
+			headers,
 			signal: AbortSignal.timeout(Math.min(10_000, Math.max(1, timeoutMs)))
 		});
 		const ms = performance.now() - started;
@@ -296,14 +347,18 @@ async function main(): Promise<{ markdown: string; description: string; passed: 
 	const runs = Number(values.runs);
 	if (!Number.isInteger(runs) || runs < 1) throw new Error('--runs must be a positive integer');
 	const url = new URL(PAGE, values.url).href;
+	const access = accessHeaders(process.env);
+	const requestHeaders = { 'cache-control': 'no-cache', ...access };
 	if (values['expect-sha'] !== undefined) {
-		const served = await servedVersion(values.url);
+		const served = await servedVersion(values.url, requestHeaders);
 		if (served !== values['expect-sha'])
 			throw new Error(
 				`${values.url} serves ${JSON.stringify(served)}, not ${values['expect-sha']}`
 			);
 	}
-	const warmUp = await waitForWarmServer((timeLeftMs) => timeToHeaders(url, timeLeftMs));
+	const warmUp = await waitForWarmServer((timeLeftMs) =>
+		timeToHeaders(url, timeLeftMs, requestHeaders)
+	);
 	if (!warmUp.warm) {
 		const last = Number.isFinite(warmUp.last)
 			? `${Math.round(warmUp.last)} ms`
@@ -321,18 +376,20 @@ async function main(): Promise<{ markdown: string; description: string; passed: 
 	);
 	fs.mkdirSync(values.out, { recursive: true });
 
-	const results = (Object.keys(FORM_FACTORS) as FormFactor[]).map((formFactor) => {
-		const samples = Array.from({ length: runs }, (_, index) =>
-			audit(url, formFactor, index + 1, values.out, deadline)
-		);
-		const measured = summarize(samples);
-		return {
-			formFactor,
-			measured,
-			failures: breaches(measured, budget[formFactor]),
-			markdown: table(formFactor, samples, budget[formFactor])
-		};
-	});
+	const results = withExtraHeaders(access, (extra) =>
+		(Object.keys(FORM_FACTORS) as FormFactor[]).map((formFactor) => {
+			const samples = Array.from({ length: runs }, (_, index) =>
+				audit(url, formFactor, index + 1, values.out, deadline, extra)
+			);
+			const measured = summarize(samples);
+			return {
+				formFactor,
+				measured,
+				failures: breaches(measured, budget[formFactor]),
+				markdown: table(formFactor, samples, budget[formFactor])
+			};
+		})
+	);
 
 	const failures = results.flatMap(({ formFactor, failures }) =>
 		failures.map((failure) => `${formFactor} ${failure}`)

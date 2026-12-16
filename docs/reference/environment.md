@@ -65,7 +65,7 @@ A self-hosted Convex backend reads `ISOLATE_MAX_USER_HEAP_SIZE` and `ISOLATE_MAX
 | `CF_PURGE_TOKEN`               | secret   | API token with `Cache Purge`, for the post-deploy edge cache purge (skipped when unset)                          |      ○       |                           |
 | `AUTH_E2E_TEST_SECRET`         | secret   | Secret for E2E test mutations; the same value as the Convex preview default                                      |              |             ○             |
 
-The stage workflow also reads the repository variables `E2E_RUNNER`, `E2E_PUBLIC_SHARDS` and `E2E_MAX_PARALLEL`, which size the E2E jobs, and the repository secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, the Cloudflare Access service token that the probe and the E2E jobs send to previews behind Access. The public E2E lanes run without an environment, so these two stay repository secrets. `PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are not in this table: the stack derives both from the deployment it manages.
+The stage workflow also reads the repository variables `E2E_RUNNER`, `E2E_PUBLIC_SHARDS` and `E2E_MAX_PARALLEL`, which size the E2E jobs, and the repository secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, the Cloudflare Access service token that the probe, the E2E jobs and the Lighthouse audit send to previews behind Access. The public E2E lanes and the audit run without an environment, so these two stay repository secrets. The audit removes both values from its uploaded reports. `PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are not in this table: the stack derives both from the deployment it manages.
 
 Builds of every stage except `prod` and `shape` get empty PostHog and Sentry values, even when the environment holds them.
 
