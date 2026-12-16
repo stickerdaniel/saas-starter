@@ -15,8 +15,8 @@ export interface BackendReadinessOptions {
 /**
  * Wait until the Convex backend reports ready via api.tests.health.
  *
- * The convex-vite-plugin starts backend deploy asynchronously after vite begins
- * serving (node_modules/convex-vite-plugin/src/index.ts:302), so Playwright's
+ * convex-vite starts the backend and its deploy after vite begins serving,
+ * so Playwright's
  * webServer port-check on the test vite port (derived per project, see
  * scripts/dev-ports.ts) succeeds well before Convex is reachable. Without
  * this gate, the first signup HTTP call can hit a 500 from a not-yet-ready

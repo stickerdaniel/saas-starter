@@ -8,7 +8,7 @@ import node from '@sveltejs/adapter-node';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { CLOUDFLARE_SSR_ENTRY_CODE } from '@varlock/cloudflare-integration/ssr-entry-code';
 import { varlockLoadedEnv, varlockVitePlugin } from '@varlock/vite-integration';
-import { convexLocal } from 'convex-vite-plugin';
+import { convexVite } from 'convex-vite';
 import { DEV_FEATURES, type DevFeature } from '#repo/backend/shared/dev/features.ts';
 import { variables as envVariables } from './src/env.ts';
 import { buildContentSecurityPolicy } from './src/lib/security/csp.js';
@@ -27,6 +27,7 @@ import {
 	logSafeOrigin,
 	parseDeployTimeout
 } from '#repo/backend/scripts/local-convex-env.ts';
+import { startupReporter } from '#repo/backend/scripts/local-convex-startup.ts';
 import { sentrySvelteKitOptions } from './scripts/sentry-options.ts';
 import { prepareEmbeddedEnvManifest } from './scripts/strip-varlock-secrets';
 import {
@@ -190,21 +191,16 @@ export default defineConfig(async ({ command, mode }) => {
 	if (useLocalConvex) {
 		const backendPort = await findAvailablePort(Math.floor(Math.random() * 10_000) + 3210);
 		const siteProxyPort = await findAvailablePort(backendPort + 1);
-		const backendUrl = `http://localhost:${backendPort}`;
-		const siteProxyUrl = `http://localhost:${siteProxyPort}`;
+		const backendUrl = `http://127.0.0.1:${backendPort}`;
+		const siteProxyUrl = `http://127.0.0.1:${siteProxyPort}`;
 		const resetLocalBackend = process.env.RESET_LOCAL_BACKEND === 'true';
 
-		// The state dir is wiped here, not via the plugin's reset option: the plugin removes
-		// the whole dir at boot, after getPersistentBetterAuthSecret below has written the
-		// fresh secret file into it. The reset run itself stays green (the backend keeps the
-		// secret in memory), but every following run then re-rolls the secret against this
-		// run's surviving JWKS rows, and /api/auth/convex/token 500s with "Failed to decrypt
-		// private key" until the next reset.
+		// The state dir is wiped before getPersistentBetterAuthSecret below writes the fresh
+		// secret file into it. A secret that outlives the database's JWKS rows makes
+		// /api/auth/convex/token answer 500 with "Failed to decrypt private key".
+		const stateDir = path.join('.convex', computeLocalConvexStateId(cwd, stateIdSuffix));
 		if (resetLocalBackend) {
-			fs.rmSync(path.join(cwd, '.convex', computeLocalConvexStateId(cwd, stateIdSuffix)), {
-				recursive: true,
-				force: true
-			});
+			fs.rmSync(path.join(cwd, stateDir), { recursive: true, force: true });
 		}
 
 		// The backend URL file lets E2E tests (Playwright) discover it. Test mode writes a
@@ -212,8 +208,11 @@ export default defineConfig(async ({ command, mode }) => {
 		// running concurrently.
 		const convexStateDir = path.join(cwd, '.convex');
 		fs.mkdirSync(convexStateDir, { recursive: true });
-		const backendUrlFile = isTestMode ? '.test-backend-url' : '.backend-url';
-		fs.writeFileSync(path.join(convexStateDir, backendUrlFile), backendUrl);
+		const backendUrlFile = path.join(
+			convexStateDir,
+			isTestMode ? '.test-backend-url' : '.backend-url'
+		);
+		fs.writeFileSync(backendUrlFile, backendUrl);
 		if (isTestMode) {
 			fs.writeFileSync(path.join(convexStateDir, '.test-site-url'), siteProxyUrl);
 			clearTestBackendExit(cwd);
@@ -232,11 +231,7 @@ export default defineConfig(async ({ command, mode }) => {
 			...convexLocalEnv
 		} = parseEnvFile(path.join(cwd, '.env.convex.local'));
 		const managedProviderUpdates = getManagedProviderUpdates(isTestMode ? {} : convexLocalEnv);
-		// Merging the Convex backend env values into varlock's redaction map here cannot mask
-		// convex-vite-plugin's startup logging: `resetRedactionMap` replaces the whole map, and
-		// varlock's own vite integration calls it again from its `config` hook, which Vite runs
-		// after this factory returns, so every merged value is dropped before the plugin logs.
-		// The values are redacted at the sink (patches/convex-vite-plugin@0.4.0.patch).
+		// convex-vite logs the names of the backend env values it sets, never the values.
 		if (!isTestMode && !process.env.WORKERS_CI) {
 			printOptionalFeatureBanner({
 				convexEnv: convexLocalEnv,
@@ -255,11 +250,6 @@ export default defineConfig(async ({ command, mode }) => {
 		// https://github.com/get-convex/convex-backend/issues/312
 		process.env.ISOLATE_MAX_USER_HEAP_SIZE ??= '134217728';
 		process.env.ISOLATE_MAX_HEAP_EXTRA_SIZE ??= '134217728';
-		// Write conflicts during the first deploy make the backend's index worker back off,
-		// by default up to 30 s per retry. `convex deploy` waits for every index backfill,
-		// so those waits can push a fresh start past the deploy timeout. A one-second cap
-		// keeps the retries short on a backend that serves no other load.
-		process.env.INDEX_WORKERS_MAX_BACKOFF ??= '1000';
 
 		plugins.push(
 			{
@@ -277,24 +267,20 @@ export default defineConfig(async ({ command, mode }) => {
 					config.configFileDependencies.splice(0, Infinity, ...kept);
 				}
 			},
-			convexLocal({
-				convexDir: '../../packages/backend/convex',
+			convexVite({
 				// One backend release for every checkout, so local runs and their measurements
-				// compare like with like. The patched plugin starts a cached copy offline.
-				binaryVersion: LOCAL_CONVEX_BINARY_VERSION,
-				binaryAssets: LOCAL_CONVEX_BINARY_ASSETS,
-				deployTimeout: parseDeployTimeout(process.env),
-				healthCheckTimeout: LOCAL_CONVEX_READY_TIMEOUT_MS,
+				// compare like with like. A cached copy with the pinned digest starts offline.
+				backend: { version: LOCAL_CONVEX_BINARY_VERSION, assets: LOCAL_CONVEX_BINARY_ASSETS },
+				stateDir,
 				port: backendPort,
 				siteProxyPort,
-				stateIdSuffix,
-				// The plugin must never wipe the state dir itself: the reset already happened above,
-				// before the better-auth secret file was written.
-				reset: false,
-				watch: { patterns: [] },
+				deployTimeoutMs: parseDeployTimeout(process.env),
+				readyTimeoutMs: LOCAL_CONVEX_READY_TIMEOUT_MS,
+				watch: false,
 				onReady: [{ name: 'localDev:ensureSeededAdmin' }],
 				onBackendExit: isTestMode ? (error) => recordTestBackendExit(error, cwd) : undefined,
-				envVars: ({ vitePort, resolvedUrls }) => {
+				onStartup: startupReporter({ projectDir: cwd, backendUrl, urlFile: backendUrlFile }),
+				env: ({ vitePort, resolvedUrls }) => {
 					// When portless fronts vite, resolvedUrls.local[0] is vite's own localhost URL, not
 					// the .localhost named origin, so the trustedOrigin would mismatch. The predicate is
 					// the one the dev and test wrappers use, so the wrapper-bound port, Playwright

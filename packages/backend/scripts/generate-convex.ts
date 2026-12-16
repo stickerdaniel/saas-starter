@@ -58,7 +58,7 @@ function parseEnvFile(filePath: string): Record<string, string> {
 	return vars;
 }
 
-/** Compute the local Convex state directory ID (matches convex-vite-plugin). */
+/** Compute the local Convex state directory ID (matches apps/web/vite.config.ts). */
 function computeLocalConvexStateId(projectDir: string): string {
 	let gitBranch = 'unknown';
 	try {

@@ -95,7 +95,6 @@
 		"yaml": "2.9.1"
 	},
 	"patchedDependencies": {
-		"convex-vite-plugin@0.4.0": "patches/convex-vite-plugin@0.4.0.patch",
 		"@mmailaender/convex-better-auth-svelte@0.10.0": "patches/@mmailaender%2Fconvex-better-auth-svelte@0.10.0.patch",
 		"svelte-streamdown@5.1.1": "patches/svelte-streamdown@5.1.1.patch",
 		"convex-svelte@0.15.1": "patches/convex-svelte@0.15.1.patch",

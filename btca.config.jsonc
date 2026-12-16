@@ -207,6 +207,13 @@
 		},
 		{
 			"type": "git",
+			"name": "convexVite",
+			"url": "https://github.com/stickerdaniel/convex-vite",
+			"branch": "main",
+			"specialNotes": "Vite plugin that runs the local Convex backend for bun run dev and dev:test; apps/web/vite.config.ts configures it."
+		},
+		{
+			"type": "git",
 			"name": "convexBetterAuth",
 			"url": "https://github.com/get-convex/better-auth",
 			"branch": "main",

@@ -126,7 +126,7 @@
 		"clsx": "2.1.1",
 		"convex": "1.51.2",
 		"convex-test": "0.0.76",
-		"convex-vite-plugin": "0.4.0",
+		"convex-vite": "0.2.0",
 		"dom-accessibility-api": "0.7.1",
 		"entities": "9.0.0",
 		"esbuild": "0.28.2",
