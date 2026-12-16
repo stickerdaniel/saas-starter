@@ -1,5 +1,5 @@
 import type { sentrySvelteKit } from '@sentry/sveltekit/vite';
-import { isDeployStackBuild } from './build-target.ts';
+import { isCloudflareBuild } from './build-target.ts';
 
 type SentrySvelteKitOptions = NonNullable<Parameters<typeof sentrySvelteKit>[0]>;
 
@@ -10,6 +10,6 @@ export function sentrySvelteKitOptions(env: Partial<Record<string, string>>, rel
 		autoUploadSourceMaps: !!(env.SENTRY_AUTH_TOKEN && env.SENTRY_ORG && env.SENTRY_PROJECT),
 		release: { name: release },
 		telemetry: false,
-		...(isDeployStackBuild(env) && { sourcemaps: { assets: CLIENT_OUTPUT_ASSETS } })
+		...(isCloudflareBuild(env) && { sourcemaps: { assets: CLIENT_OUTPUT_ASSETS } })
 	} satisfies SentrySvelteKitOptions;
 }

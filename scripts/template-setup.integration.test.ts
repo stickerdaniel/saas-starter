@@ -109,7 +109,8 @@ interface FixtureLayout {
 }
 
 const V3_FIXTURE = 'scripts/__fixtures__/template-setup/v3';
-const V3_MEMBER_MANIFESTS = ['apps/web/package.json'] as const;
+const V3_FILES = ['apps/web/package.json', SETUP_LAYOUTS[3].files.worker] as const;
+const FLAT_WORKER = SETUP_LAYOUTS[2].files.worker;
 
 const LAYOUTS: readonly FixtureLayout[] = [
 	{ name: 'flat', version: 2, place: (path) => path, manifest: (text) => text },
@@ -117,6 +118,7 @@ const LAYOUTS: readonly FixtureLayout[] = [
 		name: 'workspace',
 		version: 3,
 		place: (path) => {
+			if (path === FLAT_WORKER) return SETUP_LAYOUTS[3].files.worker;
 			const file = BASE_TABLE.place(path)?.to;
 			if (file) return file;
 			const directory = BASE_TABLE.place(`${path}/`)?.to;
@@ -158,12 +160,17 @@ let workspaceSpecifiers: SpecifierChange[] | undefined;
 /**
  * Moves the flat fixture `dir` to the workspace tree: each path goes where the move table places it,
  * each import the move breaks gets its planned specifier, the root manifest declares version 3 and
- * its workspace patterns, and each starter workspace gets a manifest.
+ * its workspace patterns, each starter workspace gets a manifest, and the stack product config
+ * replaces wrangler.toml.
  */
 function moveToWorkspaceTree(dir: string, manifest: FixtureLayout['manifest']): void {
 	const paths = filesBelow(dir);
 	workspaceSpecifiers ??= plannedSpecifiers(BASE_TABLE, readImportEdges(dir, paths), aliasMap(dir));
 	for (const path of paths) {
+		if (path === FLAT_WORKER) {
+			rmSync(join(dir, path));
+			continue;
+		}
 		const to = BASE_TABLE.place(path)?.to;
 		if (!to || to === path) continue;
 		mkdirSync(dirname(join(dir, to)), { recursive: true });
@@ -178,9 +185,9 @@ function moveToWorkspaceTree(dir: string, manifest: FixtureLayout['manifest']): 
 		join(dir, 'package.json'),
 		manifest(readFileSync(join(dir, 'package.json'), 'utf-8'))
 	);
-	for (const member of V3_MEMBER_MANIFESTS) {
-		mkdirSync(dirname(join(dir, member)), { recursive: true });
-		cpSync(join(ROOT, V3_FIXTURE, member), join(dir, member));
+	for (const file of V3_FILES) {
+		mkdirSync(dirname(join(dir, file)), { recursive: true });
+		cpSync(join(ROOT, V3_FIXTURE, file), join(dir, file));
 	}
 	for (const { root, name } of Object.values(WORKSPACES)) {
 		if (name === null || existsSync(join(dir, root, 'package.json'))) continue;
@@ -1419,29 +1426,41 @@ describe.each(LAYOUTS)(
 				malformed: (source: string) => !/^## Quick Start/m.test(source),
 				expected: /Expected exactly one Quick Start H2/
 			},
-			{
-				label: 'wrangler.toml lost its name assignment',
-				file: 'wrangler.toml',
-				mutate: (source: string) => source.replace(/^name = "[^"]*".*\n/m, ''),
-				malformed: (source: string) => !/^name = /m.test(source),
-				expected: /Expected exactly one name assignment/
-			},
-			{
-				label: 'wrangler.toml uses a multiline basic string for the root name',
-				file: 'wrangler.toml',
-				mutate: (source: string) =>
-					source.replace(/^name = "[^"]*".*$/m, 'name = """base-worker"""'),
-				malformed: (source: string) => /^name = """base-worker"""$/m.test(source),
-				expected: /Expected exactly one name assignment/
-			},
-			{
-				label: 'wrangler.toml uses a multiline literal string for the root name',
-				file: 'wrangler.toml',
-				mutate: (source: string) =>
-					source.replace(/^name = "[^"]*".*$/m, "name = '''base-worker'''"),
-				malformed: (source: string) => /^name = '''base-worker'''$/m.test(source),
-				expected: /Expected exactly one name assignment/
-			}
+			...(layout.version === 2
+				? [
+						{
+							label: 'wrangler.toml lost its name assignment',
+							file: 'wrangler.toml',
+							mutate: (source: string) => source.replace(/^name = "[^"]*".*\n/m, ''),
+							malformed: (source: string) => !/^name = /m.test(source),
+							expected: /Expected exactly one name assignment/
+						},
+						{
+							label: 'wrangler.toml uses a multiline basic string for the root name',
+							file: 'wrangler.toml',
+							mutate: (source: string) =>
+								source.replace(/^name = "[^"]*".*$/m, 'name = """base-worker"""'),
+							malformed: (source: string) => /^name = """base-worker"""$/m.test(source),
+							expected: /Expected exactly one name assignment/
+						},
+						{
+							label: 'wrangler.toml uses a multiline literal string for the root name',
+							file: 'wrangler.toml',
+							mutate: (source: string) =>
+								source.replace(/^name = "[^"]*".*$/m, "name = '''base-worker'''"),
+							malformed: (source: string) => /^name = '''base-worker'''$/m.test(source),
+							expected: /Expected exactly one name assignment/
+						}
+					]
+				: [
+						{
+							label: 'the stack product config lost its Worker name',
+							file: 'wrangler.toml',
+							mutate: (source: string) => source.replace(/^\tname: '[^']*',\n/m, ''),
+							malformed: (source: string) => !/^\tname: /m.test(source),
+							expected: /Expected exactly one PRODUCT name/
+						}
+					])
 		])('leaves every file untouched when $label', ({ file, mutate, malformed, expected }) => {
 			const dir = createFixture(layout);
 			const original = readFileSync(at(dir, file), 'utf-8');
@@ -2691,7 +2710,9 @@ describe.each(LAYOUTS)('template setup --without-tests in the $name tree', (layo
 		expect(JSON.parse(readFileSync(testSetManifest(dir), 'utf-8')).scripts).not.toHaveProperty(
 			'test:e2e'
 		);
-		expect(readFileSync(at(dir, 'wrangler.toml'), 'utf-8')).toMatch(/^name = "northwind-labs"/m);
+		expect(readFileSync(at(dir, 'wrangler.toml'), 'utf-8')).toMatch(
+			layout.version === 2 ? /^name = "northwind-labs"/m : /^\tname: 'northwind-labs',$/m
+		);
 	});
 
 	it('deletes the same files for --without tests as for --without-tests', () => {

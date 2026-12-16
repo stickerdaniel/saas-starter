@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultReply, harness } from './deploy/__fixtures__/execution';
+import { commandHarness as harness, defaultReply } from './release/__fixtures__/execution';
 import {
 	isConvex142EnvListPermissionDenied,
 	main as validateConvexEnvironment

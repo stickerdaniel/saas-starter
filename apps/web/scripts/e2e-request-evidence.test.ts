@@ -22,11 +22,9 @@ const SENTINEL = 'sentinel-value-91c4';
 const EMAIL = 'test-user-run-w0@e2e.example.com';
 const FAILED_AT = new Date('2026-12-02T01:23:05.000Z');
 const SUCCEEDED_AT = new Date('2026-12-02T01:23:04.000Z');
-const BUILD_UUID = 'af02cb78-33ba-40b7-955e-90c69d6381fb';
 const SOURCE_SHA = '2641f7b6c0ffee2641f7b6c0ffee2641f7b6c0ff';
 const PREVIEW_IDENTITY = {
 	'x-preview-source-sha': SOURCE_SHA,
-	'x-preview-build-uuid': BUILD_UUID,
 	'x-preview-auth-upstream': 'valuable-reindeer-521.eu-west-1.convex.site'
 };
 
@@ -136,7 +134,6 @@ describe('formatSignUpFailure', () => {
 				convexUrl: `https://valuable-reindeer-521.eu-west-1.convex.cloud/?token=${SENTINEL}`,
 				convexSiteUrl: `${convex.origin}/?token=${SENTINEL}`,
 				sourceSha: SOURCE_SHA,
-				buildUuid: BUILD_UUID,
 				generatedAt: '2026-12-02T01:21:00.000Z',
 				extra: BYPASS_VALUE
 			}),
@@ -157,14 +154,14 @@ describe('formatSignUpFailure', () => {
 			lastSuccess: success,
 			secrets: Object.values(BYPASS)
 		});
-		const identity = `x-preview-source-sha=${SOURCE_SHA} x-preview-build-uuid=${BUILD_UUID} x-preview-auth-upstream=valuable-reindeer-521.eu-west-1.convex.site`;
+		const identity = `x-preview-source-sha=${SOURCE_SHA} x-preview-auth-upstream=valuable-reindeer-521.eu-west-1.convex.site`;
 		expect(lines(message)).toEqual([
 			`Sign-up of ${EMAIL} failed: HTTP 404 body=empty 0 bytes content-type=-`,
-			'  response: 2026-12-02T01:23:05.000Z HTTP 404 https://preview.example/api/auth/sign-up/email redirected=false cf-ray=a637c2715c7f0e0c-TPE server=cloudflare content-type=- content-length=0 x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=-',
+			'  response: 2026-12-02T01:23:05.000Z HTTP 404 https://preview.example/api/auth/sign-up/email redirected=false cf-ray=a637c2715c7f0e0c-TPE server=cloudflare content-type=- content-length=0 x-preview-source-sha=- x-preview-auth-upstream=-',
 			'  response header names: cf-ray connection content-length date keep-alive server set-cookie x-echo-value',
 			'  preview identity after the failure:',
 			`    /_app/version.json HTTP 200 cf-ray=a637c21fefb80ff1-TPE version=${SOURCE_SHA}`,
-			`    /.well-known/e2e-config.json HTTP 200 cf-ray=- sourceSha=${SOURCE_SHA} buildUuid=${BUILD_UUID} convexUrl=https://valuable-reindeer-521.eu-west-1.convex.cloud convexSiteUrl=https://convex.example`,
+			`    /.well-known/e2e-config.json HTTP 200 cf-ray=- sourceSha=${SOURCE_SHA} convexUrl=https://valuable-reindeer-521.eu-west-1.convex.cloud convexSiteUrl=https://convex.example`,
 			`    /api/auth/ok HTTP 200 cf-ray=a637c225cd4a5793-TPE server=cloudflare content-type=application/json content-length=- ${identity} ok-body=true`,
 			`  last successful sign-up in this worker: 2026-12-02T01:23:04.000Z HTTP 200 https://preview.example/api/auth/sign-up/ok redirected=true cf-ray=a637c225cd4a5793-TPE server=cloudflare content-type=application/json content-length=- ${identity}`
 		]);
@@ -281,14 +278,14 @@ describe('formatSignUpFailure', () => {
 			lastSuccess: responseFacts(echo(), SUCCEEDED_AT),
 			secrets: [...Object.values(bypass), spaced, '']
 		});
-		const response = `[redacted] [redacted] content-length=- x-preview-source-sha=- x-preview-build-uuid=- [redacted]`;
+		const response = `[redacted] [redacted] content-length=- x-preview-source-sha=- [redacted]`;
 		expect(message.split('\n')).toEqual([
 			`Sign-up of ${EMAIL} failed: HTTP 404 [redacted]`,
 			`  response: 2026-12-02T01:23:05.000Z HTTP 404 [redacted] redirected=false cf-ray=- ${response}`,
 			'  response header names: content-type server x-preview-auth-upstream',
 			'  preview identity after the failure:',
 			`    /_app/version.json HTTP 404 cf-ray=- version=-`,
-			`    /.well-known/e2e-config.json HTTP 404 cf-ray=- sourceSha=- buildUuid=- [redacted] [redacted]`,
+			`    /.well-known/e2e-config.json HTTP 404 cf-ray=- sourceSha=- [redacted] [redacted]`,
 			`    /api/auth/ok HTTP 404 cf-ray=- ${response} ok-body=true`,
 			`  last successful sign-up in this worker: 2026-12-02T01:23:04.000Z HTTP 404 - redirected=false cf-ray=- ${response}`
 		]);
@@ -316,7 +313,7 @@ describe('formatSignUpFailure', () => {
 		});
 		expect(message.split('\n').slice(0, 2)).toEqual([
 			`Sign-up of ${EMAIL} failed: HTTP 404 body=empty 0 bytes content-type=-`,
-			'  response: 2026-12-02T01:23:05.000Z HTTP 404 - redirected=false cf-ray=- server=cloudflare content-type=- content-length=- x-preview-source-sha=- x-preview-build-uuid=- x-preview-auth-upstream=-'
+			'  response: 2026-12-02T01:23:05.000Z HTTP 404 - redirected=false cf-ray=- server=cloudflare content-type=- content-length=- x-preview-source-sha=- x-preview-auth-upstream=-'
 		]);
 	});
 
@@ -335,21 +332,19 @@ describe('formatSignUpFailure', () => {
 							'content-type': `${SENTINEL}; charset=utf-8`,
 							'content-length': SENTINEL,
 							'x-preview-source-sha': SENTINEL,
-							'x-preview-build-uuid': SENTINEL,
 							'x-preview-auth-upstream': `${SENTINEL}@convex.site`
 						}
 					}
 				);
 			return Response.json({
 				sourceSha: `${SOURCE_SHA}\n${SENTINEL}`,
-				buildUuid: SENTINEL,
 				convexUrl: `javascript:${SENTINEL}`
 			});
 		});
 		expect(identity).toEqual([
 			'/_app/version.json HTTP 200 cf-ray=- version=dev',
-			'/.well-known/e2e-config.json HTTP 200 cf-ray=- sourceSha=invalid buildUuid=invalid convexUrl=invalid convexSiteUrl=-',
-			'/api/auth/ok HTTP 200 cf-ray=invalid server=invalid content-type=invalid content-length=invalid x-preview-source-sha=invalid x-preview-build-uuid=invalid x-preview-auth-upstream=invalid ok-body=false'
+			'/.well-known/e2e-config.json HTTP 200 cf-ray=- sourceSha=invalid convexUrl=invalid convexSiteUrl=-',
+			'/api/auth/ok HTTP 200 cf-ray=invalid server=invalid content-type=invalid content-length=invalid x-preview-source-sha=invalid x-preview-auth-upstream=invalid ok-body=false'
 		]);
 		expect(identity.join('\n')).not.toContain(SENTINEL);
 		expect(signals).toEqual(Array.from({ length: 3 }, () => expect.any(AbortSignal)));

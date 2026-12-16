@@ -583,7 +583,7 @@ describe('the version 3 archive contract', () => {
 		expect(archive.profiles).toEqual([]);
 		expect(archive.files.map(({ path }) => path)).toEqual(
 			expect.arrayContaining([
-				'apps/web/wrangler.toml',
+				'infra/product.ts',
 				'packages/product-config/src/config/site.ts',
 				'packages/backend/convex/_generated/api.d.ts'
 			])

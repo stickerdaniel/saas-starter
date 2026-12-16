@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { lex } from 'svelte-streamdown';
 import { describe, expect, it } from 'vitest';
 import { BASE_TABLE, WORKSPACES } from '../.agents/skills/upstream-sync/layout/v3';
@@ -21,6 +22,7 @@ import {
 	replaceLegalConfigSource,
 	replaceLockRootNameSource,
 	replaceReadmeSource,
+	replaceWorkerNameSource,
 	replaceWranglerNameSource,
 	serializeConfigValue,
 	tsStringLiteral,
@@ -47,7 +49,8 @@ describe('template setup layouts', () => {
 		const placed = (paths: Record<string, string>) =>
 			Object.fromEntries(Object.entries(paths).map(([key, path]) => [key, place(path)]));
 
-		expect(placed(flat.files)).toEqual(workspace.files);
+		const { worker: _worker, ...files } = flat.files;
+		expect({ ...placed(files), worker: 'infra/product.ts' }).toEqual(workspace.files);
 		expect(placed(flat.guidance)).toEqual(workspace.guidance);
 		const { rootTests, ...creator } = flat.creator;
 		expect({ ...placed(creator), rootTests: rootTests.map(place) }).toEqual(workspace.creator);
@@ -1262,6 +1265,19 @@ name = "staging-worker"
 			replaceWranglerNameSource('[env.staging]\nname = "staging-worker"\n', 'new')
 		).toThrow(/found 0/);
 		expect(() => replaceWranglerNameSource('name = "a"\nname = "b"\n', 'new')).toThrow(/found 2/);
+	});
+
+	it('renames the Worker in the stack product config of the workspace tree', () => {
+		const source = readFileSync(new URL('../infra/product.ts', import.meta.url), 'utf8');
+		expect(replaceWorkerNameSource('infra/product.ts', source, 'northwind-labs')).toBe(
+			source.replace("name: 'saas-starter'", "name: 'northwind-labs'")
+		);
+	});
+
+	it('fails before writes when the product config names no Worker', () => {
+		expect(() =>
+			replaceWorkerNameSource('infra/product.ts', "export const STACK_NAME = 'X';\n", 'new')
+		).toThrow(/found 0/);
 	});
 
 	it('syncs only the lockfile root name', () => {

@@ -422,7 +422,7 @@ describe('route predicates', () => {
 		for (const file of [
 			'packages/backend/scripts/confect-dev.ts',
 			'packages/backend/scripts/confect-dev.test.ts',
-			'apps/web/scripts/deploy/platform.ts',
+			'apps/web/scripts/release/prepare.ts',
 			'apps/web/scripts/tsconfig.json'
 		]) {
 			expect(ROUTES['script-types'](file), file).toBe(true);

@@ -117,7 +117,7 @@ describe('canChangeLanding', () => {
 			'apps/web/scripts/lighthouse-budget.ts',
 			'apps/web/scripts/dev-test.ts',
 			'apps/web/lighthouse-budget.json',
-			'.github/workflows/e2e-preview-cf.yml'
+			'.github/workflows/deploy-stage.yml'
 		])
 			expect(canChangeLanding(['docs/x.md', file])).toBe(true);
 	});

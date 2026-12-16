@@ -376,7 +376,7 @@ export interface SetupLayout {
 		readonly manifest: typeof MANIFEST;
 		readonly lock: string;
 		readonly readme: string;
-		readonly wrangler: string;
+		readonly worker: string;
 		readonly site: string;
 		readonly legal: string;
 		readonly legalDates: string;
@@ -427,7 +427,7 @@ export const SETUP_LAYOUTS = {
 		workspacePattern: LITERAL_WORKSPACE,
 		files: {
 			...ROOT_FILES,
-			wrangler: 'wrangler.toml',
+			worker: 'wrangler.toml',
 			site: 'src/lib/config/site.ts',
 			legal: 'src/lib/config/legal.ts',
 			legalDates: 'src/lib/content/legal-content-dates.ts',
@@ -461,7 +461,7 @@ export const SETUP_LAYOUTS = {
 		workspacePattern: /^[\w.-]+(?:\/[\w.-]+)*(?:\/\*)?$/,
 		files: {
 			...ROOT_FILES,
-			wrangler: 'apps/web/wrangler.toml',
+			worker: 'infra/product.ts',
 			site: 'packages/product-config/src/config/site.ts',
 			legal: 'packages/product-config/src/config/legal.ts',
 			legalDates: 'apps/web/src/lib/content/legal-content-dates.ts',
@@ -1890,7 +1890,7 @@ export function updateLegalContentDatesSource(
 }
 
 // ---------------------------------------------------------------------------
-// README, wrangler, lockfile
+// README, worker name, lockfile
 // ---------------------------------------------------------------------------
 
 /** Escapes characters that would change the literal rendering of a Markdown heading. */
@@ -2380,6 +2380,23 @@ export function replaceWranglerNameSource(source: string, slug: string): string 
 	return source.slice(0, literalStart) + JSON.stringify(slug) + source.slice(literalEnd);
 }
 
+export function replaceProductNameSource(source: string, slug: string): string {
+	const pattern = /(\bPRODUCT = \{\s*name:[ \t]*)'[^'\\\r\n]*'/g;
+	const matches = source.match(pattern);
+	if (matches?.length !== 1) {
+		throw new Error(
+			`Expected exactly one PRODUCT name in infra/product.ts, found ${matches?.length ?? 0}`
+		);
+	}
+	return source.replace(pattern, `$1'${slug}'`);
+}
+
+export function replaceWorkerNameSource(file: string, source: string, slug: string): string {
+	return file.endsWith('.toml')
+		? replaceWranglerNameSource(source, slug)
+		: replaceProductNameSource(source, slug);
+}
+
 /** Synchronizes only the lockfile root name without recalculating dependencies. */
 export function replaceLockRootNameSource(source: string, slug: string): string {
 	const pattern = /("workspaces"\s*:\s*\{\s*""\s*:\s*\{\s*"name"\s*:\s*)"(?:[^"\\]|\\.)*"/g;
@@ -2464,7 +2481,7 @@ async function main() {
 	let layout: SetupLayout;
 	let packageFile: CanonicalFile;
 	let lockFile: CanonicalFile | undefined;
-	let wranglerFile: CanonicalFile;
+	let workerFile: CanonicalFile;
 	let readmeFile: CanonicalFile;
 	let siteFile: CanonicalFile;
 	let legalConfigFile: CanonicalFile;
@@ -2477,7 +2494,7 @@ async function main() {
 		layout = setupLayoutOf(JSON.parse(packageFile.source));
 		const { files, creator } = layout;
 		lockFile = inspectOptionalCanonicalFile(files.lock);
-		wranglerFile = inspectCanonicalFile(files.wrangler);
+		workerFile = inspectCanonicalFile(files.worker);
 		readmeFile = inspectCanonicalFile(files.readme);
 		siteFile = inspectCanonicalFile(files.site);
 		legalConfigFile = inspectCanonicalFile(files.legal);
@@ -2653,7 +2670,7 @@ async function main() {
 	nextLegalConfig.configuredBySetup = true;
 
 	let nextPackageJson: string;
-	let nextWrangler: string;
+	let nextWorker: string;
 	let nextReadme: string;
 	let nextSiteConfig: string;
 	let nextLegalDates: string;
@@ -2671,7 +2688,7 @@ async function main() {
 		pkg.name = slug;
 		pkg.author = operator;
 		nextPackageJson = JSON.stringify(pkg, null, '\t') + '\n';
-		nextWrangler = replaceWranglerNameSource(wranglerFile.source, slug);
+		nextWorker = replaceWorkerNameSource(layout.files.worker, workerFile.source, slug);
 		nextReadme = replaceReadmeSource(readmeFile.source, {
 			brand,
 			repository: repo,
@@ -2716,8 +2733,8 @@ async function main() {
 		console.log('  updated bun.lock (root name)');
 	}
 
-	replaceAtomically(wranglerFile, nextWrangler);
-	console.log('  updated wrangler.toml');
+	replaceAtomically(workerFile, nextWorker);
+	console.log(`  updated ${basename(layout.files.worker)}`);
 
 	replaceAtomically(readmeFile, nextReadme);
 	console.log('  updated README.md');

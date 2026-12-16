@@ -24,7 +24,6 @@ export default {
 		// The Confect CLI imports every group implementation from its generated registration.
 		// Scripts and test infrastructure
 		'scripts/*.ts',
-		'scripts/deploy/delete-preview.ts',
 		'scripts/release/{prepare,after-push,stack-inputs}.ts',
 		...e2eFiles,
 		'src/lib/server/test-fixtures/*.ts',
@@ -64,9 +63,6 @@ export default {
 		'esm-env',
 		// Imported by src/lib/components/ui/primitives.css for the shimmer and scroll-fade utilities.
 		'shadcn-svelte',
-		// Loaded by @sveltejs/adapter-auto when deploying to Vercel; the Vercel path stays
-		// alive through .github/workflows/e2e-preview-vercel.yml and vercel.json.
-		'@sveltejs/adapter-vercel',
 		'cloudflare'
 	],
 	ignoreBinaries: [],

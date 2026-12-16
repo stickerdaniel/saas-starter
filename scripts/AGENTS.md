@@ -27,9 +27,9 @@ Tests and checks should name the invariant, not mirror a current file list unles
 
 ## Deployment
 
-Deployment is push-driven through CI. Never deploy locally with Convex, Wrangler, Vercel, or the bare deploy script. `apps/web/scripts/deploy.ts` resolves the target and validated environment.
+Deployment is push-driven through `.github/workflows/deploy.yml`, which runs the Alchemy stack in `infra/` with the credentials of a GitHub environment. Never run `convex deploy`, `bun infra/deploy.ts` or `alchemy deploy` locally against a stage a workflow run may be writing.
 
-Cloudflare environment values are uploaded through `varlock-wrangler`. Never embed resolved sensitive values into the Worker bundle. Adapter-node and Vercel use their host runtime environment path; keep the Varlock secret-stripping guard intact.
+The stack uploads the Worker's environment as bindings: `apps/web/scripts/release/deploy-env.ts` lists the runtime items, and every other schema item stays off the Worker. Never embed resolved sensitive values into the Worker bundle. Adapter-node embeds the resolved manifest; keep the Varlock secret-stripping guard intact.
 
 ## Environment tooling
 

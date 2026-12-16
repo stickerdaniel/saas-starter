@@ -50,7 +50,7 @@ const LANDING_INDEPENDENT = [
 	/^apps\/web\/e2e\//,
 	new RegExp(String.raw`^(?!${SOURCES}).*\.(?:test|spec)\.ts$`),
 	new RegExp(String.raw`^(?!${SOURCES})(?:.*/)?test-fixtures/`),
-	/^\.github\/(?!workflows\/e2e-preview-cf\.yml$)/
+	/^\.github\/(?!workflows\/deploy-stage\.yml$)/
 ];
 
 const SOURCE = new RegExp(`^${SOURCES}`);

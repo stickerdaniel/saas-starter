@@ -11,8 +11,7 @@ vi.mock('../e2e/utils/convex-url', () => ({
 }));
 vi.mock('../e2e/utils/backend-readiness', () => ({ waitForBackendReady: vi.fn() }));
 vi.mock('../e2e/utils/preview-bypass', () => ({
-	fetchVercelBypassCookie: vi.fn(),
-	getPreviewBypass: () => ({ headers: { 'x-vercel-protection-bypass': 'test-bypass' } })
+	getPreviewBypass: () => ({ headers: { 'CF-Access-Client-Id': 'test-bypass' } })
 }));
 // Opening the ledger is the moment workers may start signing in.
 vi.mock('../e2e/utils/owned-test-data', () => ({
@@ -41,7 +40,7 @@ it('provisions the backend key through the preview cache before workers can sign
 		vi.fn(async (url: string, init?: RequestInit) => {
 			if (!url.endsWith('/convex/jwks')) throw new Error(`Unexpected request ${url}`);
 			const headers = new Headers(init?.headers);
-			if (headers.get('x-vercel-protection-bypass') !== 'test-bypass') {
+			if (headers.get('cf-access-client-id') !== 'test-bypass') {
 				return new Response(null, { status: 403 });
 			}
 			// A preview cache can serve the previous deployment's key without

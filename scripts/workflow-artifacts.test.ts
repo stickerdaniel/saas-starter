@@ -562,10 +562,8 @@ const SUPERSEDE_CASES: Record<string, (workflow: string) => SupersedeCase> = {
 	})
 };
 
-// Validation events a pull request causes. deployment_status is listed without
-// cases: its payload names no pull request or current head, so such a workflow
-// needs an exemption that states how it serializes instead.
-const PR_VALIDATION_EVENTS = new Set([...Object.keys(SUPERSEDE_CASES), 'deployment_status']);
+// Validation events a pull request causes.
+const PR_VALIDATION_EVENTS = new Set(Object.keys(SUPERSEDE_CASES));
 
 function resolveConcurrency(
 	concurrency: WorkflowConcurrency | string | undefined,
@@ -577,29 +575,6 @@ function resolveConcurrency(
 		group: toText(interpolate(declared.group, contexts)),
 		cancel: isTruthy(interpolate(declared['cancel-in-progress'] ?? false, contexts)),
 		queue: declared.queue
-	};
-}
-
-// A deployment as `gh api repos/stickerdaniel/saas-starter/deployments` returns it,
-// with the status the webhook adds, as seen by a job after `prepare` ran.
-function deploymentStatusJob(workflow: string, backendKey: string, runId: string) {
-	const ref = branchOf(1276);
-	const event = {
-		action: 'created',
-		deployment: { id: 6690704384, sha: NEWER_HEAD, ref, environment: 'Preview', task: 'deploy' },
-		deployment_status: {
-			state: 'success',
-			environment: 'Preview',
-			environment_url: 'https://saas-starter-git-preview.vercel.app'
-		}
-	};
-	return {
-		...githubContexts(workflow, 'deployment_status', event, `refs/heads/${ref}`, {
-			pr: 1276,
-			head: NEWER_HEAD,
-			runId
-		}),
-		needs: { prepare: { outputs: { 'backend-key': backendKey } } }
 	};
 }
 
@@ -622,42 +597,25 @@ function expectQueuedPerKey(
 // Workflows that queue, or stay ungrouped, instead of superseding. Each
 // entry asserts the behaviour it keeps, so an exemption cannot hide a gap.
 const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
-	// pull_request_target: each run deploys the fork's preview backend and then
-	// tests it, so pushes to one fork PR queue rather than cancel a deploy midway.
-	'e2e-fork-preview.yml': (workflow) => {
+	// Each pull request event deploys a stage and then tests it, so a newer push queues
+	// behind the stage's running deploy instead of cancelling it midway. Only the admitted
+	// job holds the stage group, so the workflow itself declares none.
+	'deploy.yml': (workflow) => {
+		expect(workflow.concurrency, 'no workflow group may cancel a stage writer').toBeUndefined();
 		const event = (pr: number, head: string, runId: string) =>
-			pullRequestEvent(workflow.name!, { pr, head, runId }, 'pull_request_target');
+			pullRequestEvent(workflow.name!, { pr, head, runId });
 		expectQueuedPerKey(
-			workflow.concurrency,
+			workflow.jobs['pull-request']?.concurrency,
 			event(1276, OLDER_HEAD, '1'),
 			event(1276, NEWER_HEAD, '2'),
 			event(1280, NEWER_HEAD, '3')
 		);
 	},
-	// deployment_status names no pull request or current head, so a workflow group
-	// cannot tell a late older deployment from the newest one and would let it
-	// cancel the newer run. The browser tests queue per preview backend. The two
-	// verdict writers queue per commit and post only for its newest deployment.
-	'e2e-preview-vercel.yml': (workflow) => {
-		expect(workflow.concurrency, 'no workflow group may cancel a newer deployment').toBeUndefined();
-		expectQueuedPerKey(
-			workflow.jobs.exclusive?.concurrency,
-			deploymentStatusJob(workflow.name!, 'backend-a', '1'),
-			deploymentStatusJob(workflow.name!, 'backend-a', '2'),
-			deploymentStatusJob(workflow.name!, 'backend-b', '3')
-		);
-		const [failed, aggregate] = [
-			['e2e-deploy-failed', 'backend-a', '1'],
-			['aggregate', 'backend-b', '2']
-		].map(([job, backend, runId]) =>
-			resolveConcurrency(
-				workflow.jobs[job!]?.concurrency,
-				deploymentStatusJob(workflow.name!, backend!, runId!)
-			)
-		);
-		expect(failed, 'the verdict writers of one commit queue in one group').toEqual(aggregate);
-		expect(failed).toMatchObject({ cancel: false, queue: 'max' });
-		expect(failed!.group).toContain(NEWER_HEAD);
+	// A called workflow runs under the group of the job that calls it.
+	'deploy-stage.yml': (workflow) => {
+		expect(workflow.concurrency).toBeUndefined();
+		for (const [id, job] of Object.entries(workflow.jobs))
+			expect(job.concurrency, `job ${id} runs under its caller's group`).toBeUndefined();
 	},
 	// The verdict reads the PR body of its triggering event, and `edited` and
 	// `synchronize` runs can enter concurrency out of order. Any group would let a
@@ -706,18 +664,6 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 			sweptOther!.group,
 			'sweeps for different preview runs never replace each other'
 		).not.toBe(swept!.group);
-	},
-	// Runs only when a pull request closes and deletes its preview backend; a
-	// later run for the same pull request waits instead of cancelling a deletion.
-	'delete-convex-preview.yml': (workflow) => {
-		const [first, second, other] = [
-			pullRequestEvent(workflow.name!, { pr: 1276, head: OLDER_HEAD, runId: '1' }),
-			pullRequestEvent(workflow.name!, { pr: 1276, head: NEWER_HEAD, runId: '2' }),
-			pullRequestEvent(workflow.name!, { pr: 1280, head: NEWER_HEAD, runId: '3' })
-		].map((contexts) => resolveConcurrency(workflow.concurrency, contexts));
-		expect(second!.group).toBe(first!.group);
-		expect(second!.cancel, 'a deletion is never cancelled').toBe(false);
-		expect(other!.group).not.toBe(first!.group);
 	}
 };
 
@@ -728,7 +674,7 @@ describe('pull request run supersession', () => {
 
 	it('finds the pull request validation workflows (parser sanity check)', () => {
 		expect(inScope.map(([file]) => file)).toContain('static-checks.yml');
-		expect(inScope.map(([file]) => file)).toContain('e2e-preview-cf.yml');
+		expect(inScope.map(([file]) => file)).toContain('deploy.yml');
 	});
 
 	it.each(Object.keys(SUPERSEDE_EXEMPTIONS))('keeps the exempt behaviour of %s', (file) => {
@@ -773,74 +719,6 @@ describe('pull request run supersession', () => {
 				newer!.group
 			);
 		}
-	});
-
-	// A push's Workers build deletes the branch's Convex preview a minute or two
-	// before its check run arrives, so the push itself must cancel the older E2E run.
-	it('a push cancels the preview E2E run of the older head build', () => {
-		const e2e = parsedWorkflow('e2e-preview-cf.yml');
-		const supersede = parsedWorkflow('supersede-preview-e2e.yml');
-		const olderBuild = resolveConcurrency(
-			e2e.concurrency,
-			checkRunEvent(e2e.name!, { pr: 1276, head: OLDER_HEAD, runId: '40809222801' })
-		)!.group;
-		const push = (run: RunFixture) =>
-			resolveConcurrency(supersede.concurrency, pullRequestEvent(supersede.name!, run))!;
-
-		const newer = push({ pr: 1276, head: NEWER_HEAD, runId: '40809070663' });
-		expect(newer.group, 'the push joins the older head build run').toBe(olderBuild);
-		expect(newer.cancel, 'the push cancels that run').toBe(true);
-		const isolated: Array<[string, RunFixture]> = [
-			['a rerun of the push', { pr: 1276, head: NEWER_HEAD, runId: '40809070663', attempt: 2 }],
-			['another pull request', { pr: 1280, head: NEWER_HEAD, runId: '40809070700' }],
-			[
-				'a fork branch of the same name',
-				{ pr: 1276, head: NEWER_HEAD, runId: '40809070800', headRepo: 'someone/saas-starter' }
-			]
-		];
-		for (const [label, run] of isolated) {
-			expect(push(run).group, `${label} must not cancel the head build run`).not.toBe(olderBuild);
-		}
-	});
-
-	// A failed build of the head SHA no longer touches the shared preview, so it
-	// must not cancel the head's run; it still reports the failed E2E status.
-	it.each(['failure', 'cancelled', 'skipped', 'timed_out'])(
-		'a %s build of the head never cancels the head build run',
-		(conclusion) => {
-			const e2e = parsedWorkflow('e2e-preview-cf.yml');
-			const head = resolveConcurrency(
-				e2e.concurrency,
-				checkRunEvent(e2e.name!, { pr: 1276, head: NEWER_HEAD, runId: '40809222845' })
-			)!.group;
-			const failed = checkRunEvent(e2e.name!, {
-				pr: 1276,
-				head: NEWER_HEAD,
-				runId: '40809222846',
-				conclusion
-			});
-			expect(resolveConcurrency(e2e.concurrency, failed)!.group).not.toBe(head);
-			expect(
-				runsWhen(e2e.jobs['e2e-build-failed']?.if, failed, {
-					success: true,
-					failure: false,
-					cancelled: false
-				}),
-				'the failed build still reports its E2E status'
-			).toBe(true);
-		}
-	);
-
-	// Closing a pull request deletes its Convex preview within seconds, while the
-	// branch's preview E2E run may still be testing it.
-	it('every preview deletion cancels the preview E2E run of the branch', () => {
-		const actions = (file: string) => triggers(parsedWorkflow(file)).pull_request?.types ?? [];
-		const deleting = actions('delete-convex-preview.yml');
-		expect(deleting, 'delete-convex-preview.yml names the actions that delete').not.toEqual([]);
-		expect(
-			actions('supersede-preview-e2e.yml'),
-			'supersede-preview-e2e.yml must trigger on every pull_request action that deletes the preview'
-		).toEqual(expect.arrayContaining(deleting));
 	});
 });
 
@@ -1265,147 +1143,102 @@ describe.skipIf(process.platform === 'win32')('lint job source identity', () => 
 	});
 });
 
-describe.skipIf(process.platform === 'win32')('superseded preview E2E cancellation', () => {
-	const jobs = parsedWorkflow('e2e-preview-cf.yml').jobs as Record<
-		string,
-		{ steps: Array<{ name?: string; run?: string }> }
-	>;
-	const steps = ['prepare', 'aggregate'].map((job) => {
-		const step = jobs[job]?.steps.find((candidate) => candidate.name?.includes('superseded'));
-		if (!step?.run) throw new Error(`${job} carries no supersession step`);
-		return { job, run: step.run };
-	});
-	const tested = 'a'.repeat(40);
+describe.skipIf(process.platform === 'win32')('preview status writer', () => {
+	const report = parsedWorkflow('deploy.yml').jobs.report as {
+		steps: Array<{ run?: string; env?: Record<string, string> }>;
+	};
+	const script = report.steps.find((step) => step.run?.includes('/statuses/'))?.run;
+	if (!script) throw new Error('deploy.yml report posts no status');
 
-	/** Runs the step against a fake `gh`; a cancel stops the step as the runner would. */
-	function run(script: string, branch: string, api: string) {
-		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'supersession-'));
+	/** Runs the step against a fake `gh` that names the pull request as `PULL`. */
+	function post(env: Record<string, string>) {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-writer-'));
 		try {
 			const log = path.join(dir, 'gh.log');
+			fs.mkdirSync(path.join(dir, 'infra'));
+			fs.writeFileSync(
+				path.join(dir, 'infra/product.ts'),
+				"export const PRODUCT = { name: 'starter' } as const;\n"
+			);
 			fs.writeFileSync(
 				path.join(dir, 'gh'),
 				[
 					'#!/bin/bash',
 					`echo "$*" >> ${JSON.stringify(log)}`,
-					'if [ "$1" = run ]; then kill -TERM "$PPID"; exit 0; fi',
-					'case "$FAKE_API" in',
-					'  HTTP*) echo "gh: failed ($FAKE_API)" >&2; exit 1 ;;',
-					'  *) echo "$FAKE_API" ;;',
-					'esac'
+					'case "$*" in *"/pulls/"*) echo "$PULL" ;; esac'
 				].join('\n'),
 				{ mode: 0o755 }
 			);
-			const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
-				cwd: dir,
-				env: {
-					PATH: `${dir}:${process.env.PATH}`,
-					GITHUB_REPOSITORY: REPOSITORY,
-					GITHUB_RUN_ID: '77',
-					E2E_EXPECTED_SHA: tested,
-					E2E_BRANCH: branch,
-					FAKE_API: api
-				},
-				encoding: 'utf-8',
-				timeout: 10_000
-			});
-			const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf-8').trim().split('\n') : [];
-			return { status: result.status, signal: result.signal, calls };
-		} finally {
-			fs.rmSync(dir, { recursive: true, force: true });
-		}
-	}
-
-	it.each(steps)('$job keeps a run whose build is still the branch head', ({ run: script }) => {
-		expect(run(script, 'feat/x', tested)).toMatchObject({ status: 0, calls: [expect.any(String)] });
-		expect(run(script, '', tested)).toMatchObject({ status: 0, calls: [] });
-	});
-
-	it.each(steps)('$job cancels a run once its branch moved or was deleted', ({ run: script }) => {
-		for (const api of [OLDER_HEAD, 'HTTP 404']) {
-			const result = run(script, 'feat/x', api);
-			expect(result.signal, api).toBe('SIGTERM');
-			expect(result.calls).toEqual([
-				`api repos/${REPOSITORY}/git/ref/heads/feat/x --jq .object.sha`,
-				'run cancel 77'
-			]);
-		}
-	});
-
-	it.each(steps)('$job fails instead of cancelling when the lookup fails', ({ run: script }) => {
-		const result = run(script, 'feat/x', 'HTTP 502');
-		expect(result.status).toBe(1);
-		expect(result.calls).not.toContain('run cancel 77');
-	});
-});
-
-describe.skipIf(process.platform === 'win32')('preview E2E status writers', () => {
-	const stepOf = (file: string, job: string) => {
-		const jobs = parsedWorkflow(file).jobs as Record<
-			string,
-			{ steps: Array<{ run?: string; env?: Record<string, string> }> }
-		>;
-		const step = jobs[job]?.steps.find((candidate) => candidate.run?.includes('/statuses/'));
-		if (!step?.run) throw new Error(`${file} ${job} posts no status`);
-		return step.run;
-	};
-
-	/** Runs the step against a fake `gh` that answers every read with `FAKE_API`. */
-	function post(script: string, env: Record<string, string>) {
-		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-writer-'));
-		try {
-			const log = path.join(dir, 'gh.log');
-			fs.writeFileSync(
-				path.join(dir, 'gh'),
-				['#!/bin/bash', `echo "$*" >> ${JSON.stringify(log)}`, 'echo "$FAKE_API"'].join('\n'),
-				{ mode: 0o755 }
+			const result = spawnSync(
+				'bash',
+				['--noprofile', '--norc', '-eo', 'pipefail', '-c', script!],
+				{
+					cwd: dir,
+					env: {
+						PATH: `${dir}:${process.env.PATH}`,
+						GITHUB_REPOSITORY: REPOSITORY,
+						GH_TOKEN: 'token',
+						PR_NUMBER: '1276',
+						HEAD_SHA: NEWER_HEAD,
+						SUITE: 'true',
+						STAGE_RESULT: 'success',
+						E2E: 'success',
+						LIGHTHOUSE: 'success',
+						WORKERS_SUBDOMAIN: 'zone',
+						RUN_URL: 'https://example.test/run',
+						PULL: `open ${NEWER_HEAD}`,
+						...env
+					},
+					encoding: 'utf-8',
+					timeout: 20_000
+				}
 			);
-			const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
-				cwd: dir,
-				env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: REPOSITORY, ...env },
-				encoding: 'utf-8',
-				timeout: 10_000
-			});
-			const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf-8').trim().split('\n') : [];
-			return { status: result.status, posts: calls.filter((call) => call.includes('/statuses/')) };
+			const text = fs.existsSync(log) ? fs.readFileSync(log, 'utf-8') : '';
+			const calls = text.trim().split('\n');
+			return {
+				status: result.status,
+				posts: calls.filter((call) => call.includes('/statuses/')),
+				comments: calls.filter((call) => call.includes('/comments')),
+				text
+			};
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
 	}
 
-	const vercel = (newest: string) => ({
-		HEAD_SHA: NEWER_HEAD,
-		DEPLOYMENT_ID: '4100',
-		DEPLOYMENT_ENVIRONMENT: 'Preview',
-		STATE: 'success',
-		DESCRIPTION: 'Complete preview E2E (vercel)',
-		TARGET_URL: 'https://example.test/run',
-		FAKE_API: newest
+	it('reports both verdicts on the tested head and links its stage', () => {
+		const result = post({});
+		expect(result.status).toBe(0);
+		expect(result.posts).toEqual([
+			expect.stringContaining('context=E2E Tests'),
+			expect.stringContaining('context=Lighthouse')
+		]);
+		for (const call of result.posts) {
+			expect(call).toContain(`statuses/${NEWER_HEAD}`);
+			expect(call).toContain('state=success');
+		}
+		expect(result.comments).toHaveLength(2);
+		expect(result.text).toContain('https://starter-pr-1276.zone.workers.dev');
 	});
 
-	it.each(['e2e-deploy-failed', 'aggregate'])(
-		'%s reports the Vercel verdict under its own context',
-		(job) => {
-			const result = post(stepOf('e2e-preview-vercel.yml', job), vercel('4100'));
-			expect(result.status).toBe(0);
-			expect(result.posts).toHaveLength(1);
-			expect(result.posts[0]).toContain('context=E2E Tests (Vercel)');
+	it.each([
+		['moved to a newer head', `open ${OLDER_HEAD}`],
+		['closed', `closed ${NEWER_HEAD}`]
+	])('posts nothing once the pull request %s', (_case, pull) => {
+		expect(post({ PULL: pull })).toMatchObject({ status: 0, posts: [], comments: [] });
+	});
+
+	it.each(['skipped', 'failure', 'cancelled', ''])(
+		'fails E2E Tests when the lanes ended %j',
+		(e2e) => {
+			const result = post({ E2E: e2e, STAGE_RESULT: 'failure' });
+			expect(result.posts.find((call) => call.includes('E2E Tests'))).toContain('state=failure');
+			expect(result.comments).toEqual([]);
 		}
 	);
 
-	it.each(['e2e-deploy-failed', 'aggregate'])(
-		'%s posts nothing once a redeploy of the commit superseded its deployment',
-		(job) => {
-			const result = post(stepOf('e2e-preview-vercel.yml', job), vercel('4101'));
-			expect(result).toEqual({ status: 0, posts: [] });
-		}
-	);
-
-	it('fails E2E Tests of a pull request build without a preview alias', () => {
-		const script = stepOf('e2e-preview-cf.yml', 'e2e-skipped');
-		const verdict = (branch: string) =>
-			post(script, { HEAD_SHA: NEWER_HEAD, HEAD_BRANCH: branch, DEFAULT_BRANCH: 'main' }).posts;
-		expect(verdict('feat/x')).toEqual([expect.stringContaining('state=failure')]);
-		expect(verdict('main')).toEqual([expect.stringContaining('state=success')]);
+	it('posts no test verdict for a project without the suite', () => {
+		expect(post({ SUITE: 'false' }).posts).toEqual([]);
 	});
 });
 

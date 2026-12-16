@@ -2,8 +2,6 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
-import auto from '@sveltejs/adapter-auto';
-import cloudflare from '@sveltejs/adapter-cloudflare';
 import node from '@sveltejs/adapter-node';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { CLOUDFLARE_SSR_ENTRY_CODE } from '@varlock/cloudflare-integration/ssr-entry-code';
@@ -13,7 +11,7 @@ import { DEV_FEATURES, type DevFeature } from '#repo/backend/shared/dev/features
 import { variables as envVariables } from './src/env.ts';
 import { buildContentSecurityPolicy } from './src/lib/security/csp.js';
 import { appVersion } from './scripts/app-version';
-import { buildAdapter, isCloudflareBuild, isPreviewBuild } from './scripts/build-target';
+import { isCloudflareBuild, isPreviewBuild } from './scripts/build-target';
 import { findAvailablePort, portlessOwnsPort } from './scripts/dev-ports';
 import {
 	LOCAL_CONVEX_BINARY_ASSETS,
@@ -162,15 +160,12 @@ export default defineConfig(async ({ command, mode }) => {
 	// version and the Sentry release.
 	const buildVersion = appVersion();
 
-	// Sentry is production-only. CF Workers Builds shares build env vars across the
-	// production and preview triggers, so PUBLIC_SENTRY_DSN would otherwise bake into
-	// preview and PR deploys: it loads the SDK on every public page (which destabilizes
-	// the public E2E run) and reports PR errors into the prod Sentry project. Non-production
-	// builds blank the Sentry vars. Blank, not delete: PUBLIC_SENTRY_DSN is a static public
-	// variable in src/env.ts, and SvelteKit rejects a missing value at build time. An empty
-	// string keeps the export but reads as falsy, so the SDK is still dead-code-eliminated.
-	// CLOUDFLARE_BUILD from the deploy stack decides, else the Workers Builds branch, as in
-	// scripts/cf-deploy.ts.
+	// Sentry is production-only. A PUBLIC_SENTRY_DSN baked into a preview build loads the SDK
+	// on every public page (which destabilizes the public E2E run) and reports PR errors into
+	// the prod Sentry project. Preview builds blank the Sentry vars. Blank, not delete:
+	// PUBLIC_SENTRY_DSN is a static public variable in src/env.ts, and SvelteKit rejects a
+	// missing value at build time. An empty string keeps the export but reads as falsy, so the
+	// SDK is still dead-code-eliminated. CLOUDFLARE_BUILD from the deploy stack decides.
 	if (isPreviewBuild()) {
 		for (const key of ['PUBLIC_SENTRY_DSN', 'SENTRY_AUTH_TOKEN', 'SENTRY_ORG', 'SENTRY_PROJECT']) {
 			process.env[key] = '';
@@ -232,7 +227,7 @@ export default defineConfig(async ({ command, mode }) => {
 		} = parseEnvFile(path.join(cwd, '.env.convex.local'));
 		const managedProviderUpdates = getManagedProviderUpdates(isTestMode ? {} : convexLocalEnv);
 		// convex-vite logs the names of the backend env values it sets, never the values.
-		if (!isTestMode && !process.env.WORKERS_CI) {
+		if (!isTestMode) {
 			printOptionalFeatureBanner({
 				convexEnv: convexLocalEnv,
 				viteEnv: loadedEnv
@@ -323,7 +318,7 @@ export default defineConfig(async ({ command, mode }) => {
 	// not matter for prerendered pages: they render unauthenticated and never use the
 	// Convex client. CI provides the real URL as a build secret.
 	if (mode === 'production' && !process.env.PUBLIC_CONVEX_URL) {
-		if (!process.env.CI && !process.env.WORKERS_CI) {
+		if (!process.env.CI) {
 			console.warn(
 				'[vite] PUBLIC_CONVEX_URL is not set. Using placeholder for prerendering. ' +
 					'Set PUBLIC_CONVEX_URL in .env.local for production builds.'
@@ -363,13 +358,14 @@ export default defineConfig(async ({ command, mode }) => {
 	const isolatedCacheDir = isTestMode ? `${kitOutDir}/vite` : undefined;
 
 	// On Cloudflare, varlock delivers env natively: the Workers loader reads the __VARLOCK_ENV
-	// binding at worker boot, and `varlock-wrangler` (both deploy scripts wrap it) uploads that
-	// binding at deploy time as worker vars + secrets. Nothing is embedded in the bundle, so no
-	// @sensitive value can reach the worker script, which Cloudflare serves over its API and
-	// archives per version. The adapter choice and this check read the same environment
-	// (scripts/build-target.ts), so Workers Builds and Pages get the loader and an explicit
-	// Node build never does. Only `vite build` emits the Worker: every other process that
-	// loads this config runs in Node, where the loader throws for the missing binding.
+	// binding at worker boot, and the deploy stack uploads that binding as worker vars +
+	// secrets. Nothing is embedded in the bundle, so no @sensitive value can reach the worker
+	// script, which Cloudflare serves over its API and archives per version. The stack's build
+	// map sets CLOUDFLARE_BUILD (scripts/build-target.ts), so a stack build gets the loader and
+	// a Node build never does. The stack's SvelteKit provider packages the Worker with its own
+	// adapter, so a stack build declares none. Only `vite build` emits the Worker: every other
+	// process that loads this config runs in Node, where the loader throws for the missing
+	// binding.
 	const cloudflareBuild = command === 'build' && isCloudflareBuild();
 	// Third-party notices for the browser build. One instance per config factory
 	// call, so the client plugin and its worker plugins share one accumulator.
@@ -383,14 +379,13 @@ export default defineConfig(async ({ command, mode }) => {
 	});
 
 	plugins.push(
-		// The other adapters (Vercel, adapter-node) have no equivalent upload step, so there
-		// the resolved manifest is serialized into the SSR bundle (ssrInjectMode below). It has
-		// to drop the plaintext of @sensitive vars, which write-only platform secrets (Convex
-		// deploy and preview keys, management token) would otherwise leave readable in the
-		// deployed artifact, and it must not overwrite the host's runtime values with the empty
-		// strings that stand in for them. buildStart runs after varlock's config reload and
-		// before the manifest is serialized, and mutates the same live binding
-		// varlockVitePlugin serializes. See scripts/strip-varlock-secrets.ts.
+		// adapter-node has no equivalent upload step, so there the resolved manifest is
+		// serialized into the SSR bundle (ssrInjectMode below). It has to drop the plaintext of
+		// @sensitive vars, which write-only platform secrets (the Convex deploy key) would
+		// otherwise leave readable in the deployed artifact, and it must not overwrite the
+		// host's runtime values with the empty strings that stand in for them. buildStart runs
+		// after varlock's config reload and before the manifest is serialized, and mutates the
+		// same live binding varlockVitePlugin serializes. See scripts/strip-varlock-secrets.ts.
 		{
 			name: 'strip-varlock-sensitive-manifest-values',
 			apply: 'build',
@@ -400,10 +395,10 @@ export default defineConfig(async ({ command, mode }) => {
 				}
 			}
 		},
-		// Cloudflare: inject the Workers loader and embed no blob. Vercel/adapter-node
-		// production: embed the resolved-env blob (their only delivery channel), prepared
-		// above. Dev: init-only. An empty ssrEntryCode turns off varlock's own adapter
-		// detection, which would inject the loader whenever adapter-cloudflare is configured.
+		// Cloudflare: inject the Workers loader and embed no blob. adapter-node production:
+		// embed the resolved-env blob (its only delivery channel), prepared above. Dev:
+		// init-only. An empty ssrEntryCode turns off varlock's own adapter detection, which
+		// would inject the loader whenever a Cloudflare adapter is configured.
 		varlockVitePlugin(
 			cloudflareBuild
 				? { ssrEntryCode: [CLOUDFLARE_SSR_ENTRY_CODE], isCloudflareTarget: true }
@@ -414,7 +409,7 @@ export default defineConfig(async ({ command, mode }) => {
 		tailwindcss(),
 		...(devtoolsEnabled ? [svelteDevtools()] : []),
 		sveltekit({
-			adapter: { cloudflare, node, auto }[command === 'build' ? buildAdapter() : 'node'](),
+			...(!cloudflareBuild && { adapter: node() }),
 			...(isolatedOutDir && {
 				outDir: isolatedOutDir,
 				// node_modules/$app/tsconfig.json stays shared. Its rootDirs keep naming the dev
@@ -438,7 +433,7 @@ export default defineConfig(async ({ command, mode }) => {
 			// object-src and base-uri stay enforced (a <meta> on prerendered pages, a header on SSR
 			// pages). script-src runs report-only and reports to Sentry only when PUBLIC_SENTRY_DSN
 			// is set at build time. frame-ancestors cannot ride a <meta> tag, so it lives in
-			// hooks.server.ts, _headers and vercel.json. See src/lib/security/csp.js. script-src
+			// hooks.server.ts and _headers. See src/lib/security/csp.js. script-src
 			// hashes derive from the inline scripts of the app template. Evaluated after the
 			// preview-build Sentry blanking above.
 			csp: buildContentSecurityPolicy({

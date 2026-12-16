@@ -7,8 +7,6 @@ import { describe, expect, it } from 'vitest';
 
 function evaluateConfig(cwd: string, hostEnvironment: Record<string, string> = {}) {
 	const env = { ...process.env };
-	delete env.WORKERS_CI_COMMIT_SHA;
-	delete env.VERCEL_GIT_COMMIT_SHA;
 	delete env.APP_BUILD_SHA;
 	Object.assign(env, hostEnvironment);
 	const moduleUrl = pathToFileURL(path.resolve('scripts/app-version.ts')).href;
@@ -74,17 +72,14 @@ describe('kit.version config', () => {
 		}
 	);
 
-	it('prefers the Workers commit SHA over the Vercel commit SHA', () => {
+	it('names the version after the commit the build host passes', () => {
 		const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'version-config-host-sha-'));
 
 		try {
-			const result = evaluateConfig(directory, {
-				WORKERS_CI_COMMIT_SHA: 'workers-commit',
-				VERCEL_GIT_COMMIT_SHA: 'vercel-commit'
-			});
+			const result = evaluateConfig(directory, { APP_BUILD_SHA: 'image-commit' });
 
 			expect(result.status).toBe(0);
-			expect(result.stdout.trim()).toBe('workers-commit');
+			expect(result.stdout.trim()).toBe('image-commit');
 			expect(result.stderr).toBe('');
 		} finally {
 			fs.rmSync(directory, { recursive: true, force: true });

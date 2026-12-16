@@ -448,8 +448,8 @@ interface ArchiveContract {
 
 /**
  * The contract of each `templateSetupVersion`: the files setup reads and the tree the creator
- * admits. Version 3 holds the version 2 files at their workspace paths, with the four files that
- * its setup and its first install read.
+ * admits. Version 3 holds the version 2 files at their workspace paths, with the stack product
+ * config in place of wrangler.toml and the four files that its setup and its first install read.
  */
 export const ARCHIVE_CONTRACTS = {
 	2: {
@@ -473,7 +473,7 @@ export const ARCHIVE_CONTRACTS = {
 			'package.json',
 			'bun.lock',
 			'scripts/template-setup.ts',
-			'apps/web/wrangler.toml',
+			'infra/product.ts',
 			'README.md',
 			'packages/product-config/src/config/site.ts',
 			'packages/product-config/src/config/legal.ts',

@@ -623,7 +623,7 @@ describe('template profiles', () => {
 			if (run.list !== undefined) {
 				expect(run.setup.slice(-2)).toEqual(['--without-tests', `--archive-files=${run.list}`]);
 				expect(run.listed).toEqual(
-					expect.arrayContaining(['apps/web/wrangler.toml', 'packages/ui/package.json'])
+					expect.arrayContaining(['infra/product.ts', 'packages/ui/package.json'])
 				);
 			}
 			expect(run.installs).toEqual([['install'], ['install', '--frozen-lockfile']]);

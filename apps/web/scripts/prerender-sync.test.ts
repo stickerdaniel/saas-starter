@@ -11,9 +11,10 @@ import {
 import {
 	renderLanguageCodes,
 	renderBrowserTranslations,
-	renderErrorTranslations,
-	renderWranglerConfig
+	renderErrorTranslations
 } from './sync-locales';
+import { stackInput } from './release/stack-inputs';
+import { SUPPORTED_LANGUAGE_CODES } from '../src/lib/i18n/language-codes.generated.js';
 import { testExecutable } from '@repo/tooling/testing/src/test-executable.ts';
 import { prerender as marketingPrerender } from '../src/routes/[[lang]]/(marketing)/+layout';
 
@@ -40,9 +41,10 @@ describe('locale-derived configuration', () => {
 		expect(generated).toBe(renderStaticTranslations());
 	});
 
-	it('keeps Cloudflare negotiated routes generated', () => {
-		const wrangler = fs.readFileSync(path.resolve('wrangler.toml'), 'utf8');
-		expect(wrangler).toBe(renderWranglerConfig(wrangler));
+	it('runs the Worker first on every negotiated language route of the deploy stack', () => {
+		expect(stackInput(['routes'], {})).toEqual(
+			SUPPORTED_LANGUAGE_CODES.flatMap((code) => [`/${code}`, `/${code}/*`])
+		);
 	});
 
 	it('keeps the browser translation assets generated', () => {
@@ -69,14 +71,12 @@ describe('locale-derived configuration', () => {
 				fileURLToPath(import.meta.resolve('@repo/product-config/testing/package.json'))
 			);
 			const manifest = fileURLToPath(import.meta.resolve('@repo/tooling/src/catalog-manifest.ts'));
-			const staleWrangler = 'run_worker_first = []\n';
 			const expected = {
 				'packages/product-config/src/i18n/static-translations.generated.ts':
 					renderStaticTranslations(),
 				'apps/web/src/lib/i18n/language-codes.generated.js': renderLanguageCodes(),
 				'apps/web/src/lib/i18n/browser-translations.generated.ts': renderBrowserTranslations(),
-				'apps/web/src/lib/i18n/error-translations.generated.json': await renderErrorTranslations(),
-				'apps/web/wrangler.toml': renderWranglerConfig(staleWrangler)
+				'apps/web/src/lib/i18n/error-translations.generated.json': await renderErrorTranslations()
 			};
 			const copies: Array<readonly [string, string]> = [
 				[path.resolve('scripts/sync-locales.ts'), 'apps/web/scripts/sync-locales.ts'],
@@ -122,10 +122,7 @@ describe('locale-derived configuration', () => {
 			}
 			for (const file of Object.keys(expected)) {
 				fs.mkdirSync(path.dirname(path.join(tree, file)), { recursive: true });
-				fs.writeFileSync(
-					path.join(tree, file),
-					file.endsWith('wrangler.toml') ? staleWrangler : 'stale\n'
-				);
+				fs.writeFileSync(path.join(tree, file), 'stale\n');
 			}
 
 			const result = spawnSync(testExecutable('bun'), ['run', 'i18n:sync'], {

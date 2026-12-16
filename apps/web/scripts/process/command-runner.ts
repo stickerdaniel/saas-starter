@@ -254,7 +254,7 @@ function validateSpec(spec: CommandSpec): void {
 	if (spec.command.trim() === '') throw new TypeError('command must not be empty');
 	if (spec.command === 'bunx' && spec.args?.some((arg) => /\s/.test(arg))) {
 		throw new TypeError(
-			'bunx splits arguments at whitespace on Cloudflare Workers Builds, where it is the script `bun x $@`. Run `bun x <package>` for an argument with whitespace.'
+			'bunx splits arguments at whitespace on hosts where it is the script `bun x $@`. Run `bun x <package>` for an argument with whitespace.'
 		);
 	}
 	assertNonNegative('timeoutMs', spec.timeoutMs);

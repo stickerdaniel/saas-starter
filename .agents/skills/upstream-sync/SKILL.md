@@ -35,6 +35,7 @@ for that area (`gh pr list --repo "$(git remote get-url upstream)" --search <are
 there is the default answer: port it from the PR head and name the PR in the sync PR body.
 
 - A candidate commit touches a file this fork has heavily rewritten (auth, schema, deploy config). Show the diff; do not auto-apply.
+- The range reaches the deploy switch (tag `deploy-scripts-final`). Sync to the tag first, then follow [reference/deploy-switch.md](reference/deploy-switch.md).
 - Fork-point detection returns a `closest-tree GUESS` or an `UNCONFIRMED` shared-history point. Confirm the commit with the human and record it as `forkPoint` in `.upstream-sync.json` before proceeding.
 - A ported commit needs an env var that does not exist as a preview deployment default.
 - A commit adds a capability this fork does not have and the case against it is that the

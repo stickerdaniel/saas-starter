@@ -5,7 +5,8 @@
  *
  * Without a flag, the copy gets the exporter, a non-frozen install that reconciles bun.lock, a frozen install,
  * Confect codegen, the backend inventory, the clean-output check of the codegen, the lint scope,
- * the knip scope, the types scope and the build. The check fails when a step fails,
+ * the knip scope, the types scope and the build. The check fails when a step fails, when the
+ * stage workflow of the copy would run a job or step on a path the sets removed,
  * when the backend inventory of the copy differs from the full tree's minus the entries the sets
  * remove, or when the copy differs from the full tree outside the export contract: every tracked
  * path of the removed sets is gone, and of the other tracked files only `contractFiles` may
@@ -16,9 +17,18 @@
  * version, and every tooling test under `vitest.tooling.config.ts`.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { profileJobs, profileViolations } from './deploy-workflows';
 import { deletePathSets, reduceManifest, trackedFiles } from './export-profile';
 import {
 	inPathSets,
@@ -169,6 +179,13 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 		writeFileSync(manifest, reduceManifest(readFileSync(manifest, 'utf8'), sets, workspace));
 	}
 	console.log(`Exported ${copy} without ${sets.join(', ')}: ${deleted.length} paths deleted.`);
+	const present = (path: string) => existsSync(join(copy, path));
+	const unreachable = profileViolations(copy, present);
+	if (unreachable.length > 0)
+		fail(
+			`The deploy workflow of the export runs steps on removed paths:\n${unreachable.join('\n')}`
+		);
+	console.log(`== The deploy workflow of the export runs ${profileJobs(copy, present).join(', ')}`);
 
 	step(copy, 'Reconcile bun.lock', 'bun', 'install');
 	step(copy, 'Frozen install', 'bun', 'install', '--frozen-lockfile');

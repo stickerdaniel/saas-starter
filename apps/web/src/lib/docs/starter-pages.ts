@@ -7,7 +7,6 @@ export const STARTER_PAGES: readonly DocsPageEntry[] = [
 	{ source: 'docs/deployment/README.md', slug: 'deployment', section: 'Deployment' },
 	{ source: 'docs/deployment/previews.md', slug: 'deployment/previews', section: 'Deployment' },
 	{ source: 'docs/deployment/cloudflare.md', slug: 'deployment/cloudflare', section: 'Deployment' },
-	{ source: 'docs/deployment/vercel.md', slug: 'deployment/vercel', section: 'Deployment' },
 	{ source: 'docs/deployment/production.md', slug: 'deployment/production', section: 'Deployment' },
 	{
 		source: 'docs/deployment/self-hosted.md',

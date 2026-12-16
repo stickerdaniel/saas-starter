@@ -8,7 +8,7 @@ import { defaultTreeAdapter as tree, parse } from 'parse5';
  *
  * Enforced everywhere today: object-src 'none' and base-uri 'self' (via the csp
  * option below) plus frame-ancestors 'none' (header-only, set in hooks.server.ts and
- * mirrored in _headers / vercel.json because it cannot ride a <meta> tag).
+ * mirrored in _headers because it cannot ride a <meta> tag).
  *
  * script-src runs in REPORT-ONLY: it does not block anything yet, it only
  * collects violation reports so the policy can be validated before a later

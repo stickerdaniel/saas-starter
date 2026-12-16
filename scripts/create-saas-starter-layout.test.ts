@@ -34,6 +34,11 @@ const VERSION_3_INPUTS = [
 
 const starterWorkspaces = Object.keys(WORKSPACES) as StarterWorkspace[];
 
+const place = (path: string) =>
+	path === SETUP_LAYOUTS[2].files.worker
+		? SETUP_LAYOUTS[3].files.worker
+		: BASE_TABLE.place(path)?.to;
+
 function tableArchive(omit?: string) {
 	const flat = [
 		...validTemplateEntries(),
@@ -41,7 +46,7 @@ function tableArchive(omit?: string) {
 	];
 	const moved = flat.flatMap((entry) => {
 		const path = entry.path.slice('root/'.length);
-		const to = BASE_TABLE.place(path)?.to;
+		const to = place(path);
 		if (to === null) return [];
 		if (path === 'package.json') return [{ ...entry, data: workspaceManifest({}) }];
 		return [{ ...entry, path: `root/${to ?? path}` }];
@@ -58,12 +63,10 @@ function tableArchive(omit?: string) {
 }
 
 describe('the creator as a consumer of the version 3 table', () => {
-	it('names each version 3 file where the table places its flat file', () => {
+	it('names each version 3 file where the table places its flat file, with the stack product config for wrangler.toml', () => {
 		const flat = [...ARCHIVE_CONTRACTS[2].requiredFiles, ...VERSION_3_INPUTS];
 
-		expect(flat.map((path) => BASE_TABLE.place(path)?.to)).toEqual([
-			...ARCHIVE_CONTRACTS[3].requiredFiles
-		]);
+		expect(flat.map(place)).toEqual([...ARCHIVE_CONTRACTS[3].requiredFiles]);
 	});
 
 	it('validates the archive the table makes of the flat fixture, and version 2 refuses it', async () => {

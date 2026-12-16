@@ -47,18 +47,15 @@ async function navigationRedirect(request: Request, response: Response): Promise
 
 export const BUILD_IDENTITY_HEADERS = {
 	sourceSha: 'x-preview-source-sha',
-	buildUuid: 'x-preview-build-uuid',
 	authUpstream: 'x-preview-auth-upstream'
 } as const;
 
 export const SourceSha = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/i));
-export const BuildUuid = Schema.String.check(Schema.isUUID());
 
 const decodeDiscovery = Schema.decodeUnknownOption(
 	Schema.fromJsonString(
 		Schema.Struct({
-			sourceSha: Schema.optional(SourceSha),
-			buildUuid: Schema.optional(BuildUuid)
+			sourceSha: Schema.optional(SourceSha)
 		})
 	)
 );
@@ -67,9 +64,8 @@ function buildIdentityHeaders(discoveryText: unknown, convexSiteUrl: string): He
 	const document = decodeDiscovery(discoveryText);
 	if (Option.isNone(document)) return null;
 	const headers = new Headers();
-	const { sourceSha, buildUuid } = document.value;
+	const { sourceSha } = document.value;
 	if (sourceSha) headers.set(BUILD_IDENTITY_HEADERS.sourceSha, sourceSha);
-	if (buildUuid) headers.set(BUILD_IDENTITY_HEADERS.buildUuid, buildUuid);
 	const upstream = URL.parse(convexSiteUrl)?.host;
 	if (upstream) headers.set(BUILD_IDENTITY_HEADERS.authUpstream, upstream);
 	return headers;

@@ -43,7 +43,7 @@ if (
 }
 const hasOverrideUrl = !!process.env.E2E_OVERRIDE_SITE_URL;
 
-// Preview bypass headers for protected preview deployments (Vercel or Cloudflare Access)
+// Preview bypass headers for preview deployments behind Cloudflare Access
 const bypass = getPreviewBypass();
 
 // A spec that reads data other specs write without an owner filter belongs here:

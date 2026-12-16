@@ -269,13 +269,13 @@ const READ_FROM_THE_CHECKOUT = {
 		'packages/tooling/package.json',
 		'packages/create-saas-starter/package.json'
 	],
-	'scripts/template-setup.test.ts': [...TEMPLATE_FIXTURE_READS],
+	'scripts/template-setup.test.ts': [...TEMPLATE_FIXTURE_READS, 'infra/product.ts'],
 	'scripts/template-setup.integration.test.ts': [
 		...TEMPLATE_FIXTURE_READS,
 		'package.json',
 		'README.md',
 		'bun.lock',
-		'apps/web/wrangler.toml',
+		'infra/product.ts',
 		'packages/product-config/src/config/legal.ts',
 		'packages/product-config/src/config/site.ts',
 		'apps/web/src/lib/content/legal-content-dates.ts',

@@ -7,7 +7,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const languageCodesPath = path.join(root, 'src/lib/i18n/language-codes.generated.js');
 const browserTranslationsPath = path.join(root, 'src/lib/i18n/browser-translations.generated.ts');
 const errorTranslationsPath = path.join(root, 'src/lib/i18n/error-translations.generated.json');
-const wranglerPath = path.join(root, 'wrangler.toml');
 const CATALOGS = '@repo/product-config/src/i18n';
 
 export const localeCodes = SUPPORTED_LANGUAGES.map((language) => language.code);
@@ -41,24 +40,10 @@ export async function renderErrorTranslations(): Promise<string> {
 
 export const workerRoutes = localeCodes.flatMap((code) => [`/${code}`, `/${code}/*`]);
 
-export function workerRoutesLine(): string {
-	return `run_worker_first = [${workerRoutes.map((route) => JSON.stringify(route)).join(', ')}]`;
-}
-
-export function renderWranglerConfig(current: string): string {
-	const next = current.replace(/^run_worker_first\s*=.*$/m, workerRoutesLine());
-	if (next === current && !current.includes(workerRoutesLine())) {
-		throw new Error('wrangler.toml has no run_worker_first assignment');
-	}
-	return next;
-}
-
 async function sync(): Promise<void> {
 	await writeFile(languageCodesPath, renderLanguageCodes());
 	await writeFile(browserTranslationsPath, renderBrowserTranslations());
 	await writeFile(errorTranslationsPath, await renderErrorTranslations());
-	const wrangler = await readFile(wranglerPath, 'utf8');
-	await writeFile(wranglerPath, renderWranglerConfig(wrangler));
 	console.log(`Synced locales: ${localeCodes.join(', ')}`);
 }
 

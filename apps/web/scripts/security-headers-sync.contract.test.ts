@@ -3,16 +3,14 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Security headers are defined in THREE places that must stay in sync:
+ * Security headers are defined in TWO places that must stay in sync:
  * 1. _headers file (project root) — for static/prerendered assets served by CF Workers
  * 2. hooks.server.ts handleSecurityHeaders — for SSR responses
- * 3. vercel.json headers[] — for static assets served by Vercel (the _headers
- *    file is CF/Netlify-only, so without this Vercel static assets get none)
  *
- * If one is updated without the others, some responses will be missing headers.
+ * If one is updated without the other, some responses will be missing headers.
  *
  * Content-Security-Policy is the one header not fully expressed here: script-src/
- * object-src/base-uri live in the SvelteKit csp option (vite.config.ts), so all three
+ * object-src/base-uri live in the SvelteKit csp option (vite.config.ts), so both
  * sources below carry only the header-only frame-ancestors directive. On SSR the hook
  * appends it to the CSP header SvelteKit already set (a merge, not an overwrite),
  * so it is matched via its fallback literal rather than a plain set().
@@ -73,20 +71,6 @@ function parseHooksHeaders(content: string): Map<string, string> {
 	return headers;
 }
 
-function parseVercelHeaders(content: string): Map<string, string> {
-	const config = JSON.parse(content) as {
-		headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
-	};
-	const headers = new Map<string, string>();
-
-	const globalBlock = config.headers?.find((entry) => entry.source === '/(.*)');
-	for (const { key, value } of globalBlock?.headers ?? []) {
-		headers.set(key.toLowerCase(), value);
-	}
-
-	return headers;
-}
-
 // Canonical security header set; every source must carry exactly these.
 const EXPECTED = new Map<string, string>([
 	['x-content-type-options', 'nosniff'],
@@ -106,22 +90,20 @@ const EXPECTED = new Map<string, string>([
 interface HeaderSources {
 	_headers: string;
 	'hooks.server.ts': string;
-	'vercel.json': string;
 }
 
-/** Every header on which the three sources disagree with the canonical set or each other. */
+/** Every header on which the two sources disagree with the canonical set or each other. */
 function headerMismatches(sources: HeaderSources): string[] {
 	const parsed = {
 		_headers: parseHeadersFile(sources['_headers']),
-		'hooks.server.ts': parseHooksHeaders(sources['hooks.server.ts']),
-		'vercel.json': parseVercelHeaders(sources['vercel.json'])
+		'hooks.server.ts': parseHooksHeaders(sources['hooks.server.ts'])
 	};
 	const mismatches: string[] = [];
 	for (const [source, headers] of Object.entries(parsed)) {
 		for (const [name, value] of EXPECTED) {
 			if (headers.get(name) !== value) mismatches.push(`${source} missing/mismatched "${name}"`);
 		}
-		// No source may carry a security header the others lack.
+		// No source may carry a security header the other lacks.
 		for (const [name, value] of headers) {
 			for (const [other, otherHeaders] of Object.entries(parsed)) {
 				if (otherHeaders.get(name) !== value) {
@@ -136,11 +118,10 @@ function headerMismatches(sources: HeaderSources): string[] {
 describe('security headers sync', () => {
 	const sources: HeaderSources = {
 		_headers: fs.readFileSync(path.resolve('_headers'), 'utf-8'),
-		'hooks.server.ts': fs.readFileSync(path.resolve('src/hooks.server.ts'), 'utf-8'),
-		'vercel.json': fs.readFileSync(path.resolve('vercel.json'), 'utf-8')
+		'hooks.server.ts': fs.readFileSync(path.resolve('src/hooks.server.ts'), 'utf-8')
 	};
 
-	it('_headers, hooks.server.ts, and vercel.json define the same security headers', () => {
+	it('_headers and hooks.server.ts define the same security headers', () => {
 		expect(headerMismatches(sources)).toEqual([]);
 	});
 

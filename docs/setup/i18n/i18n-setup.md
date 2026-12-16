@@ -53,9 +53,9 @@ Self-hosting gives you unlimited keys and full control. The easiest way is using
 
 4. **Generate a new API key** in your self-hosted Tolgee instance (Project Settings → API keys)
 
-5. **Update Vercel environment variables** with the new `TOLGEE_API_KEY`
+5. **Update the `TOLGEE_API_KEY` secret** of the `production` and `preview` GitHub environments
 
-That's it! The deploy script (`apps/web/scripts/deploy.ts`) automatically reads from `.tolgeerc`, so no code changes needed.
+That's it! The deploy-time sync (`apps/web/scripts/release/translations.ts`) automatically reads from `.tolgeerc`, so no code changes needed.
 
 ## Quick Start
 

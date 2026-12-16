@@ -94,7 +94,7 @@ const WINDOWS_LIFECYCLE_DEPENDENCIES = [
 	'packages/product-config/src/config/legal.ts',
 	'packages/product-config/src/config/site.ts',
 	'README.md',
-	'apps/web/wrangler.toml',
+	'infra/product.ts',
 	'packages/create-saas-starter/scripts/test-packed.ts',
 	'knowledge-policy.config.ts',
 	'.agents/skills/upstream-sync/layout/v3.ts',

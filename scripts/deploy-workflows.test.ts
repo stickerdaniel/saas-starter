@@ -1,0 +1,328 @@
+// @vitest-environment node
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { inPathSets } from '../packages/tooling/src/path-sets';
+import {
+	interpolate,
+	runsWhen,
+	type ExpressionContexts,
+	type ExpressionValue
+} from './github-expression';
+import {
+	profileJobs,
+	profileViolations,
+	readWorkflow,
+	STAGE_WORKFLOW,
+	suiteMarker,
+	type Job,
+	type Workflow
+} from './deploy-workflows';
+import { trackedFiles } from './export-profile';
+import { SETUP_LAYOUTS } from './template-setup';
+
+const root = resolve(import.meta.dirname, '..');
+const REPOSITORY = 'stickerdaniel/saas-starter';
+const FORK = 'contributor/saas-starter';
+const HEAD = '53788f8c9bb606f1f97426c404d13a8d229b718f';
+const BASE = '7ff20deb5c83d5300191b2d8bc97e9d91b456f8e';
+const NUMBER = 7;
+
+const pullRequest = (headRepo: string) => ({
+	pull_request: {
+		number: NUMBER,
+		head: { sha: HEAD, repo: { full_name: headRepo } },
+		base: { sha: BASE, repo: { full_name: REPOSITORY } }
+	},
+	repository: { default_branch: 'main' }
+});
+
+const EVENTS = {
+	'a push to main': { name: 'push', ref: 'refs/heads/main', event: {} },
+	'a push to another branch': { name: 'push', ref: 'refs/heads/feature', event: {} },
+	'a pull request': {
+		name: 'pull_request',
+		ref: `refs/pull/${NUMBER}/merge`,
+		event: pullRequest(REPOSITORY)
+	},
+	'a fork pull request': {
+		name: 'pull_request',
+		ref: `refs/pull/${NUMBER}/merge`,
+		event: pullRequest(FORK)
+	},
+	'a fork pull request target': {
+		name: 'pull_request_target',
+		ref: 'refs/heads/main',
+		event: pullRequest(FORK)
+	},
+	'a pull request target': {
+		name: 'pull_request_target',
+		ref: 'refs/heads/main',
+		event: pullRequest(REPOSITORY)
+	},
+	'a dispatch on main': { name: 'workflow_dispatch', ref: 'refs/heads/main', event: {} },
+	'a schedule': { name: 'schedule', ref: 'refs/heads/main', event: {} }
+} as const;
+
+type EventName = keyof typeof EVENTS;
+
+const contexts = (event: EventName): ExpressionContexts => ({
+	github: {
+		event_name: EVENTS[event].name,
+		ref: EVENTS[event].ref,
+		event: EVENTS[event].event,
+		repository: REPOSITORY,
+		sha: BASE
+	}
+});
+
+const SUCCESS = { success: true, failure: false, cancelled: false };
+
+const files = readdirSync(resolve(root, '.github/workflows')).filter((file) =>
+	/\.ya?ml$/.test(file)
+);
+const workflows = new Map(
+	files.map((file) => [
+		`.github/workflows/${file}`,
+		readWorkflow(root, `.github/workflows/${file}`)
+	])
+);
+
+const calledWorkflow = (job: Job): Workflow | undefined =>
+	job.uses?.startsWith('./') ? workflows.get(job.uses.slice(2)) : undefined;
+
+const environmentName = (job: Job) =>
+	typeof job.environment === 'string' ? job.environment : job.environment?.name;
+
+const withInputs = (job: Job, event: EventName) =>
+	Object.fromEntries(
+		Object.entries(job.with ?? {}).map(([name, value]) => [
+			name,
+			interpolate(value, contexts(event))
+		])
+	);
+
+function environments(job: Job, event: EventName): string[] {
+	const called = calledWorkflow(job);
+	if (!called) {
+		const name = environmentName(job);
+		return name === undefined ? [] : [String(interpolate(name, contexts(event)))];
+	}
+	const inputs: ExpressionValue = withInputs(job, event);
+	return Object.values(called.jobs).flatMap((inner) => {
+		const name = environmentName(inner);
+		return name === undefined ? [] : [String(interpolate(name, { inputs }))];
+	});
+}
+
+const jobs = [...workflows].flatMap(([file, workflow]) =>
+	Object.entries(workflow.jobs).map(([id, job]) => ({ file, id, job, workflow }))
+);
+
+const runs = (job: Job, event: EventName) => runsWhen(job.if, contexts(event), SUCCESS);
+
+const triggeredBy = (workflow: Workflow, event: EventName) => EVENTS[event].name in workflow.on;
+
+describe('production deploy', () => {
+	const production = jobs.filter(({ job, workflow }) =>
+		(Object.keys(EVENTS) as EventName[]).some(
+			(event) => triggeredBy(workflow, event) && environments(job, event).includes('production')
+		)
+	);
+
+	it('finds the production deploy (parser sanity check)', () => {
+		expect(production.map(({ file, id }) => `${file}#${id}`)).toEqual([
+			'.github/workflows/deploy.yml#production'
+		]);
+	});
+
+	it.each(Object.keys(EVENTS) as EventName[])(
+		'starts the production environment on %s only when it is a push to main',
+		(event) => {
+			for (const { file, id, job, workflow } of production)
+				expect(triggeredBy(workflow, event) && runs(job, event), `${file}#${id}`).toBe(
+					event === 'a push to main'
+				);
+		}
+	);
+});
+
+const PULL_REQUEST_CODE = /pull_request\.head\.sha|inputs\.sha/;
+
+const checksOutPullRequestCode = (job: Job) =>
+	(job.steps ?? []).some(
+		(step) =>
+			step.uses?.startsWith('actions/checkout@') &&
+			PULL_REQUEST_CODE.test(String(step.with?.ref ?? ''))
+	);
+
+const writes = (permissions: Job['permissions']) =>
+	typeof permissions === 'string'
+		? permissions !== 'read-all'
+		: Object.entries(permissions ?? {}).some(([, access]) => access === 'write');
+
+describe('pull request code', () => {
+	const runners = jobs.filter(({ job }) => checksOutPullRequestCode(job));
+
+	it('finds the jobs that run pull request code (parser sanity check)', () => {
+		expect(runners.map(({ id }) => id)).toEqual(
+			expect.arrayContaining(['deploy', 'exclusive', 'public', 'lighthouse'])
+		);
+	});
+
+	it('runs in jobs that hold no write permission', () => {
+		for (const { file, id, job, workflow } of runners) {
+			const permissions = job.permissions ?? workflow.permissions;
+			expect(permissions, `${file}#${id} limits its token`).toBeDefined();
+			expect(writes(permissions), `${file}#${id}`).toBe(false);
+		}
+	});
+
+	it('reaches its called jobs only through callers that hold no write permission', () => {
+		for (const { file, id, job, workflow } of jobs) {
+			const called = calledWorkflow(job);
+			if (!called || !Object.values(called.jobs).some(checksOutPullRequestCode)) continue;
+			const permissions = job.permissions ?? workflow.permissions;
+			expect(permissions, `${file}#${id} limits its token`).toBeDefined();
+			expect(writes(permissions), `${file}#${id}`).toBe(false);
+		}
+	});
+
+	it('runs a fork only in jobs behind the fork-preview approval', () => {
+		const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
+		const approved = (id: string): boolean => {
+			const job = required(stage.jobs[id], id);
+			const needs = typeof job.needs === 'string' ? [job.needs] : (job.needs ?? []);
+			return environmentName(job) !== undefined || needs.some(approved);
+		};
+		const forkCallers = jobs.filter(
+			({ job, workflow }) =>
+				triggeredBy(workflow, 'a fork pull request target') &&
+				runs(job, 'a fork pull request target') &&
+				calledWorkflow(job) === stage
+		);
+		expect(forkCallers.map(({ id }) => id)).toEqual(['fork']);
+		for (const { job } of forkCallers) {
+			expect(environments(job, 'a fork pull request target')).toEqual(
+				expect.arrayContaining(['fork-preview'])
+			);
+			expect(
+				environments(job, 'a fork pull request target').every((name) => name === 'fork-preview')
+			).toBe(true);
+		}
+		for (const [id, job] of Object.entries(stage.jobs))
+			if (checksOutPullRequestCode(job)) expect(approved(id), id).toBe(true);
+	});
+
+	it('reports from a job that checks out only the base', () => {
+		for (const { file, id, job, workflow } of jobs) {
+			if (!writes(job.permissions) || !triggeredBy(workflow, 'a fork pull request target'))
+				continue;
+			for (const step of job.steps ?? [])
+				if (step.uses?.startsWith('actions/checkout@'))
+					expect(step.with?.ref, `${file}#${id}`).toBe('${{ github.event.pull_request.base.sha }}');
+			expect(
+				(job.steps ?? []).some((step) => step.uses?.startsWith('./')),
+				`${file}#${id} runs a local action`
+			).toBe(false);
+		}
+	});
+});
+
+function required<T>(value: T | undefined, name: string): T {
+	if (value === undefined) throw new Error(`${name} is missing`);
+	return value;
+}
+
+const group = (job: Job, event: EventName, matrix: ExpressionValue = {}) => {
+	const concurrency = required(job.concurrency, 'concurrency');
+	return {
+		group: interpolate(concurrency.group, { ...contexts(event), matrix }),
+		'cancel-in-progress': concurrency['cancel-in-progress'],
+		queue: concurrency.queue
+	};
+};
+
+describe('stage writers', () => {
+	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
+	const cleanup = required(workflows.get('.github/workflows/preview-cleanup.yml'), 'cleanup');
+	const queued = { group: `deploy-pr-${NUMBER}`, 'cancel-in-progress': false, queue: 'max' };
+
+	it('queues the deploy of either admission and the cleanup of one pull request in one group', () => {
+		expect(group(required(deploy.jobs['pull-request'], 'pull-request'), 'a pull request')).toEqual(
+			queued
+		);
+		expect(group(required(deploy.jobs.fork, 'fork'), 'a fork pull request target')).toEqual(queued);
+		expect(
+			group(required(cleanup.jobs.destroy, 'destroy'), 'a fork pull request target', {
+				number: NUMBER
+			})
+		).toEqual(queued);
+	});
+
+	it('holds the group on the admitted job only, so a skipped event cancels no pending run', () => {
+		expect(deploy.concurrency).toBeUndefined();
+		expect(cleanup.concurrency).toBeUndefined();
+		const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
+		expect(stage.concurrency).toBeUndefined();
+		for (const [id, job] of Object.entries(stage.jobs)) expect(job.concurrency, id).toBeUndefined();
+		for (const [id, job] of Object.entries(deploy.jobs))
+			if (calledWorkflow(job)) expect(job.if, `${id} has an admission condition`).toBeDefined();
+	});
+
+	it('admits each pull request event through exactly one job', () => {
+		for (const event of [
+			'a pull request',
+			'a fork pull request',
+			'a fork pull request target',
+			'a pull request target'
+		] as const) {
+			const admitted = Object.entries(deploy.jobs)
+				.filter(
+					([, job]) =>
+						calledWorkflow(job) &&
+						runs(job, event) &&
+						withInputs(job, event).stage === `pr-${NUMBER}`
+				)
+				.map(([id]) => id);
+			expect(admitted, event).toEqual(
+				event === 'a pull request'
+					? ['pull-request']
+					: event === 'a fork pull request target'
+						? ['fork']
+						: []
+			);
+		}
+	});
+
+	it('runs the cleanup from the base branch', () => {
+		for (const [id, job] of Object.entries(cleanup.jobs))
+			for (const step of job.steps ?? [])
+				if (step.uses?.startsWith('actions/checkout@'))
+					expect(step.with?.ref, id).toBe('${{ github.event.repository.default_branch }}');
+	});
+});
+
+describe('project without tests', () => {
+	const { tree } = SETUP_LAYOUTS[3];
+	const kept = trackedFiles(root).filter((path) => !inPathSets(tree, path, ['tests']));
+	const present = (path: string) =>
+		kept.some((file) => file === path || file.startsWith(`${path}/`));
+
+	it('switches the stage E2E off through a file the tests set removes', () => {
+		const marker = suiteMarker(readWorkflow(root, STAGE_WORKFLOW));
+		expect(present(marker)).toBe(false);
+		expect(present(STAGE_WORKFLOW)).toBe(true);
+	});
+
+	it('runs no job or step that needs a removed path', () => {
+		expect(profileViolations(root, present)).toEqual([]);
+	});
+
+	it('deploys the stage without E2E and Lighthouse jobs', () => {
+		expect(profileJobs(root, present)).toEqual(['deploy', 'verdict']);
+		expect(profileJobs(root, () => true)).toEqual(
+			expect.arrayContaining(['exclusive', 'public', 'reconcile', 'lighthouse'])
+		);
+	});
+});

@@ -7,18 +7,15 @@ on:
       - Changelog
       - Check Attribution
       - create-saas-starter
-      - Delete Convex Preview
-      - E2E Tests (CF Preview)
-      - E2E Tests (Fork Preview)
-      - E2E Tests (Vercel Preview)
+      - Deploy
       - Node Container
       - PR Title
+      - Preview Cleanup
       - Publish eslint-plugin-saas-starter
       - Reduced Export
       - Require English PR Metadata
       - Require Regression Guard
       - Static Checks
-      - Supersede Preview E2E
       - Template Setup Windows
       - Tests
       - Windows Process Lifecycle

@@ -1,57 +1,44 @@
 # Self-hosted production
 
-Run production on your own Node server, either through Coolify or as a plain Node container.
+Run production on your own Node server, against a self-hosted Convex backend, with the release gates of `apps/web/scripts/release/` and the Node container. Previews keep running through the [deploy stack](previews.md).
 
-## Coolify
+## Release
 
-Use the existing Cloudflare Workers or Vercel setup for preview deployments, and run production on Coolify when you want a self-hosted Node app with the same Convex cloud backend.
-
-**Architecture:**
-
-- **Previews:** Cloudflare Workers or Vercel, using the existing [preview deploy flow](previews.md)
-- **Production app hosting:** Coolify
-- **Backend/data/auth:** Convex cloud production deployment
-
-**Coolify setup:**
-
-1. Add the repo as an application in Coolify and use the Nixpacks build pack
-2. Set the build command to:
+Run these from a checkout of the commit you release. The two gates read the backend from the environment: with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set, they and the Convex CLI target your own backend.
 
 ```bash
-cd apps/web && bunx varlock run -- bun scripts/deploy.ts
+export CONVEX_SELF_HOSTED_URL=https://convex.example.com
+export CONVEX_SELF_HOSTED_ADMIN_KEY='<admin key>'
 ```
 
-3. Set the start command to:
+| Step | Directory       | Command                                                                                                        |
+| ---- | --------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1    | repository root | `bun install --frozen-lockfile`                                                                                |
+| 2    | repository root | `bun apps/web/scripts/release/translations.ts` (optional, skipped without `TOLGEE_API_KEY`)                    |
+| 3    | repository root | `bun apps/web/scripts/release/prepare.ts --validate-production --managed-site-url https://app.example.com`     |
+| 4    | `apps/web`      | `bunx convex env set SITE_URL https://app.example.com` and `bunx convex env set CAPABILITY_PROFILE production` |
+| 5    | `apps/web`      | `bunx convex deploy`                                                                                           |
+| 6    | repository root | `bun apps/web/scripts/release/after-push.ts --managed-site-url https://app.example.com`                        |
+| 7    | repository root | the Node image build below                                                                                     |
 
-```bash
-cd apps/web && node build
-```
+`prepare.ts` builds the emails the backend imports, runs the Confect preflight, and checks the production Convex env as it will be after step 4. `after-push.ts` checks the two managed values as stored and runs the data migrations to completion. A failed step stops the release before the frontend changes.
 
-4. Set app-level environment variables in Coolify:
-   - `NODE_ADAPTER=1`
-   - `PUBLIC_SITE_URL` (the public frontend origin, for canonical URLs in the server build)
-   - `CONVEX_DEPLOY_KEY`
-   - `TOLGEE_API_KEY` (optional)
-   - `CONVEX_INTERNAL_URL` (optional, only if the app container can reach Convex through a private Docker network URL)
-5. Set the required Convex production environment variables in the Convex dashboard
-6. Set `SITE_URL` on the Convex production deployment to your public production domain
+Set the other required Convex production variables (see the [environment variable matrix](../reference/environment.md)) on your backend before step 3.
 
-The build command intentionally reuses `apps/web/scripts/deploy.ts` so production stays aligned with the existing deploy flow: Tolgee sync remains optional, Convex is deployed during the build, and `PUBLIC_CONVEX_URL` / `PUBLIC_CONVEX_SITE_URL` are computed automatically from the deploy output instead of being copied into Coolify by hand.
+## Node container
 
-## Optional Node container
-
-For an already provisioned Convex backend, build with `docker/node.Dockerfile`. This frontend-only build does not deploy Convex or synchronize translations. The existing Coolify/Nixpacks path above remains available.
+Build the frontend with `docker/node.Dockerfile`. Pass only public origins as build arguments; the image gets no deploy key, admin key or other credential.
 
 ```bash
 docker build -f docker/node.Dockerfile -t starter-node \
   --build-arg APP_BUILD_SHA="$(git rev-parse HEAD)" \
   --build-arg PUBLIC_SITE_URL=https://app.example.com \
-  --build-arg PUBLIC_CONVEX_URL=https://your-deployment.convex.cloud \
-  --build-arg PUBLIC_CONVEX_SITE_URL=https://your-deployment.convex.site .
+  --build-arg PUBLIC_CONVEX_URL=https://convex.example.com \
+  --build-arg PUBLIC_CONVEX_SITE_URL=https://convex-site.example.com .
 docker run --rm -p 3000:3000 -e ORIGIN=https://app.example.com starter-node
 ```
 
-The image runs `node build` as a non-root user. Public URLs are compiled into the frontend; rebuild to change the origin or backend. Pass private runtime settings such as `CONVEX_INTERNAL_URL` through the container environment. Keep deployment keys and other secrets out of build arguments. Configure a reverse proxy for HTTPS and set `ORIGIN` to its public origin.
+The image sets `NODE_ADAPTER=1`, builds with adapter-node and runs `node build` as a non-root user. Public URLs are compiled into the frontend; rebuild to change the origin or backend. Pass private runtime settings such as `CONVEX_INTERNAL_URL` through the container environment. Configure a reverse proxy for HTTPS and set `ORIGIN` to its public origin.
 
 Validate the production dependency tree, server modules, asset hashes and HTTP responses under Node:
 
