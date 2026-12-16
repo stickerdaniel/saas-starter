@@ -29,7 +29,7 @@ Tests and checks should name the invariant, not mirror a current file list unles
 
 Deployment is push-driven through `.github/workflows/deploy.yml` and the stack in `infra/`.
 
-Only the items in `RUNTIME_ITEMS` of `apps/web/scripts/release/deploy-env.ts` reach the Worker. Never embed resolved sensitive values into the Worker bundle; keep the Varlock secret-stripping guard intact.
+Of the schema items, only `RUNTIME_ITEMS` in `apps/web/scripts/release/deploy-env.ts` reach the Worker. Never embed resolved sensitive values into the Worker bundle; keep the Varlock secret-stripping guard intact.
 
 ## Environment tooling
 

@@ -19,7 +19,7 @@ The stack adopts the existing production Worker and Convex production deployment
 ### Steps, shared configuration
 
 1. Merge the switch commit into a branch, not `main`.
-2. `bun install --frozen-lockfile`, then `bun install --frozen-lockfile --cwd infra`.
+2. From the repository root: `bun install --frozen-lockfile`, then `bun install --frozen-lockfile --cwd infra`.
 3. Set the product identity:
    - `PRODUCT.name` in `infra/product.ts`: the `name` of `apps/web/wrangler.toml` at the tag.
    - `CONVEX_PROJECT_ID`: the numeric id of the Convex project that holds production.
@@ -27,7 +27,7 @@ The stack adopts the existing production Worker and Convex production deployment
 4. Create GitHub environments `production` (deployment branch `main` only), `preview`, and `fork-preview` (required reviewers). Give all three the same values:
    - secrets `CLOUDFLARE_API_TOKEN` (limited to the account), `CLOUDFLARE_ACCOUNT_ID`, `CONVEX_ACCESS_TOKEN` (team access token of the project's team)
    - variables `CONVEX_PROJECT_ID`, `WORKERS_SUBDOMAIN`
-5. Also set `WORKERS_SUBDOMAIN` as a repository variable; the report job runs without an environment.
+5. Also set `WORKERS_SUBDOMAIN` as a repository variable; the report job runs without an environment. The first deploy bootstraps the state store Worker `alchemy-state-store` on the account; it holds every stage.
 6. Move the Workers Builds variable `SITE_URL` to a `production` variable `SITE_URL`.
 7. Move the old builder's variables into `production` under the same names: secrets `TOLGEE_API_KEY`, `SENTRY_AUTH_TOKEN`, `CF_PURGE_TOKEN`; variables `PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `PUBLIC_POSTHOG_API_KEY`, `PUBLIC_POSTHOG_HOST`, `PUBLIC_POSTHOG_ALLOWED_HOSTS`, `PUBLIC_SNAPDOM_PROXY_URL`, `CF_ZONE_ID`. Move the repository secret `AUTH_E2E_TEST_SECRET` into `preview` and `fork-preview`. Keep `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as repository secrets. `CONVEX_DEPLOY_KEY`, `CONVEX_PREVIEW_DEPLOY_KEY`, `CONVEX_MANAGEMENT_TOKEN`, `WORKERS_NAME` and `PRODUCTION_BRANCH` are unused after the switch.
 8. In the Convex dashboard, check the project's preview default variables: `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `AUTH_EMAIL`, `EMAIL_ASSET_URL`, `AUTUMN_SECRET_KEY`, `OPENROUTER_API_KEY`, `PREVIEW_ADMIN_PASSWORD`, and `AUTH_E2E_TEST_SECRET` with the environment's value.
@@ -47,7 +47,7 @@ Shared steps, except:
 
 - Step 3: in `preview` and `fork-preview`, `CONVEX_PROJECT_ID` names the preview team's project and `WORKERS_SUBDOMAIN` the preview account's subdomain.
 - Step 4: `preview` and `fork-preview` hold the preview account's token and id and the preview team's access token; `production` holds the production ones.
-- Step 5: the repository variable holds the preview subdomain.
+- Step 5: the repository variable holds the preview subdomain. Each account bootstraps its own `alchemy-state-store`: preview's holds the `pr-*`, `shadow` and `shape` stages, production's holds `prod`.
 - Step 7: `shape` takes its Sentry values from `preview`; use a test project or leave them empty.
 - Step 8: set the preview defaults on the preview project, with test credentials only.
 
@@ -71,7 +71,7 @@ The fork takes the rest of the switch commit and owns the old deploy path from t
 
 3. Also take these files and their tests from the tag, because the switch removed things the old path reads from them: `apps/web/scripts/build-target.ts`, `apps/web/vite.config.ts`, `apps/web/scripts/build.ts`, `apps/web/scripts/app-version.ts`, `apps/web/scripts/sentry-options.ts`, `apps/web/scripts/sync-locales.ts`, `apps/web/scripts/e2e-ci.ts`, `apps/web/scripts/e2e-ci.fixtures.ts`, `apps/web/e2e/utils/preview-bypass.ts`, `apps/web/e2e/global-setup.ts`, `apps/web/src/lib/server/build-identity.ts`, `apps/web/src/lib/server/auth-proxy.ts`, `apps/web/e2e/utils/request-evidence.ts`, `apps/web/scripts/release/deploy-env.ts`, `apps/web/scripts/release/__fixtures__/execution.ts`, `apps/web/.env.schema`, `apps/web/src/varlock-env.d.ts`, `.github/actions/e2e-run/action.yml`, `scripts/required-checks.ts`, `.github/workflows/required-checks.yml`.
 4. Restore these `apps/web/package.json` dependencies from the tag: `wrangler`, `@sveltejs/adapter-cloudflare` with its Renovate hold below 8.0.3, `@sveltejs/adapter-auto`, `@sveltejs/adapter-vercel`. Run `bun install`.
-5. Delete or disable `.github/workflows/deploy.yml`, `deploy-stage.yml` and `preview-cleanup.yml`.
+5. Disable `.github/workflows/deploy.yml`, `deploy-stage.yml` and `preview-cleanup.yml` in GitHub Actions but keep the files; `scripts/check-reduced-export.ts` reads `deploy-stage.yml`.
 6. Keep `PRODUCT.name` in `infra/product.ts` equal to `name` in `apps/web/wrangler.toml`.
 7. Run the whole-project checks of [ci-gotchas.md](ci-gotchas.md) and deploy once through the fork's path before the merge.
 
