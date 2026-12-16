@@ -10,6 +10,7 @@ import {
 	DOCS_FLAGS,
 	type CliOptions,
 	type DocsChoice,
+	type SetName,
 	type TemplateSetupFlag,
 	UsageError,
 	validateProvidedValues
@@ -33,7 +34,7 @@ export interface ResolvedOptions {
 	yes: boolean;
 	trustTemplate: boolean;
 	skipInstall: boolean;
-	withoutTests: boolean;
+	without: readonly SetName[];
 	docs?: DocsChoice;
 	dryRun: boolean;
 }

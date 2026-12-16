@@ -23,6 +23,7 @@ import {
 	spawnEnvironment,
 	waitForChild
 } from '../src/process.js';
+import { TESTS, type SetName } from '../src/options.js';
 import type { ResolvedOptions } from '../src/prompts.js';
 import { childWork, removeDirectories, settleChildWork } from './child-work.js';
 
@@ -41,7 +42,7 @@ function options(overrides: Partial<ResolvedOptions> = {}): ResolvedOptions {
 		yes: true,
 		trustTemplate: true,
 		skipInstall: false,
-		withoutTests: false,
+		without: [],
 		dryRun: false,
 		...overrides
 	};
@@ -298,10 +299,23 @@ describe('process contract', () => {
 		{ docs: 'off', flags: ['--without-docs'] }
 	] as const)('hands setup $flags for the docs choice $docs', ({ docs, flags }) => {
 		expect(
-			setupArguments(options({ docs }), 2, '/list.json').filter((argument) =>
-				argument.endsWith('-docs')
+			setupArguments(options({ docs }), 2, { sets: [TESTS], archiveList: '/list.json' }).filter(
+				(argument) => argument.endsWith('-docs')
 			)
 		).toEqual(flags);
+	});
+
+	it.each([
+		{ sets: ['tests'], flags: ['--without-tests'] },
+		{ sets: ['demo-chat'], flags: ['--without=demo-chat'] },
+		{ sets: ['demo-chat', 'tests'], flags: ['--without=demo-chat', '--without-tests'] }
+	])('hands setup $flags and the file list to leave out $sets', ({ sets, flags }) => {
+		expect(
+			setupArguments(options(), 3, {
+				sets: sets as SetName[],
+				archiveList: '/list.json'
+			}).slice(-flags.length - 1)
+		).toEqual([...flags, '--archive-files=/list.json']);
 	});
 
 	it('runs public setup before frozen installation and marks setup completion between them', async () => {

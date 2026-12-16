@@ -12,7 +12,7 @@ Without arguments, the CLI interactively prompts for the target, project and rep
 
 The CLI downloads one resolved GitHub revision, validates the complete archive before writing, and runs the template's public setup command before installing its locked dependencies. It never overwrites an existing path.
 
-The project includes the template's test suite, and `--without-tests` leaves it out.
+The project includes every set of paths the template offers. `--without <set>` leaves one out and repeats for more. The template's `package.json` lists its sets in `templateProfiles`, and `--without-tests` means `--without tests`.
 
 The CLI asks whether to publish the starter docs at `/docs`. `--with-docs` and `--without-docs` answer up front, and `--yes` keeps the template default.
 

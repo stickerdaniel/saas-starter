@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { Header, Parser, Pax, type EntryData } from 'tar';
-import { isPathSetNameList, pathSets, type PathSetName } from '@repo/tooling/src/path-sets.ts';
 import {
 	CLI_VERSION,
 	DOCS_FLAGS,
 	isReservedWindowsDeviceName,
+	isSetNameList,
+	type SetName,
 	type TemplateSetupFlag
 } from './options.js';
 import { MAX_ARCHIVE_BYTES } from './template.js';
@@ -30,7 +31,7 @@ export interface ValidatedArchive {
 	sha256: string;
 	tree: TemplateTree;
 	/** The sets that `templateProfiles` lets a project leave out. */
-	profiles: PathSetName[];
+	profiles: SetName[];
 	/** The optional setup flags that `templateSetupFlags` declares. */
 	setupFlags: TemplateSetupFlag[];
 }
@@ -645,9 +646,9 @@ function validateTemplateContract(
 	const contract = ARCHIVE_CONTRACTS[version];
 	for (const requiredFile of contract.requiredFiles) requireFile(requiredFile, version);
 	const profiles = manifest.templateProfiles ?? [];
-	if (!isPathSetNameList(profiles)) {
+	if (!isSetNameList(profiles)) {
 		throw new Error(
-			`Template revision ${revision} declares a templateProfiles value that create-saas-starter ${CLI_VERSION} does not accept. It accepts a list of distinct names from ${JSON.stringify(Object.keys(pathSets))}.`
+			`Template revision ${revision} declares a templateProfiles value that create-saas-starter ${CLI_VERSION} does not accept. It accepts a list of distinct names of lowercase letters, numbers, and inner hyphens.`
 		);
 	}
 	const setupFlags = manifest.templateSetupFlags === undefined ? [] : manifest.templateSetupFlags;

@@ -135,6 +135,8 @@ concurrency:
 jobs:
   verify:
     name: ${{ matrix.name }}
+    outputs:
+      projects: ${{ steps.profiles.outputs.projects }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -223,6 +225,9 @@ jobs:
         run: bun run --cwd packages/create-saas-starter test:packed
         env:
           CREATE_SAAS_STARTER_ARTIFACT_DIR: ${{ runner.temp }}/create-saas-starter-artifact
+      - id: profiles
+        if: matrix.artifact == true
+        run: bun packages/create-saas-starter/scripts/project-matrix.ts >> "$GITHUB_OUTPUT"
       - if: matrix.artifact == true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -241,16 +246,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - profile: without tests
-            flag: --without-tests
-            suite: absent
-            build_bun: ''
-          - profile: with tests
-            flag: ''
-            suite: present
-            build_bun: 1.4.0
+      matrix: ${{ fromJSON(needs.verify.outputs.projects) }}
     env:
       HUSKY: '0'
       PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
@@ -272,7 +268,8 @@ jobs:
         timeout-minutes: 10
         env:
           RELEASE_DIR: ${{ runner.temp }}/release
-          FLAG: ${{ matrix.flag }}
+          OMITTED: ${{ toJSON(matrix.omitted) }}
+          REVISION: ${{ matrix.revision }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -284,8 +281,11 @@ jobs:
             exit 1
           }
           cd "$RUNNER_TEMP"
+          mapfile -t flags < <(jq -r '.[] | "--without=\(.)"' <<< "$OMITTED")
           npx --yes --package "$tarball" create-saas-starter app \
-            --slug app --repo owner/app --brand App --yes --trust-template ${FLAG:+"$FLAG"}
+            --slug app --repo owner/app --brand App --yes --trust-template "${flags[@]}"
+          jq -e --arg sha "$REVISION" --argjson sets "$OMITTED" \
+            '.forkPoint == $sha and (.omitted // []) == $sets' app/.upstream-sync.json
       - name: Check the test suite is ${{ matrix.suite }}
         working-directory: ${{ runner.temp }}/app
         env:
