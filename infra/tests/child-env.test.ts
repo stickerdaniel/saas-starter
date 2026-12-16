@@ -1,5 +1,4 @@
 import * as os from 'node:os';
-import * as path from 'node:path';
 import { NodeServices } from '@effect/platform-node';
 import { CommandExecutorLive } from 'alchemy/Command/Command';
 import { type Exec, ExecProvider } from 'alchemy/Command/Exec';
@@ -64,7 +63,7 @@ interface Run {
 	readonly env: NodeJS.ProcessEnv;
 }
 
-async function entryRuns(): Promise<{ translation: Run; alchemy: Run }> {
+async function entryRuns(): Promise<{ alchemy: Run }> {
 	const runs: Run[] = [];
 	const deps: EntryDeps = {
 		env: {
@@ -84,9 +83,9 @@ async function entryRuns(): Promise<{ translation: Run; alchemy: Run }> {
 		log: () => {}
 	};
 	expect(await deploy(['--stage', 'pr-7'], deps, (_kind, platformUrl) => platformUrl)).toBe(0);
-	const [translation, alchemy] = runs;
-	if (!translation || !alchemy) throw new Error('The entry started fewer than two children.');
-	return { translation, alchemy };
+	const [alchemy] = runs;
+	if (!alchemy) throw new Error('The entry started no child.');
+	return { alchemy };
 }
 
 async function asDeployProcess<T>(env: NodeJS.ProcessEnv, run: () => Promise<T>): Promise<T> {
@@ -118,10 +117,8 @@ const runGate = (command: string, env: Record<string, unknown>) =>
 	);
 
 describe('credentials of the deploy process', () => {
-	it('reach the translation step without the deploy credentials, and Alchemy without the entry ones', async () => {
-		const { translation, alchemy } = await entryRuns();
-		expect(sentinelsIn(translation.env, CREDENTIALS)).toEqual(['TOLGEE_API_KEY']);
-		expect(translation.cwd).toBe(path.resolve(import.meta.dir, '../..'));
+	it('reach Alchemy without the entry ones', async () => {
+		const { alchemy } = await entryRuns();
 		for (const name of ['TOLGEE_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN'])
 			expect(alchemy.env[name]).toBe('');
 		for (const name of PROVIDER_CREDENTIALS) expect(alchemy.env[name]).toBe(sentinel(name));

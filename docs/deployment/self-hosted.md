@@ -14,16 +14,15 @@ export CONVEX_SELF_HOSTED_ADMIN_KEY='<admin key>'
 | Step | Directory       | Command                                                                                                        |
 | ---- | --------------- | -------------------------------------------------------------------------------------------------------------- |
 | 1    | repository root | `bun install --frozen-lockfile`                                                                                |
-| 2    | repository root | `bun apps/web/scripts/release/translations.ts` (optional, skipped without `TOLGEE_API_KEY`)                    |
-| 3    | repository root | `bun apps/web/scripts/release/prepare.ts --validate-production --managed-site-url https://app.example.com`     |
-| 4    | `apps/web`      | `bunx convex env set SITE_URL https://app.example.com` and `bunx convex env set CAPABILITY_PROFILE production` |
-| 5    | `apps/web`      | `bunx convex deploy`                                                                                           |
-| 6    | repository root | `bun apps/web/scripts/release/after-push.ts --managed-site-url https://app.example.com`                        |
-| 7    | repository root | the Node image build below                                                                                     |
+| 2    | repository root | `bun apps/web/scripts/release/prepare.ts --validate-production --managed-site-url https://app.example.com`     |
+| 3    | `apps/web`      | `bunx convex env set SITE_URL https://app.example.com` and `bunx convex env set CAPABILITY_PROFILE production` |
+| 4    | `apps/web`      | `bunx convex deploy`                                                                                           |
+| 5    | repository root | `bun apps/web/scripts/release/after-push.ts --managed-site-url https://app.example.com`                        |
+| 6    | repository root | the Node image build below                                                                                     |
 
-`prepare.ts` builds the emails the backend imports, runs the Confect preflight, and checks the production Convex env as it will be after step 4. `after-push.ts` checks the two managed values as stored and runs the data migrations to completion. A failed step stops the release before the frontend changes.
+`prepare.ts` builds the emails the backend imports, runs the Confect preflight, and checks the production Convex env as it will be after step 3. `after-push.ts` checks the two managed values as stored and runs the data migrations to completion. A failed step stops the release before the frontend changes.
 
-Set the other required Convex production variables (see the [environment variable matrix](../reference/environment.md)) on your backend before step 3.
+Set the other required Convex production variables (see the [environment variable matrix](../reference/environment.md)) on your backend before step 2.
 
 ## Node container
 

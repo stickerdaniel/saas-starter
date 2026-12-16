@@ -52,7 +52,6 @@ A self-hosted Convex backend reads `ISOLATE_MAX_USER_HEAP_SIZE` and `ISOLATE_MAX
 | `WORKERS_SUBDOMAIN`            | variable | The account's `workers.dev` subdomain; also a repository variable for the preview comment                        |      ✓       |             ✓             |
 | `SITE_URL`                     | variable | Production frontend origin; the stack sets `PUBLIC_SITE_URL` and Convex `SITE_URL` from it. Unset, `workers.dev` |      ○       |                           |
 | `DEPLOY_ADOPT`                 | variable | Set for one run to adopt an existing Worker and deployment of the same name (`--adopt`)                          |      ○       |                           |
-| `TOLGEE_API_KEY`               | secret   | Tolgee CLI key for the deploy-time sync (skips when unset)                                                       |      ○       |             ○             |
 | `PUBLIC_SENTRY_DSN`            | variable | Sentry DSN; preview builds blank it                                                                              |      ○       |     ○ (`shape` only)      |
 | `SENTRY_ORG`                   | variable | Sentry organization for the source map upload                                                                    |      ○       |     ○ (`shape` only)      |
 | `SENTRY_PROJECT`               | variable | Sentry project for the source map upload                                                                         |      ○       |     ○ (`shape` only)      |

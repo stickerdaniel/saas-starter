@@ -8,7 +8,7 @@ This template includes **many translation keys that exceed Tolgee Cloud's free t
 
 ### Option 1: Skip Tolgee Entirely (Easiest)
 
-No Tolgee account needed. Edit translation files directly in `src/i18n/{lang}.json` and commit them. The deploy script detects that `TOLGEE_API_KEY` is not set and builds using committed JSON files as-is.
+No Tolgee account needed. Edit translation files directly in `src/i18n/{lang}.json` and commit them. Every deploy builds from the committed JSON files and never calls Tolgee.
 
 - In-context editing (Alt+Click) is not available without Tolgee
 - Translation management is done through your editor and version control
@@ -53,9 +53,7 @@ Self-hosting gives you unlimited keys and full control. The easiest way is using
 
 4. **Generate a new API key** in your self-hosted Tolgee instance (Project Settings → API keys)
 
-5. **Update the `TOLGEE_API_KEY` secret** of the `production` and `preview` GitHub environments
-
-That's it! The deploy-time sync (`apps/web/scripts/release/translations.ts`) automatically reads from `.tolgeerc`, so no code changes needed.
+That's it! The `i18n:*` scripts read `.tolgeerc`, so no code changes needed. Commit the files `i18n:pull` writes; deploys build from them.
 
 ## Quick Start
 

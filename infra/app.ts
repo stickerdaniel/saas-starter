@@ -89,7 +89,3 @@ export function gateCommands(stage: Stage): {
 				].join(' ')
 			};
 }
-
-export function translationCommand(stage: Stage): readonly string[] {
-	return ['bun', `${RELEASE}/translations.ts`, ...(stage.kind === 'preview' ? ['--preview'] : [])];
-}

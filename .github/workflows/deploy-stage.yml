@@ -25,7 +25,6 @@ on:
       CLOUDFLARE_API_TOKEN:
       CLOUDFLARE_ACCOUNT_ID:
       CONVEX_ACCESS_TOKEN:
-      TOLGEE_API_KEY:
       SENTRY_AUTH_TOKEN:
       CF_PURGE_TOKEN:
       AUTH_E2E_TEST_SECRET:
@@ -133,7 +132,6 @@ jobs:
           DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
           DEPLOY_ADOPT: ${{ vars.DEPLOY_ADOPT }}
           SITE_URL: ${{ vars.SITE_URL }}
-          TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           PUBLIC_SENTRY_DSN: ${{ vars.PUBLIC_SENTRY_DSN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}

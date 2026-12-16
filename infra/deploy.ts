@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { appOrigin, REPO_ROOT, translationCommand } from './app.ts';
-import { stackEnv, translationEnv } from './credentials.ts';
+import { appOrigin, REPO_ROOT } from './app.ts';
+import { stackEnv } from './credentials.ts';
 import { stackInputEnv, zoneInputs } from './inputs.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
@@ -77,11 +77,6 @@ export async function deploy(
 		}
 	}
 	const env = { ...deps.env, ...ENTRY_ENV };
-	const translations = await deps.run(translationCommand(stage), {
-		cwd: REPO_ROOT,
-		env: { ...env, ...translationEnv() }
-	});
-	if (translations !== 0) return translations;
 	const startedAt = deps.now();
 	const key = runKey({
 		id: attemptId(deps.env, startedAt),
