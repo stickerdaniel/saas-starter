@@ -502,7 +502,7 @@ const handleSecurityHeaders: Handle = async function handleSecurityHeaders({ eve
 	// (vite.config.ts): SvelteKit sets the Content-Security-Policy header on SSR
 	// pages and a <meta> on prerendered ones. frame-ancestors cannot ride a <meta>,
 	// and SvelteKit cannot set headers on prerendered static pages, so it is a
-	// header here (SSR) and in _headers and vercel.json (prerendered). Appending
+	// header here (SSR) and in _headers (prerendered). Appending
 	// keeps the object-src and base-uri header SvelteKit already set on SSR pages.
 	const kitCsp = response.headers.get('Content-Security-Policy');
 	response.headers.set(

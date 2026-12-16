@@ -74,11 +74,11 @@ const metadata = run('PR Title', 'check-pr-title.yml', 'success', {
 });
 const reducedExport = run('Reduced Export', 'reduced-export.yml', 'success');
 const codeql = run('PR #1769', 'dynamic/github-code-scanning/codeql', 'success');
-const forkPreview = run('E2E Tests (Fork Preview)', 'e2e-fork-preview.yml', 'skipped');
+const deploy = run('Deploy', 'deploy.yml', 'success');
 
 function greenHead(): HeadChecks {
 	return {
-		runs: [staticChecks, metadata, reducedExport, codeql, forkPreview],
+		runs: [staticChecks, metadata, reducedExport, codeql, deploy],
 		checkRuns: [
 			...ALWAYS_REPORTED_JOBS.map((name) =>
 				job(name === 'PR Title' ? metadata : staticChecks, name, 'success')
@@ -86,13 +86,12 @@ function greenHead(): HeadChecks {
 			job(reducedExport, 'Export Without Tests', 'success'),
 			job(reducedExport, 'Created Project With Tests', 'success'),
 			job(codeql, 'Analyze (javascript-typescript)', 'success'),
-			job(forkPreview, 'Fork Preview E2E', 'skipped'),
+			job(deploy, 'Fork preview', 'skipped'),
+			job(deploy, 'Preview / Deploy pr-1769', 'success'),
 			app('github-advanced-security', 'CodeQL', 'success'),
-			app('cloudflare-workers-and-pages', 'Workers Builds: saas-starter', 'success'),
 			app('macroscopeapp', 'Macroscope - Correctness Check', 'skipped')
 		],
-		statuses: [reported('E2E Tests', 'success'), reported('Lighthouse', 'success')],
-		crossRepository: false
+		statuses: [reported('E2E Tests', 'success'), reported('Lighthouse', 'success')]
 	};
 }
 
@@ -104,7 +103,7 @@ describe('required verdict', () => {
 	it('fails on the checks PR 1769 merged with', () => {
 		const head = greenHead();
 		const failedExport = { ...reducedExport, conclusion: 'failure' as const };
-		head.runs = [staticChecks, metadata, failedExport, codeql, forkPreview];
+		head.runs = [staticChecks, metadata, failedExport, codeql, deploy];
 		head.checkRuns = head.checkRuns.map((check) =>
 			['Export Without Tests', 'Created Project With Tests', 'CodeQL'].includes(check.name)
 				? { ...check, conclusion: 'failure' }
@@ -164,6 +163,33 @@ describe('required verdict', () => {
 		expect(evaluate(head).state).toBe('failure');
 	});
 
+	it('keeps a failed run when a later sibling run of the workflow skips', () => {
+		const head = greenHead();
+		const failedDeploy = run('Deploy', 'deploy.yml', 'failure', {
+			created: '2026-12-16T00:00:00Z'
+		});
+		const skippedTarget = run('Deploy', 'deploy.yml', 'skipped', {
+			created: '2026-12-16T00:00:01Z'
+		});
+		head.runs = [staticChecks, metadata, reducedExport, codeql, failedDeploy, skippedTarget];
+		head.checkRuns.push(job(failedDeploy, 'Production shape / Deploy shape', 'failure'));
+		expect(evaluate(head)).toEqual({
+			state: 'failure',
+			description: 'Failed: Production shape / Deploy shape'
+		});
+	});
+
+	it('passes when a newer run of the workflow passes after a cancelled manual run', () => {
+		const head = greenHead();
+		const dispatched = run('Deploy', 'deploy.yml', 'cancelled', {
+			created: '2026-12-04T21:40:00Z'
+		});
+		head.runs.push(dispatched);
+		head.checkRuns.push(job(dispatched, 'Production / Deploy prod', 'cancelled'));
+
+		expect(evaluate(head).state).toBe('success');
+	});
+
 	it('judges a rerun job by its newest attempt', () => {
 		const head = greenHead();
 		head.checkRuns.push(
@@ -190,7 +216,7 @@ describe('required verdict', () => {
 	it('waits for a third-party check in progress', () => {
 		const head = greenHead();
 		head.checkRuns = head.checkRuns.map((check) =>
-			check.name === 'Workers Builds: saas-starter'
+			check.name === 'Macroscope - Correctness Check'
 				? { ...check, status: 'in_progress', conclusion: null }
 				: check
 		);
@@ -215,26 +241,10 @@ describe('required verdict', () => {
 		expect(evaluate(head).state).toBe('pending');
 	});
 
-	it('waits for Lighthouse once a Workers build of the base repository exists', () => {
+	it('waits for Lighthouse before it reports, on a fork pull request too', () => {
 		const head = greenHead();
 		head.statuses = [reported('E2E Tests', 'success')];
 		expect(evaluate(head).description).toBe('Waiting for: Lighthouse');
-	});
-
-	it('expects no Lighthouse status on a fork pull request', () => {
-		const head = greenHead();
-		head.crossRepository = true;
-		head.checkRuns = head.checkRuns.filter(
-			(check) => check.app?.slug !== 'cloudflare-workers-and-pages'
-		);
-		head.statuses = [reported('E2E Tests', 'success')];
-		expect(evaluate(head).state).toBe('success');
-	});
-
-	it('accepts the Vercel preview E2E in place of the Cloudflare one', () => {
-		const head = greenHead();
-		head.statuses = [reported('E2E Tests (Vercel)', 'success'), reported('Lighthouse', 'success')];
-		expect(evaluate(head).state).toBe('success');
 	});
 
 	it('waits for the CodeQL check once code scanning ran', () => {
@@ -252,14 +262,6 @@ describe('required verdict', () => {
 		head.runs.push(own);
 		head.checkRuns.push(job(own, 'Evaluate required checks', 'cancelled'));
 		head.statuses.push(reported('required', 'failure'));
-		expect(evaluate(head).state).toBe('success');
-	});
-
-	it('passes when the preview E2E run of the head cancels the supersede run', () => {
-		const head = greenHead();
-		const supersede = run('Supersede Preview E2E', 'supersede-preview-e2e.yml', 'cancelled');
-		head.runs.push(supersede);
-		head.checkRuns.push(job(supersede, 'Cancel older preview E2E', 'cancelled'));
 		expect(evaluate(head).state).toBe('success');
 	});
 
@@ -297,7 +299,7 @@ describe('required-checks workflow', () => {
 	});
 
 	it('re-evaluates when any other commit-triggered workflow completes', () => {
-		const uncommitted = new Set(['workflow_dispatch', 'schedule']);
+		const uncommitted = new Set(['workflow_dispatch', 'schedule', 'workflow_call']);
 		const others = files
 			.filter((file) => `.github/workflows/${file}` !== OWN_WORKFLOW)
 			.map(read)

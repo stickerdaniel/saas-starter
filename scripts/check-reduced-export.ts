@@ -5,7 +5,8 @@
  *
  * Without a flag, the copy gets the exporter, a non-frozen install that reconciles bun.lock, a frozen install,
  * Confect codegen, the backend inventory, the clean-output check of the codegen, the lint scope,
- * the knip scope, the types scope and the build. The check fails when a step fails,
+ * the knip scope, the types scope and the build. The check fails when a step fails, when the
+ * stage workflow of the copy would run a job or step on a path the sets removed,
  * when the backend inventory of the copy differs from the full tree's minus the entries the sets
  * remove, or when the copy differs from the full tree outside the export contract: every tracked
  * path of the removed sets is gone, and of the other tracked files only `contractFiles` may
@@ -16,9 +17,18 @@
  * version, and every tooling test under `vitest.tooling.config.ts`.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { profileJobs, profileViolations } from './deploy-workflows';
 import { deletePathSets, reduceManifest, trackedFiles } from './export-profile';
 import {
 	inPathSets,
@@ -29,7 +39,7 @@ import { SETUP_LAYOUTS, setupLayoutOf, type TemplateSetupVersion } from './templ
 import { inventoryViolations, type Inventory } from './inventory-violations';
 
 const sets: readonly PathSetName[] = ['tests'];
-const { tree } = SETUP_LAYOUTS[3];
+const { tree } = SETUP_LAYOUTS[4];
 const BACKEND = 'packages/backend';
 const codegenRoots = [`${BACKEND}/convex`, `${BACKEND}/confect/_generated`];
 const INVENTORY_READER = `${BACKEND}/scripts/backend-inventory.ts`;
@@ -40,7 +50,8 @@ const INFRA_INSTALL = ['install', '--frozen-lockfile', '--cwd', 'infra'];
 
 export const CREATED_PROJECT_INSTALLS = {
 	2: [FROZEN_INSTALL, INFRA_INSTALL],
-	3: [['install'], FROZEN_INSTALL, INFRA_INSTALL]
+	3: [['install'], FROZEN_INSTALL, INFRA_INSTALL],
+	4: [['install'], FROZEN_INSTALL, INFRA_INSTALL]
 } as const satisfies Record<TemplateSetupVersion, ReadonlyArray<readonly string[]>>;
 
 interface CoreOptions {
@@ -169,6 +180,13 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 		writeFileSync(manifest, reduceManifest(readFileSync(manifest, 'utf8'), sets, workspace));
 	}
 	console.log(`Exported ${copy} without ${sets.join(', ')}: ${deleted.length} paths deleted.`);
+	const present = (path: string) => existsSync(join(copy, path));
+	const unreachable = profileViolations(copy, present);
+	if (unreachable.length > 0)
+		fail(
+			`The deploy workflow of the export runs steps on removed paths:\n${unreachable.join('\n')}`
+		);
+	console.log(`== The deploy workflow of the export runs ${profileJobs(copy, present).join(', ')}`);
 
 	step(copy, 'Reconcile bun.lock', 'bun', 'install');
 	step(copy, 'Frozen install', 'bun', 'install', '--frozen-lockfile');

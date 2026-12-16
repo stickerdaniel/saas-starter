@@ -547,7 +547,7 @@ function packageName(workspace: Workspace, specifier: string): string | undefine
 	if (/^[./#]/.test(bare) || aliasTarget(workspace, bare) !== undefined) return undefined;
 	if (/^(?:virtual|node|bun):/.test(bare) || bare === 'bun') return undefined;
 	if (FRAMEWORK.test(bare) && declares(workspace, '@sveltejs/kit')) return undefined;
-	if (bare === 'cloudflare:workers' && declares(workspace, '@sveltejs/adapter-cloudflare'))
+	if (bare === 'cloudflare:workers' && declares(workspace, '@varlock/cloudflare-integration'))
 		return undefined;
 	const segments = bare.split('/');
 	const name = bare.startsWith('@') ? segments.slice(0, 2).join('/') : segments[0]!;

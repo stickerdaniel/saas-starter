@@ -28,13 +28,10 @@ const PRODUCTION_TELEMETRY = {
 
 const DEPLOY_CREDENTIALS = {
 	CONVEX_DEPLOY_KEY: 'prod:team|deploy-key-sentinel',
-	CONVEX_PREVIEW_DEPLOY_KEY: 'preview:team|preview-key-sentinel',
-	CONVEX_MANAGEMENT_TOKEN: 'management-token-sentinel',
 	TOLGEE_API_KEY: 'tolgee-key-sentinel',
 	CF_PURGE_TOKEN: 'purge-token-sentinel',
 	SENTRY_AUTH_TOKEN: 'sentry-token-sentinel',
 	CF_ACCESS_CLIENT_SECRET: 'access-secret-sentinel',
-	PREVIEW_BYPASS_SECRET: 'bypass-secret-sentinel',
 	AUTUMN_PROD_SECRET_KEY: 'autumn-secret-sentinel'
 };
 

@@ -1,7 +1,7 @@
 {
 	"name": "saas-starter",
 	"version": "0.1.0",
-	"templateSetupVersion": 3,
+	"templateSetupVersion": 4,
 	"templateProfiles": [
 		"tests"
 	],

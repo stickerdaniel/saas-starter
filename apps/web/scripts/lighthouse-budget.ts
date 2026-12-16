@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { inPathSets, type Tree } from '@repo/tooling/src/path-sets.ts';
@@ -50,7 +51,7 @@ const LANDING_INDEPENDENT = [
 	/^apps\/web\/e2e\//,
 	new RegExp(String.raw`^(?!${SOURCES}).*\.(?:test|spec)\.ts$`),
 	new RegExp(String.raw`^(?!${SOURCES})(?:.*/)?test-fixtures/`),
-	/^\.github\/(?!workflows\/e2e-preview-cf\.yml$)/
+	/^\.github\/(?!workflows\/deploy-stage\.yml$)/
 ];
 
 const SOURCE = new RegExp(`^${SOURCES}`);
@@ -127,7 +128,86 @@ function readSample(file: string, url: string): Sample | string {
 
 const versionUrl = (base: string) => new URL('/_app/version.json', base);
 
-export const lighthouseArgs = (url: string, formFactor: FormFactor, outputPath: string) => [
+type RequestHeaders = Readonly<Record<string, string>>;
+
+interface ExtraHeaders {
+	readonly directory: string;
+	readonly file: string;
+	readonly values: readonly string[];
+}
+
+function accessHeaders(env: NodeJS.ProcessEnv): RequestHeaders {
+	const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = env;
+	return id && secret ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {};
+}
+
+async function withExtraHeaders<T>(
+	headers: RequestHeaders,
+	use: (extra: ExtraHeaders | undefined) => Promise<T>
+): Promise<T> {
+	const values = Object.values(headers);
+	if (values.length === 0) return use(undefined);
+	const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lighthouse-headers-'));
+	const remove = () => fs.rmSync(directory, { recursive: true, force: true });
+	const stop = (signal: NodeJS.Signals) => {
+		remove();
+		process.exit(128 + os.constants.signals[signal]);
+	};
+	process.once('SIGTERM', stop).once('SIGINT', stop);
+	try {
+		const file = path.join(directory, 'headers.json');
+		fs.writeFileSync(file, JSON.stringify(headers), { mode: 0o600 });
+		return await use({ directory, file, values });
+	} finally {
+		process.off('SIGTERM', stop).off('SIGINT', stop);
+		remove();
+	}
+}
+
+function moveScrubbed(names: readonly string[], extra: ExtraHeaders, outDir: string) {
+	const secrets = extra.values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
+	for (const name of names) {
+		const raw = path.join(extra.directory, name);
+		if (!fs.existsSync(raw)) continue;
+		const text = fs.readFileSync(raw, 'utf8');
+		fs.rmSync(raw);
+		fs.writeFileSync(
+			path.join(outDir, name),
+			secrets.reduce((out, secret) => out.replaceAll(secret, '[redacted]'), text)
+		);
+	}
+}
+
+interface AttemptResult {
+	readonly status: number | null;
+	readonly signal: NodeJS.Signals | null;
+	readonly error?: Error;
+}
+
+function runLighthouse(args: readonly string[], timeoutMs: number): Promise<AttemptResult> {
+	return new Promise((resolve) => {
+		const child = spawn(process.execPath, args, {
+			env: { ...process.env, ...LIGHTHOUSE_ENV },
+			stdio: ['ignore', 'inherit', 'inherit']
+		});
+		const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+		child.once('error', (error) => {
+			clearTimeout(timer);
+			resolve({ status: null, signal: null, error });
+		});
+		child.once('exit', (status, signal) => {
+			clearTimeout(timer);
+			resolve({ status, signal });
+		});
+	});
+}
+
+export const lighthouseArgs = (
+	url: string,
+	formFactor: FormFactor,
+	outputPath: string,
+	extraHeadersFile?: string
+) => [
 	'x',
 	LIGHTHOUSE,
 	url,
@@ -138,28 +218,32 @@ export const lighthouseArgs = (url: string, formFactor: FormFactor, outputPath: 
 	'--output=html',
 	`--output-path=${outputPath}`,
 	`--chrome-flags=${CHROME_FLAGS.join(' ')}`,
+	...(extraHeadersFile ? [`--extra-headers=${extraHeadersFile}`] : []),
 	'--quiet'
 ];
 
-function audit(
+async function audit(
 	url: string,
 	formFactor: FormFactor,
 	run: number,
 	outDir: string,
-	deadline: number
-): Sample {
+	deadline: number,
+	extra: ExtraHeaders | undefined
+): Promise<Sample> {
 	for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 		const remaining = deadline - Date.now();
 		if (remaining < MIN_ATTEMPT_MS)
 			throw new Error(`deadline reached before ${formFactor} run ${run}, attempt ${attempt}`);
-		const base = path.join(outDir, `${formFactor}-${run}-${attempt}`);
-		const report = `${base}.report.json`;
-		for (const output of [report, `${base}.report.html`]) fs.rmSync(output, { force: true });
-		const result = spawnSync(process.execPath, lighthouseArgs(url, formFactor, base), {
-			env: { ...process.env, ...LIGHTHOUSE_ENV },
-			stdio: ['ignore', 'inherit', 'inherit'],
-			timeout: Math.min(ATTEMPT_MS, remaining)
-		});
+		const name = `${formFactor}-${run}-${attempt}`;
+		const outputs = [`${name}.report.json`, `${name}.report.html`];
+		for (const directory of [outDir, extra?.directory].filter((each) => each !== undefined))
+			for (const output of outputs) fs.rmSync(path.join(directory, output), { force: true });
+		const result = await runLighthouse(
+			lighthouseArgs(url, formFactor, path.join(extra?.directory ?? outDir, name), extra?.file),
+			Math.min(ATTEMPT_MS, remaining)
+		);
+		if (extra) moveScrubbed(outputs, extra, outDir);
+		const report = path.join(outDir, outputs[0]!);
 		const sample = fs.existsSync(report) ? readSample(report, url) : 'no report';
 		const outcome =
 			result.status === 0
@@ -200,11 +284,11 @@ function readChangedFiles(file: string): string[] {
 	return files;
 }
 
-async function servedVersion(origin: string): Promise<unknown> {
+async function servedVersion(origin: string, headers: RequestHeaders): Promise<unknown> {
 	const url = versionUrl(origin);
 	const response = await fetch(url, {
 		redirect: 'error',
-		headers: { 'cache-control': 'no-cache' },
+		headers,
 		signal: AbortSignal.timeout(20_000)
 	});
 	if (!response.ok) throw new Error(`${url.href} returned ${await httpFailure(response)}`);
@@ -250,13 +334,17 @@ export async function waitForWarmServer(
 }
 
 /** Milliseconds until the headers of `url` arrive on a new connection, or Infinity for a failed request. */
-async function timeToHeaders(url: string, timeoutMs: number): Promise<number> {
+async function timeToHeaders(
+	url: string,
+	timeoutMs: number,
+	headers: RequestHeaders
+): Promise<number> {
 	const started = performance.now();
 	try {
 		const response = await fetch(url, {
 			keepalive: false,
 			redirect: 'error',
-			headers: { 'cache-control': 'no-cache' },
+			headers,
 			signal: AbortSignal.timeout(Math.min(10_000, Math.max(1, timeoutMs)))
 		});
 		const ms = performance.now() - started;
@@ -296,14 +384,18 @@ async function main(): Promise<{ markdown: string; description: string; passed: 
 	const runs = Number(values.runs);
 	if (!Number.isInteger(runs) || runs < 1) throw new Error('--runs must be a positive integer');
 	const url = new URL(PAGE, values.url).href;
+	const access = accessHeaders(process.env);
+	const requestHeaders = { 'cache-control': 'no-cache', ...access };
 	if (values['expect-sha'] !== undefined) {
-		const served = await servedVersion(values.url);
+		const served = await servedVersion(values.url, requestHeaders);
 		if (served !== values['expect-sha'])
 			throw new Error(
 				`${values.url} serves ${JSON.stringify(served)}, not ${values['expect-sha']}`
 			);
 	}
-	const warmUp = await waitForWarmServer((timeLeftMs) => timeToHeaders(url, timeLeftMs));
+	const warmUp = await waitForWarmServer((timeLeftMs) =>
+		timeToHeaders(url, timeLeftMs, requestHeaders)
+	);
 	if (!warmUp.warm) {
 		const last = Number.isFinite(warmUp.last)
 			? `${Math.round(warmUp.last)} ms`
@@ -321,17 +413,21 @@ async function main(): Promise<{ markdown: string; description: string; passed: 
 	);
 	fs.mkdirSync(values.out, { recursive: true });
 
-	const results = (Object.keys(FORM_FACTORS) as FormFactor[]).map((formFactor) => {
-		const samples = Array.from({ length: runs }, (_, index) =>
-			audit(url, formFactor, index + 1, values.out, deadline)
-		);
-		const measured = summarize(samples);
-		return {
-			formFactor,
-			measured,
-			failures: breaches(measured, budget[formFactor]),
-			markdown: table(formFactor, samples, budget[formFactor])
-		};
+	const results = await withExtraHeaders(access, async (extra) => {
+		const measuredForms = [];
+		for (const formFactor of Object.keys(FORM_FACTORS) as FormFactor[]) {
+			const samples: Sample[] = [];
+			for (let run = 1; run <= runs; run++)
+				samples.push(await audit(url, formFactor, run, values.out, deadline, extra));
+			const measured = summarize(samples);
+			measuredForms.push({
+				formFactor,
+				measured,
+				failures: breaches(measured, budget[formFactor]),
+				markdown: table(formFactor, samples, budget[formFactor])
+			});
+		}
+		return measuredForms;
 	});
 
 	const failures = results.flatMap(({ formFactor, failures }) =>

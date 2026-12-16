@@ -29,7 +29,7 @@ describe('the tests set', () => {
 
 		expect(declarations).toEqual(confectModules.filter((path) => path.endsWith('.spec.ts')));
 		expect(
-			declarations.filter((path) => inPathSets(SETUP_LAYOUTS[3].tree, path, ['tests']))
+			declarations.filter((path) => inPathSets(SETUP_LAYOUTS[4].tree, path, ['tests']))
 		).toEqual([]);
 	});
 });

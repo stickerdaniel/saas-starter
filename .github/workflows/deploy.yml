@@ -1,0 +1,182 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  production:
+    name: Production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+      queue: max
+    cache-mode: read
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: prod
+      environment: production
+      sha: ${{ github.sha }}
+    secrets: &zone
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
+      AUTH_E2E_TEST_SECRET: ${{ secrets.AUTH_E2E_TEST_SECRET }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
+  pull-request:
+    name: Preview
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: deploy-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    cache-mode: read
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: pr-${{ github.event.pull_request.number }}
+      environment: preview
+      sha: ${{ github.event.pull_request.head.sha }}
+      base-sha: ${{ github.event.pull_request.base.sha }}
+      e2e: true
+    secrets: *zone
+
+  fork:
+    name: Fork preview
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name != github.repository
+    concurrency:
+      group: deploy-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    cache-mode: read
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: pr-${{ github.event.pull_request.number }}
+      environment: fork-preview
+      sha: ${{ github.event.pull_request.head.sha }}
+      base-sha: ${{ github.event.pull_request.base.sha }}
+      e2e: true
+    secrets: *zone
+
+  shape:
+    name: Production shape
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    concurrency:
+      group: deploy-shape
+      cancel-in-progress: false
+      queue: max
+    cache-mode: read
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: shape
+      environment: preview
+      sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      base-sha: ${{ github.event.pull_request.base.sha }}
+      destroy: true
+    secrets: *zone
+
+  report:
+    name: Report preview
+    needs: [pull-request, fork]
+    if: >-
+      always() &&
+      ((github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            apps/web/playwright.config.ts
+          sparse-checkout-cone-mode: false
+      - name: Report the preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SUITE: ${{ hashFiles('apps/web/playwright.config.ts') != '' }}
+          STAGE_RESULT: ${{ github.event_name == 'pull_request' && needs.pull-request.result || needs.fork.result }}
+          E2E: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.e2e || needs.fork.outputs.e2e }}
+          LIGHTHOUSE: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.lighthouse || needs.fork.outputs.lighthouse }}
+          SITE_URL: ${{ github.event_name == 'pull_request' && needs.pull-request.outputs.site-url || needs.fork.outputs.site-url }}
+          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          read -r state head <<<"$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '"\(.state) \(.head.sha)"')"
+          if [ "$state" != open ] || [ "$head" != "$HEAD_SHA" ]; then
+            echo "Pull request ${PR_NUMBER} is ${state} at ${head}; ${HEAD_SHA} gets no status."
+            exit 0
+          fi
+          status() {
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+              -f state="$2" -f context="$1" -f description="$3" -f target_url="$RUN_URL" > /dev/null
+          }
+          verdict() {
+            if [ "$2" = success ]; then
+              status "$1" success "$1 passed on stage pr-${PR_NUMBER}"
+            else
+              status "$1" failure "Stage pr-${PR_NUMBER} ${STAGE_RESULT}, $1 ${2:-not run}"
+            fi
+          }
+          if [ "$SUITE" = true ]; then
+            verdict 'E2E Tests' "$E2E"
+            verdict Lighthouse "$LIGHTHOUSE"
+          fi
+          if [ "$STAGE_RESULT" != success ]; then exit 0; fi
+          label=${SITE_URL#https://}
+          label=${label%".${WORKERS_SUBDOMAIN}.workers.dev"}
+          if [[ ! "$WORKERS_SUBDOMAIN" =~ ^[a-z0-9-]{1,63}$ || ! "$label" =~ ^[a-z0-9-]{1,63}$ ]] ||
+            [ "$SITE_URL" != "https://${label}.${WORKERS_SUBDOMAIN}.workers.dev" ]; then
+            echo '::warning::The stage reported no workers.dev URL of this account; the preview comment stays unchanged.'
+            exit 0
+          fi
+          marker='<!-- deploy-preview-url -->'
+          body=$(printf '%s\n## Preview\n\n| Commit | URL | Run |\n| - | - | - |\n| %s | %s | [Deploy](%s) |\n' \
+            "$marker" "${HEAD_SHA:0:7}" "$SITE_URL" "$RUN_URL")
+          comment=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+          if [ -n "$comment" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment}" -f body="$body" > /dev/null
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="$body" > /dev/null
+          fi

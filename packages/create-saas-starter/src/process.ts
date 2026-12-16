@@ -272,19 +272,23 @@ const withoutFlags = ({ sets, archiveList }: Omission) => [
 	`--archive-files=${archiveList}`
 ];
 
+const WORKSPACE_PROTOCOL: SetupProtocol = {
+	without: withoutFlags,
+	installs: () => [['install'], FROZEN_INSTALL]
+};
+
 /**
- * The words each setup version understands. A version 3 setup removes the creator workspace that
- * `bun.lock` lists, so its project reconciles the lockfile before the frozen check in both profiles.
+ * The words each setup version understands. A workspace setup, version 3 or 4, removes the creator
+ * workspace that `bun.lock` lists, so its project reconciles the lockfile before the frozen check
+ * in both profiles.
  */
 const SETUP_PROTOCOLS = {
 	2: {
 		without: withoutFlags,
 		installs: (omitting) => (omitting ? [['install'], FROZEN_INSTALL] : [FROZEN_INSTALL])
 	},
-	3: {
-		without: withoutFlags,
-		installs: () => [['install'], FROZEN_INSTALL]
-	}
+	3: WORKSPACE_PROTOCOL,
+	4: WORKSPACE_PROTOCOL
 } as const satisfies Record<TemplateSetupVersion, SetupProtocol>;
 
 export function setupArguments(

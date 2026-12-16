@@ -269,13 +269,13 @@ const READ_FROM_THE_CHECKOUT = {
 		'packages/tooling/package.json',
 		'packages/create-saas-starter/package.json'
 	],
-	'scripts/template-setup.test.ts': [...TEMPLATE_FIXTURE_READS],
+	'scripts/template-setup.test.ts': [...TEMPLATE_FIXTURE_READS, 'infra/product.ts'],
 	'scripts/template-setup.integration.test.ts': [
 		...TEMPLATE_FIXTURE_READS,
 		'package.json',
 		'README.md',
 		'bun.lock',
-		'apps/web/wrangler.toml',
+		'infra/product.ts',
 		'packages/product-config/src/config/legal.ts',
 		'packages/product-config/src/config/site.ts',
 		'apps/web/src/lib/content/legal-content-dates.ts',
@@ -798,7 +798,7 @@ describe('the inputs of a root test', () => {
 });
 
 describe('created project check', () => {
-	const SETUP_VERSIONS = [2, 3] as const;
+	const SETUP_VERSIONS = [2, 3, 4] as const;
 
 	it('covers every setup version the creator reads', () => {
 		const versions = SETUP_VERSIONS.map(String);

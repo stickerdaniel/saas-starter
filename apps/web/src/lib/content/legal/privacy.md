@@ -20,7 +20,7 @@ We process your data on the following legal bases under the GDPR: contract perfo
 
 ## IV. Third-Party Processors.
 
-We use the following third-party services to operate the Service: Convex (EU, Ireland) for database and backend infrastructure, Vercel (Edge, Frankfurt, Germany) for hosting and deployment, Resend for transactional email delivery, and, only if you allow analytics, PostHog for product analytics. We have data processing agreements with these processors.
+We use the following third-party services to operate the Service: Convex (EU, Ireland) for database and backend infrastructure, Cloudflare (Workers) for hosting and deployment, Resend for transactional email delivery, and, only if you allow analytics, PostHog for product analytics. We have data processing agreements with these processors.
 
 ## V. Product Analytics.
 

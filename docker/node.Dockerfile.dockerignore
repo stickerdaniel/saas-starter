@@ -16,4 +16,3 @@ scratch
 .worktree-ready
 Library
 .eslintcache
-apps/web/static/.well-known/e2e-config.json

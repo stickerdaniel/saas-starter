@@ -438,7 +438,7 @@ describe('validateTemplateArchive', () => {
 		).rejects.toThrow(/forbidden/);
 	});
 
-	it.each([1, 4, '2'])(
+	it.each([1, 5, '2'])(
 		'rejects templateSetupVersion %j from another setup protocol',
 		async (version) => {
 			await expect(
@@ -455,7 +455,9 @@ describe('validateTemplateArchive', () => {
 					REVISION
 				)
 			).rejects.toThrow(
-				`Template revision ${REVISION} declares templateSetupVersion ${JSON.stringify(version)}, and create-saas-starter`
+				new RegExp(
+					`Template revision ${REVISION} declares templateSetupVersion ${JSON.stringify(version)}, and create-saas-starter \\S+ reads only 2, 3, 4\\.$`
+				)
 			);
 		}
 	);
@@ -575,15 +577,15 @@ const STARTER_MEMBERS = [
 	'packages/ui'
 ];
 
-describe('the version 3 archive contract', () => {
-	it('validates the fixture of the version 3 contract and admits its workspaces', async () => {
+describe('the version 4 archive contract', () => {
+	it('validates the fixture of the version 4 contract and admits its workspaces', async () => {
 		const archive = await validateTemplateArchive(workspaceArchive(), REVISION);
 
-		expect(archive.tree).toEqual({ version: 3, workspaces: STARTER_MEMBERS });
+		expect(archive.tree).toEqual({ version: 4, workspaces: STARTER_MEMBERS });
 		expect(archive.profiles).toEqual([]);
 		expect(archive.files.map(({ path }) => path)).toEqual(
 			expect.arrayContaining([
-				'apps/web/wrangler.toml',
+				'infra/product.ts',
 				'packages/product-config/src/config/site.ts',
 				'packages/backend/convex/_generated/api.d.ts'
 			])
@@ -608,7 +610,7 @@ describe('the version 3 archive contract', () => {
 				REVISION
 			)
 		).rejects.toThrow(
-			`public setup requires regular file packages/backend/convex/_generated/api.d.ts for templateSetupVersion 3 of template revision ${REVISION}`
+			`public setup requires regular file packages/backend/convex/_generated/api.d.ts for templateSetupVersion 4 of template revision ${REVISION}`
 		);
 	});
 
@@ -616,7 +618,7 @@ describe('the version 3 archive contract', () => {
 		await expect(
 			validateTemplateArchive(workspaceArchive({ 'packages/ui/package.json': undefined }), REVISION)
 		).rejects.toThrow(
-			`Template revision ${REVISION} with templateSetupVersion 3 declares @repo/ui as workspace:* in apps/web/package.json, and no workspace has that name.`
+			`Template revision ${REVISION} with templateSetupVersion 4 declares @repo/ui as workspace:* in apps/web/package.json, and no workspace has that name.`
 		);
 	});
 
@@ -630,7 +632,7 @@ describe('the version 3 archive contract', () => {
 				REVISION
 			)
 		).rejects.toThrow(
-			`Template revision ${REVISION} with templateSetupVersion 3 has no workspace apps/web with a regular file apps/web/package.json.`
+			`Template revision ${REVISION} with templateSetupVersion 4 has no workspace apps/web with a regular file apps/web/package.json.`
 		);
 	});
 
@@ -643,16 +645,16 @@ describe('the version 3 archive contract', () => {
 		);
 
 		expect(archive.tree).toEqual({
-			version: 3,
+			version: 4,
 			workspaces: ['apps/customer-portal', ...STARTER_MEMBERS]
 		});
 	});
 
 	it.each([
 		{
-			label: 'the string "3"',
-			fields: { templateSetupVersion: '3' },
-			expected: 'templateSetupVersion "3"'
+			label: 'the string "4"',
+			fields: { templateSetupVersion: '4' },
+			expected: 'templateSetupVersion "4"'
 		},
 		{
 			label: 'a setup script one character off',
@@ -715,7 +717,7 @@ describe('the version 3 archive contract', () => {
 		}
 	])('refuses $label', async ({ changes, expected }) => {
 		await expect(validateTemplateArchive(workspaceArchive(changes), REVISION)).rejects.toThrow(
-			`Template revision ${REVISION} with templateSetupVersion 3 ${expected}`
+			`Template revision ${REVISION} with templateSetupVersion 4 ${expected}`
 		);
 	});
 
@@ -725,8 +727,29 @@ describe('the version 3 archive contract', () => {
 			REVISION
 		);
 
-		expect(archive.tree).toEqual({ version: 3, workspaces: STARTER_MEMBERS });
+		expect(archive.tree).toEqual({ version: 4, workspaces: STARTER_MEMBERS });
 		expect(archive.files.map(({ path }) => path)).toContain('packages/assets/logo.svg');
+	});
+});
+
+describe('the version 3 archive contract', () => {
+	it('admits a version 3 archive that names the Worker in apps/web/wrangler.toml', async () => {
+		const archive = await validateTemplateArchive(tarGz(workspaceTemplateEntries(3)), REVISION);
+
+		expect(archive.tree).toEqual({ version: 3, workspaces: STARTER_MEMBERS });
+		expect(archive.files.map(({ path }) => path)).toContain('apps/web/wrangler.toml');
+		expect(archive.files.map(({ path }) => path)).not.toContain('infra/product.ts');
+	});
+
+	it.each([
+		{ version: 3, worker: 'apps/web/wrangler.toml' },
+		{ version: 4, worker: 'infra/product.ts' }
+	] as const)('refuses a version $version archive without $worker', async ({ version, worker }) => {
+		const entries = changedEntries(workspaceTemplateEntries(version), { [worker]: undefined });
+
+		await expect(validateTemplateArchive(tarGz(entries), REVISION)).rejects.toThrow(
+			`public setup requires regular file ${worker} for templateSetupVersion ${version} of template revision ${REVISION}`
+		);
 	});
 });
 
@@ -793,7 +816,7 @@ describe('templateSetupFlags', () => {
 			catalog: 'src/lib/docs/catalog.ts'
 		},
 		{
-			version: 3,
+			version: 4,
 			archive: () =>
 				workspaceArchive({
 					'package.json': workspaceManifest({ templateSetupFlags: ['without-docs'] })
@@ -814,7 +837,7 @@ describe('templateSetupFlags', () => {
  * The six membership fixtures of `probe-c/workspaces.ts`: five candidate directories, each with a
  * `package.json` named `local-<index>`, and one pattern list per fixture. Bun 1.3.9, 1.3.14 and
  * 1.4.5 gave the member sets in `probe-c/workspaces.log`. The overlap fixture here also names
- * `apps/web`, which version 3 requires, and Bun 1.4.3 installs `apps/web` and `packages/ui` for it.
+ * `apps/web`, which a workspace version requires, and Bun 1.4.3 installs `apps/web` and `packages/ui` for it.
  */
 describe('workspace membership', () => {
 	const candidates = [
@@ -847,6 +870,6 @@ describe('workspace membership', () => {
 	])('admits the members Bun installs for the $fixture fixture', async ({ patterns, members }) => {
 		const archive = await validateTemplateArchive(membershipArchive(patterns), REVISION);
 
-		expect(archive.tree).toEqual({ version: 3, workspaces: members });
+		expect(archive.tree).toEqual({ version: 4, workspaces: members });
 	});
 });

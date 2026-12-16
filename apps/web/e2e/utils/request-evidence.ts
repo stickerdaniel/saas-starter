@@ -1,7 +1,7 @@
 import type { Request as BrowserRequest, Response as BrowserResponse } from '@playwright/test';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
-import { BUILD_IDENTITY_HEADERS, BuildUuid, SourceSha } from '../../src/lib/server/auth-proxy';
+import { BUILD_IDENTITY_HEADERS, SourceSha } from '../../src/lib/server/auth-proxy';
 
 const READ_TIMEOUT_MS = 10_000;
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]{1,63}$/;
@@ -12,13 +12,11 @@ const MIME_ESSENCE =
 type Form = (value: string) => string | null;
 
 const isSourceSha = Schema.is(SourceSha);
-const isBuildUuid = Schema.is(BuildUuid);
 const matching =
 	(pattern: RegExp): Form =>
 	(value) =>
 		pattern.test(value) ? value : null;
 const sha: Form = (value) => (isSourceSha(value) ? value : null);
-const uuid: Form = (value) => (isBuildUuid(value) ? value : null);
 
 function mimeEssence(value: string): string | null {
 	const [essence = ''] = value.split(';');
@@ -32,7 +30,6 @@ const HEADER_FORMS = new Map<string, Form>([
 	['content-type', mimeEssence],
 	['content-length', matching(/^\d{1,15}$/)],
 	[BUILD_IDENTITY_HEADERS.sourceSha, sha],
-	[BUILD_IDENTITY_HEADERS.buildUuid, uuid],
 	[BUILD_IDENTITY_HEADERS.authUpstream, matching(/^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i)]
 ]);
 
@@ -179,7 +176,6 @@ async function describeDiscovery(response: Response): Promise<string> {
 	return [
 		cfRay(response),
 		`sourceSha=${field(object.sourceSha, sha)}`,
-		`buildUuid=${field(object.buildUuid, uuid)}`,
 		`convexUrl=${field(object.convexUrl, webOrigin)}`,
 		`convexSiteUrl=${field(object.convexSiteUrl, webOrigin)}`
 	].join(' ');

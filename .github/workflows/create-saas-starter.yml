@@ -49,6 +49,8 @@ on:
       - scripts/export-profile.ts
       - packages/tooling/src/path-sets.ts
       - scripts/check-reduced-export.ts
+      - scripts/deploy-workflows.ts
+      - scripts/github-expression.ts
       - scripts/inventory-violations.ts
       - scripts/__fixtures__/template-setup/**
       - packages/tooling/src/test-executable.ts
@@ -106,6 +108,8 @@ on:
       - scripts/export-profile.ts
       - packages/tooling/src/path-sets.ts
       - scripts/check-reduced-export.ts
+      - scripts/deploy-workflows.ts
+      - scripts/github-expression.ts
       - scripts/inventory-violations.ts
       - scripts/__fixtures__/template-setup/**
       - packages/tooling/src/test-executable.ts

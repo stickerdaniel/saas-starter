@@ -1,7 +1,7 @@
 /**
  * Refuse to remove a Convex function that deployed app code still calls.
  *
- * `scripts/deploy.ts` pushes Convex functions before the SvelteKit build
+ * The deploy stack (`infra/alchemy.run.ts`) pushes Convex functions before the SvelteKit build
  * exists, so on an existing deployment every deploy has a window in which the
  * previous app code runs against the new backend, and browser tabs stretch
  * that window indefinitely: the version poll only reloads on the next
@@ -339,7 +339,7 @@ function setupVersionsOf(kind: Layout['kind']): readonly number[] {
 		case 'flat':
 			return [1, 2];
 		case 'workspace':
-			return [3];
+			return [3, 4];
 	}
 }
 

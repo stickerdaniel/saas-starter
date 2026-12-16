@@ -1,6 +1,5 @@
 export const REQUIRED_CONTEXT = 'required';
 export const OWN_WORKFLOW = '.github/workflows/required-checks.yml';
-const SUPERSEDE_WORKFLOW = '.github/workflows/supersede-preview-e2e.yml';
 
 type Conclusion =
 	| 'success'
@@ -43,13 +42,14 @@ export interface HeadChecks {
 	runs: WorkflowRun[];
 	checkRuns: CheckRun[];
 	statuses: CommitStatus[];
-	crossRepository: boolean;
 }
 
 export interface Verdict {
 	state: 'success' | 'pending' | 'failure';
 	description: string;
 }
+
+export const PREVIEW_STATUSES = ['E2E Tests', 'Lighthouse'] as const;
 
 export const ALWAYS_REPORTED_JOBS = [
 	'Lint & Format',
@@ -64,11 +64,8 @@ export const ALWAYS_REPORTED_JOBS = [
 	'check-bot-coauthors'
 ] as const;
 
-export const E2E_CONTEXTS = ['E2E Tests', 'E2E Tests (Vercel)'] as const;
-
 const PASSED: ReadonlySet<Conclusion> = new Set(['success', 'neutral', 'skipped']);
 const ACTIONS = 'github-actions';
-const CLOUDFLARE = 'cloudflare-workers-and-pages';
 const CODEQL_RUN = 'dynamic/github-code-scanning/codeql';
 const DESCRIPTION_LIMIT = 140;
 
@@ -81,6 +78,8 @@ function newest<T>(items: readonly T[], key: (item: T) => string, after: (a: T, 
 	return [...kept.values()];
 }
 
+const skipped = (run: WorkflowRun) => run.conclusion === 'skipped';
+
 function describe(label: string, names: readonly string[]): string {
 	const text = `${label}: ${[...new Set(names)].join(', ')}`;
 	return text.length <= DESCRIPTION_LIMIT ? text : `${text.slice(0, DESCRIPTION_LIMIT - 1)}…`;
@@ -91,13 +90,9 @@ export function evaluate(head: HeadChecks): Verdict {
 	const waiting: string[] = [];
 
 	const runs = newest(
-		head.runs.filter(
-			(run) =>
-				run.path !== OWN_WORKFLOW &&
-				!(run.path === SUPERSEDE_WORKFLOW && run.conclusion === 'cancelled')
-		),
+		head.runs.filter((run) => run.path !== OWN_WORKFLOW),
 		(run) => run.path,
-		(a, b) => a.created_at > b.created_at
+		(a, b) => (skipped(a) === skipped(b) ? a.created_at > b.created_at : skipped(b))
 	);
 	const current = new Map(runs.map((run) => [run.check_suite_id, run]));
 
@@ -141,16 +136,7 @@ export function evaluate(head: HeadChecks): Verdict {
 			present: checked.has(`${ACTIONS}/${name}`),
 			applies: true
 		})),
-		{
-			name: 'E2E Tests',
-			present: E2E_CONTEXTS.some((context) => reported.has(context)),
-			applies: true
-		},
-		{
-			name: 'Lighthouse',
-			present: reported.has('Lighthouse'),
-			applies: !head.crossRepository && checks.some((check) => check.app?.slug === CLOUDFLARE)
-		},
+		...PREVIEW_STATUSES.map((name) => ({ name, present: reported.has(name), applies: true })),
 		{
 			name: 'CodeQL',
 			present: checked.has('github-advanced-security/CodeQL'),
@@ -166,8 +152,7 @@ export function evaluate(head: HeadChecks): Verdict {
 }
 
 interface PullRequest {
-	head: { sha: string; repo: { full_name: string } | null };
-	base: { repo: { full_name: string } };
+	head: { sha: string };
 }
 
 function environment(name: string): string {
@@ -216,10 +201,7 @@ async function reportedSince(sha: string, since: string): Promise<boolean> {
 	);
 }
 
-async function readHead(
-	sha: string,
-	crossRepository: boolean
-): Promise<HeadChecks & { previous?: CommitStatus }> {
+async function readHead(sha: string): Promise<HeadChecks & { previous?: CommitStatus }> {
 	const [runs, checkRuns, statuses] = await Promise.all([
 		pages(
 			`/repos/${repository()}/actions/runs?head_sha=${sha}`,
@@ -235,16 +217,12 @@ async function readHead(
 		runs,
 		checkRuns,
 		statuses,
-		crossRepository,
 		previous: statuses.find((status) => status.context === REQUIRED_CONTEXT)
 	};
 }
 
-async function report(sha: string, pulls: readonly PullRequest[]): Promise<void> {
-	const crossRepository = pulls.every(
-		(pull) => pull.head.repo?.full_name !== pull.base.repo.full_name
-	);
-	const head = await readHead(sha, crossRepository);
+async function report(sha: string): Promise<void> {
+	const head = await readHead(sha);
 	const verdict = evaluate(head);
 	console.log(`${sha}: ${verdict.state}, ${verdict.description}`);
 	if (head.previous?.state === verdict.state && head.previous.description === verdict.description)
@@ -272,9 +250,8 @@ async function main(): Promise<void> {
 		`/repos/${repository()}/pulls?state=open`,
 		(page: PullRequest[]) => page
 	);
-	const matching = pulls.filter((pull) => pull.head.sha === sha);
 	if (process.env.SWEEP !== 'true') {
-		if (matching.length > 0) return report(sha, matching);
+		if (pulls.some((pull) => pull.head.sha === sha)) return report(sha);
 		console.log(`${sha} is the head of no open pull request`);
 		return;
 	}

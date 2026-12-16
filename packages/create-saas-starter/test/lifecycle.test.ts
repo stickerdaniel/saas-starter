@@ -605,14 +605,24 @@ describe('template profiles', () => {
 		]);
 	});
 
-	it.for([
-		{ label: 'without the test suite', args: ['--without-tests'] },
-		{ label: 'with the test suite', args: [] }
-	])(
-		'hands a version 3 setup its flags and reconciles the lockfile $label',
-		async ({ args }, { signal }) => {
-			const entries = changedEntries(workspaceTemplateEntries(), {
-				'package.json': workspaceManifest({ templateProfiles: ['tests'] })
+	it.for(
+		(
+			[
+				{ version: 3, worker: 'apps/web/wrangler.toml' },
+				{ version: 4, worker: 'infra/product.ts' }
+			] as const
+		).flatMap((layout) => [
+			{ ...layout, label: 'without the test suite', args: ['--without-tests'] },
+			{ ...layout, label: 'with the test suite', args: [] }
+		])
+	)(
+		'hands a version $version setup its flags and reconciles the lockfile $label',
+		async ({ version, worker, args }, { signal }) => {
+			const entries = changedEntries(workspaceTemplateEntries(version), {
+				'package.json': workspaceManifest({
+					templateSetupVersion: version,
+					templateProfiles: ['tests']
+				})
 			});
 			const run = await runProfile(signal, entries, args);
 
@@ -622,15 +632,13 @@ describe('template profiles', () => {
 			);
 			if (run.list !== undefined) {
 				expect(run.setup.slice(-2)).toEqual(['--without-tests', `--archive-files=${run.list}`]);
-				expect(run.listed).toEqual(
-					expect.arrayContaining(['apps/web/wrangler.toml', 'packages/ui/package.json'])
-				);
+				expect(run.listed).toEqual(expect.arrayContaining([worker, 'packages/ui/package.json']));
 			}
 			expect(run.installs).toEqual([['install'], ['install', '--frozen-lockfile']]);
 		}
 	);
 
-	it('leaves out two sets this CLI never saw when a version 3 revision offers them', async ({
+	it('leaves out two sets this CLI never saw when a version 4 revision offers them', async ({
 		signal
 	}) => {
 		const entries = changedEntries(workspaceTemplateEntries(), {
@@ -658,7 +666,7 @@ describe('template profiles', () => {
 		{
 			label: 'a set the revision does not offer',
 			profiles: ['tests'],
-			version: 3,
+			version: 4,
 			args: ['--without', 'demo-chat'],
 			message: `Error: Template revision ${DEFAULT_TEMPLATE_SHA} cannot leave out demo-chat: its package.json has no "demo-chat" in templateProfiles.`
 		},
@@ -672,7 +680,7 @@ describe('template profiles', () => {
 	])('refuses $label before any write and names the set', async (given, { signal }) => {
 		const { parent, messages, cli } = await fixtureIo(signal);
 		const entries =
-			given.version === 3
+			given.version === 4
 				? changedEntries(workspaceTemplateEntries(), {
 						'package.json': workspaceManifest({ templateProfiles: given.profiles })
 					})
@@ -695,18 +703,18 @@ describe('template profiles', () => {
 		{
 			label: 'no packages/ui/package.json',
 			changes: { 'packages/ui/package.json': undefined },
-			expected: 'templateSetupVersion 3 declares @repo/ui as workspace:* in apps/web/package.json'
+			expected: 'templateSetupVersion 4 declares @repo/ui as workspace:* in apps/web/package.json'
 		},
 		{
 			label: 'no generated Convex bindings',
 			changes: { 'packages/backend/convex/_generated/api.d.ts': undefined },
 			expected:
-				'public setup requires regular file packages/backend/convex/_generated/api.d.ts for templateSetupVersion 3'
+				'public setup requires regular file packages/backend/convex/_generated/api.d.ts for templateSetupVersion 4'
 		},
 		{
-			label: 'templateSetupVersion 4',
-			changes: { 'package.json': workspaceManifest({ templateSetupVersion: 4 }) },
-			expected: 'declares templateSetupVersion 4'
+			label: 'templateSetupVersion 5',
+			changes: { 'package.json': workspaceManifest({ templateSetupVersion: 5 }) },
+			expected: 'declares templateSetupVersion 5'
 		},
 		{
 			label: 'no member below apps/',
@@ -721,7 +729,7 @@ describe('template profiles', () => {
 				})
 			},
 			expected:
-				'templateSetupVersion 3 declares the workspace pattern packages/create-saas-starter, which lies in packages/create-saas-starter, and setup removes that directory.'
+				'templateSetupVersion 4 declares the workspace pattern packages/create-saas-starter, which lies in packages/create-saas-starter, and setup removes that directory.'
 		}
 	])(
 		'refuses an archive with $label before staging and writes no file',

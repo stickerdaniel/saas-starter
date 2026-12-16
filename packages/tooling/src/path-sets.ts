@@ -50,11 +50,8 @@ function suiteRule({ roots = [], files = [], kept = [], keptRoots = [], declarat
 const flatTests = suiteRule({
 	roots: ['e2e/', '.github/actions/e2e-run/', 'packages/create-saas-starter/test/'],
 	files: [
-		'.github/workflows/e2e-preview-cf.yml',
-		'.github/workflows/e2e-preview-vercel.yml',
 		'.github/workflows/reduced-export.yml',
 		'.github/workflows/required-checks.yml',
-		'.github/workflows/supersede-preview-e2e.yml',
 		'.github/workflows/template-setup-windows.yml',
 		'.github/workflows/unit-tests.yml',
 		'.github/workflows/windows-process-lifecycle.yml',
@@ -90,16 +87,14 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 		suiteRule({
 			roots: ['.github/actions/e2e-run/'],
 			files: [
-				'.github/workflows/e2e-preview-cf.yml',
-				'.github/workflows/e2e-preview-vercel.yml',
 				'.github/workflows/reduced-export.yml',
 				'.github/workflows/required-checks.yml',
-				'.github/workflows/supersede-preview-e2e.yml',
 				'.github/workflows/template-setup-windows.yml',
 				'.github/workflows/unit-tests.yml',
 				'.github/workflows/windows-process-lifecycle.yml',
 				'eslint/without-type-information.ts',
 				'scripts/check-reduced-export.ts',
+				'scripts/deploy-workflows.ts',
 				'scripts/required-checks.ts'
 			],
 			keptRoots: [DEPLOY_STACK]

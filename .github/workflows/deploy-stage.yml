@@ -1,0 +1,340 @@
+name: Deploy stage
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        required: true
+        type: string
+      environment:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
+      base-sha:
+        type: string
+        default: ''
+      e2e:
+        type: boolean
+        default: false
+      destroy:
+        type: boolean
+        default: false
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+      CLOUDFLARE_ACCOUNT_ID:
+      CONVEX_ACCESS_TOKEN:
+      SENTRY_AUTH_TOKEN:
+      CF_PURGE_TOKEN:
+      AUTH_E2E_TEST_SECRET:
+      CF_ACCESS_CLIENT_ID:
+      CF_ACCESS_CLIENT_SECRET:
+    outputs:
+      site-url:
+        value: ${{ jobs.deploy.outputs.site-url }}
+      e2e:
+        value: ${{ jobs.verdict.outputs.e2e }}
+      lighthouse:
+        value: ${{ jobs.verdict.outputs.lighthouse }}
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: &job-timeout 60
+    environment:
+      name: ${{ inputs.environment }}
+      deployment: false
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      attempted: ${{ steps.deploy.outputs.attempted }}
+      e2e: ${{ steps.profile.outputs.e2e }}
+      site-url: ${{ steps.probe.outputs.site-url }}
+      convex-url: ${{ steps.probe.outputs.convex-url }}
+      convex-site-url: ${{ steps.probe.outputs.convex-site-url }}
+      version-id: ${{ steps.probe.outputs.version-id }}
+      matrix: ${{ steps.partition.outputs.matrix }}
+      count: ${{ steps.partition.outputs.count }}
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      VERCEL: ''
+      NODE_OPTIONS: --max-old-space-size=4096
+      STAGE: ${{ inputs.stage }}
+      STAGE_SHA: ${{ inputs.sha }}
+    steps:
+      - name: Check the zone
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CONVEX_ACCESS_TOKEN CONVEX_PROJECT_ID WORKERS_SUBDOMAIN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Set $name in the $ENVIRONMENT environment."
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: ${{ inputs.stage != 'shape' && 1 || 0 }}
+          allow-unsafe-pr-checkout: true
+          persist-credentials: false
+
+      - name: Check the checked-out commit
+        run: test "$(git rev-parse HEAD)" = "$STAGE_SHA"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Select the stage's work
+        id: profile
+        env:
+          SUITE: ${{ hashFiles('apps/web/playwright.config.ts') != '' }}
+          E2E: ${{ inputs.e2e }}
+          BASE_SHA: ${{ inputs.base-sha }}
+        run: |
+          echo "e2e=$([ "$E2E" = true ] && [ "$SUITE" = true ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "$STAGE" = shape ] && [ -n "$BASE_SHA" ]; then
+            bun infra/shape-trigger.ts --base "$BASE_SHA" --head "$STAGE_SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install app dependencies
+        if: steps.profile.outputs.deploy == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Install deploy tool dependencies
+        if: steps.profile.outputs.deploy == 'true'
+        working-directory: infra
+        run: bun install --frozen-lockfile
+
+      - name: Deploy stage ${{ inputs.stage }}
+        id: deploy
+        if: steps.profile.outputs.deploy == 'true'
+        env: &stack
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
+          CONVEX_PROJECT_ID: ${{ vars.CONVEX_PROJECT_ID }}
+          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          DEPLOY_ADOPT: ${{ vars.DEPLOY_ADOPT }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          PUBLIC_SENTRY_DSN: ${{ vars.PUBLIC_SENTRY_DSN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          PUBLIC_POSTHOG_API_KEY: ${{ vars.PUBLIC_POSTHOG_API_KEY }}
+          PUBLIC_POSTHOG_HOST: ${{ vars.PUBLIC_POSTHOG_HOST }}
+          PUBLIC_POSTHOG_ALLOWED_HOSTS: ${{ vars.PUBLIC_POSTHOG_ALLOWED_HOSTS }}
+          PUBLIC_SNAPDOM_PROXY_URL: ${{ vars.PUBLIC_SNAPDOM_PROXY_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: bun infra/deploy.ts --stage "$STAGE" ${DEPLOY_ADOPT:+--adopt}
+
+      - name: Probe stage ${{ inputs.stage }}
+        id: probe
+        if: steps.deploy.outputs.attempted == 'true'
+        env: *stack
+        run: bun infra/probe.ts --stage "$STAGE" --sha "$STAGE_SHA"
+
+      - name: Purge the edge cache
+        if: inputs.stage == 'prod' && steps.probe.outcome == 'success'
+        continue-on-error: true
+        env:
+          CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
+          CF_ZONE_ID: ${{ vars.CF_ZONE_ID }}
+        run: |
+          if [ -z "$CF_PURGE_TOKEN" ] || [ -z "$CF_ZONE_ID" ]; then
+            echo 'Cache purge skipped: CF_PURGE_TOKEN or CF_ZONE_ID is not set.'
+            exit 0
+          fi
+          if curl -fsS --max-time 30 -X POST \
+            -H "Authorization: Bearer $CF_PURGE_TOKEN" -H 'Content-Type: application/json' \
+            --data '{"purge_everything":true}' \
+            "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" | jq -e '.success == true' > /dev/null; then
+            echo 'Cloudflare edge cache purged.'
+          else
+            echo '::warning::Cache purge failed; the Worker is already deployed.'
+          fi
+
+      - name: Partition the browser lanes
+        id: partition
+        if: steps.profile.outputs.e2e == 'true' && steps.probe.outcome == 'success'
+        env:
+          PUBLIC_CONVEX_URL: ${{ steps.probe.outputs.convex-url }}
+          E2E_PUBLIC_SHARDS: ${{ vars.E2E_PUBLIC_SHARDS }}
+        run: bun apps/web/scripts/e2e-ci.ts prepare
+
+      - name: Destroy stage ${{ inputs.stage }}
+        if: always() && inputs.destroy && steps.deploy.outputs.attempted == 'true'
+        working-directory: infra
+        env: *stack
+        run: bun run destroy --stage "$STAGE"
+
+  exclusive:
+    name: Exclusive preview coverage
+    needs: deploy
+    if: needs.deploy.outputs.e2e == 'true'
+    runs-on: ${{ vars.E2E_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    environment:
+      name: ${{ inputs.environment }}
+      deployment: false
+    permissions:
+      contents: read
+    env: &e2e
+      CI: 'true'
+      NODE_OPTIONS: --max-old-space-size=4096
+      PUBLIC_SITE_URL: ${{ needs.deploy.outputs.site-url }}
+      PUBLIC_CONVEX_URL: ${{ needs.deploy.outputs.convex-url }}
+      PUBLIC_CONVEX_SITE_URL: ${{ needs.deploy.outputs.convex-site-url }}
+      E2E_EXPECTED_SHA: ${{ inputs.sha }}
+      E2E_VERSION_ID: ${{ needs.deploy.outputs.version-id }}
+      E2E_TARGET: cf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
+          allow-unsafe-pr-checkout: true
+          persist-credentials: false
+      - uses: ./.github/actions/e2e-run
+        with:
+          lane: ${{ needs.deploy.outputs.count == '1' && 'full' || 'exclusive' }}
+          count: ${{ needs.deploy.outputs.count }}
+          auth-secret: ${{ secrets.AUTH_E2E_TEST_SECRET }}
+          cf-access-client-id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf-access-client-secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
+  public:
+    name: Public preview shard ${{ matrix.shard }}
+    needs: deploy
+    if: needs.deploy.outputs.e2e == 'true' && needs.deploy.outputs.count != '1'
+    runs-on: ${{ vars.E2E_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(vars.E2E_MAX_PARALLEL || '2') }}
+      matrix: ${{ fromJSON(needs.deploy.outputs.matrix) }}
+    env: *e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
+          allow-unsafe-pr-checkout: true
+          persist-credentials: false
+      - uses: ./.github/actions/e2e-run
+        with:
+          lane: public
+          shard: ${{ matrix.shard }}
+          count: ${{ needs.deploy.outputs.count }}
+          cf-access-client-id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf-access-client-secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
+  reconcile:
+    name: Complete preview verdict
+    needs: [deploy, exclusive, public]
+    if: ${{ !cancelled() && needs.deploy.outputs.e2e == 'true' && needs.deploy.outputs.attempted == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Require successful lanes
+        env:
+          EXCLUSIVE: ${{ needs.exclusive.result }}
+          PUBLIC: ${{ needs.public.result }}
+          COUNT: ${{ needs.deploy.outputs.count }}
+        run: |
+          test "$EXCLUSIVE" = success
+          if [ "$COUNT" = 1 ]; then test "$PUBLIC" = skipped; else test "$PUBLIC" = success; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
+          allow-unsafe-pr-checkout: true
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: e2e-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: e2e-evidence
+      - name: Reconcile actual execution against the complete inventory
+        run: bun apps/web/scripts/e2e-ci.ts reconcile e2e-evidence
+
+  lighthouse:
+    name: Lighthouse budget
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.outputs.e2e == 'true' && needs.deploy.outputs.attempted == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          allow-unsafe-pr-checkout: true
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: List the files the pull request changes
+        id: changes
+        env:
+          BASE_SHA: ${{ inputs.base-sha }}
+        run: |
+          if [ -z "$BASE_SHA" ] || ! base=$(git merge-base "$BASE_SHA" HEAD); then
+            echo "::warning::No merge base with ${BASE_SHA:-no base}; auditing."
+            exit 0
+          fi
+          git diff --no-renames --name-only "$base" HEAD | jq -R . | jq -s . > "$RUNNER_TEMP/changed-files.json"
+          echo "files=$RUNNER_TEMP/changed-files.json" >> "$GITHUB_OUTPUT"
+      - name: Audit the landing page
+        timeout-minutes: 15
+        env:
+          URL: ${{ needs.deploy.outputs.site-url }}
+          HEAD_SHA: ${{ inputs.sha }}
+          CHANGED_FILES: ${{ steps.changes.outputs.files }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          reason=
+          if [ -z "$URL" ]; then reason="the stage did not pass its probe"; fi
+          bun apps/web/scripts/lighthouse-budget.ts --expect-sha "$HEAD_SHA" --deadline-minutes 13 --out lighthouse-reports \
+            ${URL:+--url "$URL"} ${reason:+--unavailable "$reason"} ${CHANGED_FILES:+--changed-files "$CHANGED_FILES"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: lighthouse-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lighthouse-reports
+          if-no-files-found: ignore
+          retention-days: 7
+
+  verdict:
+    name: Stage verdict
+    needs: [deploy, reconcile, lighthouse]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      e2e: ${{ needs.deploy.result == 'success' && needs.reconcile.result || needs.deploy.result }}
+      lighthouse: ${{ needs.deploy.result == 'success' && needs.lighthouse.result || needs.deploy.result }}
+    steps:
+      - name: Require the deploy
+        env:
+          DEPLOY: ${{ needs.deploy.result }}
+        run: test "$DEPLOY" = success

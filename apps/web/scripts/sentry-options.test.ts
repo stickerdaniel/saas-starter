@@ -14,7 +14,7 @@ const UPLOAD = {
 	SENTRY_PROJECT: 'project'
 };
 
-const WORKERS_BUILDS = { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main', ...UPLOAD };
+const NODE_BUILD = { NODE_ADAPTER: '1', ...UPLOAD };
 
 const stage = (build: StageEnvInput['build']): StageEnvInput => ({
 	build,
@@ -40,8 +40,8 @@ const BUILD_OUTPUT = [
 ];
 
 describe('Sentry options', () => {
-	it('keeps the Workers Builds options free of an upload glob', () => {
-		expect(sentrySvelteKitOptions(WORKERS_BUILDS, SHA)).toStrictEqual({
+	it('keeps the Node build options free of an upload glob', () => {
+		expect(sentrySvelteKitOptions(NODE_BUILD, SHA)).toStrictEqual({
 			autoUploadSourceMaps: true,
 			release: { name: SHA },
 			telemetry: false

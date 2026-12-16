@@ -376,7 +376,7 @@ export interface SetupLayout {
 		readonly manifest: typeof MANIFEST;
 		readonly lock: string;
 		readonly readme: string;
-		readonly wrangler: string;
+		readonly worker: string;
 		readonly site: string;
 		readonly legal: string;
 		readonly legalDates: string;
@@ -421,13 +421,48 @@ const CREATOR = {
 
 const LITERAL_WORKSPACE = /^[\w.-]+(?:\/[\w.-]+)*$/;
 
+const WORKSPACE_LAYOUT = {
+	tree: {
+		layout: 'workspace',
+		workspaces: [
+			'apps/web/',
+			'packages/backend/',
+			'packages/ui/',
+			'packages/emails/',
+			'packages/product-config/',
+			'packages/tooling/',
+			'packages/eslint-plugin/',
+			'packages/create-saas-starter/'
+		]
+	},
+	workspacePattern: /^[\w.-]+(?:\/[\w.-]+)*(?:\/\*)?$/,
+	files: {
+		...ROOT_FILES,
+		worker: 'apps/web/wrangler.toml',
+		site: 'packages/product-config/src/config/site.ts',
+		legal: 'packages/product-config/src/config/legal.ts',
+		legalDates: 'apps/web/src/lib/content/legal-content-dates.ts',
+		webManifest: 'apps/web/static/manifest.webmanifest',
+		appHtml: 'apps/web/src/app.html',
+		docsCatalog: 'apps/web/src/lib/docs/catalog.ts'
+	},
+	creator: CREATOR,
+	guidance: {
+		logo: 'apps/web/static/logo.svg',
+		catalogs: 'packages/product-config/src/i18n/*.json',
+		legalCopy: 'apps/web/src/lib/content/legal/*.md',
+		llms: 'apps/web/src/lib/content/llms.txt',
+		supportInstructions: 'packages/backend/confect/support/instructions.txt'
+	}
+} as const satisfies SetupLayout;
+
 export const SETUP_LAYOUTS = {
 	2: {
 		tree: { layout: 'flat' },
 		workspacePattern: LITERAL_WORKSPACE,
 		files: {
 			...ROOT_FILES,
-			wrangler: 'wrangler.toml',
+			worker: 'wrangler.toml',
 			site: 'src/lib/config/site.ts',
 			legal: 'src/lib/config/legal.ts',
 			legalDates: 'src/lib/content/legal-content-dates.ts',
@@ -444,39 +479,10 @@ export const SETUP_LAYOUTS = {
 			supportInstructions: 'src/lib/confect/support/instructions.txt'
 		}
 	},
-	3: {
-		tree: {
-			layout: 'workspace',
-			workspaces: [
-				'apps/web/',
-				'packages/backend/',
-				'packages/ui/',
-				'packages/emails/',
-				'packages/product-config/',
-				'packages/tooling/',
-				'packages/eslint-plugin/',
-				'packages/create-saas-starter/'
-			]
-		},
-		workspacePattern: /^[\w.-]+(?:\/[\w.-]+)*(?:\/\*)?$/,
-		files: {
-			...ROOT_FILES,
-			wrangler: 'apps/web/wrangler.toml',
-			site: 'packages/product-config/src/config/site.ts',
-			legal: 'packages/product-config/src/config/legal.ts',
-			legalDates: 'apps/web/src/lib/content/legal-content-dates.ts',
-			webManifest: 'apps/web/static/manifest.webmanifest',
-			appHtml: 'apps/web/src/app.html',
-			docsCatalog: 'apps/web/src/lib/docs/catalog.ts'
-		},
-		creator: CREATOR,
-		guidance: {
-			logo: 'apps/web/static/logo.svg',
-			catalogs: 'packages/product-config/src/i18n/*.json',
-			legalCopy: 'apps/web/src/lib/content/legal/*.md',
-			llms: 'apps/web/src/lib/content/llms.txt',
-			supportInstructions: 'packages/backend/confect/support/instructions.txt'
-		}
+	3: WORKSPACE_LAYOUT,
+	4: {
+		...WORKSPACE_LAYOUT,
+		files: { ...WORKSPACE_LAYOUT.files, worker: 'infra/product.ts' }
 	}
 } as const satisfies Record<number, SetupLayout>;
 
@@ -494,7 +500,7 @@ export function setupLayoutOf(manifest: unknown): SetupLayout {
 			: undefined;
 	if (!isTemplateSetupVersion(version)) {
 		throw new Error(
-			`${MANIFEST} declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only ${Object.keys(SETUP_LAYOUTS).join(' and ')}`
+			`${MANIFEST} declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only ${Object.keys(SETUP_LAYOUTS).join(', ')}`
 		);
 	}
 	return SETUP_LAYOUTS[version];
@@ -617,7 +623,7 @@ export function referencesMaintainerCli(command: string): boolean {
 /**
  * Setup removes the creator package, so no root workspace may name it. A version 2 lockfile is
  * installed frozen, so a glob such as `packages/*` would leave it listing a removed workspace; a
- * version 3 project reconciles its lockfile after setup, and its patterns need no edit.
+ * workspace project reconciles its lockfile after setup, and its patterns need no edit.
  */
 function assertWorkspacesOutsideCreator(workspaces: unknown, layout: SetupLayout): void {
 	const creator = layout.creator.package;
@@ -1890,7 +1896,7 @@ export function updateLegalContentDatesSource(
 }
 
 // ---------------------------------------------------------------------------
-// README, wrangler, lockfile
+// README, worker name, lockfile
 // ---------------------------------------------------------------------------
 
 /** Escapes characters that would change the literal rendering of a Markdown heading. */
@@ -2380,6 +2386,23 @@ export function replaceWranglerNameSource(source: string, slug: string): string 
 	return source.slice(0, literalStart) + JSON.stringify(slug) + source.slice(literalEnd);
 }
 
+export function replaceProductNameSource(source: string, slug: string): string {
+	const pattern = /(\bPRODUCT = \{\s*name:[ \t]*)'[^'\\\r\n]*'/g;
+	const matches = source.match(pattern);
+	if (matches?.length !== 1) {
+		throw new Error(
+			`Expected exactly one PRODUCT name in infra/product.ts, found ${matches?.length ?? 0}`
+		);
+	}
+	return source.replace(pattern, `$1'${slug}'`);
+}
+
+export function replaceWorkerNameSource(file: string, source: string, slug: string): string {
+	return file.endsWith('.toml')
+		? replaceWranglerNameSource(source, slug)
+		: replaceProductNameSource(source, slug);
+}
+
 /** Synchronizes only the lockfile root name without recalculating dependencies. */
 export function replaceLockRootNameSource(source: string, slug: string): string {
 	const pattern = /("workspaces"\s*:\s*\{\s*""\s*:\s*\{\s*"name"\s*:\s*)"(?:[^"\\]|\\.)*"/g;
@@ -2464,7 +2487,7 @@ async function main() {
 	let layout: SetupLayout;
 	let packageFile: CanonicalFile;
 	let lockFile: CanonicalFile | undefined;
-	let wranglerFile: CanonicalFile;
+	let workerFile: CanonicalFile;
 	let readmeFile: CanonicalFile;
 	let siteFile: CanonicalFile;
 	let legalConfigFile: CanonicalFile;
@@ -2477,7 +2500,7 @@ async function main() {
 		layout = setupLayoutOf(JSON.parse(packageFile.source));
 		const { files, creator } = layout;
 		lockFile = inspectOptionalCanonicalFile(files.lock);
-		wranglerFile = inspectCanonicalFile(files.wrangler);
+		workerFile = inspectCanonicalFile(files.worker);
 		readmeFile = inspectCanonicalFile(files.readme);
 		siteFile = inspectCanonicalFile(files.site);
 		legalConfigFile = inspectCanonicalFile(files.legal);
@@ -2653,7 +2676,7 @@ async function main() {
 	nextLegalConfig.configuredBySetup = true;
 
 	let nextPackageJson: string;
-	let nextWrangler: string;
+	let nextWorker: string;
 	let nextReadme: string;
 	let nextSiteConfig: string;
 	let nextLegalDates: string;
@@ -2671,7 +2694,7 @@ async function main() {
 		pkg.name = slug;
 		pkg.author = operator;
 		nextPackageJson = JSON.stringify(pkg, null, '\t') + '\n';
-		nextWrangler = replaceWranglerNameSource(wranglerFile.source, slug);
+		nextWorker = replaceWorkerNameSource(layout.files.worker, workerFile.source, slug);
 		nextReadme = replaceReadmeSource(readmeFile.source, {
 			brand,
 			repository: repo,
@@ -2716,8 +2739,8 @@ async function main() {
 		console.log('  updated bun.lock (root name)');
 	}
 
-	replaceAtomically(wranglerFile, nextWrangler);
-	console.log('  updated wrangler.toml');
+	replaceAtomically(workerFile, nextWorker);
+	console.log(`  updated ${basename(layout.files.worker)}`);
 
 	replaceAtomically(readmeFile, nextReadme);
 	console.log('  updated README.md');

@@ -15,7 +15,7 @@ This guide covers what the code cannot: the PostHog dashboard, the legal constra
 
 Test in a normal browser. The PostHog SDK treats automated browsers (Playwright, Selenium, anything with `navigator.webdriver` set) as bots and silently drops their events.
 
-Analytics stays off on every hostname not in the list, including `localhost`. Preview builds made by `apps/web/scripts/deploy.ts` also get all three values blanked, so a preview stays off even on a shared hostname. This is a hostname fence, not proof that the key belongs to the right project: listing `localhost` next to a production key sends your local testing to production. Use a separate PostHog project for local work.
+Analytics stays off on every hostname not in the list, including `localhost`. Preview builds of the deploy stack also get all three values blanked, so a preview stays off even on a shared hostname. This is a hostname fence, not proof that the key belongs to the right project: listing `localhost` next to a production key sends your local testing to production. Use a separate PostHog project for local work.
 
 Before you enable it, update the privacy policy in [`apps/web/src/lib/content/legal/privacy.md`](../../../apps/web/src/lib/content/legal/privacy.md) with your PostHog region, your data processing agreement and your retention settings.
 

@@ -6,6 +6,6 @@
  * exclusion keeps matching when the checkout is reached through a symlink.
  *
  * The spelling is the one already used by `scripts/__fixtures__/` and
- * `scripts/deploy/__fixtures__/`.
+ * `scripts/release/__fixtures__/`.
  */
 export const SOURCE_FIXTURE_DIRECTORY = '__fixtures__';

@@ -15,26 +15,12 @@ export type ExecutionControls = Pick<CommandSpec, 'signal' | 'timeoutMs'>;
 
 export class DeploymentError extends Error {
 	constructor(
-		readonly code:
-			| 'configuration'
-			| 'command_failed'
-			| 'aborted'
-			| 'timed_out'
-			| 'prune_blocked'
-			| 'request_failed'
-			| 'superseded',
+		readonly code: 'configuration' | 'command_failed' | 'aborted' | 'timed_out',
 		message: string,
 		readonly exitCode?: number
 	) {
 		super(message);
 		this.name = 'DeploymentError';
-	}
-}
-
-/** A management request that the provider answered with a non-success status. */
-export class RequestStatusError extends DeploymentError {
-	constructor(readonly status: number) {
-		super('request_failed', `Management request failed (HTTP ${status}).`);
 	}
 }
 
@@ -123,45 +109,3 @@ export function createDeploymentExecution(
 }
 
 export type DeploymentExecution = ReturnType<typeof createDeploymentExecution>;
-
-/** Management requests are HTTP, not subprocesses. Bound response-body reads too. */
-export async function requestJson(
-	url: string,
-	init: RequestInit,
-	execution: ExecutionControls = {},
-	responseType: 'json' | 'empty' = 'json'
-): Promise<unknown> {
-	checkAborted(execution.signal);
-	const controller = new AbortController();
-	const onAbort = () => controller.abort();
-	execution.signal?.addEventListener('abort', onAbort, { once: true });
-	let timedOut = false;
-	const timer = setTimeout(
-		() => {
-			timedOut = true;
-			controller.abort();
-		},
-		Math.min(execution.timeoutMs ?? 30_000, 30_000)
-	);
-	try {
-		const response = await fetch(url, { ...init, signal: controller.signal });
-		if (!response.ok) {
-			await response.body?.cancel();
-			throw new RequestStatusError(response.status);
-		}
-		const body: unknown =
-			responseType === 'json' ? await response.json() : await response.body?.cancel();
-		checkAborted(execution.signal);
-		if (timedOut) throw new DeploymentError('timed_out', 'Management request timed out.');
-		return body;
-	} catch (error) {
-		checkAborted(execution.signal);
-		if (timedOut) throw new DeploymentError('timed_out', 'Management request timed out.');
-		if (error instanceof DeploymentError) throw error;
-		// Provider response bodies, request headers, and network causes stay internal.
-		throw new DeploymentError('request_failed', 'Management request failed.');
-	} finally {
-		clearTimeout(timer);
-		execution.signal?.removeEventListener('abort', onAbort);
-	}
-}

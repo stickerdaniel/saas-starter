@@ -31,21 +31,11 @@ describe('resolveBuildSiteOrigin', () => {
 		).toThrow(/conflicts with SITE_URL/);
 	});
 
-	it.each([
-		{ NODE_ADAPTER: '1' },
-		{ VERCEL: '1', VERCEL_ENV: 'production' },
-		{ WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' },
-		{ CF_PAGES: '1', CF_PAGES_BRANCH: 'main' },
-		{ NETLIFY: 'true' },
-		{ GITHUB_ACTION_REPOSITORY: 'Azure/static-web-apps-deploy' },
-		{ SST: '1' },
-		{ GCP_BUILDPACKS: '1' }
-	])(
-		'requires an explicit origin for the hosted environment $NODE_ADAPTER$VERCEL$WORKERS_CI$CF_PAGES',
-		(env) => {
-			expect(() => resolveBuildSiteOrigin(env)).toThrow(/PUBLIC_SITE_URL is required/);
-		}
-	);
+	it('requires an explicit origin for a self-hosted build', () => {
+		expect(() => resolveBuildSiteOrigin({ NODE_ADAPTER: '1' })).toThrow(
+			/PUBLIC_SITE_URL is required/
+		);
+	});
 
 	it.each([
 		{ args: [], expected: 'production' },
@@ -91,35 +81,19 @@ describe('resolveBuildSiteOrigin', () => {
 });
 
 describe('container app revision', () => {
-	it.each([
-		{
-			APP_BUILD_SHA: 'container-revision',
-			WORKERS_CI_COMMIT_SHA: '',
-			VERCEL_GIT_COMMIT_SHA: '',
-			expected: 'container-revision'
-		},
-		{
-			APP_BUILD_SHA: 'container-revision',
-			WORKERS_CI_COMMIT_SHA: 'workers-revision',
-			VERCEL_GIT_COMMIT_SHA: '',
-			expected: 'workers-revision'
-		},
-		{
-			APP_BUILD_SHA: 'container-revision',
-			WORKERS_CI_COMMIT_SHA: '',
-			VERCEL_GIT_COMMIT_SHA: 'vercel-revision',
-			expected: 'vercel-revision'
+	it.each([{ APP_BUILD_SHA: 'container-revision', expected: 'container-revision' }])(
+		'emits the revision $expected as the app version',
+		({ expected, ...env }) => {
+			const result = spawnSync(
+				'bun',
+				[
+					'-e',
+					"const { appVersion } = await import('./scripts/app-version.ts'); process.stdout.write(appVersion());"
+				],
+				{ encoding: 'utf8', env: { ...process.env, ...env }, timeout: 30_000 }
+			);
+			expect(result.status, result.stderr).toBe(0);
+			expect(result.stdout).toBe(expected);
 		}
-	])('emits the revision $expected as the app version', ({ expected, ...env }) => {
-		const result = spawnSync(
-			'bun',
-			[
-				'-e',
-				"const { appVersion } = await import('./scripts/app-version.ts'); process.stdout.write(appVersion());"
-			],
-			{ encoding: 'utf8', env: { ...process.env, ...env }, timeout: 30_000 }
-		);
-		expect(result.status, result.stderr).toBe(0);
-		expect(result.stdout).toBe(expected);
-	});
+	);
 });

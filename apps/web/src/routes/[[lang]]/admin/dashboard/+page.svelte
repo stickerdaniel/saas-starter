@@ -138,13 +138,13 @@
 			<Item.Root variant="outline">
 				{#snippet child({ props })}
 					<a
-						href="https://vercel.com/dashboard"
+						href="https://dash.cloudflare.com/"
 						target="_blank"
 						rel="noopener noreferrer"
 						{...props}
 					>
 						<Item.Content>
-							<Item.Title>Vercel</Item.Title>
+							<Item.Title>Cloudflare</Item.Title>
 							<Item.Description><T keyName="admin.dashboard.hosting_deployment" /></Item.Description
 							>
 						</Item.Content>

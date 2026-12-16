@@ -4,7 +4,7 @@ Serve the app from your own domain on Cloudflare Workers, with the domain's DNS 
 
 ## Custom domain (Cloudflare Workers)
 
-If your domain's DNS is on Cloudflare: CF dashboard > Workers & Pages > select Worker > Settings > Domains & Routes > Add > Custom Domain. CF creates DNS records and provisions SSL automatically. Set `SITE_URL` on your Convex production deployment to match.
+If your domain's DNS is on Cloudflare: CF dashboard > Workers & Pages > select Worker > Settings > Domains & Routes > Add > Custom Domain. CF creates DNS records and provisions SSL automatically. Set the variable `SITE_URL` of the `production` GitHub environment to match; the next production deploy writes it to the frontend build and to the Convex production deployment.
 
 Once a custom domain is live, marketing pages are edge-cached (`s-maxage`). Configure the [edge cache purge](cloudflare.md#edge-cache-purge) so production deploys do not serve stale HTML.
 
@@ -35,7 +35,7 @@ CF Workers custom domains require the domain's DNS zone to be on Cloudflare. If 
 6. For automatic cert renewal, add a DCV delegation CNAME on your external DNS:
    `_acme-challenge.app.yourdomain.com` pointing to `<token>.dcv.cloudflare.com` (shown in the Custom Hostnames dashboard)
 
-7. Set `SITE_URL` on your Convex production deployment to `https://app.yourdomain.com`
+7. Set the variable `SITE_URL` of the `production` GitHub environment to `https://app.yourdomain.com`
 
 The originless `100::` record tells Cloudflare there is no real origin server. The wildcard Workers Route catches all traffic entering the zone (including Custom Hostname traffic) and routes it to your Worker.
 

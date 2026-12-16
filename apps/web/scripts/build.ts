@@ -36,21 +36,14 @@ export function resolveBuildSiteOrigin(env: NodeJS.ProcessEnv): string {
 	}
 	if (publicOrigin || compatibleOrigin) return publicOrigin ?? compatibleOrigin!;
 
-	const adapterAutoHost =
-		env.VERCEL ||
-		env.CF_PAGES ||
-		env.NETLIFY ||
-		env.GITHUB_ACTION_REPOSITORY === 'Azure/static-web-apps-deploy' ||
-		env.SST ||
-		env.GCP_BUILDPACKS;
-	if (env.NODE_ADAPTER === '1' || env.WORKERS_CI || adapterAutoHost) {
+	if (env.NODE_ADAPTER === '1') {
 		throw new Error(
-			'PUBLIC_SITE_URL is required for hosted production builds. Use scripts/deploy.ts so the platform origin is derived before Vite runs.'
+			'PUBLIC_SITE_URL is required for self-hosted production builds. Pass the public origin as a build argument.'
 		);
 	}
 
-	// `vite preview` serves the local production build on this origin. Hosted
-	// builds use scripts/deploy.ts, which always supplies the deployment origin.
+	// `vite preview` serves the local production build on this origin. Self-hosted
+	// builds pass their public origin, and the deploy stack sets it in its build map.
 	return LOCAL_PREVIEW_ORIGIN;
 }
 

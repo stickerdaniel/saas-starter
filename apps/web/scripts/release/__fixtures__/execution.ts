@@ -7,24 +7,9 @@ import type {
 import { getRequiredVarNames } from '../../validate-convex-env';
 import { createDeploymentExecution, type ExecutionControls } from '../execution';
 
-export const SITE = 'https://preview.example.test';
-export const COMMIT = 'a'.repeat(40);
-export const PREVIEW_DEPLOY_KEY = 'preview:team:project|preview-token';
-/** The generation of a `previewEnv` build. */
-export const GENERATION = `${COMMIT} ${SITE}`;
-export const productionEnv = {
-	WORKERS_CI: '1',
-	WORKERS_CI_BRANCH: 'main',
+const SITE = 'https://preview.example.test';
+const productionEnv = {
 	SITE_URL: 'https://production.example.test',
-	TOLGEE_API_KEY: 'tolgee-secret'
-};
-export const previewEnv = {
-	VERCEL: '1',
-	VERCEL_ENV: 'preview',
-	VERCEL_URL: 'preview.example.test',
-	VERCEL_GIT_COMMIT_REF: 'current',
-	VERCEL_GIT_COMMIT_SHA: COMMIT,
-	CONVEX_PREVIEW_DEPLOY_KEY: PREVIEW_DEPLOY_KEY,
 	TOLGEE_API_KEY: 'tolgee-secret'
 };
 
@@ -63,21 +48,10 @@ export function defaultReply(spawned: SpawnRequest): Reply {
 			: { PUBLIC_CONVEX_URL: {} };
 		return { stdout: JSON.stringify({ config }) };
 	}
-	if (request.args[0] === 'wrangler' && request.args[1] === 'secret') return { stdout: '[]' };
 	if (request.args[0] === 'convex' && request.args[1] === 'deploy') {
 		return {
 			stderr: '✔ Deployed Convex functions to https://preview-backend.eu-west-1.convex.cloud\n'
 		};
-	}
-	if (request.args[0] === 'convex' && request.args[1] === 'dashboard') {
-		const identifier = request.args.at(-1);
-		return {
-			exitCode: 1,
-			stderr: `✖ Error fetching POST  https://api.convex.dev/api/deployment/authorize_preview 404 Not Found: PreviewNotFound: Preview deployment ${identifier} not found: https://api.convex.dev/api/deployment/authorize_preview\n`
-		};
-	}
-	if (request.args[0] === 'convex' && request.args.includes('PREVIEW_GENERATION')) {
-		return { stdout: `${GENERATION}\n` };
 	}
 	if (request.args[0] === 'convex' && request.args.includes('list')) {
 		const values: Record<string, string> = {
@@ -101,7 +75,6 @@ export function defaultReply(spawned: SpawnRequest): Reply {
 			].join('\n')
 		};
 	}
-	if (request.command === 'git') return { stdout: `${COMMIT}\trefs/heads/current\n` };
 	return {};
 }
 

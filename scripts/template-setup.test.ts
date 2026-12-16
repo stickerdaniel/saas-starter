@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { lex } from 'svelte-streamdown';
 import { describe, expect, it } from 'vitest';
 import { BASE_TABLE, WORKSPACES } from '../.agents/skills/upstream-sync/layout/v3';
@@ -21,6 +22,7 @@ import {
 	replaceLegalConfigSource,
 	replaceLockRootNameSource,
 	replaceReadmeSource,
+	replaceWorkerNameSource,
 	replaceWranglerNameSource,
 	serializeConfigValue,
 	tsStringLiteral,
@@ -57,18 +59,28 @@ describe('template setup layouts', () => {
 		});
 	});
 
-	it.each([4, '3', undefined])('refuses a manifest with templateSetupVersion %j', (version) => {
+	it('names the Worker of version 4 in the stack product config and keeps the rest of version 3', () => {
+		const { worker, ...files } = SETUP_LAYOUTS[4].files;
+		const { worker: wrangler, ...workspaceFiles } = SETUP_LAYOUTS[3].files;
+
+		expect([wrangler, worker]).toEqual(['apps/web/wrangler.toml', 'infra/product.ts']);
+		expect(files).toEqual(workspaceFiles);
+		expect(setupLayoutOf({ templateSetupVersion: 4 })).toBe(SETUP_LAYOUTS[4]);
+		expect(setupLayoutOf({ templateSetupVersion: 3 })).toBe(SETUP_LAYOUTS[3]);
+	});
+
+	it.each([5, '4', undefined])('refuses a manifest with templateSetupVersion %j', (version) => {
 		expect(() => setupLayoutOf({ templateSetupVersion: version })).toThrow(
-			`package.json declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only 2 and 3`
+			`package.json declares templateSetupVersion ${JSON.stringify(version)}, and this setup reads only 2, 3, 4`
 		);
 	});
 
-	it('admits the two workspace patterns in version 3 and refuses the creator in either form', () => {
+	it('admits the two workspace patterns in version 4 and refuses the creator in either form', () => {
 		const manifest = {
 			scripts: { postinstall: 'bun run build', test: 'bun run test:unit' },
 			workspaces: ['apps/*', 'packages/*']
 		};
-		const workspace = SETUP_LAYOUTS[3];
+		const workspace = SETUP_LAYOUTS[4];
 
 		expect(removeMaintainerCliScripts(manifest, workspace)).toMatchObject({
 			workspaces: ['apps/*', 'packages/*']
@@ -1262,6 +1274,28 @@ name = "staging-worker"
 			replaceWranglerNameSource('[env.staging]\nname = "staging-worker"\n', 'new')
 		).toThrow(/found 0/);
 		expect(() => replaceWranglerNameSource('name = "a"\nname = "b"\n', 'new')).toThrow(/found 2/);
+	});
+
+	it('renames the Worker in the stack product config of the workspace tree', () => {
+		const source = readFileSync(new URL('../infra/product.ts', import.meta.url), 'utf8').split(
+			'\n'
+		);
+		const renamed = replaceWorkerNameSource(
+			'infra/product.ts',
+			source.join('\n'),
+			'northwind-labs'
+		).split('\n');
+
+		expect(renamed).toHaveLength(source.length);
+		expect(renamed.filter((line, index) => line !== source[index])).toEqual([
+			"\tname: 'northwind-labs',"
+		]);
+	});
+
+	it('fails before writes when the product config names no Worker', () => {
+		expect(() =>
+			replaceWorkerNameSource('infra/product.ts', "export const STACK_NAME = 'X';\n", 'new')
+		).toThrow(/found 0/);
 	});
 
 	it('syncs only the lockfile root name', () => {

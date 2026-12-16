@@ -1,62 +1,78 @@
 # Cloudflare Workers
 
-Deploy via [Cloudflare Workers](https://developers.cloudflare.com/workers/) with Workers Builds:
+The deploy stack in [`infra/alchemy.run.ts`](../../infra/alchemy.run.ts) deploys the app to [Cloudflare Workers](https://developers.cloudflare.com/workers/) and its backend to [Convex](https://convex.dev). [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) runs it on every push to `main` and every pull request; nothing builds on Cloudflare's side.
 
-## 1. Create Worker
+## What one stage holds
 
-- Rename `name` in `apps/web/wrangler.toml` to your project name
-- CF dashboard > Workers & Pages > Create application > Hello World template, with that name as the Worker name
-- The first production Workers Build replaces the template with the app; it needs the variables from [Production deployment](production.md)
+`bun infra/deploy.ts --stage <stage>` deploys one stage. In order, the stack:
 
-`varlock-wrangler` is a thin wrapper around `wrangler` that resolves the env schema and uploads it to the Worker: non-sensitive values become Worker vars, `@sensitive` ones become Worker secrets, and a `__VARLOCK_ENV` secret carries the resolved graph that the SSR bundle reads at boot. The Cloudflare build embeds no env in the bundle, so resolved secrets never land in the Worker script (which is API-readable and archived per version). Deploying with plain `wrangler` would upload a Worker with no env at all. Items tagged `@tag(deploy)` in `apps/web/.env.schema`, such as the Convex deploy keys and the Convex management token, stay off the Worker: both deploy scripts run `varlock-wrangler` with `_VARLOCK_FILTER=!#deploy`, and `cf-prod-deploy.ts` deletes any tagged secret still on the Worker after each production deploy. A bare `bunx wrangler deploy` or `bunx varlock-wrangler deploy` skips both steps, so the Workers Builds deploy commands in step 3 must be these scripts. The other adapters (Vercel, adapter-node) have no upload step, so there the resolved env is still serialized into the bundle, with `@sensitive` values stripped out of it (`apps/web/scripts/strip-varlock-secrets.ts`).
+1. creates or updates the Convex deployment of the stage (`prod` uses the project's production deployment, every other stage a preview deployment named after the stage),
+2. mints a deploy key for the release gates that expires 30 minutes after the job's timeout,
+3. runs `apps/web/scripts/release/prepare.ts` (email build, Confect preflight, and on the production builds of `prod` and `shape` the production env check),
+4. pushes the Convex functions and sets `SITE_URL` and `CAPABILITY_PROFILE` on the deployment,
+5. runs `apps/web/scripts/release/after-push.ts` (env checks, admin seed, data migrations),
+6. builds `apps/web` with the stage's build map and uploads the Worker.
 
-## 2. Connect repo
+The Worker of `prod` is named after `PRODUCT.name` in [`infra/product.ts`](../../infra/product.ts); every other stage gets `<name>-<stage>`. Its `workers.dev` URL is `https://<worker>.<WORKERS_SUBDOMAIN>.workers.dev`. Alchemy keeps the stack state in a Cloudflare state store on the account (`Cloudflare.state()`), one store for all stages.
 
-- CF dashboard > Workers & Pages > select Worker > Builds > Connect
-- If the repo isn't visible: GitHub Settings > Applications > Cloudflare Workers and Pages > Configure > grant repo access
+The Worker reads its environment from bindings the stack uploads: non-sensitive values as Worker variables, `@sensitive` ones as Worker secrets, and the resolved varlock graph as the secret `__VARLOCK_ENV`, which the SSR bundle reads at boot. Only the runtime items of `apps/web/scripts/release/deploy-env.ts` reach the Worker; deploy credentials and build-only values stay off it. The Cloudflare build embeds no env in the bundle, so resolved secrets never land in the Worker script (which is API-readable and archived per version). An adapter-node build has no upload step, so there the resolved env is serialized into the bundle, with `@sensitive` values stripped out of it (`apps/web/scripts/strip-varlock-secrets.ts`).
 
-## 3. Configure build commands
+## 1. Name the Worker
 
-| Field                                | Value                                       |
-| ------------------------------------ | ------------------------------------------- |
-| Root directory                       | `apps/web`                                  |
-| Build command                        | `bunx varlock run -- bun scripts/deploy.ts` |
-| Deploy command                       | `bun scripts/cf-prod-deploy.ts`             |
-| Non-production branch deploy command | `bun scripts/cf-deploy.ts`                  |
+`bun run setup` renames `PRODUCT.name` in `infra/product.ts`. Rename it by hand otherwise. The name is the production Worker's name and the prefix of every preview Worker.
 
-## 4. Add build variables
+## 2. Create the GitHub environments
 
-Plain text, visible in logs.
+The workflows read their credentials from three GitHub environments (repository Settings > Environments):
 
-| Variable            | Value                                  | Notes                                                                                                                                                                |
-| ------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WORKERS_NAME`      | Name from `apps/web/wrangler.toml`     | Required for preview URL construction                                                                                                                                |
-| `WORKERS_SUBDOMAIN` | Account subdomain (e.g., `daniel-ce4`) | Visible at Workers & Pages overview as `*.workers.dev`                                                                                                               |
-| `SITE_URL`          | `https://your-domain.com`              | Production frontend origin. The build maps it to `PUBLIC_SITE_URL`; previews always replace both values with their branch URL. Falls back to `workers.dev` if unset. |
+| Environment    | Used by                                                                                   | Protection                                      |
+| -------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `production`   | the `prod` deploy on a push to `main`                                                     | deployment branches: `main` only                |
+| `preview`      | pull requests from this repository, the `shape` stage, and [preview cleanup](previews.md) | none                                            |
+| `fork-preview` | pull requests from forks                                                                  | required reviewers: the maintainers who approve |
 
-## 5. Add build secrets
+The starter uses the **shared configuration**: all three environments hold the same Cloudflare account and the same Convex team, and every stage lives in the same state store under its own stage name. Stage names and state namespaces separate the stages; they are no security boundary. An approved fork run holds credentials that reach production, so an approval in `fork-preview` trusts that code with the whole account and team.
 
-Encrypted, hidden from logs.
+A project can choose the **isolated configuration** instead: `preview` and `fork-preview` hold a second Cloudflare account and a Convex team that holds only the preview project, with test credentials in its default variables. The workflows stay the same; only the values in the environments differ. An approved fork run then reaches the preview account and team only. [`.agents/skills/upstream-sync/reference/deploy-switch.md`](../../.agents/skills/upstream-sync/reference/deploy-switch.md) lists the steps of both.
 
-| Secret                      | Where to find it                                             |
-| --------------------------- | ------------------------------------------------------------ |
-| `CONVEX_DEPLOY_KEY`         | Convex dashboard > Project Settings > Production Deploy Keys |
-| `CONVEX_PREVIEW_DEPLOY_KEY` | Convex dashboard > Project Settings > Preview Deploy Keys    |
+## 3. Set the zone inputs
 
-## 6. Set Convex default env vars for previews
+Each environment needs these values. The deploy job fails with `Set <name> in the <environment> environment.` when one is empty.
 
-Each preview Convex deployment starts with no env vars. Set defaults in Convex dashboard > Project Settings > Default Environment Variables with only Preview/Development checked (not Production):
+| Name                    | Kind     | Value                                                                                                                                 |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | secret   | API token limited to the account, with the permissions of a Worker deploy and of the Alchemy state store (a Worker and Secrets Store) |
+| `CLOUDFLARE_ACCOUNT_ID` | secret   | Account id from the dashboard's Workers & Pages overview                                                                              |
+| `CONVEX_ACCESS_TOKEN`   | secret   | Convex team access token (Team Settings > Access Tokens) of the team that owns the project                                            |
+| `CONVEX_PROJECT_ID`     | variable | Numeric project id (`curl -H "Authorization: Bearer $CONVEX_ACCESS_TOKEN" https://api.convex.dev/v1/teams/{teamId}/list_projects`)    |
+| `WORKERS_SUBDOMAIN`     | variable | The account's `workers.dev` subdomain, e.g. `daniel-ce4`                                                                              |
 
-`BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `AUTH_EMAIL`, `EMAIL_ASSET_URL`, `AUTUMN_SECRET_KEY`, `OPENROUTER_API_KEY`
+Set `WORKERS_SUBDOMAIN` once more as a repository variable: the job that writes the preview comment runs without an environment and posts only a `workers.dev` URL on that subdomain. In the isolated configuration, that is the preview account's subdomain.
 
-Optionally add `AUTH_E2E_TEST_SECRET` for E2E tests on previews.
+The other names the workflows read are optional and listed in the [environment reference](../reference/environment.md#github-environments).
 
-## 7. Enable branch builds
+## 4. Set Convex default env vars for previews
 
-Enable non-production branch builds for preview deployments. Push a branch and Workers Builds creates a preview deployment with a stable per-branch URL.
+Each preview Convex deployment starts with the project's default variables. Set them in the Convex dashboard > Project Settings > Default Environment Variables with only Preview/Development checked (not Production):
+
+`BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `AUTH_EMAIL`, `EMAIL_ASSET_URL`, `AUTUMN_SECRET_KEY`, `OPENROUTER_API_KEY`, `PREVIEW_ADMIN_PASSWORD`
+
+Add `AUTH_E2E_TEST_SECRET` with the same value as the environment secret for E2E tests on previews.
+
+## 5. Deploy
+
+Push to `main`. The first deploy creates the Worker and uses the project's production Convex deployment. An existing Worker of the same name, made by another tool, is adopted only with the repository or environment variable `DEPLOY_ADOPT=1` for that first run; remove the variable afterwards.
+
+Run the stack by hand only for a stage no workflow run is writing:
+
+```bash
+bun install --frozen-lockfile
+bun install --frozen-lockfile --cwd infra
+bun infra/deploy.ts --stage pr-123
+```
 
 ## Edge cache purge
 
-Once a custom domain is live, marketing pages are edge-cached (`s-maxage`), so a production deploy would otherwise serve stale HTML for up to an hour. The production deploy command `apps/web/scripts/cf-prod-deploy.ts` purges the edge cache after each deploy when you set two values in CF Workers Builds: `CF_ZONE_ID` (build variable, the zone id from the domain's CF Overview page) and `CF_PURGE_TOKEN` (build secret, an API token with the `Zone > Cache Purge` permission). Without them the purge is skipped.
+Once a custom domain is live, marketing pages are edge-cached (`s-maxage`), so a production deploy would otherwise serve stale HTML for up to an hour. The `prod` deploy purges the zone's cache after the deployed version answers, when the `production` environment holds `CF_ZONE_ID` (variable, the zone id from the domain's Overview page) and `CF_PURGE_TOKEN` (secret, an API token with `Zone > Cache Purge`). Without them the purge is skipped. A failed purge leaves the deploy green.
 
 Set up the custom domain itself as described in [Custom domains](custom-domains.md).

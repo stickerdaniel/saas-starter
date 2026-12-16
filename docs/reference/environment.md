@@ -9,7 +9,7 @@ Bun loads no default dotenv file: `env = false` heads the `bunfig.toml` of the r
 - the Convex CLI
 - a parser that a script names, such as `.env.local` in `packages/backend/scripts/generate-convex.ts` or `.env.convex.local` in `apps/web/scripts/model-eval/openrouter.ts`
 
-A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http://myapp.localhost bun run dev`. The launcher flags are `DEV_VITE_PORT`, `TEST_VITE_PORT`, `PORTLESS_SITE_URL`, `E2E_OVERRIDE_SITE_URL`, `CI`, `HUSKY`, `RESET_LOCAL_BACKEND`, `ANALYZE`, and the build identifiers that a host sets, such as `WORKERS_CI`, `WORKERS_CI_BRANCH`, `WORKERS_CI_COMMIT_SHA` and `VERCEL_GIT_COMMIT_SHA`.
+A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http://myapp.localhost bun run dev`. The launcher flags are `DEV_VITE_PORT`, `TEST_VITE_PORT`, `PORTLESS_SITE_URL`, `E2E_OVERRIDE_SITE_URL`, `CI`, `HUSKY`, `RESET_LOCAL_BACKEND` and `ANALYZE`.
 
 `✓` required | `○` optional | `·` auto-set by tooling
 
@@ -18,7 +18,7 @@ A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http:
 | Variable                 |                                           | Local | Preview | Prod |
 | ------------------------ | ----------------------------------------- | :---: | :-----: | :--: |
 | `BETTER_AUTH_SECRET`     | Session/token signing secret              |   ·   |    ✓    |  ✓   |
-| `SITE_URL`               | Base URL for OAuth redirects              |   ·   |    ·    |  ✓   |
+| `SITE_URL`               | Base URL for OAuth redirects              |   ·   |    ·    |  ·   |
 | `RESEND_API_KEY`         | Resend API key for transactional email    |   ○   |    ✓    |  ✓   |
 | `AUTH_EMAIL`             | Sender address for auth emails            |   ○   |    ✓    |  ✓   |
 | `EMAIL_ASSET_URL`        | Public URL for email images (always prod) |   ○   |    ✓    |  ✓   |
@@ -35,44 +35,47 @@ A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http:
 | `MCP_PUBLIC_ORIGIN`      | Public origin of the MCP endpoint         |   ○   |    ○    |  ○   |
 | `PREVIEW_ADMIN_PASSWORD` | Password for auto-seeded preview admin    |       |    ✓    |      |
 
-Set `PREVIEW_ADMIN_PASSWORD` once as a preview default (`bunx convex env default set --type preview PREVIEW_ADMIN_PASSWORD '<password>'`), new preview deployments inherit it automatically. The other preview values are set per deployment by `apps/web/scripts/deploy.ts`.
+Set `PREVIEW_ADMIN_PASSWORD` once as a preview default (`bunx convex env default set --type preview PREVIEW_ADMIN_PASSWORD '<password>'`), new preview deployments inherit it automatically. The other preview values come from the project's preview default variables; the deploy stack sets `SITE_URL` and `CAPABILITY_PROFILE` per deployment.
 
 A self-hosted Convex backend reads `ISOLATE_MAX_USER_HEAP_SIZE` and `ISOLATE_MAX_HEAP_EXTRA_SIZE` from its process environment, not from `convex env`. Set both to `134217728` (128 MiB) on the backend container. With the defaults of 64 MiB working heap and 32 MiB carry-over allowance, Better Auth's bundle leaves little heap, and the backend restarts the isolate with `TooMuchMemoryCarryOver` ([convex-backend#312](https://github.com/get-convex/convex-backend/issues/312)). `bun run dev` sets both for the local backend.
 
-**Hosting platform** (CF Workers build settings or Vercel project settings):
+## GitHub environments
 
-| Variable                       |                                                                                                                                          | Preview | Prod |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | :-----: | :--: |
-| `CONVEX_DEPLOY_KEY`            | Convex production deploy key                                                                                                             |    ✓    |  ✓   |
-| `CONVEX_PREVIEW_DEPLOY_KEY`    | Convex preview deploy key                                                                                                                |    ✓    |      |
-| `CONVEX_MANAGEMENT_TOKEN`      | Convex team token for quota self-heal (mint at Team Settings > Access Tokens, Team ID shown on the same page)                            |    ○    |      |
-| `CONVEX_PROJECT_ID`            | Numeric project id for quota self-heal (`curl -H "Authorization: Bearer $TOKEN" https://api.convex.dev/v1/teams/{teamId}/list_projects`) |    ○    |      |
-| `PUBLIC_SITE_URL`              | Canonical frontend origin. Takes precedence over the platform URL in production; previews always use their own deployment URL            |    ·    |  ○   |
-| `SITE_URL`                     | Cloudflare-compatible production frontend origin, mapped to `PUBLIC_SITE_URL`; separate from Convex `SITE_URL`                           |    ·    |  ○   |
-| `WORKERS_NAME`                 | CF Workers only: worker name (matches `apps/web/wrangler.toml`)                                                                          |    ✓    |  ○   |
-| `WORKERS_SUBDOMAIN`            | CF Workers only: account's `workers.dev` subdomain                                                                                       |    ✓    |  ○   |
-| `CF_ZONE_ID`                   | CF Workers only: zone id of the custom domain, for post-deploy edge cache purge (skipped when unset)                                     |         |  ○   |
-| `CF_PURGE_TOKEN`               | CF Workers only: API token with `Cache Purge`, for post-deploy edge cache purge (skipped when unset)                                     |         |  ○   |
-| `NODE_ADAPTER`                 | Set to `1` to build with adapter-node for self-hosted production                                                                         |         |  ○   |
-| `CONVEX_INTERNAL_URL`          | Internal Convex URL for Docker-network routing (self-hosted)                                                                             |         |  ○   |
-| `TOLGEE_API_KEY`               | Tolgee CLI key for `i18n:*` and deploy-time sync (optional, skips when unset)                                                            |    ○    |  ○   |
-| `PUBLIC_POSTHOG_API_KEY`       | PostHog analytics API key                                                                                                                |         |  ○   |
-| `PUBLIC_POSTHOG_HOST`          | PostHog ingestion host or managed reverse proxy                                                                                          |         |  ○   |
-| `PUBLIC_POSTHOG_ALLOWED_HOSTS` | Comma-separated hostnames that may send analytics; every other host stays off                                                            |         |  ○   |
-| `PRODUCTION_BRANCH`            | Cloudflare only: production branch name (default: `main`)                                                                                |    ○    |  ○   |
+[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml), its called workflow `deploy-stage.yml` and [`preview-cleanup.yml`](../../.github/workflows/preview-cleanup.yml) read these names from the GitHub environments `production`, `preview` and `fork-preview` (repository Settings > Environments). The zone inputs are the first five rows: in the starter's shared configuration all three environments hold the same account and team, in the isolated configuration `preview` and `fork-preview` hold the preview account and team (see [Cloudflare Workers](../deployment/cloudflare.md#2-create-the-github-environments)).
 
-Builds that `apps/web/scripts/deploy.ts` classifies as previews get empty PostHog key, host, and allowed-hosts values, even when the hosting platform shares build variables with production. Custom build commands are not covered, and existing previews keep their values until rebuilt.
+| Name                           | Kind     |                                                                                                                  | `production` | `preview`, `fork-preview` |
+| ------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------- | :----------: | :-----------------------: |
+| `CLOUDFLARE_API_TOKEN`         | secret   | Cloudflare API token, limited to the zone's account                                                              |      ✓       |             ✓             |
+| `CLOUDFLARE_ACCOUNT_ID`        | secret   | Cloudflare account id of the zone                                                                                |      ✓       |             ✓             |
+| `CONVEX_ACCESS_TOKEN`          | secret   | Convex team access token of the team that owns the project                                                       |      ✓       |             ✓             |
+| `CONVEX_PROJECT_ID`            | variable | Numeric Convex project id                                                                                        |      ✓       |             ✓             |
+| `WORKERS_SUBDOMAIN`            | variable | The account's `workers.dev` subdomain; also a repository variable for the preview comment                        |      ✓       |             ✓             |
+| `SITE_URL`                     | variable | Production frontend origin; the stack sets `PUBLIC_SITE_URL` and Convex `SITE_URL` from it. Unset, `workers.dev` |      ○       |                           |
+| `DEPLOY_ADOPT`                 | variable | Set for one run to adopt an existing Worker and deployment of the same name (`--adopt`)                          |      ○       |                           |
+| `PUBLIC_SENTRY_DSN`            | variable | Sentry DSN; preview builds blank it                                                                              |      ○       |     ○ (`shape` only)      |
+| `SENTRY_ORG`                   | variable | Sentry organization for the source map upload                                                                    |      ○       |     ○ (`shape` only)      |
+| `SENTRY_PROJECT`               | variable | Sentry project for the source map upload                                                                         |      ○       |     ○ (`shape` only)      |
+| `SENTRY_AUTH_TOKEN`            | secret   | Sentry token for the source map upload                                                                           |      ○       |     ○ (`shape` only)      |
+| `PUBLIC_POSTHOG_API_KEY`       | variable | PostHog analytics API key; preview builds blank it                                                               |      ○       |                           |
+| `PUBLIC_POSTHOG_HOST`          | variable | PostHog ingestion host or managed reverse proxy                                                                  |      ○       |                           |
+| `PUBLIC_POSTHOG_ALLOWED_HOSTS` | variable | Comma-separated hostnames that may send analytics; every other host stays off                                    |      ○       |                           |
+| `PUBLIC_SNAPDOM_PROXY_URL`     | variable | Screenshot proxy URL                                                                                             |      ○       |             ○             |
+| `CF_ZONE_ID`                   | variable | Zone id of the custom domain, for the post-deploy edge cache purge (skipped when unset)                          |      ○       |                           |
+| `CF_PURGE_TOKEN`               | secret   | API token with `Cache Purge`, for the post-deploy edge cache purge (skipped when unset)                          |      ○       |                           |
+| `AUTH_E2E_TEST_SECRET`         | secret   | Secret for E2E test mutations; the same value as the Convex preview default                                      |              |             ○             |
 
-`PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are intentionally not in this table. The build (`apps/web/scripts/deploy.ts`) derives both from `CONVEX_DEPLOY_KEY` and overwrites any value you set on the hosting platform, so setting them there has no effect. To point production at a different Convex deployment, change the deploy key, not the URL.
+The stage workflow also reads the repository variables `E2E_RUNNER`, `E2E_PUBLIC_SHARDS` and `E2E_MAX_PARALLEL`, which size the E2E jobs, and the repository secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, the Cloudflare Access service token that the probe, the E2E jobs and the Lighthouse audit send to previews behind Access. The public E2E lanes and the audit run without an environment, so these two stay repository secrets. The audit removes both values from its uploaded reports. `PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are not in this table: the stack derives both from the deployment it manages.
 
-**GitHub Actions, preview cleanup** (repository Settings > Secrets and variables > Actions):
+Builds of every stage except `prod` and `shape` get empty PostHog and Sentry values, even when the environment holds them.
 
-| Variable                  |                                                                                   | Required |
-| ------------------------- | --------------------------------------------------------------------------------- | :------: |
-| `CONVEX_MANAGEMENT_TOKEN` | Secret. The same team token as above, used to delete a preview when its PR closes |    ○     |
-| `CONVEX_PROJECT_ID`       | Variable, not a secret. The same numeric project id                               |    ○     |
+**Self-hosted production** (see [Self-hosted production](../deployment/self-hosted.md)):
 
-These are the same two names the hosting platform needs, set a second time for CI. Without them the `Delete Convex Preview` workflow logs that it is skipping and exits successfully, which also keeps fork PRs green.
+| Name                           | Where                      |                                                                      |
+| ------------------------------ | -------------------------- | -------------------------------------------------------------------- |
+| `CONVEX_SELF_HOSTED_URL`       | shell of the release gates | URL of your Convex backend                                           |
+| `CONVEX_SELF_HOSTED_ADMIN_KEY` | shell of the release gates | Admin key of your Convex backend                                     |
+| `CONVEX_INTERNAL_URL`          | container environment      | Internal Convex URL for Docker-network routing (optional)            |
+| `NODE_ADAPTER`                 | set by the Node image      | `1` marks a self-hosted build, which then requires `PUBLIC_SITE_URL` |
 
 **GitHub Actions, control runner** (repository Settings > Secrets and variables > Actions):
 

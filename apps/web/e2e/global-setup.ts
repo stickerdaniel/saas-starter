@@ -13,7 +13,7 @@ import { beginOwnedTestData } from './utils/owned-test-data';
 import { usesLocalTestBackend, waitForConvexUrl } from './utils/convex-url';
 import { watchTestBackendExit } from '@repo/backend/scripts/test-backend-exit.ts';
 import { resolveSiteUrl } from './utils/site-url';
-import { getPreviewBypass, fetchVercelBypassCookie } from './utils/preview-bypass';
+import { getPreviewBypass } from './utils/preview-bypass';
 import { waitForBackendReady } from './utils/backend-readiness';
 
 const SITE_URL = resolveSiteUrl();
@@ -105,8 +105,6 @@ async function globalSetup() {
 	// Gate the first worker's sign-up on real backend readiness (not just the vite port being open).
 	await waitForBackendReady(convexUrl, testSecret);
 
-	// Resolve preview access before any worker records an intended backend write.
-	await fetchVercelBypassCookie(SITE_URL);
 	await provisionSessionSigningKey();
 	const runId = beginOwnedTestData();
 	console.log(`[Setup] Ownership ledger e2e/.auth/owned/${runId} ready`);

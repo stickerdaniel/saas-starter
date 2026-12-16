@@ -58,11 +58,22 @@ describe('deploy entry', () => {
 	it('starts every child with telemetry off and the Convex CLI in CI mode', async () => {
 		const { deps, runs, alchemy } = entry({ VERCEL: '1', CI: '', DO_NOT_TRACK: '' });
 		expect(await deploy(['--stage', 'pr-7'], deps, sameOrigin)).toBe(0);
-		expect(runs).toHaveLength(2);
+		expect(runs).toHaveLength(1);
 		for (const run of runs)
 			expect(run.env).toMatchObject({ DO_NOT_TRACK: '1', CI: 'true', VERCEL: '' });
 		expect(alchemy()?.command).toEqual([...ALCHEMY_CLI, 'deploy', '--stage', 'pr-7', '--yes']);
 	});
+
+	it.each(['prod', 'pr-7'])(
+		'deploys %s from the committed translations and starts no Tolgee command',
+		async (stage) => {
+			const { deps, runs } = entry({ TOLGEE_API_KEY: 'tolgee-key-sentinel', SITE_URL: '' });
+			expect(await deploy(['--stage', stage], deps, sameOrigin)).toBe(0);
+			expect(runs.map(({ command }) => command)).toEqual([
+				[...ALCHEMY_CLI, 'deploy', '--stage', stage, '--yes']
+			]);
+		}
+	);
 
 	it.each([
 		['closed', { open: false, headSha: SHA }],

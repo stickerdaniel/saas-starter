@@ -10,9 +10,6 @@ inputs:
   count:
     required: true
     description: Public shard count
-  metadata-policy:
-    default: generic
-    description: generic checks frontend revision and backends; cf-build also requires the accepted Workers build; before execution, every sample, with a 500ms pause between samples, must serve it for 60s, and a mismatch restarts that window until a 240s deadline
   auth-secret:
     default: ''
     description: Test helper secret, exclusive lane only
@@ -22,9 +19,6 @@ inputs:
   cf-access-client-secret:
     default: ''
     description: Protected Cloudflare preview bypass
-  vercel-bypass-secret:
-    default: ''
-    description: Protected Vercel preview bypass
 runs:
   using: composite
   steps:
@@ -41,9 +35,7 @@ runs:
       env:
         CF_ACCESS_CLIENT_ID: ${{ inputs.cf-access-client-id }}
         CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
-        PREVIEW_BYPASS_SECRET: ${{ inputs.vercel-bypass-secret }}
-        E2E_METADATA_POLICY: ${{ inputs.metadata-policy }}
-      run: bun apps/web/scripts/e2e-ci.ts check-policy --wait-for-revision
+      run: bun apps/web/scripts/e2e-ci.ts check --wait-for-revision
     - name: Collect complete suite inventory
       if: inputs.lane != 'public'
       shell: bash
@@ -58,7 +50,6 @@ runs:
         AUTH_E2E_TEST_SECRET: ${{ inputs.auth-secret }}
         CF_ACCESS_CLIENT_ID: ${{ inputs.cf-access-client-id }}
         CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
-        PREVIEW_BYPASS_SECRET: ${{ inputs.vercel-bypass-secret }}
         E2E_LANE: ${{ inputs.lane }}
         E2E_SHARD: ${{ inputs.shard }}
         E2E_COUNT: ${{ inputs.count }}
@@ -76,9 +67,7 @@ runs:
       env:
         CF_ACCESS_CLIENT_ID: ${{ inputs.cf-access-client-id }}
         CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
-        PREVIEW_BYPASS_SECRET: ${{ inputs.vercel-bypass-secret }}
-        E2E_METADATA_POLICY: ${{ inputs.metadata-policy }}
-      run: bun apps/web/scripts/e2e-ci.ts check-policy
+      run: bun apps/web/scripts/e2e-ci.ts check
     - name: Retain required execution evidence
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

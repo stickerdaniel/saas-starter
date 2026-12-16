@@ -24,8 +24,6 @@ const ENTRY_CREDENTIALS = [TRANSLATION_CREDENTIAL, 'GITHUB_TOKEN', 'GH_TOKEN'] a
 const blank = <const Name extends string>(names: readonly Name[]) =>
 	Object.fromEntries(names.map((name) => [name, ''])) as Record<Name, ''>;
 
-export const translationEnv = () => blank(DEPLOY_CREDENTIALS);
-
 export const stackEnv = () => blank(ENTRY_CREDENTIALS);
 
 export const blankCredentials = () => blank([...DEPLOY_CREDENTIALS, TRANSLATION_CREDENTIAL]);
