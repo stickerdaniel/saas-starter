@@ -24,7 +24,7 @@ export default {
 		// The Confect CLI imports every group implementation from its generated registration.
 		// Scripts and test infrastructure
 		'scripts/*.ts',
-		'scripts/release/{prepare,after-push,stack-inputs}.ts',
+		'scripts/release/{prepare,after-push,stack-inputs,translations}.ts',
 		...e2eFiles,
 		'src/lib/server/test-fixtures/*.ts',
 		// The unit harness that tests import: every project keeps it, with or without tests.
