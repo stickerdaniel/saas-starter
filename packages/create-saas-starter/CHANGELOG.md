@@ -4,6 +4,19 @@ Sections after 0.3.2 come from the fragments in [changelog.d](changelog.d).
 
 <!-- towncrier release notes start -->
 
+## 0.4.0 (2026-12-17)
+
+### Features
+
+- `--without <set>` leaves out any set that `templateProfiles` of the template offers. ([#1985](https://github.com/stickerdaniel/saas-starter/pull/1985))
+- The default template revision is `ef7afab5872304bb7f4cc86f6109a1823870d697`. ([#1997](https://github.com/stickerdaniel/saas-starter/pull/1997))
+
+### Bug Fixes
+
+- Developers now see the infra install command with --skip-install in projects with infra. ([#1986](https://github.com/stickerdaniel/saas-starter/pull/1986))
+- The CLI depends on tar 8.1.7. ([#1991](https://github.com/stickerdaniel/saas-starter/pull/1991))
+
+
 ## 0.3.3 (2026-12-12)
 
 ### Bug Fixes
