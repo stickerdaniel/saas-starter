@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test';
+import { WORKER_SIZE_LIMIT } from './app.ts';
 import {
 	checks,
 	formatUploadSize,
 	oldSize,
 	servedAssets,
 	summary,
-	WORKER_SIZE_LIMIT,
 	type Leftovers,
 	type Served,
 	type Stack

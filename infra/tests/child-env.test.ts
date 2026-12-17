@@ -1,5 +1,6 @@
 import * as os from 'node:os';
 import { NodeServices } from '@effect/platform-node';
+import { type Build, BuildProvider } from 'alchemy/Command/Build';
 import { CommandExecutorLive } from 'alchemy/Command/Command';
 import { type Exec, ExecProvider } from 'alchemy/Command/Exec';
 import * as Provider from 'alchemy/Provider';
@@ -10,9 +11,7 @@ import * as Redacted from 'effect/Redacted';
 import { buildEnvFor } from '../app.ts';
 import { gateEnv } from '../credentials.ts';
 import { deploy, type EntryDeps } from '../deploy.ts';
-import { makeKitProject, svelteKitWorkerProps } from './kit-build.ts';
-import { envProbe, removeTempDirs } from './temp-dirs.ts';
-import { reconcileUntilUpload } from './worker-build.ts';
+import { envProbe, removeTempDirs, tempDir } from './temp-dirs.ts';
 
 const SHA = 'c'.repeat(40);
 const RUN_KEY = 'prod:team|run-key-value';
@@ -116,6 +115,24 @@ const runGate = (command: string, env: Record<string, unknown>) =>
 		) as Effect.Effect<void>
 	);
 
+const runBuild = (command: string, env: Record<string, unknown>, cwd: string) =>
+	Effect.runPromise(
+		Effect.gen(function* () {
+			const provider = yield* Provider.Provider<Build>('Command.Build');
+			yield* provider.reconcile({
+				news: { command, cwd, outdir: '.', memo: false, env },
+				session: { note: () => Effect.void }
+			} as unknown as Parameters<typeof provider.reconcile>[0]);
+		}).pipe(
+			Effect.provide(
+				BuildProvider().pipe(
+					Layer.provide(CommandExecutorLive()),
+					Layer.provide(NodeServices.layer)
+				)
+			)
+		) as Effect.Effect<void>
+	);
+
 describe('credentials of the deploy process', () => {
 	it('reach Alchemy without the entry ones', async () => {
 		const { alchemy } = await entryRuns();
@@ -138,20 +155,14 @@ describe('credentials of the deploy process', () => {
 	it('reach no build child, which keeps its Sentry upload and gets no runtime-only value', async () => {
 		const { alchemy } = await entryRuns();
 		const dump = await envProbe(PROBED);
-		const rootDir = await makeKitProject();
+		const cwd = await tempDir('build-');
 		const input = {
 			build: 'production',
 			origin: 'https://app.example.test',
 			sha: SHA,
 			convex: { url: 'https://stage.convex.cloud', siteUrl: 'https://stage.convex.site' }
 		} as const;
-		await asDeployProcess(alchemy.env, async () =>
-			reconcileUntilUpload({
-				...(await svelteKitWorkerProps({ name: 'kit-fixture', rootDir, afterBuild: dump.command })),
-				env: Object.fromEntries(RUNTIME_ONLY.map((name) => [name, Redacted.make(sentinel(name))])),
-				buildEnv: buildEnvFor(input)
-			})
-		);
+		await asDeployProcess(alchemy.env, () => runBuild(dump.command, buildEnvFor(input), cwd));
 		const seen = await dump.read();
 		expect(sentinelsIn(seen)).toEqual([]);
 		for (const name of RUNTIME_ONLY) expect(seen[name]).toBe('');

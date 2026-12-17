@@ -7,6 +7,7 @@ node_modules
 .wrangler
 /apps/web/.svelte-kit
 /apps/web/build
+/apps/web/dist
 /infra/.kit-fixtures
 /infra/.alchemy
 /dist

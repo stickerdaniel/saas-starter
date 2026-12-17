@@ -1,7 +1,7 @@
 import { appendFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
-import { WEB_ROOT } from './app.ts';
+import { WEB_ROOT, WORKER_SIZE_LIMIT } from './app.ts';
 import {
 	readExit,
 	readRunLogs,
@@ -19,7 +19,6 @@ import { CLOUDFLARE_API, isRecord } from './probe.ts';
 import { PRODUCT } from './product.ts';
 import { getJson } from './rehearsal.ts';
 
-export const WORKER_SIZE_LIMIT = 67_108_864;
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_ASSETS = 2_000;
 const FETCH_BATCH = 16;

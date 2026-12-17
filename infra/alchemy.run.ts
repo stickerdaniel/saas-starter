@@ -15,12 +15,16 @@ import {
 	buildEnvFor,
 	gateCommands,
 	REPO_ROOT,
+	WEB_ARTIFACT,
+	WEB_CLIENT_DIR,
+	WEB_COMPATIBILITY,
 	WEB_ROOT,
+	WEB_SERVER_ENTRY,
 	type AppStageInput
 } from './app.ts';
 import { gateEnv } from './credentials.ts';
 import { stackInputs } from './inputs.ts';
-import { PRODUCT, STACK_NAME } from './product.ts';
+import { STACK_NAME } from './product.ts';
 import { runKeyProps } from './run-key.ts';
 import { functionsProps, resolveStage } from './stage.ts';
 
@@ -56,10 +60,23 @@ export default Alchemy.Stack(
 			env
 		});
 
+		const runtime = appRuntime(base);
+		const convex = Output.all(deployment.url, deployment.siteUrl).pipe(
+			Output.map(([url, siteUrl]) => ({ ...base, convex: { url, siteUrl } }))
+		);
+
+		const webBuild = yield* Command.Build('WebBuild', {
+			command: 'bun ../../infra/web-build.ts',
+			cwd: WEB_ROOT,
+			outdir: WEB_ARTIFACT.outdir,
+			memo: false,
+			env: Output.all(convex, prepare.hash.input).pipe(Output.map(([input]) => buildEnvFor(input)))
+		});
+
 		const functions = yield* keep(
 			Convex.Functions(
 				'Functions',
-				functionsProps(stage, deployment, prepare.hash.input.pipe(Output.map(() => BACKEND_ROOT)))
+				functionsProps(stage, deployment, webBuild.outdir.pipe(Output.map(() => BACKEND_ROOT)))
 			)
 		);
 
@@ -70,17 +87,18 @@ export default Alchemy.Stack(
 			env: { ...env, RELEASE_FUNCTIONS_HASH: functions.hash }
 		});
 
-		const runtime = appRuntime(base);
-		const convex = Output.all(deployment.url, deployment.siteUrl).pipe(
-			Output.map(([url, siteUrl]) => ({ ...base, convex: { url, siteUrl } }))
-		);
+		const published = Output.all(webBuild.outdir, afterPush.hash.input);
 
 		const web = yield* keep(
-			Cloudflare.Website.SvelteKit('Web', {
+			Cloudflare.Worker('Web', {
 				name: stage.workerName,
-				rootDir: WEB_ROOT,
-				compatibility: { date: PRODUCT.compatibilityDate, flags: ['nodejs_compat'] },
-				assets: { runWorkerFirst: appWorkerRoutes() },
+				main: published.pipe(Output.map(() => WEB_SERVER_ENTRY)),
+				bundle: false,
+				assets: {
+					directory: published.pipe(Output.map(() => WEB_CLIENT_DIR)),
+					runWorkerFirst: appWorkerRoutes()
+				},
+				compatibility: WEB_COMPATIBILITY,
 				observability: { enabled: true, redactQueryString: true },
 				env: {
 					...runtime.vars,
@@ -91,12 +109,7 @@ export default Alchemy.Stack(
 						Output.map((input) => Redacted.make(appRuntime(input).secrets.__VARLOCK_ENV ?? ''))
 					),
 					CF_VERSION_METADATA: Cloudflare.Workers.VersionMetadata()
-				},
-				buildEnv: Output.all(convex, afterPush.hash.input).pipe(
-					Output.map(([input]) => buildEnvFor(input))
-				),
-				afterBuild: 'bun run postbuild',
-				minify: true
+				}
 			})
 		);
 

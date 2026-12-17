@@ -7,6 +7,14 @@ import type { Build, ResolveOrigin, Stage } from './stage.ts';
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 export const WEB_ROOT = path.join(REPO_ROOT, 'apps/web');
 export const BACKEND_ROOT = path.join(REPO_ROOT, 'packages/backend');
+export const WEB_ARTIFACT = {
+	outdir: 'dist',
+	serverEntry: 'dist/server/index.js',
+	clientDirectory: '.svelte-kit/cloudflare'
+} as const;
+export const WEB_SERVER_ENTRY = path.join(WEB_ROOT, WEB_ARTIFACT.serverEntry);
+export const WEB_CLIENT_DIR = path.join(WEB_ROOT, WEB_ARTIFACT.clientDirectory);
+export const WORKER_SIZE_LIMIT = 67_108_864;
 
 const RELEASE = 'apps/web/scripts/release';
 
@@ -70,8 +78,7 @@ export const appWorkerRoutes = () => stackInput<string[]>(['routes']);
 
 export const buildEnvFor = (input: AppStageInput) => ({
 	...appBuildMap(input),
-	...blankCredentials(),
-	RELEASE_GATES: 'passed'
+	...blankCredentials()
 });
 
 export function gateCommands(stage: Stage): {

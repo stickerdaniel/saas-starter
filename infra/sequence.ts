@@ -238,10 +238,12 @@ async function read(
 }
 
 async function plantedAnswer(convexUrl: unknown, marker: string): Promise<Answer> {
-	if (typeof convexUrl !== 'string') return { kind: 'no answer' };
+	if (typeof convexUrl !== 'string' || !convexUrl.startsWith('https://'))
+		return { kind: 'no answer' };
 	try {
 		const response = await fetch(new URL('/api/query', convexUrl).href, {
 			method: 'POST',
+			redirect: 'error',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				path: `${PLANTED_GROUP}:marker`,
