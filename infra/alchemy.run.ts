@@ -16,10 +16,9 @@ import {
 	gateCommands,
 	REPO_ROOT,
 	WEB_ARTIFACT,
-	WEB_CLIENT_DIR,
 	WEB_COMPATIBILITY,
 	WEB_ROOT,
-	WEB_SERVER_ENTRY,
+	webWorkerFiles,
 	type AppStageInput
 } from './app.ts';
 import { gateEnv } from './credentials.ts';
@@ -88,14 +87,15 @@ export default Alchemy.Stack(
 		});
 
 		const published = Output.all(webBuild.outdir, afterPush.hash.input);
+		const files = webWorkerFiles(WEB_ROOT);
 
 		const web = yield* keep(
 			Cloudflare.Worker('Web', {
 				name: stage.workerName,
-				main: published.pipe(Output.map(() => WEB_SERVER_ENTRY)),
+				main: published.pipe(Output.map(() => files.main)),
 				bundle: false,
 				assets: {
-					directory: published.pipe(Output.map(() => WEB_CLIENT_DIR)),
+					directory: published.pipe(Output.map(() => files.assets)),
 					runWorkerFirst: appWorkerRoutes()
 				},
 				compatibility: WEB_COMPATIBILITY,

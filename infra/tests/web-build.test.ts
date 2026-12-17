@@ -10,7 +10,7 @@ import { Artifacts, createArtifactStore, makeScopedArtifacts } from 'alchemy/Art
 import { Stack, type StackSpec } from 'alchemy/Stack';
 import { afterAll, describe, expect, it } from 'bun:test';
 import * as Effect from 'effect/Effect';
-import { WEB_ARTIFACT, WEB_COMPATIBILITY, WORKER_SIZE_LIMIT } from '../app.ts';
+import { WEB_ARTIFACT, WEB_COMPATIBILITY, WORKER_SIZE_LIMIT, webWorkerFiles } from '../app.ts';
 import { makeKitProject } from './kit-build.ts';
 import { removeTempDirs } from './temp-dirs.ts';
 
@@ -70,11 +70,12 @@ async function publishedArtifact(root: string) {
 		bindings: {},
 		actions: {}
 	};
-	const assets = { directory: path.join(root, WEB_ARTIFACT.clientDirectory) };
+	const files = webWorkerFiles(root);
+	const assets = { directory: files.assets };
 	await Effect.runPromise(
 		Cloudflare.Worker('Web', {
 			name: 'kit-fixture',
-			main: path.join(root, WEB_ARTIFACT.serverEntry),
+			main: files.main,
 			bundle: false,
 			assets,
 			compatibility: WEB_COMPATIBILITY
@@ -128,6 +129,13 @@ describe('web build before the Convex push', () => {
 		const assets = Object.keys(published.assets?.manifest ?? {});
 		expect(assets.length).toBeGreaterThan(0);
 		expect(assets).not.toContain('/_worker.js');
+	}, 120_000);
+
+	it('runs postbuild with NODE_ENV production', async () => {
+		const { exit, output } = await webBuild(
+			`bun -e "if (process.env.NODE_ENV !== 'production') process.exit(4)"`
+		);
+		expect({ exit, output }).toMatchObject({ exit: 0 });
 	}, 120_000);
 
 	it('fails when postbuild fails', async () => {

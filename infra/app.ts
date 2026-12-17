@@ -12,8 +12,10 @@ export const WEB_ARTIFACT = {
 	serverEntry: 'dist/server/index.js',
 	clientDirectory: '.svelte-kit/cloudflare'
 } as const;
-export const WEB_SERVER_ENTRY = path.join(WEB_ROOT, WEB_ARTIFACT.serverEntry);
-export const WEB_CLIENT_DIR = path.join(WEB_ROOT, WEB_ARTIFACT.clientDirectory);
+export const webWorkerFiles = (root: string) => ({
+	main: path.join(root, WEB_ARTIFACT.serverEntry),
+	assets: path.join(root, WEB_ARTIFACT.clientDirectory)
+});
 export const WORKER_SIZE_LIMIT = 67_108_864;
 
 const RELEASE = 'apps/web/scripts/release';

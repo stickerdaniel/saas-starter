@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { NOTE_DASH } from './rehearsal.ts';
-import { VERDICTS, verdicts, type Answer, type Attempt, type Reading } from './sequence.ts';
+import {
+	plantedAnswer,
+	VERDICTS,
+	verdicts,
+	type Answer,
+	type Attempt,
+	type Reading
+} from './sequence.ts';
 
 const MARKER = 'sequence-5f0c6a1e-7d2b-4c3a-9e8f-1a2b3c4d5e6f';
 const SHA = '54c8cfcbc98d1a62d09d07f5ef8791fe154c6f3c';
@@ -100,5 +107,20 @@ describe('failed web build rehearsal', () => {
 			kind: 'no answer'
 		});
 		expect(failing(run)).toEqual([VERDICTS[4]]);
+	});
+});
+
+describe('planted function answer', () => {
+	it('counts a Convex server error as no answer', async () => {
+		const fetch = spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response('Service Unavailable', { status: 503 })
+		);
+		try {
+			expect(await plantedAnswer('https://stage.convex.cloud', MARKER)).toEqual({
+				kind: 'no answer'
+			});
+		} finally {
+			fetch.mockRestore();
+		}
 	});
 });

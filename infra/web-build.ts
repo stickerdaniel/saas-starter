@@ -1,11 +1,10 @@
-import path from 'node:path';
 import { readAssets } from '@alchemy.run/cloudflare/Workers/Assets';
 import { readPrebuiltWorkerBundle } from '@alchemy.run/cloudflare/Workers/Sources/Prebuilt';
 import { make } from '@alchemy.run/frontend-frameworks/sveltekit';
 import { makeCloudflareTarget } from '@alchemy.run/frontend-frameworks/sveltekit/cloudflare';
 import { NodeServices } from '@effect/platform-node';
 import * as Effect from 'effect/Effect';
-import { WEB_ARTIFACT, WEB_COMPATIBILITY, WORKER_SIZE_LIMIT } from './app.ts';
+import { WEB_COMPATIBILITY, WORKER_SIZE_LIMIT, webWorkerFiles } from './app.ts';
 
 const build = (root: string) =>
 	Effect.gen(function* () {
@@ -18,15 +17,18 @@ const build = (root: string) =>
 		yield* framework.build({ root });
 	});
 
-const readArtifact = (root: string) =>
-	Effect.all({
-		bundle: readPrebuiltWorkerBundle({ main: path.join(root, WEB_ARTIFACT.serverEntry) }),
-		assets: readAssets({ directory: path.join(root, WEB_ARTIFACT.clientDirectory) })
+const readArtifact = (root: string) => {
+	const files = webWorkerFiles(root);
+	return Effect.all({
+		bundle: readPrebuiltWorkerBundle({ main: files.main }),
+		assets: readAssets({ directory: files.assets })
 	});
+};
 
 async function postbuild(root: string): Promise<void> {
 	const code = await Bun.spawn(['bun', 'run', 'postbuild'], {
 		cwd: root,
+		env: { ...process.env, NODE_ENV: 'production' },
 		stdio: ['ignore', 'inherit', 'inherit']
 	}).exited;
 	if (code !== 0) throw new Error(`postbuild exited with code ${code}.`);

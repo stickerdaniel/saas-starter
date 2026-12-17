@@ -237,7 +237,7 @@ async function read(
 	};
 }
 
-async function plantedAnswer(convexUrl: unknown, marker: string): Promise<Answer> {
+export async function plantedAnswer(convexUrl: unknown, marker: string): Promise<Answer> {
 	if (typeof convexUrl !== 'string' || !convexUrl.startsWith('https://'))
 		return { kind: 'no answer' };
 	try {
@@ -252,6 +252,7 @@ async function plantedAnswer(convexUrl: unknown, marker: string): Promise<Answer
 			}),
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 		});
+		if (response.status >= 500) return { kind: 'no answer' };
 		const text = await response.text();
 		const body: unknown = (() => {
 			try {
