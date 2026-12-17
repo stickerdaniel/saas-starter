@@ -564,7 +564,7 @@ jobs:
             echo "Tarball sha256: \`$SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Holds the only write token and runs no repository code. The shared job tags
+  # Holds the only contents write token and runs no repository code. The shared job tags
   # the published commit and releases the notes the release gate recorded.
   github-release:
     needs: [release-gate, publish]
@@ -595,9 +595,11 @@ jobs:
       contents: read
       issues: write
     steps:
-      # Full history: the script finds the commit that last promoted the template.
+      # Current main with full history: a rerun or late run on an older commit
+      # reads today's state, and the script finds the last template promotion.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
