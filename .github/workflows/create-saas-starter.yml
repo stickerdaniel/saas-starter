@@ -127,6 +127,9 @@ on:
       - .github/workflows/template-setup-windows.yml
       - .github/workflows/create-saas-starter.yml
   workflow_dispatch:
+  # A scheduled run only reconciles the release-due issue.
+  schedule:
+    - cron: '17 1 * * *'
 
 permissions:
   contents: read
@@ -139,6 +142,7 @@ concurrency:
 jobs:
   verify:
     name: ${{ matrix.name }}
+    if: github.event_name != 'schedule'
     outputs:
       projects: ${{ steps.profiles.outputs.projects }}
     runs-on: ${{ matrix.os }}
@@ -560,7 +564,7 @@ jobs:
             echo "Tarball sha256: \`$SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Holds the only write token and runs no repository code. The shared job tags
+  # Holds the only contents write token and runs no repository code. The shared job tags
   # the published commit and releases the notes the release gate recorded.
   github-release:
     needs: [release-gate, publish]
@@ -574,3 +578,36 @@ jobs:
       notes-artifact-id: ${{ needs.release-gate.outputs.notes-artifact-id }}
       notes-sha256: ${{ needs.release-gate.outputs.notes-sha256 }}
       latest: 'false'
+
+  # Runs after every publication attempt on main and once a day, and keeps one
+  # issue open while main has a create-saas-starter release outstanding.
+  release-due:
+    name: Release due
+    needs: [release-gate, publish]
+    if: >-
+      always() &&
+      github.repository == 'stickerdaniel/saas-starter' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # Current main with full history: a rerun or late run on an older commit
+      # reads today's state, and the script finds the last template promotion.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - name: Reconcile the release-due issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # The registry serves a new version only minutes after npm publish returns.
+          PUBLISHED_VERSION: ${{ needs.publish.result == 'success' && needs.release-gate.outputs.version || '' }}
+        run: bun packages/create-saas-starter/scripts/release-due.ts
