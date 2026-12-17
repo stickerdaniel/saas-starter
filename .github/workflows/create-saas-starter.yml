@@ -583,7 +583,7 @@ jobs:
   # issue open while main has a create-saas-starter release outstanding.
   release-due:
     name: Release due
-    needs: publish
+    needs: [release-gate, publish]
     if: >-
       always() &&
       github.repository == 'stickerdaniel/saas-starter' &&
@@ -608,4 +608,6 @@ jobs:
       - name: Reconcile the release-due issue
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # The registry serves a new version only minutes after npm publish returns.
+          PUBLISHED_VERSION: ${{ needs.publish.result == 'success' && needs.release-gate.outputs.version || '' }}
         run: bun packages/create-saas-starter/scripts/release-due.ts

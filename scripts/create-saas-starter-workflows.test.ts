@@ -836,7 +836,7 @@ describe('release-due reminder', () => {
 
 	it('runs on main after every publish outcome and never for a pull request', () => {
 		const condition = jobs['release-due']!.if;
-		expect(jobs['release-due']!.needs).toBe('publish');
+		expect(jobs['release-due']!.needs).toEqual(['release-gate', 'publish']);
 		for (const event of ['push', 'schedule', 'workflow_dispatch']) {
 			expect(runsWhen(condition, on(event), outcome(true)), event).toBe(true);
 			expect(runsWhen(condition, on(event), outcome(false)), event).toBe(true);

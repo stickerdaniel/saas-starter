@@ -15,6 +15,7 @@ const released: ReleaseState = {
 	mainFormat: 4,
 	mainVersion: '0.4.0',
 	npmVersions: ['0.3.3', '0.4.0'],
+	publishedVersion: null,
 	firstCommitAfterPromotionAt: null,
 	now
 };
@@ -44,6 +45,17 @@ describe('releaseDue', () => {
 		expect(releaseDue({ ...released, npmVersions: null })).toMatchObject({
 			due: true,
 			priority: false
+		});
+	});
+
+	it('trusts the publication of this run before the registry serves it', () => {
+		expect(releaseDue({ ...released, npmVersions: ['0.3.3'], publishedVersion: '0.4.0' })).toEqual({
+			due: false
+		});
+		expect(
+			releaseDue({ ...released, npmVersions: ['0.3.3'], publishedVersion: '0.3.3' })
+		).toMatchObject({
+			due: true
 		});
 	});
 

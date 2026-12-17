@@ -14,6 +14,7 @@ export interface ReleaseState {
 	readonly mainFormat: unknown;
 	readonly mainVersion: string;
 	readonly npmVersions: readonly string[] | null;
+	readonly publishedVersion: string | null;
 	readonly firstCommitAfterPromotionAt: Date | null;
 	readonly now: Date;
 }
@@ -24,12 +25,13 @@ export type Verdict =
 
 export function releaseDue(state: ReleaseState): Verdict {
 	const reasons: string[] = [];
-	if (state.npmVersions === null) {
+	const versions = [...(state.npmVersions ?? []), state.publishedVersion];
+	if (!versions.includes(state.mainVersion)) {
 		reasons.push(
-			`The npm registry did not answer, so create-saas-starter ${state.mainVersion} is unconfirmed on npm.`
+			state.npmVersions === null
+				? `The npm registry did not answer, so create-saas-starter ${state.mainVersion} is unconfirmed on npm.`
+				: `npm has no create-saas-starter ${state.mainVersion}, the version on main.`
 		);
-	} else if (!state.npmVersions.includes(state.mainVersion)) {
-		reasons.push(`npm has no create-saas-starter ${state.mainVersion}, the version on main.`);
 	}
 	const priority = state.mainFormat !== state.pinFormat;
 	if (priority) {
@@ -179,6 +181,7 @@ if (import.meta.main) {
 		mainFormat: formatAt('HEAD'),
 		mainVersion: (JSON.parse(readFileSync(manifest, 'utf8')) as { version: string }).version,
 		npmVersions: await npmVersions(),
+		publishedVersion: process.env.PUBLISHED_VERSION || null,
 		firstCommitAfterPromotionAt: firstAfter ? new Date(firstAfter) : null,
 		now: new Date()
 	});
