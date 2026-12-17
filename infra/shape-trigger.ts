@@ -14,6 +14,9 @@ export const SHAPE_PATHS = [
 	'infra/bun.lock',
 	'infra/patches/',
 	'infra/alchemy.run.ts',
+	'infra/app.ts',
+	'infra/sequence.ts',
+	'infra/web-build.ts',
 	'.github/workflows/deploy.yml',
 	'.github/workflows/deploy-stage.yml'
 ] as const;

@@ -9,9 +9,12 @@ The deploy stack in [`infra/alchemy.run.ts`](../../infra/alchemy.run.ts) deploys
 1. creates or updates the Convex deployment of the stage (`prod` uses the project's production deployment, every other stage a preview deployment named after the stage),
 2. mints a deploy key for the release gates that expires 30 minutes after the job's timeout,
 3. runs `apps/web/scripts/release/prepare.ts` (email build, Confect preflight, and on the production builds of `prod` and `shape` the production env check),
-4. pushes the Convex functions and sets `SITE_URL` and `CAPABILITY_PROFILE` on the deployment,
-5. runs `apps/web/scripts/release/after-push.ts` (env checks, admin seed, data migrations),
-6. builds `apps/web` with the stage's build map and uploads the Worker.
+4. builds `apps/web` with the stage's build map through [`infra/web-build.ts`](../../infra/web-build.ts), runs its `postbuild` checks and checks the Worker modules and assets against Cloudflare's limits,
+5. pushes the Convex functions and sets `SITE_URL` and `CAPABILITY_PROFILE` on the deployment,
+6. runs `apps/web/scripts/release/after-push.ts` (env checks, admin seed, data migrations),
+7. uploads the built Worker and its assets.
+
+A failed build stops the deploy before the Convex push, so functions, data and the served Worker stay unchanged.
 
 The Worker of `prod` is named after `PRODUCT.name` in [`infra/product.ts`](../../infra/product.ts); every other stage gets `<name>-<stage>`. Its `workers.dev` URL is `https://<worker>.<WORKERS_SUBDOMAIN>.workers.dev`. Alchemy keeps the stack state in a Cloudflare state store on the account (`Cloudflare.state()`), one store for all stages.
 

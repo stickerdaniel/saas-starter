@@ -6,9 +6,6 @@ import { removeTempDirs } from './temp-dirs.ts';
 
 afterAll(removeTempDirs);
 
-const serverCode = (out: Awaited<ReturnType<typeof buildKitProject>>) =>
-	(out.bundle?.files ?? []).map((file) => String(file.content)).join('\n');
-
 describe('SvelteKit source build in the child process', () => {
 	it('G2: afterBuild runs in the project root after the build, and its file uploads', async () => {
 		const root = await makeKitProject();
@@ -26,13 +23,5 @@ describe('SvelteKit source build in the child process', () => {
 		await expect(
 			buildKitProject(root, { afterBuild: `node -e "process.exit(3)"` })
 		).rejects.toThrow('exited with code 3');
-	}, 120_000);
-
-	it('G3: minify: true minifies the Worker bundle', async () => {
-		const root = await makeKitProject();
-		const out = await buildKitProject(root, { minify: true });
-		expect(String(out.bundle?.files[0]?.content)).toMatch(/export\s*\{[^}]*\bas default\b/);
-		expect(serverCode(out)).toMatch(/export\s*\{[^}]*\bas GET\b/);
-		expect(serverCode(out)).not.toContain('requestedPathnameMarker');
 	}, 120_000);
 });

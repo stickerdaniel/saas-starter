@@ -1,5 +1,5 @@
 diff --git a/dist/_chunks/cloudflare-BPT9w2AA.js b/dist/_chunks/cloudflare-BPT9w2AA.js
-index 7b32a1b..48ac43e 100644
+index 7b32a1be534f62d49d85164d25de685c48e98b8b..48ac43ede83299825cae451c4fe6bddfc47749db 100644
 --- a/dist/_chunks/cloudflare-BPT9w2AA.js
 +++ b/dist/_chunks/cloudflare-BPT9w2AA.js
 @@ -31,6 +31,14 @@ const matches_kit_route = (pathname) => {
@@ -45,8 +45,21 @@ index 7b32a1b..48ac43e 100644
  					});
  					const directories = /* @__PURE__ */ new Set();
  					for (const chunk of chunks) {
+diff --git a/dist/sveltekit/SvelteKit.d.ts b/dist/sveltekit/SvelteKit.d.ts
+index 49347afdc57214349d7fdcfc664101a96a3fe927..824759348ab0fd821f5eaf70de63f16e1754e9e7 100644
+--- a/dist/sveltekit/SvelteKit.d.ts
++++ b/dist/sveltekit/SvelteKit.d.ts
+@@ -55,6 +55,8 @@ export interface SvelteKitTargetConfig {
+      * reconstruct the framework with the same options.
+      */
+     readonly kit?: Record<string, unknown> | undefined;
++    /** Minify the Worker bundle in the target's finishing pass. */
++    readonly minify?: boolean | undefined;
+ }
+ /** Inputs the framework passes when asking the target for a kit `Adapter`. */
+ export interface SvelteKitAdapterContext {
 diff --git a/dist/sveltekit/source.js b/dist/sveltekit/source.js
-index 4b874af..ce62510 100644
+index 4b874af87513301e112d567698459fb014784525..ce625107e9b21216024be44ea159498cc81f858b 100644
 --- a/dist/sveltekit/source.js
 +++ b/dist/sveltekit/source.js
 @@ -1,7 +1,13 @@

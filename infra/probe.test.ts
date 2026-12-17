@@ -28,6 +28,7 @@ interface Stage {
 	routes: Record<string, (port: number) => Response>;
 	access?: { readonly id: string; readonly secret: string };
 	bindings: Binding[];
+	flags: string[];
 	graph: { config: Record<string, { value: string; isSensitive: boolean }> };
 }
 
@@ -63,6 +64,7 @@ function healthyStage(): Stage {
 			{ name: 'ALCHEMY_STAGE', type: 'plain_text', text: 'shadow' },
 			{ name: 'ALCHEMY_CLOUDFLARE_ACCOUNT_ID', type: 'plain_text', text: ACCOUNT }
 		],
+		flags: ['nodejs_compat', 'new_module_registry'],
 		graph: {
 			config: {
 				VARLOCK_ENV: { value: 'preview', isSensitive: false },
@@ -91,7 +93,11 @@ function serve(stage: Stage) {
 							success: true,
 							errors: [],
 							messages: [],
-							result: { bindings: stage.bindings, compatibility_date: '2026-03-31' }
+							result: {
+								bindings: stage.bindings,
+								compatibility_date: '2026-03-31',
+								compatibility_flags: stage.flags
+							}
 						})
 					: json({ success: false, errors: [{ code: 10000 }] }, { status: 403 });
 			if (
@@ -326,6 +332,12 @@ describe('shadow stage probe', () => {
 			'lacks the version metadata binding',
 			(stage) => (stage.bindings = stage.bindings.filter((b) => b.name !== 'CF_VERSION_METADATA')),
 			/missing CF_VERSION_METADATA/
+		],
+		[
+			'compatibility flags',
+			'runs without the new module registry',
+			(stage) => (stage.flags = ['nodejs_compat']),
+			/^missing new_module_registry$/
 		],
 		[
 			'graph credentials',

@@ -150,6 +150,11 @@ jobs:
         env: *stack
         run: bun infra/probe.ts --stage "$STAGE" --sha "$STAGE_SHA"
 
+      - name: Rehearse a failed web build
+        if: inputs.stage == 'shape' && steps.probe.outcome == 'success'
+        env: *stack
+        run: bun infra/sequence.ts
+
       - name: Purge the edge cache
         if: inputs.stage == 'prod' && steps.probe.outcome == 'success'
         continue-on-error: true

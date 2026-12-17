@@ -1,17 +1,16 @@
 /**
  * Refuse to remove a Convex function that deployed app code still calls.
  *
- * The deploy stack (`infra/alchemy.run.ts`) pushes Convex functions before the SvelteKit build
- * exists, so on an existing deployment every deploy has a window in which the
+ * The deploy stack (`infra/alchemy.run.ts`) pushes Convex functions before it publishes
+ * the Worker, so on an existing deployment every deploy has a window in which the
  * previous app code runs against the new backend, and browser tabs stretch
  * that window indefinitely: the version poll only reloads on the next
  * navigation, so a tab that never navigates keeps calling with its old
  * bundle. A platform rollback widens it further, because it restores old app
  * code while Convex has no function versioning, no aliases and no deployment
- * rollback to restore the surface that code was built against. Previews are
- * outside this reasoning: `--preview-create` recreates the backend, so a
- * stale preview bundle points at a deleted deployment either way. See issue
- * https://github.com/stickerdaniel/saas-starter/issues/789.
+ * rollback to restore the surface that code was built against. Previews have
+ * the same window: a pull request keeps its preview deployment across pushes.
+ * See issue https://github.com/stickerdaniel/saas-starter/issues/789.
  *
  * First ship the new name while keeping the old one published exactly as it
  * was (`export const old = newName` is enough). Server aliases can be removed
