@@ -15,12 +15,13 @@ export CONVEX_SELF_HOSTED_ADMIN_KEY='<admin key>'
 | ---- | --------------- | -------------------------------------------------------------------------------------------------------------- |
 | 1    | repository root | `bun install --frozen-lockfile`                                                                                |
 | 2    | repository root | `bun apps/web/scripts/release/prepare.ts --validate-production --managed-site-url https://app.example.com`     |
-| 3    | `apps/web`      | `bunx convex env set SITE_URL https://app.example.com` and `bunx convex env set CAPABILITY_PROFILE production` |
-| 4    | `apps/web`      | `bunx convex deploy`                                                                                           |
-| 5    | repository root | `bun apps/web/scripts/release/after-push.ts --managed-site-url https://app.example.com`                        |
-| 6    | repository root | the Node image build below                                                                                     |
+| 3    | repository root | the `docker build` command below                                                                               |
+| 4    | `apps/web`      | `bunx convex env set SITE_URL https://app.example.com` and `bunx convex env set CAPABILITY_PROFILE production` |
+| 5    | `apps/web`      | `bunx convex deploy`                                                                                           |
+| 6    | repository root | `bun apps/web/scripts/release/after-push.ts --managed-site-url https://app.example.com`                        |
+| 7    | your server     | stop the running container, then start the new image with the `docker run` command below                       |
 
-`prepare.ts` builds the emails the backend imports, runs the Confect preflight, and checks the production Convex env as it will be after step 3. `after-push.ts` checks the two managed values as stored and runs the data migrations to completion. A failed step stops the release before the frontend changes.
+`prepare.ts` builds the emails the backend imports, runs the Confect preflight, and checks the production Convex env as it will be after step 4. `after-push.ts` checks the two managed values as stored and runs the data migrations to completion. A failed image build stops the release before the backend changes, and a failed step 4, 5 or 6 stops it while the previous container still serves. `convex env set` has no undo, so the image build runs before it.
 
 Set the other required Convex production variables (see the [environment variable matrix](../reference/environment.md)) on your backend before step 2.
 
@@ -34,6 +35,11 @@ docker build -f docker/node.Dockerfile -t starter-node \
   --build-arg PUBLIC_SITE_URL=https://app.example.com \
   --build-arg PUBLIC_CONVEX_URL=https://convex.example.com \
   --build-arg PUBLIC_CONVEX_SITE_URL=https://convex-site.example.com .
+```
+
+Start the container after the backend steps:
+
+```bash
 docker run --rm -p 3000:3000 -e ORIGIN=https://app.example.com starter-node
 ```
 
