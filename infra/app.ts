@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { blankCredentials } from './credentials.ts';
+import { PRODUCT } from './product.ts';
 import type { Build, ResolveOrigin, Stage } from './stage.ts';
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..');
@@ -8,6 +9,11 @@ export const WEB_ROOT = path.join(REPO_ROOT, 'apps/web');
 export const BACKEND_ROOT = path.join(REPO_ROOT, 'packages/backend');
 
 const RELEASE = 'apps/web/scripts/release';
+
+export const WEB_COMPATIBILITY = {
+	date: PRODUCT.compatibilityDate,
+	flags: ['nodejs_compat', 'new_module_registry']
+};
 
 export interface AppStageInput {
 	readonly build: Build;

@@ -81,7 +81,7 @@ export default {
 			ignoreBinaries: ['mkfifo']
 		},
 		infra: {
-			entry: ['alchemy.run.ts', 'deploy.ts', 'probe.ts', 'provider-push.ts'],
+			entry: ['alchemy.run.ts', 'deploy.ts', 'probe.ts', 'provider-push.ts', 'sequence.ts'],
 			project: ['**/*.ts']
 		},
 		'packages/eslint-plugin': {

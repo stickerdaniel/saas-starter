@@ -13,7 +13,7 @@ A fork's code runs only after a maintainer approves the run of its head SHA in t
 
 Every job that runs pull request code holds `contents: read` and `pull-requests: read` and saves no cache. The statuses and the comment come from the job `Report preview`, which checks out only the base commit and runs no code of the pull request.
 
-The `Production shape` job deploys stage `shape` with the production build of the app into the `preview` environment, checks it and destroys it again. It runs on a pull request that changes the resolved version of `@sveltejs/kit`, `vite`, `@sentry/sveltekit` or a varlock integration, or changes `infra/package.json`, `infra/bun.lock`, `infra/patches/`, `infra/alchemy.run.ts` or one of the two deploy workflows, and on a manual dispatch of the workflow. [`infra/shape-trigger.ts`](../../infra/shape-trigger.ts) holds the list.
+The `Production shape` job deploys stage `shape` with the production build of the app into the `preview` environment, checks it and destroys it again. It runs on a pull request that changes the resolved version of `@sveltejs/kit`, `vite`, `@sentry/sveltekit` or a varlock integration, or changes `infra/package.json`, `infra/bun.lock`, `infra/patches/`, `infra/alchemy.run.ts`, `infra/app.ts`, `infra/sequence.ts`, `infra/web-build.ts` or one of the two deploy workflows, and on a manual dispatch of the workflow. [`infra/shape-trigger.ts`](../../infra/shape-trigger.ts) holds the list. After the probe, [`infra/sequence.ts`](../../infra/sequence.ts) plants a failing `postbuild` and a new Convex function, deploys stage `shape` again and requires that the deploy fails before the Convex push, with the state rows, the served Worker and the backend functions unchanged.
 
 ## Order of runs
 

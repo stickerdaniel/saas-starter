@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { appRuntime, type AppStageInput } from './app.ts';
+import { appRuntime, WEB_COMPATIBILITY, type AppStageInput } from './app.ts';
 import { DEPLOY_CREDENTIALS } from './credentials.ts';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { zoneInputs } from './inputs.ts';
@@ -36,6 +36,7 @@ export const CHECKS = [
 	'auth health',
 	'missing asset',
 	'binding names',
+	'compatibility flags',
 	'graph credentials'
 ] as const;
 
@@ -181,6 +182,21 @@ export async function probe(
 		return served === expected ? undefined : `serves ${String(served)}, expected ${expected}`;
 	};
 
+	let settingsRequest: Promise<unknown> | undefined;
+	const workerSettings = () =>
+		(settingsRequest ??= (async () => {
+			const account = required(deps.env, 'CLOUDFLARE_ACCOUNT_ID');
+			const response = await deps.fetch(
+				`${deps.cloudflareApi}/accounts/${account}/workers/scripts/${stage.workerName}/settings`,
+				{
+					headers: { authorization: `Bearer ${required(deps.env, 'CLOUDFLARE_API_TOKEN')}` },
+					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+				}
+			);
+			if (!response.ok) throw new Error(`Cloudflare answered ${response.status}`);
+			return field(await response.json(), 'result');
+		})());
+
 	const checks: Record<Check, (timeoutMs: number) => Promise<string | undefined>> = {
 		'version file': (timeoutMs) => compare('/_app/version.json', 'version', sha, timeoutMs),
 		'version id': (timeoutMs) =>
@@ -210,16 +226,7 @@ export async function probe(
 				: `answered ${response.status} with cache-control ${cacheControl}`;
 		},
 		'binding names': async () => {
-			const account = required(deps.env, 'CLOUDFLARE_ACCOUNT_ID');
-			const response = await deps.fetch(
-				`${deps.cloudflareApi}/accounts/${account}/workers/scripts/${stage.workerName}/settings`,
-				{
-					headers: { authorization: `Bearer ${required(deps.env, 'CLOUDFLARE_API_TOKEN')}` },
-					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-				}
-			);
-			if (!response.ok) return `Cloudflare answered ${response.status}`;
-			const bindings = field(field(await response.json(), 'result'), 'bindings');
+			const bindings = field(await workerSettings(), 'bindings');
 			if (!Array.isArray(bindings)) return 'Cloudflare listed no bindings';
 			const names = new Set(bindings.map((binding) => String(field(binding, 'name'))));
 			const expected = new Set([
@@ -235,6 +242,13 @@ export async function probe(
 				unexpected.length > 0 && `unexpected ${unexpected.sort().join(', ')}`,
 				missing.length > 0 && `missing ${missing.join(', ')}`
 			]);
+		},
+		'compatibility flags': async () => {
+			const flags = field(await workerSettings(), 'compatibility_flags');
+			const listed = new Set(Array.isArray(flags) ? flags.map(String) : []);
+			return failures(
+				WEB_COMPATIBILITY.flags.map((flag) => !listed.has(flag) && `missing ${flag}`)
+			);
 		},
 		'graph credentials': async () => {
 			const graph = serializedGraph(await deps.readState(`${STACK_NAME}/${name}/Web`, true));
