@@ -25,6 +25,7 @@ import {
 	wholeFiles,
 	workspaceOf
 } from './workflow-commands.ts';
+import { runsWhen } from './github-expression.ts';
 import { memberDiscovery } from './workflow-discovery.ts';
 import { toolingTestSettings } from '../packages/tooling/src/vitest-settings.ts';
 
@@ -824,4 +825,38 @@ describe('created project check', () => {
 			expect(CREATED_PROJECT_INSTALLS[version]).toEqual(installSteps(version, false, true));
 		}
 	);
+});
+
+describe('release-due reminder', () => {
+	const { jobs } = parseYaml(read('.github/workflows/create-saas-starter.yml')) as ReleaseWorkflow;
+	const on = (event_name: string) => ({
+		github: { event_name, ref: 'refs/heads/main', repository: 'stickerdaniel/saas-starter' }
+	});
+	const outcome = (success: boolean) => ({ success, failure: !success, cancelled: false });
+
+	it('runs on main after every publish outcome and never for a pull request', () => {
+		const condition = jobs['release-due']!.if;
+		expect(jobs['release-due']!.needs).toBe('publish');
+		for (const event of ['push', 'schedule', 'workflow_dispatch']) {
+			expect(runsWhen(condition, on(event), outcome(true)), event).toBe(true);
+			expect(runsWhen(condition, on(event), outcome(false)), event).toBe(true);
+		}
+		expect(runsWhen(condition, on('pull_request'), outcome(true))).toBe(false);
+	});
+
+	it('runs no release job on the daily schedule', () => {
+		expect(runsWhen(jobs.verify!.if, on('schedule'), outcome(true))).toBe(false);
+		const needsVerify = (id: string): boolean => {
+			const needs = jobs[id]!.needs;
+			return [needs ?? []].flat().some((need) => need === 'verify' || needsVerify(need));
+		};
+		const downstream = Object.keys(jobs).filter((id) => id !== 'release-due' && needsVerify(id));
+		expect(downstream.sort()).toEqual([
+			'generated-project',
+			'github-release',
+			'publish',
+			'release-gate'
+		]);
+		for (const id of downstream) expect(jobs[id]!.if ?? '', id).not.toMatch(/always\(\)/);
+	});
 });
