@@ -361,6 +361,13 @@
 		},
 		{
 			"type": "git",
+			"name": "hashWasm",
+			"url": "https://github.com/Daninet/hash-wasm",
+			"branch": "master",
+			"specialNotes": "WebAssembly hash functions. scrypt behind the Better Auth password hash and verify options."
+		},
+		{
+			"type": "git",
 			"name": "nanostores",
 			"url": "https://github.com/nanostores/nanostores",
 			"branch": "main",
