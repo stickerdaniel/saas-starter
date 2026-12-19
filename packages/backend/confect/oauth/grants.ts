@@ -8,6 +8,7 @@ import { ConvexError } from 'convex/values';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { assertAccountOpen } from '../account/lifecycle';
+import { convexErrorData } from '../utils/convexErrorData';
 import { isVisitor } from '../utils/visitor';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
@@ -38,7 +39,7 @@ const reject = (code: GrantRejectionCode): never => {
 };
 
 export const asOAuthError = (error: unknown): never => {
-	const rejection = error instanceof ConvexError ? decodeGrantRejection(error.data) : Option.none();
+	const rejection = decodeGrantRejection(convexErrorData(error));
 	if (Option.isSome(rejection)) {
 		throw new APIError('BAD_REQUEST', OAUTH_ERRORS[rejection.value.code]);
 	}

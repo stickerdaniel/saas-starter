@@ -35,6 +35,7 @@ import { organizationOptions } from './organizations/options';
 import { ensureOrganization } from './organizations/provisioning';
 import { organizationStartPreference } from './organizations/startPreference';
 import { eraseOrganizationMemberships } from './organizations/userDeletion';
+import { hashPassword, verifyPassword } from './passwordHash';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
 import authSchema from '../convex-components/betterAuth/schema';
@@ -718,6 +719,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			// Invalidate all other sessions after a password reset (e.g. account recovery after takeover)
 			revokeSessionsOnPasswordReset: true,
 			requireEmailVerification: true,
+			password: { hash: hashPassword, verify: verifyPassword },
 			sendResetPassword: async ({ user, url }: SendResetPasswordArgs) => {
 				if (isVisitor(user)) return;
 				const mutationCtx = requireRunMutationCtx(ctx);
