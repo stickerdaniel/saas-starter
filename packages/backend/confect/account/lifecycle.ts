@@ -12,6 +12,7 @@ import * as Schema from 'effect/Schema';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
 import type authSchema from '../../convex-components/betterAuth/schema';
+import { convexErrorData } from '../utils/convexErrorData';
 
 /**
  * Account lifecycle. A user is closed while `user.closedAt` holds a number; an
@@ -134,8 +135,7 @@ const OAUTH_MODELS = new Set(['oauthConsent', 'oauthAccessToken', 'oauthRefreshT
 const asClosureError =
 	(model: string) =>
 	(error: unknown): never => {
-		const closed =
-			error instanceof ConvexError ? decodeClosureRejection(error.data) : Option.none();
+		const closed = decodeClosureRejection(convexErrorData(error));
 		if (Option.isNone(closed)) throw error;
 		if (OAUTH_MODELS.has(model)) {
 			throw new APIError('BAD_REQUEST', {
