@@ -85,7 +85,7 @@ function describe(label: string, names: readonly string[]): string {
 	return text.length <= DESCRIPTION_LIMIT ? text : `${text.slice(0, DESCRIPTION_LIMIT - 1)}…`;
 }
 
-export function evaluate(head: HeadChecks): Verdict {
+export function evaluate(head: HeadChecks, { previewTests }: { previewTests: boolean }): Verdict {
 	const failed: string[] = [];
 	const waiting: string[] = [];
 
@@ -136,7 +136,11 @@ export function evaluate(head: HeadChecks): Verdict {
 			present: checked.has(`${ACTIONS}/${name}`),
 			applies: true
 		})),
-		...PREVIEW_STATUSES.map((name) => ({ name, present: reported.has(name), applies: true })),
+		...PREVIEW_STATUSES.map((name) => ({
+			name,
+			present: reported.has(name),
+			applies: previewTests
+		})),
 		{
 			name: 'CodeQL',
 			present: checked.has('github-advanced-security/CodeQL'),
@@ -223,7 +227,7 @@ async function readHead(sha: string): Promise<HeadChecks & { previous?: CommitSt
 
 async function report(sha: string): Promise<void> {
 	const head = await readHead(sha);
-	const verdict = evaluate(head);
+	const verdict = evaluate(head, { previewTests: environment('PREVIEW_TESTS') === 'true' });
 	console.log(`${sha}: ${verdict.state}, ${verdict.description}`);
 	if (head.previous?.state === verdict.state && head.previous.description === verdict.description)
 		return;

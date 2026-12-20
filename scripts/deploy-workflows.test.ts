@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inPathSets } from '../packages/tooling/src/path-sets';
 import {
@@ -371,6 +372,17 @@ describe('project without tests', () => {
 
 	it('runs no job or step that needs a removed path', () => {
 		expect(profileViolations(root, present)).toEqual([]);
+	});
+
+	it('validates nothing in a project without the stage workflow', () => {
+		const absent = (path: string) => path !== STAGE_WORKFLOW && present(path);
+		const empty = mkdtempSync(join(tmpdir(), 'no-stage-'));
+		try {
+			expect(profileViolations(empty, absent)).toEqual([]);
+			expect(profileJobs(empty, absent)).toEqual([]);
+		} finally {
+			rmSync(empty, { recursive: true, force: true });
+		}
 	});
 
 	it('deploys the stage without E2E and Lighthouse jobs', () => {

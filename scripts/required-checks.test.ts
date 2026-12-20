@@ -5,6 +5,7 @@ import { parse as parseYaml } from 'yaml';
 import {
 	ALWAYS_REPORTED_JOBS,
 	OWN_WORKFLOW,
+	PREVIEW_STATUSES,
 	evaluate,
 	type CheckRun,
 	type CommitStatus,
@@ -95,9 +96,11 @@ function greenHead(): HeadChecks {
 	};
 }
 
+const previews = { previewTests: true };
+
 describe('required verdict', () => {
 	it('passes when every check passed or skipped', () => {
-		expect(evaluate(greenHead()).state).toBe('success');
+		expect(evaluate(greenHead(), previews).state).toBe('success');
 	});
 
 	it('fails on the checks PR 1769 merged with', () => {
@@ -109,7 +112,7 @@ describe('required verdict', () => {
 				? { ...check, conclusion: 'failure' }
 				: check
 		);
-		expect(evaluate(head)).toEqual({
+		expect(evaluate(head, previews)).toEqual({
 			state: 'failure',
 			description: 'Failed: Export Without Tests, Created Project With Tests, CodeQL'
 		});
@@ -120,7 +123,7 @@ describe('required verdict', () => {
 		(conclusion) => {
 			const head = greenHead();
 			head.runs.push(run('Windows Process Lifecycle', 'windows-process-lifecycle.yml', conclusion));
-			expect(evaluate(head)).toMatchObject({
+			expect(evaluate(head, previews)).toMatchObject({
 				state: 'failure',
 				description: 'Failed: Windows Process Lifecycle'
 			});
@@ -130,13 +133,13 @@ describe('required verdict', () => {
 	it('fails on a failed job even when its run concluded success', () => {
 		const head = greenHead();
 		head.checkRuns.push(job(staticChecks, 'Type Check', 'failure'));
-		expect(evaluate(head).description).toBe('Failed: Type Check');
+		expect(evaluate(head, previews).description).toBe('Failed: Type Check');
 	});
 
 	it.each(['failure', 'error'] as const)('fails on a %s commit status', (state) => {
 		const head = greenHead();
 		head.statuses = [reported('E2E Tests', 'success'), reported('Lighthouse', state)];
-		expect(evaluate(head).state).toBe('failure');
+		expect(evaluate(head, previews).state).toBe('failure');
 	});
 
 	it('fails on a timed out third-party check', () => {
@@ -144,7 +147,7 @@ describe('required verdict', () => {
 		head.checkRuns.push(
 			app('socket-security', 'Socket Security: Pull Request Alerts', 'timed_out')
 		);
-		expect(evaluate(head).state).toBe('failure');
+		expect(evaluate(head, previews).state).toBe('failure');
 	});
 
 	it('judges a workflow by its newest run on the commit', () => {
@@ -157,10 +160,10 @@ describe('required verdict', () => {
 		});
 		head.runs.push(older, newer);
 		head.checkRuns.push(job(older, 'PR Title', 'cancelled'), job(newer, 'PR Title', 'success'));
-		expect(evaluate(head).state).toBe('success');
+		expect(evaluate(head, previews).state).toBe('success');
 
 		head.runs = head.runs.filter((each) => each !== newer);
-		expect(evaluate(head).state).toBe('failure');
+		expect(evaluate(head, previews).state).toBe('failure');
 	});
 
 	it('keeps a failed run when a later sibling run of the workflow skips', () => {
@@ -173,7 +176,7 @@ describe('required verdict', () => {
 		});
 		head.runs = [staticChecks, metadata, reducedExport, codeql, failedDeploy, skippedTarget];
 		head.checkRuns.push(job(failedDeploy, 'Production shape / Deploy shape', 'failure'));
-		expect(evaluate(head)).toEqual({
+		expect(evaluate(head, previews)).toEqual({
 			state: 'failure',
 			description: 'Failed: Production shape / Deploy shape'
 		});
@@ -187,7 +190,7 @@ describe('required verdict', () => {
 		head.runs.push(dispatched);
 		head.checkRuns.push(job(dispatched, 'Production / Deploy prod', 'cancelled'));
 
-		expect(evaluate(head).state).toBe('success');
+		expect(evaluate(head, previews).state).toBe('success');
 	});
 
 	it('judges a rerun job by its newest attempt', () => {
@@ -196,7 +199,7 @@ describe('required verdict', () => {
 			job(staticChecks, 'Unit Tests (app 4/12)', 'failure'),
 			job(staticChecks, 'Unit Tests (app 4/12)', 'success')
 		);
-		expect(evaluate(head).state).toBe('success');
+		expect(evaluate(head, previews).state).toBe('success');
 	});
 
 	it('waits for a workflow run that has not finished', () => {
@@ -207,7 +210,7 @@ describe('required verdict', () => {
 				created: '2026-12-04T23:00:00Z'
 			})
 		);
-		expect(evaluate(head)).toEqual({
+		expect(evaluate(head, previews)).toEqual({
 			state: 'pending',
 			description: 'Waiting for: Reduced Export'
 		});
@@ -220,7 +223,7 @@ describe('required verdict', () => {
 				? { ...check, status: 'in_progress', conclusion: null }
 				: check
 		);
-		expect(evaluate(head).state).toBe('pending');
+		expect(evaluate(head, previews).state).toBe('pending');
 	});
 
 	it('waits for a job every pull request reports, even when its workflow was removed', () => {
@@ -229,28 +232,46 @@ describe('required verdict', () => {
 		head.checkRuns = head.checkRuns.filter(
 			(check) => check.check_suite?.id !== staticChecks.check_suite_id
 		);
-		expect(evaluate(head)).toMatchObject({ state: 'pending' });
-		expect(evaluate(head).description).toContain('Lint & Format');
+		expect(evaluate(head, previews)).toMatchObject({ state: 'pending' });
+		expect(evaluate(head, previews).description).toContain('Lint & Format');
 	});
 
 	it('waits for E2E Tests before it reports', () => {
 		const head = greenHead();
 		head.statuses = [reported('Lighthouse', 'success')];
-		expect(evaluate(head).description).toBe('Waiting for: E2E Tests');
+		expect(evaluate(head, previews).description).toBe('Waiting for: E2E Tests');
 		head.statuses.push(reported('E2E Tests', 'pending'));
-		expect(evaluate(head).state).toBe('pending');
+		expect(evaluate(head, previews).state).toBe('pending');
 	});
 
 	it('waits for Lighthouse before it reports, on a fork pull request too', () => {
 		const head = greenHead();
 		head.statuses = [reported('E2E Tests', 'success')];
-		expect(evaluate(head).description).toBe('Waiting for: Lighthouse');
+		expect(evaluate(head, previews).description).toBe('Waiting for: Lighthouse');
+	});
+
+	it('waits for the preview statuses only when the deploy workflow posts them', () => {
+		const head = greenHead();
+		head.statuses = [];
+		expect(evaluate(head, previews)).toEqual({
+			state: 'pending',
+			description: 'Waiting for: E2E Tests, Lighthouse'
+		});
+		expect(evaluate(head, { previewTests: false })).toEqual({
+			state: 'success',
+			description: 'Every check on this commit passed'
+		});
+		head.statuses = [reported('E2E Tests', 'failure')];
+		expect(evaluate(head, { previewTests: false })).toEqual({
+			state: 'failure',
+			description: 'Failed: E2E Tests'
+		});
 	});
 
 	it('waits for the CodeQL check once code scanning ran', () => {
 		const head = greenHead();
 		head.checkRuns = head.checkRuns.filter((check) => check.name !== 'CodeQL');
-		expect(evaluate(head).description).toBe('Waiting for: CodeQL');
+		expect(evaluate(head, previews).description).toBe('Waiting for: CodeQL');
 	});
 
 	it('ignores its own workflow and its own status', () => {
@@ -262,14 +283,14 @@ describe('required verdict', () => {
 		head.runs.push(own);
 		head.checkRuns.push(job(own, 'Evaluate required checks', 'cancelled'));
 		head.statuses.push(reported('required', 'failure'));
-		expect(evaluate(head).state).toBe('success');
+		expect(evaluate(head, previews).state).toBe('success');
 	});
 
 	it('keeps the description within the commit status limit', () => {
 		const head = greenHead();
 		for (let shard = 1; shard <= 12; shard += 1)
 			head.checkRuns.push(job(staticChecks, `Unit Tests (tooling ${shard}/12)`, 'failure'));
-		expect(evaluate(head).description.length).toBeLessThanOrEqual(140);
+		expect(evaluate(head, previews).description.length).toBeLessThanOrEqual(140);
 	});
 });
 
@@ -296,6 +317,36 @@ describe('required-checks workflow', () => {
 		for (const workflow of producers)
 			for (const trigger of Object.values(workflow.on))
 				expect(trigger?.paths ?? trigger?.['paths-ignore']).toBeUndefined();
+	});
+
+	it('expects the preview statuses on the files their report step reads', () => {
+		type Step = { run?: string; env?: Record<string, string>; with?: Record<string, string> };
+		const steps = (file: string) =>
+			Object.values(
+				(
+					parseYaml(fs.readFileSync(path.join(directory, file), 'utf-8')) as {
+						jobs: Record<string, { steps?: Step[] }>;
+					}
+				).jobs
+			).flatMap((job) => job.steps ?? []);
+		const hashed = (expression = '') =>
+			[...expression.matchAll(/hashFiles\('([^']+)'\)/g)].map((match) => match[1]);
+		const reporters = files.flatMap((file) =>
+			steps(file)
+				.filter((step) => PREVIEW_STATUSES.some((name) => step.run?.includes(name)))
+				.map((step) => ({ file: `.github/workflows/${file}`, step }))
+		);
+		expect(reporters.length, 'more than one step posts the preview statuses').toBeLessThanOrEqual(
+			1
+		);
+		const [reporter] = reporters;
+		if (!reporter) return;
+		expect(PREVIEW_STATUSES.filter((name) => !reporter.step.run?.includes(name))).toEqual([]);
+		const own = steps(path.basename(OWN_WORKFLOW));
+		const expected = hashed(own.find((step) => step.env?.PREVIEW_TESTS)?.env?.PREVIEW_TESTS);
+		expect(expected).toEqual([reporter.file, ...hashed(reporter.step.env?.SUITE)]);
+		const checkout = own.find((step) => step.with?.['sparse-checkout'])?.with?.['sparse-checkout'];
+		expect(checkout?.split('\n')).toEqual(expect.arrayContaining(expected));
 	});
 
 	it('re-evaluates when any other commit-triggered workflow completes', () => {
