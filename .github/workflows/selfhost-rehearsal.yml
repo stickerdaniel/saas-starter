@@ -80,6 +80,15 @@ jobs:
           bun install --frozen-lockfile --cwd infra
           bun infra/selfhost.ts plant --stage selfhost
 
+      - name: Record the backend exits
+        if: steps.trigger.outputs.deploy == 'true'
+        env:
+          BACKEND: saas-starter-selfhost-backend
+        run: |
+          nohup docker events --filter container="$BACKEND" --filter event=oom --filter event=die --filter event=start \
+            --format '{{.Time}} {{.Action}} exitCode={{index .Actor.Attributes "exitCode"}}' \
+            > "$RUNNER_TEMP/backend-events.log" 2>&1 &
+
       - name: Rehearse stage selfhost
         id: stage
         if: steps.trigger.outputs.deploy == 'true'
@@ -125,6 +134,12 @@ jobs:
           events=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.events | tr '\n' ' ' || echo unavailable)
           peak=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.peak || echo unavailable)
           echo "memory.peak $peak, memory.events $events"
+          if [ "$restarts" != 0 ]; then
+            echo "Backend oom, die and start events since the stage started:"
+            while read -r time rest; do echo "$(date -u -d "@$time" +%FT%TZ) $rest"; done < "$RUNNER_TEMP/backend-events.log"
+            echo "Last 100 log lines of the backend run before $started:"
+            docker logs --until "$started" "$BACKEND" 2>&1 | tail -n 100
+          fi
           kills=$(sed -nE 's/.*oom_kill ([0-9]+).*/\1/p' <<<"$events")
           if [ "$restarts" != 0 ] || [ "$oom" != false ] || [ "${kills:-unread}" != 0 ]; then
             echo "::error::The backend restarted, lost a process to the OOM killer or gave no oom_kill count during the suite."

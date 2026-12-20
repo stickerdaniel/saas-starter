@@ -73,7 +73,7 @@ export const PRODUCT = {
 		form: 'managed',
 		image:
 			'ghcr.io/convex/convex-backend@sha256:3f80ac31cae019a7bf7cd638bf4c2b046e3f0f1038fe673c1e7679c1a43577f7',
-		memory: '2g',
+		memory: '4g',
 		environment: {
 			DISABLE_BEACON: 'true',
 			ISOLATE_MAX_USER_HEAP_SIZE: '134217728',

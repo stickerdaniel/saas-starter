@@ -426,7 +426,11 @@ export interface Knobs {
 
 export function knobs(
 	observed: Knobs,
-	expected: { readonly webMemory: number; readonly environment: Readonly<Record<string, string>> }
+	expected: {
+		readonly backendMemory: number;
+		readonly webMemory: number;
+		readonly environment: Readonly<Record<string, string>>;
+	}
 ): Verdict {
 	const { backend, web } = observed;
 	const missing = Object.entries(expected.environment)
@@ -437,7 +441,7 @@ export function knobs(
 		name: 'The backend and the web task run with their memory, swap and stop knobs',
 		parts: [
 			[
-				backend.memory > 0 && backend.memory === backend.memorySwap,
+				backend.memory === expected.backendMemory && backend.memory === backend.memorySwap,
 				`backend Memory ${backend.memory}, MemorySwap ${backend.memorySwap}`
 			],
 			[backend.stopSignal === 'SIGINT', `backend StopSignal ${backend.stopSignal || 'unset'}`],
@@ -1255,6 +1259,7 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 		if (shape === 'managed')
 			await step('V8', async () =>
 				knobs(readKnobs(stage), {
+					backendMemory: bytes(PRODUCT.backend.memory),
 					webMemory: bytes(PRODUCT.web.memory),
 					environment: PRODUCT.backend.environment
 				})

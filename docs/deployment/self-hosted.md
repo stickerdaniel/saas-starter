@@ -23,15 +23,15 @@ Do this once per host. The stack keeps none of it in its state.
 
 ## `infra/product.ts`
 
-| Field                    | Meaning                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `web.memory`, `web.swap` | memory limit of each web task and the swap on top of it. `'0'` turns swap off.                               |
-| `web.init`, `web.log`    | Docker's init process in each task, and the log driver with its options                                      |
-| `backend.image`          | the Convex backend image by digest                                                                           |
-| `backend.memory`         | memory limit of the backend container. The stack sets the same swap limit, so the backend never swaps.       |
-| `backend.environment`    | upstream backend variables, for example `MAX_ISOLATE_WORKERS`. The stack refuses the names it sets itself.   |
-| `backend.postgres`       | `undefined` keeps the database in SQLite on the backend volume. `{ requireSsl }` uses `CONVEX_POSTGRES_URL`. |
-| `backend.convexEnv`      | Convex variables a preview build passes from the job environment to the backend                              |
+| Field                    | Meaning                                                                                                                                                                                                                    |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web.memory`, `web.swap` | memory limit of each web task and the swap on top of it. `'0'` turns swap off.                                                                                                                                             |
+| `web.init`, `web.log`    | Docker's init process in each task, and the log driver with its options                                                                                                                                                    |
+| `backend.image`          | the Convex backend image by digest                                                                                                                                                                                         |
+| `backend.memory`         | memory limit of the backend container. The stack sets the same swap limit, so the backend never swaps. The kernel kills a backend at its limit, and the 4-worker preview suite peaks at 2.1 GiB, so the default is `'4g'`. |
+| `backend.environment`    | upstream backend variables, for example `MAX_ISOLATE_WORKERS`. The stack refuses the names it sets itself.                                                                                                                 |
+| `backend.postgres`       | `undefined` keeps the database in SQLite on the backend volume. `{ requireSsl }` uses `CONVEX_POSTGRES_URL`.                                                                                                               |
+| `backend.convexEnv`      | Convex variables a preview build passes from the job environment to the backend                                                                                                                                            |
 
 The stack also sets the backend's stop signal `SIGINT` with a 30 second grace period, a healthcheck on `/version`, the restart policy `unless-stopped` and the systemd annotation `MemorySwapMax=uint64 0`, which keeps the swap cap across a `systemctl daemon-reload`. The web task's swap cap has no such annotation and returns to the engine default after a reload.
 

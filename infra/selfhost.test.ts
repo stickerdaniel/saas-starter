@@ -399,8 +399,8 @@ describe('kept backend (V7)', () => {
 describe('backend and web knobs (V8)', () => {
 	const knobsRead: Knobs = {
 		backend: {
-			memory: 2_147_483_648,
-			memorySwap: 2_147_483_648,
+			memory: 4_294_967_296,
+			memorySwap: 4_294_967_296,
 			stopSignal: 'SIGINT',
 			annotation: 'uint64 0',
 			environment: ['DISABLE_BEACON=true', 'INSTANCE_NAME=saas-starter-selfhost'],
@@ -409,10 +409,21 @@ describe('backend and web knobs (V8)', () => {
 		},
 		web: { limits: { memory: 1_073_741_824, init: true }, swapAtStart: '0' }
 	};
-	const expected = { webMemory: 1_073_741_824, environment: { DISABLE_BEACON: 'true' } };
+	const expected = {
+		backendMemory: 4_294_967_296,
+		webMemory: 1_073_741_824,
+		environment: { DISABLE_BEACON: 'true' }
+	};
 
 	it('passes a backend and a web task without swap', () => {
 		expect(failing(knobs(knobsRead, expected))).toEqual([]);
+	});
+
+	it('fails a backend that runs below the product memory limit', () => {
+		const backend = { ...knobsRead.backend, memory: 2_147_483_648, memorySwap: 2_147_483_648 };
+		expect(failing(knobs({ ...knobsRead, backend }, expected))).toEqual([
+			'backend Memory 2147483648, MemorySwap 2147483648'
+		]);
 	});
 
 	it('fails a backend whose swap limit a daemon-reload resets', () => {
@@ -429,11 +440,11 @@ describe('backend and web knobs (V8)', () => {
 
 	it('fails a web service without its limits and a backend without its product environment', () => {
 		const observed: Knobs = {
-			backend: { ...knobsRead.backend, memorySwap: 4_294_967_296, stopSignal: '', environment: [] },
+			backend: { ...knobsRead.backend, memorySwap: 8_589_934_592, stopSignal: '', environment: [] },
 			web: { limits: { memory: 0, init: false }, swapAtStart: 'max' }
 		};
 		expect(failing(knobs(observed, expected))).toEqual([
-			'backend Memory 2147483648, MemorySwap 4294967296',
+			'backend Memory 4294967296, MemorySwap 8589934592',
 			'backend StopSignal unset',
 			'backend environment lacks DISABLE_BEACON',
 			'web service memory limit 0, init false',
