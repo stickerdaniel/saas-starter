@@ -2,11 +2,19 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
+import * as Redacted from 'effect/Redacted';
 import { REPO_ROOT } from './app.ts';
 import { guardInfrastructure, infraRevision, infraSpec, type EngineHas } from './infra-revision.ts';
 import { PRODUCT, type Product } from './product.ts';
 import { resolveStage } from './stage.ts';
-import { netProps, proxyProps, volumeProps, webImageTag } from './targets/docker.ts';
+import {
+	backendProps,
+	netProps,
+	proxyProps,
+	volumeProps,
+	webImageTag,
+	webRuntimeEnv
+} from './targets/docker.ts';
 
 const SELF_HOSTED_WEB: Product = {
 	...PRODUCT,
@@ -94,7 +102,8 @@ describe('infrastructure revision on a retained stage', () => {
 				.digest('hex');
 		expect(prodSpec().proxy.image).toEqual({
 			dockerfile: sha('caddy.Dockerfile'),
-			caddyfile: sha('Caddyfile')
+			caddyfile: sha('Caddyfile'),
+			options: ['--provenance=false']
 		});
 	});
 });
@@ -137,6 +146,11 @@ describe('proxy origin', () => {
 			'a rehearsal on a public origin',
 			'selfhost-web',
 			{ ...ENV, DEPLOY_ORIGIN: 'http://app.example.test' }
+		],
+		[
+			'a rehearsal on a hostname that starts like a private address',
+			'selfhost-web',
+			{ ...ENV, DEPLOY_ORIGIN: 'http://10.example.test:8088' }
 		]
 	])('refuses plain HTTP for %s', (_case, name, env) => {
 		expect(() => infraSpec(stage(name, env), SELF_HOSTED_WEB)).toThrow(/plain HTTP/);
@@ -144,6 +158,28 @@ describe('proxy origin', () => {
 
 	it('serves plain HTTP for a rehearsal on a loopback origin', () => {
 		expect(infraSpec(stage('selfhost-web'), SELF_HOSTED_WEB).docker?.proxy?.ports).toEqual([
+			{ external: 8088, internal: 80 }
+		]);
+	});
+
+	it('listens in the proxy on every port it publishes for a managed rehearsal', () => {
+		const rehearsal = stage('selfhost', {
+			...ENV,
+			CONVEX_SELF_HOSTED_URL: 'http://172.17.0.1:3210',
+			CONVEX_SELF_HOSTED_SITE_URL: 'http://172.17.0.1:3211',
+			CONVEX_INSTANCE_SECRET: 'd'.repeat(64)
+		});
+		const proxy = infraSpec(rehearsal).docker?.proxy;
+		if (!proxy) throw new Error('A managed rehearsal runs the stack proxy.');
+		const listening = Object.entries(proxy.environment)
+			.filter(([name]) => name.endsWith('ADDRESS'))
+			.map(([, address]) => Number(address.slice(1)));
+		expect(listening.sort()).toEqual(proxy.ports.map((mapping) => mapping.internal).sort());
+	});
+
+	it('serves plain HTTP for a rehearsal on the bridge gateway address', () => {
+		const gateway = stage('selfhost-web', { ...ENV, DEPLOY_ORIGIN: 'http://172.17.0.1:8088' });
+		expect(infraSpec(gateway, SELF_HOSTED_WEB).docker?.proxy?.ports).toEqual([
 			{ external: 8088, internal: 80 }
 		]);
 	});
@@ -196,5 +232,176 @@ describe('web image tag', () => {
 		const previous = webImageTag({ build: 'production' }, release('a'.repeat(40)));
 		expect(webImageTag({ build: 'production' }, release('b'.repeat(40)))).not.toBe(previous);
 		expect(webImageTag({ build: 'production' }, release('a'.repeat(40)))).toBe(previous);
+	});
+});
+
+const MANAGED: Product = {
+	...PRODUCT,
+	hosting: { ...PRODUCT.hosting, production: { web: 'docker', backend: 'selfHosted' } },
+	backend: { ...PRODUCT.backend, form: 'managed' }
+};
+
+const MANAGED_ENV = {
+	...ENV,
+	CONVEX_SELF_HOSTED_URL: 'https://api.example.test',
+	CONVEX_SELF_HOSTED_SITE_URL: 'https://actions.example.test',
+	CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key',
+	CONVEX_INSTANCE_SECRET: 'd'.repeat(64)
+};
+
+const managedSpec = (product = MANAGED, env: NodeJS.ProcessEnv = MANAGED_ENV) =>
+	infraSpec(stage('prod', env, product), product);
+
+const managedPinned = { ...MANAGED_ENV, DEPLOY_INFRA_REVISION: infraRevision(managedSpec()) };
+
+const managedGuard =
+	(product: Product, env: NodeJS.ProcessEnv = managedPinned, engineHas = everything) =>
+	() =>
+		guardInfrastructure(stage('prod', env, product), env, engineHas, managedSpec(product, env));
+
+describe('infrastructure revision of a managed backend', () => {
+	it('deploys an unchanged backend with the pinned revision', () => {
+		expect(managedGuard(MANAGED)).not.toThrow();
+	});
+
+	it('refuses a changed backend environment', () => {
+		const tuned: Product = {
+			...MANAGED,
+			backend: {
+				...MANAGED.backend,
+				environment: { ...MANAGED.backend.environment, MAX_ISOLATE_WORKERS: '20' }
+			}
+		};
+		expect(managedGuard(tuned)).toThrow(/operator step/);
+	});
+
+	it('refuses a changed stop grace period of the stack defaults', () => {
+		const docker = managedSpec().docker;
+		if (!docker?.backend) throw new Error('The test product runs a managed backend.');
+		const changed = {
+			docker: { ...docker, backend: { ...docker.backend, stopTimeout: '10 seconds' as const } }
+		};
+		expect(() =>
+			guardInfrastructure(stage('prod', managedPinned, MANAGED), managedPinned, everything, changed)
+		).toThrow(/operator step/);
+	});
+
+	it('refuses a changed volume name', () => {
+		const docker = managedSpec().docker;
+		if (!docker?.backendData) throw new Error('The test product runs a managed backend.');
+		const changed = {
+			docker: { ...docker, backendData: { ...docker.backendData, name: 'other-data' } }
+		};
+		expect(() =>
+			guardInfrastructure(stage('prod', managedPinned, MANAGED), managedPinned, everything, changed)
+		).toThrow(/operator step/);
+	});
+
+	it('refuses a changed instance secret', () => {
+		expect(
+			managedGuard(MANAGED, { ...managedPinned, CONVEX_INSTANCE_SECRET: 'e'.repeat(64) })
+		).toThrow(/operator step/);
+	});
+
+	it('refuses a switch of the backend form', () => {
+		const external: Product = { ...MANAGED, backend: { ...MANAGED.backend, form: 'external' } };
+		expect(managedGuard(external)).toThrow(/operator step/);
+	});
+
+	it('refuses to create a missing backend volume', () => {
+		const missingData: EngineHas = (_endpoint, kind, name) =>
+			!(kind === 'volume' && name === 'saas-starter-prod-backend-data');
+		expect(managedGuard(MANAGED, managedPinned, missingData)).toThrow(
+			/missing volume saas-starter-prod-backend-data/
+		);
+	});
+
+	it('keeps the backend container out of the retained resources', () => {
+		const docker = managedSpec().docker;
+		expect([docker?.backendData?.removal, docker?.backend?.removal]).toEqual(['retain', 'destroy']);
+	});
+
+	it('applies exactly the spec with the secrets the spec hashes', () => {
+		const docker = managedSpec().docker;
+		if (!docker?.backend || !docker.backendData)
+			throw new Error('The test product runs a managed backend.');
+		const secret = Redacted.make('d'.repeat(64));
+		const props = backendProps(
+			docker.backend,
+			{ engine: docker.engine.name, data: docker.backendData.name, net: docker.net.name },
+			{ instanceSecret: secret, postgresUrl: undefined }
+		);
+		expect(props).toEqual({
+			name: docker.backend.name,
+			image: docker.backend.image,
+			context: docker.engine.name,
+			environment: { ...docker.backend.environment, INSTANCE_SECRET: secret },
+			memory: docker.backend.memory,
+			memorySwap: docker.backend.memorySwap,
+			annotations: { ...docker.backend.annotations },
+			stopSignal: docker.backend.stopSignal,
+			stopTimeout: docker.backend.stopTimeout,
+			healthcheck: { ...docker.backend.healthcheck, cmd: [...docker.backend.healthcheck.cmd] },
+			restart: docker.backend.restart,
+			volumes: docker.backend.volumes.map((volume) => ({ ...volume })),
+			networks: docker.backend.networks.map((network) => ({ ...network })),
+			logDriver: docker.backend.log.driver,
+			logOptions: { ...docker.backend.log.options },
+			start: docker.backend.start
+		});
+		expect(docker.backend.instanceSecret).toBe(
+			createHash('sha256').update('d'.repeat(64)).digest('hex')
+		);
+	});
+
+	it('refuses an environment entry the stack sets itself', () => {
+		const postgres: Product = {
+			...MANAGED,
+			backend: { ...MANAGED.backend, environment: { POSTGRES_URL: 'postgres://db.example.test' } }
+		};
+		expect(() => managedSpec(postgres)).toThrow(/sets POSTGRES_URL, which the stack sets itself/);
+	});
+
+	it('routes the 2 backend addresses through the proxy', () => {
+		const rehearsal = {
+			...MANAGED_ENV,
+			DEPLOY_ORIGIN: 'http://127.0.0.1:8088',
+			CONVEX_SELF_HOSTED_URL: 'http://127.0.0.1:3210',
+			CONVEX_SELF_HOSTED_SITE_URL: 'http://127.0.0.1:3211'
+		};
+		const proxy = infraSpec(stage('selfhost', rehearsal, MANAGED), MANAGED).docker?.proxy;
+		expect(proxy?.environment).toMatchObject({
+			CONVEX_ADDRESS: ':3210',
+			CONVEX_SITE_ADDRESS: ':3211',
+			CONVEX_UPSTREAM: 'saas-starter-selfhost-backend'
+		});
+		expect(proxy?.ports).toEqual([
+			{ external: 8088, internal: 80 },
+			{ external: 3210, internal: 3210 },
+			{ external: 3211, internal: 3211 }
+		]);
+	});
+});
+
+describe('web reads of the backend', () => {
+	const EXTERNAL: Product = { ...MANAGED, backend: { ...MANAGED.backend, form: 'external' } };
+
+	it('reads a managed backend over the stage network', () => {
+		expect(webRuntimeEnv(stage('prod', MANAGED_ENV, MANAGED), MANAGED)).toEqual({
+			CONVEX_INTERNAL_URL: 'http://saas-starter-prod-backend:3210'
+		});
+	});
+
+	it('reads an external backend through the internal address the operator sets', () => {
+		const internal = { ...MANAGED_ENV, CONVEX_INTERNAL_URL: 'http://10.0.0.5:3210' };
+		expect(webRuntimeEnv(stage('prod', internal, EXTERNAL), EXTERNAL)).toEqual({
+			CONVEX_INTERNAL_URL: 'http://10.0.0.5:3210'
+		});
+		expect(webRuntimeEnv(stage('prod', MANAGED_ENV, EXTERNAL), EXTERNAL)).toEqual({});
+	});
+
+	it('refuses plain HTTP to an external backend on a public address', () => {
+		const exposed = { ...MANAGED_ENV, CONVEX_INTERNAL_URL: 'http://convex.example.test:3210' };
+		expect(() => webRuntimeEnv(stage('prod', exposed, EXTERNAL), EXTERNAL)).toThrow(/plain HTTP/);
 	});
 });

@@ -1,8 +1,105 @@
+diff --git a/lib/Container.d.ts b/lib/Container.d.ts
+index 3d79d10423e48ff1658da290625df3c519cbbb04..cec29de5b8c699694890c44b1808f566b353f212 100644
+--- a/lib/Container.d.ts
++++ b/lib/Container.d.ts
+@@ -146,6 +146,7 @@ export interface ContainerProps {
+     oomScoreAdjustment?: number;
+     /** Stop signal, e.g. `"SIGTERM"` or `"SIGINT"`. */
+     stopSignal?: string;
++    annotations?: Record<string, string>;
+     /** Writable in-memory mounts, including size and POSIX mode controls. */
+     tmpfs?: Container.TmpfsMount[];
+     /** Host devices to expose to the container. */
+diff --git a/lib/Service.d.ts b/lib/Service.d.ts
+index 50daa033491cf5640067fc0d5011317839f874bb..25fada3a5a9115fbddfc4246ac35f3c887a7059d 100644
+--- a/lib/Service.d.ts
++++ b/lib/Service.d.ts
+@@ -63,6 +63,12 @@ export interface ServicePropsBase extends PlatformProps {
+     healthcheck?: Service.Healthcheck;
+     /** Grace period before force-killing a task during shutdown, e.g. `"30s"`. */
+     stopGracePeriod?: string;
++    memory?: string;
++    memorySwap?: string;
++    init?: boolean;
++    logDriver?: string;
++    logOptions?: Record<string, string>;
++    stopSignal?: string;
+     /** Volume or bind mounts. */
+     volumes?: Service.VolumeMapping[];
+     /** Swarm secrets mounted into task containers. */
+diff --git a/src/Container.ts b/src/Container.ts
+index ca48a871e659325e58150344c0b4635c1be544d7..d1aacadbf886bdb7ad9786ac25dcdb257bf9269e 100644
+--- a/src/Container.ts
++++ b/src/Container.ts
+@@ -160,6 +160,12 @@ export interface ContainerProps {
+   oomScoreAdjustment?: number;
+   /** Stop signal, e.g. `"SIGTERM"` or `"SIGINT"`. */
+   stopSignal?: string;
++  /**
++   * OCI annotations (`--annotation`). Under the systemd cgroup driver,
++   * `org.systemd.property.MemorySwapMax: "uint64 0"` keeps the swap cap
++   * across a systemd reload.
++   */
++  annotations?: Record<string, string>;
+   /** Writable in-memory mounts, including size and POSIX mode controls. */
+   tmpfs?: Container.TmpfsMount[];
+   /** Host devices to expose to the container. */
+@@ -1097,6 +1103,7 @@ const makeCreateArgs = (id: string, news: ContainerProps, instanceId: string) =>
+         ? { "oom-score-adj": news.oomScoreAdjustment }
+         : {}),
+       ...(news.stopSignal !== undefined ? { "stop-signal": news.stopSignal } : {}),
++      ...(Object.keys(news.annotations ?? {}).length ? { annotation: news.annotations } : {}),
+       ...(news.init ? { init: true } : {}),
+       ...(news.user !== undefined ? { user: news.user } : {}),
+       ...(news.keepStdinOpen ? { interactive: true } : {}),
+@@ -1338,6 +1345,7 @@ const hasUnverifiedCreationOptions = (props: ContainerProps): boolean =>
+   Object.keys(props.logOptions ?? {}).length > 0 ||
+   props.oomScoreAdjustment !== undefined ||
+   props.stopSignal !== undefined ||
++  Object.keys(props.annotations ?? {}).length > 0 ||
+   props.init === true ||
+   props.user !== undefined ||
+   (props.tmpfs?.length ?? 0) > 0;
 diff --git a/src/Docker.ts b/src/Docker.ts
-index f7dee680f7524311f1cc31549665037975e82475..bba09bc8f691f05058fe838d99baaa6fa42d6a88 100644
+index f7dee680f7524311f1cc31549665037975e82475..4118035e996a0541611d19e477a2cb7c52c2547e 100644
 --- a/src/Docker.ts
 +++ b/src/Docker.ts
-@@ -1171,25 +1171,31 @@ const makeDocker = (options: DockerOptions) =>
+@@ -139,6 +139,8 @@ export class Docker extends Context.Service<
+         "oom-score-adj"?: number | undefined;
+         /** Signal used on container stop. */
+         "stop-signal"?: string | undefined;
++        /** OCI annotations, e.g. `org.systemd.property.MemorySwapMax`. */
++        annotation?: Record<string, string> | undefined;
+         /** Run Docker's tiny init process. */
+         init?: boolean | undefined;
+         /** Runtime UID/GID or named user. */
+@@ -406,6 +408,12 @@ export class Docker extends Context.Service<
+         "health-retries"?: number;
+         "health-start-period"?: string;
+         "stop-grace-period"?: string;
++        "limit-memory"?: string;
++        "memory-swap"?: string;
++        init?: boolean;
++        "log-driver"?: string;
++        "log-opt"?: Record<string, string>;
++        "stop-signal"?: string;
+         mount?: string[];
+         secret?: string[];
+         config?: string[];
+@@ -455,6 +463,12 @@ export class Docker extends Context.Service<
+         "health-retries"?: number;
+         "health-start-period"?: string;
+         "stop-grace-period"?: string;
++        "limit-memory"?: string;
++        "memory-swap"?: string;
++        init?: boolean;
++        "log-driver"?: string;
++        "log-opt"?: Record<string, string>;
++        "stop-signal"?: string;
+         "mount-add"?: string[];
+         /** Mount targets to remove. */
+         "mount-rm"?: string[];
+@@ -1171,25 +1185,31 @@ const makeDocker = (options: DockerOptions) =>
            run([...formatArgs({ context }), "swarm", "leave", ...(force ? ["--force"] : [])]),
        },
        service: {
@@ -53,3 +150,94 @@ index f7dee680f7524311f1cc31549665037975e82475..bba09bc8f691f05058fe838d99baaa6f
          inspect: (id, context) =>
            runInspect([...formatArgs({ context }), "service", "inspect", id]),
          remove: (id, context) => run([...formatArgs({ context }), "service", "rm", id]),
+diff --git a/src/Service.ts b/src/Service.ts
+index 41048bb785bb2778da17e9d63cc75e79de71942f..bf6cdb6e6e98dd7c3246e021cec9418c60a25b82 100644
+--- a/src/Service.ts
++++ b/src/Service.ts
+@@ -75,6 +75,21 @@ export interface ServicePropsBase extends PlatformProps {
+   healthcheck?: Service.Healthcheck;
+   /** Grace period before force-killing a task during shutdown, e.g. `"30s"`. */
+   stopGracePeriod?: string;
++  /** Hard memory limit of each task (`--limit-memory`), e.g. `"1g"`. */
++  memory?: string;
++  /**
++   * Swap each task may use on top of `memory` (`--memory-swap`, API 1.52).
++   * `"0"` disables swap, `"-1"` allows unlimited swap.
++   */
++  memorySwap?: string;
++  /** Run Docker's init process in each task. */
++  init?: boolean;
++  /** Docker log driver of the tasks, e.g. `"journald"` or `"local"`. */
++  logDriver?: string;
++  /** Driver-specific settings, such as `{ tag: "web" }`. */
++  logOptions?: Record<string, string>;
++  /** Signal that stops a task, e.g. `"SIGINT"`. */
++  stopSignal?: string;
+   /** Volume or bind mounts. */
+   volumes?: Service.VolumeMapping[];
+   /** Swarm secrets mounted into task containers. */
+@@ -819,6 +834,12 @@ export const ServiceProvider = () =>
+                   "health-retries": desired.healthcheck?.retries,
+                   "health-start-period": desired.healthcheck?.startPeriod,
+                   "stop-grace-period": desired.stopGracePeriod,
++                  "limit-memory": desired.memory,
++                  "memory-swap": desired.memorySwap,
++                  init: desired.init,
++                  "log-driver": desired.logDriver,
++                  "log-opt": desired.logOptions,
++                  "stop-signal": desired.stopSignal,
+                   "mount-rm": mountsToRemove,
+                   "mount-add": desired.volumes.map(formatMount),
+                   // Re-adding a ref that is still attached conflicts on its
+@@ -924,6 +945,12 @@ export const ServiceProvider = () =>
+             "health-retries": desired.healthcheck?.retries,
+             "health-start-period": desired.healthcheck?.startPeriod,
+             "stop-grace-period": desired.stopGracePeriod,
++            "limit-memory": desired.memory,
++            "memory-swap": desired.memorySwap,
++            init: desired.init,
++            "log-driver": desired.logDriver,
++            "log-opt": desired.logOptions,
++            "stop-signal": desired.stopSignal,
+             mount: desired.volumes.map(formatMount),
+             secret: desired.secrets.map(formatRef),
+             config: desired.configs.map(formatRef),
+@@ -1007,6 +1034,12 @@ const normalizeDesired = (id: string, props: ServiceProps, instanceId: string) =
+       restartPolicy: props.restartPolicy,
+       healthcheck: props.healthcheck,
+       stopGracePeriod: props.stopGracePeriod,
++      memory: props.memory,
++      memorySwap: props.memorySwap,
++      init: props.init || undefined,
++      logDriver: props.logDriver,
++      logOptions: props.logOptions,
++      stopSignal: props.stopSignal,
+       volumes: props.volumes ?? [],
+       secrets: props.secrets ?? [],
+       configs: props.configs ?? [],
+@@ -1036,6 +1069,12 @@ const inPlaceFields = new Set<keyof DesiredService>([
+   "restartPolicy",
+   "healthcheck",
+   "stopGracePeriod",
++  "memory",
++  "memorySwap",
++  "init",
++  "logDriver",
++  "logOptions",
++  "stopSignal",
+   "volumes",
+   "secrets",
+   "configs",
+@@ -1053,6 +1092,12 @@ const resettableFields = new Set<keyof DesiredService>([
+   "restartPolicy",
+   "healthcheck",
+   "stopGracePeriod",
++  "memory",
++  "memorySwap",
++  "init",
++  "logDriver",
++  "logOptions",
++  "stopSignal",
+ ]);
+ 
+ const clearsSetting = (olds: unknown, news: unknown): boolean => {

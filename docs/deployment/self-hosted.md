@@ -1,66 +1,133 @@
 # Self-hosted production
 
-Run production on your own Node server, against a self-hosted Convex backend, with the release gates of `apps/web/scripts/release/` and the Node container. Previews keep running through the [deploy stack](previews.md).
+The deploy stack runs production on your own Docker host. Two settings in [`infra/product.ts`](../../infra/product.ts) choose the targets:
 
-The deploy stack can also run the web app on your Docker host while Convex Cloud stays the backend. The [next section](#web-app-on-your-docker-host-convex-cloud-as-the-backend) describes that target. The manual release below covers a self-hosted backend.
+| Setting                      | Values                       | Effect                                                                               |
+| ---------------------------- | ---------------------------- | ------------------------------------------------------------------------------------ |
+| `hosting.production.web`     | `'cloudflare'` or `'docker'` | `'docker'` ships the web app as a Swarm service on your host                         |
+| `hosting.production.backend` | `'cloud'` or `'selfHosted'`  | `'selfHosted'` pushes the functions to your own Convex backend                       |
+| `backend.form`               | `'managed'` or `'external'`  | `'managed'`: the stack runs the backend container. `'external'`: you run it.         |
+| `web.proxy`                  | `'caddy'` or `'external'`    | `'caddy'`: the stack runs Caddy with TLS. `'external'`: your proxy joins the network |
 
-## Web app on your Docker host, Convex Cloud as the backend
+`prod` then deploys through the same workflow as on Cloudflare: the gates `Prepare` and `AfterPush`, the Convex push and the probe stay the same. Previews keep running through the [preview stack](previews.md).
 
-Set `hosting.production.web` to `'docker'` in [`infra/product.ts`](../../infra/product.ts). `prod` then deploys through the same stack and workflow as on Cloudflare: the gates, the Convex push and the probe stay the same, and the web app ships as a Swarm service on your host.
-
-The stack builds the image from `docker/node.Dockerfile` on your engine, then updates the service `<name>-prod-web` start-first: the new task must pass its healthcheck on `PRODUCT.web.healthcheck` before the old task stops. Caddy from `docker/caddy.Dockerfile` terminates TLS for `SITE_URL`, gets the certificate, and forwards to the service. A task that never turns healthy rolls back inside the engine, and the deploy fails.
-
-### Host bootstrap
+## Host bootstrap
 
 Do this once per host. The stack keeps none of it in its state.
 
-1. Install Docker Engine, and create a deploy user in the `docker` group.
-2. Run `docker swarm init --advertise-addr 127.0.0.1`. The stack declares no swarm: destroying one would stop every service on the engine.
-3. Point the DNS record of `SITE_URL` at the host, and open ports 80 and 443.
-4. Create an SSH key for the deploy user, and read the host key with `ssh-keyscan app.example.com`.
+1. Install Docker Engine 29 or newer. The web service caps its swap with `--memory-swap`, which the engine accepts from API 1.52 on.
+2. Create a deploy user in the `docker` group.
+3. Run `docker swarm init --advertise-addr 127.0.0.1`. The stack declares no swarm: destroying one would stop every service on the engine.
+4. Point the DNS records of `SITE_URL`, and for a managed backend of `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_SITE_URL`, at the host. Open ports 80 and 443.
+5. Create an SSH key for the deploy user, and read the host key with `ssh-keyscan app.example.com`.
 
-### Variables
+## `infra/product.ts`
 
-Set these in the `production` environment, next to the Convex and Cloudflare credentials the stack keeps using for the backend and its state.
+| Field                    | Meaning                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `web.memory`, `web.swap` | memory limit of each web task and the swap on top of it. `'0'` turns swap off.                               |
+| `web.init`, `web.log`    | Docker's init process in each task, and the log driver with its options                                      |
+| `backend.image`          | the Convex backend image by digest                                                                           |
+| `backend.memory`         | memory limit of the backend container. The stack sets the same swap limit, so the backend never swaps.       |
+| `backend.environment`    | upstream backend variables, for example `MAX_ISOLATE_WORKERS`. The stack refuses the names it sets itself.   |
+| `backend.postgres`       | `undefined` keeps the database in SQLite on the backend volume. `{ requireSsl }` uses `CONVEX_POSTGRES_URL`. |
+| `backend.convexEnv`      | Convex variables a preview build passes from the job environment to the backend                              |
 
-| Variable                 | Value                                                                                           |
-| ------------------------ | ----------------------------------------------------------------------------------------------- |
-| `DEPLOY_SSH_KEY`         | secret, the private key of the deploy user                                                      |
-| `DEPLOY_SSH_KNOWN_HOSTS` | the `ssh-keyscan` line of the host                                                              |
-| `DEPLOY_DOCKER_ENDPOINT` | Docker endpoint of the host, for example `host=ssh://deploy@app.example.com`                    |
-| `SITE_URL`               | public `https` origin of the app                                                                |
-| `DEPLOY_WEB_IMAGE`       | optional, an image reference with digest. The stack then builds nothing and deploys this image. |
-| `DEPLOY_INFRA_REVISION`  | output of `bun infra/infra-revision.ts --stage prod`                                            |
-| `DEPLOY_INFRA_CREATE`    | `1` for the first deploy only, then delete it                                                   |
+The stack also sets the backend's stop signal `SIGINT` with a 30 second grace period, a healthcheck on `/version`, the restart policy `unless-stopped` and the systemd annotation `MemorySwapMax=uint64 0`, which keeps the swap cap across a `systemctl daemon-reload`. The web task's swap cap has no such annotation and returns to the engine default after a reload.
 
-The network, the Caddy container and its certificate volume outlive application releases. `DEPLOY_INFRA_REVISION` pins them: a deploy whose checkout changes any of them, a stack default included, fails before it touches the host. To change them, back up the volume, set the new revision, then deploy. A deploy also fails when one of them is missing on the host, unless `DEPLOY_INFRA_CREATE=1` allows the stack to create it.
+## Variables
 
-### Rollback
+Set these in the `production` environment. The stack state stays in Cloudflare (`Cloudflare.state()`), so `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` stay set.
 
-Redeploy the previous commit, or set `DEPLOY_WEB_IMAGE` to the previous digest and deploy. The backend does not roll back with the web app: functions and migrations stay where the failed release left them, as on Cloudflare.
+| Variable                       | Form     | Value                                                                                           |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------- |
+| `DEPLOY_SSH_KEY`               | both     | secret, the private key of the deploy user                                                      |
+| `DEPLOY_SSH_KNOWN_HOSTS`       | both     | the `ssh-keyscan` line of the host                                                              |
+| `DEPLOY_DOCKER_ENDPOINT`       | both     | Docker endpoint of the host, for example `host=ssh://deploy@app.example.com`                    |
+| `SITE_URL`                     | both     | public `https` origin of the app                                                                |
+| `CONVEX_SELF_HOSTED_URL`       | both     | public `https` origin of the backend API                                                        |
+| `CONVEX_SELF_HOSTED_SITE_URL`  | both     | public `https` origin of the backend's HTTP actions                                             |
+| `CONVEX_SELF_HOSTED_ADMIN_KEY` | external | secret, the admin key of your backend                                                           |
+| `CONVEX_INTERNAL_URL`          | external | optional, the backend address the web task reads through on the host network                    |
+| `CONVEX_INSTANCE_SECRET`       | managed  | secret, 64 hex characters from `openssl rand -hex 32`. The stack derives the admin key from it. |
+| `CONVEX_POSTGRES_URL`          | managed  | secret, only with `backend.postgres`                                                            |
+| `DEPLOY_WEB_IMAGE`             | both     | optional, an image reference with digest. The stack then builds nothing and deploys this image. |
+| `DEPLOY_INFRA_REVISION`        | both     | output of `bun infra/infra-revision.ts --stage prod`                                            |
+| `DEPLOY_INFRA_CREATE`          | both     | `1` for the first deploy only, then delete it                                                   |
 
-## Release
+A managed backend serves its API and HTTP actions through the stack's Caddy, and the web task reads it over the stage network through `CONVEX_INTERNAL_URL`, which the stack sets.
 
-Run these from a checkout of the commit you release. The two gates read the backend from the environment: with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set, they and the Convex CLI target your own backend.
+## First deploy of a managed backend
+
+A new backend starts with no Convex variables, so the first production deploy takes 2 runs.
+
+1. Run the deploy with `DEPLOY_INFRA_CREATE=1`. The stack creates the network, Caddy, the backend volume and the backend container, waits until the backend logs `db metadata version up to date` and answers on its public address, and derives the admin key. `Prepare` then stops with `Missing required Convex environment variables: ...`.
+2. Read the admin key from the stack state with `cd infra && bunx alchemy state read SaasStarter/prod/AdminKey --reveal`, and set each listed variable once:
+
+   ```bash
+   export CONVEX_SELF_HOSTED_URL=https://convex.example.com
+   export CONVEX_SELF_HOSTED_ADMIN_KEY='<admin key>'
+   cd apps/web && bunx convex env set BETTER_AUTH_SECRET '<value>'
+   ```
+
+   Set the other required production variables of the [environment variable matrix](../reference/environment.md) the same way. `SITE_URL` and `CAPABILITY_PROFILE` belong to the stack: it writes them with every push.
+
+3. Delete `DEPLOY_INFRA_CREATE` and run the deploy again. `Prepare` passes, and the release continues to the push, `AfterPush` and the web service.
+
+An external backend follows step 2 before its first deploy.
+
+## What a deploy does
+
+The stack builds the image from `docker/node.Dockerfile` on your engine, runs `Prepare`, pushes the functions, runs `AfterPush`, then updates the service `<name>-prod-web` start-first: the new task must pass its healthcheck on `PRODUCT.web.healthcheck` before the old task stops. A task that never turns healthy rolls back inside the engine, and the deploy fails. A failed image build stops the release before the push. A failed `AfterPush` leaves the previous web release serving.
+
+On a managed backend, every deploy checks the backend before the push. An application release leaves the backend container, its volume and Caddy unchanged.
+
+## Infrastructure revision
+
+The network, Caddy with its certificate volume, and on a managed backend the backend container and its data volume outlive application releases. `DEPLOY_INFRA_REVISION` pins them: a deploy whose checkout changes any of them, a stack default included, fails before it touches the host. A deploy also fails when one of them is missing on the host, unless `DEPLOY_INFRA_CREATE=1` allows the stack to create it.
+
+### Backend upgrade
+
+1. Back up the backend volume (next section).
+2. Change `backend.image` to the new digest.
+3. Set `DEPLOY_INFRA_REVISION` to the output of `bun infra/infra-revision.ts --stage prod`.
+4. Deploy. The stack replaces the backend container on the same volume and waits for it before the push.
+
+The same steps apply to a change of `backend.memory` or `backend.environment`.
+
+## Backups
+
+The backend volume `<name>-prod-backend-data` holds the SQLite database, the file storage and a copy of the instance secret. Back it up with the backend stopped, or export through the backend:
 
 ```bash
-export CONVEX_SELF_HOSTED_URL=https://convex.example.com
-export CONVEX_SELF_HOSTED_ADMIN_KEY='<admin key>'
+cd apps/web && bunx convex export --path backup.zip
 ```
 
-| Step | Directory       | Command                                                                                                        |
-| ---- | --------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1    | repository root | `bun install --frozen-lockfile`                                                                                |
-| 2    | repository root | `bun apps/web/scripts/release/prepare.ts --validate-production --managed-site-url https://app.example.com`     |
-| 3    | repository root | the `docker build` command below                                                                               |
-| 4    | `apps/web`      | `bunx convex env set SITE_URL https://app.example.com` and `bunx convex env set CAPABILITY_PROFILE production` |
-| 5    | `apps/web`      | `bunx convex deploy`                                                                                           |
-| 6    | repository root | `bun apps/web/scripts/release/after-push.ts --managed-site-url https://app.example.com`                        |
-| 7    | your server     | stop the running container, then start the new image with the `docker run` command below                       |
+with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set. A backend on Postgres keeps its data in that database: back up the database instead.
 
-`prepare.ts` builds the emails the backend imports, runs the Confect preflight, and checks the production Convex env as it will be after step 4. `after-push.ts` checks the two managed values as stored and runs the data migrations to completion. A failed image build stops the release before the backend changes, and a failed step 4, 5 or 6 stops it while the previous container still serves. `convex env set` has no undo, so the image build runs before it.
+## Rollback
 
-Set the other required Convex production variables (see the [environment variable matrix](../reference/environment.md)) on your backend before step 2.
+Redeploy the previous commit, or set `DEPLOY_WEB_IMAGE` to the previous digest and deploy. The backend does not roll back with the web app: functions and migrations stay where the failed release left them, as on Cloudflare. A backend image rollback is an infrastructure change: restore the backup taken before the upgrade, then follow the upgrade steps with the old digest.
+
+## Image pruning
+
+Each release leaves its web image on the engine. Remove the images no container uses, older than a week:
+
+```bash
+docker image prune --all --force --filter until=168h
+```
+
+## Checks in CI
+
+3 jobs of `.github/workflows/deploy.yml` rehearse the self-hosted targets on the runner's own engine, against a single-node swarm. [`infra/selfhost.ts`](../../infra/selfhost.ts) deploys faults after the first release and writes its verdicts to the job summary.
+
+| Job                            | Stage               | Backend                                   | Runs on                                                            |
+| ------------------------------ | ------------------- | ----------------------------------------- | ------------------------------------------------------------------ |
+| `Self-hosted preview`          | `selfhost`          | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included, and dispatch |
+| `Self-hosted production shape` | `selfhost-external` | external container, production build      | the same                                                           |
+| `Self-hosted web`              | `selfhost-web`      | Convex Cloud preview deployment           | dispatch                                                           |
+
+The first 2 jobs hold no secret and name no environment. They keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`).
 
 ## Node container
 
@@ -74,13 +141,7 @@ docker build -f docker/node.Dockerfile -t starter-node \
   --build-arg PUBLIC_CONVEX_SITE_URL=https://convex-site.example.com .
 ```
 
-Start the container after the backend steps:
-
-```bash
-docker run --rm -p 3000:3000 -e ORIGIN=https://app.example.com starter-node
-```
-
-The image sets `NODE_ADAPTER=1`, builds with adapter-node and runs `node build` as a non-root user. Public URLs are compiled into the frontend; rebuild to change the origin or backend. Pass private runtime settings such as `CONVEX_INTERNAL_URL` through the container environment. Configure a reverse proxy for HTTPS and set `ORIGIN` to its public origin.
+The image sets `NODE_ADAPTER=1`, builds with adapter-node and runs `node build` as a non-root user. Public URLs are compiled into the frontend; rebuild to change the origin or backend. Pass private runtime settings such as `CONVEX_INTERNAL_URL` through the container environment.
 
 Validate the production dependency tree, server modules, asset hashes and HTTP responses under Node:
 

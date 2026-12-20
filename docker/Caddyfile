@@ -14,3 +14,12 @@
 		lb_try_duration 12s
 	}
 }
+
+{$CONVEX_ADDRESS:http://convex.invalid} {
+	log
+	reverse_proxy {$CONVEX_UPSTREAM:convex.invalid}:3210
+}
+
+{$CONVEX_SITE_ADDRESS:http://convex-site.invalid} {
+	reverse_proxy {$CONVEX_UPSTREAM:convex.invalid}:3211
+}

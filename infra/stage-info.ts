@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { PRODUCT } from './product.ts';
 import { stageHosting } from './stage.ts';
 
 const { values } = parseArgs({
@@ -8,4 +9,4 @@ const { values } = parseArgs({
 });
 if (!values.stage) throw new Error('--stage is required.');
 const { web, backend } = stageHosting(values.stage);
-console.log(`web=${web}\nbackend=${backend}`);
+console.log(`web=${web}\nbackend=${backend}\nnetwork=${PRODUCT.name}-${values.stage}`);

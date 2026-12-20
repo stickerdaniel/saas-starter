@@ -13,6 +13,9 @@ inputs:
   environment:
     default: ''
     description: GitHub environment that holds the stage's settings
+  attach:
+    default: ''
+    description: Containers on the local engine that join the stage network after a deploy and leave it before a destroy
 outputs:
   attempted:
     description: true when the stack ran a deploy
@@ -83,6 +86,19 @@ runs:
         STAGE: ${{ inputs.stage }}
       run: bun infra/deploy.ts --stage "$STAGE" ${DEPLOY_ADOPT:+--adopt}
 
+    - name: Attach containers to the stage network
+      if: inputs.entry == 'deploy' && inputs.attach != '' && steps.deploy.outputs.attempted == 'true'
+      shell: bash
+      env:
+        NETWORK: ${{ steps.info.outputs.network }}
+        ATTACH: ${{ inputs.attach }}
+      run: |
+        for container in $ATTACH; do
+          if ! docker inspect --format '{{json .NetworkSettings.Networks}}' "$container" | grep -q "\"$NETWORK\""; then
+            docker network connect "$NETWORK" "$container"
+          fi
+        done
+
     - name: Probe stage ${{ inputs.stage }}
       id: probe
       if: inputs.entry == 'deploy' && steps.deploy.outputs.attempted == 'true'
@@ -97,8 +113,8 @@ runs:
       shell: bash
       run: bun infra/sequence.ts
 
-    - name: Rehearse the self-hosted web release
-      if: inputs.entry == 'deploy' && inputs.stage == 'selfhost-web' && steps.probe.outcome == 'success'
+    - name: Rehearse the self-hosted release
+      if: inputs.entry == 'deploy' && (inputs.stage == 'selfhost-web' || inputs.stage == 'selfhost' || inputs.stage == 'selfhost-external') && steps.probe.outcome == 'success'
       shell: bash
       env:
         STAGE: ${{ inputs.stage }}
@@ -122,6 +138,19 @@ runs:
           echo '::warning::Cache purge failed; the Worker is already deployed.'
         fi
 
+    - name: Detach containers from the stage network
+      if: inputs.entry == 'destroy' && inputs.attach != ''
+      shell: bash
+      env:
+        NETWORK: ${{ steps.info.outputs.network }}
+        ATTACH: ${{ inputs.attach }}
+      run: |
+        if docker network inspect "$NETWORK" > /dev/null 2>&1; then
+          for container in $ATTACH; do
+            docker network disconnect --force "$NETWORK" "$container" 2> /dev/null || true
+          done
+        fi
+
     - name: Destroy stage ${{ inputs.stage }}
       id: destroy
       if: inputs.entry == 'destroy'
@@ -132,7 +161,7 @@ runs:
       run: bun run destroy --stage "$STAGE"
 
     - name: Check what the destroy left
-      if: inputs.entry == 'destroy' && inputs.stage == 'selfhost-web' && steps.destroy.outcome == 'success'
+      if: inputs.entry == 'destroy' && (inputs.stage == 'selfhost-web' || inputs.stage == 'selfhost' || inputs.stage == 'selfhost-external') && steps.destroy.outcome == 'success'
       shell: bash
       env:
         STAGE: ${{ inputs.stage }}

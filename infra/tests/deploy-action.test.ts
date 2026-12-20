@@ -62,10 +62,11 @@ function evaluate(expression: string, context: Readonly<Record<string, string>>)
 	return truthy(or());
 }
 
-function runs(stage: string, entry: 'deploy' | 'destroy') {
+function runs(stage: string, entry: 'deploy' | 'destroy', attach = '') {
 	const context = {
 		'inputs.stage': stage,
 		'inputs.entry': entry,
+		'inputs.attach': attach,
 		'steps.info.outputs.web': stageHosting(stage).web,
 		'steps.deploy.outputs.attempted': 'true',
 		'steps.probe.outcome': 'success',
@@ -87,16 +88,32 @@ describe('deploy-stage action', () => {
 		['pr-7', ['Check the zone', 'Deploy stage', 'Probe stage']],
 		['shape', ['Check the zone', 'Deploy stage', 'Probe stage', 'Rehearse a failed web build']],
 		['prod', ['Check the zone', 'Deploy stage', 'Probe stage', 'Purge the edge cache']],
-		['selfhost-web', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted web release']]
+		['selfhost-web', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted release']],
+		['selfhost', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted release']]
 	])('deploys %s with its own steps', (stage, steps) => {
 		expect(runs(stage, 'deploy')).toEqual([...deploy, ...steps]);
 	});
 
+	it('attaches the external proxy before it probes selfhost-external', () => {
+		expect(runs('selfhost-external', 'deploy', 'selfhost-caddy')).toEqual([
+			...deploy,
+			'Deploy stage',
+			'Attach containers to the stage network',
+			'Probe stage',
+			'Rehearse the self-hosted release'
+		]);
+	});
+
 	it.each([
-		['shape', ['Destroy stage']],
-		['selfhost-web', ['Destroy stage', 'Check what the destroy left']]
-	])('destroys %s', (stage, steps) => {
-		expect(runs(stage, 'destroy')).toEqual([
+		['shape', '', ['Destroy stage']],
+		['selfhost-web', '', ['Destroy stage', 'Check what the destroy left']],
+		[
+			'selfhost-external',
+			'selfhost-caddy',
+			['Detach containers from the stage network', 'Destroy stage', 'Check what the destroy left']
+		]
+	])('destroys %s', (stage, attach, steps) => {
+		expect(runs(stage, 'destroy', attach)).toEqual([
 			'Install deploy tool dependencies',
 			'Read the stage targets',
 			...steps

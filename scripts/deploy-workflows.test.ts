@@ -376,6 +376,80 @@ describe('stage writers', () => {
 	});
 });
 
+describe('self-hosted rehearsals', () => {
+	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
+	const rehearsals = ['selfhost-preview', 'selfhost-external'] as const;
+	const e2eRun = readWorkflow(root, '.github/actions/e2e-run/action.yml') as unknown as {
+		readonly runs: {
+			readonly steps: ReadonlyArray<{ readonly with?: Readonly<Record<string, unknown>> }>;
+		};
+	};
+	const artifact = (evidence: string) =>
+		String(
+			interpolate(
+				required(
+					e2eRun.runs.steps.find((step) => step.with?.['retention-days'] !== undefined)?.with?.name,
+					'evidence upload'
+				),
+				{
+					github: { run_id: '42', run_attempt: '1' },
+					inputs: { evidence, lane: 'full', shard: '1' }
+				}
+			)
+		);
+	const glob = (pattern: string) =>
+		new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')}$`);
+	const pattern = (job: Job | undefined) =>
+		String(
+			interpolate(
+				required(
+					job?.steps?.find((step) => step.uses?.startsWith('actions/download-artifact@'))?.with
+						?.pattern,
+					'download pattern'
+				),
+				{ github: { run_id: '42', run_attempt: '1' } }
+			)
+		);
+
+	it.each(['a pull request', 'a fork pull request', 'a dispatch on main'] as const)(
+		'rehearses both backend forms on %s without an environment or a secret',
+		(event) => {
+			for (const id of rehearsals) {
+				const job = required(deploy.jobs[id], id);
+				expect(runs(job, event), id).toBe(true);
+				expect(environmentName(job), id).toBeUndefined();
+				expect(JSON.stringify(job), id).not.toContain('secrets.');
+			}
+		}
+	);
+
+	it('rehearses the self-hosted web against Convex Cloud only on dispatch', () => {
+		const web = required(deploy.jobs.selfhost, 'selfhost');
+		expect(
+			(Object.keys(EVENTS) as EventName[]).filter(
+				(event) => triggeredBy(deploy, event) && runs(web, event)
+			)
+		).toEqual(['a dispatch on main']);
+	});
+
+	it('gives each reconcile step only the evidence of its own preview target', () => {
+		const preview = glob(pattern(workflows.get(STAGE_WORKFLOW)?.jobs.reconcile));
+		const selfhosted = glob(pattern(deploy.jobs['selfhost-preview']));
+		const evidence = required(
+			deploy.jobs['selfhost-preview']?.steps?.find((step) =>
+				step.uses?.startsWith('./.github/actions/e2e-run')
+			)?.with?.evidence,
+			'self-hosted evidence'
+		);
+		expect([artifact('e2e'), artifact(String(evidence))].map((name) => preview.test(name))).toEqual(
+			[true, false]
+		);
+		expect(
+			[artifact('e2e'), artifact(String(evidence))].map((name) => selfhosted.test(name))
+		).toEqual([false, true]);
+	});
+});
+
 describe('project without tests', () => {
 	const { tree } = SETUP_LAYOUTS[4];
 	const kept = trackedFiles(root).filter((path) => !inPathSets(tree, path, ['tests']));

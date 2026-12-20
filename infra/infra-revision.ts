@@ -37,7 +37,9 @@ export const infraRevision = (spec: InfraSpec) =>
 const engineObjects = (spec: DockerInfra): ReadonlyArray<readonly [EngineObject, string]> => [
 	['network', spec.net.name],
 	...(spec.proxyData ? [['volume', spec.proxyData.name] as const] : []),
-	...(spec.proxy ? [['container', spec.proxy.name] as const] : [])
+	...(spec.proxy ? [['container', spec.proxy.name] as const] : []),
+	...(spec.backendData ? [['volume', spec.backendData.name] as const] : []),
+	...(spec.backend ? [['container', spec.backend.name] as const] : [])
 ];
 
 export function guardInfrastructure(

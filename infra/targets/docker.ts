@@ -8,15 +8,26 @@ import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import infraPackage from '../package.json' with { type: 'json' };
 import { appBuildMap, REPO_ROOT, type AppStageInput } from '../app.ts';
-import { PRODUCT, STACK_NAME, type Product } from '../product.ts';
-import type { DockerWeb, Stage } from '../stage.ts';
+import { isHostLocal } from '../inputs.ts';
+import { PRODUCT, STACK_NAME, type Log, type Product } from '../product.ts';
+import { managedBackend, type DockerWeb, type ManagedBackend, type Stage } from '../stage.ts';
 import type { WebSpine } from './cloudflare.ts';
 
 const DOCKER_ROOT = path.join(REPO_ROOT, 'docker');
 const WEB_PORT = 3000;
-const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const BACKEND_PORT = 3210;
+const BACKEND_DATA = '/convex/data';
+export const IMAGE_BUILD_OPTIONS = ['--provenance=false'];
+export const STACK_ENVIRONMENT = [
+	'INSTANCE_NAME',
+	'INSTANCE_SECRET',
+	'CONVEX_CLOUD_ORIGIN',
+	'CONVEX_SITE_ORIGIN',
+	'POSTGRES_URL',
+	'DO_NOT_REQUIRE_SSL'
+] as const;
 
-const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+export const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const fileSha = (name: string) => sha256(readFileSync(path.join(DOCKER_ROOT, name), 'utf8'));
 
 type Removal = 'retain' | 'destroy';
@@ -27,18 +38,47 @@ interface Named {
 	readonly removal: Removal;
 }
 
+type Mount = { readonly hostPath: string; readonly containerPath: string };
+
 export interface NetSpec extends Named {
 	readonly driver: 'overlay';
 	readonly attachable: true;
 }
 
 export interface ProxySpec extends Named {
-	readonly image: { readonly dockerfile: string; readonly caddyfile: string };
-	readonly environment: { readonly SITE_ADDRESS: string; readonly WEB_UPSTREAM: string };
+	readonly image: {
+		readonly dockerfile: string;
+		readonly caddyfile: string;
+		readonly options: readonly string[];
+	};
+	readonly environment: Readonly<Record<string, string>>;
 	readonly ports: ReadonlyArray<{ readonly external: number; readonly internal: number }>;
-	readonly volumes: ReadonlyArray<{ readonly hostPath: string; readonly containerPath: string }>;
+	readonly volumes: readonly Mount[];
 	readonly networks: ReadonlyArray<{ readonly name: string }>;
 	readonly restart: 'unless-stopped';
+	readonly start: true;
+}
+
+export interface BackendSpec extends Named {
+	readonly image: string;
+	readonly instanceSecret: string;
+	readonly postgresUrl: string | undefined;
+	readonly environment: Readonly<Record<string, string>>;
+	readonly memory: string;
+	readonly memorySwap: string;
+	readonly annotations: Readonly<Record<string, string>>;
+	readonly stopSignal: string;
+	readonly stopTimeout: `${number} seconds`;
+	readonly healthcheck: {
+		readonly cmd: readonly string[];
+		readonly interval: `${number} seconds`;
+		readonly timeout: `${number} seconds`;
+		readonly retries: number;
+	};
+	readonly restart: 'unless-stopped';
+	readonly volumes: readonly Mount[];
+	readonly networks: ReadonlyArray<{ readonly name: string }>;
+	readonly log: Log;
 	readonly start: true;
 }
 
@@ -49,27 +89,115 @@ export interface DockerInfra {
 	readonly net: NetSpec;
 	readonly proxyData?: Named;
 	readonly proxy?: ProxySpec;
+	readonly backendData?: Named;
+	readonly backend?: BackendSpec;
 }
 
-const proxyPorts = (origin: URL): ProxySpec['ports'] =>
-	origin.protocol === 'http:'
-		? [{ external: Number(origin.port || 80), internal: 80 }]
-		: [
-				{ external: 80, internal: 80 },
-				{ external: 443, internal: 443 }
-			];
+type InfraStage = Pick<Stage, 'name' | 'origin' | 'retain' | 'backend'>;
+
+const port = (url: URL) => Number(url.port || (url.protocol === 'http:' ? 80 : 443));
+
+function served(stage: InfraStage, value: string, what: string): URL {
+	const url = new URL(value);
+	if (url.protocol === 'http:' && (stage.retain || !isHostLocal(url)))
+		throw new Error(
+			`Stage ${stage.name} serves ${what} at ${value}: only a rehearsal on a loopback or private address serves plain HTTP.`
+		);
+	return url;
+}
+
+const siteAddress = (url: URL) => (url.protocol === 'http:' ? `:${port(url)}` : url.host);
 
 export const serviceName = (stage: Pick<Stage, 'name'>, product: Product = PRODUCT) =>
 	`${product.name}-${stage.name}-web`;
 
+export const backendName = (stage: Pick<Stage, 'name'>, product: Product = PRODUCT) =>
+	`${product.name}-${stage.name}-backend`;
+
+export const webRuntimeEnv = (
+	stage: Pick<Stage, 'name' | 'backend'>,
+	product: Product = PRODUCT
+): Record<string, string> => {
+	const { backend } = stage;
+	if (managedBackend(stage))
+		return { CONVEX_INTERNAL_URL: `http://${backendName(stage, product)}:${BACKEND_PORT}` };
+	if (backend.kind !== 'selfHosted' || backend.form !== 'external' || !backend.internalUrl)
+		return {};
+	const internal = new URL(backend.internalUrl);
+	if (internal.protocol === 'http:' && !isHostLocal(internal))
+		throw new Error(
+			`CONVEX_INTERNAL_URL ${backend.internalUrl} is plain HTTP: use HTTPS, or a loopback or private address.`
+		);
+	return { CONVEX_INTERNAL_URL: backend.internalUrl };
+};
+
+function backendSpec(
+	stage: InfraStage,
+	backend: ManagedBackend,
+	named: (id: string, name: string, removal?: Removal) => Named,
+	refs: { readonly data: string; readonly net: string },
+	product: Product
+): BackendSpec {
+	const reserved = STACK_ENVIRONMENT.filter((name) => name in product.backend.environment);
+	if (reserved.length > 0)
+		throw new Error(
+			`PRODUCT.backend.environment sets ${reserved.join(', ')}, which the stack sets itself.`
+		);
+	const { postgres } = product.backend;
+	return {
+		...named('Backend', backendName(stage, product), 'destroy'),
+		image: product.backend.image,
+		instanceSecret: sha256(Redacted.value(backend.instanceSecret)),
+		postgresUrl: backend.postgresUrl && sha256(Redacted.value(backend.postgresUrl)),
+		environment: {
+			...product.backend.environment,
+			INSTANCE_NAME: `${product.name}-${stage.name}`,
+			CONVEX_CLOUD_ORIGIN: backend.url,
+			CONVEX_SITE_ORIGIN: backend.siteUrl,
+			...(postgres && !postgres.requireSsl && { DO_NOT_REQUIRE_SSL: '1' })
+		},
+		memory: product.backend.memory,
+		memorySwap: product.backend.memory,
+		annotations: { 'org.systemd.property.MemorySwapMax': 'uint64 0' },
+		stopSignal: 'SIGINT',
+		stopTimeout: '30 seconds',
+		healthcheck: {
+			cmd: ['CMD', 'curl', '-f', `http://localhost:${BACKEND_PORT}/version`],
+			interval: '5 seconds',
+			timeout: '5 seconds',
+			retries: 12
+		},
+		restart: 'unless-stopped',
+		volumes: [{ hostPath: refs.data, containerPath: BACKEND_DATA }],
+		networks: [{ name: refs.net }],
+		log: product.backend.log,
+		start: true
+	};
+}
+
+function backendAddresses(stage: InfraStage, backend: ManagedBackend, upstream: string) {
+	const url = served(stage, backend.url, 'its backend');
+	const site = served(stage, backend.siteUrl, 'its backend HTTP actions');
+	return {
+		environment: {
+			CONVEX_ADDRESS: siteAddress(url),
+			CONVEX_SITE_ADDRESS: siteAddress(site),
+			CONVEX_UPSTREAM: upstream
+		},
+		ports: [url, site]
+			.filter((address) => address.protocol === 'http:')
+			.map((address) => ({ external: port(address), internal: port(address) }))
+	};
+}
+
 export function dockerInfra(
-	stage: Pick<Stage, 'name' | 'origin' | 'retain'>,
-	web: Pick<DockerWeb, 'endpoint'>,
+	stage: InfraStage,
+	web: Pick<DockerWeb, 'endpoint' | 'proxy'>,
 	product: Product = PRODUCT
 ): DockerInfra {
 	const prefix = `${product.name}-${stage.name}`;
-	const removal: Removal = stage.retain ? 'retain' : 'destroy';
-	const named = (id: string, name: string): Named => ({
+	const stageRemoval: Removal = stage.retain ? 'retain' : 'destroy';
+	const named = (id: string, name: string, removal = stageRemoval): Named => ({
 		fqn: `${STACK_NAME}/${stage.name}/${id}`,
 		name,
 		removal
@@ -81,29 +209,43 @@ export function dockerInfra(
 		engine: named('Engine', prefix),
 		net
 	};
-	if (product.web.proxy === 'external') return base;
-	const origin = new URL(stage.origin);
-	if (origin.protocol === 'http:' && (stage.retain || !LOOPBACK.has(origin.hostname)))
-		throw new Error(
-			`Stage ${stage.name} serves ${stage.origin}: only a rehearsal on a loopback origin serves plain HTTP.`
-		);
+	if (web.proxy === 'external') return base;
+	const origin = served(stage, stage.origin, 'its origin');
+	const backend = managedBackend(stage);
+	const convex = backend && backendAddresses(stage, backend, backendName(stage, product));
 	const proxyData = named('ProxyData', `${prefix}-proxy-data`);
+	const proxy: ProxySpec = {
+		...named('Proxy', `${prefix}-proxy`),
+		image: {
+			dockerfile: fileSha('caddy.Dockerfile'),
+			caddyfile: fileSha('Caddyfile'),
+			options: IMAGE_BUILD_OPTIONS
+		},
+		environment: {
+			SITE_ADDRESS: origin.protocol === 'http:' ? ':80' : origin.host,
+			WEB_UPSTREAM: `tasks.${serviceName(stage, product)}`,
+			...convex?.environment
+		},
+		ports:
+			origin.protocol === 'http:'
+				? [{ external: port(origin), internal: 80 }, ...(convex?.ports ?? [])]
+				: [
+						{ external: 80, internal: 80 },
+						{ external: 443, internal: 443 }
+					],
+		volumes: [{ hostPath: proxyData.name, containerPath: '/data' }],
+		networks: [{ name: net.name }],
+		restart: 'unless-stopped',
+		start: true
+	};
+	if (!backend) return { ...base, proxyData, proxy };
+	const backendData = named('BackendData', `${prefix}-backend-data`);
 	return {
 		...base,
 		proxyData,
-		proxy: {
-			...named('Proxy', `${prefix}-proxy`),
-			image: { dockerfile: fileSha('caddy.Dockerfile'), caddyfile: fileSha('Caddyfile') },
-			environment: {
-				SITE_ADDRESS: origin.protocol === 'http:' ? ':80' : origin.host,
-				WEB_UPSTREAM: `tasks.${serviceName(stage, product)}`
-			},
-			ports: proxyPorts(origin),
-			volumes: [{ hostPath: proxyData.name, containerPath: '/data' }],
-			networks: [{ name: net.name }],
-			restart: 'unless-stopped',
-			start: true
-		}
+		proxy,
+		backendData,
+		backend: backendSpec(stage, backend, named, { data: backendData.name, net: net.name }, product)
 	};
 }
 
@@ -132,14 +274,41 @@ export const proxyProps = <Ref>(
 	image: refs.image,
 	context: refs.engine,
 	environment: { ...spec.environment },
-	ports: spec.ports.map((port) => ({ ...port })),
+	ports: spec.ports.map((mapping) => ({ ...mapping })),
 	volumes: [{ hostPath: refs.data, containerPath: '/data' }],
 	networks: [{ name: refs.net }],
 	restart: spec.restart,
 	start: spec.start
 });
 
-const kept = (removal: Removal) => RemovalPolicy.retain(removal === 'retain');
+export const backendProps = <Ref>(
+	spec: BackendSpec,
+	refs: { readonly engine: Ref; readonly data: Ref; readonly net: Ref },
+	secrets: Pick<ManagedBackend, 'instanceSecret' | 'postgresUrl'>
+) => ({
+	name: spec.name,
+	image: spec.image,
+	context: refs.engine,
+	environment: {
+		...spec.environment,
+		INSTANCE_SECRET: secrets.instanceSecret,
+		...(secrets.postgresUrl && { POSTGRES_URL: secrets.postgresUrl })
+	},
+	memory: spec.memory,
+	memorySwap: spec.memorySwap,
+	annotations: { ...spec.annotations },
+	stopSignal: spec.stopSignal,
+	stopTimeout: spec.stopTimeout,
+	healthcheck: { ...spec.healthcheck, cmd: [...spec.healthcheck.cmd] },
+	restart: spec.restart,
+	volumes: [{ hostPath: refs.data, containerPath: BACKEND_DATA }],
+	networks: [{ name: refs.net }],
+	logDriver: spec.log.driver,
+	logOptions: { ...spec.log.options },
+	start: spec.start
+});
+
+export const kept = (removal: Removal) => RemovalPolicy.retain(removal === 'retain');
 
 const mapLines = (map: Record<string, string>) =>
 	Object.entries(map)
@@ -147,7 +316,7 @@ const mapLines = (map: Record<string, string>) =>
 		.sort()
 		.join('\n') + '\n';
 
-const imageBuildEnv = (input: AppStageInput) => {
+export const imageBuildEnv = (input: AppStageInput) => {
 	const lines = mapLines(appBuildMap({ ...input, runtime: 'node' }));
 	return { hash: sha256(lines), lines };
 };
@@ -172,7 +341,12 @@ const healthcheck = (product: Product) => ({
 const redactAll = (values: Record<string, string>) =>
 	Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Redacted.make(value)]));
 
-export const dockerTarget = (stage: Stage, web: DockerWeb, product: Product = PRODUCT) =>
+export interface EngineRefs {
+	readonly engine: Output.Output<string>;
+	readonly net: Output.Output<string>;
+}
+
+export const dockerInfrastructure = (stage: Stage, web: DockerWeb, product: Product = PRODUCT) =>
 	Effect.gen(function* () {
 		const spec = dockerInfra(stage, web, product);
 		const engine = yield* Docker.Context('Engine', engineProps(spec)).pipe(
@@ -181,28 +355,32 @@ export const dockerTarget = (stage: Stage, web: DockerWeb, product: Product = PR
 		const net = yield* Docker.Network('Net', netProps(spec.net, engine.name)).pipe(
 			kept(spec.net.removal)
 		);
-		if (spec.proxy && spec.proxyData) {
-			const data = yield* Docker.Volume('ProxyData', volumeProps(spec.proxyData, engine.name)).pipe(
-				kept(spec.proxyData.removal)
-			);
-			const image = yield* Docker.Image('ProxyImage', {
-				name: spec.proxy.name,
-				tag: spec.proxy.image.caddyfile.slice(0, 12),
-				skipPush: true,
-				context: engine.name,
-				build: { context: DOCKER_ROOT, dockerfile: 'caddy.Dockerfile' }
-			});
-			yield* Docker.Container(
-				'Proxy',
-				proxyProps(spec.proxy, {
-					engine: engine.name,
-					image: image.imageRef,
-					data: data.name,
-					net: net.name
-				})
-			).pipe(kept(spec.proxy.removal));
-		}
-		return dockerWeb(stage, web, product, { engine: engine.name, net: net.name });
+		const refs: EngineRefs = { engine: engine.name, net: net.name };
+		if (!spec.proxy || !spec.proxyData) return { spec, refs, proxy: undefined };
+		const data = yield* Docker.Volume('ProxyData', volumeProps(spec.proxyData, engine.name)).pipe(
+			kept(spec.proxyData.removal)
+		);
+		const image = yield* Docker.Image('ProxyImage', {
+			name: spec.proxy.name,
+			tag: spec.proxy.image.caddyfile.slice(0, 12),
+			skipPush: true,
+			context: engine.name,
+			build: {
+				context: DOCKER_ROOT,
+				dockerfile: 'caddy.Dockerfile',
+				options: [...spec.proxy.image.options]
+			}
+		});
+		const proxy = yield* Docker.Container(
+			'Proxy',
+			proxyProps(spec.proxy, {
+				engine: engine.name,
+				image: image.imageRef,
+				data: data.name,
+				net: net.name
+			})
+		).pipe(kept(spec.proxy.removal));
+		return { spec, refs, proxy: proxy.id };
 	});
 
 const prebuilt = (imageRef: string, after: Output.Output<unknown>) => ({
@@ -210,11 +388,11 @@ const prebuilt = (imageRef: string, after: Output.Output<unknown>) => ({
 	image: after.pipe(Output.map(() => ({ imageRef })))
 });
 
-const dockerWeb = (
+export const dockerWeb = (
 	stage: Stage,
 	web: DockerWeb,
-	product: Product,
-	refs: { readonly engine: Output.Output<string>; readonly net: Output.Output<string> }
+	refs: EngineRefs,
+	product: Product = PRODUCT
 ) => ({
 	build: (appInput: Output.Output<AppStageInput>, after: Output.Output<unknown>) =>
 		web.image
@@ -227,6 +405,7 @@ const dockerWeb = (
 					build: {
 						context: REPO_ROOT,
 						dockerfile: 'docker/node.Dockerfile',
+						options: [...IMAGE_BUILD_OPTIONS],
 						args: Output.all(appInput, after).pipe(
 							Output.map(([input]) => ({ BUILD_ENV_HASH: imageBuildEnv(input).hash }))
 						),
@@ -269,7 +448,12 @@ const dockerWeb = (
 			healthcheck: healthcheck(product),
 			updateConfig: { order: 'start-first', failureAction: 'rollback', monitor: '20s' },
 			rollbackConfig: { order: 'start-first' },
-			stopGracePeriod: '10s'
+			stopGracePeriod: '10s',
+			memory: product.web.memory,
+			memorySwap: product.web.swap,
+			init: product.web.init,
+			logDriver: product.web.log.driver,
+			logOptions: { ...product.web.log.options }
 		}).pipe(
 			Effect.map((service) => ({
 				serviceName: service.name,

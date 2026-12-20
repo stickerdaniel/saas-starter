@@ -15,7 +15,7 @@ import {
 	type RuntimeBindings
 } from '../app.ts';
 import type { CloudflareWeb } from '../stage.ts';
-import type { BackendHandle } from './convex-cloud.ts';
+import type { BackendHandle } from './backend.ts';
 
 const redactAll = (values: Record<string, string>) =>
 	Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Redacted.make(value)]));
@@ -23,7 +23,7 @@ const redactAll = (values: Record<string, string>) =>
 export interface WebSpine {
 	readonly appInput: Output.Output<AppStageInput>;
 	readonly runtime: RuntimeBindings;
-	readonly backend: BackendHandle;
+	readonly backend: Pick<BackendHandle<unknown>, 'url' | 'siteUrl'>;
 }
 
 export const cloudflareWeb = (web: CloudflareWeb) => ({

@@ -33,3 +33,9 @@ export const stackEnv = () => blank(ENTRY_CREDENTIALS);
 export const blankCredentials = () => blank([...DEPLOY_CREDENTIALS, TRANSLATION_CREDENTIAL]);
 
 export const gateEnv = <Key>(runKey: Key) => ({ ...blankCredentials(), CONVEX_DEPLOY_KEY: runKey });
+
+export const selfHostedGateEnv = <Url, Key>(url: Url, adminKey: Key) => ({
+	...blankCredentials(),
+	CONVEX_SELF_HOSTED_URL: url,
+	CONVEX_SELF_HOSTED_ADMIN_KEY: adminKey
+});

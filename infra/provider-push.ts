@@ -37,7 +37,10 @@ async function pushWithDefaultTail(env: NodeJS.ProcessEnv) {
 	const accessToken = required(env, 'CONVEX_ACCESS_TOKEN');
 	const stage = resolveStage(STAGE, env, appOrigin);
 	const deployment = await defaultProduction(convexCloud(stage).projectId, accessToken);
-	const news = functionsProps({ ...stage, outputTail: undefined }, deployment, BACKEND_ROOT);
+	const news = {
+		deployment,
+		...functionsProps({ ...stage, outputTail: undefined }, BACKEND_ROOT)
+	};
 	const push = Effect.gen(function* () {
 		const provider = yield* Provider.Provider<Functions>('Convex.Functions');
 		return yield* provider.reconcile({

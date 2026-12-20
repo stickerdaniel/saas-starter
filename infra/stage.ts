@@ -1,5 +1,5 @@
-import { backendInput, type BackendInput, webInput } from './inputs.ts';
-import { type Hosting, PRODUCT, type Product } from './product.ts';
+import { backendInput, type BackendInput, isHostLocal, webInput } from './inputs.ts';
+import { type BackendForm, type Hosting, PRODUCT, type Product, type Proxy } from './product.ts';
 
 export type Build = 'production' | 'preview';
 
@@ -9,7 +9,12 @@ export type ConvexDeployment =
 
 export type WebTarget =
 	| { readonly kind: 'cloudflare'; readonly workerName: string; readonly platformUrl: string }
-	| { readonly kind: 'docker'; readonly endpoint: string; readonly image: string | undefined };
+	| {
+			readonly kind: 'docker';
+			readonly endpoint: string;
+			readonly image: string | undefined;
+			readonly proxy: Proxy;
+	  };
 
 export type BackendTarget =
 	| {
@@ -22,6 +27,9 @@ export type BackendTarget =
 export type CloudflareWeb = Extract<WebTarget, { readonly kind: 'cloudflare' }>;
 export type DockerWeb = Extract<WebTarget, { readonly kind: 'docker' }>;
 export type CloudBackend = Extract<BackendTarget, { readonly kind: 'cloud' }>;
+export type SelfHostedBackend = Extract<BackendTarget, { readonly kind: 'selfHosted' }>;
+export type ManagedBackend = Extract<SelfHostedBackend, { readonly form: 'managed' }>;
+export type ExternalBackend = Extract<SelfHostedBackend, { readonly form: 'external' }>;
 
 export interface Stage {
 	readonly name: string;
@@ -39,9 +47,21 @@ export type ResolveOrigin = (kind: Stage['kind'], platformUrl: string) => string
 
 const PULL_REQUEST = /^pr-([1-9]\d*)$/;
 
-const REHEARSALS: Readonly<Record<string, Hosting & { readonly build: Build }>> = {
-	selfhost: { web: 'docker', backend: 'selfHosted', build: 'preview' },
-	'selfhost-external': { web: 'docker', backend: 'selfHosted', build: 'production' },
+interface Rehearsal extends Hosting {
+	readonly build: Build;
+	readonly form?: BackendForm;
+	readonly proxy?: Proxy;
+}
+
+const REHEARSALS: Readonly<Record<string, Rehearsal>> = {
+	selfhost: { web: 'docker', backend: 'selfHosted', build: 'preview', form: 'managed' },
+	'selfhost-external': {
+		web: 'docker',
+		backend: 'selfHosted',
+		build: 'production',
+		form: 'external',
+		proxy: 'external'
+	},
 	'selfhost-web': { web: 'docker', backend: 'cloud', build: 'preview' }
 };
 
@@ -50,6 +70,8 @@ interface Decided {
 	readonly build: Build;
 	readonly pullRequest: number | null;
 	readonly hosting: Hosting;
+	readonly form?: BackendForm;
+	readonly proxy?: Proxy;
 }
 
 function decide(name: string, product: Product): Decided {
@@ -59,8 +81,8 @@ function decide(name: string, product: Product): Decided {
 		return { ...production, hosting: product.hosting.production };
 	const rehearsal = REHEARSALS[name];
 	if (rehearsal) {
-		const { build, ...hosting } = rehearsal;
-		return { kind: 'preview', build, pullRequest: null, hosting };
+		const { build, form, proxy, ...hosting } = rehearsal;
+		return { kind: 'preview', build, pullRequest: null, hosting, form, proxy };
 	}
 	if (name === 'shape') return { ...preview, build: 'production' };
 	if (name === 'shadow') return { ...preview, build: 'preview' };
@@ -101,17 +123,48 @@ export function resolveStage(
 	resolveOrigin: ResolveOrigin,
 	product: Product = PRODUCT
 ): Stage {
-	const { hosting, ...decided } = decide(name, product);
+	const { hosting, form, proxy, ...decided } = decide(name, product);
 	const retain = decided.kind === 'production';
 	const web = webInput(hosting.web, retain ? 'SITE_URL' : 'DEPLOY_ORIGIN', env);
-	const backend = backendInput(hosting.backend, env);
+	const backend = backendInput(
+		{
+			kind: hosting.backend,
+			form: form ?? product.backend.form,
+			postgres: product.backend.postgres !== undefined
+		},
+		env
+	);
 	const target =
 		web.kind === 'cloudflare'
 			? cloudflareTarget(product, name, web.workersSubdomain, decided.kind, resolveOrigin)
 			: {
-					web: { kind: web.kind, endpoint: web.endpoint, image: web.image },
+					web: {
+						kind: web.kind,
+						endpoint: web.endpoint,
+						image: web.image,
+						proxy: proxy ?? product.web.proxy
+					},
 					origin: web.origin
 				};
+	if (backend.kind === 'selfHosted')
+		for (const [what, value] of [
+			['CONVEX_SELF_HOSTED_URL', backend.url],
+			['CONVEX_SELF_HOSTED_SITE_URL', backend.siteUrl]
+		] as const) {
+			const url = new URL(value);
+			if (url.protocol === 'http:' && (retain || !isHostLocal(url)))
+				throw new Error(
+					`${what} ${value} is plain HTTP: only a rehearsal on a loopback or private address takes it.`
+				);
+		}
+	if (
+		backend.kind === 'selfHosted' &&
+		backend.form === 'managed' &&
+		(target.web.kind !== 'docker' || target.web.proxy !== 'caddy')
+	)
+		throw new Error(
+			`Stage ${name} runs a managed backend, which needs a docker web target with the caddy proxy.`
+		);
 	return {
 		name,
 		...decided,
@@ -140,24 +193,18 @@ export function convexCloud(stage: Stage): CloudBackend {
 	return stage.backend;
 }
 
-export function deployableTargets(stage: Stage): {
-	readonly web: WebTarget;
-	readonly backend: CloudBackend;
-} {
-	if (stage.backend.kind === 'cloud') return { web: stage.web, backend: stage.backend };
-	throw new Error(
-		`Stage ${stage.name} targets ${stage.web.kind} and ${stage.backend.kind}: not deployable yet.`
-	);
-}
+export const managedBackend = (stage: Pick<Stage, 'backend'>): ManagedBackend | undefined =>
+	stage.backend.kind === 'selfHosted' && stage.backend.form === 'managed'
+		? stage.backend
+		: undefined;
 
-export const functionsProps = <Deployment, RootDir>(
+export const functionsProps = <RootDir, Value = never>(
 	stage: Pick<Stage, 'origin' | 'build' | 'outputTail'>,
-	deployment: Deployment,
-	rootDir: RootDir
+	rootDir: RootDir,
+	env: Readonly<Record<string, Value>> = {}
 ) => ({
-	deployment,
 	rootDir,
 	memo: false,
 	...(stage.outputTail !== undefined && { outputTail: stage.outputTail }),
-	env: { SITE_URL: stage.origin, CAPABILITY_PROFILE: stage.build }
+	env: { ...env, SITE_URL: stage.origin, CAPABILITY_PROFILE: stage.build }
 });
