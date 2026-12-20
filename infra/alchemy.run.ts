@@ -1,5 +1,6 @@
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as Convex from '@alchemy.run/convex';
+import * as Docker from '@alchemy.run/docker';
 import * as Alchemy from 'alchemy';
 import * as Command from 'alchemy/Command';
 import * as Output from 'alchemy/Output';
@@ -10,14 +11,37 @@ import { appOrigin, appRuntime, BACKEND_ROOT, gateCommands, REPO_ROOT } from './
 import { stackInputs, type StackInputs } from './inputs.ts';
 import { STACK_NAME } from './product.ts';
 import { deployableTargets, functionsProps, resolveStage, type Stage } from './stage.ts';
-import { cloudflareWeb, type WebHandle } from './targets/cloudflare.ts';
+import { cloudflareWeb, type WebSpine } from './targets/cloudflare.ts';
+import { dockerTarget } from './targets/docker.ts';
 import { convexCloudBackend, type BackendHandle } from './targets/convex-cloud.ts';
 
-const spine = (stage: Stage, inputs: StackInputs, backend: BackendHandle, web: WebHandle) =>
+interface WebHandle<Built extends { readonly artifact: Output.Output<string> }, Published, RB, RP> {
+	readonly build: (
+		appInput: WebSpine['appInput'],
+		after: Output.Output<unknown>
+	) => Effect.Effect<Built, never, RB>;
+	readonly publish: (
+		built: Built,
+		after: Output.Output<unknown>,
+		spine: WebSpine
+	) => Effect.Effect<Published, never, RP>;
+}
+
+const spine = <Built extends { readonly artifact: Output.Output<string> }, Published, RB, RP>(
+	stage: Stage,
+	inputs: StackInputs,
+	backend: BackendHandle,
+	web: WebHandle<Built, Published, RB, RP>
+) =>
 	Effect.gen(function* () {
 		const keep = <A, R>(resource: Effect.Effect<A, never, R>) =>
 			stage.retain ? resource.pipe(RemovalPolicy.retain()) : resource;
-		const base = { build: stage.build, origin: stage.origin, sha: inputs.sha };
+		const base = {
+			...(stage.web.kind === 'docker' && { runtime: 'node' as const }),
+			build: stage.build,
+			origin: stage.origin,
+			sha: inputs.sha
+		};
 		const gates = gateCommands(stage);
 
 		const prepare = yield* Command.Exec('Prepare', {
@@ -32,7 +56,7 @@ const spine = (stage: Stage, inputs: StackInputs, backend: BackendHandle, web: W
 			Output.map(([url, siteUrl]) => ({ ...base, convex: { url, siteUrl } }))
 		);
 
-		const build = yield* web.build(appInput, prepare.hash.input);
+		const built = yield* web.build(appInput, prepare.hash.input);
 
 		const functions = yield* keep(
 			Convex.Functions(
@@ -40,7 +64,7 @@ const spine = (stage: Stage, inputs: StackInputs, backend: BackendHandle, web: W
 				functionsProps(
 					stage,
 					backend.functionsTarget,
-					build.outdir.pipe(Output.map(() => BACKEND_ROOT))
+					built.artifact.pipe(Output.map(() => BACKEND_ROOT))
 				)
 			)
 		);
@@ -53,13 +77,12 @@ const spine = (stage: Stage, inputs: StackInputs, backend: BackendHandle, web: W
 		});
 
 		const published = yield* keep(
-			web.publish(build.outdir, afterPush.hash.input, { appInput, runtime, backend })
+			web.publish(built, afterPush.hash.input, { appInput, runtime, backend })
 		);
 
 		return {
 			siteUrl: stage.origin,
-			workerUrl: published.url,
-			versionId: published.versionId,
+			...published,
 			convexUrl: backend.url,
 			convexSiteUrl: backend.siteUrl,
 			sha: inputs.sha
@@ -69,7 +92,7 @@ const spine = (stage: Stage, inputs: StackInputs, backend: BackendHandle, web: W
 export default Alchemy.Stack(
 	STACK_NAME,
 	{
-		providers: Layer.mergeAll(Cloudflare.providers(), Convex.providers()),
+		providers: Layer.mergeAll(Cloudflare.providers(), Convex.providers(), Docker.providers()),
 		state: Cloudflare.state()
 	},
 	Effect.gen(function* () {
@@ -77,6 +100,8 @@ export default Alchemy.Stack(
 		const stage = resolveStage(yield* Alchemy.Stage, process.env, appOrigin);
 		const targets = deployableTargets(stage);
 		const backend = yield* convexCloudBackend(targets.backend, inputs.runKey);
-		return yield* spine(stage, inputs, backend, cloudflareWeb(targets.web));
+		return targets.web.kind === 'cloudflare'
+			? yield* spine(stage, inputs, backend, cloudflareWeb(targets.web))
+			: yield* spine(stage, inputs, backend, yield* dockerTarget(stage, targets.web));
 	})
 );

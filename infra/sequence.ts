@@ -11,10 +11,10 @@ import { getJson, parseLogLine } from './rehearsal.ts';
 import { cloudflareWorker, resolveStage, type Stage } from './stage.ts';
 
 const STAGE = 'shape';
-const KEPT_ROWS = ['Functions', 'AfterPush', 'Web'] as const;
-const BUILDERS = ['Web', 'WebBuild'] as const;
+export const KEPT_ROWS = ['Functions', 'AfterPush', 'Web'] as const;
+const BUILDERS = ['Web', 'WebBuild', 'WebImage'] as const;
 const PLANTED_GROUP = 'sequenceRehearsal';
-const PLANTED_ROOTS = [
+export const PLANTED_ROOTS = [
 	path.join(WEB_ROOT, 'package.json'),
 	path.join(BACKEND_ROOT, 'confect'),
 	path.join(BACKEND_ROOT, 'convex')
@@ -27,7 +27,7 @@ export const VERDICTS = [
 	'Deploy exited nonzero',
 	'Log: the web build failed before the function push and AfterPush',
 	'State rows of Functions, AfterPush and Web unchanged',
-	'Worker version and /_app/version.json unchanged',
+	'Web release and /_app/version.json unchanged',
 	'Convex serves no planted function'
 ] as const;
 
@@ -100,7 +100,7 @@ export function verdicts(attempt: Attempt): Verdict[] {
 					`${row} ${rowStatus(before.rows[row])} -> ${rowStatus(after.rows[row])}${changed.includes(row) ? ' (changed)' : ''}`
 			).join(', ')
 		],
-		'Worker version and /_app/version.json unchanged': [
+		'Web release and /_app/version.json unchanged': [
 			before.traffic !== undefined &&
 				before.served !== null &&
 				before.traffic === after.traffic &&
@@ -152,7 +152,7 @@ export default GroupImpl.make(spec).pipe(
 );
 `;
 
-function plant(marker: string): void {
+export function plant(marker: string): void {
 	const manifest = path.join(WEB_ROOT, 'package.json');
 	const pkg = JSON.parse(readFileSync(manifest, 'utf8')) as { scripts: Record<string, string> };
 	pkg.scripts.postbuild = plantedPostbuild(marker);
@@ -162,7 +162,7 @@ function plant(marker: string): void {
 	writeFileSync(`${group}.impl.ts`, plantedImpl(marker));
 }
 
-function files(roots: readonly string[]): Map<string, Buffer> {
+export function files(roots: readonly string[]): Map<string, Buffer> {
 	const found = new Map<string, Buffer>();
 	for (const root of roots) {
 		const entries = root.endsWith('.json')
@@ -175,14 +175,14 @@ function files(roots: readonly string[]): Map<string, Buffer> {
 	return found;
 }
 
-function restore(saved: ReadonlyMap<string, Buffer>): void {
-	const now = files(PLANTED_ROOTS);
+export function restore(saved: ReadonlyMap<string, Buffer>, roots = PLANTED_ROOTS): void {
+	const now = files(roots);
 	for (const file of now.keys()) if (!saved.has(file)) rmSync(file);
 	for (const [file, bytes] of saved) if (!now.get(file)?.equals(bytes)) writeFileSync(file, bytes);
 }
 
-async function stageState(env: NodeJS.ProcessEnv): Promise<unknown> {
-	const statePath = `${STACK_NAME}/${STAGE}`;
+export async function stageState(env: NodeJS.ProcessEnv, stage = STAGE): Promise<unknown> {
+	const statePath = `${STACK_NAME}/${stage}`;
 	const child = Bun.spawn([...ALCHEMY_CLI, 'state', 'read', '--recursive', statePath], {
 		cwd: INFRA_ROOT,
 		env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
@@ -195,7 +195,8 @@ async function stageState(env: NodeJS.ProcessEnv): Promise<unknown> {
 	return stateJson(statePath, text);
 }
 
-const entry = (state: unknown, fqn: string) => field(state, `${STACK_NAME}/${STAGE}/${fqn}`);
+export const entry = (state: unknown, fqn: string, stage = STAGE) =>
+	field(state, `${STACK_NAME}/${stage}/${fqn}`);
 
 async function servedVersion(env: NodeJS.ProcessEnv, origin: string): Promise<string | null> {
 	const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = env;
@@ -273,7 +274,7 @@ export async function plantedAnswer(convexUrl: unknown, marker: string): Promise
 	}
 }
 
-async function tee(stream: ReadableStream<Uint8Array>, sink: NodeJS.WriteStream) {
+export async function tee(stream: ReadableStream<Uint8Array>, sink: NodeJS.WriteStream) {
 	const chunks: Uint8Array[] = [];
 	for await (const chunk of stream) {
 		sink.write(chunk);

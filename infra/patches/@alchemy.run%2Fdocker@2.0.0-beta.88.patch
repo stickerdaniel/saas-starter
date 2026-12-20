@@ -1,0 +1,55 @@
+diff --git a/src/Docker.ts b/src/Docker.ts
+index f7dee680f7524311f1cc31549665037975e82475..bba09bc8f691f05058fe838d99baaa6fa42d6a88 100644
+--- a/src/Docker.ts
++++ b/src/Docker.ts
+@@ -1171,25 +1171,31 @@ const makeDocker = (options: DockerOptions) =>
+           run([...formatArgs({ context }), "swarm", "leave", ...(force ? ["--force"] : [])]),
+       },
+       service: {
+-        create: ({ context, image, command, args, ...options }) =>
+-          run([
+-            ...formatArgs({ context }),
+-            "service",
+-            "create",
+-            ...formatArgs({ ...options }),
+-            image,
+-            ...(command ?? []),
+-            ...(args ?? []),
+-          ]),
+-        update: ({ context, id, ...options }) =>
+-          run([
+-            ...formatArgs({ context }),
+-            "service",
+-            "update",
+-            "--detach=false",
+-            ...formatArgs({ ...options }),
+-            id,
+-          ]),
++        create: ({ context, image, command, args, env, ...options }) =>
++          run(
++            [
++              ...formatArgs({ context }),
++              "service",
++              "create",
++              ...formatArgs({ ...options, env: env ? Object.keys(env) : undefined }),
++              image,
++              ...(command ?? []),
++              ...(args ?? []),
++            ],
++            env,
++          ),
++        update: ({ context, id, "env-add": envAdd, ...options }) =>
++          run(
++            [
++              ...formatArgs({ context }),
++              "service",
++              "update",
++              "--detach=false",
++              ...formatArgs({ ...options, "env-add": envAdd ? Object.keys(envAdd) : undefined }),
++              id,
++            ],
++            envAdd,
++          ),
+         inspect: (id, context) =>
+           runInspect([...formatArgs({ context }), "service", "inspect", id]),
+         remove: (id, context) => run([...formatArgs({ context }), "service", "rm", id]),

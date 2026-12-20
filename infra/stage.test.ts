@@ -134,6 +134,18 @@ describe('self-hosted stages', () => {
 		});
 	});
 
+	it('deploys a web image only by its digest', () => {
+		const digest = `registry.example.test/app@sha256:${'a'.repeat(64)}`;
+		const pinned = { ...SELF_HOSTED, DEPLOY_WEB_IMAGE: digest };
+		expect(resolveStage('prod', pinned, appOrigin, SELF_HOSTED_PRODUCT).web).toMatchObject({
+			image: digest
+		});
+		const tagged = { ...SELF_HOSTED, DEPLOY_WEB_IMAGE: 'registry.example.test/app:latest' };
+		expect(() => resolveStage('prod', tagged, appOrigin, SELF_HOSTED_PRODUCT)).toThrow(
+			/must name its digest/
+		);
+	});
+
 	it('keeps the admin key out of the resolved stage text', () => {
 		const stage = resolveStage('prod', SELF_HOSTED, appOrigin, SELF_HOSTED_PRODUCT);
 		expect(JSON.stringify(stage)).not.toContain('admin-key');
@@ -154,10 +166,18 @@ describe('self-hosted stages', () => {
 		});
 	});
 
-	it('refuses to deploy a docker stage before its target exists', () => {
-		const stage = resolveStage('selfhost-web', { ...SELF_HOSTED, ...ZONE }, appOrigin);
+	it('refuses to deploy a self-hosted backend before its target exists', () => {
+		const stage = resolveStage('selfhost', SELF_HOSTED, appOrigin);
 		expect(() => deployableTargets(stage)).toThrow(
-			'Stage selfhost-web targets docker and cloud: not deployable yet.'
+			'Stage selfhost targets docker and selfHosted: not deployable yet.'
 		);
+	});
+
+	it('deploys a Docker web target on a Convex Cloud backend', () => {
+		const stage = resolveStage('selfhost-web', { ...SELF_HOSTED, ...ZONE }, appOrigin);
+		expect(deployableTargets(stage)).toMatchObject({
+			web: { kind: 'docker', endpoint: SELF_HOSTED.DEPLOY_DOCKER_ENDPOINT },
+			backend: { kind: 'cloud', deployment: { type: 'preview', reference: 'selfhost-web' } }
+		});
 	});
 });

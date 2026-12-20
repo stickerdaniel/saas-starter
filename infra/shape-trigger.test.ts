@@ -1,5 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import { resolvedVersion, shapeReasons } from './shape-trigger.ts';
+import { REPO_ROOT } from './app.ts';
+import { resolvedVersion, selfhostReasons, shapeReasons } from './shape-trigger.ts';
 
 const lock = (versions: Record<string, string>) =>
 	[
@@ -47,5 +50,52 @@ describe('production shape trigger', () => {
 		expect(
 			shapeReasons({ baseLock: BASE, headLock: BASE, changedPaths: ['infra/cleanup.test.ts'] })
 		).toEqual([]);
+	});
+});
+
+describe('self-hosted web trigger', () => {
+	const selects = (changed: string) =>
+		selfhostReasons({ baseLock: BASE, headLock: BASE, changedPaths: [changed] }).length > 0;
+
+	it.each([
+		'docker/node.Dockerfile',
+		'infra/stage.ts',
+		'apps/web/scripts/validate-convex-env.ts',
+		'.github/actions/deploy-stage/action.yml'
+	])('runs when the pull request changes %s', (changed) => {
+		expect(selects(changed)).toBe(true);
+	});
+
+	it('runs when the Node adapter changes', () => {
+		const headLock = lock({
+			'@sveltejs/kit': '3.4.1',
+			vite: '8.4.1',
+			'svelte-check': '4.8.0',
+			'@sveltejs/adapter-node': '6.0.0'
+		});
+		expect(selfhostReasons({ baseLock: BASE, headLock, changedPaths: ['bun.lock'] })).toEqual([
+			'@sveltejs/adapter-node absent -> 6.0.0'
+		]);
+	});
+
+	it('skips a change of the docs', () => {
+		expect(selects('docs/deployment/self-hosted.md')).toBe(false);
+	});
+
+	it('runs for every file the release gates import', () => {
+		const reached = new Set<string>();
+		const visit = (file: string) => {
+			if (reached.has(file)) return;
+			reached.add(file);
+			const source = readFileSync(path.join(REPO_ROOT, file), 'utf8');
+			for (const [, specifier] of source.matchAll(/from '(\.{1,2}\/[^']+)'/g)) {
+				const target = path.join(path.dirname(file), specifier ?? '');
+				visit(existsSync(path.join(REPO_ROOT, target)) ? target : `${target}.ts`);
+			}
+		};
+		visit('apps/web/scripts/release/prepare.ts');
+		visit('apps/web/scripts/release/after-push.ts');
+		expect(reached.size).toBeGreaterThan(5);
+		expect([...reached].filter((file) => !selects(file))).toEqual([]);
 	});
 });

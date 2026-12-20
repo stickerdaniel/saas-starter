@@ -32,6 +32,10 @@ const CREDENTIALS = [
 	'CONVEX_MANAGEMENT_TOKEN',
 	'CONVEX_DEPLOY_KEY',
 	'CONVEX_PREVIEW_DEPLOY_KEY',
+	'CONVEX_SELF_HOSTED_ADMIN_KEY',
+	'CONVEX_INSTANCE_SECRET',
+	'CONVEX_POSTGRES_URL',
+	'DEPLOY_SSH_KEY',
 	'GITHUB_TOKEN',
 	'GH_TOKEN',
 	'TOLGEE_API_KEY'
@@ -74,6 +78,7 @@ async function entryRuns(): Promise<{ alchemy: Run }> {
 		},
 		now: () => Date.UTC(2026, 11, 6, 12),
 		checkedOutSha: () => SHA,
+		engineHas: () => true,
 		pullRequest: async () => ({ open: true, headSha: SHA }),
 		run: async (command, options) => {
 			runs.push({ command, ...options });

@@ -20,6 +20,7 @@ export type BackendTarget =
 	| Extract<BackendInput, { readonly kind: 'selfHosted' }>;
 
 export type CloudflareWeb = Extract<WebTarget, { readonly kind: 'cloudflare' }>;
+export type DockerWeb = Extract<WebTarget, { readonly kind: 'docker' }>;
 export type CloudBackend = Extract<BackendTarget, { readonly kind: 'cloud' }>;
 
 export interface Stage {
@@ -91,6 +92,9 @@ function convexDeployment(name: string, kind: Stage['kind']): ConvexDeployment {
 	return { type: kind === 'production' ? 'prod' : 'preview', reference: name };
 }
 
+export const stageHosting = (name: string, product: Product = PRODUCT): Hosting =>
+	decide(name, product).hosting;
+
 export function resolveStage(
 	name: string,
 	env: NodeJS.ProcessEnv,
@@ -137,11 +141,10 @@ export function convexCloud(stage: Stage): CloudBackend {
 }
 
 export function deployableTargets(stage: Stage): {
-	readonly web: CloudflareWeb;
+	readonly web: WebTarget;
 	readonly backend: CloudBackend;
 } {
-	if (stage.web.kind === 'cloudflare' && stage.backend.kind === 'cloud')
-		return { web: stage.web, backend: stage.backend };
+	if (stage.backend.kind === 'cloud') return { web: stage.web, backend: stage.backend };
 	throw new Error(
 		`Stage ${stage.name} targets ${stage.web.kind} and ${stage.backend.kind}: not deployable yet.`
 	);
