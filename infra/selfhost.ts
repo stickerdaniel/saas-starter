@@ -80,9 +80,14 @@ export interface Verdict {
 
 export const passed = (verdict: Verdict) => verdict.parts.every(([ok]) => ok);
 
+export interface Sample {
+	readonly at: number;
+	readonly ms: number;
+	readonly outcome: number | string;
+}
+
 export interface Poll {
-	readonly requests: number;
-	readonly failures: readonly string[];
+	readonly samples: readonly Sample[];
 }
 
 export interface Task {
@@ -91,11 +96,28 @@ export interface Task {
 	readonly at: string;
 }
 
-const pollPart = (poll: Poll) =>
-	[
-		poll.requests > 0 && poll.failures.length === 0,
-		`poll ${poll.failures.length} of ${poll.requests} requests failed${poll.failures.length > 0 ? ` (${poll.failures.slice(0, 3).join(', ')})` : ''}`
+const failedSample = ({ outcome }: Sample) =>
+	typeof outcome === 'string' || outcome < 200 || outcome > 299;
+
+const listed = (samples: readonly Sample[]) =>
+	samples.length > 0
+		? ` (${samples
+				.slice(0, 3)
+				.map(({ at, ms, outcome }) => `${new Date(at).toISOString()} ${outcome} after ${ms} ms`)
+				.join(', ')})`
+		: '';
+
+const pollPart = (poll: Poll, since = Number.NEGATIVE_INFINITY) => {
+	const judged = poll.samples.filter(({ at, ms }) => at + ms >= since);
+	const failed = judged.filter(failedSample);
+	const earlier = poll.samples.filter(
+		(sample) => sample.at + sample.ms < since && failedSample(sample)
+	);
+	return [
+		judged.length > 0 && failed.length === 0,
+		`poll ${failed.length} of ${judged.length} requests ${Number.isFinite(since) ? 'since the update started ' : ''}failed${listed(failed)}${earlier.length > 0 ? `, ${earlier.length} before it${listed(earlier)}` : ''}`
 	] as const;
+};
 
 const lines = (log: string) => log.split('\n').flatMap((raw) => parseLogLine(raw) ?? []);
 
@@ -180,6 +202,7 @@ export function rollout(observed: {
 	readonly poll: Poll;
 	readonly probeExit: number;
 	readonly updateState: string | undefined;
+	readonly updateStarted: string | undefined;
 }): Verdict {
 	const web = lines(observed.log).filter((line) => line.fqn === 'Web');
 	const updated = web.some((line) => line.text.startsWith('updat'));
@@ -205,7 +228,12 @@ export function rollout(observed: {
 					? 'no new task'
 					: `new task ${tasks.started.state} at ${tasks.started.at}, old task ${tasks.stopped.state} at ${tasks.stopped.at}`
 			],
-			pollPart(observed.poll),
+			pollPart(
+				observed.poll,
+				observed.updateStarted === undefined
+					? undefined
+					: Number(nanos(observed.updateStarted) / 1_000_000n)
+			),
 			[observed.probeExit === 0, `probe exit ${observed.probeExit}`],
 			[observed.updateState === 'completed', `update status ${observed.updateState ?? 'absent'}`]
 		]
@@ -643,34 +671,31 @@ export async function whilePolling<T>(
 
 function poll(origin: string) {
 	const url = new URL('/_app/version.json', origin).href;
-	const failures: string[] = [];
-	let requests = 0;
+	const samples: Sample[] = [];
 	let running = true;
 	const loop = (async () => {
 		while (running) {
-			const started = Date.now();
-			requests++;
-			try {
-				const response = await fetch(url, {
-					headers: { 'cache-control': 'no-cache' },
-					redirect: 'manual',
-					keepalive: false,
-					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-				});
-				await response.arrayBuffer();
-				if (!response.ok) failures.push(`${new Date().toISOString()} ${response.status}`);
-			} catch (error) {
-				failures.push(
-					`${new Date().toISOString()} ${error instanceof Error ? error.name : 'error'}`
-				);
-			}
-			await Bun.sleep(Math.max(0, POLL_INTERVAL_MS - (Date.now() - started)));
+			const at = Date.now();
+			const outcome = await fetch(url, {
+				headers: { 'cache-control': 'no-cache' },
+				redirect: 'manual',
+				keepalive: false,
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+			}).then(
+				async (response) => {
+					await response.arrayBuffer();
+					return response.status;
+				},
+				(error: unknown) => (error instanceof Error ? error.name : 'error')
+			);
+			samples.push({ at, ms: Date.now() - at, outcome });
+			await Bun.sleep(Math.max(0, POLL_INTERVAL_MS - (Date.now() - at)));
 		}
 	})();
 	return async (): Promise<Poll> => {
 		running = false;
 		await loop;
-		return { requests, failures };
+		return { samples };
 	};
 }
 
@@ -678,6 +703,13 @@ const service = (stage: Stage) => serviceName(stage, PRODUCT);
 
 const serviceField = (stage: Stage, template: string) =>
 	docker(stage, ['service', 'inspect', '--format', template, service(stage)]);
+
+function updateStatus(stage: Stage) {
+	const status: unknown = JSON.parse(serviceField(stage, '{{json .UpdateStatus}}') || 'null');
+	const field = (name: string) =>
+		isRecord(status) && typeof status[name] === 'string' ? status[name] : undefined;
+	return { updateState: field('State'), updateStarted: field('StartedAt') };
+}
 
 const runningTask = (stage: Stage) =>
 	words(
@@ -719,7 +751,27 @@ interface Run {
 	readonly logs: string[];
 }
 
-export function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): string {
+async function dockerCommand(
+	args: readonly string[],
+	env: NodeJS.ProcessEnv,
+	stdout: 'pipe' | 'ignore' | number
+) {
+	const child = Bun.spawn(['docker', ...args], {
+		cwd: REPO_ROOT,
+		env,
+		stdin: 'ignore',
+		stdout,
+		stderr: 'inherit'
+	});
+	const [output, exit] = await Promise.all([
+		child.stdout instanceof ReadableStream ? new Response(child.stdout).text() : '',
+		child.exited
+	]);
+	if (exit !== 0) throw new Error(`docker ${args[0]} exited with ${exit}.`);
+	return output.trim();
+}
+
+export async function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): Promise<string> {
 	const { stage } = run;
 	const backend = stage.backend;
 	if (backend.kind !== 'selfHosted')
@@ -735,8 +787,7 @@ export function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): string {
 	try {
 		const buildenv = path.join(dir, 'buildenv');
 		writeFileSync(buildenv, map.lines, { mode: 0o600 });
-		const build = spawnSync(
-			'docker',
+		await dockerCommand(
 			[
 				'build',
 				...IMAGE_BUILD_OPTIONS,
@@ -750,14 +801,14 @@ export function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): string {
 				tag,
 				'.'
 			],
-			{ cwd: REPO_ROOT, env: run.env, stdio: ['ignore', 2, 2] }
+			run.env,
+			2
 		);
-		if (build.status !== 0) throw new Error(`docker build of ${tag} exited with ${build.status}.`);
-		execFileSync('docker', ['push', '--quiet', tag], { stdio: ['ignore', 'ignore', 'inherit'] });
-		const digests = execFileSync(
-			'docker',
+		await dockerCommand(['push', '--quiet', tag], run.env, 'ignore');
+		const digests = await dockerCommand(
 			['image', 'inspect', '--format', '{{json .RepoDigests}}', tag],
-			{ encoding: 'utf8' }
+			run.env,
+			'pipe'
 		);
 		const digest = (JSON.parse(digests) as string[]).find((ref) =>
 			ref.startsWith(`${REGISTRY}/${service(stage)}@sha256:`)
@@ -772,7 +823,7 @@ export function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): string {
 async function deploy(run: Run, change: () => () => void): Promise<Deploy> {
 	const undo = change();
 	try {
-		const image = run.shape === 'external' ? { DEPLOY_WEB_IMAGE: buildImage(run) } : {};
+		const image = run.shape === 'external' ? { DEPLOY_WEB_IMAGE: await buildImage(run) } : {};
 		const child = Bun.spawn(
 			[process.execPath, path.join(INFRA_ROOT, 'deploy.ts'), '--stage', run.stage.name],
 			{
@@ -1172,8 +1223,7 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 						: undefined,
 				poll: polled,
 				probeExit: probe.exitCode,
-				updateState:
-					serviceField(stage, '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}') || undefined
+				...updateStatus(stage)
 			});
 		});
 
@@ -1326,7 +1376,7 @@ async function main(argv: readonly string[]): Promise<number> {
 			return 0;
 		case 'image':
 			if (!values.sha) throw new Error('--sha is required.');
-			console.log(buildImage({ stage, sha: values.sha, env: process.env }));
+			console.log(await buildImage({ stage, sha: values.sha, env: process.env }));
 			return 0;
 		case 'rehearse':
 			if (!values.sha) throw new Error('--sha is required.');

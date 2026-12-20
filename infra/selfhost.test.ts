@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { NOTE_DASH } from './rehearsal.ts';
 import { PLANTED_FAILURE, START_NOT_RUNNING } from './recovery.ts';
 import {
@@ -21,9 +24,13 @@ import {
 	type Knobs,
 	type Poll,
 	type Reading,
+	type Sample,
 	type Verdict,
+	buildImage,
+	REGISTRY,
 	whilePolling
 } from './selfhost.ts';
+import { resolveStage } from './stage.ts';
 
 const SHA = '54c8cfcbc98d1a62d09d07f5ef8791fe154c6f3c';
 const MARKER = 'selfhost-5f0c6a1e-7d2b-4c3a-9e8f-1a2b3c4d5e6f';
@@ -35,7 +42,19 @@ const line = (fqn: string, text: string, level = 'INFO') =>
 const failing = (verdict: Verdict) =>
 	verdict.parts.filter(([ok]) => !ok).map(([, observed]) => observed);
 
-const quiet: Poll = { requests: 612, failures: [] };
+const sample = (at: string, ms: number, outcome: number | string): Sample => ({
+	at: Date.parse(at),
+	ms,
+	outcome
+});
+
+const quiet: Poll = {
+	samples: Array.from({ length: 612 }, (_, index) => ({
+		at: Date.parse('2026-12-20T12:13:00.000Z') + index * 100,
+		ms: 4,
+		outcome: 200
+	}))
+};
 
 describe('first release (V1)', () => {
 	const query = {
@@ -94,8 +113,11 @@ describe('second release (V2)', () => {
 		tasks: startFirst,
 		poll: quiet,
 		probeExit: 0,
-		updateState: 'completed'
+		updateState: 'completed',
+		updateStarted: '2026-12-20T12:13:27.512480221Z'
 	};
+	const pollText = (verdict: Verdict) =>
+		verdict.parts.map(([, observed]) => observed).find((observed) => observed.startsWith('poll'));
 
 	it('passes a start-first update', () => {
 		expect(failing(rollout(release))).toEqual([]);
@@ -119,10 +141,57 @@ describe('second release (V2)', () => {
 	});
 
 	it('fails a failed request during the update and a rolled back update', () => {
-		const poll = { requests: 598, failures: ['2026-12-20T12:13:31.004Z 502'] };
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:13:31.004Z', 3, 502),
+				sample('2026-12-20T12:13:31.104Z', 4, 200)
+			]
+		};
 		expect(failing(rollout({ ...release, poll, updateState: 'rollback_completed' }))).toEqual([
-			'poll 1 of 598 requests failed (2026-12-20T12:13:31.004Z 502)',
+			'poll 1 of 2 requests since the update started failed (2026-12-20T12:13:31.004Z 502 after 3 ms)',
 			'update status rollback_completed'
+		]);
+	});
+
+	it('fails a request that was in flight when the update started', () => {
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:13:20.000Z', 10_000, 'TimeoutError'),
+				sample('2026-12-20T12:13:30.100Z', 4, 200)
+			]
+		};
+		expect(failing(rollout({ ...release, poll }))).toEqual([
+			'poll 1 of 2 requests since the update started failed (2026-12-20T12:13:20.000Z TimeoutError after 10000 ms)'
+		]);
+	});
+
+	it('passes a request that failed before the update started and names it', () => {
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:12:21.150Z', 10_000, 'TimeoutError'),
+				sample('2026-12-20T12:13:27.400Z', 4, 200),
+				sample('2026-12-20T12:13:27.600Z', 4, 200)
+			]
+		};
+		const verdict = rollout({ ...release, poll });
+		expect(failing(verdict)).toEqual([]);
+		expect(pollText(verdict)).toBe(
+			'poll 0 of 1 requests since the update started failed, 1 before it (2026-12-20T12:12:21.150Z TimeoutError after 10000 ms)'
+		);
+	});
+
+	it('judges every request when the service reports no update', () => {
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:12:21.150Z', 10_000, 'TimeoutError'),
+				sample('2026-12-20T12:13:27.600Z', 4, 200)
+			]
+		};
+		expect(
+			failing(rollout({ ...release, poll, updateState: undefined, updateStarted: undefined }))
+		).toEqual([
+			'poll 1 of 2 requests failed (2026-12-20T12:12:21.150Z TimeoutError after 10000 ms)',
+			'update status absent'
 		]);
 	});
 });
@@ -219,12 +288,12 @@ describe('release that fails at start (V4)', () => {
 			log: line('Web', 'updated (61.0s)'),
 			served: null,
 			marker: MARKER,
-			poll: { requests: 640, failures: ['2026-12-20T12:20:02.117Z 502'] }
+			poll: { samples: [sample('2026-12-20T12:20:02.117Z', 5, 502)] }
 		});
 		expect(failing(verdict)).toEqual([
 			'exit 0, no failed service update',
 			'previous marker not served (nothing)',
-			'poll 1 of 640 requests failed (2026-12-20T12:20:02.117Z 502)'
+			'poll 1 of 1 requests failed (2026-12-20T12:20:02.117Z 502 after 5 ms)'
 		]);
 	});
 });
@@ -571,6 +640,38 @@ describe('rollout poll', () => {
 			expect(requests).toBe(stopped);
 		} finally {
 			await server.stop(true);
+		}
+	});
+
+	it('keeps polling while the image builds and pushes', async () => {
+		const digest = `${REGISTRY}/saas-starter-selfhost-external-web@sha256:${'a'.repeat(64)}`;
+		const bin = mkdtempSync(path.join(tmpdir(), 'selfhost-docker-'));
+		writeFileSync(
+			path.join(bin, 'docker'),
+			`#!/bin/sh\ncase "$1" in\n  build) sleep 1.5 ;;\n  image) echo '["${digest}"]' ;;\nesac\n`,
+			{ mode: 0o755 }
+		);
+		const server = Bun.serve({ port: 0, fetch: () => Response.json({ version: SHA }) });
+		try {
+			const stage = resolveStage(
+				'selfhost-external',
+				{
+					DEPLOY_DOCKER_ENDPOINT: 'unix:///var/run/docker.sock',
+					DEPLOY_ORIGIN: 'http://localhost:8088',
+					CONVEX_SELF_HOSTED_URL: 'http://172.17.0.1:3210',
+					CONVEX_SELF_HOSTED_SITE_URL: 'http://172.17.0.1:3211',
+					CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key'
+				},
+				(_kind, platformUrl) => platformUrl
+			);
+			const { result, poll } = await whilePolling(server.url.origin, () =>
+				buildImage({ stage, sha: SHA, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+			);
+			expect(result).toBe(digest);
+			expect(poll.samples.length).toBeGreaterThanOrEqual(10);
+		} finally {
+			await server.stop(true);
+			rmSync(bin, { recursive: true, force: true });
 		}
 	});
 });
