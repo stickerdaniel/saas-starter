@@ -15,6 +15,7 @@ on:
       - Reduced Export
       - Require English PR Metadata
       - Require Regression Guard
+      - Self-hosted Rehearsal
       - Static Checks
       - Template Setup Windows
       - Tests

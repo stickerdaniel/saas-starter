@@ -151,7 +151,7 @@ index f7dee680f7524311f1cc31549665037975e82475..4118035e996a0541611d19e477a2cb7c
            runInspect([...formatArgs({ context }), "service", "inspect", id]),
          remove: (id, context) => run([...formatArgs({ context }), "service", "rm", id]),
 diff --git a/src/Service.ts b/src/Service.ts
-index 41048bb785bb2778da17e9d63cc75e79de71942f..bf6cdb6e6e98dd7c3246e021cec9418c60a25b82 100644
+index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b8461a430 100644
 --- a/src/Service.ts
 +++ b/src/Service.ts
 @@ -75,6 +75,21 @@ export interface ServicePropsBase extends PlatformProps {
@@ -176,20 +176,29 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..bf6cdb6e6e98dd7c3246e021cec9418c
    /** Volume or bind mounts. */
    volumes?: Service.VolumeMapping[];
    /** Swarm secrets mounted into task containers. */
-@@ -819,6 +834,12 @@ export const ServiceProvider = () =>
+@@ -567,6 +582,7 @@ type ServiceInspect = {
+         Mounts?: Array<{ Target?: string }> | null;
+         Secrets?: Array<{ SecretName?: string }> | null;
+         Configs?: Array<{ ConfigName?: string }> | null;
++        Init?: boolean | null;
+       };
+       Networks?: Array<{ Target?: string }>;
+       Placement?: {
+@@ -819,6 +835,13 @@ export const ServiceProvider = () =>
                    "health-retries": desired.healthcheck?.retries,
                    "health-start-period": desired.healthcheck?.startPeriod,
                    "stop-grace-period": desired.stopGracePeriod,
 +                  "limit-memory": desired.memory,
 +                  "memory-swap": desired.memorySwap,
 +                  init: desired.init,
++                  "init=false": !desired.init && spec?.Init === true,
 +                  "log-driver": desired.logDriver,
 +                  "log-opt": desired.logOptions,
 +                  "stop-signal": desired.stopSignal,
                    "mount-rm": mountsToRemove,
                    "mount-add": desired.volumes.map(formatMount),
                    // Re-adding a ref that is still attached conflicts on its
-@@ -924,6 +945,12 @@ export const ServiceProvider = () =>
+@@ -924,6 +947,12 @@ export const ServiceProvider = () =>
              "health-retries": desired.healthcheck?.retries,
              "health-start-period": desired.healthcheck?.startPeriod,
              "stop-grace-period": desired.stopGracePeriod,
@@ -202,7 +211,7 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..bf6cdb6e6e98dd7c3246e021cec9418c
              mount: desired.volumes.map(formatMount),
              secret: desired.secrets.map(formatRef),
              config: desired.configs.map(formatRef),
-@@ -1007,6 +1034,12 @@ const normalizeDesired = (id: string, props: ServiceProps, instanceId: string) =
+@@ -1007,6 +1036,12 @@ const normalizeDesired = (id: string, props: ServiceProps, instanceId: string) =
        restartPolicy: props.restartPolicy,
        healthcheck: props.healthcheck,
        stopGracePeriod: props.stopGracePeriod,
@@ -215,7 +224,7 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..bf6cdb6e6e98dd7c3246e021cec9418c
        volumes: props.volumes ?? [],
        secrets: props.secrets ?? [],
        configs: props.configs ?? [],
-@@ -1036,6 +1069,12 @@ const inPlaceFields = new Set<keyof DesiredService>([
+@@ -1036,6 +1071,12 @@ const inPlaceFields = new Set<keyof DesiredService>([
    "restartPolicy",
    "healthcheck",
    "stopGracePeriod",
@@ -228,13 +237,12 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..bf6cdb6e6e98dd7c3246e021cec9418c
    "volumes",
    "secrets",
    "configs",
-@@ -1053,6 +1092,12 @@ const resettableFields = new Set<keyof DesiredService>([
+@@ -1053,6 +1094,11 @@ const resettableFields = new Set<keyof DesiredService>([
    "restartPolicy",
    "healthcheck",
    "stopGracePeriod",
 +  "memory",
 +  "memorySwap",
-+  "init",
 +  "logDriver",
 +  "logOptions",
 +  "stopSignal",

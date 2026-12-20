@@ -1,0 +1,215 @@
+name: Self-hosted Rehearsal
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  selfhost-preview:
+    name: Self-hosted preview
+    cache-mode: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env: &rehearsal
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      STAGE_SHA: ${{ github.event.pull_request.head.sha }}
+      DEPLOY_DOCKER_ENDPOINT: host=unix:///var/run/docker.sock
+      DEPLOY_STATE: local
+      DEPLOY_JOB_TIMEOUT_MINUTES: 90
+      AUTUMN_SECRET_KEY: am_sk_selfhost_rehearsal
+      OPENROUTER_API_KEY: sk-or-selfhost-rehearsal
+      RESEND_API_KEY: re_selfhost_rehearsal
+      AUTH_EMAIL: noreply@example.com
+      EMAIL_ASSET_URL: https://assets.example.com
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - &commit
+        name: Check the checked-out commit
+        run: test "$(git rev-parse HEAD)" = "$STAGE_SHA"
+
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - &trigger
+        name: Select the change
+        id: trigger
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bun infra/shape-trigger.ts --jobs selfhost --base "$BASE_SHA" --head "$STAGE_SHA" >> "$GITHUB_OUTPUT"
+
+      - &swarm
+        name: Start a single-node swarm
+        if: steps.trigger.outputs.deploy == 'true'
+        run: docker swarm init --advertise-addr 127.0.0.1
+
+      - &values
+        name: Set the rehearsal values
+        if: steps.trigger.outputs.deploy == 'true'
+        run: |
+          gateway=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+          for name in ALCHEMY_STATE_PASSPHRASE CONVEX_INSTANCE_SECRET BETTER_AUTH_SECRET PREVIEW_ADMIN_PASSWORD AUTH_E2E_TEST_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+          {
+            echo "DEPLOY_ORIGIN=http://localhost:8088"
+            echo "CONVEX_SELF_HOSTED_URL=http://$gateway:3210"
+            echo "CONVEX_SELF_HOSTED_SITE_URL=http://$gateway:3211"
+          } >> "$GITHUB_ENV"
+
+      - name: Plant a Node action
+        if: steps.trigger.outputs.deploy == 'true'
+        run: |
+          bun install --frozen-lockfile --cwd infra
+          bun infra/selfhost.ts plant --stage selfhost
+
+      - name: Rehearse stage selfhost
+        id: stage
+        if: steps.trigger.outputs.deploy == 'true'
+        uses: ./.github/actions/deploy-stage
+        with:
+          stage: selfhost
+          sha: ${{ env.STAGE_SHA }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Run the preview suite
+        if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
+        uses: ./.github/actions/e2e-run
+        with:
+          lane: full
+          count: '1'
+          auth-secret: ${{ env.AUTH_E2E_TEST_SECRET }}
+          evidence: e2e-selfhost
+        env:
+          PUBLIC_SITE_URL: ${{ steps.stage.outputs.site-url }}
+          PUBLIC_CONVEX_URL: ${{ steps.stage.outputs.convex-url }}
+          PUBLIC_CONVEX_SITE_URL: ${{ steps.stage.outputs.convex-site-url }}
+          E2E_EXPECTED_SHA: ${{ env.STAGE_SHA }}
+
+      - name: Collect the suite evidence
+        if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: e2e-selfhost-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: e2e-selfhost-evidence
+
+      - name: Reconcile the suite against its inventory
+        if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
+        run: bun apps/web/scripts/e2e-ci.ts reconcile e2e-selfhost-evidence
+
+      - name: Check that the backend held through the suite
+        if: always() && steps.stage.outputs.attempted == 'true'
+        env:
+          BACKEND: saas-starter-selfhost-backend
+        run: |
+          read -r restarts oom started <<<"$(docker inspect "$BACKEND" --format '{{.RestartCount}} {{.State.OOMKilled}} {{.State.StartedAt}}')"
+          events=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.events | tr '\n' ' ')
+          peak=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.peak)
+          echo "restarts $restarts, OOMKilled $oom, started $started, memory.peak $peak, memory.events $events"
+          kills=$(sed -E 's/.*oom_kill ([0-9]+).*/\1/' <<<"$events")
+          if [ "$restarts" != 0 ] || [ "$oom" != false ] || [ "$kills" != 0 ]; then
+            echo "::error::The backend restarted or lost a process to the OOM killer during the suite."
+            exit 1
+          fi
+
+      - name: Destroy stage selfhost
+        if: always() && steps.stage.outputs.attempted == 'true'
+        uses: ./.github/actions/deploy-stage
+        with:
+          stage: selfhost
+          sha: ${{ env.STAGE_SHA }}
+          entry: destroy
+
+  selfhost-external:
+    name: Self-hosted production shape
+    cache-mode: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env: *rehearsal
+    steps:
+      - *checkout
+      - *commit
+      - *bun
+      - *trigger
+      - *swarm
+      - *values
+
+      - name: Start the registry, the backend and the proxy
+        if: steps.trigger.outputs.deploy == 'true'
+        env:
+          REGISTRY_IMAGE: registry:3@sha256:5899cc96578f6bebce9d7cf8a910ced5f15b42ca5914544d2552ba8e89cfb92a
+          BACKEND_IMAGE: ghcr.io/convex/convex-backend@sha256:3f80ac31cae019a7bf7cd638bf4c2b046e3f0f1038fe673c1e7679c1a43577f7
+        run: |
+          gateway=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+          docker run --detach --name selfhost-registry --publish 127.0.0.1:5000:5000 "$REGISTRY_IMAGE"
+          INSTANCE_SECRET=$CONVEX_INSTANCE_SECRET docker run --detach --name selfhost-backend \
+            --publish "$gateway:3210:3210" --publish "$gateway:3211:3211" \
+            --env INSTANCE_NAME=selfhost-external --env INSTANCE_SECRET \
+            --env CONVEX_CLOUD_ORIGIN="$CONVEX_SELF_HOSTED_URL" --env CONVEX_SITE_ORIGIN="$CONVEX_SELF_HOSTED_SITE_URL" \
+            --env DISABLE_BEACON=true "$BACKEND_IMAGE"
+          docker build --quiet --provenance=false --file docker/caddy.Dockerfile --tag selfhost-caddy docker
+          docker run --detach --name selfhost-caddy --publish 127.0.0.1:8088:8088 \
+            --env SITE_ADDRESS=:8088 --env WEB_UPSTREAM=tasks.saas-starter-selfhost-external-web selfhost-caddy
+          for _ in $(seq 60); do
+            curl -sf "$CONVEX_SELF_HOSTED_URL/version" > /dev/null && break
+            sleep 2
+          done
+          key=$(docker exec selfhost-backend ./generate_admin_key.sh | tail -n 1)
+          echo "::add-mask::$key"
+          echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: Set the backend variables
+        if: steps.trigger.outputs.deploy == 'true'
+        working-directory: apps/web
+        run: |
+          bun install --frozen-lockfile
+          for name in BETTER_AUTH_SECRET AUTUMN_SECRET_KEY OPENROUTER_API_KEY RESEND_API_KEY AUTH_EMAIL EMAIL_ASSET_URL; do
+            bunx convex env set "$name" "${!name}" > /dev/null
+          done
+
+      - name: Build the first image
+        if: steps.trigger.outputs.deploy == 'true'
+        run: |
+          bun install --frozen-lockfile --cwd infra
+          image=$(bun infra/selfhost.ts image --stage selfhost-external --sha "$STAGE_SHA")
+          echo "DEPLOY_WEB_IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Rehearse stage selfhost-external
+        id: stage
+        if: steps.trigger.outputs.deploy == 'true'
+        uses: ./.github/actions/deploy-stage
+        with:
+          stage: selfhost-external
+          sha: ${{ env.STAGE_SHA }}
+          attach: selfhost-caddy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Destroy stage selfhost-external
+        if: always() && steps.stage.outputs.attempted == 'true'
+        uses: ./.github/actions/deploy-stage
+        with:
+          stage: selfhost-external
+          sha: ${{ env.STAGE_SHA }}
+          entry: destroy
+          attach: selfhost-caddy

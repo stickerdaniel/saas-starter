@@ -25,6 +25,7 @@ export interface Job {
 	readonly if?: unknown;
 	readonly uses?: string;
 	readonly with?: Readonly<Record<string, unknown>>;
+	readonly secrets?: Readonly<Record<string, unknown>>;
 	readonly needs?: string | readonly string[];
 	readonly environment?: string | { readonly name: string };
 	readonly permissions?: Readonly<Record<string, string>> | string;

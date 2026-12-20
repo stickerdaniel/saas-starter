@@ -59,8 +59,9 @@ const CANARY_NAMES = ['AUTH_E2E_TEST_SECRET', 'SENTRY_AUTH_TOKEN'] as const;
 const CLOUD_CREDENTIALS =
 	/^(CLOUDFLARE_\w*|WORKERS_SUBDOMAIN|CONVEX_PROJECT_ID|CONVEX_ACCESS_TOKEN)$/;
 const PREVIEW_ADMIN = 'admin@preview.dev';
-const MISSING_SECRET =
-	/Missing required Convex environment variables: [^\n]*\bBETTER_AUTH_SECRET\b/;
+const GATE_FAULT = 'RESEND_API_KEY';
+const INCOMPLETE_PROVIDER =
+	/Convex provider configuration is incomplete or invalid for its capability profile/;
 const MIGRATED_KEY = /\|[0-9a-f]{32,}/;
 const FAILED = /^fail\b/;
 const STARTED = /^(creating|updating)\b/;
@@ -533,10 +534,10 @@ export function productionGate(observed: {
 	const pushed = lines(observed.log).some(
 		(line) => line.fqn === 'Functions' && line.text.startsWith('Pushing functions')
 	);
-	const refused = MISSING_SECRET.test(observed.log);
+	const refused = INCOMPLETE_PROVIDER.test(observed.log);
 	return {
 		id: 'V12',
-		name: 'The production gates own the stack variables and refuse a backend without its secrets',
+		name: 'The production gates own the stack variables and refuse a backend with an incomplete provider',
 		parts: [
 			[
 				observed.stored.SITE_URL === observed.origin &&
@@ -545,7 +546,7 @@ export function productionGate(observed: {
 			],
 			[
 				observed.exit !== 0 && refused && !pushed,
-				`exit ${observed.exit}, Prepare ${refused ? 'named BETTER_AUTH_SECRET' : 'did not name BETTER_AUTH_SECRET'}, Pushing functions ${pushed ? 'present' : 'absent'}`
+				`exit ${observed.exit}, Prepare ${refused ? 'refused' : 'did not refuse'} the backend without ${GATE_FAULT}, Pushing functions ${pushed ? 'present' : 'absent'}`
 			]
 		]
 	};
@@ -631,8 +632,17 @@ async function servedVersion(stage: Stage): Promise<string | null> {
 	}
 }
 
-function poll(stage: Stage) {
-	const url = new URL('/_app/version.json', stage.origin).href;
+export async function whilePolling<T>(
+	origin: string,
+	action: () => Promise<T>
+): Promise<{ readonly result: T; readonly poll: Poll }> {
+	const stop = poll(origin);
+	const result = await action().finally(stop);
+	return { result, poll: await stop() };
+}
+
+function poll(origin: string) {
+	const url = new URL('/_app/version.json', origin).href;
 	const failures: string[] = [];
 	let requests = 0;
 	let running = true;
@@ -1107,14 +1117,14 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 		if (shape === 'external')
 			await step('V12', async () => {
 				const stored = variables(run, key);
-				const secret = stored.BETTER_AUTH_SECRET;
-				if (!secret) throw new Error('The backend holds no BETTER_AUTH_SECRET to restore.');
-				convex(run, key, ['env', 'remove', 'BETTER_AUTH_SECRET']);
+				const value = stored[GATE_FAULT];
+				if (!value) throw new Error(`The backend holds no ${GATE_FAULT} to restore.`);
+				convex(run, key, ['env', 'remove', GATE_FAULT]);
 				try {
 					const attempt = await deploy(run, unchanged);
 					return productionGate({ origin: stage.origin, stored, ...attempt });
 				} finally {
-					convex(run, key, ['env', 'set', 'BETTER_AUTH_SECRET', secret]);
+					convex(run, key, ['env', 'set', GATE_FAULT, value]);
 				}
 			});
 
@@ -1143,10 +1153,10 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 		let markerLog = '';
 		await step('V2', async () => {
 			const old = runningTask(stage);
-			const stop = poll(stage);
-			const attempt = await deploy(run, writeMarker(marker));
+			const { result: attempt, poll: polled } = await whilePolling(stage.origin, () =>
+				deploy(run, writeMarker(marker))
+			);
 			markerLog = attempt.log;
-			const polled = await stop();
 			const current = runningTask(stage);
 			const probe = Bun.spawnSync(
 				[process.execPath, path.join(INFRA_ROOT, 'probe.ts'), '--stage', stage.name, '--sha', sha],
@@ -1181,9 +1191,9 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 		}
 
 		await step('V4', async () => {
-			const stop = poll(stage);
-			const attempt = await deploy(run, crashAtStart(`selfhost-${randomUUID()}`));
-			const polled = await stop();
+			const { result: attempt, poll: polled } = await whilePolling(stage.origin, () =>
+				deploy(run, crashAtStart(`selfhost-${randomUUID()}`))
+			);
 			return crashedRollout({
 				...attempt,
 				marker,

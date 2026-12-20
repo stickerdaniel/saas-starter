@@ -100,10 +100,10 @@ The same steps apply to a change of `backend.memory` or `backend.environment`.
 The backend volume `<name>-prod-backend-data` holds the SQLite database, the file storage and a copy of the instance secret. Back it up with the backend stopped, or export through the backend:
 
 ```bash
-cd apps/web && bunx convex export --path backup.zip
+cd apps/web && bunx convex export --include-file-storage --path backup.zip
 ```
 
-with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set. A backend on Postgres keeps its data in that database: back up the database instead.
+with `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY` set. Without `--include-file-storage` the export leaves out the stored files. A backend on Postgres keeps its documents in that database and its stored files on the backend volume: back up both.
 
 ## Rollback
 
@@ -119,15 +119,15 @@ docker image prune --all --force --filter until=168h
 
 ## Checks in CI
 
-3 jobs of `.github/workflows/deploy.yml` rehearse the self-hosted targets on the runner's own engine, against a single-node swarm. [`infra/selfhost.ts`](../../infra/selfhost.ts) deploys faults after the first release and writes its verdicts to the job summary.
+3 jobs rehearse the self-hosted targets on the runner's own engine, against a single-node swarm. [`infra/selfhost.ts`](../../infra/selfhost.ts) deploys faults after the first release and writes its verdicts to the job summary.
 
-| Job                            | Stage               | Backend                                   | Runs on                                              |
-| ------------------------------ | ------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| `Self-hosted preview`          | `selfhost`          | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included |
-| `Self-hosted production shape` | `selfhost-external` | external container, production build      | the same                                             |
-| `Self-hosted web`              | `selfhost-web`      | Convex Cloud preview deployment           | dispatch                                             |
+| Job                            | Workflow                 | Stage               | Backend                                   | Runs on                                              |
+| ------------------------------ | ------------------------ | ------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| `Self-hosted preview`          | `selfhost-rehearsal.yml` | `selfhost`          | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included |
+| `Self-hosted production shape` | `selfhost-rehearsal.yml` | `selfhost-external` | external container, production build      | the same                                             |
+| `Self-hosted web`              | `deploy.yml`             | `selfhost-web`      | Convex Cloud preview deployment           | dispatch                                             |
 
-The first 2 jobs hold no secret and name no environment. They keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`).
+`.github/workflows/selfhost-rehearsal.yml` runs on `pull_request` only. Its 2 jobs hold no secret and name no environment. They serve the app on `http://localhost:8088`, a loopback name that passkeys accept, and keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`). After the E2E suite, `Self-hosted preview` prints the backend's restart count, OOM state and cgroup memory events, and fails when the backend restarted or lost a process to the OOM killer.
 
 ## Node container
 

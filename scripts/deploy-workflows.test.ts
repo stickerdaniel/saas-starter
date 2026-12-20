@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -378,6 +378,10 @@ describe('stage writers', () => {
 
 describe('self-hosted rehearsals', () => {
 	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
+	const rehearsal = required(
+		workflows.get('.github/workflows/selfhost-rehearsal.yml'),
+		'selfhost-rehearsal.yml'
+	);
 	const rehearsals = ['selfhost-preview', 'selfhost-external'] as const;
 	const e2eRun = readWorkflow(root, '.github/actions/e2e-run/action.yml') as unknown as {
 		readonly runs: {
@@ -412,11 +416,13 @@ describe('self-hosted rehearsals', () => {
 		);
 
 	it('rehearses both backend forms on every pull request without an environment or a secret', () => {
+		expect(Object.keys(rehearsal.on)).toEqual(['pull_request']);
+		expect(rehearsal.permissions).toEqual({});
 		for (const id of rehearsals) {
-			const job = required(deploy.jobs[id], id);
+			const job = required(rehearsal.jobs[id], id);
 			expect(
 				(Object.keys(EVENTS) as EventName[]).filter(
-					(event) => triggeredBy(deploy, event) && runs(job, event)
+					(event) => triggeredBy(rehearsal, event) && runs(job, event)
 				),
 				id
 			).toEqual(['a pull request', 'a fork pull request']);
@@ -436,9 +442,9 @@ describe('self-hosted rehearsals', () => {
 
 	it('gives each reconcile step only the evidence of its own preview target', () => {
 		const preview = glob(pattern(workflows.get(STAGE_WORKFLOW)?.jobs.reconcile));
-		const selfhosted = glob(pattern(deploy.jobs['selfhost-preview']));
+		const selfhosted = glob(pattern(rehearsal.jobs['selfhost-preview']));
 		const evidence = required(
-			deploy.jobs['selfhost-preview']?.steps?.find((step) =>
+			rehearsal.jobs['selfhost-preview']?.steps?.find((step) =>
 				step.uses?.startsWith('./.github/actions/e2e-run')
 			)?.with?.evidence,
 			'self-hosted evidence'
@@ -449,6 +455,56 @@ describe('self-hosted rehearsals', () => {
 		expect(
 			[artifact('e2e'), artifact(String(evidence))].map((name) => selfhosted.test(name))
 		).toEqual([false, true]);
+	});
+
+	it('serves the rehearsal on a loopback name that passkeys accept', () => {
+		for (const id of rehearsals) {
+			const values = required(
+				rehearsal.jobs[id]?.steps?.find((step) => step.run?.includes('DEPLOY_ORIGIN='))?.run,
+				`${id} rehearsal values`
+			);
+			const origin = required(/DEPLOY_ORIGIN=([^"\s]+)/.exec(values)?.[1], `${id} origin`);
+			expect(new URL(origin).hostname, id).toBe('localhost');
+		}
+	});
+});
+
+describe('self-hosted production variables', () => {
+	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
+	const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
+	const documented = readFileSync(resolve(root, 'docs/deployment/self-hosted.md'), 'utf8')
+		.split('## Variables')[1]
+		?.split('\n## ')[0]
+		?.split('\n')
+		.flatMap((row) => {
+			const match = /^\| `([A-Z_]+)`\s*\|[^|]*\|([^|]*)\|/.exec(row);
+			return match
+				? [{ name: match[1]!, secret: /^\s*(optional, )?secret\b/.test(match[2]!) }]
+				: [];
+		});
+	const declared = Object.keys(
+		(stage.on.workflow_call as { secrets: Record<string, unknown> }).secrets
+	);
+	const exported = required(
+		stage.jobs.deploy?.steps?.find((step) => step.id === 'stage')?.env,
+		'the stage step env'
+	);
+	const passed = required(deploy.jobs.production?.secrets, 'the production secrets');
+
+	it('finds the documented variables (parser sanity check)', () => {
+		expect(documented?.map(({ name }) => name)).toEqual(
+			expect.arrayContaining(['CONVEX_SELF_HOSTED_URL', 'CONVEX_INSTANCE_SECRET'])
+		);
+	});
+
+	it('passes every documented variable from the production environment to the stack', () => {
+		for (const { name, secret } of documented ?? []) {
+			const source = `\${{ ${secret ? 'secrets' : 'vars'}.${name} }}`;
+			expect(exported[name], name).toBe(source);
+			if (!secret) continue;
+			expect(declared, name).toContain(name);
+			expect(passed[name], name).toBe(source);
+		}
 	});
 });
 

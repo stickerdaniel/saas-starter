@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { REPO_ROOT } from '../app.ts';
+import { PRODUCT, type Product } from '../product.ts';
 import { stageHosting } from '../stage.ts';
 
 interface Step {
@@ -62,12 +63,14 @@ function evaluate(expression: string, context: Readonly<Record<string, string>>)
 	return truthy(or());
 }
 
-function runs(stage: string, entry: 'deploy' | 'destroy', attach = '') {
+function runs(stage: string, entry: 'deploy' | 'destroy', attach = '', product: Product = PRODUCT) {
+	const { web, backend } = stageHosting(stage, product);
 	const context = {
 		'inputs.stage': stage,
 		'inputs.entry': entry,
 		'inputs.attach': attach,
-		'steps.info.outputs.web': stageHosting(stage).web,
+		'steps.info.outputs.web': web,
+		'steps.info.outputs.backend': backend,
 		'steps.deploy.outputs.attempted': 'true',
 		'steps.probe.outcome': 'success',
 		'steps.destroy.outcome': 'success'
@@ -85,14 +88,55 @@ describe('deploy-stage action', () => {
 	];
 
 	it.each([
-		['pr-7', ['Check the zone', 'Deploy stage', 'Probe stage']],
-		['shape', ['Check the zone', 'Deploy stage', 'Probe stage', 'Rehearse a failed web build']],
-		['prod', ['Check the zone', 'Deploy stage', 'Probe stage', 'Purge the edge cache']],
-		['selfhost-web', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted release']],
+		['pr-7', ['Check the zone', 'Check the Convex project', 'Deploy stage', 'Probe stage']],
+		[
+			'shape',
+			[
+				'Check the zone',
+				'Check the Convex project',
+				'Deploy stage',
+				'Probe stage',
+				'Rehearse a failed web build'
+			]
+		],
+		[
+			'prod',
+			[
+				'Check the zone',
+				'Check the Convex project',
+				'Deploy stage',
+				'Probe stage',
+				'Purge the edge cache'
+			]
+		],
+		[
+			'selfhost-web',
+			[
+				'Check the Convex project',
+				'Deploy stage',
+				'Probe stage',
+				'Rehearse the self-hosted release'
+			]
+		],
 		['selfhost', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted release']]
 	])('deploys %s with its own steps', (stage, steps) => {
 		expect(runs(stage, 'deploy')).toEqual([...deploy, ...steps]);
 	});
+
+	const production = (web: Product['hosting']['production']['web']): Product => ({
+		...PRODUCT,
+		hosting: { ...PRODUCT.hosting, production: { web, backend: 'selfHosted' } }
+	});
+
+	it.each([
+		['cloudflare', ['Check the zone', 'Deploy stage', 'Probe stage', 'Purge the edge cache']],
+		['docker', ['Deploy stage', 'Probe stage']]
+	] as const)(
+		'deploys prod on %s with a self-hosted backend without a Convex project',
+		(web, steps) => {
+			expect(runs('prod', 'deploy', '', production(web))).toEqual([...deploy, ...steps]);
+		}
+	);
 
 	it('attaches the external proxy before it probes selfhost-external', () => {
 		expect(runs('selfhost-external', 'deploy', 'selfhost-caddy')).toEqual([

@@ -71,7 +71,20 @@ runs:
       env:
         ENVIRONMENT: ${{ inputs.environment }}
       run: |
-        for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CONVEX_ACCESS_TOKEN CONVEX_PROJECT_ID WORKERS_SUBDOMAIN; do
+        for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID WORKERS_SUBDOMAIN; do
+          if [ -z "${!name}" ]; then
+            echo "::error::Set $name in the $ENVIRONMENT environment."
+            exit 1
+          fi
+        done
+
+    - name: Check the Convex project
+      if: inputs.entry == 'deploy' && steps.info.outputs.backend == 'cloud'
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        for name in CONVEX_ACCESS_TOKEN CONVEX_PROJECT_ID; do
           if [ -z "${!name}" ]; then
             echo "::error::Set $name in the $ENVIRONMENT environment."
             exit 1

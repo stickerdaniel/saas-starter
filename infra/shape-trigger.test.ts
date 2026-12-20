@@ -61,7 +61,8 @@ describe('self-hosted web trigger', () => {
 		'docker/node.Dockerfile',
 		'infra/stage.ts',
 		'apps/web/scripts/validate-convex-env.ts',
-		'.github/actions/deploy-stage/action.yml'
+		'.github/actions/deploy-stage/action.yml',
+		'.github/workflows/selfhost-rehearsal.yml'
 	])('runs when the pull request changes %s', (changed) => {
 		expect(selects(changed)).toBe(true);
 	});

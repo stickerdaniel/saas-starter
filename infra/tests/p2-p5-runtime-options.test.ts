@@ -25,6 +25,7 @@ async function fakeEngine() {
 	const dir = await tempDir('docker-engine-');
 	const calls = path.join(dir, 'calls.jsonl');
 	const created = path.join(dir, 'created');
+	const init = path.join(dir, 'init');
 	const bin = path.join(dir, 'docker');
 	await fs.writeFile(
 		bin,
@@ -33,12 +34,18 @@ const fs = require('fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
 const [object, verb] = args;
-if (verb === 'create') { fs.writeFileSync(${JSON.stringify(created)}, ''); console.log('id1'); process.exit(0); }
+const setInit = () => {
+	if (args.includes('--init')) fs.writeFileSync(${JSON.stringify(init)}, 'true');
+	if (args.includes('--init=false')) fs.writeFileSync(${JSON.stringify(init)}, 'false');
+};
+if (verb === 'create') { fs.writeFileSync(${JSON.stringify(created)}, 'web'); setInit(); console.log('id1'); process.exit(0); }
+if (verb === 'update') { setInit(); process.exit(0); }
 if (verb === 'inspect') {
 	if (!fs.existsSync(${JSON.stringify(created)})) { console.error('Error: no such ' + object); process.exit(1); }
-	const name = args[args.length - 1];
+	const name = fs.readFileSync(${JSON.stringify(created)}, 'utf8');
+	const Init = fs.existsSync(${JSON.stringify(init)}) && fs.readFileSync(${JSON.stringify(init)}, 'utf8') === 'true';
 	console.log(JSON.stringify([object === 'service'
-		? { ID: 'id1', Spec: { Name: name, Mode: { Replicated: { Replicas: 1 } } } }
+		? { ID: 'id1', Spec: { Name: name, Mode: { Replicated: { Replicas: 1 } }, TaskTemplate: { ContainerSpec: { Image: 'example:1', Init } } } }
 		: { Id: 'id1', Name: '/' + name, State: { Running: false }, Config: { Labels: {} }, HostConfig: {}, NetworkSettings: { Networks: {} } }]));
 	process.exit(0);
 }
@@ -52,7 +59,13 @@ process.exit(0);
 			.split('\n')
 			.map((line) => JSON.parse(line) as string[])
 			.find(([kind, verb]) => kind === object && verb === 'create') ?? [];
-	return { bin, dir, created: createArgs };
+	const verbs = async () =>
+		(await fs.readFile(calls, 'utf8'))
+			.trim()
+			.split('\n')
+			.map((line) => (JSON.parse(line) as string[]).slice(0, 2).join(' '));
+	const initOn = async () => (await fs.readFile(init, 'utf8').catch(() => 'false')) === 'true';
+	return { bin, dir, created: createArgs, verbs, initOn };
 }
 
 const services = (bin: string, dir: string) =>
@@ -106,7 +119,7 @@ describe('Docker service runtime options', () => {
 		expect(args).toContain('--stop-signal SIGTERM');
 	});
 
-	it('updates a changed limit in place and replaces a service that drops init', async () => {
+	it('updates a changed limit and a dropped init in place', async () => {
 		const engine = await fakeEngine();
 		const actions = await Effect.runPromise(
 			Effect.gen(function* () {
@@ -130,7 +143,35 @@ describe('Docker service runtime options', () => {
 				];
 			}).pipe(Effect.provide(services(engine.bin, engine.dir)))
 		);
-		expect(actions).toEqual(['update', 'replace', 'noop']);
+		expect(actions).toEqual(['update', 'update', 'noop']);
+	});
+
+	it('turns init off on the running service', async () => {
+		const engine = await fakeEngine();
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const provider = yield* serviceProvider(engine.bin, engine.dir);
+				const base = {
+					id: 'Web',
+					fqn: 'Web',
+					instanceId: 'i1',
+					session: noopSession,
+					bindings: []
+				};
+				const output = yield* provider.reconcile({
+					...base,
+					news: WEB,
+					olds: undefined,
+					output: undefined
+				});
+				yield* provider.reconcile({ ...base, news: { ...WEB, init: false }, olds: WEB, output });
+			}).pipe(Effect.provide(services(engine.bin, engine.dir)))
+		);
+		expect(await engine.initOn()).toBe(false);
+		expect((await engine.verbs()).filter((verb) => verb !== 'service inspect')).toEqual([
+			'service create',
+			'service update'
+		]);
 	});
 });
 

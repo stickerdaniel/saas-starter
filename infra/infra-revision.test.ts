@@ -142,6 +142,7 @@ describe('proxy origin', () => {
 			'prod',
 			{ ...ENV, SITE_URL: 'http://127.0.0.1:8088' }
 		],
+		['a retained stage on localhost', 'prod', { ...ENV, SITE_URL: 'http://localhost:8088' }],
 		[
 			'a rehearsal on a public origin',
 			'selfhost-web',
@@ -156,11 +157,15 @@ describe('proxy origin', () => {
 		expect(() => infraSpec(stage(name, env), SELF_HOSTED_WEB)).toThrow(/plain HTTP/);
 	});
 
-	it('serves plain HTTP for a rehearsal on a loopback origin', () => {
-		expect(infraSpec(stage('selfhost-web'), SELF_HOSTED_WEB).docker?.proxy?.ports).toEqual([
-			{ external: 8088, internal: 80 }
-		]);
-	});
+	it.each(['http://127.0.0.1:8088', 'http://localhost:8088'])(
+		'serves plain HTTP for a rehearsal on the loopback origin %s',
+		(origin) => {
+			const rehearsal = stage('selfhost-web', { ...ENV, DEPLOY_ORIGIN: origin });
+			expect(infraSpec(rehearsal, SELF_HOSTED_WEB).docker?.proxy?.ports).toEqual([
+				{ external: 8088, internal: 80 }
+			]);
+		}
+	);
 
 	it('listens in the proxy on every port it publishes for a managed rehearsal', () => {
 		const rehearsal = stage('selfhost', {

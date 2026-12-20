@@ -21,7 +21,8 @@ import {
 	type Knobs,
 	type Poll,
 	type Reading,
-	type Verdict
+	type Verdict,
+	whilePolling
 } from './selfhost.ts';
 
 const SHA = '54c8cfcbc98d1a62d09d07f5ef8791fe154c6f3c';
@@ -468,7 +469,7 @@ describe('production gates (V12)', () => {
 		line('Prepare', 'creating'),
 		line(
 			'Prepare',
-			`fail ${NOTE_DASH} Missing required Convex environment variables: AUTUMN_SECRET_KEY, BETTER_AUTH_SECRET`,
+			`fail ${NOTE_DASH} [configuration] Convex provider configuration is incomplete or invalid for its capability profile.`,
 			'ERROR'
 		)
 	].join('\n');
@@ -483,12 +484,35 @@ describe('production gates (V12)', () => {
 		expect(failing(verdict)).toEqual([]);
 	});
 
+	it('fails a release that Prepare stops for another reason', () => {
+		const verdict = productionGate({
+			origin: ORIGIN,
+			stored: { SITE_URL: ORIGIN, CAPABILITY_PROFILE: 'production' },
+			exit: 1,
+			log: [
+				line('Prepare', 'creating'),
+				line(
+					'Prepare',
+					`fail ${NOTE_DASH} [command] Failed to list Convex environment variables.`,
+					'ERROR'
+				)
+			].join('\n')
+		});
+		expect(failing(verdict)).toEqual([
+			'exit 1, Prepare did not refuse the backend without RESEND_API_KEY, Pushing functions absent'
+		]);
+	});
+
 	it('fails a backend that keeps a hand-set profile and a gate that pushes anyway', () => {
 		const log = [
 			line('Prepare', 'updated (2.4s)'),
 			line('Functions', 'Pushing functions...'),
 			line('Functions', 'updated (19.0s)'),
-			line('AfterPush', `fail ${NOTE_DASH} Seed failed: BETTER_AUTH_SECRET is not set`, 'ERROR')
+			line(
+				'AfterPush',
+				`fail ${NOTE_DASH} Missing required Convex environment variables: RESEND_API_KEY`,
+				'ERROR'
+			)
 		].join('\n');
 		const verdict = productionGate({
 			origin: ORIGIN,
@@ -498,7 +522,7 @@ describe('production gates (V12)', () => {
 		});
 		expect(failing(verdict)).toEqual([
 			`SITE_URL ${ORIGIN}, CAPABILITY_PROFILE preview`,
-			'exit 1, Prepare did not name BETTER_AUTH_SECRET, Pushing functions present'
+			'exit 1, Prepare did not refuse the backend without RESEND_API_KEY, Pushing functions present'
 		]);
 	});
 });
@@ -522,5 +546,31 @@ describe('internal reads (A8)', () => {
 		expect(failing(internalReads({ signedIn: true, page: fallback, publicQueries: 0 }))).toEqual([
 			'settings page holds no server-loaded account'
 		]);
+	});
+});
+
+describe('rollout poll', () => {
+	it('stops when the deploy throws', async () => {
+		let requests = 0;
+		const server = Bun.serve({
+			port: 0,
+			fetch: () => {
+				requests++;
+				return Response.json({ version: SHA });
+			}
+		});
+		try {
+			const failed = whilePolling(server.url.origin, async () => {
+				await Bun.sleep(300);
+				throw new Error('docker build exited 1');
+			});
+			await expect(failed).rejects.toThrow('docker build exited 1');
+			const stopped = requests;
+			await Bun.sleep(500);
+			expect(stopped).toBeGreaterThan(0);
+			expect(requests).toBe(stopped);
+		} finally {
+			await server.stop(true);
+		}
 	});
 });

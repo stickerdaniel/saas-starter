@@ -28,6 +28,7 @@ export const SELFHOST_PATHS = [
 	...SHAPE_PATHS,
 	'docker/',
 	'.github/actions/deploy-stage/',
+	'.github/workflows/selfhost-rehearsal.yml',
 	'apps/web/vite.config.ts',
 	'apps/web/scripts/'
 ] as const;
