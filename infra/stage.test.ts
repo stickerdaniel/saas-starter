@@ -134,6 +134,18 @@ describe('self-hosted stages', () => {
 		});
 	});
 
+	it('deploys a web image only by its digest', () => {
+		const digest = `registry.example.test/app@sha256:${'a'.repeat(64)}`;
+		const pinned = { ...SELF_HOSTED, DEPLOY_WEB_IMAGE: digest };
+		expect(resolveStage('prod', pinned, appOrigin, SELF_HOSTED_PRODUCT).web).toMatchObject({
+			image: digest
+		});
+		const tagged = { ...SELF_HOSTED, DEPLOY_WEB_IMAGE: 'registry.example.test/app:latest' };
+		expect(() => resolveStage('prod', tagged, appOrigin, SELF_HOSTED_PRODUCT)).toThrow(
+			/must name its digest/
+		);
+	});
+
 	it('keeps the admin key out of the resolved stage text', () => {
 		const stage = resolveStage('prod', SELF_HOSTED, appOrigin, SELF_HOSTED_PRODUCT);
 		expect(JSON.stringify(stage)).not.toContain('admin-key');

@@ -43,6 +43,15 @@ function positiveInteger(env: NodeJS.ProcessEnv, name: string): number {
 export const convexProjectId = (env: NodeJS.ProcessEnv) =>
 	positiveInteger(env, 'CONVEX_PROJECT_ID');
 
+function digestImage(env: NodeJS.ProcessEnv): string | undefined {
+	const image = env.DEPLOY_WEB_IMAGE || undefined;
+	if (image !== undefined && !/@sha256:[0-9a-f]{64}$/.test(image))
+		throw new Error(
+			`DEPLOY_WEB_IMAGE must name its digest (<repo>@sha256:<64 hex>), got ${image}.`
+		);
+	return image;
+}
+
 function origin(env: NodeJS.ProcessEnv, name: string): string {
 	const value = required(env, name);
 	if (!URL.canParse(value)) throw new Error(`${name} must be a URL.`);
@@ -62,7 +71,7 @@ export function webInput(
 				kind,
 				endpoint: required(env, 'DEPLOY_DOCKER_ENDPOINT'),
 				origin: origin(env, originVariable),
-				image: env.DEPLOY_WEB_IMAGE || undefined
+				image: digestImage(env)
 			};
 	}
 }
