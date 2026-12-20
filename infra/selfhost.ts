@@ -441,7 +441,8 @@ async function read(run: Run): Promise<Reading & { readonly convexUrl: unknown }
 }
 
 async function query(convexUrl: unknown): Promise<Parameters<typeof firstRelease>[0]['query']> {
-	if (typeof convexUrl !== 'string') return { kind: 'no answer' };
+	if (typeof convexUrl !== 'string' || !convexUrl.startsWith('https://'))
+		return { kind: 'no answer' };
 	try {
 		const response = await fetch(new URL('/api/query', convexUrl).href, {
 			method: 'POST',
