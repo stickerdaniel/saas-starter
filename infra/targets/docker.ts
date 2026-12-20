@@ -82,8 +82,10 @@ export function dockerInfra(
 	};
 	if (product.web.proxy === 'external') return base;
 	const origin = new URL(stage.origin);
-	if (origin.protocol === 'http:' && !LOOPBACK.has(origin.hostname))
-		throw new Error(`Stage ${stage.name} serves ${stage.origin}: a public origin needs https.`);
+	if (origin.protocol === 'http:' && (stage.retain || !LOOPBACK.has(origin.hostname)))
+		throw new Error(
+			`Stage ${stage.name} serves ${stage.origin}: only a rehearsal on a loopback origin serves plain HTTP.`
+		);
 	const proxyData = named('ProxyData', `${prefix}-proxy-data`);
 	return {
 		...base,
