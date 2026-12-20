@@ -90,16 +90,20 @@ const OUTCOMES = [
 const mayRun = (condition: unknown) =>
 	OUTCOMES.some((status) => runsWhen(condition, PROFILE_OFF, status));
 
+const stageWorkflow = (root: string, present: (path: string) => boolean) =>
+	present(STAGE_WORKFLOW) ? readWorkflow(root, STAGE_WORKFLOW) : undefined;
+
 export function profileJobs(root: string, present: (path: string) => boolean): string[] {
-	const workflow = readWorkflow(root, STAGE_WORKFLOW);
+	const workflow = stageWorkflow(root, present);
+	if (!workflow) return [];
 	return Object.entries(workflow.jobs)
 		.filter(([, job]) => present(suiteMarker(workflow)) || mayRun(job.if))
 		.map(([id]) => id);
 }
 
 export function profileViolations(root: string, present: (path: string) => boolean): string[] {
-	const workflow = readWorkflow(root, STAGE_WORKFLOW);
-	if (present(suiteMarker(workflow))) return [];
+	const workflow = stageWorkflow(root, present);
+	if (!workflow || present(suiteMarker(workflow))) return [];
 	return Object.entries(workflow.jobs).flatMap(([id, job]) =>
 		mayRun(job.if)
 			? (job.steps ?? []).flatMap((step) =>

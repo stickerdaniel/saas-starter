@@ -53,7 +53,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: scripts/required-checks.ts
+          sparse-checkout: |
+            scripts/required-checks.ts
+            .github/workflows/deploy.yml
+            apps/web/playwright.config.ts
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - name: Report the required status
@@ -63,4 +66,5 @@ jobs:
           SWEEP: ${{ (github.event.workflow_run.event == 'check_run' || github.event.workflow_run.event == 'deployment_status' || github.event.workflow_run.event == 'workflow_dispatch') }}
           SWEEP_SINCE: ${{ github.event.workflow_run.run_started_at }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PREVIEW_TESTS: ${{ hashFiles('.github/workflows/deploy.yml') != '' && hashFiles('apps/web/playwright.config.ts') != '' }}
         run: bun scripts/required-checks.ts

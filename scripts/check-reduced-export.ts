@@ -186,7 +186,12 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 		fail(
 			`The deploy workflow of the export runs steps on removed paths:\n${unreachable.join('\n')}`
 		);
-	console.log(`== The deploy workflow of the export runs ${profileJobs(copy, present).join(', ')}`);
+	const jobs = profileJobs(copy, present);
+	console.log(
+		jobs.length > 0
+			? `== The deploy workflow of the export runs ${jobs.join(', ')}`
+			: '== The export has no deploy workflow'
+	);
 
 	step(copy, 'Reconcile bun.lock', 'bun', 'install');
 	step(copy, 'Frozen install', 'bun', 'install', '--frozen-lockfile');
