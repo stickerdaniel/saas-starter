@@ -80,7 +80,8 @@ jobs:
         run: |
           docker run --rm --entrypoint grep starter-node-map -rlF phc_node_container_sentinel build/client
           grep -v -e '^NODE_ADAPTER=' -e '=$' "$RUNNER_TEMP/buildenv" > "$RUNNER_TEMP/map-lines"
-          if docker history --no-trunc --format '{{.CreatedBy}}' starter-node-map | grep -F -f "$RUNNER_TEMP/map-lines"; then
+          docker history --no-trunc --format '{{.CreatedBy}}' starter-node-map > "$RUNNER_TEMP/history"
+          if grep -F -f "$RUNNER_TEMP/map-lines" "$RUNNER_TEMP/history"; then
             echo 'A build map line is in the image history.' >&2
             exit 1
           fi
