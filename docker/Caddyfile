@@ -1,0 +1,16 @@
+{
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	header /_app/immutable/* {
+		Cache-Control no-store
+		match status 404
+	}
+	reverse_proxy {
+		dynamic a {$WEB_UPSTREAM} 3000 {
+			refresh 1s
+		}
+		lb_try_duration 12s
+	}
+}

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { appOrigin, REPO_ROOT } from './app.ts';
 import { stackEnv } from './credentials.ts';
+import { engineHas, guardInfrastructure, type EngineHas } from './infra-revision.ts';
 import { stackInputEnv } from './inputs.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
@@ -26,6 +27,7 @@ export interface EntryDeps {
 	readonly now: () => number;
 	readonly checkedOutSha: () => string;
 	readonly pullRequest: (number: number) => Promise<PullRequestState>;
+	readonly engineHas: EngineHas;
 	readonly onDeployAttempt?: () => void;
 	readonly run: (
 		command: readonly string[],
@@ -75,6 +77,7 @@ export async function deploy(
 			return 0;
 		}
 	}
+	guardInfrastructure(stage, deps.env, deps.engineHas);
 	const env = { ...deps.env, ...ENTRY_ENV };
 	const startedAt = deps.now();
 	const key = runKey({
@@ -109,6 +112,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 	checkedOutSha: () =>
 		execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
 	pullRequest: (number) => githubPullRequest(env, number),
+	engineHas,
 	onDeployAttempt: () => {
 		if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, 'attempted=true\n');
 	},

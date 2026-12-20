@@ -1,0 +1,139 @@
+name: Deploy a stage
+description: Deploy, probe and rehearse one stage of the stack, or destroy it
+inputs:
+  stage:
+    required: true
+    description: Stage name
+  sha:
+    required: true
+    description: Commit the stage serves
+  entry:
+    default: deploy
+    description: deploy or destroy
+  environment:
+    default: ''
+    description: GitHub environment that holds the stage's settings
+outputs:
+  attempted:
+    description: true when the stack ran a deploy
+    value: ${{ steps.deploy.outputs.attempted }}
+  site-url:
+    description: Public origin of the stage
+    value: ${{ steps.probe.outputs.site-url }}
+  convex-url:
+    description: Convex URL of the stage
+    value: ${{ steps.probe.outputs.convex-url }}
+  convex-site-url:
+    description: Convex HTTP actions URL of the stage
+    value: ${{ steps.probe.outputs.convex-site-url }}
+  version-id:
+    description: Worker version of a Cloudflare stage
+    value: ${{ steps.probe.outputs.version-id }}
+runs:
+  using: composite
+  steps:
+    - name: Install app dependencies
+      if: inputs.entry == 'deploy'
+      shell: bash
+      run: bun install --frozen-lockfile
+
+    - name: Install deploy tool dependencies
+      shell: bash
+      working-directory: infra
+      run: bun install --frozen-lockfile
+
+    - name: Read the stage targets
+      id: info
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+      run: bun infra/stage-info.ts --stage "$STAGE" >> "$GITHUB_OUTPUT"
+
+    - name: Install the deploy key
+      if: steps.info.outputs.web == 'docker' && env.DEPLOY_SSH_KEY != ''
+      shell: bash
+      run: |
+        if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+          echo '::error::Set DEPLOY_SSH_KNOWN_HOSTS to the pinned host key of the Docker host.'
+          exit 1
+        fi
+        install -d -m 700 ~/.ssh
+        printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+        chmod 600 ~/.ssh/id_ed25519
+        printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+    - name: Check the zone
+      if: inputs.entry == 'deploy' && steps.info.outputs.web == 'cloudflare'
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CONVEX_ACCESS_TOKEN CONVEX_PROJECT_ID WORKERS_SUBDOMAIN; do
+          if [ -z "${!name}" ]; then
+            echo "::error::Set $name in the $ENVIRONMENT environment."
+            exit 1
+          fi
+        done
+
+    - name: Deploy stage ${{ inputs.stage }}
+      id: deploy
+      if: inputs.entry == 'deploy'
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+      run: bun infra/deploy.ts --stage "$STAGE" ${DEPLOY_ADOPT:+--adopt}
+
+    - name: Probe stage ${{ inputs.stage }}
+      id: probe
+      if: inputs.entry == 'deploy' && steps.deploy.outputs.attempted == 'true'
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        STAGE_SHA: ${{ inputs.sha }}
+      run: bun infra/probe.ts --stage "$STAGE" --sha "$STAGE_SHA"
+
+    - name: Rehearse a failed web build
+      if: inputs.entry == 'deploy' && inputs.stage == 'shape' && steps.probe.outcome == 'success'
+      shell: bash
+      run: bun infra/sequence.ts
+
+    - name: Rehearse the self-hosted web release
+      if: inputs.entry == 'deploy' && inputs.stage == 'selfhost-web' && steps.probe.outcome == 'success'
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        STAGE_SHA: ${{ inputs.sha }}
+      run: bun infra/selfhost.ts --stage "$STAGE" --sha "$STAGE_SHA"
+
+    - name: Purge the edge cache
+      if: inputs.entry == 'deploy' && inputs.stage == 'prod' && steps.info.outputs.web == 'cloudflare' && steps.probe.outcome == 'success'
+      shell: bash
+      run: |
+        if [ -z "$CF_PURGE_TOKEN" ] || [ -z "$CF_ZONE_ID" ]; then
+          echo 'Cache purge skipped: CF_PURGE_TOKEN or CF_ZONE_ID is not set.'
+          exit 0
+        fi
+        if curl -fsS --max-time 30 -X POST \
+          -H "Authorization: Bearer $CF_PURGE_TOKEN" -H 'Content-Type: application/json' \
+          --data '{"purge_everything":true}' \
+          "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" | jq -e '.success == true' > /dev/null; then
+          echo 'Cloudflare edge cache purged.'
+        else
+          echo '::warning::Cache purge failed; the Worker is already deployed.'
+        fi
+
+    - name: Destroy stage ${{ inputs.stage }}
+      id: destroy
+      if: inputs.entry == 'destroy'
+      shell: bash
+      working-directory: infra
+      env:
+        STAGE: ${{ inputs.stage }}
+      run: bun run destroy --stage "$STAGE"
+
+    - name: Check what the destroy left
+      if: inputs.entry == 'destroy' && inputs.stage == 'selfhost-web' && steps.destroy.outcome == 'success'
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+      run: bun infra/selfhost.ts cleanup --stage "$STAGE"

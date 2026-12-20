@@ -26,6 +26,7 @@ export const WEB_COMPATIBILITY = {
 };
 
 export interface AppStageInput {
+	readonly runtime?: 'worker' | 'node';
 	readonly build: Build;
 	readonly origin: string;
 	readonly sha: string;
@@ -55,6 +56,7 @@ function stackInput<T>(args: readonly string[]): T {
 
 function stageArgs(input: AppStageInput): string[] {
 	return [
+		...(input.runtime ? ['--runtime', input.runtime] : []),
 		'--build',
 		input.build,
 		'--origin',

@@ -1,6 +1,7 @@
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as Command from 'alchemy/Command';
 import * as Output from 'alchemy/Output';
+import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import {
 	appRuntime,
@@ -33,9 +34,13 @@ export const cloudflareWeb = (web: CloudflareWeb) => ({
 			outdir: WEB_ARTIFACT.outdir,
 			memo: false,
 			env: Output.all(appInput, after).pipe(Output.map(([input]) => buildEnvFor(input)))
-		}),
-	publish: (outdir: Output.Output<string>, after: Output.Output<unknown>, spine: WebSpine) => {
-		const published = Output.all(outdir, after);
+		}).pipe(Effect.map((build) => ({ artifact: build.outdir }))),
+	publish: (
+		built: { readonly artifact: Output.Output<string> },
+		after: Output.Output<unknown>,
+		spine: WebSpine
+	) => {
+		const published = Output.all(built.artifact, after);
 		const files = webWorkerFiles(WEB_ROOT);
 		return Cloudflare.Worker('Web', {
 			name: web.workerName,
@@ -57,8 +62,6 @@ export const cloudflareWeb = (web: CloudflareWeb) => ({
 				),
 				CF_VERSION_METADATA: Cloudflare.Workers.VersionMetadata()
 			}
-		});
+		}).pipe(Effect.map((worker) => ({ workerUrl: worker.url, versionId: worker.versionId })));
 	}
 });
-
-export type WebHandle = ReturnType<typeof cloudflareWeb>;

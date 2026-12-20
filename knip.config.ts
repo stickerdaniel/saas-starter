@@ -84,9 +84,12 @@ export default {
 			entry: [
 				'alchemy.run.ts',
 				'deploy.ts',
+				'infra-revision.ts',
 				'probe.ts',
 				'provider-push.ts',
+				'selfhost.ts',
 				'sequence.ts',
+				'stage-info.ts',
 				'web-build.ts'
 			],
 			project: ['**/*.ts']

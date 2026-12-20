@@ -154,10 +154,18 @@ describe('self-hosted stages', () => {
 		});
 	});
 
-	it('refuses to deploy a docker stage before its target exists', () => {
-		const stage = resolveStage('selfhost-web', { ...SELF_HOSTED, ...ZONE }, appOrigin);
+	it('refuses to deploy a self-hosted backend before its target exists', () => {
+		const stage = resolveStage('selfhost', SELF_HOSTED, appOrigin);
 		expect(() => deployableTargets(stage)).toThrow(
-			'Stage selfhost-web targets docker and cloud: not deployable yet.'
+			'Stage selfhost targets docker and selfHosted: not deployable yet.'
 		);
+	});
+
+	it('deploys a Docker web target on a Convex Cloud backend', () => {
+		const stage = resolveStage('selfhost-web', { ...SELF_HOSTED, ...ZONE }, appOrigin);
+		expect(deployableTargets(stage)).toMatchObject({
+			web: { kind: 'docker', endpoint: SELF_HOSTED.DEPLOY_DOCKER_ENDPOINT },
+			backend: { kind: 'cloud', deployment: { type: 'preview', reference: 'selfhost-web' } }
+		});
 	});
 });

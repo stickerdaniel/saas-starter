@@ -22,6 +22,7 @@ function entry(
 		env: { ...ZONE_ENV, ...env },
 		now: () => STARTED_AT,
 		checkedOutSha: () => SHA,
+		engineHas: () => true,
 		pullRequest: async () => pullRequest,
 		onDeployAttempt: () => {
 			attempted = true;

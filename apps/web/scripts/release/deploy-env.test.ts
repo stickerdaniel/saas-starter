@@ -140,6 +140,23 @@ describe('runtime projection', () => {
 		);
 	});
 
+	it('gives a Node container only the runtime-only items with a value', () => {
+		const bindings = runtimeBindings(stage('preview', 'node'), {
+			...process.env,
+			...PRODUCTION_TELEMETRY,
+			...DEPLOY_CREDENTIALS,
+			CONVEX_INTERNAL_URL: 'http://convex.internal:3210',
+			AUTH_E2E_TEST_SECRET: 'e2e-secret-sentinel'
+		});
+		expect(bindings).toEqual({
+			vars: {},
+			secrets: {
+				CONVEX_INTERNAL_URL: 'http://convex.internal:3210',
+				AUTH_E2E_TEST_SECRET: 'e2e-secret-sentinel'
+			}
+		});
+	});
+
 	it('binds no production telemetry on a preview', () => {
 		const bindings = runtimeBindings(stage('preview'), {
 			...process.env,

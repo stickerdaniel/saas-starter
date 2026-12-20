@@ -166,9 +166,19 @@ export function loadVarlockGraph(env: NodeJS.ProcessEnv): VarlockGraph {
 	);
 }
 
+const runtimeOnly = (values: Record<string, string>) =>
+	Object.fromEntries(
+		Object.entries(values).filter(([name]) =>
+			(RUNTIME_ONLY_ITEMS as readonly string[]).includes(name)
+		)
+	);
+
 export function runtimeBindings(
 	input: StageEnvInput,
 	env: NodeJS.ProcessEnv = process.env
 ): RuntimeBindings {
-	return projectRuntimeGraph(loadVarlockGraph({ ...env, ...stageValues(input) }));
+	const bindings = projectRuntimeGraph(loadVarlockGraph({ ...env, ...stageValues(input) }));
+	return input.runtime === 'node'
+		? { vars: runtimeOnly(bindings.vars), secrets: runtimeOnly(bindings.secrets) }
+		: bindings;
 }

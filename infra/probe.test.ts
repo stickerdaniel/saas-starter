@@ -1,5 +1,13 @@
 import { afterAll, describe, expect, it, spyOn } from 'bun:test';
-import { probe, processDeps, stateJson, type Check, type ProbeDeps } from './probe.ts';
+import {
+	DOCKER_CHECKS,
+	probe,
+	processDeps,
+	stateJson,
+	type Check,
+	type ProbeDeps,
+	type ServiceState
+} from './probe.ts';
 
 const SHA = 'c'.repeat(40);
 const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
@@ -159,6 +167,9 @@ async function run(
 			throw new Error(`${path}: path does not exist`);
 		},
 		runtimeBindingNames: () => RUNTIME_BINDINGS,
+		service: async () => {
+			throw new Error('A Cloudflare stage has no Docker service.');
+		},
 		cloudflareApi: `${origin}/client/v4`,
 		routeWait: { deadlineMs: 200_000, intervalMs: 20_000, stableMs: 60_000 },
 		sleep: async (ms) => {
@@ -429,5 +440,113 @@ describe('alchemy state read output', () => {
 		expect(() =>
 			stateJson('SaasStarter/shadow/output', '[16:44:17.374] INFO: Cloudflare\nnull\n')
 		).toThrow('alchemy state read SaasStarter/shadow/output printed no JSON.');
+	});
+});
+
+describe('Docker stage probe', () => {
+	const IMAGE = 'saas-starter-selfhost-web-web:preview';
+	const healthyService = (): ServiceState => ({
+		image: `${IMAGE}@sha256:${'d'.repeat(64)}`,
+		updateState: 'completed',
+		healthyTasks: 1,
+		environment: ['AUTH_E2E_TEST_SECRET', 'CONVEX_INTERNAL_URL', 'ORIGIN']
+	});
+
+	async function runDocker(stage: Stage, service: ServiceState, served?: string) {
+		const origin = serve(stage);
+		let now = 0;
+		const result = await probe(['--stage', 'selfhost-web', '--sha', SHA], {
+			env: {
+				DEPLOY_DOCKER_ENDPOINT: 'host=unix:///var/run/docker.sock',
+				DEPLOY_ORIGIN: origin,
+				CONVEX_PROJECT_ID: '7'
+			},
+			fetch: (url, init) => fetch(url, init),
+			readState: async (path) => {
+				if (path !== 'SaasStarter/selfhost-web/output')
+					throw new Error(`${path}: path does not exist`);
+				return {
+					siteUrl: served ?? origin,
+					serviceName: 'saas-starter-selfhost-web-web',
+					image: IMAGE,
+					convexUrl: CONVEX_URL,
+					convexSiteUrl: CONVEX_SITE_URL,
+					sha: SHA
+				};
+			},
+			runtimeBindingNames: () => ['AUTH_E2E_TEST_SECRET', 'CONVEX_INTERNAL_URL'],
+			service: async (endpoint, name) => {
+				expect([endpoint, name]).toEqual([
+					'host=unix:///var/run/docker.sock',
+					'saas-starter-selfhost-web-web'
+				]);
+				return service;
+			},
+			cloudflareApi: `${origin}/client/v4`,
+			routeWait: { deadlineMs: 200_000, intervalMs: 20_000, stableMs: 60_000 },
+			sleep: async (ms) => {
+				now += ms;
+			},
+			now: () => now
+		});
+		return {
+			checks: result.findings.map((finding) => finding.check),
+			failed: result.findings.filter((finding) => finding.failure !== undefined)
+		};
+	}
+
+	it('refuses a stack output that points the probe at another origin', async () => {
+		await expect(
+			runDocker(healthyStage(), healthyService(), 'http://169.254.169.254')
+		).rejects.toThrow(/stage origin/);
+	});
+
+	it('passes a healthy release with the shared and the Docker checks', async () => {
+		const { checks, failed } = await runDocker(healthyStage(), healthyService());
+		expect(failed).toEqual([]);
+		expect(checks).toEqual([...DOCKER_CHECKS]);
+	});
+
+	it('passes a first deploy, which has no update status', async () => {
+		const { failed } = await runDocker(healthyStage(), {
+			...healthyService(),
+			updateState: undefined
+		});
+		expect(failed).toEqual([]);
+	});
+
+	it.each(['rollback_completed', 'paused', 'updating'])(
+		'fails an update that ended %s',
+		async (updateState) => {
+			const { failed } = await runDocker(healthyStage(), { ...healthyService(), updateState });
+			expect(failed).toEqual([
+				{ check: 'update status', failure: `the last update is ${updateState}` }
+			]);
+		}
+	);
+
+	it.each<[string, Partial<ServiceState>, Check]>([
+		['another image', { image: 'other:1' }, 'service image'],
+		['no healthy task', { healthyTasks: 0 }, 'task health'],
+		[
+			'an extra variable',
+			{ environment: [...healthyService().environment, 'X'] },
+			'environment names'
+		],
+		[
+			'no ORIGIN',
+			{ environment: ['AUTH_E2E_TEST_SECRET', 'CONVEX_INTERNAL_URL'] },
+			'environment names'
+		]
+	])('fails a service with %s', async (_case, change, check) => {
+		const { failed } = await runDocker(healthyStage(), { ...healthyService(), ...change });
+		expect(failed.map((finding) => finding.check)).toEqual([check]);
+	});
+
+	it('fails a release whose auth health answers 503', async () => {
+		const stage = healthyStage();
+		stage.routes['/api/auth/ok'] = () => json({ ok: false }, { status: 503 });
+		const { failed } = await runDocker(stage, healthyService());
+		expect(failed.map((finding) => finding.check)).toEqual(['auth health']);
 	});
 });

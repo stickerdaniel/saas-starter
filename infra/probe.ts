@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { appRuntime, WEB_COMPATIBILITY, type AppStageInput } from './app.ts';
 import { DEPLOY_CREDENTIALS } from './credentials.ts';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
-import { STACK_NAME } from './product.ts';
+import { PRODUCT, STACK_NAME, type DockerWeb } from './product.ts';
+import { dockerHost } from './infra-revision.ts';
 import { cloudflareWorker, resolveStage } from './stage.ts';
 
 export const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
@@ -28,7 +30,9 @@ const PROBED_CREDENTIALS = [...DEPLOY_CREDENTIALS, 'TOLGEE_API_KEY', 'SENTRY_AUT
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-export const CHECKS = [
+const productWeb: DockerWeb = PRODUCT.web;
+
+export const CLOUDFLARE_CHECKS = [
 	'version file',
 	'version id',
 	'landing page',
@@ -39,7 +43,18 @@ export const CHECKS = [
 	'graph credentials'
 ] as const;
 
-export type Check = (typeof CHECKS)[number];
+export const DOCKER_CHECKS = [
+	'version file',
+	'landing page',
+	'auth health',
+	'missing asset',
+	'service image',
+	'task health',
+	'update status',
+	'environment names'
+] as const;
+
+export type Check = (typeof CLOUDFLARE_CHECKS)[number] | (typeof DOCKER_CHECKS)[number];
 
 const ROUTE_CHECKS = [
 	'version file',
@@ -48,24 +63,36 @@ const ROUTE_CHECKS = [
 	'auth health'
 ] as const satisfies readonly Check[];
 
+export interface ServiceState {
+	readonly image: string;
+	readonly updateState: string | undefined;
+	readonly healthyTasks: number;
+	readonly environment: readonly string[];
+}
+
 export interface Finding {
 	readonly check: Check;
 	readonly failure: string | undefined;
 }
 
-export interface StackOutputs {
+interface SharedOutputs {
 	readonly siteUrl: string;
-	readonly workerUrl: string;
-	readonly versionId: string;
 	readonly convexUrl: string;
 	readonly convexSiteUrl: string;
 }
+
+export type StackOutputs = SharedOutputs &
+	(
+		| { readonly kind: 'cloudflare'; readonly workerUrl: string; readonly versionId: string }
+		| { readonly kind: 'docker'; readonly serviceName: string; readonly image: string }
+	);
 
 export interface ProbeDeps {
 	readonly env: NodeJS.ProcessEnv;
 	readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
 	readonly readState: (statePath: string, reveal: boolean) => Promise<unknown>;
 	readonly runtimeBindingNames: (input: AppStageInput) => readonly string[];
+	readonly service: (endpoint: string, name: string) => Promise<ServiceState>;
 	readonly cloudflareApi: string;
 	readonly routeWait: {
 		readonly deadlineMs: number;
@@ -99,21 +126,22 @@ function probeArgs(args: readonly string[]) {
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null;
 
-function stackOutputs(value: unknown): StackOutputs {
+function stackOutputs(value: unknown, kind: StackOutputs['kind']): StackOutputs {
 	if (!isRecord(value)) throw new Error('The stage has no stack output.');
-	const text = (name: keyof StackOutputs) => {
+	const text = (name: string) => {
 		const field = value[name];
 		if (typeof field !== 'string' || field === '')
 			throw new Error(`The stack output has no ${name}.`);
 		return field;
 	};
-	return {
+	const shared = {
 		siteUrl: text('siteUrl'),
-		workerUrl: text('workerUrl'),
-		versionId: text('versionId'),
 		convexUrl: text('convexUrl'),
 		convexSiteUrl: text('convexSiteUrl')
 	};
+	return kind === 'cloudflare'
+		? { ...shared, kind, workerUrl: text('workerUrl'), versionId: text('versionId') }
+		: { ...shared, kind, serviceName: text('serviceName'), image: text('image') };
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -155,15 +183,23 @@ export async function probe(
 	const { stage: name, sha, tolerated } = probeArgs(args);
 	let toleratedBound: readonly string[] = [];
 	const stage = resolveStage(name, deps.env, (_kind, platformUrl) => platformUrl);
-	const outputs = stackOutputs(await deps.readState(`${STACK_NAME}/${name}/output`, false));
+	const outputs = stackOutputs(
+		await deps.readState(`${STACK_NAME}/${name}/output`, false),
+		stage.web.kind
+	);
+	if (outputs.kind === 'docker' && new URL(outputs.siteUrl).origin !== new URL(stage.origin).origin)
+		throw new Error(
+			`The stack serves ${outputs.siteUrl}, and the stage origin is ${stage.origin}.`
+		);
+	const origin = outputs.kind === 'cloudflare' ? outputs.workerUrl : stage.origin;
 
 	const { CF_ACCESS_CLIENT_ID: accessId, CF_ACCESS_CLIENT_SECRET: accessSecret } = deps.env;
 	const accessHeaders: Record<string, string> =
-		accessId && accessSecret
+		outputs.kind === 'cloudflare' && accessId && accessSecret
 			? { 'CF-Access-Client-Id': accessId, 'CF-Access-Client-Secret': accessSecret }
 			: {};
 	const get = (pathname: string, timeoutMs = REQUEST_TIMEOUT_MS) =>
-		deps.fetch(new URL(pathname, outputs.workerUrl).href, {
+		deps.fetch(new URL(pathname, origin).href, {
 			headers: { 'cache-control': 'no-cache', ...accessHeaders },
 			redirect: 'manual',
 			keepalive: false,
@@ -196,10 +232,19 @@ export async function probe(
 			return field(await response.json(), 'result');
 		})());
 
+	let serviceRequest: Promise<ServiceState> | undefined;
+	const service = () => {
+		if (stage.web.kind !== 'docker' || outputs.kind !== 'docker')
+			throw new Error(`Stage ${name} has no Docker service.`);
+		return (serviceRequest ??= deps.service(stage.web.endpoint, outputs.serviceName));
+	};
+
 	const checks: Record<Check, (timeoutMs: number) => Promise<string | undefined>> = {
 		'version file': (timeoutMs) => compare('/_app/version.json', 'version', sha, timeoutMs),
 		'version id': (timeoutMs) =>
-			compare('/.well-known/e2e-config.json', 'versionId', outputs.versionId, timeoutMs),
+			outputs.kind === 'cloudflare'
+				? compare('/.well-known/e2e-config.json', 'versionId', outputs.versionId, timeoutMs)
+				: Promise.resolve('a Docker stage has no Worker version'),
 		'landing page': async (timeoutMs) => {
 			const response = await get('/en', timeoutMs);
 			const type = response.headers.get('content-type') ?? 'no content type';
@@ -258,20 +303,68 @@ export async function probe(
 				return graph.includes(value) || graph.includes(JSON.stringify(value).slice(1, -1));
 			});
 			return leaked.length > 0 ? `holds the value of ${leaked.join(', ')}` : undefined;
+		},
+		'service image': async () => {
+			const { image } = await service();
+			const expected = outputs.kind === 'docker' ? outputs.image : '';
+			return image === expected || image.startsWith(`${expected}@`)
+				? undefined
+				: `runs ${image}, expected ${expected}`;
+		},
+		'task health': async () => {
+			const { healthyTasks } = await service();
+			return healthyTasks > 0 ? undefined : 'no task is healthy';
+		},
+		'update status': async () => {
+			const { updateState } = await service();
+			return updateState === undefined || updateState === 'completed'
+				? undefined
+				: `the last update is ${updateState}`;
+		},
+		'environment names': async () => {
+			const names = new Set((await service()).environment);
+			const expected = new Set([
+				...deps.runtimeBindingNames({
+					runtime: 'node',
+					build: stage.build,
+					origin: outputs.siteUrl,
+					sha
+				}),
+				...Object.keys(
+					productWeb.environment({
+						stage: name,
+						origin: outputs.siteUrl,
+						convex: { url: outputs.convexUrl, siteUrl: outputs.convexSiteUrl }
+					})
+				),
+				'ORIGIN'
+			]);
+			const unexpected = [...names].filter((bound) => !expected.has(bound)).sort();
+			const missing = [...expected].filter((bound) => !names.has(bound)).sort();
+			return failures([
+				unexpected.length > 0 && `unexpected ${unexpected.join(', ')}`,
+				missing.length > 0 && `missing ${missing.join(', ')}`
+			]);
 		}
 	};
+	const targetChecks: readonly Check[] =
+		outputs.kind === 'cloudflare' ? CLOUDFLARE_CHECKS : DOCKER_CHECKS;
+	const routeChecks = ROUTE_CHECKS.filter((check) => targetChecks.includes(check));
 
 	const { deadlineMs, intervalMs, stableMs } = deps.routeWait;
 	const deadline = deps.now() + deadlineMs;
 	let routeFailures: ReadonlyMap<Check, string | undefined> = new Map([
-		['version id', `served the deployed version for less than ${stableMs / 1000}s`]
+		[
+			outputs.kind === 'cloudflare' ? 'version id' : 'version file',
+			`served the deployed version for less than ${stableMs / 1000}s`
+		]
 	]);
 	let stableSince: number | undefined;
 	for (;;) {
 		const timeoutMs = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - deps.now()));
 		const round = new Map(
 			await Promise.all(
-				ROUTE_CHECKS.map(
+				routeChecks.map(
 					async (check) => [check, await checks[check](timeoutMs).catch(errorMessage)] as const
 				)
 			)
@@ -288,7 +381,7 @@ export async function probe(
 	}
 
 	const findings: Finding[] = [];
-	for (const check of CHECKS) {
+	for (const check of targetChecks) {
 		const failure = routeFailures.has(check)
 			? routeFailures.get(check)
 			: await checks[check](REQUEST_TIMEOUT_MS).catch(errorMessage);
@@ -327,6 +420,35 @@ export function stateJson(statePath: string, stdout: string): unknown {
 	}
 }
 
+const docker = (endpoint: string, args: readonly string[]) =>
+	execFileSync('docker', ['-H', dockerHost(endpoint), ...args], { encoding: 'utf8' });
+
+const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
+async function dockerService(endpoint: string, name: string): Promise<ServiceState> {
+	const inspected: unknown = JSON.parse(docker(endpoint, ['service', 'inspect', name]));
+	const service = Array.isArray(inspected) ? inspected[0] : undefined;
+	const field = (value: unknown, key: string) => (isRecord(value) ? value[key] : undefined);
+	const container = field(field(field(service, 'Spec'), 'TaskTemplate'), 'ContainerSpec');
+	const environment = field(container, 'Env');
+	const healthy = docker(endpoint, [
+		'ps',
+		'--quiet',
+		'--filter',
+		`label=com.docker.swarm.service.name=${name}`,
+		'--filter',
+		'health=healthy'
+	]);
+	return {
+		image: text(field(container, 'Image')) ?? '',
+		updateState: text(field(field(service, 'UpdateStatus'), 'State')),
+		healthyTasks: healthy.split('\n').filter(Boolean).length,
+		environment: Array.isArray(environment)
+			? environment.map((entry) => String(entry).split('=')[0] ?? '')
+			: []
+	};
+}
+
 export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 	env,
 	fetch: (url, init) => fetch(url, init),
@@ -335,6 +457,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 		const { vars, secrets } = appRuntime(input);
 		return [...Object.keys(vars), ...Object.keys(secrets)];
 	},
+	service: dockerService,
 	cloudflareApi: CLOUDFLARE_API,
 	routeWait: { deadlineMs: 180_000, intervalMs: 3_000, stableMs: 60_000 },
 	sleep: (ms) => Bun.sleep(ms),
@@ -354,7 +477,7 @@ if (import.meta.main) {
 		else if (process.env.GITHUB_OUTPUT)
 			appendFileSync(
 				process.env.GITHUB_OUTPUT,
-				`site-url=${outputs.siteUrl}\nconvex-url=${outputs.convexUrl}\nconvex-site-url=${outputs.convexSiteUrl}\nversion-id=${outputs.versionId}\n`
+				`site-url=${outputs.siteUrl}\nconvex-url=${outputs.convexUrl}\nconvex-site-url=${outputs.convexSiteUrl}\n${outputs.kind === 'cloudflare' ? `version-id=${outputs.versionId}\n` : ''}`
 			);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));

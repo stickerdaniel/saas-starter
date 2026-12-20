@@ -8,11 +8,24 @@ export interface Hosting {
 	readonly backend: BackendKind;
 }
 
+export interface WebRelease {
+	readonly stage: string;
+	readonly origin: string;
+	readonly convex: { readonly url: string; readonly siteUrl: string };
+}
+
+export interface DockerWeb {
+	readonly proxy: 'caddy' | 'external';
+	readonly healthcheck: `/${string}`;
+	readonly environment: (release: WebRelease) => Record<string, string>;
+}
+
 export interface Product {
 	readonly name: string;
 	readonly compatibilityDate: string;
 	readonly hosting: { readonly production: Hosting; readonly preview: Hosting };
 	readonly stages: readonly string[];
+	readonly web: DockerWeb;
 }
 
 export const PRODUCT = {
@@ -22,5 +35,10 @@ export const PRODUCT = {
 		production: { web: 'cloudflare', backend: 'cloud' },
 		preview: { web: 'cloudflare', backend: 'cloud' }
 	},
-	stages: []
+	stages: [],
+	web: {
+		proxy: 'caddy',
+		healthcheck: '/_app/version.json',
+		environment: () => ({})
+	}
 } satisfies Product;
