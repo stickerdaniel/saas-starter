@@ -3,9 +3,8 @@ import { parseArgs } from 'node:util';
 import { appRuntime, WEB_COMPATIBILITY, type AppStageInput } from './app.ts';
 import { DEPLOY_CREDENTIALS } from './credentials.ts';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
-import { zoneInputs } from './inputs.ts';
 import { STACK_NAME } from './product.ts';
-import { resolveStage } from './stage.ts';
+import { cloudflareWorker, resolveStage } from './stage.ts';
 
 export const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
 
@@ -155,7 +154,7 @@ export async function probe(
 }> {
 	const { stage: name, sha, tolerated } = probeArgs(args);
 	let toleratedBound: readonly string[] = [];
-	const stage = resolveStage(name, zoneInputs(deps.env).zone, (_kind, platformUrl) => platformUrl);
+	const stage = resolveStage(name, deps.env, (_kind, platformUrl) => platformUrl);
 	const outputs = stackOutputs(await deps.readState(`${STACK_NAME}/${name}/output`, false));
 
 	const { CF_ACCESS_CLIENT_ID: accessId, CF_ACCESS_CLIENT_SECRET: accessSecret } = deps.env;
@@ -187,7 +186,7 @@ export async function probe(
 		(settingsRequest ??= (async () => {
 			const account = required(deps.env, 'CLOUDFLARE_ACCOUNT_ID');
 			const response = await deps.fetch(
-				`${deps.cloudflareApi}/accounts/${account}/workers/scripts/${stage.workerName}/settings`,
+				`${deps.cloudflareApi}/accounts/${account}/workers/scripts/${cloudflareWorker(stage).workerName}/settings`,
 				{
 					headers: { authorization: `Bearer ${required(deps.env, 'CLOUDFLARE_API_TOKEN')}` },
 					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)

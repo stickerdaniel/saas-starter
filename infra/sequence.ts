@@ -3,12 +3,12 @@ import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from
 import path from 'node:path';
 import { BACKEND_ROOT, REPO_ROOT, WEB_ROOT } from './app.ts';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
-import { required, zoneInputs } from './inputs.ts';
+import { required } from './inputs.ts';
 import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts';
 import { STACK_NAME } from './product.ts';
 import { latestDeployment } from './recovery.ts';
 import { getJson, parseLogLine } from './rehearsal.ts';
-import { resolveStage, type Stage } from './stage.ts';
+import { cloudflareWorker, resolveStage, type Stage } from './stage.ts';
 
 const STAGE = 'shape';
 const KEPT_ROWS = ['Functions', 'AfterPush', 'Web'] as const;
@@ -221,7 +221,7 @@ async function read(
 ): Promise<Reading & { readonly convexUrl: unknown }> {
 	const state = await stageState(env);
 	const deployments = await getJson(
-		`${CLOUDFLARE_API}/accounts/${required(env, 'CLOUDFLARE_ACCOUNT_ID')}/workers/scripts/${stage.workerName}/deployments`,
+		`${CLOUDFLARE_API}/accounts/${required(env, 'CLOUDFLARE_ACCOUNT_ID')}/workers/scripts/${cloudflareWorker(stage).workerName}/deployments`,
 		required(env, 'CLOUDFLARE_API_TOKEN'),
 		'Cloudflare'
 	);
@@ -232,7 +232,7 @@ async function read(
 	return {
 		rows: { Functions: row('Functions'), AfterPush: row('AfterPush'), Web: row('Web') },
 		traffic: latestDeployment(deployments)?.traffic.join(' '),
-		served: await servedVersion(env, stage.platformUrl),
+		served: await servedVersion(env, cloudflareWorker(stage).platformUrl),
 		convexUrl: field(field(entry(state, 'Backend'), 'attr'), 'url')
 	};
 }
@@ -302,7 +302,7 @@ async function plantedDeploy(env: NodeJS.ProcessEnv, marker: string) {
 }
 
 async function main(env: NodeJS.ProcessEnv): Promise<number> {
-	const stage = resolveStage(STAGE, zoneInputs(env).zone, (_kind, platformUrl) => platformUrl);
+	const stage = resolveStage(STAGE, env, (_kind, platformUrl) => platformUrl);
 	const before = await read(env, stage);
 	const marker = `sequence-${randomUUID()}`;
 	const { exit, log } = await plantedDeploy(env, marker);

@@ -1,10 +1,10 @@
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
-import { required, zoneInputs } from './inputs.ts';
+import { convexProjectId, required } from './inputs.ts';
 import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts';
 import { STACK_NAME } from './product.ts';
-import { resolveStage } from './stage.ts';
+import { cloudflareWorker, resolveStage } from './stage.ts';
 
 const CONVEX_API = 'https://api.convex.dev/v1';
 const PULL_REQUEST_NUMBER = /^[1-9]\d{0,9}$/;
@@ -59,7 +59,7 @@ async function destroyStage(number: number, retire: boolean, deps: CleanupDeps):
 	}
 	const backend = await deps.readState(`${STACK_NAME}/${stage}/Backend`).catch(() => undefined);
 	const deploymentName = field(field(backend, 'attr'), 'deploymentName');
-	const { workerName } = resolveStage(stage, zoneInputs(deps.env).zone, (_kind, url) => url);
+	const { workerName } = cloudflareWorker(resolveStage(stage, deps.env, (_kind, url) => url));
 	const exit = await deps.destroy(stage);
 	if (exit !== 0) {
 		deps.log(`alchemy destroy --stage ${stage} exited with ${exit}.`);
@@ -165,7 +165,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): CleanupDeps => ({
 	},
 	convexDeployments: () =>
 		getJson(
-			`${CONVEX_API}/projects/${zoneInputs(env).convexProjectId}/list_deployments`,
+			`${CONVEX_API}/projects/${convexProjectId(env)}/list_deployments`,
 			required(env, 'CONVEX_ACCESS_TOKEN'),
 			'Convex'
 		),

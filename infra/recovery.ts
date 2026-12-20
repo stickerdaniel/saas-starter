@@ -7,11 +7,11 @@ import { makeFunctionReference } from 'convex/server';
 import { REPO_ROOT, WEB_ROOT } from './app.ts';
 import { blankCredentials } from './credentials.ts';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
-import { required, zoneInputs } from './inputs.ts';
+import { required } from './inputs.ts';
 import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts';
 import { STACK_NAME } from './product.ts';
 import { parseLogLine } from './rehearsal.ts';
-import { resolveStage } from './stage.ts';
+import { cloudflareWorker, resolveStage } from './stage.ts';
 
 export const STAGE = 'shadow';
 export const MIGRATION_GATE = 'apps/web/scripts/release/migrations.ts';
@@ -1338,14 +1338,14 @@ async function main(args: readonly string[], env: NodeJS.ProcessEnv): Promise<nu
 		throw new Error(`The recovery rehearsal runs on stage ${STAGE} only.`);
 	if (!values.dir) throw new Error('--dir is required.');
 	if (!/^[0-9a-f]{40}$/.test(values.sha ?? '')) throw new Error('--sha must be a full commit SHA.');
-	const stage = resolveStage(STAGE, zoneInputs(env).zone, (_kind, platformUrl) => platformUrl);
+	const worker = cloudflareWorker(resolveStage(STAGE, env, (_kind, platformUrl) => platformUrl));
 	const ctx: Context = {
 		env,
 		dir: values.dir,
 		phase,
 		sha: values.sha ?? '',
-		workerName: stage.workerName,
-		origin: stage.platformUrl,
+		workerName: worker.workerName,
+		origin: worker.platformUrl,
 		stop: new AbortController()
 	};
 	const accounts = await fetchJson(
