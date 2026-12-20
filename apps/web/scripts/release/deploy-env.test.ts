@@ -3,13 +3,18 @@ import { describe, expect, it } from 'vitest';
 import {
 	BUILD_OR_DEPLOY_ITEMS,
 	buildMap,
+	IMAGE_BUILD_ITEMS,
 	loadVarlockGraph,
 	RUNTIME_ITEMS,
 	runtimeBindings,
 	type StageEnvInput
 } from './deploy-env';
 
-const stage = (build: StageEnvInput['build']): StageEnvInput => ({
+const stage = (
+	build: StageEnvInput['build'],
+	runtime: StageEnvInput['runtime'] = 'worker'
+): StageEnvInput => ({
+	runtime,
 	build,
 	origin: 'https://app.example.test',
 	sha: 'a'.repeat(40),
@@ -68,6 +73,46 @@ describe('build map', () => {
 	it('keeps the telemetry of a production build', () => {
 		const seen = { ...process.env, ...PRODUCTION_TELEMETRY, ...buildMap(stage('production')) };
 		expect(seen).toMatchObject(PRODUCTION_TELEMETRY);
+	});
+});
+
+describe('Node image build map', () => {
+	const jobEnv = {
+		...PRODUCTION_TELEMETRY,
+		...DEPLOY_CREDENTIALS,
+		CONVEX_INTERNAL_URL: 'http://convex.internal:3210',
+		PATH: '/usr/bin'
+	};
+
+	it('selects the Node adapter and blanks every runtime-only item', () => {
+		const map = buildMap(stage('production', 'node'), jobEnv);
+		expect(map).toMatchObject({
+			NODE_ADAPTER: '1',
+			VARLOCK_ENV: 'production',
+			PUBLIC_SITE_URL: 'https://app.example.test',
+			APP_BUILD_SHA: 'a'.repeat(40),
+			CONVEX_INTERNAL_URL: '',
+			AUTH_E2E_TEST_SECRET: ''
+		});
+		expect(map).not.toHaveProperty('CLOUDFLARE_BUILD');
+	});
+
+	it('takes the production telemetry and no deploy credential from the job', () => {
+		const map = buildMap(stage('production', 'node'), jobEnv);
+		expect(map).toMatchObject(PRODUCTION_TELEMETRY);
+		const taken = new Set<string>(IMAGE_BUILD_ITEMS);
+		for (const [name, sentinel] of Object.entries(DEPLOY_CREDENTIALS))
+			if (!taken.has(name)) expect(Object.values(map)).not.toContain(sentinel);
+		expect(map).not.toHaveProperty('PATH');
+	});
+
+	it('blanks the production telemetry of a preview image', () => {
+		const map = buildMap(stage('preview', 'node'), jobEnv);
+		for (const name of Object.keys(PRODUCTION_TELEMETRY)) expect(map[name]).toBe('');
+	});
+
+	it('leaves the job environment to a Worker build', () => {
+		expect(buildMap(stage('production'), jobEnv)).not.toHaveProperty('PUBLIC_POSTHOG_API_KEY');
 	});
 });
 

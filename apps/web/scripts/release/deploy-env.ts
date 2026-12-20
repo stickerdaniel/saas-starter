@@ -44,6 +44,21 @@ export const BUILD_OR_DEPLOY_ITEMS = [
 	'AUTH_EMAIL'
 ] as const;
 
+export const STAGE_RUNTIMES = ['worker', 'node'] as const;
+
+export type StageRuntime = (typeof STAGE_RUNTIMES)[number];
+
+export const IMAGE_BUILD_ITEMS = [
+	'PUBLIC_POSTHOG_API_KEY',
+	'PUBLIC_POSTHOG_HOST',
+	'PUBLIC_POSTHOG_ALLOWED_HOSTS',
+	'PUBLIC_SENTRY_DSN',
+	'PUBLIC_SNAPDOM_PROXY_URL',
+	'SENTRY_AUTH_TOKEN',
+	'SENTRY_ORG',
+	'SENTRY_PROJECT'
+] as const;
+
 const PREVIEW_BLANKS = [
 	'PUBLIC_POSTHOG_API_KEY',
 	'PUBLIC_POSTHOG_HOST',
@@ -60,6 +75,7 @@ export interface ConvexUrls {
 }
 
 export interface StageEnvInput {
+	readonly runtime: StageRuntime;
 	readonly build: CloudflareBuild;
 	readonly origin: string;
 	readonly sha: string;
@@ -68,13 +84,28 @@ export interface StageEnvInput {
 
 const blanks = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, '']));
 
-export function buildMap(input: StageEnvInput): Record<string, string> {
-	return { ...stageValues(input), ...blanks(RUNTIME_ONLY_ITEMS) };
+const imageBuildValues = (env: NodeJS.ProcessEnv) =>
+	Object.fromEntries(
+		IMAGE_BUILD_ITEMS.flatMap((name) => {
+			const value = env[name];
+			return value ? [[name, value]] : [];
+		})
+	);
+
+export function buildMap(
+	input: StageEnvInput,
+	env: NodeJS.ProcessEnv = {}
+): Record<string, string> {
+	return {
+		...(input.runtime === 'node' && imageBuildValues(env)),
+		...stageValues(input),
+		...blanks(RUNTIME_ONLY_ITEMS)
+	};
 }
 
 function stageValues(input: StageEnvInput): Record<string, string> {
 	return {
-		CLOUDFLARE_BUILD: input.build,
+		...(input.runtime === 'node' ? { NODE_ADAPTER: '1' } : { CLOUDFLARE_BUILD: input.build }),
 		VARLOCK_ENV: input.build,
 		...(input.convex && {
 			PUBLIC_CONVEX_URL: input.convex.url,

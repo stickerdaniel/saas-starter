@@ -55,6 +55,35 @@ jobs:
             --build-arg PUBLIC_SITE_URL=https://app.example.com \
             --build-arg PUBLIC_CONVEX_URL=https://example.convex.cloud \
             --build-arg PUBLIC_CONVEX_SITE_URL=https://example.convex.site .
+      - name: Build frontend from a stage build map
+        env:
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          map="$RUNNER_TEMP/buildenv"
+          printf '%s\n' \
+            NODE_ADAPTER=1 \
+            VARLOCK_ENV=production \
+            "APP_BUILD_SHA=$REVISION" \
+            PUBLIC_SITE_URL=https://app.example.com \
+            SITE_URL=https://app.example.com \
+            PUBLIC_CONVEX_URL=https://example.convex.cloud \
+            PUBLIC_CONVEX_SITE_URL=https://example.convex.site \
+            PUBLIC_POSTHOG_API_KEY=phc_node_container_sentinel \
+            PUBLIC_POSTHOG_HOST=https://posthog.example.com \
+            __VARLOCK_ENV= \
+            CONVEX_INTERNAL_URL= \
+            AUTH_E2E_TEST_SECRET= > "$map"
+          docker build -f docker/node.Dockerfile -t starter-node-map \
+            --secret id=buildenv,src="$map" \
+            --build-arg BUILD_ENV_HASH="$(sha256sum "$map" | cut -d ' ' -f 1)" .
+      - name: Check the map reached the bundle and stayed out of the history
+        run: |
+          docker run --rm --entrypoint grep starter-node-map -rlF phc_node_container_sentinel build/client
+          grep -v -e '^NODE_ADAPTER=' -e '=$' "$RUNNER_TEMP/buildenv" > "$RUNNER_TEMP/map-lines"
+          if docker history --no-trunc --format '{{.CreatedBy}}' starter-node-map | grep -F -f "$RUNNER_TEMP/map-lines"; then
+            echo 'A build map line is in the image history.' >&2
+            exit 1
+          fi
       - name: Validate production runtime and every asset
         env:
           REVISION: ${{ github.event.pull_request.head.sha || github.sha }}

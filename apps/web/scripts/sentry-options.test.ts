@@ -17,6 +17,7 @@ const UPLOAD = {
 const NODE_BUILD = { NODE_ADAPTER: '1', ...UPLOAD };
 
 const stage = (build: StageEnvInput['build']): StageEnvInput => ({
+	runtime: 'worker',
 	build,
 	origin: 'https://app.example.test',
 	sha: SHA,

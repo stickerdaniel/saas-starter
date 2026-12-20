@@ -1,7 +1,13 @@
 import { CLOUDFLARE_BUILDS, type CloudflareBuild } from '../build-target';
 import { workerRoutes } from '../sync-locales';
 import { parseGateArgs } from './cli';
-import { buildMap, runtimeBindings, type StageEnvInput } from './deploy-env';
+import {
+	buildMap,
+	runtimeBindings,
+	STAGE_RUNTIMES,
+	type StageEnvInput,
+	type StageRuntime
+} from './deploy-env';
 import { DeploymentError } from './execution';
 import { resolveDeploymentSiteOrigin } from './origin';
 
@@ -18,6 +24,13 @@ function cloudflareBuild(value: string): CloudflareBuild {
 	return build;
 }
 
+function stageRuntime(value: string | boolean | undefined): StageRuntime {
+	if (value === undefined) return 'worker';
+	const runtime = STAGE_RUNTIMES.find((candidate) => candidate === value);
+	if (!runtime) throw new DeploymentError('configuration', '--runtime must be worker or node.');
+	return runtime;
+}
+
 function stageKind(value: string): 'production' | 'preview' {
 	if (value !== 'production' && value !== 'preview')
 		throw new DeploymentError('configuration', '--kind must be production or preview.');
@@ -26,6 +39,7 @@ function stageKind(value: string): 'production' | 'preview' {
 
 function stageInput(args: readonly string[]): StageEnvInput {
 	const values = parseGateArgs(args, {
+		runtime: { type: 'string' },
 		build: { type: 'string' },
 		origin: { type: 'string' },
 		'convex-url': { type: 'string' },
@@ -37,6 +51,7 @@ function stageInput(args: readonly string[]): StageEnvInput {
 	if (!convexUrl !== !convexSiteUrl)
 		throw new DeploymentError('configuration', 'Pass --convex-url and --convex-site-url together.');
 	return {
+		runtime: stageRuntime(values.runtime),
 		build: cloudflareBuild(required(values, 'build')),
 		origin: required(values, 'origin'),
 		sha: required(values, 'sha'),
@@ -61,7 +76,7 @@ export function stackInput(args: readonly string[], env: NodeJS.ProcessEnv): unk
 			);
 		}
 		case 'build':
-			return buildMap(stageInput(rest));
+			return buildMap(stageInput(rest), env);
 		case 'runtime':
 			return runtimeBindings(stageInput(rest), env);
 		case 'routes':
