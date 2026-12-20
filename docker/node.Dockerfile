@@ -30,12 +30,21 @@ ARG APP_BUILD_SHA
 ARG PUBLIC_SITE_URL
 ARG PUBLIC_CONVEX_URL
 ARG PUBLIC_CONVEX_SITE_URL
+ARG BUILD_ENV_HASH
 ENV NODE_ADAPTER=1 APP_BUILD_SHA=$APP_BUILD_SHA PUBLIC_SITE_URL=$PUBLIC_SITE_URL PUBLIC_CONVEX_URL=$PUBLIC_CONVEX_URL PUBLIC_CONVEX_SITE_URL=$PUBLIC_CONVEX_SITE_URL
-RUN test -n "$APP_BUILD_SHA" && test -n "$PUBLIC_SITE_URL" && test -n "$PUBLIC_CONVEX_URL" && test -n "$PUBLIC_CONVEX_SITE_URL"
 RUN bun run postinstall
 WORKDIR /app/apps/web
-RUN bun run build
-RUN node scripts/validate-node-runtime.ts inventory
+RUN --mount=type=secret,id=buildenv \
+	set -e; \
+	if [ -f /run/secrets/buildenv ]; then \
+		while IFS= read -r line || [ -n "$line" ]; do \
+			case "$line" in ''|'#'*) ;; *) export "$line" ;; esac; \
+		done < /run/secrets/buildenv; \
+	else \
+		test -n "$APP_BUILD_SHA" && test -n "$PUBLIC_SITE_URL" && test -n "$PUBLIC_CONVEX_URL" && test -n "$PUBLIC_CONVEX_SITE_URL" || exit 1; \
+	fi; \
+	bun run build; \
+	node scripts/validate-node-runtime.ts inventory
 
 FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
 WORKDIR /app
