@@ -40,8 +40,8 @@ describe('stage decisions', () => {
 			pullRequest: null,
 			web: {
 				kind: 'cloudflare',
-				workerName: 'saas-starter',
-				platformUrl: 'https://saas-starter.zone.workers.dev'
+				workerName: PRODUCT.name,
+				platformUrl: `https://${PRODUCT.name}.zone.workers.dev`
 			},
 			backend: { kind: 'cloud', projectId: 7, deployment: { type: 'prod' } },
 			origin: 'https://app.example.test',
@@ -56,9 +56,9 @@ describe('stage decisions', () => {
 			kind: 'preview',
 			build: 'preview',
 			pullRequest: 42,
-			web: { workerName: 'saas-starter-pr-42' },
+			web: { workerName: `${PRODUCT.name}-pr-42` },
 			backend: { deployment: { type: 'preview', reference: 'pr-42' } },
-			origin: 'https://saas-starter-pr-42.zone.workers.dev',
+			origin: `https://${PRODUCT.name}-pr-42.zone.workers.dev`,
 			retain: false,
 			outputTail: undefined
 		});
@@ -83,7 +83,7 @@ describe('stage decisions', () => {
 		else delete process.env.SITE_URL;
 		expect(resolveStage('shape', ZONE, appOrigin)).toMatchObject({
 			build: 'production',
-			origin: 'https://saas-starter-shape.zone.workers.dev'
+			origin: `https://${PRODUCT.name}-shape.zone.workers.dev`
 		});
 	});
 
@@ -106,7 +106,7 @@ describe('stage decisions', () => {
 		).toMatchObject({
 			kind: 'production',
 			build: 'production',
-			web: { workerName: 'saas-starter-staging' },
+			web: { workerName: `${PRODUCT.name}-staging` },
 			backend: { deployment: { type: 'prod', reference: 'staging' } },
 			origin: 'https://staging.example.test',
 			retain: true
