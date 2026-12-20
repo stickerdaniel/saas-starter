@@ -235,6 +235,17 @@ function required<T>(value: T | undefined, name: string): T {
 	return value;
 }
 
+const STAGE_ACTION = '.github/actions/deploy-stage/action.yml';
+
+interface Action {
+	readonly outputs: Record<string, { readonly value: string }>;
+	readonly runs: {
+		readonly steps: ReadonlyArray<{ readonly id?: string; readonly env?: Record<string, string> }>;
+	};
+}
+
+const readAction = () => readWorkflow(root, STAGE_ACTION) as unknown as Action;
+
 const group = (job: Job, event: EventName, matrix: ExpressionValue = {}) => {
 	const concurrency = required(job.concurrency, 'concurrency');
 	return {
@@ -252,9 +263,9 @@ describe('Access service token', () => {
 	};
 
 	it('reaches the stage probe', () => {
-		const probe = stage.jobs.deploy?.steps?.find((step) => step.id === 'probe');
+		const deploy = stage.jobs.deploy?.steps?.find((step) => step.id === 'stage');
 
-		expect(probe?.env).toMatchObject(ACCESS_ENV);
+		expect(deploy?.env).toMatchObject(ACCESS_ENV);
 	});
 
 	it('reaches the landing page audit', () => {
@@ -284,7 +295,14 @@ describe('preview report', () => {
 		['a pull request', 'https://same-repo-pr-7.zone.workers.dev'],
 		['a fork pull request target', 'https://fork-pr-7.zone.workers.dev']
 	] as const)('names the site that the probe of %s read from the stage', (event, site) => {
-		const steps = { probe: { outputs: { 'site-url': site } } };
+		const probe = { probe: { outputs: { 'site-url': site } } };
+		const action = interpolate(
+			required(readAction().outputs['site-url'], 'action site-url').value,
+			{
+				steps: probe
+			}
+		);
+		const steps = { stage: { outputs: { 'site-url': action } } };
 		const jobs = { deploy: { outputs: { 'site-url': interpolate(probed, { steps }) } } };
 		const output = interpolate(called, { jobs });
 		const needs = {
