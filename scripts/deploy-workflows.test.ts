@@ -411,17 +411,19 @@ describe('self-hosted rehearsals', () => {
 			)
 		);
 
-	it.each(['a pull request', 'a fork pull request', 'a dispatch on main'] as const)(
-		'rehearses both backend forms on %s without an environment or a secret',
-		(event) => {
-			for (const id of rehearsals) {
-				const job = required(deploy.jobs[id], id);
-				expect(runs(job, event), id).toBe(true);
-				expect(environmentName(job), id).toBeUndefined();
-				expect(JSON.stringify(job), id).not.toContain('secrets.');
-			}
+	it('rehearses both backend forms on every pull request without an environment or a secret', () => {
+		for (const id of rehearsals) {
+			const job = required(deploy.jobs[id], id);
+			expect(
+				(Object.keys(EVENTS) as EventName[]).filter(
+					(event) => triggeredBy(deploy, event) && runs(job, event)
+				),
+				id
+			).toEqual(['a pull request', 'a fork pull request']);
+			expect(environmentName(job), id).toBeUndefined();
+			expect(JSON.stringify(job), id).not.toContain('secrets.');
 		}
-	);
+	});
 
 	it('rehearses the self-hosted web against Convex Cloud only on dispatch', () => {
 		const web = required(deploy.jobs.selfhost, 'selfhost');

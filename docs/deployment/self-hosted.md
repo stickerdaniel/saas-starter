@@ -121,11 +121,11 @@ docker image prune --all --force --filter until=168h
 
 3 jobs of `.github/workflows/deploy.yml` rehearse the self-hosted targets on the runner's own engine, against a single-node swarm. [`infra/selfhost.ts`](../../infra/selfhost.ts) deploys faults after the first release and writes its verdicts to the job summary.
 
-| Job                            | Stage               | Backend                                   | Runs on                                                            |
-| ------------------------------ | ------------------- | ----------------------------------------- | ------------------------------------------------------------------ |
-| `Self-hosted preview`          | `selfhost`          | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included, and dispatch |
-| `Self-hosted production shape` | `selfhost-external` | external container, production build      | the same                                                           |
-| `Self-hosted web`              | `selfhost-web`      | Convex Cloud preview deployment           | dispatch                                                           |
+| Job                            | Stage               | Backend                                   | Runs on                                              |
+| ------------------------------ | ------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| `Self-hosted preview`          | `selfhost`          | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included |
+| `Self-hosted production shape` | `selfhost-external` | external container, production build      | the same                                             |
+| `Self-hosted web`              | `selfhost-web`      | Convex Cloud preview deployment           | dispatch                                             |
 
 The first 2 jobs hold no secret and name no environment. They keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`).
 

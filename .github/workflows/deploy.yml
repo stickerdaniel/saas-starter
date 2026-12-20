@@ -186,10 +186,11 @@ jobs:
 
   selfhost-preview:
     name: Self-hosted preview
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     concurrency:
-      group: deploy-selfhost-preview-${{ github.event.pull_request.number || github.ref }}
+      group: deploy-selfhost-preview-${{ github.event.pull_request.number }}
       cancel-in-progress: true
+    cache-mode: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -198,7 +199,7 @@ jobs:
       CI: 'true'
       DO_NOT_TRACK: '1'
       NODE_OPTIONS: --max-old-space-size=4096
-      STAGE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      STAGE_SHA: ${{ github.event.pull_request.head.sha }}
       DEPLOY_DOCKER_ENDPOINT: host=unix:///var/run/docker.sock
       DEPLOY_STATE: local
       DEPLOY_JOB_TIMEOUT_MINUTES: 90
@@ -211,7 +212,7 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -227,12 +228,7 @@ jobs:
         id: trigger
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            echo deploy=true >> "$GITHUB_OUTPUT"
-          else
-            bun infra/shape-trigger.ts --jobs selfhost --base "$BASE_SHA" --head "$STAGE_SHA" >> "$GITHUB_OUTPUT"
-          fi
+        run: bun infra/shape-trigger.ts --jobs selfhost --base "$BASE_SHA" --head "$STAGE_SHA" >> "$GITHUB_OUTPUT"
 
       - &swarm
         name: Start a single-node swarm
@@ -306,10 +302,11 @@ jobs:
 
   selfhost-external:
     name: Self-hosted production shape
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     concurrency:
-      group: deploy-selfhost-external-${{ github.event.pull_request.number || github.ref }}
+      group: deploy-selfhost-external-${{ github.event.pull_request.number }}
       cancel-in-progress: true
+    cache-mode: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
