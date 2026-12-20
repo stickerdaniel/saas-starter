@@ -9,6 +9,11 @@ import { NotificationToggleFieldSchema } from '../admin/notificationPreferences/
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
 
+vi.mock(import('../passwordHash'), () => ({
+	hashPassword: async (password) => `seed-test:${password}`,
+	verifyPassword: async ({ hash, password }) => hash === `seed-test:${password}`
+}));
+
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
 );
