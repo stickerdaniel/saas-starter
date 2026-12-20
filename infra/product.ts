@@ -15,7 +15,7 @@ export interface Product {
 	readonly stages: readonly string[];
 }
 
-export const PRODUCT: Product = {
+export const PRODUCT = {
 	name: 'saas-starter',
 	compatibilityDate: '2026-03-31',
 	hosting: {
@@ -23,4 +23,4 @@ export const PRODUCT: Product = {
 		preview: { web: 'cloudflare', backend: 'cloud' }
 	},
 	stages: []
-};
+} satisfies Product;
