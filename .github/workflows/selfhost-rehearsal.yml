@@ -121,12 +121,13 @@ jobs:
           BACKEND: saas-starter-selfhost-backend
         run: |
           read -r restarts oom started <<<"$(docker inspect "$BACKEND" --format '{{.RestartCount}} {{.State.OOMKilled}} {{.State.StartedAt}}')"
-          events=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.events | tr '\n' ' ')
-          peak=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.peak)
-          echo "restarts $restarts, OOMKilled $oom, started $started, memory.peak $peak, memory.events $events"
-          kills=$(sed -E 's/.*oom_kill ([0-9]+).*/\1/' <<<"$events")
-          if [ "$restarts" != 0 ] || [ "$oom" != false ] || [ "$kills" != 0 ]; then
-            echo "::error::The backend restarted or lost a process to the OOM killer during the suite."
+          echo "restarts $restarts, OOMKilled $oom, started $started"
+          events=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.events | tr '\n' ' ' || echo unavailable)
+          peak=$(docker exec "$BACKEND" cat /sys/fs/cgroup/memory.peak || echo unavailable)
+          echo "memory.peak $peak, memory.events $events"
+          kills=$(sed -nE 's/.*oom_kill ([0-9]+).*/\1/p' <<<"$events")
+          if [ "$restarts" != 0 ] || [ "$oom" != false ] || [ "${kills:-unread}" != 0 ]; then
+            echo "::error::The backend restarted, lost a process to the OOM killer or gave no oom_kill count during the suite."
             exit 1
           fi
 
