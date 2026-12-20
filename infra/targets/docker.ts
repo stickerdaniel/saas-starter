@@ -149,6 +149,9 @@ const imageBuildEnv = (input: AppStageInput) => {
 	return { hash: sha256(lines), lines };
 };
 
+export const webImageTag = (stage: Pick<Stage, 'build'>, input: AppStageInput) =>
+	`${stage.build}-${imageBuildEnv(input).hash.slice(0, 12)}`;
+
 const healthcheck = (product: Product) => ({
 	cmd: [
 		'CMD',
@@ -215,7 +218,7 @@ const dockerWeb = (
 			? Effect.succeed(prebuilt(web.image, after))
 			: Docker.Image('WebImage', {
 					name: serviceName(stage, product),
-					tag: stage.build,
+					tag: appInput.pipe(Output.map((input) => webImageTag(stage, input))),
 					skipPush: true,
 					context: refs.engine,
 					build: {

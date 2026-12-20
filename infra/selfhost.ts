@@ -479,6 +479,7 @@ function recordedDocker(dir: string) {
 async function rehearse(stage: Stage, sha: string): Promise<Verdict[]> {
 	const dir = mkdtempSync(path.join(tmpdir(), 'selfhost-'));
 	try {
+		docker(stage, ['run', '--detach', '--name', BYSTANDER, BYSTANDER_IMAGE, 'sleep', 'infinity']);
 		const recorded = recordedDocker(dir);
 		const canaries = Object.fromEntries(
 			CANARY_NAMES.map((name) => [name, `canary-${randomUUID()}`])
@@ -521,7 +522,7 @@ async function rehearse(stage: Stage, sha: string): Promise<Verdict[]> {
 			const current = runningTask(stage);
 			const probe = Bun.spawnSync(
 				[process.execPath, path.join(INFRA_ROOT, 'probe.ts'), '--stage', stage.name, '--sha', sha],
-				{ cwd: REPO_ROOT, env: process.env, stdout: 'inherit', stderr: 'inherit' }
+				{ cwd: REPO_ROOT, env: run.env, stdout: 'inherit', stderr: 'inherit' }
 			);
 			return rollout({
 				marker,
@@ -585,6 +586,7 @@ function leftovers(stage: Stage): Verdict {
 			return 'absent';
 		}
 	})();
+	if (bystander !== 'absent') docker(stage, ['rm', '--force', BYSTANDER]);
 	return cleanup({
 		left: {
 			service: list(['service', 'ls', '--format', '{{.Name}}']),
@@ -618,10 +620,6 @@ async function main(argv: readonly string[]): Promise<number> {
 	const stage = resolveStage(STAGE, process.env, (_kind, platformUrl) => platformUrl);
 	if (stage.web.kind !== 'docker') throw new Error(`Stage ${STAGE} has no Docker web target.`);
 	const [command = 'rehearse'] = positionals;
-	if (command === 'bystander') {
-		docker(stage, ['run', '--detach', '--name', BYSTANDER, BYSTANDER_IMAGE, 'sleep', 'infinity']);
-		return 0;
-	}
 	if (command === 'cleanup') return report('Self-hosted web cleanup', [leftovers(stage)]);
 	if (command !== 'rehearse') throw new Error(`Unknown command ${command}.`);
 	if (!values.sha) throw new Error('--sha is required.');

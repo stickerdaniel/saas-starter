@@ -6,7 +6,7 @@ import { REPO_ROOT } from './app.ts';
 import { guardInfrastructure, infraRevision, infraSpec, type EngineHas } from './infra-revision.ts';
 import { PRODUCT, type Product } from './product.ts';
 import { resolveStage } from './stage.ts';
-import { netProps, proxyProps, volumeProps } from './targets/docker.ts';
+import { netProps, proxyProps, volumeProps, webImageTag } from './targets/docker.ts';
 
 const SELF_HOSTED_WEB: Product = {
 	...PRODUCT,
@@ -180,5 +180,20 @@ describe('infrastructure props', () => {
 			networks: proxy.networks.map((network) => ({ ...network })),
 			restart: proxy.restart
 		});
+	});
+});
+
+describe('web image tag', () => {
+	const release = (sha: string) => ({
+		build: 'production' as const,
+		origin: 'https://app.example.test',
+		sha,
+		convex: { url: 'https://one.convex.cloud', siteUrl: 'https://one.convex.site' }
+	});
+
+	it('keeps the tag of the previous release when the next one builds', () => {
+		const previous = webImageTag({ build: 'production' }, release('a'.repeat(40)));
+		expect(webImageTag({ build: 'production' }, release('b'.repeat(40)))).not.toBe(previous);
+		expect(webImageTag({ build: 'production' }, release('a'.repeat(40)))).toBe(previous);
 	});
 });
