@@ -39,6 +39,7 @@ export interface ProxySpec extends Named {
 	readonly volumes: ReadonlyArray<{ readonly hostPath: string; readonly containerPath: string }>;
 	readonly networks: ReadonlyArray<{ readonly name: string }>;
 	readonly restart: 'unless-stopped';
+	readonly start: true;
 }
 
 export interface DockerInfra {
@@ -100,7 +101,8 @@ export function dockerInfra(
 			ports: proxyPorts(origin),
 			volumes: [{ hostPath: proxyData.name, containerPath: '/data' }],
 			networks: [{ name: net.name }],
-			restart: 'unless-stopped'
+			restart: 'unless-stopped',
+			start: true
 		}
 	};
 }
@@ -133,7 +135,8 @@ export const proxyProps = <Ref>(
 	ports: spec.ports.map((port) => ({ ...port })),
 	volumes: [{ hostPath: refs.data, containerPath: '/data' }],
 	networks: [{ name: refs.net }],
-	restart: spec.restart
+	restart: spec.restart,
+	start: spec.start
 });
 
 const kept = (removal: Removal) => RemovalPolicy.retain(removal === 'retain');

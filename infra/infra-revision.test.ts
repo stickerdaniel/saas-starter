@@ -178,7 +178,8 @@ describe('infrastructure props', () => {
 			ports: proxy.ports.map((port) => ({ ...port })),
 			volumes: proxy.volumes.map((volume) => ({ ...volume })),
 			networks: proxy.networks.map((network) => ({ ...network })),
-			restart: proxy.restart
+			restart: proxy.restart,
+			start: proxy.start
 		});
 	});
 });
