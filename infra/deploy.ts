@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { appOrigin, REPO_ROOT } from './app.ts';
 import { stackEnv } from './credentials.ts';
-import { stackInputEnv, zoneInputs } from './inputs.ts';
+import { stackInputEnv } from './inputs.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
 
@@ -62,8 +62,7 @@ export async function deploy(
 	resolveOrigin: ResolveOrigin = appOrigin
 ): Promise<number> {
 	const { stage: name, adopt } = entryArgs(args);
-	const { zone } = zoneInputs(deps.env);
-	const stage = resolveStage(name, zone, resolveOrigin);
+	const stage = resolveStage(name, deps.env, resolveOrigin);
 	const sha = deps.checkedOutSha();
 	if (stage.pullRequest !== null) {
 		const pullRequest = await deps.pullRequest(stage.pullRequest);

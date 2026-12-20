@@ -14,11 +14,11 @@ import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import { appOrigin, BACKEND_ROOT } from './app.ts';
 import { INFRA_ROOT } from './deploy.ts';
-import { required, zoneInputs } from './inputs.ts';
+import { required } from './inputs.ts';
 import { isRecord } from './probe.ts';
 import { STACK_NAME } from './product.ts';
 import { getJson } from './rehearsal.ts';
-import { functionsProps, resolveStage } from './stage.ts';
+import { convexCloud, functionsProps, resolveStage } from './stage.ts';
 
 const STAGE = 'prod';
 
@@ -34,10 +34,9 @@ async function defaultProduction(projectId: number, token: string) {
 }
 
 async function pushWithDefaultTail(env: NodeJS.ProcessEnv) {
-	const { zone, convexProjectId } = zoneInputs(env);
 	const accessToken = required(env, 'CONVEX_ACCESS_TOKEN');
-	const stage = resolveStage(STAGE, zone, appOrigin);
-	const deployment = await defaultProduction(convexProjectId, accessToken);
+	const stage = resolveStage(STAGE, env, appOrigin);
+	const deployment = await defaultProduction(convexCloud(stage).projectId, accessToken);
 	const news = functionsProps({ ...stage, outputTail: undefined }, deployment, BACKEND_ROOT);
 	const push = Effect.gen(function* () {
 		const provider = yield* Provider.Provider<Functions>('Convex.Functions');
