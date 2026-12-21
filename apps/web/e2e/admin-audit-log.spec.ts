@@ -7,6 +7,7 @@ import type { Id } from '@repo/backend/convex/_generated/dataModel.d.ts';
 import { resolveConvexUrl } from './utils/convex-url';
 import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
+import { confirmUntilVisible } from './utils/confirm-dialog';
 import { ownFixture, ownTestEmail } from './utils/owned-test-data';
 
 const SITE_URL = resolveSiteUrl();
@@ -132,28 +133,18 @@ async function banAndUnbanTarget(page: Page, email: string) {
 	await page.getByTestId('admin-users-row-actions').click();
 	await page.getByTestId('admin-users-action-ban').click();
 	await page.getByTestId('confirm-dialog-field').fill('Audit log e2e ban');
-	await page.getByTestId('confirm-dialog-confirm').click();
-	await expect(page.getByTestId('confirm-dialog-confirm')).toHaveCount(0, { timeout: 10000 });
-	await expect
-		.poll(
-			async () =>
-				(await page.getByTestId('admin-users-status-badge').textContent())?.trim().toLowerCase(),
-			{ timeout: 10000 }
-		)
-		.toBe('banned');
+	await confirmUntilVisible(
+		page,
+		page.getByTestId('admin-users-status-badge').filter({ hasText: /^banned$/i })
+	);
 
 	// Unban restores the verified status
 	await page.getByTestId('admin-users-row-actions').click();
 	await page.getByTestId('admin-users-action-unban').click();
-	await page.getByTestId('confirm-dialog-confirm').click();
-	await expect(page.getByTestId('confirm-dialog-confirm')).toHaveCount(0, { timeout: 10000 });
-	await expect
-		.poll(
-			async () =>
-				(await page.getByTestId('admin-users-status-badge').textContent())?.trim().toLowerCase(),
-			{ timeout: 10000 }
-		)
-		.toBe('verified');
+	await confirmUntilVisible(
+		page,
+		page.getByTestId('admin-users-status-badge').filter({ hasText: /^verified$/i })
+	);
 }
 
 test.describe('Admin Audit Log', () => {

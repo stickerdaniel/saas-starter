@@ -12,6 +12,7 @@ import {
 import { resolveConvexUrl } from './utils/convex-url';
 import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
+import { confirmUntilVisible } from './utils/confirm-dialog';
 
 const SITE_URL = resolveSiteUrl();
 const TEST_PASSWORD = 'TestPassword123!';
@@ -492,60 +493,34 @@ test.describe('Admin Users Table', () => {
 		await page.getByTestId('admin-users-row-actions').click();
 		await page.getByTestId('admin-users-action-set-role').click();
 		await page.getByTestId('admin-users-action-role-admin').click();
-		await page.getByTestId('confirm-dialog-confirm').click();
-		// Dialog only closes after the mutation succeeds
-		await expect(page.getByTestId('confirm-dialog-confirm')).toHaveCount(0, {
-			timeout: 10000
-		});
-		await expect
-			.poll(
-				async () =>
-					(await page.getByTestId('admin-users-role-badge').textContent())?.trim().toLowerCase(),
-				{ timeout: 10000 }
-			)
-			.toBe('admin');
+		await confirmUntilVisible(
+			page,
+			page.getByTestId('admin-users-role-badge').filter({ hasText: /^admin$/i })
+		);
 
 		// Ban with a reason
 		await page.getByTestId('admin-users-row-actions').click();
 		await page.getByTestId('admin-users-action-ban').click();
 		await page.getByTestId('confirm-dialog-field').fill('E2E write-path ban');
-		await page.getByTestId('confirm-dialog-confirm').click();
-		await expect(page.getByTestId('confirm-dialog-confirm')).toHaveCount(0, {
-			timeout: 10000
-		});
-		await expect
-			.poll(
-				async () =>
-					(await page.getByTestId('admin-users-status-badge').textContent())?.trim().toLowerCase(),
-				{ timeout: 10000 }
-			)
-			.toBe('banned');
+		await confirmUntilVisible(
+			page,
+			page.getByTestId('admin-users-status-badge').filter({ hasText: /^banned$/i })
+		);
 
 		// Unban restores the verified status
 		await page.getByTestId('admin-users-row-actions').click();
 		await page.getByTestId('admin-users-action-unban').click();
-		await page.getByTestId('confirm-dialog-confirm').click();
-		await expect(page.getByTestId('confirm-dialog-confirm')).toHaveCount(0, {
-			timeout: 10000
-		});
-		await expect
-			.poll(
-				async () =>
-					(await page.getByTestId('admin-users-status-badge').textContent())?.trim().toLowerCase(),
-				{ timeout: 10000 }
-			)
-			.toBe('verified');
+		await confirmUntilVisible(
+			page,
+			page.getByTestId('admin-users-status-badge').filter({ hasText: /^verified$/i })
+		);
 
 		// Revoke sessions: dialog closes and the success toast appears
 		await page.getByTestId('admin-users-row-actions').click();
 		await page.getByTestId('admin-users-action-revoke-sessions').click();
-		await page.getByTestId('confirm-dialog-confirm').click();
-		const revokeToast = page.locator('[data-sonner-toast]').filter({
-			hasText: /sessions have been revoked/i
-		});
-		await expect(revokeToast).toBeVisible({ timeout: 10000 });
-		await expect(page.getByTestId('confirm-dialog-confirm')).toHaveCount(0, {
-			timeout: 10000
-		});
+		await confirmUntilVisible(
+			page,
+			page.locator('[data-sonner-toast]').filter({ hasText: /sessions have been revoked/i })
+		);
 	});
 });
