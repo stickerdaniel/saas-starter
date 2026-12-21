@@ -8,7 +8,7 @@ Stage `prod` runs on the targets `hosting.production` names in [`infra/product.t
 | Convex production variables | Convex dashboard: select your Prod deployment > Settings > Environment Variables > Add      | `bunx convex env set` in `apps/web`, no `--prod` ([Backend variables](self-hosted.md#backend-variables)) |
 | First deploy                | 1 run                                                                                       | 2 runs on a new managed backend ([First deploy](self-hosted.md#first-deploy))                            |
 | Served release check        | `/_app/version.json` names the merged commit, the served Worker version is the uploaded one | `/_app/version.json` names the merged commit, the service runs the built image with a healthy task       |
-| Kept by a destroy           | the Worker and the Convex production deployment                                             | the web service, the network, Caddy with its certificate volume, the backend volume                      |
+| Kept by a destroy           | the Worker and the Convex production deployment                                             | the network, Caddy with its certificate volume, the backend volume                                       |
 | Rollback                    | a revert commit on `main` ([Rollback](cloudflare.md#rollback))                              | a revert commit on `main` ([Rollback](self-hosted.md#rollback))                                          |
 
 Set the Convex production variables listed in the [environment variable matrix](../reference/environment.md). The deploy stack writes `SITE_URL` and `CAPABILITY_PROFILE` on the production backend itself. For your own domain, see [Custom domains](custom-domains.md).
@@ -19,7 +19,7 @@ Merge a reviewed pull request into `main` and the `Production` job of [`.github/
 
 Production deploys queue in the concurrency group `deploy-prod`; a newer push waits for the running deploy and cancels none. A production run deploys only the tip of `main`: a run whose commit is no longer the tip logs the newer commit and deploys nothing. A rerun of an older run does the same when that run's `deploy.yml` passes `tip-ref`. The job probes the served release after the deploy, with the checks of the table above.
 
-The resources of the row `Kept by a destroy` carry a retain policy: no destroy of stage `prod` deletes them. Never run `alchemy destroy --stage prod`.
+The resources of the row `Kept by a destroy` carry a retain policy: no destroy of stage `prod` deletes them. A destroy removes the Docker web service, and the next deploy creates it again. Never run `alchemy destroy --stage prod`.
 
 ## First Admin
 

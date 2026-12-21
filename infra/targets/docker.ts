@@ -52,6 +52,7 @@ export interface ProxySpec extends Named {
 		readonly dockerfile: string;
 		readonly caddyfile: string;
 		readonly options: readonly string[];
+		readonly tag: 'dockerfile+caddyfile+options';
 	};
 	readonly environment: Readonly<Record<string, string>>;
 	readonly ports: ReadonlyArray<{ readonly external: number; readonly internal: number }>;
@@ -223,7 +224,8 @@ export function dockerInfra(
 		image: {
 			dockerfile: fileSha('caddy.Dockerfile'),
 			caddyfile: fileSha('Caddyfile'),
-			options: IMAGE_BUILD_OPTIONS
+			options: IMAGE_BUILD_OPTIONS,
+			tag: 'dockerfile+caddyfile+options'
 		},
 		environment: {
 			SITE_ADDRESS: origin.protocol === 'http:' ? ':80' : origin.host,
@@ -269,6 +271,9 @@ export const volumeProps = <Ref>(spec: Named, engine: Ref) => ({
 	name: spec.name,
 	context: engine
 });
+
+export const proxyImageTag = ({ image }: Pick<ProxySpec, 'image'>) =>
+	sha256([image.dockerfile, image.caddyfile, ...image.options].join('\n')).slice(0, 12);
 
 export const proxyProps = <Ref>(
 	spec: ProxySpec,
@@ -367,7 +372,7 @@ export const dockerInfrastructure = (stage: Stage, web: DockerWeb, product: Prod
 		);
 		const image = yield* Docker.Image('ProxyImage', {
 			name: spec.proxy.name,
-			tag: spec.proxy.image.caddyfile.slice(0, 12),
+			tag: proxyImageTag(spec.proxy),
 			skipPush: true,
 			context: engine.name,
 			build: {

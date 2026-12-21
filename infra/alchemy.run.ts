@@ -74,9 +74,11 @@ const spine = <Built extends { readonly artifact: Output.Output<string> }, Publi
 			env: { ...backend.gateEnv, RELEASE_FUNCTIONS_HASH: functions.hash }
 		});
 
-		const published = yield* keep(
-			web.publish(built, afterPush.hash.input, { appInput, runtime, backend })
-		);
+		const published = yield* web.publish(built, afterPush.hash.input, {
+			appInput,
+			runtime,
+			backend
+		});
 
 		return {
 			siteUrl: stage.origin,
@@ -85,6 +87,40 @@ const spine = <Built extends { readonly artifact: Output.Output<string> }, Publi
 			convexSiteUrl: backend.siteUrl,
 			sha: inputs.sha
 		};
+	});
+
+export const stageResources = (stage: Stage, inputs: StackInputs) =>
+	Effect.gen(function* () {
+		const { web, backend } = stage;
+		if (web.kind === 'cloudflare') {
+			if (backend.kind === 'cloud')
+				return yield* spine(
+					stage,
+					inputs,
+					yield* convexCloudBackend(stage, backend, inputs.runKey),
+					cloudflareWeb(stage, web)
+				);
+			if (backend.form === 'external')
+				return yield* spine(
+					stage,
+					inputs,
+					externalConvex(stage, backend),
+					cloudflareWeb(stage, web)
+				);
+			throw new Error(`Stage ${stage.name} runs a managed backend without a Docker engine.`);
+		}
+		const infra = yield* dockerInfrastructure(stage, web);
+		const publish = dockerWeb(stage, web, infra.refs);
+		if (backend.kind === 'cloud')
+			return yield* spine(
+				stage,
+				inputs,
+				yield* convexCloudBackend(stage, backend, inputs.runKey),
+				publish
+			);
+		if (backend.form === 'external')
+			return yield* spine(stage, inputs, externalConvex(stage, backend), publish);
+		return yield* spine(stage, inputs, yield* managedConvex(stage, backend, infra), publish);
 	});
 
 const state = () =>
@@ -106,30 +142,6 @@ export default Alchemy.Stack(
 	Effect.gen(function* () {
 		const inputs = stackInputs(process.env);
 		const stage = resolveStage(yield* Alchemy.Stage, process.env, appOrigin);
-		const { web, backend } = stage;
-		if (web.kind === 'cloudflare') {
-			if (backend.kind === 'cloud')
-				return yield* spine(
-					stage,
-					inputs,
-					yield* convexCloudBackend(stage, backend, inputs.runKey),
-					cloudflareWeb(web)
-				);
-			if (backend.form === 'external')
-				return yield* spine(stage, inputs, externalConvex(stage, backend), cloudflareWeb(web));
-			throw new Error(`Stage ${stage.name} runs a managed backend without a Docker engine.`);
-		}
-		const infra = yield* dockerInfrastructure(stage, web);
-		const publish = dockerWeb(stage, web, infra.refs);
-		if (backend.kind === 'cloud')
-			return yield* spine(
-				stage,
-				inputs,
-				yield* convexCloudBackend(stage, backend, inputs.runKey),
-				publish
-			);
-		if (backend.form === 'external')
-			return yield* spine(stage, inputs, externalConvex(stage, backend), publish);
-		return yield* spine(stage, inputs, yield* managedConvex(stage, backend, infra), publish);
+		return yield* stageResources(stage, inputs);
 	})
 );

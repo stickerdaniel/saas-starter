@@ -10,6 +10,7 @@ import { resolveStage } from './stage.ts';
 import {
 	backendProps,
 	netProps,
+	proxyImageTag,
 	proxyProps,
 	volumeProps,
 	webImageTag,
@@ -103,8 +104,29 @@ describe('infrastructure revision on a retained stage', () => {
 		expect(prodSpec().proxy.image).toEqual({
 			dockerfile: sha('caddy.Dockerfile'),
 			caddyfile: sha('Caddyfile'),
-			options: ['--provenance=false']
+			options: ['--provenance=false'],
+			tag: 'dockerfile+caddyfile+options'
 		});
+	});
+
+	it('refuses the revision pinned before the proxy image tag covered its Dockerfile', () => {
+		const caddyfileTag = structuredClone(prodSpec());
+		Reflect.deleteProperty(caddyfileTag.proxy.image, 'tag');
+		const previous = { ...ENV, DEPLOY_INFRA_REVISION: infraRevision({ docker: caddyfileTag }) };
+		expect(guard('prod', previous)).toThrow(/operator step/);
+	});
+
+	it('tags the proxy image anew when only its Dockerfile changes', () => {
+		const { proxy } = prodSpec();
+		const changed = { image: { ...proxy.image, dockerfile: 'changed' } };
+		expect(proxyImageTag(changed)).not.toBe(proxyImageTag(proxy));
+		expect(proxyImageTag(proxy)).toMatch(/^[0-9a-f]{12}$/);
+	});
+
+	it('tags the proxy image anew when only its build options change', () => {
+		const { proxy } = prodSpec();
+		const changed = { image: { ...proxy.image, options: [...proxy.image.options, '--pull'] } };
+		expect(proxyImageTag(changed)).not.toBe(proxyImageTag(proxy));
 	});
 });
 
