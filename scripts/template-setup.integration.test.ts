@@ -1322,22 +1322,22 @@ describe.each(LAYOUTS)(
 			{
 				label: 'an invalid slug',
 				args: ['--slug', 'Northwind Labs', '--repo', 'northwind/northwind-labs', ...IDENTITY],
-				expected: /slug must match/
+				expected: /slug must use 1-63 lowercase letters/
 			},
 			{
 				label: 'a leading slug hyphen in attached flag form',
 				args: ['--slug=-northwind', '--repo', 'northwind/northwind-labs', ...IDENTITY],
-				expected: /slug must match/
+				expected: /slug must use 1-63 lowercase letters/
 			},
 			{
 				label: 'a trailing slug hyphen',
 				args: ['--slug', 'northwind-', '--repo', 'northwind/northwind-labs', ...IDENTITY],
-				expected: /slug must match/
+				expected: /slug must use 1-63 lowercase letters/
 			},
 			{
 				label: 'a 64-character worker slug',
 				args: ['--slug', 'n'.repeat(64), '--repo', 'northwind/northwind-labs', ...IDENTITY],
-				expected: /slug must match/
+				expected: /slug must use 1-63 lowercase letters/
 			},
 			{
 				label: 'an unsafe repository',
