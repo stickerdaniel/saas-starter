@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { appOrigin } from './app.ts';
 import { PRODUCT, type Product } from './product.ts';
-import { deployableTargets, resolveStage } from './stage.ts';
+import { resolveStage } from './stage.ts';
 
 const ZONE = { WORKERS_SUBDOMAIN: 'zone', CONVEX_PROJECT_ID: '7' };
 const SELF_HOSTED = {
@@ -10,7 +10,8 @@ const SELF_HOSTED = {
 	SITE_URL: 'https://app.example.test/',
 	CONVEX_SELF_HOSTED_URL: 'https://api.example.test/',
 	CONVEX_SELF_HOSTED_SITE_URL: 'https://actions.example.test',
-	CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key'
+	CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key',
+	CONVEX_INSTANCE_SECRET: 'c'.repeat(64)
 };
 const SELF_HOSTED_PRODUCT: Product = {
 	...PRODUCT,
@@ -18,7 +19,12 @@ const SELF_HOSTED_PRODUCT: Product = {
 		production: { web: 'docker', backend: 'selfHosted' },
 		preview: PRODUCT.hosting.preview
 	},
-	stages: ['eu']
+	stages: ['eu'],
+	backend: { ...PRODUCT.backend, form: 'external' }
+};
+const MANAGED_PRODUCT: Product = {
+	...SELF_HOSTED_PRODUCT,
+	backend: { ...PRODUCT.backend, form: 'managed' }
 };
 const saved = { PUBLIC_SITE_URL: process.env.PUBLIC_SITE_URL, SITE_URL: process.env.SITE_URL };
 
@@ -121,12 +127,19 @@ describe('self-hosted stages', () => {
 			kind: 'production',
 			build: 'production',
 			pullRequest: null,
-			web: { kind: 'docker', endpoint: 'ssh://deploy@host.example.test', image: undefined },
+			web: {
+				kind: 'docker',
+				endpoint: 'ssh://deploy@host.example.test',
+				image: undefined,
+				proxy: 'caddy'
+			},
 			backend: {
 				kind: 'selfHosted',
+				form: 'external',
 				url: 'https://api.example.test',
 				siteUrl: 'https://actions.example.test',
-				adminKey: expect.anything()
+				adminKey: expect.anything(),
+				internalUrl: undefined
 			},
 			origin: 'https://app.example.test',
 			retain: true,
@@ -146,38 +159,100 @@ describe('self-hosted stages', () => {
 		);
 	});
 
-	it('keeps the admin key out of the resolved stage text', () => {
-		const stage = resolveStage('prod', SELF_HOSTED, appOrigin, SELF_HOSTED_PRODUCT);
-		expect(JSON.stringify(stage)).not.toContain('admin-key');
+	it('keeps the admin key and the instance secret out of the resolved stage text', () => {
+		const external = resolveStage('prod', SELF_HOSTED, appOrigin, SELF_HOSTED_PRODUCT);
+		const managed = resolveStage('prod', SELF_HOSTED, appOrigin, MANAGED_PRODUCT);
+		expect(JSON.stringify([external, managed])).not.toMatch(/admin-key|c{64}/);
 	});
 
 	it.each([
-		['selfhost', 'docker', 'selfHosted', 'preview'],
-		['selfhost-external', 'docker', 'selfHosted', 'production'],
-		['selfhost-web', 'docker', 'cloud', 'preview']
-	] as const)('resolves the rehearsal %s to %s and %s', (name, web, backend, build) => {
-		expect(resolveStage(name, { ...SELF_HOSTED, ...ZONE }, appOrigin)).toMatchObject({
-			kind: 'preview',
-			build,
-			web: { kind: web },
-			backend: { kind: backend },
-			origin: 'https://rehearsal.example.test',
-			retain: false
+		['selfhost', 'docker', 'caddy', { kind: 'selfHosted', form: 'managed' }, 'preview'],
+		[
+			'selfhost-external',
+			'docker',
+			'external',
+			{ kind: 'selfHosted', form: 'external' },
+			'production'
+		],
+		['selfhost-web', 'docker', 'caddy', { kind: 'cloud' }, 'preview']
+	] as const)(
+		'resolves the rehearsal %s to %s with its proxy %s',
+		(name, web, proxy, backend, build) => {
+			expect(resolveStage(name, { ...SELF_HOSTED, ...ZONE }, appOrigin)).toMatchObject({
+				kind: 'preview',
+				build,
+				web: { kind: web, proxy },
+				backend,
+				origin: 'https://rehearsal.example.test',
+				retain: false
+			});
+		}
+	);
+
+	it('takes the instance secret and no admin key for a managed backend', () => {
+		const { CONVEX_SELF_HOSTED_ADMIN_KEY: _key, ...managed } = SELF_HOSTED;
+		expect(resolveStage('prod', managed, appOrigin, MANAGED_PRODUCT).backend).toMatchObject({
+			form: 'managed',
+			postgresUrl: undefined
 		});
+		expect(() =>
+			resolveStage(
+				'prod',
+				{ ...managed, CONVEX_INSTANCE_SECRET: 'short' },
+				appOrigin,
+				MANAGED_PRODUCT
+			)
+		).toThrow('CONVEX_INSTANCE_SECRET must be 64 hex characters.');
 	});
 
-	it('refuses to deploy a self-hosted backend before its target exists', () => {
-		const stage = resolveStage('selfhost', SELF_HOSTED, appOrigin);
-		expect(() => deployableTargets(stage)).toThrow(
-			'Stage selfhost targets docker and selfHosted: not deployable yet.'
+	it('refuses a plain HTTP backend address outside a rehearsal on a private address', () => {
+		expect(() =>
+			resolveStage(
+				'prod',
+				{ ...SELF_HOSTED, CONVEX_SELF_HOSTED_URL: 'http://api.example.test' },
+				appOrigin,
+				SELF_HOSTED_PRODUCT
+			)
+		).toThrow('CONVEX_SELF_HOSTED_URL http://api.example.test is plain HTTP');
+		expect(() =>
+			resolveStage(
+				'prod',
+				{ ...SELF_HOSTED, CONVEX_SELF_HOSTED_SITE_URL: 'http://10.0.0.5:3211' },
+				appOrigin,
+				SELF_HOSTED_PRODUCT
+			)
+		).toThrow('CONVEX_SELF_HOSTED_SITE_URL http://10.0.0.5:3211 is plain HTTP');
+	});
+
+	it('requires the Postgres URL only for a product on Postgres', () => {
+		const postgres: Product = {
+			...MANAGED_PRODUCT,
+			backend: { ...MANAGED_PRODUCT.backend, postgres: { requireSsl: true } }
+		};
+		expect(() => resolveStage('prod', SELF_HOSTED, appOrigin, postgres)).toThrow(
+			'CONVEX_POSTGRES_URL is required.'
 		);
+		const stage = resolveStage(
+			'prod',
+			{ ...SELF_HOSTED, CONVEX_POSTGRES_URL: 'postgres://db.example.test' },
+			appOrigin,
+			postgres
+		);
+		expect(JSON.stringify(stage)).not.toContain('db.example.test');
 	});
 
-	it('deploys a Docker web target on a Convex Cloud backend', () => {
-		const stage = resolveStage('selfhost-web', { ...SELF_HOSTED, ...ZONE }, appOrigin);
-		expect(deployableTargets(stage)).toMatchObject({
-			web: { kind: 'docker', endpoint: SELF_HOSTED.DEPLOY_DOCKER_ENDPOINT },
-			backend: { kind: 'cloud', deployment: { type: 'preview', reference: 'selfhost-web' } }
-		});
+	it('refuses a managed backend without the stack proxy on a Docker engine', () => {
+		const external: Product = { ...MANAGED_PRODUCT, web: { ...PRODUCT.web, proxy: 'external' } };
+		const worker: Product = {
+			...MANAGED_PRODUCT,
+			hosting: {
+				...MANAGED_PRODUCT.hosting,
+				production: { web: 'cloudflare', backend: 'selfHosted' }
+			}
+		};
+		for (const product of [external, worker])
+			expect(() => resolveStage('prod', { ...SELF_HOSTED, ...ZONE }, appOrigin, product)).toThrow(
+				'Stage prod runs a managed backend, which needs a docker web target with the caddy proxy.'
+			);
 	});
 });

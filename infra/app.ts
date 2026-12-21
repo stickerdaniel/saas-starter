@@ -38,12 +38,12 @@ export interface RuntimeBindings {
 	readonly secrets: Record<string, string>;
 }
 
-function stackInput<T>(args: readonly string[]): T {
+function stackInput<T>(args: readonly string[], env: Readonly<Record<string, string>> = {}): T {
 	try {
 		return JSON.parse(
 			execFileSync('bun', [`${RELEASE}/stack-inputs.ts`, ...args], {
 				cwd: REPO_ROOT,
-				env: { ...process.env, ...blankCredentials() },
+				env: { ...process.env, ...env, ...blankCredentials() },
 				encoding: 'utf8',
 				stdio: ['ignore', 'pipe', 'pipe']
 			})
@@ -75,8 +75,8 @@ export const appOrigin: ResolveOrigin = (kind, platformUrl) =>
 export const appBuildMap = (input: AppStageInput) =>
 	stackInput<Record<string, string>>(['build', ...stageArgs(input)]);
 
-export const appRuntime = (input: AppStageInput) =>
-	stackInput<RuntimeBindings>(['runtime', ...stageArgs(input)]);
+export const appRuntime = (input: AppStageInput, env: Readonly<Record<string, string>> = {}) =>
+	stackInput<RuntimeBindings>(['runtime', ...stageArgs(input)], env);
 
 export const appWorkerRoutes = () => stackInput<string[]>(['routes']);
 
@@ -89,7 +89,8 @@ export function gateCommands(stage: Stage): {
 	readonly prepare: string;
 	readonly afterPush: string;
 } {
-	const managed = ['--key-deployment', '--managed-site-url', stage.origin];
+	const keyed = stage.backend.kind === 'cloud' ? ['--key-deployment'] : [];
+	const managed = [...keyed, '--managed-site-url', stage.origin];
 	return stage.build === 'production'
 		? {
 				prepare: ['bun', `${RELEASE}/prepare.ts`, '--validate-production', ...managed].join(' '),
@@ -100,7 +101,7 @@ export function gateCommands(stage: Stage): {
 				afterPush: [
 					'bun',
 					`${RELEASE}/after-push.ts`,
-					'--key-deployment',
+					...keyed,
 					'--preview-site-url',
 					stage.origin
 				].join(' ')

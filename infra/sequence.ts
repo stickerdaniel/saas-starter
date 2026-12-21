@@ -9,6 +9,7 @@ import { STACK_NAME } from './product.ts';
 import { latestDeployment } from './recovery.ts';
 import { getJson, parseLogLine } from './rehearsal.ts';
 import { cloudflareWorker, resolveStage, type Stage } from './stage.ts';
+import { isHostLocal } from './inputs.ts';
 
 const STAGE = 'shape';
 export const KEPT_ROWS = ['Functions', 'AfterPush', 'Web'] as const;
@@ -60,6 +61,11 @@ interface Verdict {
 }
 
 const field = (value: unknown, key: string) => (isRecord(value) ? value[key] : undefined);
+
+export const backendOrigin = (url: unknown): url is string =>
+	typeof url === 'string' &&
+	URL.canParse(url) &&
+	(url.startsWith('https://') || (url.startsWith('http://') && isHostLocal(new URL(url))));
 
 function logOutcome(log: string, marker: string) {
 	const lines = log.split('\n').flatMap((raw) => parseLogLine(raw) ?? []);
@@ -239,8 +245,7 @@ async function read(
 }
 
 export async function plantedAnswer(convexUrl: unknown, marker: string): Promise<Answer> {
-	if (typeof convexUrl !== 'string' || !convexUrl.startsWith('https://'))
-		return { kind: 'no answer' };
+	if (!backendOrigin(convexUrl)) return { kind: 'no answer' };
 	try {
 		const response = await fetch(new URL('/api/query', convexUrl).href, {
 			method: 'POST',

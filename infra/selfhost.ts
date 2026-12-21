@@ -1,16 +1,27 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	appendFileSync,
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { REPO_ROOT, WEB_ROOT } from './app.ts';
+import * as Redacted from 'effect/Redacted';
+import { BACKEND_ROOT, REPO_ROOT, WEB_ROOT } from './app.ts';
 import { INFRA_ROOT } from './deploy.ts';
 import { dockerHost } from './infra-revision.ts';
-import { PRODUCT } from './product.ts';
-import { isRecord } from './probe.ts';
+import { PRODUCT, STACK_NAME } from './product.ts';
+import { alchemyState, isRecord } from './probe.ts';
+import { MIGRATION_GATE, PLANTED_FAILURE, plantFailure, START_NOT_RUNNING } from './recovery.ts';
 import { parseLogLine } from './rehearsal.ts';
 import {
+	backendOrigin,
 	entry,
 	files,
 	KEPT_ROWS,
@@ -22,11 +33,20 @@ import {
 	tee,
 	type Answer
 } from './sequence.ts';
-import { resolveStage, type Stage } from './stage.ts';
-import { serviceName } from './targets/docker.ts';
+import { managedBackend, resolveStage, type Stage } from './stage.ts';
+import { backendName, imageBuildEnv, IMAGE_BUILD_OPTIONS, serviceName } from './targets/docker.ts';
 
-export const STAGE = 'selfhost-web';
+export const SHAPES = {
+	'selfhost-web': 'mixed',
+	selfhost: 'managed',
+	'selfhost-external': 'external'
+} as const;
+
+type StageName = keyof typeof SHAPES;
+type Shape = (typeof SHAPES)[StageName];
+
 export const BYSTANDER = 'selfhost-bystander';
+export const REGISTRY = '127.0.0.1:5000';
 const BYSTANDER_IMAGE =
 	'node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c';
 const POLL_INTERVAL_MS = 100;
@@ -34,24 +54,40 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const MARKER_PATH = '/selfhost-marker.txt';
 const MARKER_FILE = path.join(WEB_ROOT, 'static', MARKER_PATH);
 const HOOK_FILE = path.join(WEB_ROOT, 'src', 'hooks.server.ts');
+const MIGRATION_FILE = path.join(REPO_ROOT, MIGRATION_GATE);
 const CANARY_NAMES = ['AUTH_E2E_TEST_SECRET', 'SENTRY_AUTH_TOKEN'] as const;
+const CLOUD_CREDENTIALS =
+	/^(CLOUDFLARE_\w*|WORKERS_SUBDOMAIN|CONVEX_PROJECT_ID|CONVEX_ACCESS_TOKEN)$/;
+const PREVIEW_ADMIN = 'admin@preview.dev';
+const GATE_FAULT = 'RESEND_API_KEY';
+const INCOMPLETE_PROVIDER =
+	/Convex provider configuration is incomplete or invalid for its capability profile/;
+const MIGRATED_KEY = /\|[0-9a-f]{32,}/;
 const FAILED = /^fail\b/;
 const STARTED = /^(creating|updating)\b/;
 const REPLACED = /^(creating replacement|replacing|replaced|deleting|deleted|creating|created)\b/;
 const UPDATE_FAILED =
 	/DockerServiceUpdateFailed|Update of service "[^"]+" ended in rollback_completed/;
 
+export type VerdictId =
+	'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9' | 'V10' | 'V11' | 'V12' | 'A8';
+
 export interface Verdict {
-	readonly id: 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6';
+	readonly id: VerdictId;
 	readonly name: string;
 	readonly parts: ReadonlyArray<readonly [passed: boolean, observed: string]>;
 }
 
 export const passed = (verdict: Verdict) => verdict.parts.every(([ok]) => ok);
 
+export interface Sample {
+	readonly at: number;
+	readonly ms: number;
+	readonly outcome: number | string;
+}
+
 export interface Poll {
-	readonly requests: number;
-	readonly failures: readonly string[];
+	readonly samples: readonly Sample[];
 }
 
 export interface Task {
@@ -60,13 +96,43 @@ export interface Task {
 	readonly at: string;
 }
 
-const pollPart = (poll: Poll) =>
-	[
-		poll.requests > 0 && poll.failures.length === 0,
-		`poll ${poll.failures.length} of ${poll.requests} requests failed${poll.failures.length > 0 ? ` (${poll.failures.slice(0, 3).join(', ')})` : ''}`
+const failedSample = ({ outcome }: Sample) =>
+	typeof outcome === 'string' || outcome < 200 || outcome > 299;
+
+const listed = (samples: readonly Sample[]) =>
+	samples.length > 0
+		? ` (${samples
+				.slice(0, 3)
+				.map(({ at, ms, outcome }) => `${new Date(at).toISOString()} ${outcome} after ${ms} ms`)
+				.join(', ')})`
+		: '';
+
+const pollPart = (poll: Poll, since = Number.NEGATIVE_INFINITY) => {
+	const judged = poll.samples.filter(({ at, ms }) => at + ms >= since);
+	const failed = judged.filter(failedSample);
+	const earlier = poll.samples.filter(
+		(sample) => sample.at + sample.ms < since && failedSample(sample)
+	);
+	return [
+		judged.length > 0 && failed.length === 0,
+		`poll ${failed.length} of ${judged.length} requests ${Number.isFinite(since) ? 'since the update started ' : ''}failed${listed(failed)}${earlier.length > 0 ? `, ${earlier.length} before it${listed(earlier)}` : ''}`
 	] as const;
+};
 
 const lines = (log: string) => log.split('\n').flatMap((raw) => parseLogLine(raw) ?? []);
+
+const planned = (log: string, fqn: string) =>
+	lines(log)
+		.filter((line) => line.fqn === fqn)
+		.map((line) => /^[a-z]+/.exec(line.text)?.[0])[0];
+
+const plannedPart = (log: string, expected: Readonly<Record<string, string>>) => {
+	const actual = Object.keys(expected).map((fqn) => [fqn, planned(log, fqn) ?? 'absent'] as const);
+	return [
+		actual.every(([fqn, action]) => action === expected[fqn]),
+		`plan ${actual.map(([fqn, action]) => `${fqn} ${action}`).join(', ')}`
+	] as const;
+};
 
 export const nanos = (timestamp: string) => {
 	const match = /^(.+?)(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(timestamp);
@@ -78,25 +144,52 @@ export const nanos = (timestamp: string) => {
 	);
 };
 
+type Query = Answer | { readonly kind: 'value'; readonly value: unknown };
+
+const answered = (query: Query) =>
+	query.kind === 'value'
+		? 'answered'
+		: query.kind === 'not served'
+			? query.detail
+			: 'gave no answer';
+
 export function firstRelease(observed: {
 	readonly sha: string;
 	readonly served: string | null;
-	readonly query: Answer | { readonly kind: 'value'; readonly value: unknown };
+	readonly query: Query;
+	readonly node?: Query;
+	readonly image?: { readonly expected: string; readonly actual: string | undefined };
 }): Verdict {
 	const usable =
 		observed.query.kind === 'value' &&
 		isRecord(observed.query.value) &&
 		'billing' in observed.query.value &&
 		'ai' in observed.query.value;
+	const { node, image } = observed;
 	return {
 		id: 'V1',
 		name: 'The first release serves the head through the proxy, and its backend answers',
 		parts: [
 			[observed.served === observed.sha, `version.json serves ${observed.served ?? 'nothing'}`],
-			[
-				usable,
-				`capabilities:getUsability ${observed.query.kind === 'value' ? 'answered' : observed.query.kind === 'not served' ? observed.query.detail : 'gave no answer'}`
-			]
+			[usable, `capabilities:getUsability ${answered(observed.query)}`],
+			...(node
+				? [
+						[
+							node.kind === 'value' &&
+								typeof node.value === 'string' &&
+								node.value.startsWith('node'),
+							`Node action ${node.kind === 'value' ? `answered ${String(node.value)}` : answered(node)}`
+						] as const
+					]
+				: []),
+			...(image
+				? [
+						[
+							image.actual === image.expected,
+							`service image ${image.actual ?? 'unknown'}, passed ${image.expected}`
+						] as const
+					]
+				: [])
 		]
 	};
 }
@@ -109,6 +202,7 @@ export function rollout(observed: {
 	readonly poll: Poll;
 	readonly probeExit: number;
 	readonly updateState: string | undefined;
+	readonly updateStarted: string | undefined;
 }): Verdict {
 	const web = lines(observed.log).filter((line) => line.fqn === 'Web');
 	const updated = web.some((line) => line.text.startsWith('updat'));
@@ -134,7 +228,12 @@ export function rollout(observed: {
 					? 'no new task'
 					: `new task ${tasks.started.state} at ${tasks.started.at}, old task ${tasks.stopped.state} at ${tasks.stopped.at}`
 			],
-			pollPart(observed.poll),
+			pollPart(
+				observed.poll,
+				observed.updateStarted === undefined
+					? undefined
+					: Number(nanos(observed.updateStarted) / 1_000_000n)
+			),
 			[observed.probeExit === 0, `probe exit ${observed.probeExit}`],
 			[observed.updateState === 'completed', `update status ${observed.updateState ?? 'absent'}`]
 		]
@@ -147,6 +246,13 @@ export interface Reading {
 	readonly served: string | null;
 }
 
+type Variables = Readonly<Record<string, string>>;
+
+const changedNames = (before: Variables, after: Variables) =>
+	[...new Set([...Object.keys(before), ...Object.keys(after)])]
+		.filter((name) => before[name] !== after[name])
+		.sort();
+
 export function failedBuild(observed: {
 	readonly marker: string;
 	readonly exit: number;
@@ -154,8 +260,9 @@ export function failedBuild(observed: {
 	readonly before: Reading;
 	readonly after: Reading;
 	readonly answer: Answer;
+	readonly variables?: { readonly before: Variables; readonly after: Variables };
 }): Verdict {
-	const { before, after } = observed;
+	const { before, after, variables } = observed;
 	const parsed = lines(observed.log);
 	const has = (fqn: string, test: (text: string) => boolean) =>
 		parsed.some((line) => line.fqn === fqn && test(line.text));
@@ -166,6 +273,7 @@ export function failedBuild(observed: {
 	const changed = KEPT_ROWS.filter(
 		(row) => before.rows[row] === undefined || before.rows[row] !== after.rows[row]
 	);
+	const changedVariables = variables && changedNames(variables.before, variables.after);
 	return {
 		id: 'V3',
 		name: 'A failed image build stops the release before the function push',
@@ -189,7 +297,17 @@ export function failedBuild(observed: {
 			[
 				observed.answer.kind === 'not served',
 				`planted function ${observed.answer.kind === 'not served' ? observed.answer.detail : observed.answer.kind}`
-			]
+			],
+			...(variables && changedVariables
+				? [
+						[
+							Object.keys(variables.before).length > 0 && changedVariables.length === 0,
+							changedVariables.length === 0
+								? `${Object.keys(variables.before).length} backend variables unchanged`
+								: `backend variables changed: ${changedVariables.join(', ')}`
+						] as const
+					]
+				: [])
 		]
 	};
 }
@@ -224,16 +342,25 @@ export function exposure(observed: {
 }): Verdict {
 	const found = Object.entries(observed.places).flatMap(([place, text]) =>
 		Object.entries(observed.canaries)
-			.filter(([, value]) => text.includes(value))
+			.filter(([, value]) => value !== '' && text.includes(value))
 			.map(([name]) => `${name} in ${place}`)
 	);
 	const empty = Object.entries(observed.places)
 		.filter(([, text]) => text.trim() === '')
 		.map(([place]) => place);
+	const blank = Object.entries(observed.canaries)
+		.filter(([, value]) => value === '')
+		.map(([name]) => name);
 	return {
 		id: 'V5',
 		name: 'No secret reaches the Docker CLI arguments, the logs, the image or the state',
 		parts: [
+			[
+				blank.length === 0,
+				blank.length === 0
+					? `${Object.keys(observed.canaries).length} values searched`
+					: `no value to search for ${blank.join(', ')}`
+			],
 			[
 				empty.length === 0,
 				empty.length === 0 ? 'every place recorded' : `nothing recorded: ${empty.join(', ')}`
@@ -263,6 +390,223 @@ export function cleanup(observed: {
 	};
 }
 
+export function keptBackend(observed: {
+	readonly log: string;
+	readonly before: { readonly signedIn: boolean };
+	readonly after: { readonly signedIn: boolean };
+}): Verdict {
+	return {
+		id: 'V7',
+		name: 'An application release keeps the backend, its key and its data',
+		parts: [
+			plannedPart(observed.log, { Backend: 'noop', AdminKey: 'noop' }),
+			[
+				observed.before.signedIn && observed.after.signedIn,
+				`session written before the release ${observed.before.signedIn ? 'read' : 'not read'} before, ${observed.after.signedIn ? 'read' : 'not read'} after`
+			]
+		]
+	};
+}
+
+export interface Knobs {
+	readonly backend: {
+		readonly memory: number;
+		readonly memorySwap: number;
+		readonly stopSignal: string;
+		readonly annotation: string | undefined;
+		readonly environment: readonly string[];
+		readonly swapAtStart: string;
+		readonly swapAfterReload: string;
+	};
+	readonly web: {
+		readonly limits: { readonly memory: number; readonly init: boolean };
+		readonly swapAtStart: string;
+	};
+}
+
+export function knobs(
+	observed: Knobs,
+	expected: {
+		readonly backendMemory: number;
+		readonly webMemory: number;
+		readonly environment: Readonly<Record<string, string>>;
+	}
+): Verdict {
+	const { backend, web } = observed;
+	const missing = Object.entries(expected.environment)
+		.filter(([name, value]) => !backend.environment.includes(`${name}=${value}`))
+		.map(([name]) => name);
+	return {
+		id: 'V8',
+		name: 'The backend and the web task run with their memory, swap and stop knobs',
+		parts: [
+			[
+				backend.memory === expected.backendMemory && backend.memory === backend.memorySwap,
+				`backend Memory ${backend.memory}, MemorySwap ${backend.memorySwap}`
+			],
+			[backend.stopSignal === 'SIGINT', `backend StopSignal ${backend.stopSignal || 'unset'}`],
+			[
+				backend.annotation === 'uint64 0',
+				`backend MemorySwapMax annotation ${backend.annotation ?? 'absent'}`
+			],
+			[
+				missing.length === 0,
+				missing.length === 0
+					? `backend environment holds ${Object.keys(expected.environment).length} product entries`
+					: `backend environment lacks ${missing.join(', ')}`
+			],
+			[
+				backend.swapAtStart === '0' && backend.swapAfterReload === '0',
+				`backend memory.swap.max ${backend.swapAtStart} at start, ${backend.swapAfterReload} after daemon-reload`
+			],
+			[
+				web.limits.memory === expected.webMemory && web.limits.init,
+				`web service memory limit ${web.limits.memory}, init ${web.limits.init}`
+			],
+			[web.swapAtStart === '0', `web task memory.swap.max ${web.swapAtStart} at start`]
+		]
+	};
+}
+
+export function credentialFree(observed: {
+	readonly names: readonly string[];
+	readonly deployed: boolean;
+}): Verdict {
+	const held = observed.names.filter((name) => CLOUD_CREDENTIALS.test(name)).sort();
+	return {
+		id: 'V9',
+		name: 'The rehearsal deploys without a Cloudflare or Convex Cloud credential',
+		parts: [
+			[
+				held.length === 0,
+				held.length === 0 ? 'no cloud credential set' : `set: ${held.join(', ')}`
+			],
+			[
+				observed.deployed,
+				`first deploy ${observed.deployed ? 'serves the head' : 'serves nothing'}`
+			]
+		]
+	};
+}
+
+export interface Identity {
+	readonly backend: string;
+	readonly image: string;
+	readonly data: string;
+	readonly proxy: string;
+}
+
+export function appOnlyRelease(observed: {
+	readonly log: string;
+	readonly before: Identity;
+	readonly after: Identity;
+}): Verdict {
+	const same = (key: keyof Identity) =>
+		[
+			observed.before[key] !== '' && observed.before[key] === observed.after[key],
+			`${key} ${observed.before[key] || 'unknown'} -> ${observed.after[key] || 'unknown'}`
+		] as const;
+	return {
+		id: 'V10',
+		name: 'An application release leaves the backend, its volume and the proxy alone',
+		parts: [
+			same('backend'),
+			same('image'),
+			same('data'),
+			same('proxy'),
+			plannedPart(observed.log, { Backend: 'noop', BackendData: 'noop', Proxy: 'noop' })
+		]
+	};
+}
+
+export function failedMigration(observed: {
+	readonly exit: number;
+	readonly log: string;
+	readonly before: { readonly image: string | undefined; readonly marker: string };
+	readonly after: { readonly image: string | undefined; readonly served: string | null };
+	readonly recovery: {
+		readonly exit: number;
+		readonly marker: string;
+		readonly served: string | null;
+	};
+}): Verdict {
+	const pushed = lines(observed.log).some(
+		(line) => line.fqn === 'Functions' && line.text.startsWith('Pushing functions')
+	);
+	const planted = [PLANTED_FAILURE, START_NOT_RUNNING].some((text) => observed.log.includes(text));
+	const { before, after, recovery } = observed;
+	return {
+		id: 'V11',
+		name: 'A failure after the push keeps the web release, and the next release recovers',
+		parts: [
+			[
+				observed.exit !== 0 && pushed && planted,
+				`exit ${observed.exit}, Pushing functions ${pushed ? 'present' : 'absent'}, AfterPush ${planted ? 'failed on the planted migration' : 'did not fail on the planted migration'}`
+			],
+			[
+				before.image !== undefined &&
+					before.image === after.image &&
+					after.served === before.marker,
+				`image ${before.image ?? 'unknown'} -> ${after.image ?? 'unknown'}, previous marker ${after.served === before.marker ? 'served' : `not served (${after.served ?? 'nothing'})`}`
+			],
+			[
+				recovery.exit === 0 && recovery.served === recovery.marker,
+				`recovery exit ${recovery.exit}, its marker ${recovery.served === recovery.marker ? 'served' : `not served (${recovery.served ?? 'nothing'})`}`
+			]
+		]
+	};
+}
+
+export function productionGate(observed: {
+	readonly origin: string;
+	readonly stored: Variables;
+	readonly exit: number;
+	readonly log: string;
+}): Verdict {
+	const pushed = lines(observed.log).some(
+		(line) => line.fqn === 'Functions' && line.text.startsWith('Pushing functions')
+	);
+	const refused = INCOMPLETE_PROVIDER.test(observed.log);
+	return {
+		id: 'V12',
+		name: 'The production gates own the stack variables and refuse a backend with an incomplete provider',
+		parts: [
+			[
+				observed.stored.SITE_URL === observed.origin &&
+					observed.stored.CAPABILITY_PROFILE === 'production',
+				`SITE_URL ${observed.stored.SITE_URL ?? 'unset'}, CAPABILITY_PROFILE ${observed.stored.CAPABILITY_PROFILE ?? 'unset'}`
+			],
+			[
+				observed.exit !== 0 && refused && !pushed,
+				`exit ${observed.exit}, Prepare ${refused ? 'refused' : 'did not refuse'} the backend without ${GATE_FAULT}, Pushing functions ${pushed ? 'present' : 'absent'}`
+			]
+		]
+	};
+}
+
+export function internalReads(observed: {
+	readonly signedIn: boolean;
+	readonly page: string;
+	readonly publicQueries: number;
+}): Verdict {
+	const loaded = observed.page.includes(PREVIEW_ADMIN) && /hasPassword:true/.test(observed.page);
+	return {
+		id: 'A8',
+		name: 'A signed-in page reads the backend through CONVEX_INTERNAL_URL',
+		parts: [
+			[observed.signedIn, `preview admin ${observed.signedIn ? 'signed in' : 'did not sign in'}`],
+			[
+				loaded,
+				`settings page ${loaded ? 'holds the server-loaded account' : 'holds no server-loaded account'}`
+			],
+			[
+				observed.publicQueries === 0,
+				`${observed.publicQueries} queries reached the public backend address during the page load`
+			]
+		]
+	};
+}
+
 function summary(title: string, verdicts: readonly Verdict[]): string {
 	return [
 		`## ${title}`,
@@ -280,7 +624,7 @@ function summary(title: string, verdicts: readonly Verdict[]): string {
 	].join('\n');
 }
 
-const failure = (id: Verdict['id'], error: unknown): Verdict => ({
+const failure = (id: VerdictId, error: unknown): Verdict => ({
 	id,
 	name: 'Rehearsal step',
 	parts: [[false, error instanceof Error ? error.message : String(error)]]
@@ -289,16 +633,18 @@ const failure = (id: Verdict['id'], error: unknown): Verdict => ({
 const docker = (stage: Stage, args: readonly string[]) =>
 	stage.web.kind === 'docker'
 		? execFileSync('docker', ['-H', dockerHost(stage.web.endpoint), ...args], {
-				encoding: 'utf8'
+				encoding: 'utf8',
+				maxBuffer: 64 * 1024 * 1024
 			}).trim()
 		: '';
 
 const words = (text: string) => text.split('\n').filter(Boolean);
 
-async function fetchText(url: string): Promise<string | null> {
+async function fetchText(url: string, init: RequestInit = {}): Promise<string | null> {
 	try {
 		const response = await fetch(url, {
-			headers: { 'cache-control': 'no-cache' },
+			...init,
+			headers: { 'cache-control': 'no-cache', ...init.headers },
 			redirect: 'manual',
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 		});
@@ -318,36 +664,41 @@ async function servedVersion(stage: Stage): Promise<string | null> {
 	}
 }
 
-function poll(stage: Stage) {
-	const url = new URL('/_app/version.json', stage.origin).href;
-	const failures: string[] = [];
-	let requests = 0;
+export async function whilePolling<T>(
+	origin: string,
+	action: () => Promise<T>
+): Promise<{ readonly result: T; readonly poll: Poll }> {
+	const stop = poll(origin);
+	const result = await action().finally(stop);
+	return { result, poll: await stop() };
+}
+
+function poll(origin: string) {
+	const url = new URL('/_app/version.json', origin).href;
+	const samples: Sample[] = [];
 	let running = true;
 	const loop = (async () => {
 		while (running) {
-			const started = Date.now();
-			requests++;
-			try {
-				const response = await fetch(url, {
-					headers: { 'cache-control': 'no-cache' },
-					redirect: 'manual',
-					keepalive: false,
-					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-				});
-				await response.arrayBuffer();
-				if (!response.ok) failures.push(`${new Date().toISOString()} ${response.status}`);
-			} catch (error) {
-				failures.push(
-					`${new Date().toISOString()} ${error instanceof Error ? error.name : 'error'}`
-				);
-			}
-			await Bun.sleep(Math.max(0, POLL_INTERVAL_MS - (Date.now() - started)));
+			const at = Date.now();
+			const outcome = await fetch(url, {
+				headers: { 'cache-control': 'no-cache' },
+				redirect: 'manual',
+				keepalive: false,
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+			})
+				.then(async (response) => {
+					await response.arrayBuffer();
+					return response.status;
+				})
+				.catch((error: unknown) => (error instanceof Error ? error.name : 'error'));
+			samples.push({ at, ms: Date.now() - at, outcome });
+			await Bun.sleep(Math.max(0, POLL_INTERVAL_MS - (Date.now() - at)));
 		}
 	})();
 	return async (): Promise<Poll> => {
 		running = false;
 		await loop;
-		return { requests, failures };
+		return { samples };
 	};
 }
 
@@ -356,10 +707,27 @@ const service = (stage: Stage) => serviceName(stage, PRODUCT);
 const serviceField = (stage: Stage, template: string) =>
 	docker(stage, ['service', 'inspect', '--format', template, service(stage)]);
 
+function updateStatus(stage: Stage) {
+	const status: unknown = JSON.parse(serviceField(stage, '{{json .UpdateStatus}}') || 'null');
+	const field = (name: string) =>
+		isRecord(status) && typeof status[name] === 'string' ? status[name] : undefined;
+	return { updateState: field('State'), updateStarted: field('StartedAt') };
+}
+
 const runningTask = (stage: Stage) =>
 	words(
 		docker(stage, ['service', 'ps', '--filter', 'desired-state=running', '--quiet', service(stage)])
 	)[0];
+
+const taskContainer = (stage: Stage) =>
+	words(
+		docker(stage, [
+			'ps',
+			'--quiet',
+			'--filter',
+			`label=com.docker.swarm.service.name=${service(stage)}`
+		])
+	)[0] ?? '';
 
 function task(stage: Stage, id: string): Task {
 	const [state = '', at = ''] = docker(stage, [
@@ -380,16 +748,94 @@ interface Deploy {
 
 interface Run {
 	readonly stage: Stage;
+	readonly shape: Shape;
+	readonly sha: string;
 	readonly env: NodeJS.ProcessEnv;
 	readonly logs: string[];
+}
+
+async function dockerCommand(
+	args: readonly string[],
+	env: NodeJS.ProcessEnv,
+	stdout: 'pipe' | 'ignore' | number
+) {
+	const child = Bun.spawn(['docker', ...args], {
+		cwd: REPO_ROOT,
+		env,
+		stdin: 'ignore',
+		stdout,
+		stderr: 'inherit'
+	});
+	const [output, exit] = await Promise.all([
+		child.stdout instanceof ReadableStream ? new Response(child.stdout).text() : '',
+		child.exited
+	]);
+	if (exit !== 0) throw new Error(`docker ${args[0]} exited with ${exit}.`);
+	return output.trim();
+}
+
+export async function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): Promise<string> {
+	const { stage } = run;
+	const backend = stage.backend;
+	if (backend.kind !== 'selfHosted')
+		throw new Error(`Stage ${stage.name} has no self-hosted backend.`);
+	const map = imageBuildEnv({
+		build: stage.build,
+		origin: stage.origin,
+		sha: run.sha,
+		convex: { url: backend.url, siteUrl: backend.siteUrl }
+	});
+	const dir = mkdtempSync(path.join(tmpdir(), 'selfhost-image-'));
+	const tag = `${REGISTRY}/${service(stage)}:${randomUUID()}`;
+	try {
+		const buildenv = path.join(dir, 'buildenv');
+		writeFileSync(buildenv, map.lines, { mode: 0o600 });
+		await dockerCommand(
+			[
+				'build',
+				...IMAGE_BUILD_OPTIONS,
+				'--file',
+				'docker/node.Dockerfile',
+				'--secret',
+				`id=buildenv,src=${buildenv}`,
+				'--build-arg',
+				`BUILD_ENV_HASH=${map.hash}`,
+				'--tag',
+				tag,
+				'.'
+			],
+			run.env,
+			2
+		);
+		await dockerCommand(['push', '--quiet', tag], run.env, 'ignore');
+		const digests = await dockerCommand(
+			['image', 'inspect', '--format', '{{json .RepoDigests}}', tag],
+			run.env,
+			'pipe'
+		);
+		const digest = (JSON.parse(digests) as string[]).find((ref) =>
+			ref.startsWith(`${REGISTRY}/${service(stage)}@sha256:`)
+		);
+		if (!digest) throw new Error(`docker push of ${tag} named no digest.`);
+		return digest;
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 }
 
 async function deploy(run: Run, change: () => () => void): Promise<Deploy> {
 	const undo = change();
 	try {
+		const image = run.shape === 'external' ? { DEPLOY_WEB_IMAGE: await buildImage(run) } : {};
 		const child = Bun.spawn(
 			[process.execPath, path.join(INFRA_ROOT, 'deploy.ts'), '--stage', run.stage.name],
-			{ cwd: REPO_ROOT, env: run.env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }
+			{
+				cwd: REPO_ROOT,
+				env: { ...run.env, ...image },
+				stdin: 'ignore',
+				stdout: 'pipe',
+				stderr: 'pipe'
+			}
 		);
 		const [stdout, stderr, exit] = await Promise.all([
 			tee(child.stdout, process.stdout),
@@ -403,6 +849,8 @@ async function deploy(run: Run, change: () => () => void): Promise<Deploy> {
 		undo();
 	}
 }
+
+const unchanged = () => () => undefined;
 
 const writeMarker = (marker: string) => () => {
 	writeFileSync(MARKER_FILE, `${marker}\n`);
@@ -425,35 +873,75 @@ const plantFailedBuild = (marker: string) => () => {
 	return () => restore(saved);
 };
 
+const plantFailedMigration = (marker: string) => () => {
+	const undoMarker = writeMarker(marker)();
+	const gate = readFileSync(MIGRATION_FILE, 'utf8');
+	writeFileSync(MIGRATION_FILE, plantFailure(gate));
+	return () => {
+		writeFileSync(MIGRATION_FILE, gate);
+		undoMarker();
+	};
+};
+
+const NODE_GROUP = path.join(BACKEND_ROOT, 'confect', 'selfhostNode');
+
+const NODE_ACTION_FILES = {
+	[`${NODE_GROUP}.spec.ts`]: `import { FunctionSpec, GroupSpec } from '@confect/core';
+import * as Schema from 'effect/Schema';
+
+export default GroupSpec.makeNode().addFunction(
+	FunctionSpec.publicNodeAction({ name: 'runtime', returns: () => Schema.String })
+);
+`,
+	[`${NODE_GROUP}.impl.ts`]: `import { FunctionImpl, GroupImpl } from './_generated/server';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import spec from './selfhostNode.spec';
+
+export default GroupImpl.make(spec).pipe(
+	Layer.provide([
+		FunctionImpl.make(spec, 'runtime', () => Effect.sync(() => \`node \${process.version}\`))
+	]),
+	GroupImpl.finalize
+);
+`
+};
+
+export function plantNodeAction(): void {
+	for (const [file, source] of Object.entries(NODE_ACTION_FILES)) writeFileSync(file, source);
+}
+
+const backendUrl = (stage: Stage, state: unknown) =>
+	stage.backend.kind === 'selfHosted'
+		? stage.backend.url
+		: (() => {
+				const backend = entry(state, 'Backend', stage.name);
+				return isRecord(backend) && isRecord(backend.attr) ? backend.attr.url : undefined;
+			})();
+
 async function read(run: Run): Promise<Reading & { readonly convexUrl: unknown }> {
-	const state = await stageState(run.env, STAGE);
-	const backend = entry(state, 'Backend', STAGE);
+	const state = await stageState(run.env, run.stage.name);
 	const row = (fqn: (typeof KEPT_ROWS)[number]) => {
-		const value = entry(state, fqn, STAGE);
+		const value = entry(state, fqn, run.stage.name);
 		return value === undefined ? undefined : JSON.stringify(value);
 	};
 	return {
 		rows: { Functions: row('Functions'), AfterPush: row('AfterPush'), Web: row('Web') },
 		image: serviceField(run.stage, '{{.Spec.TaskTemplate.ContainerSpec.Image}}') || undefined,
 		served: await servedVersion(run.stage),
-		convexUrl: isRecord(backend) && isRecord(backend.attr) ? backend.attr.url : undefined
+		convexUrl: backendUrl(run.stage, state)
 	};
 }
 
-async function query(convexUrl: unknown): Promise<Parameters<typeof firstRelease>[0]['query']> {
-	if (typeof convexUrl !== 'string' || !convexUrl.startsWith('https://'))
-		return { kind: 'no answer' };
+async function call(convexUrl: unknown, kind: 'query' | 'action', path: string): Promise<Query> {
+	if (!backendOrigin(convexUrl)) return { kind: 'no answer' };
 	try {
-		const response = await fetch(new URL('/api/query', convexUrl).href, {
+		const response = await fetch(new URL(`/api/${kind}`, convexUrl).href, {
 			method: 'POST',
 			redirect: 'error',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({
-				path: 'capabilities:getUsability',
-				format: 'convex_encoded_json',
-				args: [{}]
-			}),
-			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+			body: JSON.stringify({ path, format: 'convex_encoded_json', args: [{}] }),
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 3)
 		});
 		const body: unknown = await response.json();
 		return isRecord(body) && body.status === 'success'
@@ -476,49 +964,253 @@ function recordedDocker(dir: string) {
 	return { bin, args: () => readFileSync(log, 'utf8') };
 }
 
-async function rehearse(stage: Stage, sha: string): Promise<Verdict[]> {
+async function adminKey(run: Run): Promise<string> {
+	const { backend } = run.stage;
+	if (backend.kind !== 'selfHosted') throw new Error('A Convex Cloud stage has no admin key.');
+	if (backend.form === 'external') return Redacted.value(backend.adminKey);
+	const revealed = JSON.stringify(
+		await alchemyState(run.env, `${STACK_NAME}/${run.stage.name}/AdminKey`, true)
+	);
+	const instance = `${PRODUCT.name}-${run.stage.name}`;
+	const key = new RegExp(`${instance}${MIGRATED_KEY.source}`).exec(revealed)?.[0];
+	if (!key) throw new Error('The stage state holds no admin key.');
+	return key;
+}
+
+function convex(run: Run, key: string, args: readonly string[]): string {
+	const { backend } = run.stage;
+	if (backend.kind !== 'selfHosted') throw new Error('A Convex Cloud stage takes no admin key.');
+	const result = spawnSync('bunx', ['convex', ...args], {
+		cwd: WEB_ROOT,
+		encoding: 'utf8',
+		env: {
+			...run.env,
+			CONVEX_DEPLOY_KEY: '',
+			CONVEX_DEPLOYMENT: '',
+			CONVEX_SELF_HOSTED_URL: backend.url,
+			CONVEX_SELF_HOSTED_ADMIN_KEY: key
+		},
+		stdio: ['ignore', 'pipe', 'pipe']
+	});
+	if (result.status !== 0)
+		throw new Error(`convex ${args.slice(0, 2).join(' ')} exited ${result.status}.`);
+	return result.stdout;
+}
+
+const variables = (run: Run, key: string): Variables =>
+	Object.fromEntries(
+		convex(run, key, ['env', 'list', '--include-values'])
+			.split('\n')
+			.flatMap((line) => {
+				const separator = line.indexOf('=');
+				return separator > 0 ? [[line.slice(0, separator), line.slice(separator + 1)]] : [];
+			})
+	);
+
+async function signIn(stage: Stage, password: string): Promise<string | undefined> {
+	try {
+		const response = await fetch(new URL('/api/auth/sign-in/email', stage.origin).href, {
+			method: 'POST',
+			redirect: 'manual',
+			headers: { 'content-type': 'application/json', origin: stage.origin },
+			body: JSON.stringify({ email: PREVIEW_ADMIN, password }),
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 3)
+		});
+		const cookies = response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
+		return response.ok && cookies.length > 0 ? cookies.join('; ') : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+const settingsPage = async (stage: Stage, cookie: string | undefined) =>
+	cookie === undefined
+		? ''
+		: ((await fetchText(new URL('/en/app/settings', stage.origin).href, {
+				headers: { cookie }
+			})) ?? '');
+
+const signedIn = async (stage: Stage, cookie: string | undefined) =>
+	(await settingsPage(stage, cookie)).includes(PREVIEW_ADMIN);
+
+function publicQueries(stage: Stage, since: string): number {
+	const proxy = `${PRODUCT.name}-${stage.name}-proxy`;
+	return docker(stage, ['logs', '--since', since, proxy])
+		.split('\n')
+		.filter((line) => line.includes('"uri":"/api/query') && line.includes(':3210')).length;
+}
+
+function identity(stage: Stage): Identity {
+	const inspect = (args: readonly string[]) => {
+		try {
+			return docker(stage, args);
+		} catch {
+			return '';
+		}
+	};
+	const backend = backendName(stage, PRODUCT);
+	return {
+		backend: inspect(['inspect', '--format', '{{.Id}}', backend]),
+		image: inspect(['inspect', '--format', '{{.Image}}', backend]),
+		data: inspect(['volume', 'inspect', '--format', '{{.CreatedAt}}', `${backend}-data`]),
+		proxy: inspect(['inspect', '--format', '{{.Id}}', `${PRODUCT.name}-${stage.name}-proxy`])
+	};
+}
+
+const bytes = (size: string) => {
+	const match = /^(\d+)([kmg])?$/i.exec(size);
+	const unit = { k: 1024, m: 1024 ** 2, g: 1024 ** 3 }[match?.[2]?.toLowerCase() ?? ''] ?? 1;
+	return Number(match?.[1] ?? 0) * unit;
+};
+
+function readKnobs(stage: Stage): Knobs {
+	const backend = backendName(stage, PRODUCT);
+	const inspected = JSON.parse(docker(stage, ['inspect', backend])) as Array<{
+		HostConfig: { Memory: number; MemorySwap: number; Annotations?: Record<string, string> };
+		Config: { StopSignal?: string; Env?: string[] };
+	}>;
+	const container = inspected[0];
+	const swap = (name: string) =>
+		docker(stage, ['exec', name, 'cat', '/sys/fs/cgroup/memory.swap.max']);
+	const webSwap = swap(taskContainer(stage));
+	const backendSwap = swap(backend);
+	const reload = spawnSync('sudo', ['-n', 'systemctl', 'daemon-reload'], { encoding: 'utf8' });
+	const afterReload =
+		reload.status === 0 ? swap(backend) : `not read (daemon-reload exited ${reload.status})`;
+	const limits = JSON.parse(
+		serviceField(stage, '{{json .Spec.TaskTemplate.Resources.Limits}}') || '{}'
+	) as { MemoryBytes?: number };
+	return {
+		backend: {
+			memory: container?.HostConfig.Memory ?? 0,
+			memorySwap: container?.HostConfig.MemorySwap ?? 0,
+			stopSignal: container?.Config.StopSignal ?? '',
+			annotation: container?.HostConfig.Annotations?.['org.systemd.property.MemorySwapMax'],
+			environment: container?.Config.Env ?? [],
+			swapAtStart: backendSwap,
+			swapAfterReload: afterReload
+		},
+		web: {
+			limits: {
+				memory: limits.MemoryBytes ?? 0,
+				init: serviceField(stage, '{{.Spec.TaskTemplate.ContainerSpec.Init}}') === 'true'
+			},
+			swapAtStart: webSwap
+		}
+	};
+}
+
+function stateFiles(run: Run): string {
+	const dir = path.join(INFRA_ROOT, '.alchemy', 'state', STACK_NAME, run.stage.name);
+	return existsSync(dir)
+		? readdirSync(dir, { recursive: true, withFileTypes: true })
+				.filter((item) => item.isFile())
+				.map((item) => readFileSync(path.join(item.parentPath, item.name), 'utf8'))
+				.join('\n')
+		: '';
+}
+
+async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdict[]> {
 	const dir = mkdtempSync(path.join(tmpdir(), 'selfhost-'));
 	try {
 		docker(stage, ['run', '--detach', '--name', BYSTANDER, BYSTANDER_IMAGE, 'sleep', 'infinity']);
 		const recorded = recordedDocker(dir);
 		const canaries = Object.fromEntries(
-			CANARY_NAMES.map((name) => [name, `canary-${randomUUID()}`])
+			CANARY_NAMES.map((name) => [name, process.env[name] || `canary-${randomUUID()}`])
 		);
 		const run: Run = {
 			stage,
+			shape,
+			sha,
 			env: { ...process.env, ...canaries, DOCKER_BIN: recorded.bin },
 			logs: []
 		};
 		const verdicts: Verdict[] = [];
-		const step = async (id: Verdict['id'], body: () => Promise<Verdict>) => {
+		const step = async (id: VerdictId, body: () => Promise<Verdict>) => {
 			verdicts.push(await body().catch((error: unknown) => failure(id, error)));
 		};
+		const selfHosted = shape !== 'mixed';
+		const key = selfHosted ? await adminKey(run) : '';
+		const first = await read(run);
 
-		await step('V1', async () => {
-			const first = await read(run);
-			return firstRelease({ sha, served: first.served, query: await query(first.convexUrl) });
-		});
+		if (selfHosted)
+			await step('V9', async () =>
+				credentialFree({
+					names: Object.keys(process.env).filter((name) => process.env[name]),
+					deployed: first.served === sha
+				})
+			);
 
-		await step('V3', async () => {
-			const before = await read(run);
-			const marker = `selfhost-${randomUUID()}`;
-			const attempt = await deploy(run, plantFailedBuild(marker));
-			const after = await read(run);
-			return failedBuild({
-				marker,
-				...attempt,
-				before,
-				after,
-				answer: await plantedAnswer(before.convexUrl, marker)
+		await step('V1', async () =>
+			firstRelease({
+				sha,
+				served: first.served,
+				query: await call(first.convexUrl, 'query', 'capabilities:getUsability'),
+				...(shape === 'managed' && {
+					node: await call(first.convexUrl, 'action', 'selfhostNode:runtime')
+				}),
+				...(shape === 'external' && {
+					image: { expected: process.env.DEPLOY_WEB_IMAGE ?? '', actual: first.image }
+				})
+			})
+		);
+
+		const password = process.env.PREVIEW_ADMIN_PASSWORD ?? '';
+		const cookie = shape === 'managed' ? await signIn(stage, password) : undefined;
+		if (shape === 'managed')
+			await step('A8', async () => {
+				const since = new Date().toISOString();
+				const page = await settingsPage(stage, cookie);
+				return internalReads({
+					signedIn: cookie !== undefined,
+					page,
+					publicQueries: publicQueries(stage, since)
+				});
 			});
-		});
+
+		if (shape === 'external')
+			await step('V12', async () => {
+				const stored = variables(run, key);
+				const value = stored[GATE_FAULT];
+				if (!value) throw new Error(`The backend holds no ${GATE_FAULT} to restore.`);
+				convex(run, key, ['env', 'remove', GATE_FAULT]);
+				try {
+					const attempt = await deploy(run, unchanged);
+					return productionGate({ origin: stage.origin, stored, ...attempt });
+				} finally {
+					convex(run, key, ['env', 'set', GATE_FAULT, value]);
+				}
+			});
+
+		if (shape !== 'external')
+			await step('V3', async () => {
+				const before = await read(run);
+				const variablesBefore = selfHosted ? variables(run, key) : undefined;
+				const marker = `selfhost-${randomUUID()}`;
+				const attempt = await deploy(run, plantFailedBuild(marker));
+				const after = await read(run);
+				return failedBuild({
+					marker,
+					...attempt,
+					before,
+					after,
+					answer: await plantedAnswer(before.convexUrl, marker),
+					...(variablesBefore && {
+						variables: { before: variablesBefore, after: variables(run, key) }
+					})
+				});
+			});
 
 		const marker = `selfhost-${randomUUID()}`;
+		const kept = shape === 'managed' ? identity(stage) : undefined;
+		const sessionBefore = shape === 'managed' && (await signedIn(stage, cookie));
+		let markerLog = '';
 		await step('V2', async () => {
 			const old = runningTask(stage);
-			const stop = poll(stage);
-			const attempt = await deploy(run, writeMarker(marker));
-			const polled = await stop();
+			const { result: attempt, poll: polled } = await whilePolling(stage.origin, () =>
+				deploy(run, writeMarker(marker))
+			);
+			markerLog = attempt.log;
 			const current = runningTask(stage);
 			const probe = Bun.spawnSync(
 				[process.execPath, path.join(INFRA_ROOT, 'probe.ts'), '--stage', stage.name, '--sha', sha],
@@ -534,15 +1226,27 @@ async function rehearse(stage: Stage, sha: string): Promise<Verdict[]> {
 						: undefined,
 				poll: polled,
 				probeExit: probe.exitCode,
-				updateState:
-					serviceField(stage, '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}') || undefined
+				...updateStatus(stage)
 			});
 		});
 
+		if (shape === 'managed' && kept) {
+			await step('V7', async () =>
+				keptBackend({
+					log: markerLog,
+					before: { signedIn: sessionBefore },
+					after: { signedIn: await signedIn(stage, cookie) }
+				})
+			);
+			await step('V10', async () =>
+				appOnlyRelease({ log: markerLog, before: kept, after: identity(stage) })
+			);
+		}
+
 		await step('V4', async () => {
-			const stop = poll(stage);
-			const attempt = await deploy(run, crashAtStart(`selfhost-${randomUUID()}`));
-			const polled = await stop();
+			const { result: attempt, poll: polled } = await whilePolling(stage.origin, () =>
+				deploy(run, crashAtStart(`selfhost-${randomUUID()}`))
+			);
 			return crashedRollout({
 				...attempt,
 				marker,
@@ -551,10 +1255,48 @@ async function rehearse(stage: Stage, sha: string): Promise<Verdict[]> {
 			});
 		});
 
+		if (shape === 'managed')
+			await step('V8', async () =>
+				knobs(readKnobs(stage), {
+					backendMemory: bytes(PRODUCT.backend.memory),
+					webMemory: bytes(PRODUCT.web.memory),
+					environment: { ...PRODUCT.backend.environment, ...PRODUCT.backend.previewEnvironment }
+				})
+			);
+
+		if (selfHosted)
+			await step('V11', async () => {
+				const before =
+					serviceField(stage, '{{.Spec.TaskTemplate.ContainerSpec.Image}}') || undefined;
+				const attempt = await deploy(run, plantFailedMigration(`selfhost-${randomUUID()}`));
+				const after = {
+					image: serviceField(stage, '{{.Spec.TaskTemplate.ContainerSpec.Image}}') || undefined,
+					served: await fetchText(new URL(MARKER_PATH, stage.origin).href)
+				};
+				const recovered = `selfhost-${randomUUID()}`;
+				const recovery = await deploy(run, writeMarker(recovered));
+				return failedMigration({
+					...attempt,
+					before: { image: before, marker },
+					after,
+					recovery: {
+						exit: recovery.exit,
+						marker: recovered,
+						served: await fetchText(new URL(MARKER_PATH, stage.origin).href)
+					}
+				});
+			});
+
 		await step('V5', async () => {
 			const image = serviceField(stage, '{{.Spec.TaskTemplate.ContainerSpec.Image}}');
+			const secrets: Record<string, string> = {
+				...(selfHosted && { 'admin key': key }),
+				...(managedBackend(stage) && {
+					CONVEX_INSTANCE_SECRET: process.env.CONVEX_INSTANCE_SECRET ?? ''
+				})
+			};
 			return exposure({
-				canaries,
+				canaries: { ...canaries, ...secrets },
 				places: {
 					'Docker CLI arguments': recorded.args(),
 					'deploy logs': run.logs.join('\n'),
@@ -565,11 +1307,14 @@ async function rehearse(stage: Stage, sha: string): Promise<Verdict[]> {
 						'{{.CreatedBy}}',
 						image
 					]),
-					'stack state': JSON.stringify(await stageState(process.env, STAGE))
+					'stack state':
+						process.env.DEPLOY_STATE === 'local'
+							? stateFiles(run)
+							: JSON.stringify(await stageState(process.env, stage.name))
 				}
 			});
 		});
-		return verdicts.sort((a, b) => a.id.localeCompare(b.id));
+		return verdicts;
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -608,22 +1353,41 @@ function report(title: string, verdicts: readonly Verdict[]): number {
 	return verdicts.every(passed) ? 0 : 1;
 }
 
+const isStage = (name: string): name is StageName => name in SHAPES;
+
 async function main(argv: readonly string[]): Promise<number> {
 	const { values, positionals } = parseArgs({
 		args: [...argv],
-		options: { stage: { type: 'string', default: STAGE }, sha: { type: 'string' } },
+		options: { stage: { type: 'string' }, sha: { type: 'string' } },
 		allowPositionals: true,
 		strict: true
 	});
-	if (values.stage !== STAGE)
-		throw new Error(`The rehearsal plants faults on stage ${STAGE} only.`);
-	const stage = resolveStage(STAGE, process.env, (_kind, platformUrl) => platformUrl);
-	if (stage.web.kind !== 'docker') throw new Error(`Stage ${STAGE} has no Docker web target.`);
+	const name = values.stage ?? '';
+	if (!isStage(name))
+		throw new Error(
+			`The rehearsal plants faults on stages ${Object.keys(SHAPES).join(', ')} only.`
+		);
+	const shape = SHAPES[name];
+	const stage = resolveStage(name, process.env, (_kind, platformUrl) => platformUrl);
+	if (stage.web.kind !== 'docker') throw new Error(`Stage ${name} has no Docker web target.`);
 	const [command = 'rehearse'] = positionals;
-	if (command === 'cleanup') return report('Self-hosted web cleanup', [leftovers(stage)]);
-	if (command !== 'rehearse') throw new Error(`Unknown command ${command}.`);
-	if (!values.sha) throw new Error('--sha is required.');
-	return report('Self-hosted web rehearsal', await rehearse(stage, values.sha));
+	const title = `Self-hosted ${shape} rehearsal`;
+	switch (command) {
+		case 'cleanup':
+			return report(`${title} cleanup`, [leftovers(stage)]);
+		case 'plant':
+			plantNodeAction();
+			return 0;
+		case 'image':
+			if (!values.sha) throw new Error('--sha is required.');
+			console.log(await buildImage({ stage, sha: values.sha, env: process.env }));
+			return 0;
+		case 'rehearse':
+			if (!values.sha) throw new Error('--sha is required.');
+			return report(title, await rehearse(stage, shape, values.sha));
+		default:
+			throw new Error(`Unknown command ${command}.`);
+	}
 }
 
 if (import.meta.main) {

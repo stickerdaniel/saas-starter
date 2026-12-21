@@ -374,6 +374,7 @@ test('two users each read their own account', async ({ page, request }) => {
 });
 
 test('two users each post as themselves', async ({ page, request }) => {
+	test.skip(process.env.E2E_AUTUMN === 'offline', 'Autumn rejects the billing key of this stage');
 	const usability = await convexClient().query(api.capabilities.getUsability, {});
 	test.skip(
 		!usability.billing.usable,

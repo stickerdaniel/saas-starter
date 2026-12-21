@@ -38,6 +38,9 @@ jobs:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      CONVEX_SELF_HOSTED_ADMIN_KEY: ${{ secrets.CONVEX_SELF_HOSTED_ADMIN_KEY }}
+      CONVEX_INSTANCE_SECRET: ${{ secrets.CONVEX_INSTANCE_SECRET }}
+      CONVEX_POSTGRES_URL: ${{ secrets.CONVEX_POSTGRES_URL }}
 
   pull-request:
     name: Preview
@@ -116,9 +119,7 @@ jobs:
 
   selfhost:
     name: Self-hosted web
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch'
     concurrency:
       group: deploy-selfhost-web
       cancel-in-progress: false
@@ -136,14 +137,12 @@ jobs:
       DO_NOT_TRACK: '1'
       NODE_OPTIONS: --max-old-space-size=4096
       STAGE: selfhost-web
-      STAGE_SHA: ${{ github.event.pull_request.head.sha }}
+      STAGE_SHA: ${{ github.sha }}
       DEPLOY_DOCKER_ENDPOINT: host=unix:///var/run/docker.sock
       DEPLOY_ORIGIN: http://127.0.0.1:8088
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Check the checked-out commit
@@ -151,23 +150,15 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
-      - name: Select the change
-        id: trigger
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: bun infra/shape-trigger.ts --jobs selfhost --base "$BASE_SHA" --head "$STAGE_SHA" >> "$GITHUB_OUTPUT"
-
       - name: Start a single-node swarm
-        if: steps.trigger.outputs.deploy == 'true'
         run: docker swarm init --advertise-addr 127.0.0.1
 
       - name: Rehearse stage selfhost-web
         id: stage
-        if: steps.trigger.outputs.deploy == 'true'
         uses: ./.github/actions/deploy-stage
         with:
           stage: selfhost-web
-          sha: ${{ github.event.pull_request.head.sha }}
+          sha: ${{ github.sha }}
           environment: preview
         env: &selfhost
           GITHUB_TOKEN: ${{ github.token }}
@@ -191,7 +182,7 @@ jobs:
         uses: ./.github/actions/deploy-stage
         with:
           stage: selfhost-web
-          sha: ${{ github.event.pull_request.head.sha }}
+          sha: ${{ github.sha }}
           entry: destroy
           environment: preview
         env: *selfhost

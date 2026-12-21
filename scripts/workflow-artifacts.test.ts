@@ -63,6 +63,7 @@ interface UploadStep {
 }
 
 interface StepDocument {
+	inputs?: Record<string, { default?: string }>;
 	jobs?: Record<string, WorkflowJob>;
 	runs?: { steps?: WorkflowStep[] };
 }
@@ -81,7 +82,11 @@ function uploadSteps(file: string, source: string): UploadStep[] {
 		.map((step) => ({
 			file,
 			stepName: step.name ?? '(unnamed)',
-			artifactName: step.with?.name ?? null,
+			artifactName:
+				step.with?.name?.replace(
+					/\$\{\{\s*inputs\.([\w-]+)\s*\}\}/g,
+					(expression, input: string) => document.inputs?.[input]?.default ?? expression
+				) ?? null,
 			retentionDays: step.with?.['retention-days'] ?? null
 		}));
 }
@@ -134,12 +139,15 @@ describe('workflow artifact retention', () => {
 			'              retention-days: 4'
 		].join('\n');
 		const action = [
+			'inputs:',
+			'  evidence:',
+			'    default: composite',
 			'runs:',
 			'  using: composite',
 			'  steps:',
 			'    - uses: actions/upload-artifact@v7',
 			'      with:',
-			'        name: composite',
+			'        name: ${{ inputs.evidence }}',
 			'        retention-days: 3'
 		].join('\n');
 

@@ -7,6 +7,7 @@ import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { PRODUCT, STACK_NAME, type DockerWeb } from './product.ts';
 import { dockerHost } from './infra-revision.ts';
 import { cloudflareWorker, resolveStage } from './stage.ts';
+import { webRuntimeEnv } from './targets/docker.ts';
 
 export const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
 
@@ -91,7 +92,10 @@ export interface ProbeDeps {
 	readonly env: NodeJS.ProcessEnv;
 	readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
 	readonly readState: (statePath: string, reveal: boolean) => Promise<unknown>;
-	readonly runtimeBindingNames: (input: AppStageInput) => readonly string[];
+	readonly runtimeBindingNames: (
+		input: AppStageInput,
+		env: Readonly<Record<string, string>>
+	) => readonly string[];
 	readonly service: (endpoint: string, name: string) => Promise<ServiceState>;
 	readonly cloudflareApi: string;
 	readonly routeWait: {
@@ -274,7 +278,7 @@ export async function probe(
 			if (!Array.isArray(bindings)) return 'Cloudflare listed no bindings';
 			const names = new Set(bindings.map((binding) => String(field(binding, 'name'))));
 			const expected = new Set([
-				...deps.runtimeBindingNames({ build: stage.build, origin: outputs.siteUrl, sha }),
+				...deps.runtimeBindingNames({ build: stage.build, origin: outputs.siteUrl, sha }, {}),
 				...PLATFORM_BINDINGS,
 				...ALCHEMY_BINDINGS
 			]);
@@ -324,12 +328,15 @@ export async function probe(
 		'environment names': async () => {
 			const names = new Set((await service()).environment);
 			const expected = new Set([
-				...deps.runtimeBindingNames({
-					runtime: 'node',
-					build: stage.build,
-					origin: outputs.siteUrl,
-					sha
-				}),
+				...deps.runtimeBindingNames(
+					{
+						runtime: 'node',
+						build: stage.build,
+						origin: outputs.siteUrl,
+						sha
+					},
+					webRuntimeEnv(stage)
+				),
 				...Object.keys(
 					productWeb.environment({
 						stage: name,
@@ -390,7 +397,7 @@ export async function probe(
 	return { outputs, findings, tolerated: toleratedBound };
 }
 
-async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
+export async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
 	const child = Bun.spawn(
 		[...ALCHEMY_CLI, 'state', 'read', statePath, ...(reveal ? ['--reveal'] : [])],
 		{
@@ -453,8 +460,8 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 	env,
 	fetch: (url, init) => fetch(url, init),
 	readState: (statePath, reveal) => alchemyState(env, statePath, reveal),
-	runtimeBindingNames: (input) => {
-		const { vars, secrets } = appRuntime(input);
+	runtimeBindingNames: (input, env) => {
+		const { vars, secrets } = appRuntime(input, env);
 		return [...Object.keys(vars), ...Object.keys(secrets)];
 	},
 	service: dockerService,

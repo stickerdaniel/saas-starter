@@ -1,18 +1,37 @@
 import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { NOTE_DASH } from './rehearsal.ts';
+import { PLANTED_FAILURE, START_NOT_RUNNING } from './recovery.ts';
 import {
+	appOnlyRelease,
 	cleanup,
 	crashedRollout,
+	credentialFree,
 	exposure,
 	failedBuild,
+	failedMigration,
 	firstRelease,
+	internalReads,
+	keptBackend,
+	knobs,
 	nanos,
 	passed,
+	productionGate,
 	rollout,
+	type Identity,
+	type Knobs,
 	type Poll,
 	type Reading,
-	type Verdict
+	type Sample,
+	type Verdict,
+	buildImage,
+	REGISTRY,
+	whilePolling
 } from './selfhost.ts';
+import { resolveStage } from './stage.ts';
 
 const SHA = '54c8cfcbc98d1a62d09d07f5ef8791fe154c6f3c';
 const MARKER = 'selfhost-5f0c6a1e-7d2b-4c3a-9e8f-1a2b3c4d5e6f';
@@ -24,7 +43,19 @@ const line = (fqn: string, text: string, level = 'INFO') =>
 const failing = (verdict: Verdict) =>
 	verdict.parts.filter(([ok]) => !ok).map(([, observed]) => observed);
 
-const quiet: Poll = { requests: 612, failures: [] };
+const sample = (at: string, ms: number, outcome: number | string): Sample => ({
+	at: Date.parse(at),
+	ms,
+	outcome
+});
+
+const quiet: Poll = {
+	samples: Array.from({ length: 612 }, (_, index) => ({
+		at: Date.parse('2026-12-20T12:13:00.000Z') + index * 100,
+		ms: 4,
+		outcome: 200
+	}))
+};
 
 describe('first release (V1)', () => {
 	const query = {
@@ -41,6 +72,33 @@ describe('first release (V1)', () => {
 			'version.json serves nothing'
 		]);
 	});
+
+	it('fails a backend whose Node action does not run', () => {
+		const node = { kind: 'not served', detail: 'answered 500' } as const;
+		expect(failing(firstRelease({ sha: SHA, served: SHA, query, node }))).toEqual([
+			'Node action answered 500'
+		]);
+		const isolate = { kind: 'value', value: null } as const;
+		expect(failing(firstRelease({ sha: SHA, served: SHA, query, node: isolate }))).toEqual([
+			'Node action answered null'
+		]);
+		const ran = { kind: 'value', value: 'node v22.21.1' } as const;
+		expect(failing(firstRelease({ sha: SHA, served: SHA, query, node: ran }))).toEqual([]);
+	});
+
+	it('fails a release that serves another image than the passed one', () => {
+		const passedImage = '127.0.0.1:5000/saas-starter-selfhost-external-web@sha256:9f1c';
+		expect(
+			failing(
+				firstRelease({
+					sha: SHA,
+					served: SHA,
+					query,
+					image: { expected: passedImage, actual: 'saas-starter-selfhost-external-web:2' }
+				})
+			)
+		).toEqual([`service image saas-starter-selfhost-external-web:2, passed ${passedImage}`]);
+	});
 });
 
 describe('second release (V2)', () => {
@@ -56,8 +114,11 @@ describe('second release (V2)', () => {
 		tasks: startFirst,
 		poll: quiet,
 		probeExit: 0,
-		updateState: 'completed'
+		updateState: 'completed',
+		updateStarted: '2026-12-20T12:13:27.512480221Z'
 	};
+	const pollText = (verdict: Verdict) =>
+		verdict.parts.map(([, observed]) => observed).find((observed) => observed.startsWith('poll'));
 
 	it('passes a start-first update', () => {
 		expect(failing(rollout(release))).toEqual([]);
@@ -81,10 +142,57 @@ describe('second release (V2)', () => {
 	});
 
 	it('fails a failed request during the update and a rolled back update', () => {
-		const poll = { requests: 598, failures: ['2026-12-20T12:13:31.004Z 502'] };
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:13:31.004Z', 3, 502),
+				sample('2026-12-20T12:13:31.104Z', 4, 200)
+			]
+		};
 		expect(failing(rollout({ ...release, poll, updateState: 'rollback_completed' }))).toEqual([
-			'poll 1 of 598 requests failed (2026-12-20T12:13:31.004Z 502)',
+			'poll 1 of 2 requests since the update started failed (2026-12-20T12:13:31.004Z 502 after 3 ms)',
 			'update status rollback_completed'
+		]);
+	});
+
+	it('fails a request that was in flight when the update started', () => {
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:13:20.000Z', 10_000, 'TimeoutError'),
+				sample('2026-12-20T12:13:30.100Z', 4, 200)
+			]
+		};
+		expect(failing(rollout({ ...release, poll }))).toEqual([
+			'poll 1 of 2 requests since the update started failed (2026-12-20T12:13:20.000Z TimeoutError after 10000 ms)'
+		]);
+	});
+
+	it('passes a request that failed before the update started and names it', () => {
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:12:21.150Z', 10_000, 'TimeoutError'),
+				sample('2026-12-20T12:13:27.400Z', 4, 200),
+				sample('2026-12-20T12:13:27.600Z', 4, 200)
+			]
+		};
+		const verdict = rollout({ ...release, poll });
+		expect(failing(verdict)).toEqual([]);
+		expect(pollText(verdict)).toBe(
+			'poll 0 of 1 requests since the update started failed, 1 before it (2026-12-20T12:12:21.150Z TimeoutError after 10000 ms)'
+		);
+	});
+
+	it('judges every request when the service reports no update', () => {
+		const poll = {
+			samples: [
+				sample('2026-12-20T12:12:21.150Z', 10_000, 'TimeoutError'),
+				sample('2026-12-20T12:13:27.600Z', 4, 200)
+			]
+		};
+		expect(
+			failing(rollout({ ...release, poll, updateState: undefined, updateStarted: undefined }))
+		).toEqual([
+			'poll 1 of 2 requests failed (2026-12-20T12:12:21.150Z TimeoutError after 10000 ms)',
+			'update status absent'
 		]);
 	});
 });
@@ -140,6 +248,21 @@ describe('failed image build (V3)', () => {
 			'planted function served'
 		]);
 	});
+
+	it('fails a failed build that still wrote backend variables', () => {
+		const log = line('WebImage', `fail ${NOTE_DASH} ${MARKER}`, 'ERROR');
+		const before = { SITE_URL: 'http://172.17.0.1:8080', CAPABILITY_PROFILE: 'preview' };
+		const verdict = failedBuild({
+			marker: MARKER,
+			exit: 1,
+			log,
+			before: deployed,
+			after: deployed,
+			answer: notServed,
+			variables: { before, after: { ...before, SITE_URL: 'http://172.17.0.1:8081' } }
+		});
+		expect(failing(verdict)).toEqual(['backend variables changed: SITE_URL']);
+	});
 });
 
 describe('release that fails at start (V4)', () => {
@@ -166,12 +289,12 @@ describe('release that fails at start (V4)', () => {
 			log: line('Web', 'updated (61.0s)'),
 			served: null,
 			marker: MARKER,
-			poll: { requests: 640, failures: ['2026-12-20T12:20:02.117Z 502'] }
+			poll: { samples: [sample('2026-12-20T12:20:02.117Z', 5, 502)] }
 		});
 		expect(failing(verdict)).toEqual([
 			'exit 0, no failed service update',
 			'previous marker not served (nothing)',
-			'poll 1 of 640 requests failed (2026-12-20T12:20:02.117Z 502)'
+			'poll 1 of 1 requests failed (2026-12-20T12:20:02.117Z 502 after 5 ms)'
 		]);
 	});
 });
@@ -196,6 +319,12 @@ describe('secret exposure (V5)', () => {
 		expect(
 			failing(exposure({ canaries: { AUTH_E2E_TEST_SECRET: CANARY }, places: unpatched }))
 		).toEqual(['AUTH_E2E_TEST_SECRET in Docker CLI arguments']);
+	});
+
+	it('fails a secret that has no value to search for', () => {
+		expect(
+			failing(exposure({ canaries: { AUTH_E2E_TEST_SECRET: CANARY, 'admin key': '' }, places }))
+		).toEqual(['no value to search for admin key']);
 	});
 
 	it('fails a run that recorded no Docker call', () => {
@@ -229,5 +358,354 @@ describe('task times', () => {
 		expect(nanos('2026-12-20T12:13:29.29374933Z') - nanos('2026-12-20T12:13:29Z')).toBe(
 			293_749_330n
 		);
+	});
+});
+
+const BACKEND_ID = 'c0f1e2d3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1';
+const appRelease = [
+	'Plan: 4 to update, 6 tasks',
+	line('AdminKey', 'noop'),
+	line('Backend', 'noop'),
+	line('BackendData', 'noop'),
+	line('Functions', 'update'),
+	line('Proxy', 'noop'),
+	line('Web', 'update'),
+	'',
+	line('Web', 'updating'),
+	line('Web', 'updated (38.4s)')
+].join('\n');
+
+describe('kept backend (V7)', () => {
+	it('passes a release that keeps the backend and the session', () => {
+		const verdict = keptBackend({
+			log: appRelease,
+			before: { signedIn: true },
+			after: { signedIn: true }
+		});
+		expect(failing(verdict)).toEqual([]);
+	});
+
+	it('fails a release that replaces the backend and loses the session', () => {
+		const log = appRelease
+			.replace(line('Backend', 'noop'), line('Backend', 'replace'))
+			.replace(line('AdminKey', 'noop'), line('AdminKey', 'update'));
+		const verdict = keptBackend({ log, before: { signedIn: true }, after: { signedIn: false } });
+		expect(failing(verdict)).toEqual([
+			'plan Backend replace, AdminKey update',
+			'session written before the release read before, not read after'
+		]);
+	});
+});
+
+describe('backend and web knobs (V8)', () => {
+	const knobsRead: Knobs = {
+		backend: {
+			memory: 4_294_967_296,
+			memorySwap: 4_294_967_296,
+			stopSignal: 'SIGINT',
+			annotation: 'uint64 0',
+			environment: ['DISABLE_BEACON=true', 'INSTANCE_NAME=saas-starter-selfhost'],
+			swapAtStart: '0',
+			swapAfterReload: '0'
+		},
+		web: { limits: { memory: 1_073_741_824, init: true }, swapAtStart: '0' }
+	};
+	const expected = {
+		backendMemory: 4_294_967_296,
+		webMemory: 1_073_741_824,
+		environment: { DISABLE_BEACON: 'true' }
+	};
+
+	it('passes a backend and a web task without swap', () => {
+		expect(failing(knobs(knobsRead, expected))).toEqual([]);
+	});
+
+	it('fails a backend that runs below the product memory limit', () => {
+		const backend = { ...knobsRead.backend, memory: 2_147_483_648, memorySwap: 2_147_483_648 };
+		expect(failing(knobs({ ...knobsRead, backend }, expected))).toEqual([
+			'backend Memory 2147483648, MemorySwap 2147483648'
+		]);
+	});
+
+	it('fails a backend whose swap limit a daemon-reload resets', () => {
+		const backend = {
+			...knobsRead.backend,
+			annotation: undefined,
+			swapAfterReload: 'max'
+		};
+		expect(failing(knobs({ ...knobsRead, backend }, expected))).toEqual([
+			'backend MemorySwapMax annotation absent',
+			'backend memory.swap.max 0 at start, max after daemon-reload'
+		]);
+	});
+
+	it('fails a web service without its limits and a backend without its product environment', () => {
+		const observed: Knobs = {
+			backend: { ...knobsRead.backend, memorySwap: 8_589_934_592, stopSignal: '', environment: [] },
+			web: { limits: { memory: 0, init: false }, swapAtStart: 'max' }
+		};
+		expect(failing(knobs(observed, expected))).toEqual([
+			'backend Memory 4294967296, MemorySwap 8589934592',
+			'backend StopSignal unset',
+			'backend environment lacks DISABLE_BEACON',
+			'web service memory limit 0, init false',
+			'web task memory.swap.max max at start'
+		]);
+	});
+});
+
+describe('credential-free deploy (V9)', () => {
+	it('passes a job without cloud credentials', () => {
+		const verdict = credentialFree({
+			names: ['DOCKER_HOST', 'CONVEX_INSTANCE_SECRET', 'CONVEX_SELF_HOSTED_ADMIN_KEY'],
+			deployed: true
+		});
+		expect(failing(verdict)).toEqual([]);
+	});
+
+	it('fails a job that holds a Cloudflare token and a Convex deploy token', () => {
+		const verdict = credentialFree({
+			names: ['CLOUDFLARE_API_TOKEN', 'CONVEX_ACCESS_TOKEN', 'DOCKER_HOST'],
+			deployed: false
+		});
+		expect(failing(verdict)).toEqual([
+			'set: CLOUDFLARE_API_TOKEN, CONVEX_ACCESS_TOKEN',
+			'first deploy serves nothing'
+		]);
+	});
+});
+
+describe('application-only release (V10)', () => {
+	const kept: Identity = {
+		backend: BACKEND_ID,
+		image: 'sha256:3f80ac31cae0',
+		data: '2026-12-21T02:11:09Z',
+		proxy: 'a6a669eb991b'
+	};
+
+	it('passes a release that leaves the backend, its volume and the proxy alone', () => {
+		expect(failing(appOnlyRelease({ log: appRelease, before: kept, after: kept }))).toEqual([]);
+	});
+
+	it('fails a release that recreates the proxy and the volume', () => {
+		const log = appRelease
+			.replace(line('Proxy', 'noop'), line('Proxy', 'update'))
+			.replace(line('BackendData', 'noop'), line('BackendData', 'replace'));
+		const after = { ...kept, data: '2026-12-21T02:19:44Z', proxy: '5d0e1f2a3b4c' };
+		expect(failing(appOnlyRelease({ log, before: kept, after }))).toEqual([
+			'data 2026-12-21T02:11:09Z -> 2026-12-21T02:19:44Z',
+			'proxy a6a669eb991b -> 5d0e1f2a3b4c',
+			'plan Backend noop, BackendData replace, Proxy update'
+		]);
+	});
+});
+
+describe('failure after the push (V11)', () => {
+	const IMAGE = 'saas-starter-selfhost-web:preview@sha256:1a2b';
+	const failedAfterPush = [
+		line('Functions', 'updating'),
+		line('Functions', 'Pushing functions...'),
+		line('AfterPush', `fail ${NOTE_DASH} ${PLANTED_FAILURE}`, 'ERROR')
+	].join('\n');
+	const RECOVERED = 'selfhost-0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+
+	const kept = {
+		exit: 1,
+		log: failedAfterPush,
+		before: { image: IMAGE, marker: MARKER },
+		after: { image: IMAGE, served: MARKER },
+		recovery: { exit: 0, marker: RECOVERED, served: RECOVERED }
+	};
+
+	it('passes a kept web release and a recovering next release', () => {
+		const verdict = failedMigration(kept);
+		expect(failing(verdict)).toEqual([]);
+		const finished = failedAfterPush.replace(PLANTED_FAILURE, START_NOT_RUNNING);
+		expect(failing(failedMigration({ ...kept, log: finished }))).toEqual([]);
+		expect(
+			failing(failedMigration({ ...kept, log: finished.replace(START_NOT_RUNNING, 'timeout') }))
+		).toEqual([
+			'exit 1, Pushing functions present, AfterPush did not fail on the planted migration'
+		]);
+	});
+
+	it('fails a release that publishes the web before the failed gate', () => {
+		const verdict = failedMigration({
+			exit: 1,
+			log: failedAfterPush,
+			before: { image: IMAGE, marker: MARKER },
+			after: { image: 'saas-starter-selfhost-web:preview@sha256:3c4d', served: null },
+			recovery: { exit: 1, marker: RECOVERED, served: MARKER }
+		});
+		expect(failing(verdict)).toEqual([
+			'image saas-starter-selfhost-web:preview@sha256:1a2b -> saas-starter-selfhost-web:preview@sha256:3c4d, previous marker not served (nothing)',
+			`recovery exit 1, its marker not served (${MARKER})`
+		]);
+	});
+});
+
+describe('production gates (V12)', () => {
+	const ORIGIN = 'https://selfhost-external.example.test';
+	const refused = [
+		line('Prepare', 'creating'),
+		line(
+			'Prepare',
+			`fail ${NOTE_DASH} [configuration] Convex provider configuration is incomplete or invalid for its capability profile.`,
+			'ERROR'
+		)
+	].join('\n');
+
+	it('passes stack-owned variables and a refused release', () => {
+		const verdict = productionGate({
+			origin: ORIGIN,
+			stored: { SITE_URL: ORIGIN, CAPABILITY_PROFILE: 'production' },
+			exit: 1,
+			log: refused
+		});
+		expect(failing(verdict)).toEqual([]);
+	});
+
+	it('fails a release that Prepare stops for another reason', () => {
+		const verdict = productionGate({
+			origin: ORIGIN,
+			stored: { SITE_URL: ORIGIN, CAPABILITY_PROFILE: 'production' },
+			exit: 1,
+			log: [
+				line('Prepare', 'creating'),
+				line(
+					'Prepare',
+					`fail ${NOTE_DASH} [command] Failed to list Convex environment variables.`,
+					'ERROR'
+				)
+			].join('\n')
+		});
+		expect(failing(verdict)).toEqual([
+			'exit 1, Prepare did not refuse the backend without RESEND_API_KEY, Pushing functions absent'
+		]);
+	});
+
+	it('fails a backend that keeps a hand-set profile and a gate that pushes anyway', () => {
+		const log = [
+			line('Prepare', 'updated (2.4s)'),
+			line('Functions', 'Pushing functions...'),
+			line('Functions', 'updated (19.0s)'),
+			line(
+				'AfterPush',
+				`fail ${NOTE_DASH} Missing required Convex environment variables: RESEND_API_KEY`,
+				'ERROR'
+			)
+		].join('\n');
+		const verdict = productionGate({
+			origin: ORIGIN,
+			stored: { SITE_URL: ORIGIN, CAPABILITY_PROFILE: 'preview' },
+			exit: 1,
+			log
+		});
+		expect(failing(verdict)).toEqual([
+			`SITE_URL ${ORIGIN}, CAPABILITY_PROFILE preview`,
+			'exit 1, Prepare did not refuse the backend without RESEND_API_KEY, Pushing functions present'
+		]);
+	});
+});
+
+describe('internal reads (A8)', () => {
+	const page =
+		'<script>__sveltekit.resolve({data:{hasPassword:true,user:{name:"Preview Admin",email:"admin@preview.dev"}}})</script>';
+
+	it('passes a server load that reads through the internal address', () => {
+		expect(failing(internalReads({ signedIn: true, page, publicQueries: 0 }))).toEqual([]);
+	});
+
+	it('fails a server load that reads through the public address', () => {
+		expect(failing(internalReads({ signedIn: true, page, publicQueries: 2 }))).toEqual([
+			'2 queries reached the public backend address during the page load'
+		]);
+	});
+
+	it('fails a server load whose backend read failed', () => {
+		const fallback = page.replace('hasPassword:true', 'hasPassword:null');
+		expect(failing(internalReads({ signedIn: true, page: fallback, publicQueries: 0 }))).toEqual([
+			'settings page holds no server-loaded account'
+		]);
+	});
+});
+
+describe('rollout poll', () => {
+	it('stops when the deploy throws', async () => {
+		let requests = 0;
+		const server = Bun.serve({
+			port: 0,
+			fetch: () => {
+				requests++;
+				return Response.json({ version: SHA });
+			}
+		});
+		try {
+			const failed = whilePolling(server.url.origin, async () => {
+				await Bun.sleep(300);
+				throw new Error('docker build exited 1');
+			});
+			await expect(failed).rejects.toThrow('docker build exited 1');
+			const stopped = requests;
+			await Bun.sleep(500);
+			expect(stopped).toBeGreaterThan(0);
+			expect(requests).toBe(stopped);
+		} finally {
+			await server.stop(true);
+		}
+	});
+
+	it('records a truncated response and keeps polling', async () => {
+		let requests = 0;
+		const server = createServer((socket) =>
+			socket.once('data', () => {
+				if (++requests === 1) {
+					socket.write('HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nx');
+					setTimeout(() => socket.end(), 30);
+				} else socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}');
+			})
+		);
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		try {
+			const { port } = server.address() as AddressInfo;
+			const { poll } = await whilePolling(`http://127.0.0.1:${port}`, () => Bun.sleep(350));
+			const outcomes = poll.samples.map((sample) => sample.outcome);
+			expect(outcomes[0]).not.toBe(200);
+			expect(outcomes.slice(1)).toContain(200);
+		} finally {
+			server.close();
+		}
+	});
+
+	it('keeps polling while the image builds and pushes', async () => {
+		const digest = `${REGISTRY}/saas-starter-selfhost-external-web@sha256:${'a'.repeat(64)}`;
+		const bin = mkdtempSync(path.join(tmpdir(), 'selfhost-docker-'));
+		writeFileSync(
+			path.join(bin, 'docker'),
+			`#!/bin/sh\ncase "$1" in\n  build) sleep 1.5 ;;\n  image) echo '["${digest}"]' ;;\nesac\n`,
+			{ mode: 0o755 }
+		);
+		const server = Bun.serve({ port: 0, fetch: () => Response.json({ version: SHA }) });
+		try {
+			const stage = resolveStage(
+				'selfhost-external',
+				{
+					DEPLOY_DOCKER_ENDPOINT: 'unix:///var/run/docker.sock',
+					DEPLOY_ORIGIN: 'http://localhost:8088',
+					CONVEX_SELF_HOSTED_URL: 'http://172.17.0.1:3210',
+					CONVEX_SELF_HOSTED_SITE_URL: 'http://172.17.0.1:3211',
+					CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key'
+				},
+				(_kind, platformUrl) => platformUrl
+			);
+			const { result, poll } = await whilePolling(server.url.origin, () =>
+				buildImage({ stage, sha: SHA, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+			);
+			expect(result).toBe(digest);
+			expect(poll.samples.length).toBeGreaterThanOrEqual(10);
+		} finally {
+			await server.stop(true);
+			rmSync(bin, { recursive: true, force: true });
+		}
 	});
 });

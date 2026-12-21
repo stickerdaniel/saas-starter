@@ -19,6 +19,9 @@ inputs:
   cf-access-client-secret:
     default: ''
     description: Protected Cloudflare preview bypass
+  evidence:
+    default: e2e
+    description: Artifact name prefix, one per reconcile step
 runs:
   using: composite
   steps:
@@ -72,7 +75,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: e2e-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.lane }}-${{ inputs.shard }}
+        name: ${{ inputs.evidence }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.lane }}-${{ inputs.shard }}
         path: |
           apps/web/results.json
           apps/web/inventory.json

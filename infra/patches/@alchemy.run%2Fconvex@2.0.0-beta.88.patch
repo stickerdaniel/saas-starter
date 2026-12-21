@@ -1,5 +1,5 @@
 diff --git a/lib/Functions.d.ts b/lib/Functions.d.ts
-index b9c05fa..4ea32f2 100644
+index b9c05fa3b84278cad4e8079b972c4d3e2dfbb968..4ea32f236140f42360d39ff314a246df9dd153da 100644
 --- a/lib/Functions.d.ts
 +++ b/lib/Functions.d.ts
 @@ -59,6 +59,14 @@ export type FunctionsProps = FunctionsTarget & {
@@ -17,8 +17,84 @@ index b9c05fa..4ea32f2 100644
  };
  export interface FunctionsAttributes {
      /** The URL the functions were pushed to. */
+diff --git a/lib/SelfHosted.d.ts b/lib/SelfHosted.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..22650da0597a0eb617fa2420b1b0b39017469a7d
+--- /dev/null
++++ b/lib/SelfHosted.d.ts
+@@ -0,0 +1,10 @@
++import * as Provider from "alchemy/Provider";
++import * as Layer from "effect/Layer";
++import { AdminKey } from "./aws/AdminKey.ts";
++export { AdminKey, AdminKeyProvider } from "./aws/AdminKey.ts";
++export type { AdminKeyAttributes, AdminKeyProps } from "./aws/AdminKey.ts";
++declare const Providers_base: Provider.ProviderCollection<Providers, "ConvexSelfHosted">;
++export declare class Providers extends Providers_base {
++}
++export declare const providers: () => Layer.Layer<Providers, never, never>;
++export {};
+diff --git a/lib/SelfHosted.js b/lib/SelfHosted.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8a34a79005155eda00c9f0ef051ef74570dbb48
+--- /dev/null
++++ b/lib/SelfHosted.js
+@@ -0,0 +1,7 @@
++import * as Provider from "alchemy/Provider";
++import * as Layer from "effect/Layer";
++import { AdminKey, AdminKeyProvider } from "./aws/AdminKey.js";
++export { AdminKey, AdminKeyProvider } from "./aws/AdminKey.js";
++export class Providers extends Provider.ProviderCollection()("ConvexSelfHosted") {
++}
++export const providers = () => Layer.effect(Providers, Provider.collection([AdminKey])).pipe(Layer.provide(AdminKeyProvider()));
+diff --git a/lib/aws/AdminKey.d.ts b/lib/aws/AdminKey.d.ts
+index f371a98b91829d399dce5584ee76f39a28bd0c83..54510df5834fde498c979f391c2efe04babc1aac 100644
+--- a/lib/aws/AdminKey.d.ts
++++ b/lib/aws/AdminKey.d.ts
+@@ -1,7 +1,7 @@
+ import * as Provider from "alchemy/Provider";
+ import { Resource } from "alchemy/Resource";
+ import * as Redacted from "effect/Redacted";
+-import type { Providers } from "./Providers.ts";
++import type { Providers } from "../SelfHosted.ts";
+ export interface AdminKeyProps {
+     /** The backend's `INSTANCE_NAME`. Changing it fails, because the data lives under it. */
+     instanceName: string;
+diff --git a/lib/aws/Providers.d.ts b/lib/aws/Providers.d.ts
+index d6cedc351c3dfce53c953aa1dbe2a709e8d281de..4f4038a79e231065013ff9f9cff4f6d969f3ee21 100644
+--- a/lib/aws/Providers.d.ts
++++ b/lib/aws/Providers.d.ts
+@@ -20,6 +20,6 @@ export declare class Providers extends Providers_base {
+  * Alchemy.Stack("App", { providers: Convex.providers(), state: AWS.state() }, ...)
+  * ```
+  */
+-export declare const providers: () => Layer.Layer<AWS.AWSEnvironment | AWS.Assets | import("@alchemy.run/kubernetes/ClusterAdapter").ClusterAdapterService | import("@distilled.cloud/convex/Credentials").Credentials | import("@distilled.cloud/s3/Credentials").Credentials | import("alchemy/Auth/Credentials").CredentialsStore | import("alchemy/DNS/Adapter").DnsAdapter<any> | import("@alchemy.run/docker/Docker").Docker | AWS.EC2.GetAmi | AWS.EC2.GetManagedPrefixList | import("effect/http/HttpClient").HttpClient | import("alchemy/Auth/Profile").ProfileStore | Provider.Provider<import("alchemy/Command/Build").Build> | Provider.Provider<import("alchemy/Command/Dev").Dev> | Provider.Provider<import("alchemy/Command/Exec").Exec> | Provider.Provider<import("alchemy").KeyPair> | Provider.Provider<import("alchemy").Random> | Cloud.Providers | AWS.Providers | Providers | AWS.Region | import("@distilled.cloud/aws/Retry").Retry | import("../Credentials.ts").Team, never, import("alchemy").AlchemyContext | import("alchemy/Artifacts").ArtifactStore | import("alchemy").AuthProviders | import("effect/process/ChildProcessSpawner").ChildProcessSpawner | import("effect/FileSystem").FileSystem | import("effect/http/HttpClient").HttpClient | import("effect/Path").Path | import("alchemy/Auth/Profile").ProfileStore | import("effect/Scope").Scope | import("effect/crypto/SecureRandom").SecureRandom | import("alchemy").Stack | import("alchemy").Stage>;
++export declare const providers: () => Layer.Layer<AWS.AWSEnvironment | AWS.Assets | import("@alchemy.run/kubernetes/ClusterAdapter").ClusterAdapterService | import("@distilled.cloud/convex/Credentials").Credentials | import("@distilled.cloud/s3/Credentials").Credentials | import("alchemy/Auth/Credentials").CredentialsStore | import("alchemy/DNS/Adapter").DnsAdapter<any> | import("@alchemy.run/docker/Docker").Docker | AWS.EC2.GetAmi | AWS.EC2.GetManagedPrefixList | import("effect/http/HttpClient").HttpClient | import("alchemy/Auth/Profile").ProfileStore | Provider.Provider<import("alchemy/Command/Build").Build> | Provider.Provider<import("alchemy/Command/Dev").Dev> | Provider.Provider<import("alchemy/Command/Exec").Exec> | Provider.Provider<import("alchemy").KeyPair> | Provider.Provider<import("alchemy").Random> | Cloud.Providers | import("../SelfHosted.ts").Providers | AWS.Providers | Providers | AWS.Region | import("@distilled.cloud/aws/Retry").Retry | import("../Credentials.ts").Team, never, import("alchemy").AlchemyContext | import("alchemy/Artifacts").ArtifactStore | import("alchemy").AuthProviders | import("effect/process/ChildProcessSpawner").ChildProcessSpawner | import("effect/FileSystem").FileSystem | import("effect/http/HttpClient").HttpClient | import("effect/Path").Path | import("alchemy/Auth/Profile").ProfileStore | import("effect/Scope").Scope | import("effect/crypto/SecureRandom").SecureRandom | import("alchemy").Stack | import("alchemy").Stage>;
+ export {};
+ //# sourceMappingURL=Providers.d.ts.map
+\ No newline at end of file
+diff --git a/lib/aws/Providers.js b/lib/aws/Providers.js
+index 2217738d8006b12916818634ffff85ebe817a397..1f22dbe0889b21241e87111d340640f6917f7a4f 100644
+--- a/lib/aws/Providers.js
++++ b/lib/aws/Providers.js
+@@ -2,7 +2,7 @@ import * as AWS from "@alchemy.run/aws";
+ import * as Provider from "alchemy/Provider";
+ import * as Layer from "effect/Layer";
+ import * as Cloud from "../Providers.js";
+-import { AdminKey, AdminKeyProvider } from "./AdminKey.js";
++import * as SelfHosted from "../SelfHosted.js";
+ import { StageDatabase, StageDatabaseProvider } from "./StageDatabase.js";
+ import { StageStorage, StageStorageProvider } from "./StageStorage.js";
+ /**
+@@ -22,5 +22,5 @@ export class Providers extends Provider.ProviderCollection()("ConvexAws") {
+  * Alchemy.Stack("App", { providers: Convex.providers(), state: AWS.state() }, ...)
+  * ```
+  */
+-export const providers = () => Layer.effect(Providers, Provider.collection([AdminKey, StageDatabase, StageStorage])).pipe(Layer.provide(Layer.mergeAll(AdminKeyProvider(), StageDatabaseProvider(), StageStorageProvider())), Layer.provideMerge(Cloud.providers()), Layer.provideMerge(AWS.providers()));
++export const providers = () => Layer.effect(Providers, Provider.collection([StageDatabase, StageStorage])).pipe(Layer.provide(Layer.mergeAll(StageDatabaseProvider(), StageStorageProvider())), Layer.provideMerge(SelfHosted.providers()), Layer.provideMerge(Cloud.providers()), Layer.provideMerge(AWS.providers()));
+ //# sourceMappingURL=Providers.js.map
+\ No newline at end of file
 diff --git a/src/EnvironmentVariables.ts b/src/EnvironmentVariables.ts
-index dcbd530..81a8e61 100644
+index dcbd53084d33eb6103d16db0411bc85c85d6b462..81a8e6151f3f9a1ab4b66ad8b9a87a3a65b6f687 100644
 --- a/src/EnvironmentVariables.ts
 +++ b/src/EnvironmentVariables.ts
 @@ -110,6 +110,10 @@ export const EnvironmentVariablesProvider = () =>
@@ -33,7 +109,7 @@ index dcbd530..81a8e61 100644
        }),
      }),
 diff --git a/src/Functions.ts b/src/Functions.ts
-index 315fd66..cfe185a 100644
+index 315fd66c77ac67c329bd713469fd6938eb45c627..cfe185a80e61147bc4e9cd3e8f54269b5e916b4c 100644
 --- a/src/Functions.ts
 +++ b/src/Functions.ts
 @@ -83,6 +83,14 @@ export type FunctionsProps = FunctionsTarget & {
@@ -70,8 +146,80 @@ index 315fd66..cfe185a 100644
            );
          }),
        };
+diff --git a/src/SelfHosted.ts b/src/SelfHosted.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9d54a2ed38c7045b719cdc7647ebf1e01fb455f
+--- /dev/null
++++ b/src/SelfHosted.ts
+@@ -0,0 +1,26 @@
++import * as Provider from "alchemy/Provider";
++import * as Layer from "effect/Layer";
++import { AdminKey, AdminKeyProvider } from "./aws/AdminKey.ts";
++
++export { AdminKey, AdminKeyProvider } from "./aws/AdminKey.ts";
++export type { AdminKeyAttributes, AdminKeyProps } from "./aws/AdminKey.ts";
++
++/**
++ * Service tag bundling the providers a self-hosted Convex backend needs on
++ * any host. Use `providers()` to materialize the layer.
++ */
++export class Providers extends Provider.ProviderCollection<Providers>()("ConvexSelfHosted") {}
++
++/**
++ * The self-hosted providers without a cloud provider: `AdminKey` mints the
++ * key on the deploying machine, so a backend on a Docker host needs no AWS.
++ *
++ * @example
++ * ```ts
++ * providers: Layer.mergeAll(Docker.providers(), Convex.providers(), SelfHosted.providers())
++ * ```
++ */
++export const providers = () =>
++  Layer.effect(Providers, Provider.collection([AdminKey])).pipe(
++    Layer.provide(AdminKeyProvider()),
++  );
+diff --git a/src/aws/AdminKey.ts b/src/aws/AdminKey.ts
+index f351ea6398d6172cfd0214d19ddb89d2f0b84636..88906e9cda4a59c2353c66004e61bfcb7867ed7b 100644
+--- a/src/aws/AdminKey.ts
++++ b/src/aws/AdminKey.ts
+@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
+ import * as Redacted from "effect/Redacted";
+ import { mintAdminKey } from "../internal/adminKey.ts";
+ import { assertInstanceNameUnchanged } from "../internal/selfhosted.ts";
+-import type { Providers } from "./Providers.ts";
++import type { Providers } from "../SelfHosted.ts";
+ 
+ export interface AdminKeyProps {
+   /** The backend's `INSTANCE_NAME`. Changing it fails, because the data lives under it. */
+diff --git a/src/aws/Providers.ts b/src/aws/Providers.ts
+index b7be8fea8cb413f8461fc429d11b548f5fe6e521..8cda3d9ef41160e79a64e0121519b1fe5e7d4ad2 100644
+--- a/src/aws/Providers.ts
++++ b/src/aws/Providers.ts
+@@ -2,7 +2,7 @@ import * as AWS from "@alchemy.run/aws";
+ import * as Provider from "alchemy/Provider";
+ import * as Layer from "effect/Layer";
+ import * as Cloud from "../Providers.ts";
+-import { AdminKey, AdminKeyProvider } from "./AdminKey.ts";
++import * as SelfHosted from "../SelfHosted.ts";
+ import { StageDatabase, StageDatabaseProvider } from "./StageDatabase.ts";
+ import { StageStorage, StageStorageProvider } from "./StageStorage.ts";
+ 
+@@ -24,10 +24,11 @@ export class Providers extends Provider.ProviderCollection<Providers>()("ConvexA
+  * ```
+  */
+ export const providers = () =>
+-  Layer.effect(Providers, Provider.collection([AdminKey, StageDatabase, StageStorage])).pipe(
++  Layer.effect(Providers, Provider.collection([StageDatabase, StageStorage])).pipe(
+     Layer.provide(
+-      Layer.mergeAll(AdminKeyProvider(), StageDatabaseProvider(), StageStorageProvider()),
++      Layer.mergeAll(StageDatabaseProvider(), StageStorageProvider()),
+     ),
++    Layer.provideMerge(SelfHosted.providers()),
+     Layer.provideMerge(Cloud.providers()),
+     Layer.provideMerge(AWS.providers()),
+   );
 diff --git a/src/internal/push.ts b/src/internal/push.ts
-index 200f8d6..de81dea 100644
+index 200f8d64b5f9c8c0b5dfbdb6c9ad1c76b9b99e6f..de81deac719e375f1bd8eb33670bafc8a78faf3c 100644
 --- a/src/internal/push.ts
 +++ b/src/internal/push.ts
 @@ -60,17 +60,23 @@ export const cliEnvironment = (
