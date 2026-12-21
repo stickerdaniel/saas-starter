@@ -12,6 +12,7 @@ function loadWithMissingPages(building: boolean) {
 afterEach(() => {
 	vi.doUnmock('$app/env');
 	vi.doUnmock('./source.server');
+	vi.doUnmock('./engine');
 });
 
 describe('publishedDocs', () => {
@@ -24,5 +25,15 @@ describe('publishedDocs', () => {
 		await expect(loadWithMissingPages(true)).rejects.toThrow(
 			/^Docs page docs\/introduction\.md: the file does not exist$/
 		);
+	});
+
+	it('publishes an empty catalog once', async () => {
+		const publishDocs = vi.fn(() => null);
+		vi.resetModules();
+		vi.doMock('$app/env', () => ({ building: false }));
+		vi.doMock('./engine', () => ({ publishDocs }));
+		const { publishedDocs } = await import('./site.server');
+		expect([publishedDocs(), publishedDocs()]).toEqual([null, null]);
+		expect(publishDocs).toHaveBeenCalledTimes(1);
 	});
 });
