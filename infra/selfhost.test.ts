@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { NOTE_DASH } from './rehearsal.ts';
@@ -651,6 +652,28 @@ describe('rollout poll', () => {
 			expect(requests).toBe(stopped);
 		} finally {
 			await server.stop(true);
+		}
+	});
+
+	it('records a truncated response and keeps polling', async () => {
+		let requests = 0;
+		const server = createServer((socket) =>
+			socket.once('data', () => {
+				if (++requests === 1) {
+					socket.write('HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nx');
+					setTimeout(() => socket.end(), 30);
+				} else socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}');
+			})
+		);
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		try {
+			const { port } = server.address() as AddressInfo;
+			const { poll } = await whilePolling(`http://127.0.0.1:${port}`, () => Bun.sleep(350));
+			const outcomes = poll.samples.map((sample) => sample.outcome);
+			expect(outcomes[0]).not.toBe(200);
+			expect(outcomes.slice(1)).toContain(200);
+		} finally {
+			server.close();
 		}
 	});
 

@@ -685,13 +685,12 @@ function poll(origin: string) {
 				redirect: 'manual',
 				keepalive: false,
 				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-			}).then(
-				async (response) => {
+			})
+				.then(async (response) => {
 					await response.arrayBuffer();
 					return response.status;
-				},
-				(error: unknown) => (error instanceof Error ? error.name : 'error')
-			);
+				})
+				.catch((error: unknown) => (error instanceof Error ? error.name : 'error'));
 			samples.push({ at, ms: Date.now() - at, outcome });
 			await Bun.sleep(Math.max(0, POLL_INTERVAL_MS - (Date.now() - at)));
 		}
