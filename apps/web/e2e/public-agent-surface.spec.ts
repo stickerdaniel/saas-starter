@@ -78,7 +78,9 @@ test.describe('public agent surface', () => {
 	// Fetch tools that ask for any type reach Markdown only through these addresses.
 	// Cheaper layers rejected because: whether the adapter routes a `.md` path to the hooks
 	// instead of its static files or a 404 shows only on the deployed Worker.
-	test('Markdown addresses answer a generic request with Markdown', async ({ request }) => {
+	test('Markdown addresses answer a generic request with Markdown @cloudflare', async ({
+		request
+	}) => {
 		const bodies = new Map<string, string>();
 		for (const path of ['/en/index.md', '/en/pricing.md']) {
 			const response = await request.get(path);
@@ -185,7 +187,9 @@ test.describe('public agent surface', () => {
 		else expect(html).not.toMatch(docsLink);
 	});
 
-	test('marketing HTML revalidates, markdown variant stays private', async ({ request }) => {
+	test('marketing HTML revalidates, markdown variant stays private @cloudflare', async ({
+		request
+	}) => {
 		test.skip(!isCloudflarePreview, 'the cache policy is asserted against the deployed Worker');
 		const html = await request.get('/en/privacy', {
 			headers: { Accept: 'text/html' }

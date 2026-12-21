@@ -102,7 +102,9 @@ test.describe('cross-origin isolation headers', () => {
 		await expect(page.locator('[data-testid="signin-oauth-google-button"]')).toBeEnabled();
 	});
 
-	test('email logo is embeddable cross-origin (no same-origin CORP)', async ({ request }) => {
+	test('email logo is embeddable cross-origin (no same-origin CORP) @cloudflare', async ({
+		request
+	}) => {
 		// Email clients render HTML in a browser context and load the logo cross-origin;
 		// same-origin CORP would block it. The _headers "!" removal must drop it on CF
 		// (which joins duplicate header values with a comma rather than overriding).

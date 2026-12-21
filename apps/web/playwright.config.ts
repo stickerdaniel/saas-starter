@@ -69,6 +69,7 @@ export default defineConfig<object, WorkerAccountOptions>({
 	fullyParallel: true,
 	/* Fail the build on CI if you accidentally left test.only in the source code */
 	forbidOnly: isCI,
+	grep: process.env.E2E_CLOUDFLARE_ONLY === 'true' ? /@cloudflare/ : undefined,
 	/* Retry on CI only */
 	retries: isCI ? 2 : 0,
 	/* Four workers on CI share one preview Convex backend: each signs in with

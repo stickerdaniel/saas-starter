@@ -62,6 +62,7 @@ describe('workflow compatibility', () => {
 			'needs.deploy.outputs.count': '2',
 			"needs.deploy.outputs.count == '1' && 'full' || 'exclusive'": 'exclusive',
 			'matrix.shard': '1',
+			"vars.E2E_FULL_SUITE == 'selfhost'": 'false',
 			'secrets.AUTH_E2E_TEST_SECRET': '',
 			'secrets.CF_ACCESS_CLIENT_ID': '',
 			'secrets.CF_ACCESS_CLIENT_SECRET': ''
