@@ -5,8 +5,8 @@ import { publishedDocs } from '#lib/docs/site.server.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params }) => {
-	const page =
-		publishedDocs && docsPageView(publishedDocs, params.slug, params.lang ?? DEFAULT_LANGUAGE);
+	const docs = publishedDocs();
+	const page = docs && docsPageView(docs, params.slug, params.lang ?? DEFAULT_LANGUAGE);
 	if (!page) error(404, 'Not found');
 	return { page };
 };

@@ -12,7 +12,8 @@ import { docsPath } from './urls';
 
 /** The Markdown twin of a published page, for its `.md` URL and for `Accept: text/markdown` on its HTML URL. */
 export function docsMarkdownResponse(lang: string, slug: string, origin: string): Response | null {
-	const markdown = publishedDocs && docsMarkdown(publishedDocs, slug, lang, origin);
+	const docs = publishedDocs();
+	const markdown = docs && docsMarkdown(docs, slug, lang, origin);
 	if (markdown === null) return null;
 	return new Response(markdown, {
 		headers: {

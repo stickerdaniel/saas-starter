@@ -6,10 +6,11 @@ import type { RequestHandler } from './$types';
 
 /** The search index of the published docs, or 404 while the catalog is unpublished. */
 export const GET: RequestHandler = () => {
-	if (!publishedDocs) {
+	const docs = publishedDocs();
+	if (!docs) {
 		return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 	}
-	return json(docsSearchIndex(publishedDocs), {
+	return json(docsSearchIndex(docs), {
 		headers: { 'Cache-Control': PUBLIC_DATA_CACHE_CONTROL }
 	});
 };
