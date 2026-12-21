@@ -163,6 +163,10 @@ export function plant(marker: string): void {
 	const pkg = JSON.parse(readFileSync(manifest, 'utf8')) as { scripts: Record<string, string> };
 	pkg.scripts.postbuild = plantedPostbuild(marker);
 	writeFileSync(manifest, `${JSON.stringify(pkg, null, '\t')}\n`);
+	plantFunction(marker);
+}
+
+export function plantFunction(marker: string): void {
 	const group = path.join(BACKEND_ROOT, 'confect', PLANTED_GROUP);
 	writeFileSync(`${group}.spec.ts`, PLANTED_SPEC);
 	writeFileSync(`${group}.impl.ts`, plantedImpl(marker));

@@ -60,7 +60,7 @@ Set these in the `production` environment.
 | `CONVEX_INTERNAL_URL`          | external | optional, the backend address the web task reads through on the host network                                                       |
 | `CONVEX_INSTANCE_SECRET`       | managed  | secret, 64 hex characters from `openssl rand -hex 32`. The stack derives the admin key from it.                                    |
 | `CONVEX_POSTGRES_URL`          | managed  | secret, only with `backend.postgres`                                                                                               |
-| `DEPLOY_WEB_IMAGE`             | both     | optional, an image reference with digest, built from the deployed commit. The stack then builds no web image and deploys this one. |
+| `DEPLOY_WEB_IMAGE`             | both     | optional, an image reference with digest, labelled with the deployed commit. The stack checks and deploys it, and builds no image. |
 | `DEPLOY_INFRA_REVISION`        | both     | output of `bun infra/infra-revision.ts --stage prod`                                                                               |
 | `DEPLOY_INFRA_CREATE`          | both     | `1` for the first deploy only, then delete it                                                                                      |
 
@@ -142,6 +142,8 @@ docker build -f docker/node.Dockerfile -t starter-node \
   --build-arg PUBLIC_CONVEX_URL=https://convex.example.com \
   --build-arg PUBLIC_CONVEX_SITE_URL=https://convex-site.example.com .
 ```
+
+`APP_BUILD_SHA` also sets the image label `org.opencontainers.image.revision`. With `DEPLOY_WEB_IMAGE` set, the stack pulls the image on the engine before it pushes the functions. The deploy stops when the pull fails, when the image has no variant for the engine's platform, or when the label names a commit other than `DEPLOY_SHA`. An image built without `APP_BUILD_SHA` carries an empty label. The check refuses an empty or missing label: rebuild the image with `--build-arg APP_BUILD_SHA=<commit>`. The label states a commit and proves nothing about who built the image.
 
 The image sets `NODE_ADAPTER=1`, builds with adapter-node and runs `node build` as a non-root user. Public URLs are compiled into the frontend; rebuild to change the origin or backend. Pass private runtime settings such as `CONVEX_INTERNAL_URL` through the container environment.
 

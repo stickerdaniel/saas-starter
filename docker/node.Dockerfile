@@ -56,6 +56,8 @@ COPY --from=builder /app/apps/web/build ./build
 COPY --from=builder /app/apps/web/runtime-inventory.json ./runtime-inventory.json
 COPY --from=builder /app/apps/web/runtime-imports.json ./runtime-imports.json
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
+ARG APP_BUILD_SHA
+LABEL org.opencontainers.image.revision=$APP_BUILD_SHA
 USER node
 EXPOSE 3000
 CMD ["node", "build"]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -20,6 +20,7 @@ import {
 	nanos,
 	passed,
 	productionGate,
+	refusedImage,
 	rollout,
 	type Identity,
 	type Knobs,
@@ -36,6 +37,19 @@ import { resolveStage } from './stage.ts';
 const SHA = '54c8cfcbc98d1a62d09d07f5ef8791fe154c6f3c';
 const MARKER = 'selfhost-5f0c6a1e-7d2b-4c3a-9e8f-1a2b3c4d5e6f';
 const CANARY = 'canary-0b6f3c1e-2a4d-4e8f-9c7b-5d1a3e6f8b20';
+
+const externalStage = () =>
+	resolveStage(
+		'selfhost-external',
+		{
+			DEPLOY_DOCKER_ENDPOINT: 'unix:///var/run/docker.sock',
+			DEPLOY_ORIGIN: 'http://localhost:8088',
+			CONVEX_SELF_HOSTED_URL: 'http://172.17.0.1:3210',
+			CONVEX_SELF_HOSTED_SITE_URL: 'http://172.17.0.1:3211',
+			CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key'
+		},
+		(_kind, platformUrl) => platformUrl
+	);
 
 const line = (fqn: string, text: string, level = 'INFO') =>
 	`[02:17:31.128] ${level}: [${fqn}] ${text}`;
@@ -262,6 +276,103 @@ describe('failed image build (V3)', () => {
 			variables: { before, after: { ...before, SITE_URL: 'http://172.17.0.1:8081' } }
 		});
 		expect(failing(verdict)).toEqual(['backend variables changed: SITE_URL']);
+	});
+});
+
+describe('refused web image (V13, V14)', () => {
+	const repo = `${REGISTRY}/saas-starter-selfhost-external-web`;
+	const missing = `${repo}@sha256:${'0'.repeat(64)}`;
+	const wrong = `${repo}@sha256:11b5d9f72196839f9aafd42c10daeccc75243ac791fc036425c7bf7d7df9cb12`;
+	const other = '1'.padStart(40, '0');
+	const pullFailed = `web image ${missing}: pull failed`;
+	const otherCommit = `web image ${wrong}: revision ${other} is not ${SHA}`;
+	const row = (hash: string) => JSON.stringify({ status: 'updated', attr: { hash } });
+	const deployed: Reading = {
+		rows: { Functions: row('f1'), AfterPush: row('a1'), Web: row('w1') },
+		image: `${repo}@sha256:696bab1a1db287dd14babc890171acc7af7f019472b8de1a51f72488e4d9269d`,
+		served: SHA
+	};
+	const kept = {
+		exit: 1,
+		before: deployed,
+		after: deployed,
+		answer: { kind: 'not served', detail: 'answered 404' }
+	} as const;
+	const refused = (diagnostic: string, cause: string) =>
+		[
+			line('Prepare', 'updated (12.4s)'),
+			line('WebImage', 'updating'),
+			line('WebImage', cause),
+			line('WebImage', diagnostic),
+			line('AfterPush', `fail ${NOTE_DASH} CommandError: ${cause}`, 'ERROR'),
+			line('Functions', `fail ${NOTE_DASH} CommandError: ${cause}`, 'ERROR'),
+			line('WebImage', `fail ${NOTE_DASH} CommandError: ${cause} (811ms)`, 'ERROR')
+		].join('\n');
+	const notFound = `Error response from daemon: failed to resolve reference "${missing}": not found`;
+
+	it('passes an unpullable digest that stops the release at the check', () => {
+		const log = refused(pullFailed, notFound);
+		expect(failing(refusedImage('V13', { ...kept, log, refusal: pullFailed }))).toEqual([]);
+	});
+
+	it('passes an image from another commit that stops the release at the check', () => {
+		const log = refused(otherCommit, otherCommit);
+		expect(failing(refusedImage('V14', { ...kept, log, refusal: otherCommit }))).toEqual([]);
+	});
+
+	it('fails a pull failure offered as the revision check', () => {
+		const log = refused(pullFailed, notFound);
+		expect(failing(refusedImage('V14', { ...kept, log, refusal: otherCommit }))).toEqual([
+			`Prepare finished, WebImage started and did not print "${otherCommit}", Pushing functions absent, AfterPush not started`
+		]);
+	});
+
+	it('fails a release that stopped in Prepare before the check', () => {
+		const log = [
+			line('Prepare', 'updating'),
+			line('Prepare', `fail ${NOTE_DASH} The command exited with code 7`, 'ERROR'),
+			line('WebImage', `fail ${NOTE_DASH} The command exited with code 7`, 'ERROR')
+		].join('\n');
+		expect(failing(refusedImage('V13', { ...kept, log, refusal: pullFailed }))).toEqual([
+			`Prepare did not finish, WebImage not started and did not print "${pullFailed}", Pushing functions absent, AfterPush not started`
+		]);
+	});
+
+	it('fails a check that does not wait for a failing Prepare', () => {
+		const log = [
+			line('Prepare', 'updating'),
+			line('WebImage', 'updating'),
+			line('WebImage', pullFailed),
+			line('Prepare', `fail ${NOTE_DASH} The command exited with code 7`, 'ERROR'),
+			line('WebImage', `fail ${NOTE_DASH} CommandError: ${notFound}`, 'ERROR')
+		].join('\n');
+		expect(failing(refusedImage('V13', { ...kept, log, refusal: pullFailed }))).toEqual([
+			`Prepare did not finish, WebImage started and printed "${pullFailed}", Pushing functions absent, AfterPush not started`
+		]);
+	});
+
+	it('fails a check that runs beside the function push', () => {
+		const log = [
+			line('Prepare', 'updated (12.4s)'),
+			line('WebImage', 'updating'),
+			line('Functions', 'Pushing functions...'),
+			line('AfterPush', 'updating'),
+			line('WebImage', pullFailed),
+			line('WebImage', `fail ${NOTE_DASH} CommandError: ${notFound}`, 'ERROR')
+		].join('\n');
+		const after = { ...deployed, rows: { ...deployed.rows, Functions: row('f2') } };
+		const verdict = refusedImage('V13', {
+			...kept,
+			log,
+			after,
+			answer: { kind: 'served' },
+			refusal: pullFailed
+		});
+		expect(failing(verdict)).toEqual([
+			`Prepare finished, WebImage started and printed "${pullFailed}", Pushing functions present, AfterPush started`,
+			'Functions changed',
+			'planted function served'
+		]);
 	});
 });
 
@@ -687,24 +798,41 @@ describe('rollout poll', () => {
 		);
 		const server = Bun.serve({ port: 0, fetch: () => Response.json({ version: SHA }) });
 		try {
-			const stage = resolveStage(
-				'selfhost-external',
-				{
-					DEPLOY_DOCKER_ENDPOINT: 'unix:///var/run/docker.sock',
-					DEPLOY_ORIGIN: 'http://localhost:8088',
-					CONVEX_SELF_HOSTED_URL: 'http://172.17.0.1:3210',
-					CONVEX_SELF_HOSTED_SITE_URL: 'http://172.17.0.1:3211',
-					CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key'
-				},
-				(_kind, platformUrl) => platformUrl
-			);
 			const { result, poll } = await whilePolling(server.url.origin, () =>
-				buildImage({ stage, sha: SHA, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+				buildImage({
+					stage: externalStage(),
+					sha: SHA,
+					env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+				})
 			);
 			expect(result).toBe(digest);
 			expect(poll.samples.length).toBeGreaterThanOrEqual(10);
 		} finally {
 			await server.stop(true);
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('rehearsal image build', () => {
+	it('passes the commit as APP_BUILD_SHA, which labels the runtime image', async () => {
+		const digest = `${REGISTRY}/saas-starter-selfhost-external-web@sha256:${'a'.repeat(64)}`;
+		const bin = mkdtempSync(path.join(tmpdir(), 'selfhost-docker-'));
+		const recorded = path.join(bin, 'build-args');
+		writeFileSync(
+			path.join(bin, 'docker'),
+			`#!/bin/sh\ncase "$1" in\n  build) printf '%s\\n' "$@" > '${recorded}' ;;\n  image) echo '["${digest}"]' ;;\nesac\n`,
+			{ mode: 0o755 }
+		);
+		try {
+			await buildImage({
+				stage: externalStage(),
+				sha: SHA,
+				env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+			});
+			const args = readFileSync(recorded, 'utf8').split('\n');
+			expect(args[args.indexOf(`APP_BUILD_SHA=${SHA}`) - 1]).toBe('--build-arg');
+		} finally {
 			rmSync(bin, { recursive: true, force: true });
 		}
 	});
