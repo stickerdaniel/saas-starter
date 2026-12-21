@@ -21,6 +21,9 @@ on:
       destroy:
         type: boolean
         default: false
+      tip-ref:
+        type: string
+        default: ''
     secrets:
       CLOUDFLARE_API_TOKEN:
       CLOUDFLARE_ACCOUNT_ID:
@@ -115,6 +118,7 @@ jobs:
           WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
           DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
           DEPLOY_ADOPT: ${{ vars.DEPLOY_ADOPT }}
+          DEPLOY_TIP_REF: ${{ inputs.tip-ref }}
           SITE_URL: ${{ vars.SITE_URL }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           PUBLIC_SENTRY_DSN: ${{ vars.PUBLIC_SENTRY_DSN }}

@@ -27,6 +27,7 @@ export interface EntryDeps {
 	readonly now: () => number;
 	readonly checkedOutSha: () => string;
 	readonly pullRequest: (number: number) => Promise<PullRequestState>;
+	readonly remoteTip: (ref: string) => Promise<string>;
 	readonly engineHas: EngineHas;
 	readonly onDeployAttempt?: () => void;
 	readonly run: (
@@ -77,6 +78,14 @@ export async function deploy(
 			return 0;
 		}
 	}
+	const tipRef = deps.env.DEPLOY_TIP_REF;
+	if (tipRef) {
+		const tip = await deps.remoteTip(tipRef);
+		if (tip !== sha) {
+			deps.log(`${tipRef} moved to ${tip}; ${sha} stays undeployed.`);
+			return 0;
+		}
+	}
 	guardInfrastructure(stage, deps.env, deps.engineHas);
 	const env = { ...deps.env, ...ENTRY_ENV };
 	const startedAt = deps.now();
@@ -92,18 +101,31 @@ export async function deploy(
 	);
 }
 
-async function githubPullRequest(env: NodeJS.ProcessEnv, number: number) {
+async function githubGet(env: NodeJS.ProcessEnv, route: string, subject: string) {
 	const repository = env.GITHUB_REPOSITORY;
 	const token = env.GITHUB_TOKEN || env.GH_TOKEN;
 	if (!repository || !token)
-		throw new Error('A pull request stage needs GITHUB_REPOSITORY and GITHUB_TOKEN.');
-	const response = await fetch(`https://api.github.com/repos/${repository}/pulls/${number}`, {
+		throw new Error(`Reading ${subject} needs GITHUB_REPOSITORY and GITHUB_TOKEN.`);
+	const response = await fetch(`https://api.github.com/repos/${repository}/${route}`, {
 		headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}` }
 	});
-	if (!response.ok)
-		throw new Error(`GitHub answered ${response.status} for pull request ${number}.`);
-	const body = (await response.json()) as { state: string; head: { sha: string } };
+	if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${subject}.`);
+	return response.json();
+}
+
+async function githubPullRequest(env: NodeJS.ProcessEnv, number: number) {
+	const body = (await githubGet(env, `pulls/${number}`, `pull request ${number}`)) as {
+		state: string;
+		head: { sha: string };
+	};
 	return { open: body.state === 'open', headSha: body.head.sha };
+}
+
+async function githubTip(env: NodeJS.ProcessEnv, ref: string) {
+	const body = (await githubGet(env, `git/ref/${ref.replace(/^refs\//, '')}`, ref)) as {
+		object: { sha: string };
+	};
+	return body.object.sha;
 }
 
 export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
@@ -112,6 +134,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 	checkedOutSha: () =>
 		execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
 	pullRequest: (number) => githubPullRequest(env, number),
+	remoteTip: (ref) => githubTip(env, ref),
 	engineHas,
 	onDeployAttempt: () => {
 		if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, 'attempted=true\n');

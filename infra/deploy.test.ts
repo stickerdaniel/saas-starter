@@ -13,7 +13,8 @@ interface Run {
 
 function entry(
 	env: NodeJS.ProcessEnv,
-	pullRequest: PullRequestState = { open: true, headSha: SHA }
+	pullRequest: PullRequestState = { open: true, headSha: SHA },
+	remoteTip: () => Promise<string> = async () => SHA
 ) {
 	const runs: Run[] = [];
 	const logs: string[] = [];
@@ -24,6 +25,7 @@ function entry(
 		checkedOutSha: () => SHA,
 		engineHas: () => true,
 		pullRequest: async () => pullRequest,
+		remoteTip,
 		onDeployAttempt: () => {
 			attempted = true;
 		},
@@ -84,6 +86,38 @@ describe('deploy entry', () => {
 		expect(await deploy(['--stage', 'pr-7'], deps, sameOrigin)).toBe(0);
 		expect(runs).toEqual([]);
 		expect(logs).toHaveLength(1);
+	});
+
+	const NEWER = 'd'.repeat(40);
+	const TIP = { DEPLOY_TIP_REF: 'refs/heads/main' };
+
+	it('deploys nothing when the tip ref moved past the checked-out commit', async () => {
+		const { deps, runs, logs, deployAttempted } = entry(TIP, undefined, async () => NEWER);
+		expect(await deploy(['--stage', 'prod'], deps, sameOrigin)).toBe(0);
+		expect(runs).toEqual([]);
+		expect(deployAttempted()).toBe(false);
+		expect(logs.join('\n')).toContain(NEWER);
+	});
+
+	it('fails before any attempt when the tip ref is unreadable', async () => {
+		const { deps, runs, deployAttempted } = entry(TIP, undefined, async () => {
+			throw new Error('GitHub answered 403 for refs/heads/main.');
+		});
+		await expect(deploy(['--stage', 'prod'], deps, sameOrigin)).rejects.toThrow('403');
+		expect(runs).toEqual([]);
+		expect(deployAttempted()).toBe(false);
+	});
+
+	it('deploys the checked-out commit at the tip ref', async () => {
+		const { deps, alchemy } = entry(TIP);
+		expect(await deploy(['--stage', 'prod'], deps, sameOrigin)).toBe(0);
+		expect(alchemy()?.command).toEqual([...ALCHEMY_CLI, 'deploy', '--stage', 'prod', '--yes']);
+	});
+
+	it('deploys prod behind the tip when no tip ref is set', async () => {
+		const { deps, alchemy } = entry({}, undefined, async () => NEWER);
+		expect(await deploy(['--stage', 'prod'], deps, sameOrigin)).toBe(0);
+		expect(alchemy()?.env.DEPLOY_SHA).toBe(SHA);
 	});
 
 	it('refuses a conflicting production origin before any child starts', async () => {
