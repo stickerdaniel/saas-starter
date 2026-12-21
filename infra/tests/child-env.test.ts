@@ -80,6 +80,7 @@ async function entryRuns(): Promise<{ alchemy: Run }> {
 		checkedOutSha: () => SHA,
 		engineHas: () => true,
 		pullRequest: async () => ({ open: true, headSha: SHA }),
+		remoteTip: async () => SHA,
 		run: async (command, options) => {
 			runs.push({ command, ...options });
 			return 0;

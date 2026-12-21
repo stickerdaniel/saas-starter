@@ -504,6 +504,33 @@ describe('self-hosted production variables', () => {
 	});
 });
 
+describe('production tip check', () => {
+	const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
+	const action = readAction();
+
+	it('takes a tip ref only from the production deploy', () => {
+		const callers = jobs.flatMap(({ file, id, job }) =>
+			calledWorkflow(job) === stage && job.with?.['tip-ref'] !== undefined
+				? [[`${file}#${id}`, job.with['tip-ref']]]
+				: []
+		);
+		expect(callers).toEqual([['.github/workflows/deploy.yml#production', 'refs/heads/main']]);
+	});
+
+	it('passes the tip ref to the deploy entry only from that input', () => {
+		const settings = [
+			...jobs.flatMap(({ file, id, job, workflow }) => [
+				...[workflow, job].map((owner) => [`${file}#${id}`, owner.env?.DEPLOY_TIP_REF] as const),
+				...(job.steps ?? []).map((step) => [`${file}#${id}`, step.env?.DEPLOY_TIP_REF] as const)
+			]),
+			...action.runs.steps.map((step) => [STAGE_ACTION, step.env?.DEPLOY_TIP_REF] as const)
+		].filter(([, value]) => value !== undefined);
+		expect(new Map(settings)).toEqual(
+			new Map([[`${STAGE_WORKFLOW}#deploy`, '${{ inputs.tip-ref }}']])
+		);
+	});
+});
+
 describe('project without tests', () => {
 	const { tree } = SETUP_LAYOUTS[4];
 	const kept = trackedFiles(root).filter((path) => !inPathSets(tree, path, ['tests']));

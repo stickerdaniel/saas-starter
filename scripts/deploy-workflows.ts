@@ -30,6 +30,7 @@ export interface Job {
 	readonly environment?: string | { readonly name: string };
 	readonly permissions?: Readonly<Record<string, string>> | string;
 	readonly concurrency?: Readonly<Record<string, unknown>>;
+	readonly env?: Readonly<Record<string, unknown>>;
 	readonly strategy?: Readonly<Record<string, unknown>>;
 	readonly steps?: readonly Step[];
 }
@@ -39,6 +40,7 @@ export interface Workflow {
 	readonly on: Readonly<Record<string, unknown>>;
 	readonly permissions?: Job['permissions'];
 	readonly concurrency?: unknown;
+	readonly env?: Readonly<Record<string, unknown>>;
 	readonly jobs: Readonly<Record<string, Job>>;
 }
 
