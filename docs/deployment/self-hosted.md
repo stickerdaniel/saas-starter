@@ -127,7 +127,7 @@ docker image prune --all --force --filter until=168h
 | `Self-hosted production shape` | `selfhost-rehearsal.yml` | `selfhost-external` | external container, production build      | the same                                             |
 | `Self-hosted web`              | `deploy.yml`             | `selfhost-web`      | Convex Cloud preview deployment           | dispatch                                             |
 
-`.github/workflows/selfhost-rehearsal.yml` runs on `pull_request` only. Its 2 jobs hold no secret and name no environment. They serve the app on `http://localhost:8088`, a loopback name that passkeys accept, and keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`). After the E2E suite, `Self-hosted preview` prints the backend's restart count, OOM state and cgroup memory events, and fails when the backend restarted or lost a process to the OOM killer.
+`.github/workflows/selfhost-rehearsal.yml` runs on `pull_request` only. Its 2 jobs hold no secret and name no environment. They serve the app on `http://localhost:8088`, a loopback name that passkeys accept, and keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`). Autumn rejects their placeholder billing key, so `Self-hosted preview` skips the 2 specs that call Autumn, and the Cloudflare preview runs them. After the E2E suite, `Self-hosted preview` prints the backend's restart count, OOM state and cgroup memory events, and fails when the backend restarted or lost a process to the OOM killer.
 
 ## Node container
 

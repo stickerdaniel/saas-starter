@@ -9,6 +9,7 @@ import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
 
 test('an admin closes an account from the users list', async ({ page, browser }) => {
+	test.skip(process.env.E2E_AUTUMN === 'offline', 'Autumn rejects the billing key of this stage');
 	test.setTimeout(120000);
 	const account = {
 		email: `closure-${Date.now()}@e2e.example.com`,

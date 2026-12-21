@@ -112,6 +112,7 @@ jobs:
           PUBLIC_CONVEX_URL: ${{ steps.stage.outputs.convex-url }}
           PUBLIC_CONVEX_SITE_URL: ${{ steps.stage.outputs.convex-site-url }}
           E2E_EXPECTED_SHA: ${{ env.STAGE_SHA }}
+          E2E_AUTUMN: offline
 
       - name: Collect the suite evidence
         if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
