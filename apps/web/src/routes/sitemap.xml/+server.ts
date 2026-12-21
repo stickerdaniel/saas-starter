@@ -6,5 +6,5 @@ import { createSitemapXmlResponse } from '#lib/markdown/marketing.js';
 
 export const GET: RequestHandler = ({ url }) => {
 	const origin = resolveSiteOrigin(url.origin);
-	return createSitemapXmlResponse(origin, docsDiscovery(publishedDocs, origin));
+	return createSitemapXmlResponse(origin, docsDiscovery(publishedDocs(), origin));
 };

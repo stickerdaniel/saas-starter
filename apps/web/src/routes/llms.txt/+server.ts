@@ -6,5 +6,5 @@ import { createLlmsTxtResponse } from '#lib/markdown/marketing.js';
 
 export const GET: RequestHandler = ({ url }) => {
 	const origin = resolveSiteOrigin(url.origin);
-	return createLlmsTxtResponse(origin, docsDiscovery(publishedDocs, origin));
+	return createLlmsTxtResponse(origin, docsDiscovery(publishedDocs(), origin));
 };
