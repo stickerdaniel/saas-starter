@@ -114,16 +114,12 @@ jobs:
           E2E_EXPECTED_SHA: ${{ env.STAGE_SHA }}
           E2E_AUTUMN: offline
 
-      - name: Collect the suite evidence
-        if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: e2e-selfhost-${{ github.run_id }}-${{ github.run_attempt }}-*
-          path: e2e-selfhost-evidence
-
       - name: Reconcile the suite against its inventory
         if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
-        run: bun apps/web/scripts/e2e-ci.ts reconcile e2e-selfhost-evidence
+        run: |
+          mkdir e2e-selfhost-evidence
+          cp apps/web/inventory.json apps/web/results.json e2e-selfhost-evidence/
+          bun apps/web/scripts/e2e-ci.ts reconcile e2e-selfhost-evidence
 
       - name: Check that the backend held through the suite
         if: always() && steps.stage.outputs.attempted == 'true'

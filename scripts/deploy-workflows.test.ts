@@ -440,9 +440,8 @@ describe('self-hosted rehearsals', () => {
 		).toEqual(['a dispatch on main']);
 	});
 
-	it('gives each reconcile step only the evidence of its own preview target', () => {
+	it('gives the preview verdict only the evidence of the preview lanes', () => {
 		const preview = glob(pattern(workflows.get(STAGE_WORKFLOW)?.jobs.reconcile));
-		const selfhosted = glob(pattern(rehearsal.jobs['selfhost-preview']));
 		const evidence = required(
 			rehearsal.jobs['selfhost-preview']?.steps?.find((step) =>
 				step.uses?.startsWith('./.github/actions/e2e-run')
@@ -452,9 +451,6 @@ describe('self-hosted rehearsals', () => {
 		expect([artifact('e2e'), artifact(String(evidence))].map((name) => preview.test(name))).toEqual(
 			[true, false]
 		);
-		expect(
-			[artifact('e2e'), artifact(String(evidence))].map((name) => selfhosted.test(name))
-		).toEqual([false, true]);
 	});
 
 	it('serves the rehearsal on a loopback name that passkeys accept', () => {

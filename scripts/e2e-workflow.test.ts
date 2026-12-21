@@ -1,5 +1,7 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
@@ -22,6 +24,7 @@ const firstMatch = { E2E_REVISION_WAIT_MS: '10000', E2E_REVISION_STABLE_MS: '0' 
 type Step = {
 	uses?: string;
 	run?: string;
+	'working-directory'?: string;
 	with?: Record<string, unknown>;
 	env?: Record<string, unknown>;
 };
@@ -156,5 +159,75 @@ describe('workflow compatibility', () => {
 		expect(stuck.code).toBe(1);
 		expect(stuck.reads).toBeGreaterThan(1);
 		expect(stuck.reads).toBeLessThanOrEqual(20);
+	}, 30_000);
+});
+
+describe('self-hosted verdict', () => {
+	const steps = (
+		parseYaml(readFileSync(join(checkout, '.github/workflows/selfhost-rehearsal.yml'), 'utf8')) as {
+			jobs: Record<string, { steps: Step[] }>;
+		}
+	).jobs['selfhost-preview']!.steps;
+	const written = (list: boolean) =>
+		required(
+			action.runs.steps.find(
+				(step) => step.env?.PLAYWRIGHT_JSON_OUTPUT_NAME && step.run?.includes('--list') === list
+			),
+			list ? 'inventory step' : 'execution step'
+		);
+	const reportPath = (step: Step) =>
+		join(
+			required(step['working-directory'], 'report directory'),
+			String(step.env!.PLAYWRIGHT_JSON_OUTPUT_NAME)
+		);
+	const report = (status: string, results: Array<{ status: string }>) => ({
+		suites: [
+			{
+				specs: [
+					{
+						id: '63c6853c023212b1ac80-756bdec605de07e85021',
+						tests: [{ projectName: 'chromium', expectedStatus: 'passed', status, results }]
+					}
+				]
+			}
+		],
+		errors: []
+	});
+
+	function verdict(results: ReturnType<typeof report>) {
+		const work = mkdtempSync(join(tmpdir(), 'selfhost-verdict-'));
+		try {
+			mkdirSync(join(work, 'apps/web'), { recursive: true });
+			symlinkSync(join(checkout, 'apps/web/scripts'), join(work, 'apps/web/scripts'));
+			writeFileSync(join(work, reportPath(written(true))), JSON.stringify(report('skipped', [])));
+			writeFileSync(join(work, reportPath(written(false))), JSON.stringify(results));
+			const suite = steps.findIndex((step) => step.uses === './.github/actions/e2e-run');
+			const reconcile = steps.findIndex((step) => step.run?.includes('e2e-ci.ts reconcile'));
+			expect(suite).toBeGreaterThanOrEqual(0);
+			expect(reconcile).toBeGreaterThan(suite);
+			let output = '';
+			for (const step of steps.slice(suite + 1, reconcile + 1)) {
+				if (!step.run) continue;
+				const result = spawnSync(
+					'bash',
+					['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run],
+					{ cwd: work, encoding: 'utf8' }
+				);
+				output = result.stdout + result.stderr;
+				if (result.status !== 0) return { code: result.status, output };
+			}
+			return { code: 0, output };
+		} finally {
+			rmSync(work, { recursive: true, force: true });
+		}
+	}
+
+	it('reconciles the reports its own run wrote while the artifact list is still empty', () => {
+		const passed = verdict(report('expected', [{ status: 'passed' }]));
+		expect(passed.code, passed.output).toBe(0);
+		expect(JSON.parse(passed.output)).toEqual({ cases: 1, skipped: 0, retries: 0 });
+		const failed = verdict(report('unexpected', [{ status: 'failed' }]));
+		expect(failed.code).not.toBe(0);
+		expect(failed.output).toContain('Case did not pass');
 	}, 30_000);
 });
