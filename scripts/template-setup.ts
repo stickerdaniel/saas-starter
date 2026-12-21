@@ -186,7 +186,7 @@ Usage:
                 [--with-docs | --without-docs] [--without <set>]... [--without-tests] [--archive-files <file>]
 
 Flags:
-  --slug           Worker slug (1-63 lowercase letters, numbers, or inner hyphens)
+  --slug           Project slug for Worker and Docker names (1-63 lowercase letters, numbers, or inner hyphens)
   --repo           GitHub repo in owner/name format
   --brand          Brand display name
   --company        Company name (legal entity)
@@ -2588,7 +2588,7 @@ async function main() {
 		(value) =>
 			isValidWorkerSlug(value)
 				? undefined
-				: 'slug must match the 1-63 character worker name format (lowercase letters, numbers, inner hyphens)'
+				: 'slug must use 1-63 lowercase letters, numbers, or inner hyphens'
 	);
 
 	const repo = await resolveValue(repoFlag, 'GitHub repo (owner/name)', oldRepo, (value) => {

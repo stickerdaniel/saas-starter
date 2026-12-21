@@ -3,9 +3,9 @@
 Tag `deploy-scripts-final` is the last upstream commit of the old deploy path (`apps/web/scripts/deploy.ts`, Workers Builds, Vercel). The next commit replaces it with `infra/` and `.github/workflows/deploy.yml`.
 
 1. Sync to `deploy-scripts-final` and deploy it through the fork's current path.
-2. Take the switch commit by adoption or opt-out, never together with the fork's own deploy changes.
+2. Take the switch commit by a procedure below, never together with the fork's own deploy changes. A fork that releases production to its own server takes Adoption, self-hosted.
 
-STOP and show the human this page first: both procedures change GitHub settings and hosting outside the repository.
+STOP and show the human this page first: every procedure changes GitHub settings and hosting outside the repository.
 
 ## Adoption
 
@@ -50,6 +50,23 @@ Shared steps, except:
 - Step 5: the repository variable holds the preview subdomain. Each account bootstraps its own `alchemy-state-store`: preview's holds the `pr-*`, `shadow` and `shape` stages, production's holds `prod`.
 - Step 7: `shape` takes its Sentry values from `preview`; use a test project or leave them empty.
 - Step 8: set the preview defaults on the preview project, with test credentials only.
+
+## Adoption, self-hosted
+
+1. Sync on a branch, not `main`, to an upstream commit whose `infra/product.ts` holds `backend.form`. Keep releasing production by hand until step 9.
+2. From the repository root: `bun install --frozen-lockfile`, then `bun install --frozen-lockfile --cwd infra`.
+3. In `infra/product.ts`, set `PRODUCT.name`, `hosting.production` to `{ web: 'docker', backend: 'selfHosted' }`, `backend.form` to `'external'` (the backend keeps its data), and `web.proxy` to `'external'` when the host's own reverse proxy keeps ports 80 and 443, otherwise `'caddy'`.
+4. Bootstrap the host as in `docs/deployment/self-hosted.md#prerequisites`.
+5. Enable GitHub Actions, do Adoption steps 4, 5 and 8, set the secret `AUTH_E2E_TEST_SECRET` in `preview` and `fork-preview`, and add to `production` every `external` and `both` row of `docs/deployment/self-hosted.md#variables`.
+6. Prepare the shell as in `docs/deployment/self-hosted.md#backend-variables`, then run `bunx convex env get SITE_URL` and `bunx convex env get CAPABILITY_PROFILE` in `apps/web`. If they differ from the `SITE_URL` origin and `production`, set the `production` variable `DEPLOY_ADOPT=1`.
+7. Open the pull request and wait for a green `Preview` run.
+8. Freeze merges into `main`. Wait until no manual release runs.
+9. Merge.
+10. With `web.proxy: 'external'`, the `Production` job fails its probe. Run `docker run --rm --network <name>-prod curlimages/curl:8.11.1 -fsS http://tasks.<name>-prod-web:3000/_app/version.json` on the host until it names the merge commit, set up the proxy as in `docs/deployment/custom-domains.md#custom-domain-docker-host-with-caddy`, delete `DEPLOY_INFRA_CREATE`, and re-run the `Production` job.
+11. Verify: the `Production` job is green, `/_app/version.json` on the production origin names the merge commit, `docker service ls` lists `<name>-prod-web` with 1/1 replicas, and an existing account signs in. Then stop the old web container.
+12. Delete `DEPLOY_INFRA_CREATE` and `DEPLOY_ADOPT`, and end the freeze.
+
+An abort before step 9 leaves the manual path serving. Between steps 8 and 9, `main` has no deploy; merge nothing.
 
 ## Opt-out
 
