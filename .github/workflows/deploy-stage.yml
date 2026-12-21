@@ -150,7 +150,7 @@ jobs:
         if: steps.profile.outputs.e2e == 'true' && steps.stage.outcome == 'success'
         env:
           PUBLIC_CONVEX_URL: ${{ steps.stage.outputs.convex-url }}
-          E2E_PUBLIC_SHARDS: ${{ vars.E2E_PUBLIC_SHARDS }}
+          E2E_PUBLIC_SHARDS: ${{ vars.E2E_FULL_SUITE == 'selfhost' && '1' || vars.E2E_PUBLIC_SHARDS }}
         run: bun apps/web/scripts/e2e-ci.ts prepare
 
       - name: Destroy stage ${{ inputs.stage }}
@@ -182,6 +182,7 @@ jobs:
       E2E_EXPECTED_SHA: ${{ inputs.sha }}
       E2E_VERSION_ID: ${{ needs.deploy.outputs.version-id }}
       E2E_TARGET: cf
+      E2E_CLOUDFLARE_ONLY: ${{ vars.E2E_FULL_SUITE == 'selfhost' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

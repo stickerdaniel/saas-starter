@@ -78,6 +78,8 @@ A self-hosted Convex backend reads `ISOLATE_MAX_USER_HEAP_SIZE` and `ISOLATE_MAX
 
 The stage workflow also reads the repository variables `E2E_RUNNER`, `E2E_PUBLIC_SHARDS` and `E2E_MAX_PARALLEL`, which size the E2E jobs, and the repository secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, the Cloudflare Access service token that the probe, the E2E jobs and the Lighthouse audit send to previews behind Access. The public E2E lanes and the audit run without an environment, so these two stay repository secrets. The audit removes both values from its uploaded reports. `PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are not in this table: the stack derives both from the backend of the stage.
 
+The repository variable `E2E_FULL_SUITE` picks where a pull request runs the full E2E suite. Unset or `cloudflare`, the Cloudflare preview runs it. With `selfhost`, the `Self-hosted preview` job runs it on every pull request, and the Cloudflare preview runs only the tests tagged `@cloudflare` in one public shard. `gh variable set E2E_FULL_SUITE --body selfhost` switches, `gh variable delete E2E_FULL_SUITE` switches back.
+
 Builds of every stage except `prod` and `shape` get empty PostHog and Sentry values, even when the environment holds them.
 
 The Node image of `docker/node.Dockerfile` sets `NODE_ADAPTER=1`, which marks a self-hosted build and makes `PUBLIC_SITE_URL` required. [Self-hosted](../deployment/self-hosted.md) describes the Docker and self-hosted backend rows.
