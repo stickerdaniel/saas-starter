@@ -77,9 +77,9 @@
 		"globals": "17.15.0",
 		"husky": "9.1.7",
 		"knip": "6.42.1",
-		"marked": "18.4.1",
+		"marked": "18.4.2",
 		"oxlint": "1.96.0",
-		"postcss": "8.5.34",
+		"postcss": "8.5.35",
 		"postcss-value-parser": "4.2.0",
 		"prettier": "3.9.10",
 		"prettier-plugin-svelte": "4.1.1",
@@ -103,8 +103,8 @@
 	"overrides": {
 		"zod": "4.6.7",
 		"@peculiar/asn1-schema": "2.11.1",
-		"acorn": "8.19.0",
+		"acorn": "8.19.2",
 		"vite": "8.4.1",
-		"convex-helpers": "0.1.139"
+		"convex-helpers": "0.1.140"
 	}
 }
