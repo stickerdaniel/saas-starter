@@ -1260,7 +1260,7 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 				knobs(readKnobs(stage), {
 					backendMemory: bytes(PRODUCT.backend.memory),
 					webMemory: bytes(PRODUCT.web.memory),
-					environment: PRODUCT.backend.environment
+					environment: { ...PRODUCT.backend.environment, ...PRODUCT.backend.previewEnvironment }
 				})
 			);
 

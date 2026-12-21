@@ -36,6 +36,7 @@ export interface SelfHostedBackend {
 	readonly image: `${string}@sha256:${string}`;
 	readonly memory: string;
 	readonly environment: Readonly<Record<string, string>>;
+	readonly previewEnvironment: Readonly<Record<string, string>>;
 	readonly postgres: { readonly requireSsl: boolean } | undefined;
 	readonly log: Log;
 	readonly convexEnv: readonly string[];
@@ -79,6 +80,7 @@ export const PRODUCT = {
 			ISOLATE_MAX_USER_HEAP_SIZE: '134217728',
 			ISOLATE_MAX_HEAP_EXTRA_SIZE: '134217728'
 		},
+		previewEnvironment: { DATABASE_UDF_USER_TIMEOUT_SECONDS: '5' },
 		postgres: undefined,
 		log: LOG,
 		convexEnv: [

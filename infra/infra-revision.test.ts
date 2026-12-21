@@ -359,6 +359,27 @@ describe('infrastructure revision of a managed backend', () => {
 		);
 	});
 
+	it('gives a rehearsal backend 5 seconds per function and keeps production at the upstream limit', () => {
+		const rehearsal = {
+			...MANAGED_ENV,
+			DEPLOY_ORIGIN: 'http://127.0.0.1:8088',
+			CONVEX_SELF_HOSTED_URL: 'http://127.0.0.1:3210',
+			CONVEX_SELF_HOSTED_SITE_URL: 'http://127.0.0.1:3211'
+		};
+		const preview = infraSpec(stage('selfhost', rehearsal, MANAGED), MANAGED).docker?.backend;
+		const production = managedSpec().docker?.backend;
+		expect(preview?.environment.DATABASE_UDF_USER_TIMEOUT_SECONDS).toBe('5');
+		expect(production?.environment).not.toHaveProperty('DATABASE_UDF_USER_TIMEOUT_SECONDS');
+	});
+
+	it('refuses a preview environment entry the stack sets itself', () => {
+		const instance: Product = {
+			...MANAGED,
+			backend: { ...MANAGED.backend, previewEnvironment: { INSTANCE_NAME: 'other' } }
+		};
+		expect(() => managedSpec(instance)).toThrow(/sets INSTANCE_NAME, which the stack sets itself/);
+	});
+
 	it('refuses an environment entry the stack sets itself', () => {
 		const postgres: Product = {
 			...MANAGED,

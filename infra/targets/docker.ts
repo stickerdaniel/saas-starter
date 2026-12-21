@@ -93,7 +93,7 @@ export interface DockerInfra {
 	readonly backend?: BackendSpec;
 }
 
-type InfraStage = Pick<Stage, 'name' | 'origin' | 'retain' | 'backend'>;
+type InfraStage = Pick<Stage, 'name' | 'build' | 'origin' | 'retain' | 'backend'>;
 
 const port = (url: URL) => Number(url.port || (url.protocol === 'http:' ? 80 : 443));
 
@@ -138,11 +138,12 @@ function backendSpec(
 	refs: { readonly data: string; readonly net: string },
 	product: Product
 ): BackendSpec {
-	const reserved = STACK_ENVIRONMENT.filter((name) => name in product.backend.environment);
+	const { environment, previewEnvironment } = product.backend;
+	const reserved = STACK_ENVIRONMENT.filter(
+		(name) => name in environment || name in previewEnvironment
+	);
 	if (reserved.length > 0)
-		throw new Error(
-			`PRODUCT.backend.environment sets ${reserved.join(', ')}, which the stack sets itself.`
-		);
+		throw new Error(`PRODUCT.backend sets ${reserved.join(', ')}, which the stack sets itself.`);
 	const { postgres } = product.backend;
 	return {
 		...named('Backend', backendName(stage, product), 'destroy'),
@@ -150,7 +151,8 @@ function backendSpec(
 		instanceSecret: sha256(Redacted.value(backend.instanceSecret)),
 		postgresUrl: backend.postgresUrl && sha256(Redacted.value(backend.postgresUrl)),
 		environment: {
-			...product.backend.environment,
+			...environment,
+			...(stage.build === 'preview' && previewEnvironment),
 			INSTANCE_NAME: `${product.name}-${stage.name}`,
 			CONVEX_CLOUD_ORIGIN: backend.url,
 			CONVEX_SITE_ORIGIN: backend.siteUrl,
