@@ -9,6 +9,7 @@ import {
 	summary,
 	type Treatment
 } from './diagnostics.ts';
+import { alchemyLines } from './tests/alchemy-lines.ts';
 import { removeTempDirs, tempDir } from './tests/temp-dirs.ts';
 
 afterAll(removeTempDirs);
@@ -16,22 +17,10 @@ afterAll(removeTempDirs);
 const DASH = String.fromCodePoint(0x2014);
 const MARKER = `run3-marker-123-1-${'a1'.repeat(8)}`;
 
-const PRETTY_LINES = `
-import { prettyLine } from './node_modules/alchemy/src/Util/ConsoleSink.ts';
-for (const [resource, text, colors] of JSON.parse(await Bun.stdin.text()))
-	console.log(prettyLine({ date: new Date(0), level: 'Error', text, resource, colors }));
-`;
-
-const alchemyLines = (lines: ReadonlyArray<readonly [string, string, boolean]>) =>
-	Bun.spawnSync([process.execPath, '-e', PRETTY_LINES], {
-		cwd: import.meta.dirname,
-		stdin: Buffer.from(JSON.stringify(lines))
-	}).stdout.toString();
-
 const failedWith = (text: string, colors = false) =>
 	alchemyLines([
-		['Prepare', 'updated (40s)', colors],
-		['Functions', text, colors]
+		{ level: 'Error', resource: 'Prepare', text: 'updated (40s)', colors },
+		{ level: 'Error', resource: 'Functions', text, colors }
 	]);
 
 const TREATMENT_LOG = failedWith(
@@ -193,7 +182,12 @@ describe('treatment', () => {
 				'Stack log: Functions failed with convex deploy failed with exit code 1.'
 			]);
 		const prepareFailed = alchemyLines([
-			['Prepare', `fail ${DASH} CodePushFailed: convex deploy failed with exit code 1. (1s)`, false]
+			{
+				level: 'Error',
+				resource: 'Prepare',
+				text: `fail ${DASH} CodePushFailed: convex deploy failed with exit code 1. (1s)`,
+				colors: false
+			}
 		]);
 		expect(functionsFailed(prepareFailed)).toBe(false);
 	});
