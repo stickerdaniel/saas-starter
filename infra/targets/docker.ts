@@ -2,12 +2,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as Docker from '@alchemy.run/docker';
+import * as Command from 'alchemy/Command';
 import * as Output from 'alchemy/Output';
 import * as RemovalPolicy from 'alchemy/RemovalPolicy';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import infraPackage from '../package.json' with { type: 'json' };
 import { appBuildMap, REPO_ROOT, type AppStageInput } from '../app.ts';
+import { blankCredentials } from '../credentials.ts';
 import { isHostLocal } from '../inputs.ts';
 import { PRODUCT, STACK_NAME, type Log, type Product } from '../product.ts';
 import { managedBackend, type DockerWeb, type ManagedBackend, type Stage } from '../stage.ts';
@@ -320,7 +322,8 @@ const mapLines = (map: Record<string, string>) =>
 
 export const imageBuildEnv = (input: AppStageInput) => {
 	const lines = mapLines(appBuildMap({ ...input, runtime: 'node' }));
-	return { hash: sha256(lines), lines };
+	const hash = sha256(lines);
+	return { hash, lines, args: { BUILD_ENV_HASH: hash, APP_BUILD_SHA: input.sha } };
 };
 
 export const webImageTag = (stage: Pick<Stage, 'build'>, input: AppStageInput) =>
@@ -385,10 +388,35 @@ export const dockerInfrastructure = (stage: Stage, web: DockerWeb, product: Prod
 		return { spec, refs, proxy: proxy.id };
 	});
 
-const prebuilt = (imageRef: string, after: Output.Output<unknown>) => ({
-	artifact: after.pipe(Output.map(() => imageRef)),
-	image: after.pipe(Output.map(() => ({ imageRef })))
+export const webImageEnv = <Image, Sha>(image: Image, sha: Sha, endpoint: string) => ({
+	...blankCredentials(),
+	SENTRY_AUTH_TOKEN: '',
+	WEB_IMAGE: image,
+	WEB_SHA: sha,
+	WEB_ENDPOINT: endpoint
 });
+
+const prebuilt = (
+	web: DockerWeb,
+	imageRef: string,
+	appInput: Output.Output<AppStageInput>,
+	after: Output.Output<unknown>
+) =>
+	Command.Exec('WebImage', {
+		command: 'bun infra/web-image.ts',
+		cwd: REPO_ROOT,
+		memo: false,
+		env: webImageEnv(
+			after.pipe(Output.map(() => imageRef)),
+			appInput.pipe(Output.map((input) => input.sha)),
+			web.endpoint
+		)
+	}).pipe(
+		Effect.map((check) => ({
+			artifact: check.hash.input.pipe(Output.map(() => imageRef)),
+			image: check.hash.input.pipe(Output.map(() => ({ imageRef })))
+		}))
+	);
 
 export const dockerWeb = (
 	stage: Stage,
@@ -397,32 +425,32 @@ export const dockerWeb = (
 	product: Product = PRODUCT
 ) => ({
 	build: (appInput: Output.Output<AppStageInput>, after: Output.Output<unknown>) =>
-		web.image
-			? Effect.succeed(prebuilt(web.image, after))
-			: Docker.Image('WebImage', {
-					name: serviceName(stage, product),
-					tag: appInput.pipe(Output.map((input) => webImageTag(stage, input))),
-					skipPush: true,
-					context: refs.engine,
-					build: {
-						context: REPO_ROOT,
-						dockerfile: 'docker/node.Dockerfile',
-						options: [...IMAGE_BUILD_OPTIONS],
-						args: Output.all(appInput, after).pipe(
-							Output.map(([input]) => ({ BUILD_ENV_HASH: imageBuildEnv(input).hash }))
-						),
-						secrets: Output.all(appInput, after).pipe(
-							Output.map(([input]) => ({ buildenv: Redacted.make(imageBuildEnv(input).lines) }))
-						)
-					}
-				}).pipe(
-					Effect.map((image) => ({
-						artifact: image.imageRef,
-						image: Output.all(image.imageRef, image.imageId).pipe(
-							Output.map(([imageRef, imageId]) => ({ imageRef, imageId }))
-						)
-					}))
-				),
+		Effect.gen(function* () {
+			if (web.image) return yield* prebuilt(web, web.image, appInput, after);
+			const image = yield* Docker.Image('WebImage', {
+				name: serviceName(stage, product),
+				tag: appInput.pipe(Output.map((input) => webImageTag(stage, input))),
+				skipPush: true,
+				context: refs.engine,
+				build: {
+					context: REPO_ROOT,
+					dockerfile: 'docker/node.Dockerfile',
+					options: [...IMAGE_BUILD_OPTIONS],
+					args: Output.all(appInput, after).pipe(
+						Output.map(([input]) => imageBuildEnv(input).args)
+					),
+					secrets: Output.all(appInput, after).pipe(
+						Output.map(([input]) => ({ buildenv: Redacted.make(imageBuildEnv(input).lines) }))
+					)
+				}
+			});
+			return {
+				artifact: image.imageRef,
+				image: Output.all(image.imageRef, image.imageId).pipe(
+					Output.map(([imageRef, imageId]) => ({ imageRef, imageId }))
+				)
+			};
+		}),
 	publish: (
 		built: { readonly image: Output.Output<{ imageRef: string; imageId?: string }> },
 		after: Output.Output<unknown>,

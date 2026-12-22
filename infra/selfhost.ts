@@ -26,6 +26,7 @@ import {
 	files,
 	KEPT_ROWS,
 	plant,
+	plantFunction,
 	PLANTED_ROOTS,
 	plantedAnswer,
 	restore,
@@ -35,6 +36,7 @@ import {
 } from './sequence.ts';
 import { managedBackend, resolveStage, type Stage } from './stage.ts';
 import { backendName, imageBuildEnv, IMAGE_BUILD_OPTIONS, serviceName } from './targets/docker.ts';
+import { otherRevision, PULL_FAILED, refusal, REVISION_LABEL } from './web-image.ts';
 
 export const SHAPES = {
 	'selfhost-web': 'mixed',
@@ -69,8 +71,25 @@ const REPLACED = /^(creating replacement|replacing|replaced|deleting|deleted|cre
 const UPDATE_FAILED =
 	/DockerServiceUpdateFailed|Update of service "[^"]+" ended in rollback_completed/;
 
+const PREPARED = /^(created|updated)\b/;
+const FOREIGN_REVISION = '1'.padStart(40, '0');
+
 export type VerdictId =
-	'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9' | 'V10' | 'V11' | 'V12' | 'A8';
+	| 'V1'
+	| 'V2'
+	| 'V3'
+	| 'V4'
+	| 'V5'
+	| 'V6'
+	| 'V7'
+	| 'V8'
+	| 'V9'
+	| 'V10'
+	| 'V11'
+	| 'V12'
+	| 'V13'
+	| 'V14'
+	| 'A8';
 
 export interface Verdict {
 	readonly id: VerdictId;
@@ -253,36 +272,29 @@ const changedNames = (before: Variables, after: Variables) =>
 		.filter((name) => before[name] !== after[name])
 		.sort();
 
-export function failedBuild(observed: {
-	readonly marker: string;
+interface StoppedRelease {
 	readonly exit: number;
 	readonly log: string;
 	readonly before: Reading;
 	readonly after: Reading;
 	readonly answer: Answer;
-	readonly variables?: { readonly before: Variables; readonly after: Variables };
-}): Verdict {
-	const { before, after, variables } = observed;
+}
+
+const stoppedRelease = (observed: StoppedRelease) => {
+	const { before, after, answer } = observed;
 	const parsed = lines(observed.log);
 	const has = (fqn: string, test: (text: string) => boolean) =>
 		parsed.some((line) => line.fqn === fqn && test(line.text));
-	const buildFailed =
-		observed.log.includes(observed.marker) && has('WebImage', (text) => FAILED.test(text));
 	const pushed = has('Functions', (text) => text.startsWith('Pushing functions'));
 	const afterPush = has('AfterPush', (text) => STARTED.test(text));
 	const changed = KEPT_ROWS.filter(
 		(row) => before.rows[row] === undefined || before.rows[row] !== after.rows[row]
 	);
-	const changedVariables = variables && changedNames(variables.before, variables.after);
 	return {
-		id: 'V3',
-		name: 'A failed image build stops the release before the function push',
-		parts: [
-			[observed.exit !== 0, `exit ${observed.exit}`],
-			[
-				buildFailed && !pushed && !afterPush,
-				`WebImage ${buildFailed ? 'failed on the planted postbuild' : 'did not fail on the planted postbuild'}, Pushing functions ${pushed ? 'present' : 'absent'}, AfterPush ${afterPush ? 'started' : 'not started'}`
-			],
+		has,
+		stopped: !pushed && !afterPush,
+		pushed: `Pushing functions ${pushed ? 'present' : 'absent'}, AfterPush ${afterPush ? 'started' : 'not started'}`,
+		kept: [
 			[
 				changed.length === 0,
 				changed.length === 0 ? 'state rows unchanged' : `${changed.join(', ')} changed`
@@ -295,9 +307,34 @@ export function failedBuild(observed: {
 				`image ${before.image ?? 'unknown'} -> ${after.image ?? 'unknown'}, serves ${before.served ?? 'nothing'} -> ${after.served ?? 'nothing'}`
 			],
 			[
-				observed.answer.kind === 'not served',
-				`planted function ${observed.answer.kind === 'not served' ? observed.answer.detail : observed.answer.kind}`
+				answer.kind === 'not served',
+				`planted function ${answer.kind === 'not served' ? answer.detail : answer.kind}`
+			]
+		] as const
+	};
+};
+
+export function failedBuild(
+	observed: StoppedRelease & {
+		readonly marker: string;
+		readonly variables?: { readonly before: Variables; readonly after: Variables };
+	}
+): Verdict {
+	const { variables } = observed;
+	const release = stoppedRelease(observed);
+	const buildFailed =
+		observed.log.includes(observed.marker) && release.has('WebImage', (text) => FAILED.test(text));
+	const changedVariables = variables && changedNames(variables.before, variables.after);
+	return {
+		id: 'V3',
+		name: 'A failed image build stops the release before the function push',
+		parts: [
+			[observed.exit !== 0, `exit ${observed.exit}`],
+			[
+				buildFailed && release.stopped,
+				`WebImage ${buildFailed ? 'failed on the planted postbuild' : 'did not fail on the planted postbuild'}, ${release.pushed}`
 			],
+			...release.kept,
 			...(variables && changedVariables
 				? [
 						[
@@ -308,6 +345,33 @@ export function failedBuild(observed: {
 						] as const
 					]
 				: [])
+		]
+	};
+}
+
+const REFUSED_IMAGES = {
+	V13: 'An unpullable web image stops the release before the function push',
+	V14: 'A web image from another commit stops the release before the function push'
+} as const;
+
+export function refusedImage(
+	id: keyof typeof REFUSED_IMAGES,
+	observed: StoppedRelease & { readonly refusal: string }
+): Verdict {
+	const release = stoppedRelease(observed);
+	const prepared = release.has('Prepare', (text) => PREPARED.test(text));
+	const checked = release.has('WebImage', (text) => STARTED.test(text));
+	const refused = release.has('WebImage', (text) => text === observed.refusal);
+	return {
+		id,
+		name: REFUSED_IMAGES[id],
+		parts: [
+			[observed.exit !== 0, `exit ${observed.exit}`],
+			[
+				prepared && checked && refused && release.stopped,
+				`Prepare ${prepared ? 'finished' : 'did not finish'}, WebImage ${checked ? 'started' : 'not started'} and ${refused ? 'printed' : 'did not print'} "${observed.refusal}", ${release.pushed}`
+			],
+			...release.kept
 		]
 	};
 }
@@ -798,8 +862,7 @@ export async function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): Promi
 				'docker/node.Dockerfile',
 				'--secret',
 				`id=buildenv,src=${buildenv}`,
-				'--build-arg',
-				`BUILD_ENV_HASH=${map.hash}`,
+				...Object.entries(map.args).flatMap(([name, value]) => ['--build-arg', `${name}=${value}`]),
 				'--tag',
 				tag,
 				'.'
@@ -807,31 +870,51 @@ export async function buildImage(run: Pick<Run, 'stage' | 'sha' | 'env'>): Promi
 			run.env,
 			2
 		);
-		await dockerCommand(['push', '--quiet', tag], run.env, 'ignore');
-		const digests = await dockerCommand(
-			['image', 'inspect', '--format', '{{json .RepoDigests}}', tag],
-			run.env,
-			'pipe'
-		);
-		const digest = (JSON.parse(digests) as string[]).find((ref) =>
-			ref.startsWith(`${REGISTRY}/${service(stage)}@sha256:`)
-		);
-		if (!digest) throw new Error(`docker push of ${tag} named no digest.`);
-		return digest;
+		return await pushed(run, tag);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
 }
 
-async function deploy(run: Run, change: () => () => void): Promise<Deploy> {
+async function pushed(run: Pick<Run, 'stage' | 'env'>, tag: string): Promise<string> {
+	await dockerCommand(['push', '--quiet', tag], run.env, 'ignore');
+	const digests = await dockerCommand(
+		['image', 'inspect', '--format', '{{json .RepoDigests}}', tag],
+		run.env,
+		'pipe'
+	);
+	const digest = (JSON.parse(digests) as string[]).find((ref) =>
+		ref.startsWith(`${REGISTRY}/${service(run.stage)}@sha256:`)
+	);
+	if (!digest) throw new Error(`docker push of ${tag} named no digest.`);
+	return digest;
+}
+
+async function relabeled(run: Run, base: string, revision: string): Promise<string> {
+	const dir = mkdtempSync(path.join(tmpdir(), 'selfhost-label-'));
+	const tag = `${REGISTRY}/${service(run.stage)}:${randomUUID()}`;
+	try {
+		writeFileSync(
+			path.join(dir, 'Dockerfile'),
+			`FROM ${base}\nLABEL ${REVISION_LABEL}=${revision}\n`
+		);
+		await dockerCommand(['build', ...IMAGE_BUILD_OPTIONS, '--tag', tag, dir], run.env, 2);
+		return await pushed(run, tag);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+async function deploy(run: Run, change: () => () => void, image?: string): Promise<Deploy> {
 	const undo = change();
 	try {
-		const image = run.shape === 'external' ? { DEPLOY_WEB_IMAGE: await buildImage(run) } : {};
+		const web =
+			run.shape === 'external' ? { DEPLOY_WEB_IMAGE: image ?? (await buildImage(run)) } : {};
 		const child = Bun.spawn(
 			[process.execPath, path.join(INFRA_ROOT, 'deploy.ts'), '--stage', run.stage.name],
 			{
 				cwd: REPO_ROOT,
-				env: { ...run.env, ...image },
+				env: { ...run.env, ...web },
 				stdin: 'ignore',
 				stdout: 'pipe',
 				stderr: 'pipe'
@@ -867,11 +950,13 @@ const crashAtStart = (marker: string) => () => {
 	};
 };
 
-const plantFailedBuild = (marker: string) => () => {
+const planted = (write: () => void) => () => {
 	const saved = files(PLANTED_ROOTS);
-	plant(marker);
+	write();
 	return () => restore(saved);
 };
+
+const plantFailedBuild = (marker: string) => planted(() => plant(marker));
 
 const plantFailedMigration = (marker: string) => () => {
 	const undoMarker = writeMarker(marker)();
@@ -1110,6 +1195,23 @@ function stateFiles(run: Run): string {
 		: '';
 }
 
+async function refusedRelease(run: Run, image: string, reason: string) {
+	const before = await read(run);
+	const marker = `selfhost-${randomUUID()}`;
+	const attempt = await deploy(
+		run,
+		planted(() => plantFunction(marker)),
+		image
+	);
+	return {
+		...attempt,
+		refusal: refusal(image, reason),
+		before,
+		after: await read(run),
+		answer: await plantedAnswer(before.convexUrl, marker)
+	};
+}
+
 async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdict[]> {
 	const dir = mkdtempSync(path.join(tmpdir(), 'selfhost-'));
 	try {
@@ -1181,6 +1283,28 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 					convex(run, key, ['env', 'set', GATE_FAULT, value]);
 				}
 			});
+
+		if (shape === 'external') {
+			await step('V13', async () =>
+				refusedImage(
+					'V13',
+					await refusedRelease(
+						run,
+						`${REGISTRY}/${service(stage)}@sha256:${'0'.repeat(64)}`,
+						PULL_FAILED
+					)
+				)
+			);
+			await step('V14', async () => {
+				const { image } = await read(run);
+				if (!image) throw new Error(`Stage ${stage.name} serves no web image to relabel.`);
+				const foreign = await relabeled(run, image, FOREIGN_REVISION);
+				return refusedImage(
+					'V14',
+					await refusedRelease(run, foreign, otherRevision(FOREIGN_REVISION, sha))
+				);
+			});
+		}
 
 		if (shape !== 'external')
 			await step('V3', async () => {

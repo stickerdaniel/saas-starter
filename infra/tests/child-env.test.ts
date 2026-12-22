@@ -11,6 +11,7 @@ import * as Redacted from 'effect/Redacted';
 import { buildEnvFor } from '../app.ts';
 import { gateEnv } from '../credentials.ts';
 import { deploy, type EntryDeps } from '../deploy.ts';
+import { webImageEnv } from '../targets/docker.ts';
 import { envProbe, removeTempDirs, tempDir } from './temp-dirs.ts';
 
 const SHA = 'c'.repeat(40);
@@ -156,6 +157,24 @@ describe('credentials of the deploy process', () => {
 		const seen = await dump.read();
 		expect(sentinelsIn(seen, CREDENTIALS)).toEqual([]);
 		expect(seen.CONVEX_DEPLOY_KEY).toBe(RUN_KEY);
+	});
+
+	it('reach no prebuilt web image check, Sentry token included', async () => {
+		const { alchemy } = await entryRuns();
+		const dump = await envProbe(PROBED);
+		await asDeployProcess(alchemy.env, () =>
+			runGate(
+				dump.command,
+				webImageEnv(
+					`registry.example.test/web@sha256:${'a'.repeat(64)}`,
+					SHA,
+					'host=ssh://deploy@app.example.test'
+				)
+			)
+		);
+		const seen = await dump.read();
+		expect(sentinelsIn(seen, CREDENTIALS)).toEqual([]);
+		expect(seen.SENTRY_AUTH_TOKEN).toBe('');
 	});
 
 	it('reach no build child, which keeps its Sentry upload and gets no runtime-only value', async () => {

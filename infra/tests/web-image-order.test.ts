@@ -1,0 +1,87 @@
+import * as Convex from '@alchemy.run/convex';
+import * as SelfHosted from '@alchemy.run/convex/SelfHosted';
+import * as Docker from '@alchemy.run/docker';
+import { NodeServices } from '@effect/platform-node';
+import { AlchemyContext } from 'alchemy/AlchemyContext';
+import { ArtifactStore, createArtifactStore } from 'alchemy/Artifacts';
+import * as Command from 'alchemy/Command';
+import * as Output from 'alchemy/Output';
+import { Stack } from 'alchemy/Stack';
+import { Stage } from 'alchemy/Stage';
+import { describe, expect, it } from 'bun:test';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import { appOrigin } from '../app.ts';
+import { resolveStage } from '../stage.ts';
+import { externalConvex } from '../targets/convex-self-hosted.ts';
+import { dockerWeb } from '../targets/docker.ts';
+
+const ENV = {
+	DEPLOY_DOCKER_ENDPOINT: 'unix:///var/run/docker.sock',
+	DEPLOY_ORIGIN: 'http://localhost:8088',
+	DEPLOY_WEB_IMAGE: `127.0.0.1:5000/saas-starter-selfhost-external-web@sha256:${'a'.repeat(64)}`,
+	CONVEX_SELF_HOSTED_URL: 'http://172.17.0.1:3210',
+	CONVEX_SELF_HOSTED_SITE_URL: 'http://172.17.0.1:3211',
+	CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key'
+};
+
+const unused = { kind: 'ProviderCollection', get: () => undefined, providers: {} } as const;
+
+describe('prebuilt web image order', () => {
+	it('checks the image after Prepare and pushes the functions only after the check', async () => {
+		const stage = resolveStage('selfhost-external', ENV, appOrigin);
+		const spec = {
+			name: 'saas-starter',
+			stage: stage.name,
+			resources: {},
+			bindings: {},
+			actions: {}
+		};
+		const upstream = (props: unknown) => Object.keys(Output.upstreamAny(props));
+		const order = await Effect.runPromise(
+			Effect.gen(function* () {
+				if (stage.web.kind !== 'docker' || stage.backend.kind !== 'selfHosted')
+					throw new Error('selfhost-external is a docker stage with a self-hosted backend');
+				if (stage.backend.form !== 'external')
+					throw new Error('selfhost-external runs an external backend');
+				const prepare = yield* Command.Exec('Prepare', { command: 'true', memo: false });
+				const web = dockerWeb(stage, stage.web, {
+					engine: Output.literal('engine'),
+					net: Output.literal('net')
+				});
+				const built = yield* web.build(
+					Output.literal({ build: stage.build, origin: stage.origin, sha: 'a'.repeat(40) }),
+					prepare.hash.input
+				);
+				const backend = externalConvex(stage, stage.backend);
+				const pushed = yield* backend.functions(
+					built.artifact.pipe(Output.map(() => 'packages/backend'))
+				);
+				return {
+					check: upstream(Output.upstreamAny(built.artifact).WebImage?.Props),
+					functions: upstream(pushed.Props)
+				};
+			}).pipe(
+				Effect.provide(
+					Layer.mergeAll(
+						Layer.succeed(Docker.Providers, unused),
+						Layer.succeed(Convex.Providers, unused),
+						Layer.succeed(SelfHosted.Providers, unused),
+						Command.providers()
+					).pipe(
+						Layer.provideMerge(
+							Layer.mergeAll(
+								NodeServices.layer,
+								Layer.succeed(Stack, spec),
+								Layer.succeed(Stage, stage.name),
+								Layer.succeed(AlchemyContext, { dotAlchemy: '.alchemy', dev: false, adopt: false }),
+								Layer.sync(ArtifactStore, createArtifactStore)
+							)
+						)
+					)
+				)
+			)
+		);
+		expect(order).toEqual({ check: ['Prepare'], functions: ['WebImage'] });
+	});
+});
