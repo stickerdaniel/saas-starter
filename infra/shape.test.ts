@@ -10,6 +10,7 @@ import {
 	type Served,
 	type Stack
 } from './shape.ts';
+import { alchemyLines as renderLines } from './tests/alchemy-lines.ts';
 
 const DASH = String.fromCodePoint(0x2014);
 const TOKEN = `sntrys_${'eyJpYXQiOjE3NjUyNTQ0MDB9'}_${'q'.repeat(43)}`;
@@ -18,17 +19,8 @@ const FOREIGN_KEY = 'b2'.repeat(16);
 const DSN = `https://${KEY}@o4508000000000000.ingest.us.sentry.io/4508000000000001`;
 const ORIGIN = 'https://saas-starter.zone.workers.dev';
 
-const PRETTY_LINES = `
-import { prettyLine } from './node_modules/alchemy/src/Util/ConsoleSink.ts';
-for (const [resource, text] of JSON.parse(await Bun.stdin.text()))
-	console.log(prettyLine({ date: new Date(0), level: 'Info', text, resource, colors: true }));
-`;
-
 const alchemyLines = (lines: ReadonlyArray<readonly [string, string]>) =>
-	Bun.spawnSync([process.execPath, '-e', PRETTY_LINES], {
-		cwd: import.meta.dirname,
-		stdin: Buffer.from(JSON.stringify(lines))
-	}).stdout.toString();
+	renderLines(lines.map(([resource, text]) => ({ level: 'Info', resource, text, colors: true })));
 
 const MODULES = [
 	{ name: 'index.js', size: 5_000_000 },

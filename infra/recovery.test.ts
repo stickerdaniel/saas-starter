@@ -28,6 +28,7 @@ import {
 	type ListedKey,
 	type Snapshot
 } from './recovery.ts';
+import { alchemyLines as renderLines } from './tests/alchemy-lines.ts';
 
 const DASH = String.fromCodePoint(0x2014);
 const SHA = 'c'.repeat(40);
@@ -38,19 +39,10 @@ const RUN_KEY_ACTIONS = [
 	'deployment:env:view'
 ];
 
-const PRETTY_LINES = `
-import { prettyLine } from './node_modules/alchemy/src/Util/ConsoleSink.ts';
-for (const [resource, text, level] of JSON.parse(await Bun.stdin.text()))
-	console.log(prettyLine({ date: new Date(0), level, text, resource, colors: true }));
-`;
-
-const alchemyLines = (lines: ReadonlyArray<readonly [string, string, string?]>) =>
-	Bun.spawnSync([process.execPath, '-e', PRETTY_LINES], {
-		cwd: import.meta.dirname,
-		stdin: Buffer.from(
-			JSON.stringify(lines.map(([fqn, text, level]) => [fqn, text, level ?? 'Info']))
-		)
-	}).stdout.toString();
+const alchemyLines = (lines: ReadonlyArray<readonly [string, string, ('Info' | 'Error')?]>) =>
+	renderLines(
+		lines.map(([resource, text, level = 'Info']) => ({ level, resource, text, colors: true }))
+	);
 
 const convexValue = (value: unknown): string =>
 	typeof value === 'string' ? JSON.stringify(value) : String(value);
