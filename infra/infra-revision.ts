@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { appOrigin } from './app.ts';
 import { PRODUCT, type Product } from './product.ts';
-import { resolveStage, type ExternalBackend, type Stage } from './stage.ts';
+import { previewHost, resolveStage, type ExternalBackend, type Stage } from './stage.ts';
 import { dockerInfra, type DockerInfra } from './targets/docker.ts';
 
 export interface InfraSpec {
@@ -44,7 +44,7 @@ export const infraRevision = (spec: InfraSpec) =>
 		.digest('hex');
 
 const engineObjects = (spec: DockerInfra): ReadonlyArray<readonly [EngineObject, string]> => [
-	['network', spec.net.name],
+	...(spec.net ? [['network', spec.net.name] as const] : []),
 	...(spec.proxyData ? [['volume', spec.proxyData.name] as const] : []),
 	...(spec.proxy ? [['container', spec.proxy.name] as const] : []),
 	...(spec.backendData ? [['volume', spec.backendData.name] as const] : []),
@@ -78,6 +78,23 @@ export function guardInfrastructure(
 		);
 	if (missing.length === 0 && create)
 		throw new Error(`Stage ${stage.name} has all its infrastructure. Delete DEPLOY_INFRA_CREATE.`);
+}
+
+export function requirePreviewHost(stage: Pick<Stage, 'name' | 'web'>, engineHas: EngineHas): void {
+	const { web } = stage;
+	if (web.kind !== 'docker' || web.proxy !== 'shared') return;
+	const { network, proxy } = previewHost();
+	const missing = (
+		[
+			['network', network],
+			['container', proxy]
+		] as const
+	).filter(([kind, name]) => !engineHas(web.endpoint, kind, name));
+	if (missing.length > 0)
+		throw new Error(
+			`Stage ${stage.name} needs the ${missing.map((object) => object.join(' ')).join(' and the ')} on its engine. ` +
+				'Bootstrap the host first: docs/deployment/self-hosted.md, section "Preview host".'
+		);
 }
 
 export const dockerHost = (endpoint: string) =>

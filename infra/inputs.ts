@@ -40,7 +40,11 @@ export interface BackendChoice {
 	readonly kind: BackendKind;
 	readonly form: BackendForm;
 	readonly postgres: boolean;
+	readonly previewLabel?: string;
 }
+
+export type WebOrigin =
+	{ readonly variable: 'SITE_URL' | 'DEPLOY_ORIGIN' } | { readonly previewLabel: string };
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
@@ -75,11 +79,19 @@ function origin(env: NodeJS.ProcessEnv, name: string): string {
 	return new URL(value).origin;
 }
 
-export function webInput(
-	kind: WebKind,
-	originVariable: 'SITE_URL' | 'DEPLOY_ORIGIN',
-	env: NodeJS.ProcessEnv
-): WebInput {
+function previewOrigin(env: NodeJS.ProcessEnv, label: string): string {
+	const base = new URL(origin(env, 'DEPLOY_PREVIEW_ORIGIN'));
+	const derived = `${base.protocol}//${label}.${base.host}`;
+	if (!URL.canParse(derived))
+		throw new Error(`DEPLOY_PREVIEW_ORIGIN ${base.origin} must name a host that takes subdomains.`);
+	if (base.protocol === 'http:' && !isHostLocal(base))
+		throw new Error(
+			`DEPLOY_PREVIEW_ORIGIN ${base.origin} is plain HTTP: only a rehearsal on localhost takes it.`
+		);
+	return derived;
+}
+
+export function webInput(kind: WebKind, from: WebOrigin, env: NodeJS.ProcessEnv): WebInput {
 	switch (kind) {
 		case 'cloudflare':
 			return { kind, workersSubdomain: required(env, 'WORKERS_SUBDOMAIN') };
@@ -87,8 +99,9 @@ export function webInput(
 			return {
 				kind,
 				endpoint: required(env, 'DEPLOY_DOCKER_ENDPOINT'),
-				origin: origin(env, originVariable),
-				image: digestImage(env)
+				...('previewLabel' in from
+					? { origin: previewOrigin(env, from.previewLabel), image: undefined }
+					: { origin: origin(env, from.variable), image: digestImage(env) })
 			};
 	}
 }
@@ -102,10 +115,17 @@ function instanceSecret(env: NodeJS.ProcessEnv): Redacted.Redacted<string> {
 
 export function backendInput(choice: BackendChoice, env: NodeJS.ProcessEnv): BackendInput {
 	if (choice.kind === 'cloud') return { kind: 'cloud', projectId: convexProjectId(env) };
-	const urls = {
-		url: origin(env, 'CONVEX_SELF_HOSTED_URL'),
-		siteUrl: origin(env, 'CONVEX_SELF_HOSTED_SITE_URL')
-	};
+	const label = choice.previewLabel;
+	const urls =
+		label === undefined
+			? {
+					url: origin(env, 'CONVEX_SELF_HOSTED_URL'),
+					siteUrl: origin(env, 'CONVEX_SELF_HOSTED_SITE_URL')
+				}
+			: {
+					url: previewOrigin(env, `convex-${label}`),
+					siteUrl: previewOrigin(env, `convex-site-${label}`)
+				};
 	if (choice.form === 'external')
 		return {
 			kind: 'selfHosted',
@@ -147,5 +167,6 @@ const PRIVATE_IPV4 = [/^127\./, /^10\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.16
 
 export const isHostLocal = (url: URL) =>
 	url.hostname === 'localhost' ||
+	url.hostname.endsWith('.localhost') ||
 	url.hostname === '[::1]' ||
 	(isIPv4(url.hostname) && PRIVATE_IPV4.some((pattern) => pattern.test(url.hostname)));

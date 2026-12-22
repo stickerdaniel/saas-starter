@@ -1,5 +1,11 @@
 import { backendInput, type BackendInput, isHostLocal, webInput } from './inputs.ts';
-import { type BackendForm, type Hosting, PRODUCT, type Product, type Proxy } from './product.ts';
+import {
+	type BackendForm,
+	type Hosting,
+	PRODUCT,
+	type Product,
+	type StageProxy
+} from './product.ts';
 
 export type Build = 'production' | 'preview';
 
@@ -13,7 +19,7 @@ export type WebTarget =
 			readonly kind: 'docker';
 			readonly endpoint: string;
 			readonly image: string | undefined;
-			readonly proxy: Proxy;
+			readonly proxy: StageProxy;
 	  };
 
 export type BackendTarget =
@@ -46,12 +52,23 @@ export interface Stage {
 export type ResolveOrigin = (kind: Stage['kind'], platformUrl: string) => string;
 
 const PULL_REQUEST = /^pr-([1-9]\d*)$/;
+const HOST_PULL_REQUEST = /^selfhost-pr-([1-9]\d*)$/;
 
 interface Rehearsal extends Hosting {
 	readonly build: Build;
 	readonly form?: BackendForm;
-	readonly proxy?: Proxy;
+	readonly proxy?: StageProxy;
 }
+
+const HOST_PREVIEW = {
+	web: 'docker',
+	backend: 'selfHosted',
+	build: 'preview',
+	form: 'managed',
+	proxy: 'shared'
+} as const satisfies Rehearsal;
+
+export const SHARED_REHEARSALS = ['preview-1', 'preview-10'] as const;
 
 const REHEARSALS: Readonly<Record<string, Rehearsal>> = {
 	selfhost: { web: 'docker', backend: 'selfHosted', build: 'preview', form: 'managed' },
@@ -62,7 +79,8 @@ const REHEARSALS: Readonly<Record<string, Rehearsal>> = {
 		form: 'external',
 		proxy: 'external'
 	},
-	'selfhost-web': { web: 'docker', backend: 'cloud', build: 'preview' }
+	'selfhost-web': { web: 'docker', backend: 'cloud', build: 'preview' },
+	...Object.fromEntries(SHARED_REHEARSALS.map((name) => [name, HOST_PREVIEW]))
 };
 
 interface Decided {
@@ -71,7 +89,7 @@ interface Decided {
 	readonly pullRequest: number | null;
 	readonly hosting: Hosting;
 	readonly form?: BackendForm;
-	readonly proxy?: Proxy;
+	readonly proxy?: StageProxy;
 }
 
 function decide(name: string, product: Product): Decided {
@@ -79,10 +97,12 @@ function decide(name: string, product: Product): Decided {
 	const preview = { kind: 'preview', pullRequest: null, hosting: product.hosting.preview } as const;
 	if (name === 'prod' || product.stages.includes(name))
 		return { ...production, hosting: product.hosting.production };
-	const rehearsal = REHEARSALS[name];
-	if (rehearsal) {
-		const { build, form, proxy, ...hosting } = rehearsal;
-		return { kind: 'preview', build, pullRequest: null, hosting, form, proxy };
+	const hostPullRequest = HOST_PULL_REQUEST.exec(name)?.[1];
+	const docker = hostPullRequest ? HOST_PREVIEW : REHEARSALS[name];
+	if (docker) {
+		const { build, form, proxy, ...hosting } = docker;
+		const number = hostPullRequest ? Number(hostPullRequest) : null;
+		return { kind: 'preview', build, pullRequest: number, hosting, form, proxy };
 	}
 	if (name === 'shape') return { ...preview, build: 'production' };
 	if (name === 'shadow') return { ...preview, build: 'preview' };
@@ -90,7 +110,7 @@ function decide(name: string, product: Product): Decided {
 	if (pullRequest) return { ...preview, build: 'preview', pullRequest: Number(pullRequest) };
 	const extra = product.stages.length ? `, ${product.stages.join(', ')}` : '';
 	throw new Error(
-		`Stage "${name}" is none of prod, shadow, shape, pr-<number>, ${Object.keys(REHEARSALS).join(', ')}${extra}.`
+		`Stage "${name}" is none of prod, shadow, shape, pr-<number>, selfhost-pr-<number>, ${Object.keys(REHEARSALS).join(', ')}${extra}.`
 	);
 }
 
@@ -117,6 +137,16 @@ function convexDeployment(name: string, kind: Stage['kind']): ConvexDeployment {
 export const stageHosting = (name: string, product: Product = PRODUCT): Hosting =>
 	decide(name, product).hosting;
 
+export function stageProxy(name: string, product: Product = PRODUCT): StageProxy | undefined {
+	const { hosting, proxy } = decide(name, product);
+	return hosting.web === 'docker' ? (proxy ?? product.web.proxy) : undefined;
+}
+
+export const previewHost = (product: Pick<Product, 'name'> = PRODUCT) => ({
+	network: `${product.name}-previews`,
+	proxy: `${product.name}-previews-proxy`
+});
+
 export function resolveStage(
 	name: string,
 	env: NodeJS.ProcessEnv,
@@ -125,12 +155,20 @@ export function resolveStage(
 ): Stage {
 	const { hosting, form, proxy, ...decided } = decide(name, product);
 	const retain = decided.kind === 'production';
-	const web = webInput(hosting.web, retain ? 'SITE_URL' : 'DEPLOY_ORIGIN', env);
+	const previewLabel = proxy === 'shared' ? name : undefined;
+	const web = webInput(
+		hosting.web,
+		previewLabel === undefined
+			? { variable: retain ? 'SITE_URL' : 'DEPLOY_ORIGIN' }
+			: { previewLabel },
+		env
+	);
 	const backend = backendInput(
 		{
 			kind: hosting.backend,
 			form: form ?? product.backend.form,
-			postgres: product.backend.postgres !== undefined
+			postgres: product.backend.postgres !== undefined && previewLabel === undefined,
+			previewLabel
 		},
 		env
 	);
@@ -160,7 +198,7 @@ export function resolveStage(
 	if (
 		backend.kind === 'selfHosted' &&
 		backend.form === 'managed' &&
-		(target.web.kind !== 'docker' || target.web.proxy !== 'caddy')
+		(target.web.kind !== 'docker' || target.web.proxy === 'external')
 	)
 		throw new Error(
 			`Stage ${name} runs a managed backend, which needs a docker web target with the caddy proxy.`

@@ -120,7 +120,9 @@ describe('deploy-stage action', () => {
 				'Rehearse the self-hosted release'
 			]
 		],
-		['selfhost', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted release']]
+		['selfhost', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted release']],
+		['preview-10', ['Deploy stage', 'Probe stage']],
+		['selfhost-pr-7', ['Deploy stage', 'Probe stage']]
 	])('deploys %s with its own steps', (stage, steps) => {
 		expect(runs(stage, 'deploy')).toEqual([...deploy, ...steps]);
 	});

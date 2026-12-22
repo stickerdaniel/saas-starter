@@ -49,8 +49,9 @@ const guard =
 
 const prodSpec = () => {
 	const docker = infraSpec(stage('prod'), SELF_HOSTED_WEB).docker;
-	if (!docker?.proxy || !docker.proxyData) throw new Error('The test product has a Caddy proxy.');
-	return { ...docker, proxy: docker.proxy, proxyData: docker.proxyData };
+	if (!docker?.net || !docker.proxy || !docker.proxyData)
+		throw new Error('The test product has a network and a Caddy proxy.');
+	return { ...docker, net: docker.net, proxy: docker.proxy, proxyData: docker.proxyData };
 };
 
 describe('infrastructure revision on a retained stage', () => {
@@ -350,7 +351,7 @@ describe('infrastructure revision of a managed backend', () => {
 
 	it('applies exactly the spec with the secrets the spec hashes', () => {
 		const docker = managedSpec().docker;
-		if (!docker?.backend || !docker.backendData)
+		if (!docker?.net || !docker.backend || !docker.backendData)
 			throw new Error('The test product runs a managed backend.');
 		const secret = Redacted.make('d'.repeat(64));
 		const props = backendProps(
@@ -473,5 +474,30 @@ describe('web reads of the backend', () => {
 	it('refuses plain HTTP to an external backend on a public address', () => {
 		const exposed = { ...MANAGED_ENV, CONVEX_INTERNAL_URL: 'http://convex.example.test:3210' };
 		expect(() => webRuntimeEnv(stage('prod', exposed, EXTERNAL), EXTERNAL)).toThrow(/plain HTTP/);
+	});
+});
+
+describe('infrastructure of a stage on a shared host', () => {
+	const shared = () =>
+		infraSpec(
+			stage('selfhost-pr-7', {
+				DEPLOY_DOCKER_ENDPOINT: ENV.DEPLOY_DOCKER_ENDPOINT,
+				DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev',
+				CONVEX_INSTANCE_SECRET: 'd'.repeat(64)
+			})
+		).docker;
+
+	it('holds a backend and its volume, and no network or proxy of its own', () => {
+		const spec = shared();
+		expect(spec?.backend).toMatchObject({
+			name: 'saas-starter-selfhost-pr-7-backend',
+			networks: [{ name: 'saas-starter-previews' }],
+			volumes: [{ hostPath: 'saas-starter-selfhost-pr-7-backend-data' }]
+		});
+		expect(spec?.backendData).toMatchObject({
+			name: 'saas-starter-selfhost-pr-7-backend-data',
+			removal: 'destroy'
+		});
+		expect([spec?.net, spec?.proxy, spec?.proxyData]).toEqual([undefined, undefined, undefined]);
 	});
 });

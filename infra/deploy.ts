@@ -4,7 +4,12 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { appOrigin, REPO_ROOT } from './app.ts';
 import { stackEnv } from './credentials.ts';
-import { engineHas, guardInfrastructure, type EngineHas } from './infra-revision.ts';
+import {
+	engineHas,
+	guardInfrastructure,
+	requirePreviewHost,
+	type EngineHas
+} from './infra-revision.ts';
 import { stackInputEnv } from './inputs.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
@@ -87,6 +92,7 @@ export async function deploy(
 		}
 	}
 	guardInfrastructure(stage, deps.env, deps.engineHas);
+	requirePreviewHost(stage, deps.engineHas);
 	const env = { ...deps.env, ...ENTRY_ENV };
 	const startedAt = deps.now();
 	const key = runKey({

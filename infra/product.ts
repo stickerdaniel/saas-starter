@@ -4,6 +4,7 @@ export type WebKind = 'cloudflare' | 'docker';
 export type BackendKind = 'cloud' | 'selfHosted';
 export type BackendForm = 'managed' | 'external';
 export type Proxy = 'caddy' | 'external';
+export type StageProxy = Proxy | 'shared';
 
 export interface Hosting {
 	readonly web: WebKind;
