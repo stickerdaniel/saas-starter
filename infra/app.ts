@@ -103,7 +103,8 @@ export function gateCommands(stage: Stage): {
 					`${RELEASE}/after-push.ts`,
 					...keyed,
 					'--preview-site-url',
-					stage.origin
+					stage.origin,
+					...(stage.backend.kind === 'selfHosted' ? ['--require-seed'] : [])
 				].join(' ')
 			};
 }

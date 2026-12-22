@@ -1,6 +1,7 @@
 import { validateConvexEnvironment } from '../validate-convex-env';
 import {
 	checkAborted,
+	commandError,
 	createDeploymentExecution,
 	DeploymentError,
 	throwIfStopped
@@ -63,7 +64,8 @@ export async function checkManagedEnv(
 export async function checkPreviewEnv(
 	target: ConvexTarget,
 	previewSiteUrl: string,
-	execution = createDeploymentExecution()
+	execution = createDeploymentExecution(),
+	requireSeed = false
 ): Promise<void> {
 	checkAborted(execution.signal);
 	const { selector } = convexCli(target);
@@ -103,6 +105,11 @@ export async function checkPreviewEnv(
 		console.log(`${colors.green}=== Preview Admin Seeded ===${colors.reset}`);
 		console.log('  Email:    admin@preview.dev');
 		console.log('  Password: (PREVIEW_ADMIN_PASSWORD)');
+	} else if (requireSeed) {
+		throw commandError(
+			'Preview admin seeding failed. Check that PREVIEW_ADMIN_PASSWORD in the environment of the deploy is set and has at most 256 characters.',
+			seedResult
+		);
 	} else {
 		console.warn(
 			`${colors.yellow}Warning: Preview admin seeding failed (non-blocking). Set PREVIEW_ADMIN_PASSWORD as a Convex preview default env var (bunx convex env default set --type preview).${colors.reset}`

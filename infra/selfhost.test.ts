@@ -17,6 +17,7 @@ import {
 	internalReads,
 	keptBackend,
 	knobs,
+	missingSeed,
 	nanos,
 	passed,
 	productionGate,
@@ -651,6 +652,67 @@ describe('failure after the push (V11)', () => {
 		expect(failing(verdict)).toEqual([
 			'image saas-starter-selfhost-web:preview@sha256:1a2b -> saas-starter-selfhost-web:preview@sha256:3c4d, previous marker not served (nothing)',
 			`recovery exit 1, its marker not served (${MARKER})`
+		]);
+	});
+});
+
+describe('preview without its seed (V15)', () => {
+	const COMMAND =
+		'bun apps/web/scripts/release/after-push.ts --preview-site-url http://localhost:8088 --require-seed';
+	const REFUSAL =
+		'[command_failed] Preview admin seeding failed. Check that PREVIEW_ADMIN_PASSWORD in the environment of the deploy is set and has at most 256 characters.';
+	const push = [line('Functions', 'updating'), line('Functions', 'Pushing functions...')];
+	const refused = {
+		exit: 1,
+		log: [
+			...push,
+			line('AfterPush', 'Seeding preview admin user...'),
+			line('AfterPush', REFUSAL),
+			line('AfterPush', `fail ${NOTE_DASH} CommandError: Failed to execute command "${COMMAND}"`)
+		].join('\n'),
+		marker: MARKER,
+		served: MARKER,
+		recovery: { exit: 0, served: MARKER }
+	};
+
+	it('passes a refused preview whose next release has the password', () => {
+		expect(failing(missingSeed(refused))).toEqual([]);
+	});
+
+	it('fails a gate that only warns about the failed seed', () => {
+		const other = 'selfhost-7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928';
+		const log = [
+			...push,
+			line(
+				'AfterPush',
+				'Warning: Preview admin seeding failed (non-blocking). Set PREVIEW_ADMIN_PASSWORD as a Convex preview default env var (bunx convex env default set --type preview).'
+			),
+			line('AfterPush', 'updated (2.0s)')
+		].join('\n');
+		expect(failing(missingSeed({ ...refused, exit: 0, log, served: other }))).toEqual([
+			'exit 0, Pushing functions present, AfterPush did not refuse the preview without a seeded admin',
+			`previous marker not served (${other})`
+		]);
+	});
+
+	it('fails a release that stops before the push', () => {
+		const log = line('Prepare', `fail ${NOTE_DASH} The command exited with code 1`, 'ERROR');
+		expect(failing(missingSeed({ ...refused, log }))).toEqual([
+			'exit 1, Pushing functions absent, AfterPush did not refuse the preview without a seeded admin'
+		]);
+	});
+
+	it('fails a release that another gate stops after the push', () => {
+		const log = refused.log.replace(REFUSAL, `[configuration] ${PLANTED_FAILURE}`);
+		expect(failing(missingSeed({ ...refused, log }))).toEqual([
+			'exit 1, Pushing functions present, AfterPush did not refuse the preview without a seeded admin'
+		]);
+	});
+
+	it('fails a preview that stays down once the password is back', () => {
+		const recovery = { exit: 1, served: null };
+		expect(failing(missingSeed({ ...refused, recovery }))).toEqual([
+			'recovery exit 1, its marker not served (nothing)'
 		]);
 	});
 });

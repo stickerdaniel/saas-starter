@@ -64,6 +64,8 @@ const PREVIEW_ADMIN = 'admin@preview.dev';
 const GATE_FAULT = 'RESEND_API_KEY';
 const INCOMPLETE_PROVIDER =
 	/Convex provider configuration is incomplete or invalid for its capability profile/;
+const SEED_REFUSED =
+	'Preview admin seeding failed. Check that PREVIEW_ADMIN_PASSWORD in the environment of the deploy is set and has at most 256 characters.';
 const MIGRATED_KEY = /\|[0-9a-f]{32,}/;
 const FAILED = /^fail\b/;
 const STARTED = /^(creating|updating)\b/;
@@ -89,6 +91,7 @@ export type VerdictId =
 	| 'V12'
 	| 'V13'
 	| 'V14'
+	| 'V15'
 	| 'A8';
 
 export interface Verdict {
@@ -616,6 +619,40 @@ export function failedMigration(observed: {
 			[
 				recovery.exit === 0 && recovery.served === recovery.marker,
 				`recovery exit ${recovery.exit}, its marker ${recovery.served === recovery.marker ? 'served' : `not served (${recovery.served ?? 'nothing'})`}`
+			]
+		]
+	};
+}
+
+export function missingSeed(observed: {
+	readonly exit: number;
+	readonly log: string;
+	readonly marker: string;
+	readonly served: string | null;
+	readonly recovery: { readonly exit: number; readonly served: string | null };
+}): Verdict {
+	const parsed = lines(observed.log);
+	const pushed = parsed.some(
+		(line) => line.fqn === 'Functions' && line.text.startsWith('Pushing functions')
+	);
+	const refused = parsed.some(
+		(line) => line.fqn === 'AfterPush' && line.text.includes(SEED_REFUSED)
+	);
+	const { marker, recovery } = observed;
+	const markerPart = (served: string | null) =>
+		served === marker ? 'served' : `not served (${served ?? 'nothing'})`;
+	return {
+		id: 'V15',
+		name: 'A preview without its admin password keeps the web release, and the password recovers it',
+		parts: [
+			[
+				observed.exit !== 0 && pushed && refused,
+				`exit ${observed.exit}, Pushing functions ${pushed ? 'present' : 'absent'}, AfterPush ${refused ? 'refused' : 'did not refuse'} the preview without a seeded admin`
+			],
+			[observed.served === marker, `previous marker ${markerPart(observed.served)}`],
+			[
+				recovery.exit === 0 && recovery.served === marker,
+				`recovery exit ${recovery.exit}, its marker ${markerPart(recovery.served)}`
 			]
 		]
 	};
@@ -1366,6 +1403,23 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 				appOnlyRelease({ log: markerLog, before: kept, after: identity(stage) })
 			);
 		}
+
+		if (shape === 'managed')
+			await step('V15', async () => {
+				const servedMarker = () => fetchText(new URL(MARKER_PATH, stage.origin).href);
+				const attempt = await deploy(
+					{ ...run, env: { ...run.env, PREVIEW_ADMIN_PASSWORD: '' } },
+					writeMarker(`selfhost-${randomUUID()}`)
+				);
+				const served = await servedMarker();
+				const recovery = await deploy(run, writeMarker(marker));
+				return missingSeed({
+					...attempt,
+					marker,
+					served,
+					recovery: { exit: recovery.exit, served: await servedMarker() }
+				});
+			});
 
 		await step('V4', async () => {
 			const { result: attempt, poll: polled } = await whilePolling(stage.origin, () =>

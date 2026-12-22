@@ -141,6 +141,55 @@ describe('keyed preview gate after the push', () => {
 	});
 });
 
+describe('preview admin seed after the push', () => {
+	const selfHosted = {
+		CONVEX_SELF_HOSTED_URL: 'https://convex.example.test',
+		CONVEX_SELF_HOSTED_ADMIN_KEY: 'self-hosted|admin-key'
+	};
+	const args = ['--preview-site-url', ORIGIN];
+	const failingSeed = (request: SpawnRequest): Reply =>
+		request.args.includes('previewDev:ensurePreviewAdmin')
+			? { exitCode: 1, stderr: 'the seed function died' }
+			: storedEnv({ CAPABILITY_PROFILE: 'preview' })(request);
+
+	it('stops the release on a failed seed that is required', async () => {
+		const h = commandHarness(selfHosted, failingSeed);
+		await expect(
+			afterPush(h.execution, afterPushOptions([...args, '--require-seed'], selfHosted))
+		).rejects.toMatchObject({
+			code: 'command_failed',
+			message: expect.stringContaining('PREVIEW_ADMIN_PASSWORD')
+		});
+		expect(h.events.at(-1)).toContain('previewDev:ensurePreviewAdmin');
+	});
+
+	it('runs the migrations after a required seed that succeeded', async () => {
+		const h = commandHarness(selfHosted, storedEnv({ CAPABILITY_PROFILE: 'preview' }));
+		await expect(
+			afterPush(h.execution, afterPushOptions([...args, '--require-seed'], selfHosted))
+		).resolves.toBeUndefined();
+		expect(h.events.at(-1)).toContain('organizations/provisioningMigration:start');
+	});
+
+	it('warns about a failed seed that is not required and finishes the release', async () => {
+		const env = { CONVEX_DEPLOY_KEY: RUN_KEY };
+		const h = commandHarness(env, failingSeed);
+		await expect(
+			afterPush(h.execution, afterPushOptions(['--key-deployment', ...args], env))
+		).resolves.toBeUndefined();
+		expect(vi.mocked(console.warn).mock.calls.flat().join('\n')).toContain(
+			'Preview admin seeding failed (non-blocking)'
+		);
+		expect(h.events.at(-1)).toContain('organizations/provisioningMigration:start');
+	});
+
+	it('refuses to require a seed outside a preview', () => {
+		expect(() => afterPushOptions(['--require-seed'], selfHosted)).toThrow(
+			/only with --preview-site-url/
+		);
+	});
+});
+
 describe('managed values after the push', () => {
 	const env = { CONVEX_DEPLOY_KEY: RUN_KEY };
 	const args = ['--key-deployment', '--managed-site-url', ORIGIN];
