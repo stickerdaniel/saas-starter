@@ -1,8 +1,9 @@
+import { convexRunFailure, runIdempotentFunction } from './convex-run';
 import {
 	checkAborted,
+	commandError,
 	createDeploymentExecution,
 	DeploymentError,
-	requireCommand,
 	type DeploymentExecution
 } from './execution';
 import { convexCli, onTarget, type ConvexTarget } from './target';
@@ -35,7 +36,7 @@ async function prepareMigration(
 	const run = onTarget(execution, target);
 	for (let attempt = 0; attempt < 40; attempt++) {
 		checkAborted(execution.signal);
-		const result = await run.run({
+		const result = await runIdempotentFunction(run, migration.label, {
 			command: 'bunx',
 			args: [
 				'convex',
@@ -45,7 +46,11 @@ async function prepareMigration(
 			],
 			output: 'capture'
 		});
-		requireCommand(result, `${migration.label} preflight failed.`);
+		if (!result.ok)
+			throw commandError(
+				`${migration.label} preflight failed. ${convexRunFailure(result).reason}`,
+				result
+			);
 		let progress: { version?: number; status?: string; processed?: number } | null;
 		try {
 			progress = JSON.parse(stripAnsi(result.stdout));
