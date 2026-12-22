@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,7 @@ export const CONVEX_DIR = 'convex';
 const OUTPUT_DIRS = [CONFECT_GENERATED_DIR, CONVEX_DIR];
 const CLI_ENTRY = 'node_modules/@confect/cli/bin/confect.mjs';
 
-export type Codegen = (root: string) => void;
+export type Codegen = (root: string) => Promise<void> | void;
 
 export type CodegenResult = {
 	added: readonly string[];
@@ -38,20 +38,26 @@ export function bunExecutable(): string {
 	return process.versions.bun ? process.execPath : 'bun';
 }
 
-export const confectCodegen: Codegen = (root) => {
-	const result = spawnSync(bunExecutable(), [path.join(root, CLI_ENTRY), 'codegen'], {
-		cwd: root,
-		encoding: 'utf8',
-		env: { ...process.env, CAPABILITY_PROFILE: 'local' },
-		stdio: ['ignore', 'pipe', 'pipe']
+export const confectCodegen = (root: string): Promise<void> =>
+	new Promise((resolve, reject) => {
+		const child = spawn(bunExecutable(), [path.join(root, CLI_ENTRY), 'codegen'], {
+			cwd: root,
+			env: { ...process.env, CAPABILITY_PROFILE: 'local' },
+			stdio: ['ignore', 'pipe', 'pipe']
+		});
+		let stdout = '';
+		let stderr = '';
+		child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+		child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+		child.once('error', reject);
+		child.once('close', (status, signal) => {
+			if (status === 0) resolve();
+			else
+				reject(
+					new CodegenError(`confect codegen exited with ${status ?? signal}:\n${stdout}${stderr}`)
+				);
+		});
 	});
-	if (result.error) throw result.error;
-	if (result.status !== 0) {
-		throw new CodegenError(
-			`confect codegen exited with ${result.status ?? result.signal}:\n${result.stdout}${result.stderr}`
-		);
-	}
-};
 
 function outputHashes(root: string): ReadonlyMap<string, string> {
 	const hashes = new Map<string, string>();
@@ -76,7 +82,7 @@ export async function regenerate(
 ): Promise<CodegenResult> {
 	(options.generateContent ?? generateAuthoredContent)();
 	const before = outputHashes(root);
-	(options.codegen ?? confectCodegen)(root);
+	await (options.codegen ?? confectCodegen)(root);
 	if (options.push && options.signal) await options.push(root, options.signal);
 	const after = outputHashes(root);
 	const files = [...new Set([...before.keys(), ...after.keys()])].sort();

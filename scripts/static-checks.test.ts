@@ -590,18 +590,13 @@ describe('English prose workers', { timeout: CHECKER_SPAWN_TIMEOUT }, () => {
 
 	/**
 	 * What the two-worker pool and the inline check report for the same files, started in
-	 * `cwd` and read as `layout` reads them. Each file is named absolute, or relative to its
-	 * directory when `relative` is set or `names` gives the names.
+	 * `cwd`. Each file is named absolute, or relative to its directory when `relative` is set
+	 * or `names` gives the names.
 	 */
 	function compare(
 		entry: string,
 		contents: string[],
-		{
-			cwd = ROOT,
-			relative = false,
-			names = undefined as string[] | undefined,
-			layout = 'flat' as 'flat' | 'workspace'
-		} = {}
+		{ cwd = ROOT, relative = false, names = undefined as string[] | undefined } = {}
 	): { workers: Report; inline: Report; files: string[] } {
 		const directory = mkdtempSync(path.join(tmpdir(), 'prose-workers-'));
 		try {
@@ -611,7 +606,7 @@ describe('English prose workers', { timeout: CHECKER_SPAWN_TIMEOUT }, () => {
 				writeFileSync(path.join(directory, name), content);
 				return relative || names ? name : path.join(directory, name);
 			});
-			const result = spawnSync(BUN, [DRIVER, entry, directory, layout, ...files], {
+			const result = spawnSync(BUN, [DRIVER, entry, directory, ...files], {
 				cwd,
 				env: { ...sanitizedGitEnv(), PROSE_WORKER_GATE: path.join(directory, 'gate') },
 				encoding: 'utf8',
@@ -671,23 +666,13 @@ describe('English prose workers', { timeout: CHECKER_SPAWN_TIMEOUT }, () => {
 
 	it('reads the English catalog and exempts a target catalog at their place in the layout', () => {
 		const catalog = (key: string) => JSON.stringify({ [key]: GERMAN.trim() }, null, '\t');
-		const read = (layout: 'flat' | 'workspace', name: string, key: string) => {
-			const { workers, inline } = compare('default', [catalog(key)], { names: [name], layout });
-			expect(workers).toEqual(inline);
-			return required(workers.findings, 'findings').map(
-				({ line, language, topScore, englishScore }) => ({ line, language, topScore, englishScore })
-			);
-		};
+		const english = 'packages/product-config/src/i18n/en.json';
+		const { workers, inline } = compare('default', [catalog('message'), catalog('description')], {
+			names: [english, 'packages/product-config/src/i18n/de.json']
+		});
 
-		const english = read('flat', 'packages/product-config/src/i18n/en.json', 'message');
-		expect(english.length).toBeGreaterThan(0);
-		expect(read('workspace', 'packages/product-config/src/i18n/en.json', 'message')).toEqual(
-			english
-		);
-		expect(read('flat', 'packages/product-config/src/i18n/de.json', 'description')).toEqual([]);
-		expect(read('workspace', 'packages/product-config/src/i18n/de.json', 'description')).toEqual(
-			[]
-		);
+		expect(workers).toMatchObject({ labels: [english] });
+		expect(workers).toEqual(inline);
 	});
 
 	it('falls back to the inline check when a worker closes without a result', () => {

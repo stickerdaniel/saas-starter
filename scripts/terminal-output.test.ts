@@ -319,54 +319,36 @@ describe('sanitized commands', () => {
 	});
 
 	it('rejects when a backpressured destination closes without draining', async () => {
-		const outcome = await Promise.race([
+		await expect(
 			runSanitizedCommand(process.execPath, ['-e', "process.stdout.write('output')"], {
 				stdout: new ClosingCapture(),
 				stderr: new PassThrough(),
 				githubActions: false
-			}).then(
-				() => 'resolved',
-				() => 'rejected'
-			),
-			new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 500))
-		]);
-
-		expect(outcome).toBe('rejected');
+			})
+		).rejects.toThrow();
 	});
 
 	it('rejects when the output destination was already closed', async () => {
 		const stdout = new PassThrough();
 		stdout.destroy();
 		await new Promise((resolve) => stdout.once('close', resolve));
-		const outcome = await Promise.race([
+		await expect(
 			runSanitizedCommand(process.execPath, ['-e', "process.stdout.write('output')"], {
 				stdout,
 				stderr: new PassThrough(),
 				githubActions: false
-			}).then(
-				() => 'resolved',
-				() => 'rejected'
-			),
-			new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 500))
-		]);
-
-		expect(outcome).toBe('rejected');
+			})
+		).rejects.toThrow();
 	});
 
 	it('settles when GitHub stdout closes before the resume marker', async () => {
-		const outcome = await Promise.race([
+		await expect(
 			runSanitizedCommand(process.execPath, ['-e', "process.stdout.write('output')"], {
 				stdout: new CloseAfterFirstCapture(),
 				stderr: new PassThrough(),
 				githubActions: true
-			}).then(
-				() => 'resolved',
-				() => 'rejected'
-			),
-			new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 500))
-		]);
-
-		expect(outcome).toBe('rejected');
+			})
+		).rejects.toThrow();
 	});
 });
 

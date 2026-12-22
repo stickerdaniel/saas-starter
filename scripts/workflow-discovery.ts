@@ -1,24 +1,39 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
-const DISCOVERED = new Map<string, ReadonlySet<string>>();
+const run = promisify(execFile);
+const DISCOVERY_DEADLINE_MS = 300_000;
 
-/** The test files a member workspace's own Vitest config collects, by vitest list. */
-export function memberDiscovery(repository: string, workspace: string): ReadonlySet<string> {
-	const known = DISCOVERED.get(workspace);
-	if (known !== undefined) return known;
-	const directory = path.join(repository, workspace);
-	const listed = spawnSync(
-		process.execPath,
-		[path.join(directory, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly', '--json'],
-		{ cwd: directory, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-	);
-	if (listed.status !== 0) throw new Error(`vitest list failed in ${workspace}: ${listed.stderr}`);
-	const files = new Set(
-		(JSON.parse(listed.stdout) as Array<{ file: string }>).map(({ file }) =>
+/** The test files each member workspace's own Vitest config collects, by vitest list. */
+export async function memberDiscovery(
+	repository: string,
+	workspaces: readonly string[]
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+	const listings = workspaces.map((workspace) => {
+		const directory = path.join(repository, workspace);
+		const listing = run(
+			process.execPath,
+			[path.join(directory, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly', '--json'],
+			{
+				cwd: directory,
+				maxBuffer: 64 * 1024 * 1024,
+				timeout: DISCOVERY_DEADLINE_MS,
+				killSignal: 'SIGKILL'
+			}
+		);
+		return { workspace, directory, listing };
+	});
+	const discovered = listings.map(async ({ workspace, directory, listing }) => {
+		const { stdout } = await listing.catch((cause: Error & { killed?: boolean }) => {
+			for (const { listing: sibling } of listings) sibling.child.kill('SIGKILL');
+			const reason = cause.killed ? `ran past ${DISCOVERY_DEADLINE_MS / 1000} s` : 'failed';
+			throw new Error(`vitest list ${reason} in ${workspace}: ${cause.message}`, { cause });
+		});
+		const files = (JSON.parse(stdout) as Array<{ file: string }>).map(({ file }) =>
 			path.relative(directory, file).split(path.sep).join('/')
-		)
-	);
-	DISCOVERED.set(workspace, files);
-	return files;
+		);
+		return [workspace, new Set(files)] as const;
+	});
+	return new Map(await Promise.all(discovered));
 }

@@ -1,7 +1,7 @@
 /**
  * Prints, as JSON, what the English prose workers and the inline check report for the same
  * files, named relative to one directory and read as the layout of the checkout does.
- * Usage: `bun prose-workers.ts <worker entry path | default> <directory> <layout> <files...>`.
+ * Usage: `bun prose-workers.ts <worker entry path | default> <directory> <files...>`.
  */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,7 +10,7 @@ import { startProseWorkers } from '../../english-policy/workers';
 import { englishProseFiles, englishProseFindings, routesOf } from '../../static-checks';
 import { WORKSPACE_CHECK_LAYOUT } from '../../workspace-check-layout';
 
-const [entry, directory, , ...names] = process.argv.slice(2);
+const [entry, directory, ...names] = process.argv.slice(2);
 const files = englishProseFiles(names, routesOf(WORKSPACE_CHECK_LAYOUT).proseKind);
 
 const settle = (findings: Promise<EnglishFinding[]>) =>

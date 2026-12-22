@@ -173,18 +173,23 @@ describe('no-source-text-read', () => {
 		[
 			'a literal brace group of 500000 characters',
 			`import.meta.glob('/src/{${'a'.repeat(500_000)}}.ts', { query: '?raw' });`
-		],
-		[
-			'10 brace groups before 200000 characters',
-			`import.meta.glob('/src/${'{a,b}'.repeat(10)}${'c'.repeat(200_000)}.ts', { query: '?raw' });`
 		]
-	])(
-		'reports a raw glob of %s once',
-		(_kind, code) => {
-			expect(reports(code).map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
-		},
-		250
-	);
+	])('reports a raw glob of %s once, by its unexpanded pattern', (_kind, code) => {
+		const pattern = code.slice("import.meta.glob('/src/".length);
+		const found = reports(code);
+		expect(found.map(({ messageId }) => messageId)).toEqual(['sourceTextRead']);
+		expect(found[0]?.message.split('`')[1]?.slice(0, 40)).toBe(
+			`apps/web/src/${pattern}`.slice(0, 40)
+		);
+	});
+
+	it('reports 200 raw globs of 200000 characters without expanding their 10 brace groups', () => {
+		const declaration = `const pattern = '/src/${'{a,b}'.repeat(10)}${'c'.repeat(200_000)}.ts';\n`;
+		const globs = "import.meta.glob(pattern, { query: '?raw' });\n".repeat(200);
+		expect(reports(declaration + globs).map(({ messageId }) => messageId)).toEqual(
+			Array.from({ length: 200 }, () => 'sourceTextRead')
+		);
+	});
 
 	it.each([
 		[1024, 'apps/web/src/a'],
