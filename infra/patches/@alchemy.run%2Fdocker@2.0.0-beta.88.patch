@@ -61,7 +61,7 @@ index ca48a871e659325e58150344c0b4635c1be544d7..d1aacadbf886bdb7ad9786ac25dcdb25
    props.user !== undefined ||
    (props.tmpfs?.length ?? 0) > 0;
 diff --git a/src/Docker.ts b/src/Docker.ts
-index f7dee680f7524311f1cc31549665037975e82475..4118035e996a0541611d19e477a2cb7c52c2547e 100644
+index f7dee680f7524311f1cc31549665037975e82475..2c5af10c221ec6db5f3ffa2ebf128855bc581d33 100644
 --- a/src/Docker.ts
 +++ b/src/Docker.ts
 @@ -139,6 +139,8 @@ export class Docker extends Context.Service<
@@ -99,7 +99,16 @@ index f7dee680f7524311f1cc31549665037975e82475..4118035e996a0541611d19e477a2cb7c
          "mount-add"?: string[];
          /** Mount targets to remove. */
          "mount-rm"?: string[];
-@@ -1171,25 +1185,31 @@ const makeDocker = (options: DockerOptions) =>
+@@ -716,6 +730,8 @@ const makeDocker = (options: DockerOptions) =>
+             stdout: "pipe",
+             stderr: "pipe",
+             detached: false,
++            // Without it, an interrupted command is awaited for as long as it ignores SIGTERM.
++            forceKillAfter: "10 seconds",
+             env: { ...ambient, ...env },
+             extendEnv: true,
+           }),
+@@ -1171,25 +1187,31 @@ const makeDocker = (options: DockerOptions) =>
            run([...formatArgs({ context }), "swarm", "leave", ...(force ? ["--force"] : [])]),
        },
        service: {
@@ -387,10 +396,18 @@ index 203e8ec03c06352b702ce5055e4f95c34b41dfd4..86c09d490f00b94053719e3fcd8d2918
   * Swarm (overlay) network names are capped at 63 characters, like service
   * names; other drivers accept much longer ones. An overlay network over the
 diff --git a/src/Service.ts b/src/Service.ts
-index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b8461a430 100644
+index 41048bb785bb2778da17e9d63cc75e79de71942f..979ab9c9571fb84659cff30b8e2a32018001620f 100644
 --- a/src/Service.ts
 +++ b/src/Service.ts
-@@ -75,6 +75,21 @@ export interface ServicePropsBase extends PlatformProps {
+@@ -11,6 +11,7 @@ import { createInternalTags, hasAlchemyTags } from "alchemy/Tags";
+ import * as Data from "effect/Data";
+ import * as Effect from "effect/Effect";
+ import * as Equal from "effect/Equal";
++import * as Option from "effect/Option";
+ import type { PlatformError } from "effect/PlatformError";
+ import * as Redacted from "effect/Redacted";
+ import * as Schedule from "effect/Schedule";
+@@ -75,6 +76,21 @@ export interface ServicePropsBase extends PlatformProps {
    healthcheck?: Service.Healthcheck;
    /** Grace period before force-killing a task during shutdown, e.g. `"30s"`. */
    stopGracePeriod?: string;
@@ -412,7 +429,57 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b
    /** Volume or bind mounts. */
    volumes?: Service.VolumeMapping[];
    /** Swarm secrets mounted into task containers. */
-@@ -567,6 +582,7 @@ type ServiceInspect = {
+@@ -363,6 +379,17 @@ export interface ServiceRuntimeContext extends HostRuntimeContext {
+  * `DockerServiceUpdateFailed`. Changing the name, context, command, args,
+  * endpoint mode, placement preferences, or read-only root filesystem, or
+  * removing a policy setting, replaces the service (delete-then-create).
++ *
++ * ### Rollouts without a result
++ * Swarm waits for a new task to run or fail, without a deadline. A create or
++ * an update therefore has a limit: the time its healthcheck, stop grace
++ * period, delay and monitor settings take in the worst case, for the rollout
++ * and for its rollback, plus 5 minutes per batch to pull the image. After it,
++ * the deploy fails with `DockerServiceRolloutUnsettled`, which names the state
++ * Swarm reports and the tasks. Swarm keeps the rollout: with
++ * `order: "start-first"` the old tasks keep serving, and the next deploy
++ * replaces the stuck one.
++ *
+  * ### Creating Services
+  * **Example:** Replicated Nginx
+  * ```typescript
+@@ -549,12 +576,31 @@ export class DockerServiceUpdateFailed extends Data.TaggedError("DockerServiceUp
+   }
+ }
+ 
++/**
++ * A `docker service create` or `update` that Swarm neither completed, rolled
++ * back nor paused within the time its own settings allow.
++ */
++class DockerServiceRolloutUnsettled extends Data.TaggedError("DockerServiceRolloutUnsettled")<{
++  readonly service: string;
++  readonly seconds: number;
++  readonly state: string;
++  readonly tasks: string;
++}> {
++  override get message() {
++    return (
++      `Rollout of service "${this.service}" gave no result within ${this.seconds}s. ` +
++      `Swarm reports: ${this.state}. Tasks: ${this.tasks}`
++    );
++  }
++}
++
+ type ServiceInspect = {
+   ID: string;
+   CreatedAt?: string;
+   UpdatedAt?: string;
+   UpdateStatus?: {
+     State?: string;
++    StartedAt?: string;
+     Message?: string;
+   };
+   Spec: {
+@@ -567,6 +613,7 @@ type ServiceInspect = {
          Mounts?: Array<{ Target?: string }> | null;
          Secrets?: Array<{ SecretName?: string }> | null;
          Configs?: Array<{ ConfigName?: string }> | null;
@@ -420,7 +487,142 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b
        };
        Networks?: Array<{ Target?: string }>;
        Placement?: {
-@@ -819,6 +835,13 @@ export const ServiceProvider = () =>
+@@ -616,12 +663,109 @@ export const ServiceProvider = () =>
+         ALCHEMY_PHASE: "runtime",
+       };
+ 
+-      const inspect = (id: string, context?: string) =>
++      const observe = (id: string, context?: string) =>
+         docker.service.inspect(id, context).pipe(
+           Effect.map((result) => normalizeServiceInspect(result)),
+           Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined),
+         );
+ 
++      const inspect = (id: string, context?: string) =>
++        observe(id, context).pipe(
++          Effect.timeoutOrElse({
++            duration: diagnosisLimit,
++            orElse: () =>
++              Effect.die(
++                new Error(`Docker did not describe service "${id}" within ${diagnosisLimit / 1000}s.`),
++              ),
++          }),
++        );
++
++      const unsettled = Effect.fn(function* (desired: DesiredService, status: string) {
++        const tasks = yield* docker
++          .run([
++            ...(desired.context ? ["--context", desired.context] : []),
++            "service",
++            "ps",
++            "--no-trunc",
++            "--format",
++            "{{.ID}} {{.DesiredState}}/{{.CurrentState}} {{.Error}}",
++            desired.name,
++          ])
++          .pipe(
++            Effect.map(({ stdout }) =>
++              stdout
++                .split("\n")
++                .map((line) => line.trim())
++                .join("; "),
++            ),
++            Effect.timeout(diagnosisLimit),
++            Effect.catchCause(() => Effect.succeed("unavailable")),
++          );
++        return yield* new DockerServiceRolloutUnsettled({
++          service: desired.name,
++          seconds: rolloutLimit(desired) / 1000,
++          state: status,
++          tasks: tasks || "none",
++        });
++      });
++
++      /**
++       * Wait for a `docker service` command and the rollout it started, at
++       * most as long as {@link rolloutLimit}. The CLI may ask a registry for
++       * the image before it sends the request, then polls until the tasks
++       * converge, both without a deadline, and it can exit before Swarm has
++       * settled the update. The returned `status` leaves out the
++       * result `previous` already had: it belongs to an earlier update.
++       */
++      const settleRollout =
++        (desired: DesiredService, previous?: ServiceInspect) =>
++        <A>(command: Effect.Effect<A, PlatformError>) =>
++          Effect.gen(function* () {
++            const inspected = inspectOrDie(observe, desired.name, desired.context);
++            const earlier = previous?.UpdateStatus?.StartedAt;
++            const outcome = (service: ServiceInspect, commandError?: PlatformError) => {
++              const stale = earlier && earlier === service.UpdateStatus?.StartedAt;
++              return { service, status: stale ? undefined : service.UpdateStatus, commandError };
++            };
++            const settled = yield* command.pipe(
++              Effect.matchEffect({
++                onSuccess: () =>
++                  inspected.pipe(
++                    Effect.repeat({
++                      while: isRollingOut,
++                      schedule: Schedule.spaced("1 second"),
++                    }),
++                    Effect.map((service) => outcome(service)),
++                  ),
++                onFailure: (commandError) =>
++                  inspect(desired.name, desired.context).pipe(
++                    Effect.flatMap((service) =>
++                      service
++                        ? Effect.succeed(outcome(service, commandError))
++                        : Effect.fail(commandError),
++                    ),
++                  ),
++              }),
++              Effect.timeoutOption(rolloutLimit(desired)),
++            );
++            if (Option.isSome(settled)) return settled.value;
++            const answer = yield* observe(desired.name, desired.context).pipe(
++              Effect.timeoutOption(diagnosisLimit),
++              Effect.catchTag("PlatformError", () => Effect.succeed(Option.none())),
++            );
++            if (Option.isNone(answer)) return yield* unsettled(desired, "no answer");
++            if (!answer.value) return yield* unsettled(desired, "no such service");
++            const { State, Message } = answer.value.UpdateStatus ?? {};
++            if (isRollingOut(answer.value)) {
++              return yield* unsettled(desired, `${State} (${Message ?? ""})`);
++            }
++            const { service, status } = outcome(answer.value);
++            if (!status?.State) {
++              return yield* unsettled(desired, previous ? "no update started" : "no update status");
++            }
++            return { service, status, commandError: undefined };
++          });
++
+       /**
+        * Resolve the image the service should run: build the bundled `main`
+        * program (content-addressed, skipped when already present in the
+@@ -773,14 +917,21 @@ export const ServiceProvider = () =>
+                   ? normalizeImageId(olds.image)
+                   : undefined;
+               const rebuilt = desired.imageId !== undefined && desired.imageId !== previousImageId;
++              // Swarm ignores an update without a change, which would leave
++              // the stuck task of an unfinished rollout in place.
++              const stuck = isRollingOut(current);
+               // A rollback exits 0 but a paused rollout exits 1, so the
+               // outcome is read from `UpdateStatus` either way.
+-              const updateError = yield* docker.service
++              const {
++                service: updated,
++                status,
++                commandError: updateError,
++              } = yield* docker.service
+                 .update({
+                   context: desired.context,
+                   id: output.id,
+                   image,
+-                  force: rebuilt,
++                  force: rebuilt || stuck,
+                   replicas: desired.replicas,
+                   "endpoint-mode": desired.endpointMode,
+                   // Attaching a network the service is already on fails, so
+@@ -819,6 +970,13 @@ export const ServiceProvider = () =>
                    "health-retries": desired.healthcheck?.retries,
                    "health-start-period": desired.healthcheck?.startPeriod,
                    "stop-grace-period": desired.stopGracePeriod,
@@ -434,7 +636,34 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b
                    "mount-rm": mountsToRemove,
                    "mount-add": desired.volumes.map(formatMount),
                    // Re-adding a ref that is still attached conflicts on its
-@@ -924,6 +947,12 @@ export const ServiceProvider = () =>
+@@ -844,15 +1002,8 @@ export const ServiceProvider = () =>
+                       ? desired.command.concat(desired.args).join(" ")
+                       : undefined,
+                 })
+-                .pipe(
+-                  Effect.as(undefined),
+-                  Effect.catchTag("PlatformError", (error) => Effect.succeed(error)),
+-                );
+-
+-              const updated = yield* inspectOrDie(inspect, output.id, desired.context);
+-              // Swarm clears `UpdateStatus` whenever it accepts an update, so
+-              // any status here belongs to this update.
+-              const status = updated.UpdateStatus;
++                .pipe(settleRollout(desired, current));
++
+               if (
+                 status?.State === "rollback_completed" ||
+                 status?.State === "rollback_paused" ||
+@@ -888,7 +1039,7 @@ export const ServiceProvider = () =>
+ 
+           const internalTags = yield* createInternalTags(id);
+           const allDesiredLabels = { ...internalTags, ...desired.labels };
+-          yield* docker.service.create({
++          const create = docker.service.create({
+             context: desired.context,
+             name: desired.name,
+             image,
+@@ -924,6 +1075,12 @@ export const ServiceProvider = () =>
              "health-retries": desired.healthcheck?.retries,
              "health-start-period": desired.healthcheck?.startPeriod,
              "stop-grace-period": desired.stopGracePeriod,
@@ -447,7 +676,82 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b
              mount: desired.volumes.map(formatMount),
              secret: desired.secrets.map(formatRef),
              config: desired.configs.map(formatRef),
-@@ -1007,6 +1036,12 @@ const normalizeDesired = (id: string, props: ServiceProps, instanceId: string) =
+@@ -934,11 +1091,9 @@ export const ServiceProvider = () =>
+             command: desired.command,
+             args: desired.args,
+           });
+-          return toServiceAttributes(
+-            yield* inspectOrDie(inspect, desired.name, desired.context),
+-            desired.context,
+-            code,
+-          );
++          const { service: created, commandError } = yield* create.pipe(settleRollout(desired));
++          if (commandError) return yield* commandError;
++          return toServiceAttributes(created, desired.context, code);
+         }),
+         delete: Effect.fn(({ output }) =>
+           docker
+@@ -971,6 +1126,59 @@ export const ServiceProvider = () =>
+     }),
+   );
+ 
++const isRollingOut = ({ UpdateStatus }: ServiceInspect): boolean =>
++  UpdateStatus?.State === "updating" || UpdateStatus?.State === "rollback_started";
++
++const durationUnits: Record<string, number> = {
++  ns: 1e-6,
++  us: 1e-3,
++  µs: 1e-3,
++  ms: 1,
++  s: 1_000,
++  m: 60_000,
++  h: 3_600_000,
++};
++
++/** Milliseconds of a Go duration such as `"1m30s"`, the format the Docker CLI takes. */
++const durationMillis = (duration: string | undefined, engineDefault: string): number =>
++  [...(duration ?? engineDefault).matchAll(/([\d.]+)(ns|us|µs|ms|s|m|h)/g)].reduce(
++    (total, [, amount, unit]) => total + Number(amount) * durationUnits[unit!]!,
++    0,
++  );
++
++/** Time a task may take to pull its image. No setting of the service bounds it. */
++const pullLimit = 5 * 60_000;
++
++/** Time the engine gets to describe a rollout that gave no result. */
++const diagnosisLimit = 30_000;
++
++/**
++ * Longest time in milliseconds a rollout takes to end by itself. Settings
++ * that are absent count with the engine's default.
++ */
++const rolloutLimit = ({
++  replicas,
++  healthcheck,
++  stopGracePeriod,
++  updateConfig,
++  rollbackConfig,
++}: DesiredService): number => {
++  const task =
++    durationMillis(healthcheck?.startPeriod, "0s") +
++    (healthcheck?.retries || 3) *
++      (durationMillis(healthcheck?.interval, "30s") + durationMillis(healthcheck?.timeout, "30s")) +
++    durationMillis(stopGracePeriod, "10s");
++  const phase = (config: Service.RolloutConfig | undefined, pull: number) => {
++    const parallelism = config?.parallelism ?? 1;
++    const batches = parallelism === 0 ? 1 : Math.max(1, Math.ceil(replicas / parallelism));
++    const delay = durationMillis(config?.delay, "0s");
++    return batches * (pull + task + delay) + Math.max(durationMillis(config?.monitor, "5s"), delay);
++  };
++  // The CLI watches converged tasks for one more update monitor period.
++  const converge = durationMillis(updateConfig?.monitor, "5s");
++  return Math.ceil(phase(updateConfig, pullLimit) + phase(rollbackConfig, 0) + converge);
++};
++
+ /** Swarm rejects service names longer than 63 characters. */
+ const servicePhysicalName = (
+   id: string,
+@@ -1007,6 +1215,12 @@ const normalizeDesired = (id: string, props: ServiceProps, instanceId: string) =
        restartPolicy: props.restartPolicy,
        healthcheck: props.healthcheck,
        stopGracePeriod: props.stopGracePeriod,
@@ -460,7 +764,7 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b
        volumes: props.volumes ?? [],
        secrets: props.secrets ?? [],
        configs: props.configs ?? [],
-@@ -1036,6 +1071,12 @@ const inPlaceFields = new Set<keyof DesiredService>([
+@@ -1036,6 +1250,12 @@ const inPlaceFields = new Set<keyof DesiredService>([
    "restartPolicy",
    "healthcheck",
    "stopGracePeriod",
@@ -473,7 +777,7 @@ index 41048bb785bb2778da17e9d63cc75e79de71942f..cd0406926960ffec33544e6d6b924f3b
    "volumes",
    "secrets",
    "configs",
-@@ -1053,6 +1094,11 @@ const resettableFields = new Set<keyof DesiredService>([
+@@ -1053,6 +1273,11 @@ const resettableFields = new Set<keyof DesiredService>([
    "restartPolicy",
    "healthcheck",
    "stopGracePeriod",

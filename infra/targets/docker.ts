@@ -462,13 +462,11 @@ export const dockerWeb = (
 			});
 			return {
 				artifact: image.imageRef,
-				image: Output.all(image.imageRef, image.imageId).pipe(
-					Output.map(([imageRef, imageId]) => ({ imageRef, imageId }))
-				)
+				image: image.imageId.pipe(Output.map((imageRef) => ({ imageRef })))
 			};
 		}),
 	publish: (
-		built: { readonly image: Output.Output<{ imageRef: string; imageId?: string }> },
+		built: { readonly image: Output.Output<{ imageRef: string }> },
 		after: Output.Output<unknown>,
 		spine: WebSpine
 	) =>
