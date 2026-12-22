@@ -14,6 +14,15 @@ rmSync('convex/stale.ts', { force: true });
 
 const FAILING_CLI = `console.error('broken spec');\nprocess.exit(3);\n`;
 
+const HANDSHAKE_CLI = `import { existsSync, writeFileSync } from 'node:fs';
+writeFileSync('started', '');
+const deadline = Date.now() + 10_000;
+while (!existsSync('released')) {
+	if (Date.now() > deadline) process.exit(4);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+}
+`;
+
 const checkouts: string[] = [];
 
 function checkout(cli: string): string {
@@ -59,6 +68,19 @@ describe('confect codegen preflight', () => {
 
 		await expect(run).rejects.toThrow(CodegenError);
 		await expect(run).rejects.toThrow(/exited with 3:\n[\s\S]*broken spec/);
+	});
+
+	it('lets the caller react while the CLI runs', async () => {
+		const root = checkout(HANDSHAKE_CLI);
+		const release = setInterval(() => {
+			if (existsSync(path.join(root, 'started'))) writeFileSync(path.join(root, 'released'), '');
+		}, 20);
+
+		try {
+			await expect(preflight(root)).resolves.toBeDefined();
+		} finally {
+			clearInterval(release);
+		}
 	});
 
 	it('reports generated files the push changes', async () => {

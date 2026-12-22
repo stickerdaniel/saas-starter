@@ -225,6 +225,10 @@ const TEST_FORMS: Readonly<Record<string, { script: string; body: RegExp; config
 		config: 'packages/create-saas-starter/vitest.config.ts'
 	}
 };
+const MEMBER_TESTS = await memberDiscovery(
+	REPOSITORY_ROOT,
+	Object.keys(TEST_FORMS).filter((workspace) => workspace !== '')
+);
 const SELECTOR_ASSIGNMENT = /^(?:runner|test)_pattern='/;
 const ROOT_TEST_FILE = /^(?:scripts|src|test)\/[\w./-]+\.test\.ts$/;
 
@@ -370,7 +374,7 @@ function rootTests(
 						expect(
 							workspace === ''
 								? rootCollects(toolingConfig.test, file)
-								: memberDiscovery(REPOSITORY_ROOT, workspace).has(file),
+								: MEMBER_TESTS.get(workspace)?.has(file),
 							`discovered: ${command}`
 						).toBe(true);
 					}
