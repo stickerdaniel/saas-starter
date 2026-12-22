@@ -66,7 +66,7 @@ Set these in the `production` environment.
 
 With Convex Cloud as the backend, the `CONVEX_SELF_HOSTED_*`, `CONVEX_INSTANCE_SECRET` and `CONVEX_POSTGRES_URL` rows stay empty. A managed backend serves its API and HTTP actions through the stack's Caddy, and the web task reads it over the stage network through `CONVEX_INTERNAL_URL`, which the stack sets.
 
-`bun infra/infra-revision.ts --stage prod` reads the stage from the same variables. Run it after `bun install --frozen-lockfile --cwd infra`, with `SITE_URL`, `DEPLOY_DOCKER_ENDPOINT` and the backend variables of your form exported. On a managed backend the revision covers a hash of `CONVEX_INSTANCE_SECRET` and `CONVEX_POSTGRES_URL`, so a new value of either is an infrastructure change.
+`bun infra/infra-revision.ts --stage prod` reads the stage from the same variables. Run it after `bun install --frozen-lockfile --cwd infra`, with `SITE_URL`, `DEPLOY_DOCKER_ENDPOINT` and the backend variables of your form exported. On a managed backend the revision covers a hash of `CONVEX_INSTANCE_SECRET` and `CONVEX_POSTGRES_URL`, so a new value of either is an infrastructure change. On an external backend it covers `CONVEX_SELF_HOSTED_URL`, `CONVEX_SELF_HOSTED_SITE_URL` and `CONVEX_INTERNAL_URL`, so a deploy to another backend is one too.
 
 ## First deploy
 
@@ -112,7 +112,7 @@ After the deploy, [`infra/probe.ts`](../../infra/probe.ts) requires that the ser
 
 ### Infrastructure revision
 
-The network, Caddy with its certificate volume, and on a managed backend the backend container and its data volume outlive application releases. `DEPLOY_INFRA_REVISION` pins them: a deploy whose checkout changes any of them, a stack default included, fails before it touches the host. A deploy also fails when one of them is missing on the host, unless `DEPLOY_INFRA_CREATE=1` allows the stack to create it.
+The network, Caddy with its certificate volume, and on a managed backend the backend container and its data volume outlive application releases. `DEPLOY_INFRA_REVISION` pins them: a deploy whose checkout changes any of them, a stack default included, fails before it touches the host. A deploy also fails when one of them is missing on the host, unless `DEPLOY_INFRA_CREATE=1` allows the stack to create it. On an external backend, `DEPLOY_INFRA_REVISION` also pins its addresses.
 
 The Caddy image tag is a hash of `docker/caddy.Dockerfile`, `docker/Caddyfile` and `IMAGE_BUILD_OPTIONS` in `infra/targets/docker.ts`. A change of any of the three recreates the Caddy container and needs a new `DEPLOY_INFRA_REVISION`. A rebuild of unchanged inputs keeps the container.
 

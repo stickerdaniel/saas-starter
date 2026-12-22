@@ -431,9 +431,31 @@ describe('infrastructure revision of a managed backend', () => {
 	});
 });
 
-describe('web reads of the backend', () => {
-	const EXTERNAL: Product = { ...MANAGED, backend: { ...MANAGED.backend, form: 'external' } };
+const EXTERNAL: Product = { ...MANAGED, backend: { ...MANAGED.backend, form: 'external' } };
 
+describe('infrastructure revision of an external backend', () => {
+	const env = { ...MANAGED_ENV, CONVEX_INTERNAL_URL: 'http://10.0.0.5:3210' };
+	const pinnedEnv = {
+		...env,
+		DEPLOY_INFRA_REVISION: infraRevision(infraSpec(stage('prod', env, EXTERNAL), EXTERNAL))
+	};
+
+	it('deploys to the pinned backend, also with a rotated admin key', () => {
+		expect(guard('prod', pinnedEnv, EXTERNAL)).not.toThrow();
+		const rotated = { ...pinnedEnv, CONVEX_SELF_HOSTED_ADMIN_KEY: 'rotated-key' };
+		expect(guard('prod', rotated, EXTERNAL)).not.toThrow();
+	});
+
+	it.each([
+		['API address', { CONVEX_SELF_HOSTED_URL: 'https://api.other.test' }],
+		['HTTP actions address', { CONVEX_SELF_HOSTED_SITE_URL: 'https://actions.other.test' }],
+		['internal address', { CONVEX_INTERNAL_URL: 'http://10.0.0.6:3210' }]
+	])('refuses a changed %s', (_case, change) => {
+		expect(guard('prod', { ...pinnedEnv, ...change }, EXTERNAL)).toThrow(/operator step/);
+	});
+});
+
+describe('web reads of the backend', () => {
 	it('reads a managed backend over the stage network', () => {
 		expect(webRuntimeEnv(stage('prod', MANAGED_ENV, MANAGED), MANAGED)).toEqual({
 			CONVEX_INTERNAL_URL: 'http://saas-starter-prod-backend:3210'

@@ -3,19 +3,28 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { appOrigin } from './app.ts';
 import { PRODUCT, type Product } from './product.ts';
-import { resolveStage, type Stage } from './stage.ts';
+import { resolveStage, type ExternalBackend, type Stage } from './stage.ts';
 import { dockerInfra, type DockerInfra } from './targets/docker.ts';
 
 export interface InfraSpec {
 	readonly docker?: DockerInfra;
+	readonly externalBackend?: Pick<ExternalBackend, 'url' | 'siteUrl' | 'internalUrl'>;
 }
 
 export type EngineObject = 'network' | 'volume' | 'container';
 
 export type EngineHas = (endpoint: string, kind: EngineObject, name: string) => boolean;
 
-export const infraSpec = (stage: Stage, product: Product = PRODUCT): InfraSpec =>
-	stage.web.kind === 'docker' ? { docker: dockerInfra(stage, stage.web, product) } : {};
+function externalBackend({ backend }: Stage): InfraSpec['externalBackend'] {
+	if (backend.kind !== 'selfHosted' || backend.form !== 'external') return undefined;
+	const { url, siteUrl, internalUrl } = backend;
+	return { url, siteUrl, internalUrl };
+}
+
+export const infraSpec = (stage: Stage, product: Product = PRODUCT): InfraSpec => ({
+	docker: stage.web.kind === 'docker' ? dockerInfra(stage, stage.web, product) : undefined,
+	externalBackend: externalBackend(stage)
+});
 
 const canonical = (value: unknown): unknown =>
 	Array.isArray(value)
