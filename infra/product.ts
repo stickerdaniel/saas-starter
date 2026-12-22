@@ -66,7 +66,7 @@ export const PRODUCT = {
 	stages: [],
 	web: {
 		proxy: 'caddy',
-		healthcheck: '/_app/version.json',
+		healthcheck: '/.well-known/e2e-config.json',
 		environment: () => ({}),
 		memory: '1g',
 		swap: '0',

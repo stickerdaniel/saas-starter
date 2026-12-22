@@ -44,6 +44,7 @@ async function loadSentryOptions() {
 		// variables, which can name a different build.
 		release: version,
 		tracesSampleRate: 0.1,
+		ignoreTransactions: ['/.well-known/e2e-config.json'],
 		traceLifecycle: 'static',
 		attachStacktrace: false,
 		// The SDK's fetch wrapper appends the request host to a network

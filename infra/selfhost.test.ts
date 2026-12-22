@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { WEB_ROOT } from './app.ts';
 import { NOTE_DASH } from './rehearsal.ts';
 import { PLANTED_FAILURE, START_NOT_RUNNING } from './recovery.ts';
 import {
@@ -12,6 +13,7 @@ import {
 	credentialFree,
 	exposure,
 	failedBuild,
+	failedHandler,
 	failedMigration,
 	firstRelease,
 	hostInputsOnly,
@@ -22,6 +24,7 @@ import {
 	nanos,
 	ownRoutes,
 	passed,
+	plantThrowingHook,
 	productionGate,
 	refusedImage,
 	rollout,
@@ -418,6 +421,65 @@ describe('release that fails at start (V4)', () => {
 	});
 });
 
+describe('release whose handler fails (V16)', () => {
+	const OTHER = 'selfhost-3d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a';
+	const rolledBack = {
+		exit: 1,
+		marker: MARKER,
+		served: MARKER,
+		updateState: 'rollback_completed',
+		updateStarted: '2026-12-22T10:01:07.764748926Z',
+		updateCompleted: '2026-12-22T10:02:24.86118773Z',
+		startedBefore: '2026-12-22T09:55:12.104331207Z',
+		tasks: { before: 'ljogavvabiegdmb96z5lxb1wc', after: 'ljogavvabiegdmb96z5lxb1wc' },
+		poll: { samples: [sample('2026-12-22T10:02:23.300Z', 9, 200)] }
+	};
+
+	it('passes a rollback of this release that keeps the task and every request', () => {
+		expect(failing(failedHandler(rolledBack))).toEqual([]);
+	});
+
+	it.each([
+		['a deploy that succeeds', { exit: 0 }, 'exit 0'],
+		['a served faulty release', { served: OTHER }, `previous marker not served (${OTHER})`],
+		[
+			'a rollback that pauses',
+			{ updateState: 'rollback_paused' },
+			'update status rollback_paused at 2026-12-22T10:02:24.86118773Z'
+		],
+		[
+			'the rollback of an earlier release',
+			{ startedBefore: rolledBack.updateStarted },
+			`update started ${rolledBack.updateStarted}, the one before ${rolledBack.updateStarted}`
+		],
+		[
+			'a replaced task',
+			{ tasks: { ...rolledBack.tasks, after: 'wpsb61t470kl1r7ks5gtbm8ms' } },
+			'running task ljogavvabiegdmb96z5lxb1wc -> wpsb61t470kl1r7ks5gtbm8ms'
+		],
+		[
+			'a failed request',
+			{
+				poll: {
+					samples: [...rolledBack.poll.samples, sample('2026-12-22T10:02:23.400Z', 6, 500)]
+				}
+			},
+			'poll 1 of 2 requests since the update started failed (2026-12-22T10:02:23.400Z 500 after 6 ms)'
+		]
+	])('fails %s', (_case, change, observed) => {
+		expect(failing(failedHandler({ ...rolledBack, ...change }))).toEqual([observed]);
+	});
+
+	it('refuses a hooks file the throwing hook does not fit', () => {
+		const file = path.join(WEB_ROOT, 'src', 'hooks.server.ts');
+		const throwing = plantThrowingHook(readFileSync(file, 'utf8'), MARKER);
+		expect(throwing).toContain(MARKER);
+		expect(() => plantThrowingHook(throwing.replace('= sequence(', '= chain('), MARKER)).toThrow(
+			'no longer matches the plant'
+		);
+	});
+});
+
 describe('secret exposure (V5)', () => {
 	const places = {
 		'Docker CLI arguments': 'service update --env-add AUTH_E2E_TEST_SECRET --image web:2 web',
@@ -811,6 +873,24 @@ describe('internal reads (A8)', () => {
 });
 
 describe('rollout poll', () => {
+	it('sees a handler that fails behind a static file that answers', async () => {
+		const server = Bun.serve({
+			port: 0,
+			fetch: ({ url }) =>
+				new Response(null, { status: new URL(url).pathname === '/_app/version.json' ? 200 : 500 })
+		});
+		const outcomes = async (path?: string) => {
+			const { poll } = await whilePolling(server.url.origin, () => Bun.sleep(50), path);
+			return [...new Set(poll.samples.map(({ outcome }) => outcome))];
+		};
+		try {
+			expect(await outcomes()).toEqual([200]);
+			expect(await outcomes('/.well-known/e2e-config.json')).toEqual([500]);
+		} finally {
+			await server.stop(true);
+		}
+	});
+
 	it('stops when the deploy throws', async () => {
 		let requests = 0;
 		const server = Bun.serve({

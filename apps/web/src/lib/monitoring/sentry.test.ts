@@ -31,7 +31,11 @@ vi.mock('@sentry/sveltekit', async (importOriginal) => {
 			sdk.initCloudflareSentryHandle({
 				...options,
 				// Exercise the real request-data processor without instrumenting the test runner.
-				defaultIntegrations: [sdk.requestDataIntegration(), sdk.contextLinesIntegration()],
+				defaultIntegrations: [
+					sdk.requestDataIntegration(),
+					sdk.contextLinesIntegration(),
+					sdk.eventFiltersIntegration()
+				],
 				transport: () => ({
 					send: async (envelope: Envelope) => {
 						envelopes.push(envelope);
@@ -127,6 +131,37 @@ it('reports a server error without its message, request identity or source conte
 			expect(frame).not.toHaveProperty(field);
 		}
 	}
+});
+
+it('sends no transaction for the health check route', async () => {
+	const handle = await loadSentryHandle();
+	const sdk = await loadSentry();
+	const sampled = vi.spyOn(Math, 'random').mockReturnValue(0);
+	const request = async (path: string) => {
+		const url = `https://example.com${path}`;
+		const event = {
+			request: new Request(url),
+			url: new URL(url),
+			route: { id: path },
+			locals: {},
+			isSubRequest: false
+		} as unknown as RequestEvent;
+		await handle!({ event, resolve: async () => new Response('{}') });
+	};
+	try {
+		await request('/.well-known/e2e-config.json');
+		await request('/pricing');
+	} finally {
+		sampled.mockRestore();
+	}
+	await sdk!.flush();
+
+	const transactions = envelopes.flatMap(([, items]) =>
+		items
+			.filter(([header]) => header.type === 'transaction')
+			.map(([, payload]) => (payload as Sentry.Event).transaction)
+	);
+	expect(transactions).toEqual(['GET /pricing']);
 });
 
 it('reports a failure a load recovered from to the request client', async () => {

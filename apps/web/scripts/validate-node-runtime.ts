@@ -144,6 +144,13 @@ async function validate(revision: string, origin: string) {
 			!protectedResponse.headers.get('location')?.includes('/en/signin?')
 		)
 			throw new Error('Protected route did not redirect');
+		const health = await fetch(url + '/.well-known/e2e-config.json', {
+			redirect: 'manual',
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (health.status !== 200) throw new Error(`Health route failed (${health.status})`);
+		const { sourceSha } = (await health.json()) as { sourceSha?: string };
+		if (sourceSha !== revision) throw new Error(`Health route names another build: ${sourceSha}`);
 		const version = (await (await fetch(url + '/_app/version.json')).json()) as { version: string };
 		if (version.version !== revision) throw new Error(`Wrong served revision: ${version.version}`);
 		// Fetch public assets as served; the builder inventory also checks compressed copies.
