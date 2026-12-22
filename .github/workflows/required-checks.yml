@@ -8,6 +8,7 @@ on:
       - Check Attribution
       - create-saas-starter
       - Deploy
+      - Docker Preview
       - Node Container
       - PR Title
       - Preview Cleanup

@@ -1,5 +1,6 @@
 export const REQUIRED_CONTEXT = 'required';
 export const OWN_WORKFLOW = '.github/workflows/required-checks.yml';
+const ADVISORY_WORKFLOW = '.github/workflows/docker-preview.yml';
 
 type Conclusion =
 	| 'success'
@@ -90,7 +91,7 @@ export function evaluate(head: HeadChecks, { previewTests }: { previewTests: boo
 	const waiting: string[] = [];
 
 	const runs = newest(
-		head.runs.filter((run) => run.path !== OWN_WORKFLOW),
+		head.runs.filter((run) => run.path !== OWN_WORKFLOW && run.path !== ADVISORY_WORKFLOW),
 		(run) => run.path,
 		(a, b) => (skipped(a) === skipped(b) ? a.created_at > b.created_at : skipped(b))
 	);
