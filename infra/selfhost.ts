@@ -845,6 +845,7 @@ export interface Destroyed {
 
 export function sharedCleanup(observed: {
 	readonly destroyed: readonly [first: Destroyed, second: Destroyed];
+	readonly tags: readonly string[];
 	readonly sha: string;
 	readonly served: string | null;
 	readonly before: Holding;
@@ -852,7 +853,7 @@ export function sharedCleanup(observed: {
 	readonly proxy: { readonly before: string; readonly after: string; readonly end: string };
 	readonly network: string;
 }): Verdict {
-	const { destroyed, proxy, network } = observed;
+	const { destroyed, tags, proxy, network } = observed;
 	const survivor = destroyed[1].stage;
 	return {
 		id: 'P4',
@@ -867,6 +868,10 @@ export function sharedCleanup(observed: {
 					`destroy of ${stage} exit ${exit}, left ${names.join(', ') || 'nothing'}`
 				] as const;
 			}),
+			[
+				tags.length === 2,
+				`${survivor} had ${tags.length} image tags before its cleanup: ${tags.join(', ') || 'none'}`
+			],
 			[
 				observed.served === observed.sha,
 				`${survivor} serves version ${observed.served ?? 'nothing'}`
@@ -1816,7 +1821,8 @@ function stageObjects(stage: Stage): Destroyed['left'] {
 	return {
 		service: list(['service', 'ls', '--format', '{{.Name}}']),
 		container: list(['ps', '--all', '--format', '{{.Names}}']),
-		volume: list(['volume', 'ls', '--format', '{{.Name}}'])
+		volume: list(['volume', 'ls', '--format', '{{.Name}}']),
+		image: list(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'])
 	};
 }
 
@@ -1910,12 +1916,28 @@ function checkedBackend(stage: Stage): ManagedBackend {
 const checkSignIn = (stage: Stage) =>
 	liveUpdate(stage, checkedBackend(stage), required(process.env, 'PREVIEW_ADMIN_PASSWORD'));
 
-const destroy = (run: Run) =>
-	Bun.spawn([process.execPath, 'run', 'destroy', '--stage', run.stage.name], {
-		cwd: INFRA_ROOT,
-		env: run.env,
-		stdio: ['ignore', 'inherit', 'inherit']
-	}).exited;
+async function cleanOnFreshRunner(run: Run): Promise<number> {
+	const config = mkdtempSync(path.join(tmpdir(), 'selfhost-docker-config-'));
+	try {
+		return await Bun.spawn(
+			[
+				process.execPath,
+				path.join(INFRA_ROOT, 'cleanup.ts'),
+				'host',
+				'--stage',
+				run.stage.name,
+				'--retire'
+			],
+			{
+				cwd: REPO_ROOT,
+				env: { ...run.env, DOCKER_CONFIG: config },
+				stdio: ['ignore', 'inherit', 'inherit']
+			}
+		).exited;
+	} finally {
+		rmSync(config, { recursive: true, force: true });
+	}
+}
 
 async function deployedStage(run: Run): Promise<DeployedStage> {
 	const { name } = run.stage;
@@ -2021,7 +2043,7 @@ async function shareHost(sha: string): Promise<Verdict[]> {
 		const proxyBefore = sharedProxy(survivor);
 		const remove = async (run: Run): Promise<Destroyed> => ({
 			stage: run.stage.name,
-			exit: await destroy(run),
+			exit: await cleanOnFreshRunner(run),
 			left: stageObjects(run.stage)
 		});
 		const removed = await remove(neighbour);
@@ -2030,9 +2052,14 @@ async function shareHost(sha: string): Promise<Verdict[]> {
 			after: holding(survivor),
 			proxyAfter: sharedProxy(survivor)
 		};
+		const [image = ''] = stageObjects(survivor).image ?? [];
+		docker(survivor, ['tag', image, `${service(survivor)}:earlier`]);
+		const tags = stageObjects(survivor).image ?? [];
+		docker(survivor, ['rm', '--force', backendName(survivor, PRODUCT)]);
 		const last = await remove(released);
 		return sharedCleanup({
 			destroyed: [removed, last],
+			tags,
 			sha,
 			served: kept.served,
 			before,

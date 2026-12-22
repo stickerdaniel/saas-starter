@@ -3,12 +3,19 @@ import * as SelfHosted from '@alchemy.run/convex/SelfHosted';
 import * as Docker from '@alchemy.run/docker';
 import * as Command from 'alchemy/Command';
 import * as Output from 'alchemy/Output';
+import * as RemovalPolicy from 'alchemy/RemovalPolicy';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import { REPO_ROOT } from '../app.ts';
 import { selfHostedGateEnv } from '../credentials.ts';
 import { PRODUCT, type Product } from '../product.ts';
-import { functionsProps, type ExternalBackend, type ManagedBackend, type Stage } from '../stage.ts';
+import {
+	functionsProps,
+	sharedHostWeb,
+	type ExternalBackend,
+	type ManagedBackend,
+	type Stage
+} from '../stage.ts';
 import { backendProps, kept, volumeProps, type DockerInfra, type EngineRefs } from './docker.ts';
 
 export const convexEnv = (
@@ -27,11 +34,13 @@ export const convexEnv = (
 
 const selfHostedFunctions =
 	(stage: Stage, url: Output.Output<string>, adminKey: Output.Output<Redacted.Redacted<string>>) =>
-	(rootDir: Output.Output<string>) =>
-		Convex.Functions('Functions', {
+	(rootDir: Output.Output<string>) => {
+		const functions = Convex.Functions('Functions', {
 			backend: { url, adminKey },
 			...functionsProps(stage, rootDir, convexEnv(stage, process.env))
 		});
+		return sharedHostWeb(stage) ? functions.pipe(RemovalPolicy.retain()) : functions;
+	};
 
 export const externalConvex = (stage: Stage, backend: ExternalBackend) => {
 	const url = Output.literal(backend.url);

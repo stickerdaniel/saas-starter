@@ -3,13 +3,24 @@ import { parseArgs } from 'node:util';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { convexProjectId, required } from './inputs.ts';
 import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts';
+import {
+	connectEngine,
+	engineObjects,
+	pullRequestStages,
+	removeObject,
+	stageObjects,
+	type HostObject
+} from './preview-host.ts';
 import { STACK_NAME } from './product.ts';
-import { cloudflareWorker, resolveStage } from './stage.ts';
+import { cloudflareWorker, hostPullRequest, resolveStage, sharedHostWeb } from './stage.ts';
+import { dockerInfra } from './targets/docker.ts';
 
 const CONVEX_API = 'https://api.convex.dev/v1';
 const PULL_REQUEST_NUMBER = /^[1-9]\d{0,9}$/;
 const RECORDED_STAGE = new RegExp(`^${STACK_NAME}/pr-([1-9]\\d{0,9})/?$`);
 const REQUEST_TIMEOUT_MS = 20_000;
+const SWEEPS = 5;
+const SWEEP_INTERVAL_MS = 2_000;
 
 export interface CleanupDeps {
 	readonly env: NodeJS.ProcessEnv;
@@ -19,6 +30,10 @@ export interface CleanupDeps {
 	readonly destroy: (stage: string) => Promise<number>;
 	readonly workerStatus: (name: string) => Promise<number>;
 	readonly convexDeployments: () => Promise<unknown>;
+	readonly connectEngine: (name: string, endpoint: string) => void;
+	readonly engineObjects: (endpoint: string) => readonly HostObject[];
+	readonly removeObject: (endpoint: string, object: HostObject) => void;
+	readonly sleep: (ms: number) => Promise<void>;
 	readonly output: (line: string) => void;
 	readonly log: (line: string) => void;
 }
@@ -40,12 +55,18 @@ function pullRequestNumber(value: string | undefined): number {
 	return Number(value);
 }
 
-async function recordedStages(deps: CleanupDeps): Promise<number[]> {
+async function recordedEntries(deps: CleanupDeps): Promise<readonly string[]> {
 	const roots = await deps.stateList('');
-	return roots.some((entry) => entry.trim() === `${STACK_NAME}/`)
-		? recordedPullRequests(await deps.stateList(STACK_NAME))
-		: [];
+	return roots.some((entry) => entry.trim() === `${STACK_NAME}/`) ? deps.stateList(STACK_NAME) : [];
 }
+
+const recordedStages = async (deps: CleanupDeps) =>
+	recordedPullRequests(await recordedEntries(deps));
+
+const recordedNames = async (deps: CleanupDeps) =>
+	(await recordedEntries(deps)).map((entry) =>
+		entry.trim().replace(/\/$/, '').replace(`${STACK_NAME}/`, '')
+	);
 
 async function destroyStage(number: number, retire: boolean, deps: CleanupDeps): Promise<number> {
 	const stage = `pr-${number}`;
@@ -89,10 +110,82 @@ async function destroyStage(number: number, retire: boolean, deps: CleanupDeps):
 	return 0;
 }
 
+const listed = (objects: readonly HostObject[]) =>
+	objects.map(({ kind, name }) => `${kind} ${name}`).join(', ');
+
+async function cleanHostStage(name: string, retire: boolean, deps: CleanupDeps): Promise<number> {
+	const stage = resolveStage(name, deps.env, (_kind, url) => url);
+	const web = sharedHostWeb(stage);
+	if (!web) throw new Error(`Stage ${name} is no stage of a preview host.`);
+	if (!retire) {
+		if (stage.pullRequest === null)
+			throw new Error(`Stage ${name} belongs to no pull request: pass --retire to destroy it.`);
+		if (await deps.pullRequestOpen(stage.pullRequest)) {
+			deps.log(`Pull request ${stage.pullRequest} is open; stage ${name} stays.`);
+			return 0;
+		}
+	}
+	const recorded = (await recordedNames(deps)).includes(name);
+	if (recorded) {
+		deps.connectEngine(dockerInfra(stage, web).engine.name, web.endpoint);
+		const exit = await deps.destroy(name);
+		if (exit !== 0) {
+			deps.log(`alchemy destroy --stage ${name} exited with ${exit}.`);
+			return exit;
+		}
+	}
+	const present = () => stageObjects(deps.engineObjects(web.endpoint), name);
+	const found = present();
+	for (const { kind, name: object, changedAt } of found)
+		deps.log(`Removing ${kind} ${object}${changedAt ? `, last changed ${changedAt}` : ''}.`);
+	let left = found;
+	for (let sweep = 0; left.length > 0 && sweep < SWEEPS; sweep++) {
+		if (sweep > 0) await deps.sleep(SWEEP_INTERVAL_MS);
+		for (const object of left) deps.removeObject(web.endpoint, object);
+		left = present();
+	}
+	const missed = recorded ? found.filter(({ kind }) => kind !== 'image') : [];
+	const failures = [
+		left.length > 0 && `the engine still lists ${listed(left)}`,
+		recorded && (await recordedNames(deps)).includes(name) && `state of ${name} is still recorded`,
+		missed.length > 0 && `alchemy destroy reported success and left ${listed(missed)}`
+	].filter((failure): failure is string => failure !== false);
+	if (failures.length > 0) {
+		deps.log(`Cleanup of stage ${name} failed: ${failures.join('; ')}.`);
+		return 1;
+	}
+	deps.log(`Stage ${name} is clean: no object on the engine, no recorded state.`);
+	return 0;
+}
+
+async function cleanHost(retire: boolean, deps: CleanupDeps): Promise<number> {
+	const objects = deps.engineObjects(required(deps.env, 'DEPLOY_DOCKER_ENDPOINT'));
+	const stages = [...new Set([...(await recordedNames(deps)), ...pullRequestStages(objects)])]
+		.flatMap((name) => {
+			const number = hostPullRequest(name);
+			return number === undefined ? [] : [{ name, number }];
+		})
+		.sort((a, b) => a.number - b.number);
+	deps.log(`Preview host stages: ${stages.map(({ name }) => name).join(', ') || 'none'}.`);
+	let exit = 0;
+	for (const { name } of stages) {
+		const result = await cleanHostStage(name, retire, deps).catch((error: unknown) => {
+			deps.log(`Stage ${name}: ${error instanceof Error ? error.message : String(error)}`);
+			return 1;
+		});
+		exit ||= result;
+	}
+	return exit;
+}
+
 export async function cleanup(args: readonly string[], deps: CleanupDeps): Promise<number> {
 	const { positionals, values } = parseArgs({
 		args: [...args],
-		options: { 'pull-request': { type: 'string' }, retire: { type: 'boolean', default: false } },
+		options: {
+			'pull-request': { type: 'string' },
+			stage: { type: 'string' },
+			retire: { type: 'boolean', default: false }
+		},
 		strict: true,
 		allowPositionals: true
 	});
@@ -103,7 +196,11 @@ export async function cleanup(args: readonly string[], deps: CleanupDeps): Promi
 	}
 	if (command === 'destroy')
 		return destroyStage(pullRequestNumber(values['pull-request']), values.retire, deps);
-	throw new Error('Pass stages or destroy.');
+	if (command === 'host')
+		return values.stage === undefined
+			? cleanHost(values.retire, deps)
+			: cleanHostStage(values.stage, values.retire, deps);
+	throw new Error('Pass stages, destroy or host.');
 }
 
 async function alchemy(env: NodeJS.ProcessEnv, args: readonly string[]) {
@@ -169,6 +266,10 @@ export const processDeps = (env: NodeJS.ProcessEnv): CleanupDeps => ({
 			required(env, 'CONVEX_ACCESS_TOKEN'),
 			'Convex'
 		),
+	connectEngine,
+	engineObjects,
+	removeObject,
+	sleep: (ms) => Bun.sleep(ms),
 	output: (line) => {
 		console.log(line);
 		if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${line}\n`);
