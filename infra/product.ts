@@ -47,6 +47,7 @@ export interface Product {
 	readonly name: string;
 	readonly compatibilityDate: string;
 	readonly hosting: { readonly production: Hosting; readonly preview: Hosting };
+	readonly preview: { readonly maxStages: number; readonly expireAfterDays: number };
 	readonly stages: readonly string[];
 	readonly web: DockerWeb;
 	readonly backend: SelfHostedBackend;
@@ -61,6 +62,7 @@ export const PRODUCT = {
 		production: { web: 'cloudflare', backend: 'cloud' },
 		preview: { web: 'cloudflare', backend: 'cloud' }
 	},
+	preview: { maxStages: 6, expireAfterDays: 7 },
 	stages: [],
 	web: {
 		proxy: 'caddy',

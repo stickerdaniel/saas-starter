@@ -15,6 +15,10 @@ on:
         description: Destroy every selfhost-pr-* stage of the preview host, the ones of open pull requests included
         type: boolean
         default: false
+      expire-after-days:
+        description: Destroy selfhost-pr-* stages unchanged for this many days, open pull requests included; empty takes the value of infra/product.ts
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -130,7 +134,7 @@ jobs:
           install -d -m 700 ~/.ssh
           (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519)
           printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Clean the stages of closed pull requests
+      - name: Clean the stages of closed pull requests and expired stages
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -140,4 +144,5 @@ jobs:
           CONVEX_INSTANCE_SECRET: ${{ secrets.CONVEX_INSTANCE_SECRET }}
           STAGE: ${{ github.event_name == 'pull_request_target' && format('selfhost-pr-{0}', github.event.pull_request.number) || '' }}
           RETIRE: ${{ github.event_name == 'workflow_dispatch' && inputs.retire-host && '1' || '' }}
-        run: bun infra/cleanup.ts host ${STAGE:+--stage "$STAGE"} ${RETIRE:+--retire}
+          EXPIRE_AFTER_DAYS: ${{ inputs.expire-after-days }}
+        run: bun infra/cleanup.ts host ${STAGE:+--stage "$STAGE"} ${RETIRE:+--retire} ${EXPIRE_AFTER_DAYS:+--expire-after-days "$EXPIRE_AFTER_DAYS"}

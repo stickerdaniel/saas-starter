@@ -79,6 +79,7 @@ async function entryRuns(): Promise<{ alchemy: Run }> {
 		},
 		now: () => Date.UTC(2026, 11, 6, 12),
 		checkedOutSha: () => SHA,
+		engineObjects: () => [],
 		engineHas: () => true,
 		pullRequest: async () => ({ open: true, headSha: SHA }),
 		remoteTip: async () => SHA,

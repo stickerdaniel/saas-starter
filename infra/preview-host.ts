@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dockerHost } from './infra-revision.ts';
 import { PRODUCT } from './product.ts';
-import { hostPullRequest } from './stage.ts';
+import { hostPullRequest, sharedHostWeb, type Stage } from './stage.ts';
 
 const KINDS = ['service', 'container', 'volume', 'image'] as const;
 
@@ -33,6 +33,15 @@ const REMOVE: Readonly<Record<Kind, readonly string[]>> = {
 	image: ['image', 'rm']
 };
 
+const CLOCK = ['info', '--format', '{{json .SystemTime}}'];
+
+const OLDER_THAN_A_DAY = ['--force', '--filter', 'until=24h'];
+
+const PRUNE = [
+	['image', 'prune', '--all', ...OLDER_THAN_A_DAY],
+	['builder', 'prune', ...OLDER_THAN_A_DAY]
+];
+
 const VANISHED = /no such (service|container|volume|object)/i;
 
 const lines = (text: string) => text.split('\n').filter(Boolean);
@@ -62,6 +71,19 @@ export function engineObjects(endpoint: string): HostObject[] {
 	});
 }
 
+export const engineTime = (endpoint: string): number =>
+	Date.parse(JSON.parse(read(endpoint, CLOCK).join('')) as string);
+
+export const pruneEngine = (endpoint: string): number =>
+	Math.max(
+		...PRUNE.map(
+			(args) =>
+				spawnSync('docker', ['-H', dockerHost(endpoint), ...args], {
+					stdio: ['ignore', 'inherit', 'inherit']
+				}).status ?? 1
+		)
+	);
+
 export function removeObject(endpoint: string, { kind, name }: HostObject): void {
 	spawnSync('docker', ['-H', dockerHost(endpoint), ...REMOVE[kind], name], {
 		stdio: ['ignore', 'inherit', 'inherit']
@@ -78,13 +100,48 @@ export function connectEngine(name: string, endpoint: string): void {
 export const stageObjects = (objects: readonly HostObject[], stage: string) =>
 	objects.filter(({ name }) => name.startsWith(`${PRODUCT.name}-${stage}-`));
 
-export const pullRequestStages = (objects: readonly HostObject[]) =>
-	objects
-		.map(({ name }) =>
-			name
-				.slice(PRODUCT.name.length + 1)
-				.split('-')
-				.slice(0, 3)
-				.join('-')
-		)
-		.filter((stage) => hostPullRequest(stage) !== undefined);
+export const pullRequestStages = (objects: readonly HostObject[]) => [
+	...new Set(
+		objects
+			.map(({ name }) =>
+				name
+					.slice(PRODUCT.name.length + 1)
+					.split('-')
+					.slice(0, 3)
+					.join('-')
+			)
+			.filter((stage) => hostPullRequest(stage) !== undefined)
+	)
+];
+
+export function lastChange(objects: readonly HostObject[], stage: string): number | undefined {
+	const times = stageObjects(objects, stage).flatMap(({ changedAt }) =>
+		changedAt ? [Date.parse(changedAt)] : []
+	);
+	return times.length > 0 ? Math.max(...times) : undefined;
+}
+
+export function requireFreeSlot(
+	stage: Pick<Stage, 'name' | 'web' | 'pullRequest'>,
+	engineObjects: (endpoint: string) => readonly HostObject[]
+): void {
+	const web = sharedHostWeb(stage);
+	if (!web || stage.pullRequest === null) return;
+	const objects = engineObjects(web.endpoint);
+	const stages = pullRequestStages(objects);
+	const { maxStages } = PRODUCT.preview;
+	if (stages.includes(stage.name) || stages.length < maxStages) return;
+	const byAge = stages
+		.map((name) => ({ name, changed: lastChange(objects, name) }))
+		.sort((a, b) => (a.changed ?? 0) - (b.changed ?? 0))
+		.map(({ name, changed }) =>
+			changed === undefined
+				? `${name} (no recorded change)`
+				: `${name} (last changed ${new Date(changed).toISOString()})`
+		);
+	throw new Error(
+		`Stage ${stage.name} is not deployed: the preview host holds ${stages.length} stages and PRODUCT.preview.maxStages is ${maxStages}. ` +
+			`Oldest first: ${byAge.join(', ')}. ` +
+			'Close a pull request, or dispatch Preview Cleanup with expire-after-days.'
+	);
+}

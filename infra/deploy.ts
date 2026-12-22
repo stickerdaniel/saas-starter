@@ -11,6 +11,7 @@ import {
 	type EngineHas
 } from './infra-revision.ts';
 import { stackInputEnv } from './inputs.ts';
+import { engineObjects, requireFreeSlot, type HostObject } from './preview-host.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
 
@@ -34,6 +35,7 @@ export interface EntryDeps {
 	readonly pullRequest: (number: number) => Promise<PullRequestState>;
 	readonly remoteTip: (ref: string) => Promise<string>;
 	readonly engineHas: EngineHas;
+	readonly engineObjects: (endpoint: string) => readonly HostObject[];
 	readonly onDeployAttempt?: () => void;
 	readonly run: (
 		command: readonly string[],
@@ -93,6 +95,7 @@ export async function deploy(
 	}
 	guardInfrastructure(stage, deps.env, deps.engineHas);
 	requirePreviewHost(stage, deps.engineHas);
+	requireFreeSlot(stage, deps.engineObjects);
 	const env = { ...deps.env, ...ENTRY_ENV };
 	const startedAt = deps.now();
 	const key = runKey({
@@ -142,6 +145,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 	pullRequest: (number) => githubPullRequest(env, number),
 	remoteTip: (ref) => githubTip(env, ref),
 	engineHas,
+	engineObjects,
 	onDeployAttempt: () => {
 		if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, 'attempted=true\n');
 	},
