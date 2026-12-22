@@ -286,6 +286,24 @@ describe('required verdict', () => {
 		expect(evaluate(head, previews).state).toBe('success');
 	});
 
+	it.each([
+		['queued', null],
+		['in_progress', null],
+		['completed', 'failure'],
+		['completed', 'cancelled']
+	] as const)('leaves a %s Docker preview (%s) out of the verdict', (status, conclusion) => {
+		const head = greenHead();
+		const docker = run('Docker Preview', 'docker-preview.yml', conclusion, { status });
+		head.runs.push(docker);
+		head.checkRuns.push(job(docker, 'Docker preview / Deploy', conclusion, status));
+		expect(evaluate(head, previews).state).toBe('success');
+
+		head.runs = head.runs.map((each) =>
+			each === deploy ? { ...deploy, conclusion: 'failure' } : each
+		);
+		expect(evaluate(head, previews)).toEqual({ state: 'failure', description: 'Failed: Deploy' });
+	});
+
 	it('keeps the description within the commit status limit', () => {
 		const head = greenHead();
 		for (let shard = 1; shard <= 12; shard += 1)
