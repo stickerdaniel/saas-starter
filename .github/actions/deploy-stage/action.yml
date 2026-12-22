@@ -142,13 +142,13 @@ runs:
           echo 'Cache purge skipped: CF_PURGE_TOKEN or CF_ZONE_ID is not set.'
           exit 0
         fi
-        if curl -fsS --max-time 30 -X POST \
+        if curl -fsS --max-time 30 --retry 3 --retry-all-errors --retry-max-time 60 -X POST \
           -H "Authorization: Bearer $CF_PURGE_TOKEN" -H 'Content-Type: application/json' \
           --data '{"purge_everything":true}' \
           "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" | jq -e '.success == true' > /dev/null; then
           echo 'Cloudflare edge cache purged.'
         else
-          echo '::warning::Cache purge failed; the Worker is already deployed.'
+          echo '::warning::Cache purge failed after its retries; the Worker is already deployed.'
         fi
 
     - name: Detach containers from the stage network

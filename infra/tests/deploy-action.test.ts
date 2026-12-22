@@ -1,13 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { REPO_ROOT } from '../app.ts';
 import { PRODUCT, type Product } from '../product.ts';
 import { stageHosting } from '../stage.ts';
+import { removeTempDirs, tempDir } from './temp-dirs.ts';
 
 interface Step {
 	readonly name: string;
 	readonly if?: string;
+	readonly run?: string;
 }
 
 const action = Bun.YAML.parse(
@@ -163,4 +165,88 @@ describe('deploy-stage action', () => {
 			...steps
 		]);
 	});
+});
+
+describe('edge cache purge', () => {
+	afterAll(removeTempDirs);
+
+	async function purge(answers: readonly Response[]) {
+		const home = await tempDir('edge-cache-purge-');
+		const key = path.join(home, 'key.pem');
+		const cert = path.join(home, 'cert.pem');
+		const openssl = Bun.spawnSync([
+			'openssl',
+			'req',
+			'-x509',
+			'-newkey',
+			'rsa:2048',
+			'-nodes',
+			'-days',
+			'1',
+			'-subj',
+			'/CN=api.cloudflare.com',
+			'-keyout',
+			key,
+			'-out',
+			cert
+		]);
+		expect(openssl.exitCode).toBe(0);
+		const requests: string[] = [];
+		await using server = Bun.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			tls: { key: Bun.file(key), cert: Bun.file(cert) },
+			async fetch(request) {
+				requests.push(`${request.method} ${new URL(request.url).pathname} ${await request.text()}`);
+				return answers[requests.length - 1] ?? new Response(null, { status: 500 });
+			}
+		});
+		writeFileSync(
+			path.join(home, '.curlrc'),
+			`insecure\nconnect-to = "api.cloudflare.com:443:127.0.0.1:${server.port}"\n`
+		);
+		const step = action.runs.steps.find(({ name }) => name === 'Purge the edge cache');
+		const shell = Bun.spawn(
+			['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', step?.run ?? 'exit 1'],
+			{
+				env: {
+					PATH: process.env.PATH,
+					CURL_HOME: home,
+					HOME: home,
+					CF_PURGE_TOKEN: 'token',
+					CF_ZONE_ID: 'zone'
+				},
+				stdout: 'pipe',
+				stderr: 'ignore'
+			}
+		);
+		const output = await new Response(shell.stdout).text();
+		return { exitCode: await shell.exited, output, requests };
+	}
+
+	const PURGE = 'POST /client/v4/zones/zone/purge_cache {"purge_everything":true}';
+	const failure = () =>
+		Response.json({ success: false }, { status: 503, headers: { 'Retry-After': '1' } });
+
+	it('purges after a failed request', async () => {
+		const { exitCode, output, requests } = await purge([
+			failure(),
+			Response.json({ success: true })
+		]);
+		expect(requests).toEqual([PURGE, PURGE]);
+		expect(output).toBe('Cloudflare edge cache purged.\n');
+		expect(exitCode).toBe(0);
+	}, 20_000);
+
+	it('warns and keeps the deploy green when every request fails', async () => {
+		const { exitCode, output, requests } = await purge([
+			failure(),
+			failure(),
+			failure(),
+			failure()
+		]);
+		expect(requests).toEqual([PURGE, PURGE, PURGE, PURGE]);
+		expect(output).toStartWith('::warning::Cache purge failed');
+		expect(exitCode).toBe(0);
+	}, 20_000);
 });

@@ -84,7 +84,7 @@ After the deploy, [`infra/probe.ts`](../../infra/probe.ts) requires that the ser
 
 ### Edge cache purge
 
-Once a custom domain is live, marketing pages are edge-cached (`s-maxage`), so a production deploy would otherwise serve stale HTML for up to an hour. The `prod` deploy purges the zone's cache after the deployed version answers, when the `production` environment holds `CF_ZONE_ID` (variable, the zone id from the domain's Overview page) and `CF_PURGE_TOKEN` (secret, an API token with `Zone > Cache Purge`). Without them the purge is skipped. A failed purge leaves the deploy green.
+Once a custom domain is live, marketing pages are edge-cached (`s-maxage`), so a production deploy would otherwise serve stale HTML for up to an hour. The `prod` deploy purges the zone's cache after the deployed version answers, when the `production` environment holds `CF_ZONE_ID` (variable, the zone id from the domain's Overview page) and `CF_PURGE_TOKEN` (secret, an API token with `Zone > Cache Purge`). Without them the purge is skipped. A failed purge request is retried up to 3 times. When the last one fails too, the run shows a warning and the deploy stays green.
 
 Set up the custom domain itself as described in [Custom domains](custom-domains.md).
 
