@@ -7,6 +7,7 @@ import { selectedDeployment, targetFromEnvironment, type ConvexTarget } from './
 export interface AfterPushOptions {
 	readonly target: ConvexTarget;
 	readonly previewSiteUrl: string | null;
+	readonly requireSeed?: boolean;
 	readonly managed?: ManagedConvexEnv;
 }
 
@@ -16,7 +17,7 @@ export async function afterPush(
 ): Promise<void> {
 	checkAborted(execution.signal);
 	if (options.previewSiteUrl !== null)
-		await checkPreviewEnv(options.target, options.previewSiteUrl, execution);
+		await checkPreviewEnv(options.target, options.previewSiteUrl, execution, options.requireSeed);
 	if (options.managed) await checkManagedEnv(options.target, options.managed, execution);
 	await prepareAiChatHistory(options.target, execution);
 	await prepareOrganizations(options.target, execution);
@@ -32,6 +33,7 @@ export function afterPushOptions(
 		'deployment-name': { type: 'string' },
 		'key-deployment': { type: 'boolean', default: false },
 		'preview-site-url': { type: 'string' },
+		'require-seed': { type: 'boolean', default: false },
 		'managed-site-url': { type: 'string' }
 	});
 	const previewSiteUrl = values['preview-site-url'] ?? null;
@@ -41,12 +43,18 @@ export function afterPushOptions(
 			'configuration',
 			'Pass --preview-site-url or --managed-site-url, not both.'
 		);
+	if (values['require-seed'] && previewSiteUrl === null)
+		throw new DeploymentError(
+			'configuration',
+			'--require-seed applies only with --preview-site-url.'
+		);
 	return {
 		target: targetFromEnvironment(
 			env,
 			selectedDeployment(values.prod, values['deployment-name'], values['key-deployment'])
 		),
 		previewSiteUrl,
+		requireSeed: values['require-seed'],
 		...(managedSiteUrl && {
 			managed: { SITE_URL: managedSiteUrl, CAPABILITY_PROFILE: 'production' }
 		})
