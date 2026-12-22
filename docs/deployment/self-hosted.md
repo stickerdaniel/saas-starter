@@ -41,6 +41,8 @@ A managed backend needs `web: 'docker'` with `proxy: 'caddy'`. Convex Cloud as t
 | `backend.previewEnvironment` | upstream backend variables that only a preview build adds, so production never reads them. The backend stops a query or mutation after 1 second of wall-clock time in its own code, without database calls and module setup, so time spent waiting for a CPU counts. The 4-vCPU rehearsal runner also runs the web task and 4 browsers, so the default `DATABASE_UDF_USER_TIMEOUT_SECONDS: '5'` gives its functions 5 seconds. The Cloudflare preview keeps the 1 second limit of Convex Cloud. |
 | `backend.postgres`           | `undefined` keeps the database in SQLite on the backend volume. `{ requireSsl }` uses `CONVEX_POSTGRES_URL`.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `backend.convexEnv`          | Convex variables a preview build passes from the job environment to the backend                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `preview.maxStages`          | maximum stages a [preview host](#limits) holds at once                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `preview.expireAfterDays`    | days without a change before the daily cleanup destroys a stage on a [preview host](#limits)                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 The stack also sets the backend's stop signal `SIGINT` with a 30 second grace period, a healthcheck on `/version`, the restart policy `unless-stopped` and the systemd annotation `MemorySwapMax=uint64 0`, which keeps the swap cap across a `systemctl daemon-reload`. The web task's swap cap has no such annotation and returns to the engine default after a reload.
 
@@ -228,6 +230,23 @@ A new stage gets its routes without a proxy restart. A host whose stage does not
 ### Proxy update
 
 A change of `docker/previews.Caddyfile` or `docker/previews.Dockerfile` reaches the host only through these steps. Build the image again with the second bootstrap command, remove the old container with `docker rm -f saas-starter-previews-proxy`, and run the third bootstrap command again. Every preview on the host is unreachable between the last 2 steps. The stages keep running.
+
+### Limits
+
+| Limit                  | Value                             | What happens                                                                                                                                                                         |
+| ---------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web task memory        | `PRODUCT.web.memory`, no swap     | The kernel kills the task. The service starts a new one.                                                                                                                             |
+| Backend memory         | `PRODUCT.backend.memory`, no swap | The kernel kills the backend. Docker restarts it.                                                                                                                                    |
+| Cleanups at a time     | 1                                 | Runs wait in the `deploy-preview-host` group.                                                                                                                                        |
+| Stages per host        | `PRODUCT.preview.maxStages`       | A new stage's deploy fails before it changes the engine. The error lists the stages by age. Any stage with an object on the engine counts. That stage can deploy again at the limit. |
+| Stage age              | `PRODUCT.preview.expireAfterDays` | The daily cleanup destroys the stage and its data, even for an open pull request. The next deploy creates it again with a new database.                                              |
+| Images and build cache | 24 hours                          | The daily cleanup prunes images that no container uses. It also prunes unused build cache.                                                                                           |
+
+Stage age starts from the newest of 3 times on the engine's clock: the last service update, a container's creation and the volume's creation. A task that Docker replaces counts as a change, for example after a crash.
+
+`bun infra/cleanup.ts host --expire-after-days <days>` replaces the age limit for one run. The `Preview Cleanup` dispatch input `expire-after-days` passes this option. `0` destroys every `selfhost-pr-*` stage that has a service, a container or a volume. The command refuses `--expire-after-days` with `--stage`.
+
+The prune covers the whole engine. An image's age runs from its pull or its build on that engine. Do not keep images on the engine that you need without a container.
 
 ### Cleanup and recovery
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { ALCHEMY_CLI, deploy, type EntryDeps, type PullRequestState } from './deploy.ts';
+import type { HostObject } from './preview-host.ts';
+import { PRODUCT } from './product.ts';
 import { RUN_KEY_ACTIONS, runKeyProps } from './run-key.ts';
 
 const SHA = 'c'.repeat(40);
@@ -24,6 +26,7 @@ function entry(
 		now: () => STARTED_AT,
 		checkedOutSha: () => SHA,
 		engineHas: () => true,
+		engineObjects: () => [],
 		pullRequest: async () => pullRequest,
 		remoteTip,
 		onDeployAttempt: () => {
@@ -116,6 +119,103 @@ describe('deploy entry', () => {
 			expect(await deploy(['--stage', 'selfhost-pr-7'], moved.deps, sameOrigin)).toBe(0);
 			expect(moved.runs).toEqual([]);
 		});
+
+		const backend = (stage: string, day: number): HostObject[] => [
+			{
+				kind: 'container',
+				name: `saas-starter-${stage}-backend`,
+				changedAt: `2026-12-${day}T08:18:33.913073299Z`
+			},
+			{
+				kind: 'volume',
+				name: `saas-starter-${stage}-backend-data`,
+				changedAt: `2026-12-${day}T08:18:33Z`
+			}
+		];
+		const web = (stage: string, day: number): HostObject[] => [
+			{
+				kind: 'service',
+				name: `saas-starter-${stage}-web`,
+				changedAt: `2026-12-${day}T08:18:20.398512137Z`
+			},
+			{ kind: 'image', name: `saas-starter-${stage}-web:preview-32d1705c5ed1` }
+		];
+		const PROXY: HostObject = {
+			kind: 'container',
+			name: 'saas-starter-previews-proxy',
+			changedAt: '2026-12-01T08:18:33.913073299Z'
+		};
+		const others = (count: number) =>
+			Array.from({ length: count }, (_, index) => `selfhost-pr-${index + 70}`);
+		const whole = (stages: readonly string[]) =>
+			stages.flatMap((stage, index) => [...backend(stage, 10), ...web(stage, 20 - index)]);
+		const { maxStages } = PRODUCT.preview;
+		const onHost = (objects: readonly HostObject[]) => {
+			const fake = entry(HOST);
+			return { ...fake, deps: { ...fake.deps, engineObjects: () => objects } };
+		};
+		const start = (stage: string, deps: EntryDeps) => deploy(['--stage', stage], deps, sameOrigin);
+
+		it('starts no new stage at the cap and lists the stages, oldest first', async () => {
+			const { deps, runs, deployAttempted } = onHost([PROXY, ...whole(others(maxStages))]);
+			const refusal = await start('selfhost-pr-7', deps).catch((error: Error) => error.message);
+			expect(
+				[...String(refusal).matchAll(/selfhost-pr-7\d \(last changed [^)]+\)/g)].flat()
+			).toEqual(
+				others(maxStages)
+					.map((name, index) => `${name} (last changed 2026-12-${20 - index}T08:18:20.398Z)`)
+					.reverse()
+			);
+			expect(runs).toEqual([]);
+			expect(deployAttempted()).toBe(false);
+		});
+
+		it('deploys a new stage below the cap, whatever else the engine runs', async () => {
+			const { deps, runs } = onHost([
+				PROXY,
+				...whole([...others(maxStages - 1), 'preview-1', 'preview-10'])
+			]);
+			expect(await start('selfhost-pr-7', deps)).toBe(0);
+			expect(runs).toHaveLength(1);
+		});
+
+		it('deploys an existing stage at the cap', async () => {
+			const { deps, runs } = onHost(whole([...others(maxStages - 1), 'selfhost-pr-7']));
+			expect(await start('selfhost-pr-7', deps)).toBe(0);
+			expect(runs).toHaveLength(1);
+		});
+
+		it('counts a stage without a web service, and deploys it again at the cap', async () => {
+			const partial = [...whole(others(maxStages - 1)), ...backend('selfhost-pr-8', 21)];
+			const retried = onHost(partial);
+			expect(await start('selfhost-pr-8', retried.deps)).toBe(0);
+			expect(retried.runs).toHaveLength(1);
+			const added = onHost(partial);
+			await expect(start('selfhost-pr-7', added.deps)).rejects.toThrow('selfhost-pr-8');
+			expect(added.runs).toEqual([]);
+		});
+
+		it('does not take a stage whose number starts with the same digits for the stage', async () => {
+			const { deps, runs } = onHost(whole(others(maxStages)));
+			await expect(start('selfhost-pr-7', deps)).rejects.toThrow('not deployed');
+			expect(runs).toEqual([]);
+		});
+
+		it('caps no rehearsal stage', async () => {
+			const { deps, runs } = onHost(whole(others(maxStages)));
+			expect(await start('preview-1', deps)).toBe(0);
+			expect(runs).toHaveLength(1);
+		});
+	});
+
+	it('makes no engine call for a stage on Cloudflare', async () => {
+		const { deps, runs } = entry({});
+		const engineCall = () => {
+			throw new Error('A Cloudflare stage made an engine call.');
+		};
+		const cloudflare = { ...deps, engineHas: engineCall, engineObjects: engineCall };
+		expect(await deploy(['--stage', 'pr-7'], cloudflare, sameOrigin)).toBe(0);
+		expect(runs).toHaveLength(1);
 	});
 
 	const NEWER = 'd'.repeat(40);

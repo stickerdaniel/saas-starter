@@ -31,6 +31,8 @@ function harness(overrides: Partial<World> = {}) {
 		env: ZONE_ENV,
 		connectEngine: hostCall,
 		engineObjects: hostCall,
+		engineTime: hostCall,
+		pruneEngine: hostCall,
 		removeObject: hostCall,
 		sleep: async () => undefined,
 		pullRequestOpen: async () => {
@@ -158,6 +160,8 @@ interface Host {
 	destroyLeaves: (object: HostObject) => boolean;
 	destroyExit: number;
 	stuck: string[];
+	now: string;
+	pruneExit: number;
 }
 
 function previewHost(overrides: Partial<Host> = {}) {
@@ -168,11 +172,14 @@ function previewHost(overrides: Partial<Host> = {}) {
 		destroyLeaves: () => false,
 		destroyExit: 0,
 		stuck: [],
+		now: '2026-12-22T09:00:00Z',
+		pruneExit: 0,
 		...overrides
 	};
 	const contexts: string[] = [];
 	const destroyed: string[] = [];
 	const logs: string[] = [];
+	const prunes: string[][] = [];
 	const cloudCall = async () => {
 		throw new Error('A preview host stage made a Worker or a Convex request.');
 	};
@@ -197,6 +204,11 @@ function previewHost(overrides: Partial<Host> = {}) {
 			return 0;
 		},
 		engineObjects: () => host.objects,
+		engineTime: () => Date.parse(host.now),
+		pruneEngine: () => {
+			prunes.push(names());
+			return host.pruneExit;
+		},
 		removeObject: (_endpoint, { name }) => {
 			if (!host.stuck.includes(name))
 				host.objects = host.objects.filter((object) => object.name !== name);
@@ -206,7 +218,7 @@ function previewHost(overrides: Partial<Host> = {}) {
 		log: (line) => logs.push(line)
 	};
 	const names = () => host.objects.map(({ name }) => name);
-	return { deps, host, destroyed, logs, names };
+	return { deps, host, destroyed, logs, names, prunes };
 }
 
 const clean = (stage: string, deps: CleanupDeps) => cleanup(['host', '--stage', stage], deps);
@@ -329,6 +341,122 @@ describe('preview host cleanup', () => {
 		};
 		expect(await cleanup(['host'], unanswered)).toBe(1);
 		expect(names()).toEqual(backendObjects('selfhost-pr-1').map(({ name }) => name));
+	});
+});
+
+describe('preview host expiry and prune', () => {
+	const NOW = '2031-03-20T04:41:00.000Z';
+	const daysAgo = (days: number) =>
+		new Date(Date.parse(NOW) - days * 24 * 60 * 60 * 1000).toISOString();
+	const backendAged = (stage: string, container: number, volume: number): HostObject[] => [
+		{
+			kind: 'container',
+			name: `saas-starter-${stage}-backend`,
+			changedAt: daysAgo(container)
+		},
+		{ kind: 'volume', name: `saas-starter-${stage}-backend-data`, changedAt: daysAgo(volume) }
+	];
+	const stageAged = (stage: string, updated: number, created: number): HostObject[] => [
+		{ kind: 'service', name: `saas-starter-${stage}-web`, changedAt: daysAgo(updated) },
+		...backendAged(stage, created, created),
+		image(stage, 'preview-32d1705c5ed1')
+	];
+	const openHost = (objects: HostObject[], overrides: Partial<Host> = {}) =>
+		previewHost({ objects: [PROXY, ...objects], open: [1, 2, 3], now: NOW, ...overrides });
+	const PROXY_ONLY = [PROXY.name];
+
+	it('destroys the stage of an open pull request that last changed 9 days ago', async () => {
+		const { deps, destroyed, names } = openHost(stageAged('selfhost-pr-1', 9, 9), {
+			recorded: ['selfhost-pr-1']
+		});
+		expect(await cleanup(['host'], deps)).toBe(0);
+		expect(destroyed).toEqual(['selfhost-pr-1']);
+		expect(names()).toEqual(PROXY_ONLY);
+	});
+
+	it('keeps a stage created 9 days ago and updated yesterday', async () => {
+		const stage = stageAged('selfhost-pr-1', 1, 9);
+		const { deps, names } = openHost(stage, { recorded: ['selfhost-pr-1'] });
+		expect(await cleanup(['host'], deps)).toBe(0);
+		expect(names()).toHaveLength(1 + stage.length);
+	});
+
+	it('ages a stage without a web service from its container', async () => {
+		const young = backendAged('selfhost-pr-2', 1, 9);
+		const { deps, names } = openHost([...backendAged('selfhost-pr-1', 8, 9), ...young]);
+		expect(await cleanup(['host'], deps)).toBe(0);
+		expect(names()).toEqual([PROXY.name, ...young.map(({ name }) => name)]);
+	});
+
+	it('expires no stage of another family', async () => {
+		const objects = [...stageAged('pr-5', 90, 90), ...stageAged('preview-1', 90, 90)];
+		const { deps, destroyed, names } = openHost(objects, { recorded: ['pr-5', 'preview-1'] });
+		expect(await cleanup(['host', '--expire-after-days', '0'], deps)).toBe(0);
+		expect(destroyed).toEqual([]);
+		expect(names()).toHaveLength(1 + objects.length);
+	});
+
+	it('leaves the age out of the cleanup of a single stage', async () => {
+		const stage = stageAged('selfhost-pr-1', 9, 9);
+		const { deps, names, prunes } = openHost(stage);
+		expect(await clean('selfhost-pr-1', deps)).toBe(0);
+		expect(names()).toHaveLength(1 + stage.length);
+		expect(prunes).toEqual([]);
+	});
+
+	it.each([
+		['0', 1, 0],
+		['30', 9, 4]
+	])('takes a limit of %s days over the product value', async (days, age, left) => {
+		const { deps, names } = openHost(stageAged('selfhost-pr-1', age, age));
+		expect(await cleanup(['host', '--expire-after-days', days], deps)).toBe(0);
+		expect(names()).toHaveLength(1 + left);
+	});
+
+	it.each(['', ' ', '-1', '1.5', '7d', '1e1', 'null'])(
+		'refuses a limit of %p days before it destroys anything',
+		async (days) => {
+			const { deps, destroyed, names, prunes } = openHost(stageAged('selfhost-pr-9', 9, 9), {
+				recorded: ['selfhost-pr-9']
+			});
+			await expect(cleanup(['host', `--expire-after-days=${days}`], deps)).rejects.toThrow(
+				'--expire-after-days must be a whole number of days'
+			);
+			expect(destroyed).toEqual([]);
+			expect(names()).toHaveLength(5);
+			expect(prunes).toEqual([]);
+		}
+	);
+
+	it('refuses a limit for a single stage', async () => {
+		const { deps, names } = openHost(stageAged('selfhost-pr-9', 9, 9));
+		await expect(
+			cleanup(['host', '--stage', 'selfhost-pr-9', '--expire-after-days', '1'], deps)
+		).rejects.toThrow('without --stage');
+		expect(names()).toHaveLength(5);
+	});
+
+	it('expires and prunes after the failure of another stage, and exits non-zero', async () => {
+		const stuck = backendAged('selfhost-pr-1', 9, 9);
+		const { deps, names, prunes } = openHost(
+			[...stuck, ...stageAged('selfhost-pr-2', 9, 9), ...stageAged('selfhost-pr-4', 1, 1)],
+			{ stuck: stuck.map(({ name }) => name) }
+		);
+		const left = [PROXY.name, ...stuck.map(({ name }) => name)];
+		expect(await cleanup(['host'], deps)).toBe(1);
+		expect(names()).toEqual(left);
+		expect(prunes).toEqual([left]);
+	});
+
+	it('prunes an engine that lists no stage', async () => {
+		const { deps, prunes } = openHost([]);
+		expect(await cleanup(['host'], deps)).toBe(0);
+		expect(prunes).toEqual([PROXY_ONLY]);
+	});
+
+	it('exits non-zero when the prune fails', async () => {
+		const { deps } = openHost([], { pruneExit: 1 });
+		expect(await cleanup(['host'], deps)).toBe(1);
 	});
 });
 

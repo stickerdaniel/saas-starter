@@ -6,17 +6,22 @@ import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts'
 import {
 	connectEngine,
 	engineObjects,
+	engineTime,
+	lastChange,
+	pruneEngine,
 	pullRequestStages,
 	removeObject,
 	stageObjects,
 	type HostObject
 } from './preview-host.ts';
-import { STACK_NAME } from './product.ts';
+import { PRODUCT, STACK_NAME } from './product.ts';
 import { cloudflareWorker, hostPullRequest, resolveStage, sharedHostWeb } from './stage.ts';
 import { dockerInfra } from './targets/docker.ts';
 
 const CONVEX_API = 'https://api.convex.dev/v1';
 const PULL_REQUEST_NUMBER = /^[1-9]\d{0,9}$/;
+const DAYS = /^\d{1,4}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const RECORDED_STAGE = new RegExp(`^${STACK_NAME}/pr-([1-9]\\d{0,9})/?$`);
 const REQUEST_TIMEOUT_MS = 20_000;
 const SWEEPS = 5;
@@ -32,7 +37,9 @@ export interface CleanupDeps {
 	readonly convexDeployments: () => Promise<unknown>;
 	readonly connectEngine: (name: string, endpoint: string) => void;
 	readonly engineObjects: (endpoint: string) => readonly HostObject[];
+	readonly engineTime: (endpoint: string) => number;
 	readonly removeObject: (endpoint: string, object: HostObject) => void;
+	readonly pruneEngine: (endpoint: string) => number;
 	readonly sleep: (ms: number) => Promise<void>;
 	readonly output: (line: string) => void;
 	readonly log: (line: string) => void;
@@ -52,6 +59,13 @@ export function recordedPullRequests(entries: readonly string[]): number[] {
 function pullRequestNumber(value: string | undefined): number {
 	if (value === undefined || !PULL_REQUEST_NUMBER.test(value))
 		throw new Error('--pull-request must be a pull request number.');
+	return Number(value);
+}
+
+function expiryDays(value: string | undefined): number {
+	if (value === undefined) return PRODUCT.preview.expireAfterDays;
+	if (!DAYS.test(value))
+		throw new Error('--expire-after-days must be a whole number of days from 0 to 9999.');
 	return Number(value);
 }
 
@@ -158,8 +172,14 @@ async function cleanHostStage(name: string, retire: boolean, deps: CleanupDeps):
 	return 0;
 }
 
-async function cleanHost(retire: boolean, deps: CleanupDeps): Promise<number> {
-	const objects = deps.engineObjects(required(deps.env, 'DEPLOY_DOCKER_ENDPOINT'));
+async function cleanHost(
+	retire: boolean,
+	expireAfterDays: number,
+	deps: CleanupDeps
+): Promise<number> {
+	const endpoint = required(deps.env, 'DEPLOY_DOCKER_ENDPOINT');
+	const objects = deps.engineObjects(endpoint);
+	const expiresBefore = deps.engineTime(endpoint) - expireAfterDays * DAY_MS;
 	const stages = [...new Set([...(await recordedNames(deps)), ...pullRequestStages(objects)])]
 		.flatMap((name) => {
 			const number = hostPullRequest(name);
@@ -169,13 +189,21 @@ async function cleanHost(retire: boolean, deps: CleanupDeps): Promise<number> {
 	deps.log(`Preview host stages: ${stages.map(({ name }) => name).join(', ') || 'none'}.`);
 	let exit = 0;
 	for (const { name } of stages) {
-		const result = await cleanHostStage(name, retire, deps).catch((error: unknown) => {
+		const changed = lastChange(objects, name);
+		const expired = changed !== undefined && changed <= expiresBefore;
+		if (expired)
+			deps.log(
+				`Stage ${name} expired: last changed ${new Date(changed).toISOString()}, limit ${expireAfterDays} days.`
+			);
+		const result = await cleanHostStage(name, retire || expired, deps).catch((error: unknown) => {
 			deps.log(`Stage ${name}: ${error instanceof Error ? error.message : String(error)}`);
 			return 1;
 		});
 		exit ||= result;
 	}
-	return exit;
+	const pruned = deps.pruneEngine(endpoint);
+	if (pruned !== 0) deps.log(`The prune of images and build cache exited with ${pruned}.`);
+	return exit || pruned;
 }
 
 export async function cleanup(args: readonly string[], deps: CleanupDeps): Promise<number> {
@@ -184,7 +212,8 @@ export async function cleanup(args: readonly string[], deps: CleanupDeps): Promi
 		options: {
 			'pull-request': { type: 'string' },
 			stage: { type: 'string' },
-			retire: { type: 'boolean', default: false }
+			retire: { type: 'boolean', default: false },
+			'expire-after-days': { type: 'string' }
 		},
 		strict: true,
 		allowPositionals: true
@@ -196,10 +225,13 @@ export async function cleanup(args: readonly string[], deps: CleanupDeps): Promi
 	}
 	if (command === 'destroy')
 		return destroyStage(pullRequestNumber(values['pull-request']), values.retire, deps);
-	if (command === 'host')
-		return values.stage === undefined
-			? cleanHost(values.retire, deps)
-			: cleanHostStage(values.stage, values.retire, deps);
+	if (command === 'host') {
+		const expireAfterDays = expiryDays(values['expire-after-days']);
+		if (values.stage === undefined) return cleanHost(values.retire, expireAfterDays, deps);
+		if (values['expire-after-days'] !== undefined)
+			throw new Error('--expire-after-days applies to every stage: pass it without --stage.');
+		return cleanHostStage(values.stage, values.retire, deps);
+	}
 	throw new Error('Pass stages, destroy or host.');
 }
 
@@ -268,7 +300,9 @@ export const processDeps = (env: NodeJS.ProcessEnv): CleanupDeps => ({
 		),
 	connectEngine,
 	engineObjects,
+	engineTime,
 	removeObject,
+	pruneEngine,
 	sleep: (ms) => Bun.sleep(ms),
 	output: (line) => {
 		console.log(line);

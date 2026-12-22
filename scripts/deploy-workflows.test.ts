@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -444,6 +445,44 @@ describe('preview host cleanup', () => {
 			host: value('host', 'RETIRE', 'a dispatch on main', inputs),
 			destroy: value('destroy', 'RETIRE', 'a dispatch on main', inputs)
 		}).toEqual(retired);
+	});
+});
+
+describe('preview host expiry', () => {
+	const host = required(
+		workflows
+			.get('.github/workflows/preview-cleanup.yml')
+			?.jobs.host?.steps?.find((step) => step.run?.includes('cleanup.ts host')),
+		'the host cleanup step'
+	);
+	const command = (event: EventName, inputs: ExpressionValue = {}) => {
+		const env = Object.fromEntries(
+			['STAGE', 'RETIRE', 'EXPIRE_AFTER_DAYS'].map((name) => [
+				name,
+				String(interpolate(host.env?.[name], { ...contexts(event), inputs }) ?? '')
+			])
+		);
+		const { stdout } = spawnSync('bash', ['-c', `bun() { printf '<%s>' "$@"; }\n${host.run}`], {
+			env: { PATH: process.env.PATH, ...env },
+			encoding: 'utf8'
+		});
+		return stdout;
+	};
+
+	it.each(['0', '30', '7 d'])('passes the dispatched limit %s to the cleanup as given', (days) => {
+		expect(command('a dispatch on main', { 'expire-after-days': days })).toBe(
+			`<infra/cleanup.ts><host><--expire-after-days><${days}>`
+		);
+	});
+
+	it('leaves the limit to the product on a schedule, a close and an empty dispatch', () => {
+		expect(command('a schedule')).toBe('<infra/cleanup.ts><host>');
+		expect(command('a dispatch on main', { 'expire-after-days': '' })).toBe(
+			'<infra/cleanup.ts><host>'
+		);
+		expect(command('a pull request target')).toBe(
+			`<infra/cleanup.ts><host><--stage><selfhost-pr-${NUMBER}>`
+		);
 	});
 });
 
