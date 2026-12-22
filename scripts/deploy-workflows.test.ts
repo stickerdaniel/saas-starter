@@ -382,7 +382,7 @@ describe('self-hosted rehearsals', () => {
 		workflows.get('.github/workflows/selfhost-rehearsal.yml'),
 		'selfhost-rehearsal.yml'
 	);
-	const rehearsals = ['selfhost-preview', 'selfhost-external'] as const;
+	const rehearsals = ['selfhost-preview', 'selfhost-external', 'selfhost-shared'] as const;
 	const e2eRun = readWorkflow(root, '.github/actions/e2e-run/action.yml') as unknown as {
 		readonly runs: {
 			readonly steps: ReadonlyArray<{ readonly with?: Readonly<Record<string, unknown>> }>;
@@ -415,7 +415,7 @@ describe('self-hosted rehearsals', () => {
 			)
 		);
 
-	it('rehearses both backend forms on every pull request without an environment or a secret', () => {
+	it('rehearses the self-hosted stages on every pull request without an environment or a secret', () => {
 		expect(Object.keys(rehearsal.on)).toEqual(['pull_request']);
 		expect(rehearsal.permissions).toEqual({});
 		for (const id of rehearsals) {
@@ -456,10 +456,15 @@ describe('self-hosted rehearsals', () => {
 	it('serves the rehearsal on a loopback name that passkeys accept', () => {
 		for (const id of rehearsals) {
 			const values = required(
-				rehearsal.jobs[id]?.steps?.find((step) => step.run?.includes('DEPLOY_ORIGIN='))?.run,
+				rehearsal.jobs[id]?.steps?.findLast((step) =>
+					/DEPLOY_(PREVIEW_)?ORIGIN=/.test(step.run ?? '')
+				)?.run,
 				`${id} rehearsal values`
 			);
-			const origin = required(/DEPLOY_ORIGIN=([^"\s]+)/.exec(values)?.[1], `${id} origin`);
+			const origin = required(
+				/DEPLOY_(?:PREVIEW_)?ORIGIN=([^"\s]+)/.exec(values)?.[1],
+				`${id} origin`
+			);
 			expect(new URL(origin).hostname, id).toBe('localhost');
 		}
 	});

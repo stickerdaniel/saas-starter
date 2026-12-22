@@ -14,15 +14,22 @@ import {
 	failedBuild,
 	failedMigration,
 	firstRelease,
+	hostInputsOnly,
 	internalReads,
 	keptBackend,
 	knobs,
 	missingSeed,
 	nanos,
+	ownRoutes,
 	passed,
 	productionGate,
 	refusedImage,
 	rollout,
+	sharedCleanup,
+	signedInUpdate,
+	undisturbedNeighbour,
+	unservedHosts,
+	type Holding,
 	type Identity,
 	type Knobs,
 	type Poll,
@@ -897,5 +904,269 @@ describe('rehearsal image build', () => {
 		} finally {
 			rmSync(bin, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('shared preview host', () => {
+	const held: Holding = {
+		task: 'x0b604azd1x6zn1t5e4as06qr',
+		backend: BACKEND_ID,
+		data: '2026-12-22T08:18:33Z'
+	};
+
+	describe('routes (P1)', () => {
+		const neighbour = {
+			stage: 'preview-1',
+			version: SHA,
+			instance: 'saas-starter-preview-1',
+			marker: { status: 404, body: 'Not Found' },
+			jwks: '{"keys":[{"kid":"a"}]}'
+		};
+		const released = {
+			stage: 'preview-10',
+			version: SHA,
+			instance: 'saas-starter-preview-10',
+			marker: { status: 200, body: MARKER },
+			jwks: '{"keys":[{"kid":"b"}]}'
+		};
+		const observed = { sha: SHA, marker: MARKER, neighbour, released };
+
+		it('passes 6 hosts that reach their own stage', () => {
+			expect(failing(ownRoutes(observed))).toEqual([]);
+		});
+
+		it('fails web hosts that all reach the first stage', () => {
+			const crossed = { ...released, marker: neighbour.marker };
+			expect(failing(ownRoutes({ ...observed, released: crossed }))).toEqual([
+				'preview-10 does not serve its marker (404)'
+			]);
+		});
+
+		it('fails web hosts that all reach the released stage', () => {
+			const crossed = { ...neighbour, marker: released.marker };
+			expect(failing(ownRoutes({ ...observed, neighbour: crossed }))).toEqual([
+				'preview-1 answers 200 for that marker'
+			]);
+		});
+
+		it('fails API hosts that all reach the first stage', () => {
+			const crossed = { ...released, instance: neighbour.instance };
+			expect(failing(ownRoutes({ ...observed, released: crossed }))).toEqual([
+				'API of preview-10 is instance saas-starter-preview-1'
+			]);
+		});
+
+		it('fails HTTP actions hosts that reach one stage or none', () => {
+			const crossed = { ...released, jwks: neighbour.jwks };
+			expect(failing(ownRoutes({ ...observed, released: crossed }))).toEqual([
+				'HTTP actions serve the same JWKS on both stages'
+			]);
+			expect(failing(ownRoutes({ ...observed, released: { ...released, jwks: null } }))).toEqual([
+				'no JWKS from preview-10'
+			]);
+		});
+	});
+
+	describe('neighbour of a release (P2)', () => {
+		const release = {
+			neighbour: 'preview-1',
+			exit: 0,
+			log: appRelease,
+			poll: quiet,
+			before: held,
+			after: held
+		};
+
+		it('passes a release that leaves the neighbour alone', () => {
+			expect(failing(undisturbedNeighbour(release))).toEqual([]);
+		});
+
+		it('fails a request the neighbour lost to a proxy restart', () => {
+			const poll = { samples: [sample('2026-12-22T08:18:40.000Z', 2, 'ConnectionRefused')] };
+			expect(failing(undisturbedNeighbour({ ...release, poll }))).toEqual([
+				'poll 1 of 1 requests failed (2026-12-22T08:18:40.000Z ConnectionRefused after 2 ms)'
+			]);
+		});
+
+		it('fails a release that replaces a backend or restarts the neighbour', () => {
+			const log = appRelease.replace(line('Backend', 'noop'), line('Backend', 'replace'));
+			const after = { ...held, task: 'a1ncq806mzuqiz9zdudyjcpvm' };
+			expect(failing(undisturbedNeighbour({ ...release, log, after }))).toEqual([
+				`preview-1 task ${held.task} -> ${after.task}`,
+				'plan Web update, Backend replace'
+			]);
+		});
+	});
+
+	describe('signed-in live update (P3)', () => {
+		const live = { stage: 'preview-1', signedIn: true, updates: 2, error: undefined };
+
+		it('passes a second value after the mutation on both stages', () => {
+			expect(failing(signedInUpdate([live, { ...live, stage: 'preview-10' }]))).toEqual([]);
+		});
+
+		it('fails a stage that signs in and never opens its subscription', () => {
+			const silent = {
+				...live,
+				stage: 'preview-10',
+				updates: 0,
+				error: 'no further value within 30 s'
+			};
+			expect(failing(signedInUpdate([live, silent]))).toEqual([
+				'preview-10 subscription got 0 of 2 values: no further value within 30 s'
+			]);
+		});
+
+		it('fails a subscription that misses the mutation', () => {
+			expect(failing(signedInUpdate([{ ...live, updates: 1 }]))).toEqual([
+				'preview-1 subscription got 1 of 2 values'
+			]);
+		});
+	});
+
+	describe('cleanup (P4)', () => {
+		const running = 'running 5d0e1f2a3b4c 2026-12-22T08:18:20.398512137Z';
+		const nothing = { service: [], container: [], volume: [] };
+		const observed = {
+			destroyed: [
+				{ stage: 'preview-1', exit: 0, left: nothing },
+				{ stage: 'preview-10', exit: 0, left: nothing }
+			],
+			sha: SHA,
+			served: SHA,
+			before: held,
+			after: held,
+			proxy: { before: running, after: running, end: running },
+			network: 'saas-starter-previews'
+		} as const;
+
+		it('passes 2 destroys that leave the host as it was', () => {
+			expect(failing(sharedCleanup(observed))).toEqual([]);
+		});
+
+		it('fails a last destroy that replaces the proxy', () => {
+			const end = 'running 9e8d7c6b5a49 2026-12-22T08:31:02.114203991Z';
+			const verdict = sharedCleanup({ ...observed, proxy: { ...observed.proxy, end } });
+			expect(failing(verdict)).toEqual([`proxy ${end} after both destroys`]);
+		});
+
+		it('fails a destroy that keeps the web service', () => {
+			const [first, second] = observed.destroyed;
+			const left = { ...nothing, service: ['saas-starter-preview-1-web'] };
+			expect(
+				failing(sharedCleanup({ ...observed, destroyed: [{ ...first, left }, second] }))
+			).toEqual(['destroy of preview-1 exit 0, left service saas-starter-preview-1-web']);
+		});
+
+		it('fails a destroy that takes the neighbour, the proxy or the network with it', () => {
+			const verdict = sharedCleanup({
+				...observed,
+				served: null,
+				after: { ...held, backend: '' },
+				proxy: { before: running, after: '', end: '' },
+				network: ''
+			});
+			expect(failing(verdict)).toEqual([
+				'preview-10 serves version nothing',
+				`preview-10 backend ${BACKEND_ID} -> unknown`,
+				`proxy ${running} -> absent`,
+				'proxy absent after both destroys',
+				'shared network absent'
+			]);
+		});
+	});
+
+	describe('hosts without a stage (P5)', () => {
+		it('passes 503 for an unknown stage and 404 for a foreign domain', () => {
+			const verdict = unservedHosts({
+				unknown: Array(3).fill({ status: 503, body: '' }),
+				foreign: { status: 404, body: '' }
+			});
+			expect(failing(verdict)).toEqual([]);
+		});
+
+		it('fails a proxy that has no route for one host of a pull request stage', () => {
+			const verdict = unservedHosts({
+				unknown: [503, 404, 503].map((status) => ({ status, body: '' })),
+				foreign: { status: 404, body: '' }
+			});
+			expect(failing(verdict)).toEqual([
+				'3 hosts of a stage that does not run answered 503, 404, 503'
+			]);
+		});
+
+		it('fails a catch-all that serves a stage', () => {
+			const served = { status: 200, body: '<html>' };
+			expect(
+				failing(unservedHosts({ unknown: [served, served, served], foreign: served }))
+			).toEqual([
+				'3 hosts of a stage that does not run answered 200, 200, 200',
+				'foreign domain answered 200'
+			]);
+		});
+	});
+
+	describe('host inputs (P6)', () => {
+		const WRONG = 'http://wrong.invalid';
+		const env = {
+			DEPLOY_PREVIEW_ORIGIN: 'http://localhost:8088',
+			DEPLOY_ORIGIN: WRONG,
+			CONVEX_SELF_HOSTED_URL: WRONG,
+			CONVEX_SELF_HOSTED_SITE_URL: WRONG
+		};
+		const deployed = {
+			stage: 'preview-1',
+			sha: SHA,
+			origins: [
+				'http://preview-1.localhost:8088',
+				'http://convex-preview-1.localhost:8088',
+				'http://convex-site-preview-1.localhost:8088'
+			],
+			state: '{"AdminKey":{"value":{"__encrypted__":"v1:9f1c"}}}',
+			secrets: {
+				'the instance secret': 'c'.repeat(64),
+				'the admin key': 'saas-starter-preview-1|01ab'
+			}
+		};
+
+		it('passes a stage that ignores the inputs of other stages', () => {
+			expect(failing(hostInputsOnly({ sha: SHA, env, stages: [deployed] }))).toEqual([]);
+		});
+
+		it.each([
+			['takes DEPLOY_ORIGIN', [WRONG, ...deployed.origins.slice(1)]],
+			['swaps its Convex origins', [0, 2, 1].map((index) => deployed.origins[index])]
+		])('fails a stage that %s', (_case, origins) => {
+			expect(
+				failing(hostInputsOnly({ sha: SHA, env, stages: [{ ...deployed, origins }] }))
+			).toEqual([
+				`preview-1 origins ${origins.join(', ')}, expected ${deployed.origins.join(', ')}`
+			]);
+		});
+
+		it('fails a stage whose state records no origins', () => {
+			const origins = [undefined, undefined, undefined];
+			expect(
+				failing(hostInputsOnly({ sha: SHA, env, stages: [{ ...deployed, origins }] }))
+			).toEqual([`preview-1 origins none, none, none, expected ${deployed.origins.join(', ')}`]);
+		});
+
+		it('fails a cloud credential, a missing decoy, a failed deploy and a secret in the state', () => {
+			const exposed = { ...deployed, sha: undefined, state: 'c'.repeat(64) };
+			expect(
+				failing(
+					hostInputsOnly({
+						sha: SHA,
+						env: { ...env, DEPLOY_ORIGIN: '', CONVEX_ACCESS_TOKEN: 'token' },
+						stages: [exposed]
+					})
+				)
+			).toEqual([
+				'set: CONVEX_ACCESS_TOKEN',
+				'unset: DEPLOY_ORIGIN',
+				'preview-1 deployed nothing',
+				'preview-1 state holds the instance secret'
+			]);
+		});
 	});
 });

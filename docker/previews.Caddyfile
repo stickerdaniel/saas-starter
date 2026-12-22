@@ -1,0 +1,47 @@
+{
+	admin off
+	auto_https off
+}
+
+:{$PREVIEW_PORT:80} {
+	header X-Robots-Tag noindex
+
+	@actions header_regexp stage Host ^convex-site-([a-z0-9-]+)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
+	@api header_regexp stage Host ^convex-([a-z0-9-]+)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
+	@web header_regexp stage Host ^([a-z0-9-]+)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
+
+	handle @actions {
+		reverse_proxy {
+			dynamic a {$PREVIEW_PREFIX}-{re.stage.1}-backend 3211 {
+				refresh 1s
+			}
+			lb_try_duration 12s
+		}
+	}
+	handle @api {
+		reverse_proxy {
+			dynamic a {$PREVIEW_PREFIX}-{re.stage.1}-backend 3210 {
+				refresh 1s
+			}
+			lb_try_duration 12s
+		}
+	}
+	handle @web {
+		header /_app/immutable/* {
+			Cache-Control no-store
+			match status 404
+		}
+		reverse_proxy {
+			dynamic a tasks.{$PREVIEW_PREFIX}-{re.stage.1}-web 3000 {
+				refresh 1s
+			}
+			lb_try_duration 12s
+		}
+	}
+	handle {
+		respond "No preview stage serves this host." 404
+	}
+	handle_errors 502 503 {
+		respond "No preview stage serves this host. Push to its pull request to deploy it." 503
+	}
+}

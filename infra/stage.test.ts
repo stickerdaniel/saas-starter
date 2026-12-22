@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { appOrigin } from './app.ts';
+import { infraSpec } from './infra-revision.ts';
 import { PRODUCT, type Product } from './product.ts';
 import { resolveStage } from './stage.ts';
 
@@ -254,5 +255,104 @@ describe('self-hosted stages', () => {
 			expect(() => resolveStage('prod', { ...SELF_HOSTED, ...ZONE }, appOrigin, product)).toThrow(
 				'Stage prod runs a managed backend, which needs a docker web target with the caddy proxy.'
 			);
+	});
+});
+
+describe('preview stages on a shared host', () => {
+	const HOST = {
+		DEPLOY_DOCKER_ENDPOINT: 'host=ssh://deploy@previews.example.test',
+		DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev',
+		CONVEX_INSTANCE_SECRET: 'c'.repeat(64)
+	};
+	const shared = (name: string, env: NodeJS.ProcessEnv = HOST, product: Product = PRODUCT) =>
+		resolveStage(name, env, appOrigin, product);
+	const docker = (name: string) => {
+		const spec = infraSpec(shared(name)).docker;
+		if (!spec) throw new Error(`${name} runs on Docker.`);
+		return spec;
+	};
+
+	it.each([
+		['selfhost-pr-7', 7],
+		['preview-1', null]
+	])('resolves %s from the 3 host inputs alone', (name, pullRequest) => {
+		expect(shared(name)).toEqual({
+			name,
+			kind: 'preview',
+			build: 'preview',
+			pullRequest,
+			web: {
+				kind: 'docker',
+				endpoint: HOST.DEPLOY_DOCKER_ENDPOINT,
+				image: undefined,
+				proxy: 'shared'
+			},
+			backend: {
+				kind: 'selfHosted',
+				form: 'managed',
+				url: `https://convex-${name}.example-previews.dev`,
+				siteUrl: `https://convex-site-${name}.example-previews.dev`,
+				instanceSecret: expect.anything(),
+				postgresUrl: undefined
+			},
+			origin: `https://${name}.example-previews.dev`,
+			retain: false,
+			outputTail: undefined
+		});
+	});
+
+	it.each(Object.keys(HOST))('requires %s', (name) => {
+		expect(() => shared('selfhost-pr-7', { ...HOST, [name]: '' })).toThrow(`${name} is required.`);
+	});
+
+	it('keeps the inputs of other Docker stages out', () => {
+		const other = { ...SELF_HOSTED, ...HOST, DEPLOY_WEB_IMAGE: `app@sha256:${'a'.repeat(64)}` };
+		const postgres: Product = {
+			...PRODUCT,
+			backend: { ...PRODUCT.backend, postgres: { requireSsl: true } }
+		};
+		expect(shared('selfhost-pr-7', other, postgres)).toEqual(shared('selfhost-pr-7'));
+	});
+
+	it('gives 2 stages with a common name prefix no common resource and no host port', () => {
+		const names = (name: string) => {
+			const { engine, backend, backendData, ...rest } = docker(name);
+			expect([rest.net, rest.proxy, rest.proxyData], name).toEqual([
+				undefined,
+				undefined,
+				undefined
+			]);
+			expect(backend, name).not.toHaveProperty('ports');
+			return [engine.name, backend?.name, backendData?.name];
+		};
+		const all = [...names('selfhost-pr-1'), ...names('selfhost-pr-10')];
+		expect(new Set(all).size).toBe(6);
+	});
+
+	it('serves a rehearsal under localhost and refuses plain HTTP on a public name', () => {
+		const local = shared('preview-10', { ...HOST, DEPLOY_PREVIEW_ORIGIN: 'http://localhost:8088' });
+		expect([local.origin, local.backend]).toEqual([
+			'http://preview-10.localhost:8088',
+			expect.objectContaining({
+				url: 'http://convex-preview-10.localhost:8088',
+				siteUrl: 'http://convex-site-preview-10.localhost:8088'
+			})
+		]);
+		for (const origin of ['http://example-previews.dev', 'https://10.0.0.5'])
+			expect(() => shared('preview-10', { ...HOST, DEPLOY_PREVIEW_ORIGIN: origin })).toThrow(
+				/DEPLOY_PREVIEW_ORIGIN https?:/
+			);
+	});
+
+	it.each(['pr-7', 'shape', 'shadow'])('keeps %s on a Worker', (name) => {
+		expect(shared(name, { ...ZONE, ...HOST })).toMatchObject({
+			web: { kind: 'cloudflare', workerName: `${PRODUCT.name}-${name}` },
+			backend: { kind: 'cloud', deployment: { type: 'preview', reference: name } },
+			origin: `https://${PRODUCT.name}-${name}.zone.workers.dev`
+		});
+	});
+
+	it.each(['selfhost-pr-0', 'selfhost-pr-7a', 'preview-2'])('refuses the stage %s', (name) => {
+		expect(() => shared(name)).toThrow(/none of prod/);
 	});
 });

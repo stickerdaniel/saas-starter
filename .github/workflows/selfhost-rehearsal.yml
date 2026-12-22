@@ -229,3 +229,64 @@ jobs:
           sha: ${{ env.STAGE_SHA }}
           entry: destroy
           attach: selfhost-caddy
+
+  selfhost-shared:
+    name: Self-hosted shared previews
+    cache-mode: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env: *rehearsal
+    steps:
+      - *checkout
+      - *commit
+      - *bun
+      - *trigger
+      - *swarm
+      - *values
+
+      - name: Name the preview host
+        id: host
+        if: steps.trigger.outputs.deploy == 'true'
+        run: |
+          echo "DEPLOY_PREVIEW_ORIGIN=http://localhost:8088" >> "$GITHUB_ENV"
+          for name in DEPLOY_ORIGIN CONVEX_SELF_HOSTED_URL CONVEX_SELF_HOSTED_SITE_URL; do
+            echo "$name=http://wrong.invalid" >> "$GITHUB_ENV"
+          done
+          bun install --frozen-lockfile --cwd infra
+          bun infra/stage-info.ts --stage preview-1 >> "$GITHUB_OUTPUT"
+
+      - name: Bootstrap the preview host
+        if: steps.trigger.outputs.deploy == 'true'
+        env:
+          NETWORK: ${{ steps.host.outputs.network }}
+          PROXY: ${{ steps.host.outputs.proxy-container }}
+          PRODUCT: ${{ steps.host.outputs.product }}
+        run: |
+          docker network create --driver overlay --attachable "$NETWORK"
+          docker build --provenance=false -f docker/previews.Dockerfile -t "$PROXY" docker
+          docker run -d --name "$PROXY" --restart unless-stopped \
+            --network "$NETWORK" -p 127.0.0.1:8088:8088 \
+            --network-alias convex-site-preview-1.localhost --network-alias convex-site-preview-10.localhost \
+            -e PREVIEW_HOST_PATTERN='localhost' -e PREVIEW_PREFIX="$PRODUCT" -e PREVIEW_PORT=8088 \
+            "$PROXY"
+
+      - name: Deploy stage preview-1
+        id: first
+        if: steps.trigger.outputs.deploy == 'true'
+        uses: ./.github/actions/deploy-stage
+        with:
+          stage: preview-1
+          sha: ${{ env.STAGE_SHA }}
+
+      - name: Deploy stage preview-10
+        if: steps.trigger.outputs.deploy == 'true'
+        uses: ./.github/actions/deploy-stage
+        with:
+          stage: preview-10
+          sha: ${{ env.STAGE_SHA }}
+
+      - name: Rehearse the shared host and destroy both stages
+        if: always() && steps.first.outputs.attempted == 'true'
+        run: bun infra/selfhost.ts shared --sha "$STAGE_SHA"

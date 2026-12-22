@@ -12,10 +12,13 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { ConvexClient } from 'convex/browser';
+import { makeFunctionReference } from 'convex/server';
 import * as Redacted from 'effect/Redacted';
 import { BACKEND_ROOT, REPO_ROOT, WEB_ROOT } from './app.ts';
 import { INFRA_ROOT } from './deploy.ts';
 import { dockerHost } from './infra-revision.ts';
+import { required } from './inputs.ts';
 import { PRODUCT, STACK_NAME } from './product.ts';
 import { alchemyState, isRecord } from './probe.ts';
 import { MIGRATION_GATE, PLANTED_FAILURE, plantFailure, START_NOT_RUNNING } from './recovery.ts';
@@ -34,7 +37,14 @@ import {
 	tee,
 	type Answer
 } from './sequence.ts';
-import { managedBackend, resolveStage, type Stage } from './stage.ts';
+import {
+	managedBackend,
+	previewHost,
+	resolveStage,
+	SHARED_REHEARSALS,
+	type ManagedBackend,
+	type Stage
+} from './stage.ts';
 import { backendName, imageBuildEnv, IMAGE_BUILD_OPTIONS, serviceName } from './targets/docker.ts';
 import { otherRevision, PULL_FAILED, refusal, REVISION_LABEL } from './web-image.ts';
 
@@ -53,6 +63,8 @@ const BYSTANDER_IMAGE =
 	'node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c';
 const POLL_INTERVAL_MS = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
+const LIVE_UPDATE_MS = 30_000;
+const UNKNOWN_STAGE = 'selfhost-pr-1';
 const MARKER_PATH = '/selfhost-marker.txt';
 const MARKER_FILE = path.join(WEB_ROOT, 'static', MARKER_PATH);
 const HOOK_FILE = path.join(WEB_ROOT, 'src', 'hooks.server.ts');
@@ -94,8 +106,10 @@ export type VerdictId =
 	| 'V15'
 	| 'A8';
 
+export type SharedVerdictId = 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6';
+
 export interface Verdict {
-	readonly id: VerdictId;
+	readonly id: VerdictId | SharedVerdictId;
 	readonly name: string;
 	readonly parts: ReadonlyArray<readonly [passed: boolean, observed: string]>;
 }
@@ -708,6 +722,249 @@ export function internalReads(observed: {
 	};
 }
 
+export interface Reply {
+	readonly status: number | string;
+	readonly body: string;
+}
+
+export interface Routes {
+	readonly stage: string;
+	readonly version: string | null;
+	readonly instance: string | null;
+	readonly marker: Reply;
+	readonly jwks: string | null;
+}
+
+export function ownRoutes(observed: {
+	readonly sha: string;
+	readonly marker: string;
+	readonly neighbour: Routes;
+	readonly released: Routes;
+}): Verdict {
+	const { sha, marker, neighbour, released } = observed;
+	const stages = [neighbour, released];
+	const own = released.marker.status === 200 && released.marker.body === marker;
+	const [first, second] = [neighbour.jwks, released.jwks];
+	return {
+		id: 'P1',
+		name: 'Each of the 6 hosts reaches its own stage',
+		parts: [
+			...stages.map(
+				({ stage, version }) =>
+					[version === sha, `${stage} serves version ${version ?? 'nothing'}`] as const
+			),
+			[
+				own,
+				`${released.stage} ${own ? 'serves' : 'does not serve'} its marker (${released.marker.status})`
+			],
+			[
+				neighbour.marker.status === 404,
+				`${neighbour.stage} answers ${neighbour.marker.status} for that marker`
+			],
+			...stages.map(
+				({ stage, instance }) =>
+					[
+						instance === `${PRODUCT.name}-${stage}`,
+						`API of ${stage} is instance ${instance ?? 'unknown'}`
+					] as const
+			),
+			[
+				first !== null && second !== null && first !== second,
+				first === null || second === null
+					? `no JWKS from ${stages
+							.filter(({ jwks }) => jwks === null)
+							.map(({ stage }) => stage)
+							.join(' and ')}`
+					: `HTTP actions serve ${first === second ? 'the same JWKS on both stages' : '2 different JWKS'}`
+			]
+		]
+	};
+}
+
+export interface Holding {
+	readonly task: string;
+	readonly backend: string;
+	readonly data: string;
+}
+
+const heldParts = (stage: string, before: Holding, after: Holding) =>
+	(['task', 'backend', 'data'] as const).map(
+		(key) =>
+			[
+				before[key] !== '' && before[key] === after[key],
+				`${stage} ${key} ${before[key] || 'unknown'} -> ${after[key] || 'unknown'}`
+			] as const
+	);
+
+export function undisturbedNeighbour(observed: {
+	readonly neighbour: string;
+	readonly exit: number;
+	readonly log: string;
+	readonly poll: Poll;
+	readonly before: Holding;
+	readonly after: Holding;
+}): Verdict {
+	return {
+		id: 'P2',
+		name: 'A release of one stage leaves its neighbour alone',
+		parts: [
+			[observed.exit === 0, `exit ${observed.exit}`],
+			pollPart(observed.poll),
+			...heldParts(observed.neighbour, observed.before, observed.after),
+			plannedPart(observed.log, { Web: 'update', Backend: 'noop' })
+		]
+	};
+}
+
+export interface LiveUpdate {
+	readonly stage: string;
+	readonly signedIn: boolean;
+	readonly updates: number;
+	readonly error: string | undefined;
+}
+
+export function signedInUpdate(observed: readonly LiveUpdate[]): Verdict {
+	return {
+		id: 'P3',
+		name: 'The seeded admin signs in and gets a live update',
+		parts: observed.flatMap(({ stage, signedIn, updates, error }) => [
+			[signedIn, `${stage} admin ${signedIn ? 'signed in' : 'did not sign in'}`] as const,
+			[
+				updates >= 2,
+				`${stage} subscription got ${updates} of 2 values${error === undefined ? '' : `: ${error}`}`
+			] as const
+		])
+	};
+}
+
+export interface Destroyed {
+	readonly stage: string;
+	readonly exit: number;
+	readonly left: Readonly<Record<string, readonly string[]>>;
+}
+
+export function sharedCleanup(observed: {
+	readonly destroyed: readonly [first: Destroyed, second: Destroyed];
+	readonly sha: string;
+	readonly served: string | null;
+	readonly before: Holding;
+	readonly after: Holding;
+	readonly proxy: { readonly before: string; readonly after: string; readonly end: string };
+	readonly network: string;
+}): Verdict {
+	const { destroyed, proxy, network } = observed;
+	const survivor = destroyed[1].stage;
+	return {
+		id: 'P4',
+		name: 'A destroy removes its stage and leaves the neighbour, the proxy and the network',
+		parts: [
+			...destroyed.map(({ stage, exit, left }) => {
+				const names = Object.entries(left).flatMap(([kind, found]) =>
+					found.map((name) => `${kind} ${name}`)
+				);
+				return [
+					exit === 0 && names.length === 0,
+					`destroy of ${stage} exit ${exit}, left ${names.join(', ') || 'nothing'}`
+				] as const;
+			}),
+			[
+				observed.served === observed.sha,
+				`${survivor} serves version ${observed.served ?? 'nothing'}`
+			],
+			...heldParts(survivor, observed.before, observed.after),
+			[
+				proxy.before.startsWith('running ') && proxy.before === proxy.after,
+				`proxy ${proxy.before || 'absent'} -> ${proxy.after || 'absent'}`
+			],
+			[
+				proxy.end !== '' && proxy.end === proxy.before,
+				`proxy ${proxy.end || 'absent'} after both destroys`
+			],
+			[network !== '', `shared network ${network || 'absent'}`]
+		]
+	};
+}
+
+export function unservedHosts(observed: {
+	readonly unknown: readonly Reply[];
+	readonly foreign: Reply;
+}): Verdict {
+	return {
+		id: 'P5',
+		name: 'A host without a stage gets no stage',
+		parts: [
+			[
+				observed.unknown.length === 3 && observed.unknown.every(({ status }) => status === 503),
+				`3 hosts of a stage that does not run answered ${observed.unknown.map(({ status }) => status).join(', ')}`
+			],
+			[observed.foreign.status === 404, `foreign domain answered ${observed.foreign.status}`]
+		]
+	};
+}
+
+const DECOYS = ['DEPLOY_ORIGIN', 'CONVEX_SELF_HOSTED_URL', 'CONVEX_SELF_HOSTED_SITE_URL'] as const;
+
+export interface DeployedStage {
+	readonly stage: string;
+	readonly sha: unknown;
+	readonly origins: readonly unknown[];
+	readonly state: string;
+	readonly secrets: Readonly<Record<string, string>>;
+}
+
+export function hostInputsOnly(observed: {
+	readonly sha: string;
+	readonly env: Readonly<Record<string, string | undefined>>;
+	readonly stages: readonly DeployedStage[];
+}): Verdict {
+	const { sha, env, stages } = observed;
+	const held = Object.keys(env)
+		.filter((name) => env[name] && CLOUD_CREDENTIALS.test(name))
+		.sort();
+	const unset = DECOYS.filter((name) => !env[name]);
+	const base = new URL(required(env, 'DEPLOY_PREVIEW_ORIGIN'));
+	return {
+		id: 'P6',
+		name: 'Both stages deploy from the host inputs alone',
+		parts: [
+			[
+				held.length === 0,
+				held.length === 0 ? 'no cloud credential set' : `set: ${held.join(', ')}`
+			],
+			[
+				unset.length === 0,
+				unset.length === 0 ? `${DECOYS.length} wrong inputs set` : `unset: ${unset.join(', ')}`
+			],
+			...stages.flatMap(({ stage, origins, state, secrets, ...deployed }) => {
+				const expected = ['', 'convex-', 'convex-site-'].map(
+					(role) => `${base.protocol}//${role}${stage}.${base.host}`
+				);
+				const own = expected.every((origin, index) => origins[index] === origin);
+				const names = (matches: (value: string) => boolean) =>
+					Object.entries(secrets)
+						.filter(([, value]) => matches(value))
+						.map(([name]) => name)
+						.join(' and ');
+				const unread = names((value) => value === '');
+				const exposed = names((value) => value !== '' && state.includes(value));
+				return [
+					[deployed.sha === sha, `${stage} deployed ${String(deployed.sha ?? 'nothing')}`],
+					[
+						own,
+						`${stage} origins ${origins.map((origin) => origin ?? 'none').join(', ')}${own ? '' : `, expected ${expected.join(', ')}`}`
+					],
+					[
+						state !== '' && unread === '' && exposed === '',
+						state === ''
+							? `${stage} has no state files`
+							: `${stage} state holds ${exposed || 'no secret'}${unread && `, unread: ${unread}`}`
+					]
+				] as const;
+			})
+		]
+	};
+}
+
 function summary(title: string, verdicts: readonly Verdict[]): string {
 	return [
 		`## ${title}`,
@@ -725,7 +982,7 @@ function summary(title: string, verdicts: readonly Verdict[]): string {
 	].join('\n');
 }
 
-const failure = (id: VerdictId, error: unknown): Verdict => ({
+const failure = (id: Verdict['id'], error: unknown): Verdict => ({
 	id,
 	name: 'Rehearsal step',
 	parts: [[false, error instanceof Error ? error.message : String(error)]]
@@ -1521,6 +1778,278 @@ function leftovers(stage: Stage): Verdict {
 	});
 }
 
+const inspected = (stage: Stage, args: readonly string[]) => {
+	try {
+		return docker(stage, args);
+	} catch {
+		return '';
+	}
+};
+
+const holding = (stage: Stage): Holding => {
+	const { backend, data } = identity(stage);
+	const [task = ''] = words(
+		inspected(stage, [
+			'service',
+			'ps',
+			'--filter',
+			'desired-state=running',
+			'--quiet',
+			service(stage)
+		])
+	);
+	return { task, backend, data };
+};
+
+const sharedProxy = (stage: Stage) =>
+	inspected(stage, [
+		'inspect',
+		'--format',
+		'{{.State.Status}} {{.Id}} {{.State.StartedAt}}',
+		previewHost().proxy
+	]);
+
+function stageObjects(stage: Stage): Destroyed['left'] {
+	const prefix = `${PRODUCT.name}-${stage.name}-`;
+	const list = (args: readonly string[]) =>
+		words(docker(stage, args)).filter((name) => name.startsWith(prefix));
+	return {
+		service: list(['service', 'ls', '--format', '{{.Name}}']),
+		container: list(['ps', '--all', '--format', '{{.Names}}']),
+		volume: list(['volume', 'ls', '--format', '{{.Name}}'])
+	};
+}
+
+async function reply(
+	url: string,
+	headers: Record<string, string> = {},
+	redirect: 'manual' | 'follow' = 'manual'
+): Promise<Reply> {
+	try {
+		const response = await fetch(url, {
+			headers: { 'cache-control': 'no-cache', ...headers },
+			redirect,
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 3)
+		});
+		return { status: response.status, body: (await response.text()).trim() };
+	} catch (error) {
+		return { status: error instanceof Error ? error.name : 'error', body: '' };
+	}
+}
+
+const NUDGE = makeFunctionReference<'query', Record<string, never>, number>(
+	'users:getPasskeyNudgeDismissal'
+);
+const DISMISS_NUDGE = makeFunctionReference<'mutation', Record<string, never>, null>(
+	'users:dismissPasskeyNudge'
+);
+
+async function sessionToken(stage: Stage, cookie: string): Promise<string | undefined> {
+	const { body } = await reply(new URL('/api/auth/convex/token', stage.origin).href, { cookie });
+	try {
+		const session: unknown = JSON.parse(body);
+		return isRecord(session) && typeof session.token === 'string' ? session.token : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+async function liveUpdate(
+	stage: Stage,
+	backend: ManagedBackend,
+	password: string
+): Promise<LiveUpdate> {
+	const cookie = await signIn(stage, password);
+	const token = cookie === undefined ? undefined : await sessionToken(stage, cookie);
+	const ended = (updates: number, error?: string): LiveUpdate => ({
+		stage: stage.name,
+		signedIn: cookie !== undefined,
+		updates,
+		error
+	});
+	if (token === undefined) return ended(0, 'no session token');
+	const client = new ConvexClient(backend.url, {
+		skipConvexDeploymentUrlCheck: true,
+		logger: false
+	});
+	const { promise, resolve } = Promise.withResolvers<LiveUpdate>();
+	const values: number[] = [];
+	const failed = (error: unknown) =>
+		resolve(ended(values.length, error instanceof Error ? error.message : String(error)));
+	const timer = setTimeout(
+		() => failed(`no further value within ${LIVE_UPDATE_MS / 1000} s`),
+		LIVE_UPDATE_MS
+	);
+	try {
+		client.setAuth(async () => token);
+		client.onUpdate(
+			NUDGE,
+			{},
+			(value) => {
+				if (values.includes(value)) return;
+				values.push(value);
+				if (values.length === 1) client.mutation(DISMISS_NUDGE, {}).catch(failed);
+				else resolve(ended(values.length));
+			},
+			failed
+		);
+		return await promise;
+	} finally {
+		clearTimeout(timer);
+		await client.close();
+	}
+}
+
+function checkedBackend(stage: Stage): ManagedBackend {
+	const backend = managedBackend(stage);
+	if (!backend || stage.kind !== 'preview' || stage.build !== 'preview')
+		throw new Error(`Stage ${stage.name} runs no managed backend with a seeded admin.`);
+	return backend;
+}
+
+const checkSignIn = (stage: Stage) =>
+	liveUpdate(stage, checkedBackend(stage), required(process.env, 'PREVIEW_ADMIN_PASSWORD'));
+
+const destroy = (run: Run) =>
+	Bun.spawn([process.execPath, 'run', 'destroy', '--stage', run.stage.name], {
+		cwd: INFRA_ROOT,
+		env: run.env,
+		stdio: ['ignore', 'inherit', 'inherit']
+	}).exited;
+
+async function deployedStage(run: Run): Promise<DeployedStage> {
+	const { name } = run.stage;
+	const output = await alchemyState(run.env, `${STACK_NAME}/${name}/output`, false).catch(
+		() => undefined
+	);
+	const field = (key: string) => (isRecord(output) ? output[key] : undefined);
+	return {
+		stage: name,
+		sha: field('sha'),
+		origins: [field('siteUrl'), field('convexUrl'), field('convexSiteUrl')],
+		state: stateFiles(run),
+		secrets: {
+			'the instance secret': run.env.CONVEX_INSTANCE_SECRET ?? '',
+			'the admin key': await adminKey(run).catch(() => '')
+		}
+	};
+}
+
+const actionsKeys = (stage: Stage) =>
+	fetchText(new URL('/api/auth/convex/jwks', checkedBackend(stage).siteUrl).href);
+
+async function shareHost(sha: string): Promise<Verdict[]> {
+	const [neighbour, released] = SHARED_REHEARSALS.map((name): Run => ({
+		stage: resolveStage(name, process.env, (_kind, platformUrl) => platformUrl),
+		shape: 'managed',
+		sha,
+		env: process.env,
+		logs: []
+	})) as [Run, Run];
+	const runs = [neighbour, released] as const;
+	const verdicts: Verdict[] = [];
+	const step = async (id: SharedVerdictId, body: () => Promise<Verdict>) => {
+		verdicts.push(await body().catch((error: unknown) => failure(id, error)));
+	};
+	const firstRoutes = async ({ stage }: Run) => ({
+		stage: stage.name,
+		version: await servedVersion(stage),
+		instance: await fetchText(new URL('/instance_name', checkedBackend(stage).url).href)
+	});
+	const first = [await firstRoutes(neighbour), await firstRoutes(released)] as const;
+
+	await step('P6', async () =>
+		hostInputsOnly({
+			sha,
+			env: process.env,
+			stages: [await deployedStage(neighbour), await deployedStage(released)]
+		})
+	);
+
+	const marker = `selfhost-${randomUUID()}`;
+	await step('P2', async () => {
+		const before = holding(neighbour.stage);
+		const { result, poll: polled } = await whilePolling(neighbour.stage.origin, () =>
+			deploy(released, writeMarker(marker))
+		);
+		return undisturbedNeighbour({
+			neighbour: neighbour.stage.name,
+			...result,
+			poll: polled,
+			before,
+			after: holding(neighbour.stage)
+		});
+	});
+
+	await step('P3', async () =>
+		signedInUpdate([await checkSignIn(neighbour.stage), await checkSignIn(released.stage)])
+	);
+	for (const { stage } of runs)
+		for (const [role, container] of [
+			['backend', backendName(stage, PRODUCT)],
+			['web', taskContainer(stage)]
+		] as const)
+			console.log(
+				`memory.peak ${stage.name} ${role} ${inspected(stage, ['exec', container, 'cat', '/sys/fs/cgroup/memory.peak']) || 'unread'}`
+			);
+
+	await step('P1', async () => {
+		const routes = async (index: 0 | 1): Promise<Routes> => ({
+			...first[index],
+			marker: await reply(new URL(MARKER_PATH, runs[index].stage.origin).href, {}, 'follow'),
+			jwks: await actionsKeys(runs[index].stage)
+		});
+		return ownRoutes({ sha, marker, neighbour: await routes(0), released: await routes(1) });
+	});
+
+	await step('P5', async () => {
+		const { origin, name } = neighbour.stage;
+		const { url, siteUrl } = checkedBackend(neighbour.stage);
+		return unservedHosts({
+			unknown: [
+				await reply(origin.replace(name, UNKNOWN_STAGE)),
+				await reply(url.replace(name, UNKNOWN_STAGE)),
+				await reply(siteUrl.replace(name, UNKNOWN_STAGE))
+			],
+			foreign: await reply(origin, { host: 'foreign.example' })
+		});
+	});
+
+	await step('P4', async () => {
+		const survivor = released.stage;
+		const before = holding(survivor);
+		const proxyBefore = sharedProxy(survivor);
+		const remove = async (run: Run): Promise<Destroyed> => ({
+			stage: run.stage.name,
+			exit: await destroy(run),
+			left: stageObjects(run.stage)
+		});
+		const removed = await remove(neighbour);
+		const kept = {
+			served: await servedVersion(survivor),
+			after: holding(survivor),
+			proxyAfter: sharedProxy(survivor)
+		};
+		const last = await remove(released);
+		return sharedCleanup({
+			destroyed: [removed, last],
+			sha,
+			served: kept.served,
+			before,
+			after: kept.after,
+			proxy: { before: proxyBefore, after: kept.proxyAfter, end: sharedProxy(survivor) },
+			network: inspected(survivor, [
+				'network',
+				'inspect',
+				'--format',
+				'{{.Name}}',
+				previewHost().network
+			])
+		});
+	});
+	return verdicts.sort((a, b) => a.id.localeCompare(b.id));
+}
+
 function report(title: string, verdicts: readonly Verdict[]): number {
 	for (const verdict of verdicts)
 		console.log(
@@ -1541,6 +2070,15 @@ async function main(argv: readonly string[]): Promise<number> {
 		strict: true
 	});
 	const name = values.stage ?? '';
+	const [command = 'rehearse'] = positionals;
+	if (command === 'shared') {
+		if (!values.sha) throw new Error('--sha is required.');
+		return report('Self-hosted shared previews', await shareHost(values.sha));
+	}
+	if (command === 'auth') {
+		const stage = resolveStage(name, process.env, (_kind, platformUrl) => platformUrl);
+		return report(`Sign-in on stage ${name}`, [signedInUpdate([await checkSignIn(stage)])]);
+	}
 	if (!isStage(name))
 		throw new Error(
 			`The rehearsal plants faults on stages ${Object.keys(SHAPES).join(', ')} only.`
@@ -1548,7 +2086,6 @@ async function main(argv: readonly string[]): Promise<number> {
 	const shape = SHAPES[name];
 	const stage = resolveStage(name, process.env, (_kind, platformUrl) => platformUrl);
 	if (stage.web.kind !== 'docker') throw new Error(`Stage ${name} has no Docker web target.`);
-	const [command = 'rehearse'] = positionals;
 	const title = `Self-hosted ${shape} rehearsal`;
 	switch (command) {
 		case 'cleanup':

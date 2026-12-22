@@ -171,16 +171,56 @@ cd apps/web && bunx convex export --include-file-storage --path backup.zip
 
 with the variables of [Backend variables](#backend-variables) set. Without `--include-file-storage` the export leaves out the stored files. A backend on Postgres keeps its documents in that database and its stored files on the backend volume: back up both.
 
+## Preview host
+
+A preview host runs many preview stages on one engine. Each stage `selfhost-pr-<number>` has its own web service, backend container and backend volume. All stages share one network and one Caddy proxy, which belong to the host and not to a stage. A stage's deploy fails before it changes the engine when one of the two is missing.
+
+The host is one trust domain. A deploy job runs the pull request's build scripts and `infra/` code with access to the Docker endpoint, which is root on the host. The containers of all stages also reach each other over the shared network, past any access check at the edge. Admit only pull requests you trust with every other preview on the host. Keep production, its secrets and its network off the host.
+
+### Bootstrap
+
+Prepare the engine as in [Prerequisites](#prerequisites), steps 1 to 3 and 5. Then run these commands once on the host, from a checkout of the repository. `bun infra/stage-info.ts --stage selfhost-pr-1` prints the names as `network`, `proxy-container` and `product`. `PREVIEW_HOST_PATTERN` is the preview domain as a regular expression, with escaped dots.
+
+```bash
+docker network create --driver overlay --attachable saas-starter-previews
+docker build --provenance=false -f docker/previews.Dockerfile -t saas-starter-previews-proxy docker
+docker run -d --name saas-starter-previews-proxy --restart unless-stopped \
+  --network saas-starter-previews -p 127.0.0.1:8088:8088 \
+  -e PREVIEW_HOST_PATTERN='example-previews\.dev' -e PREVIEW_PREFIX=saas-starter -e PREVIEW_PORT=8088 \
+  saas-starter-previews-proxy
+```
+
+The proxy speaks plain HTTP on the loopback port. Put an edge that terminates TLS in front of it, with a wildcard DNS record and a wildcard certificate for `*.example-previews.dev`. The edge must keep the `Host` header.
+
+### Stage inputs
+
+A stage reads 3 deploy inputs: `DEPLOY_DOCKER_ENDPOINT`, `DEPLOY_PREVIEW_ORIGIN` (for example `https://example-previews.dev`) and the secret `CONVEX_INSTANCE_SECRET`. It derives its addresses from its name and ignores `DEPLOY_ORIGIN`, `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_SITE_URL`:
+
+| Role                | Origin                                             |
+| ------------------- | -------------------------------------------------- |
+| web app             | `https://<stage>.example-previews.dev`             |
+| Convex API          | `https://convex-<stage>.example-previews.dev`      |
+| Convex HTTP actions | `https://convex-site-<stage>.example-previews.dev` |
+
+The backend fetches its signing keys from its own HTTP actions origin, so that name must resolve and answer from inside the backend container. Sign-in fails without it.
+
+A new stage gets its routes without a proxy restart. A host whose stage does not run answers 503 after 12 seconds. Any other host answers 404.
+
+### Proxy update
+
+A change of `docker/previews.Caddyfile` or `docker/previews.Dockerfile` reaches the host only through these steps. Build the image again with the second bootstrap command, remove the old container with `docker rm -f saas-starter-previews-proxy`, and run the third bootstrap command again. Every preview on the host is unreachable between the last 2 steps. The stages keep running.
+
 ## Checks in CI
 
-3 jobs rehearse the self-hosted targets on the runner's own engine, against a single-node swarm. [`infra/selfhost.ts`](../../infra/selfhost.ts) deploys faults after the first release and writes its verdicts to the job summary.
+4 jobs rehearse the self-hosted targets on the runner's own engine, against a single-node swarm. [`infra/selfhost.ts`](../../infra/selfhost.ts) deploys faults after the first release and writes its verdicts to the job summary.
 
-| Job                            | Workflow                 | Stage               | Backend                                   | Runs on                                              |
-| ------------------------------ | ------------------------ | ------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| `Self-hosted preview`          | `selfhost-rehearsal.yml` | `selfhost`          | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included |
-| `Self-hosted production shape` | `selfhost-rehearsal.yml` | `selfhost-external` | external container, production build      | the same                                             |
-| `Self-hosted web`              | `deploy.yml`             | `selfhost-web`      | Convex Cloud preview deployment           | dispatch                                             |
+| Job                            | Workflow                 | Stage                     | Backend                                   | Runs on                                              |
+| ------------------------------ | ------------------------ | ------------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| `Self-hosted preview`          | `selfhost-rehearsal.yml` | `selfhost`                | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included |
+| `Self-hosted production shape` | `selfhost-rehearsal.yml` | `selfhost-external`       | external container, production build      | the same                                             |
+| `Self-hosted shared previews`  | `selfhost-rehearsal.yml` | `preview-1`, `preview-10` | managed, preview build, one shared proxy  | the same                                             |
+| `Self-hosted web`              | `deploy.yml`             | `selfhost-web`            | Convex Cloud preview deployment           | dispatch                                             |
 
-`.github/workflows/selfhost-rehearsal.yml` runs on `pull_request` only. Its 2 jobs hold no secret and name no environment. They serve the app on `http://localhost:8088`, a loopback name that passkeys accept, and keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`). Autumn rejects their placeholder billing key, so `Self-hosted preview` skips the 2 specs that call Autumn, and the Cloudflare preview runs them. After the E2E suite, `Self-hosted preview` prints the backend's restart count, OOM state and cgroup memory events, and fails when the backend restarted or lost a process to the OOM killer.
+`.github/workflows/selfhost-rehearsal.yml` runs on `pull_request` only. Its 3 jobs hold no secret and name no environment. They serve the app on port 8088 of `localhost` or of a name under it, which passkeys accept, and keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`). Autumn rejects their placeholder billing key, so `Self-hosted preview` skips the 2 specs that call Autumn, and the Cloudflare preview runs them. After the E2E suite, `Self-hosted preview` prints the backend's restart count, OOM state and cgroup memory events, and fails when the backend restarted or lost a process to the OOM killer. `Self-hosted shared previews` runs the bootstrap commands of [Preview host](#preview-host) and adds 2 network aliases to the proxy, because a container resolves no public name under `localhost`.
 
 The Node Container workflow checks native AMD64 packaging of `docker/node.Dockerfile` with placeholder public URLs. Those checks complement the real preview E2E suite. Dependency layers cache separately from source.

@@ -88,6 +88,36 @@ describe('deploy entry', () => {
 		expect(logs).toHaveLength(1);
 	});
 
+	describe('on a shared preview host', () => {
+		const HOST = {
+			DEPLOY_DOCKER_ENDPOINT: 'host=ssh://deploy@previews.example.test',
+			DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev',
+			CONVEX_INSTANCE_SECRET: 'c'.repeat(64)
+		};
+
+		it.each([
+			['network', 'network saas-starter-previews'],
+			['container', 'container saas-starter-previews-proxy']
+		])('starts nothing without the shared %s', async (missing, named) => {
+			const { deps, runs, deployAttempted } = entry(HOST);
+			const engineHas: EntryDeps['engineHas'] = (_endpoint, kind) => kind !== missing;
+			await expect(
+				deploy(['--stage', 'selfhost-pr-7'], { ...deps, engineHas }, sameOrigin)
+			).rejects.toThrow(`needs the ${named} on its engine. Bootstrap the host first`);
+			expect(runs).toEqual([]);
+			expect(deployAttempted()).toBe(false);
+		});
+
+		it('deploys on a bootstrapped host and skips a moved pull request', async () => {
+			const ready = entry(HOST);
+			expect(await deploy(['--stage', 'selfhost-pr-7'], ready.deps, sameOrigin)).toBe(0);
+			expect(ready.alchemy()?.command).toContain('selfhost-pr-7');
+			const moved = entry(HOST, { open: true, headSha: 'd'.repeat(40) });
+			expect(await deploy(['--stage', 'selfhost-pr-7'], moved.deps, sameOrigin)).toBe(0);
+			expect(moved.runs).toEqual([]);
+		});
+	});
+
 	const NEWER = 'd'.repeat(40);
 	const TIP = { DEPLOY_TIP_REF: 'refs/heads/main' };
 

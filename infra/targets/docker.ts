@@ -12,7 +12,13 @@ import { appBuildMap, REPO_ROOT, type AppStageInput } from '../app.ts';
 import { blankCredentials } from '../credentials.ts';
 import { isHostLocal } from '../inputs.ts';
 import { PRODUCT, STACK_NAME, type Log, type Product } from '../product.ts';
-import { managedBackend, type DockerWeb, type ManagedBackend, type Stage } from '../stage.ts';
+import {
+	managedBackend,
+	previewHost,
+	type DockerWeb,
+	type ManagedBackend,
+	type Stage
+} from '../stage.ts';
 import type { WebSpine } from './cloudflare.ts';
 
 const DOCKER_ROOT = path.join(REPO_ROOT, 'docker');
@@ -89,7 +95,7 @@ export interface DockerInfra {
 	readonly endpoint: string;
 	readonly provider: string;
 	readonly engine: Named;
-	readonly net: NetSpec;
+	readonly net?: NetSpec;
 	readonly proxyData?: Named;
 	readonly proxy?: ProxySpec;
 	readonly backendData?: Named;
@@ -207,16 +213,25 @@ export function dockerInfra(
 		name,
 		removal
 	});
-	const net: NetSpec = { ...named('Net', prefix), driver: 'overlay', attachable: true };
-	const base = {
+	const host = {
 		endpoint: web.endpoint,
 		provider: infraPackage.dependencies['@alchemy.run/docker'],
-		engine: named('Engine', prefix),
-		net
+		engine: named('Engine', prefix)
 	};
+	const backend = managedBackend(stage);
+	const managed = (net: string) => {
+		if (!backend) return {};
+		const backendData = named('BackendData', `${prefix}-backend-data`);
+		return {
+			backendData,
+			backend: backendSpec(stage, backend, named, { data: backendData.name, net }, product)
+		};
+	};
+	if (web.proxy === 'shared') return { ...host, ...managed(previewHost(product).network) };
+	const net: NetSpec = { ...named('Net', prefix), driver: 'overlay', attachable: true };
+	const base = { ...host, net };
 	if (web.proxy === 'external') return base;
 	const origin = served(stage, stage.origin, 'its origin');
-	const backend = managedBackend(stage);
 	const convex = backend && backendAddresses(stage, backend, backendName(stage, product));
 	const proxyData = named('ProxyData', `${prefix}-proxy-data`);
 	const proxy: ProxySpec = {
@@ -244,15 +259,7 @@ export function dockerInfra(
 		restart: 'unless-stopped',
 		start: true
 	};
-	if (!backend) return { ...base, proxyData, proxy };
-	const backendData = named('BackendData', `${prefix}-backend-data`);
-	return {
-		...base,
-		proxyData,
-		proxy,
-		backendData,
-		backend: backendSpec(stage, backend, named, { data: backendData.name, net: net.name }, product)
-	};
+	return { ...base, proxyData, proxy, ...managed(net.name) };
 }
 
 export const engineProps = (spec: DockerInfra) => ({
@@ -362,6 +369,10 @@ export const dockerInfrastructure = (stage: Stage, web: DockerWeb, product: Prod
 		const engine = yield* Docker.Context('Engine', engineProps(spec)).pipe(
 			kept(spec.engine.removal)
 		);
+		if (!spec.net) {
+			const net = Output.literal(previewHost(product).network);
+			return { spec, refs: { engine: engine.name, net } satisfies EngineRefs, proxy: undefined };
+		}
 		const net = yield* Docker.Network('Net', netProps(spec.net, engine.name)).pipe(
 			kept(spec.net.removal)
 		);
