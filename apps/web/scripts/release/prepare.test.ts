@@ -183,6 +183,23 @@ describe('preview admin seed after the push', () => {
 		expect(h.events.at(-1)).toContain('organizations/provisioningMigration:start');
 	});
 
+	it('seeds again after a transient failure', async () => {
+		let seeds = 0;
+		const h = commandHarness(selfHosted, (request) =>
+			request.args.includes('previewDev:ensurePreviewAdmin') && ++seeds === 1
+				? {
+						exitCode: 1,
+						stderr:
+							'✖ Failed to run function "previewDev:ensurePreviewAdmin":\nError: {"code":"TooManyConcurrentRequests","message":"Too many concurrent requests."}\n'
+					}
+				: storedEnv({ CAPABILITY_PROFILE: 'preview' })(request)
+		);
+		await expect(
+			afterPush(h.execution, afterPushOptions([...args, '--require-seed'], selfHosted))
+		).resolves.toBeUndefined();
+		expect(seeds).toBe(2);
+	});
+
 	it('refuses to require a seed outside a preview', () => {
 		expect(() => afterPushOptions(['--require-seed'], selfHosted)).toThrow(
 			/only with --preview-site-url/

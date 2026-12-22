@@ -1,4 +1,5 @@
 import { validateConvexEnvironment } from '../validate-convex-env';
+import { convexRunFailure, runIdempotentFunction } from './convex-run';
 import {
 	checkAborted,
 	commandError,
@@ -96,7 +97,7 @@ export async function checkPreviewEnv(
 	await validateConvexEnv(target, 'preview', execution);
 	// Runtime preview defaults remain the sole source of the admin password.
 	console.log('Seeding preview admin user...');
-	const seedResult = await run.run({
+	const seedResult = await runIdempotentFunction(run, 'Preview admin seeding', {
 		command: 'bunx',
 		args: ['convex', 'run', ...selector, 'previewDev:ensurePreviewAdmin']
 	});
@@ -107,12 +108,13 @@ export async function checkPreviewEnv(
 		console.log('  Password: (PREVIEW_ADMIN_PASSWORD)');
 	} else if (requireSeed) {
 		throw commandError(
-			'Preview admin seeding failed. Check that PREVIEW_ADMIN_PASSWORD in the environment of the deploy is set and has at most 256 characters.',
+			'Preview admin seeding failed. Check that PREVIEW_ADMIN_PASSWORD in the environment of the deploy is set and has at most 256 characters.\n' +
+				convexRunFailure(seedResult).reason,
 			seedResult
 		);
 	} else {
 		console.warn(
-			`${colors.yellow}Warning: Preview admin seeding failed (non-blocking). Set PREVIEW_ADMIN_PASSWORD as a Convex preview default env var (bunx convex env default set --type preview).${colors.reset}`
+			`${colors.yellow}Warning: Preview admin seeding failed (non-blocking). ${convexRunFailure(seedResult).reason} Set PREVIEW_ADMIN_PASSWORD as a Convex preview default env var (bunx convex env default set --type preview).${colors.reset}`
 		);
 	}
 }

@@ -267,10 +267,21 @@ const reply = (stdout: string, exitCode = 0): Reply => ({
 const SITE = 'https://saas-starter-shadow.zone.workers.dev';
 const KEYED = { kind: 'hosted', deployKey: 'run-key', deployment: { kind: 'keyed' } } as const;
 
+type Command = (spec: { readonly args?: readonly string[] }) => Promise<Reply>;
+
 type Execution = {
 	readonly signal: undefined;
-	readonly run: (spec: { readonly args?: readonly string[] }) => Promise<Reply>;
+	readonly run: Command;
+	readonly retry: (
+		...args: Parameters<Command>
+	) => Promise<{ readonly result: Reply; readonly attempts: number }>;
 };
+
+const executionOf = (run: Command): Execution => ({
+	signal: undefined,
+	run,
+	retry: async (spec) => ({ result: await run(spec), attempts: 1 })
+});
 
 type PreviewGate = (target: typeof KEYED, site: string, execution: Execution) => Promise<void>;
 
@@ -299,13 +310,15 @@ async function seedLog(seeded: boolean): Promise<string> {
 	console.log = (line: unknown) => printed.push(String(line));
 	console.warn = (line: unknown) => printed.push(String(line));
 	try {
-		await checkPreviewEnv(KEYED, SITE, {
-			signal: undefined,
-			run: async (spec) =>
+		await checkPreviewEnv(
+			KEYED,
+			SITE,
+			executionOf(async (spec) =>
 				spec.args?.includes('previewDev:ensurePreviewAdmin')
 					? reply(seeded ? '{"created":false,"skipped":true}' : '', seeded ? 0 : 1)
 					: reply(envList)
-		});
+			)
+		);
 	} finally {
 		console.log = log;
 		console.warn = warn;
@@ -336,13 +349,13 @@ async function runPlantedGate(
 	try {
 		const gates: Record<typeof gate, Gate> = await import(file);
 		const calls: string[][] = [];
-		const outcome = await gates[gate](KEYED, {
-			signal: undefined,
-			run: async (spec) => {
+		const outcome = await gates[gate](
+			KEYED,
+			executionOf(async (spec) => {
 				calls.push([...(spec.args ?? [])]);
 				return reply(JSON.stringify({ version: 1, status, processed: 0 }));
-			}
-		}).catch((error: unknown) => error);
+			})
+		).catch((error: unknown) => error);
 		return { calls, outcome };
 	} finally {
 		rmSync(file, { force: true });
