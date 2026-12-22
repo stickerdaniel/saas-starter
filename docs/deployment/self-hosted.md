@@ -114,6 +114,8 @@ After the deploy, [`infra/probe.ts`](../../infra/probe.ts) requires that the ser
 
 The network, Caddy with its certificate volume, and on a managed backend the backend container and its data volume outlive application releases. `DEPLOY_INFRA_REVISION` pins them: a deploy whose checkout changes any of them, a stack default included, fails before it touches the host. A deploy also fails when one of them is missing on the host, unless `DEPLOY_INFRA_CREATE=1` allows the stack to create it.
 
+The Caddy image tag is a hash of `docker/caddy.Dockerfile`, `docker/Caddyfile` and `IMAGE_BUILD_OPTIONS` in `infra/targets/docker.ts`. A change of any of the three recreates the Caddy container and needs a new `DEPLOY_INFRA_REVISION`. A rebuild of unchanged inputs keeps the container.
+
 ### Backend upgrade
 
 1. Back up the backend volume ([Backups](#backups)).

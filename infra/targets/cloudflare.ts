@@ -1,6 +1,7 @@
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as Command from 'alchemy/Command';
 import * as Output from 'alchemy/Output';
+import * as RemovalPolicy from 'alchemy/RemovalPolicy';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import {
@@ -14,7 +15,7 @@ import {
 	type AppStageInput,
 	type RuntimeBindings
 } from '../app.ts';
-import type { CloudflareWeb } from '../stage.ts';
+import type { CloudflareWeb, Stage } from '../stage.ts';
 import type { BackendHandle } from './backend.ts';
 
 const redactAll = (values: Record<string, string>) =>
@@ -26,7 +27,7 @@ export interface WebSpine {
 	readonly backend: Pick<BackendHandle<unknown>, 'url' | 'siteUrl'>;
 }
 
-export const cloudflareWeb = (web: CloudflareWeb) => ({
+export const cloudflareWeb = (stage: Pick<Stage, 'retain'>, web: CloudflareWeb) => ({
 	build: (appInput: Output.Output<AppStageInput>, after: Output.Output<unknown>) =>
 		Command.Build('WebBuild', {
 			command: 'bun ../../infra/web-build.ts',
@@ -62,6 +63,9 @@ export const cloudflareWeb = (web: CloudflareWeb) => ({
 				),
 				CF_VERSION_METADATA: Cloudflare.Workers.VersionMetadata()
 			}
-		}).pipe(Effect.map((worker) => ({ workerUrl: worker.url, versionId: worker.versionId })));
+		}).pipe(
+			RemovalPolicy.retain(stage.retain),
+			Effect.map((worker) => ({ workerUrl: worker.url, versionId: worker.versionId }))
+		);
 	}
 });
