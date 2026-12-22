@@ -6,6 +6,7 @@ import { AlchemyContext } from 'alchemy/AlchemyContext';
 import { ArtifactStore, createArtifactStore } from 'alchemy/Artifacts';
 import * as Command from 'alchemy/Command';
 import * as Output from 'alchemy/Output';
+import { inMemoryState } from 'alchemy/State';
 import { Stack } from 'alchemy/Stack';
 import { Stage } from 'alchemy/Stage';
 import { describe, expect, it } from 'bun:test';
@@ -27,16 +28,33 @@ const ENV = {
 
 const unused = { kind: 'ProviderCollection', get: () => undefined, providers: {} } as const;
 
+const layers = (stage: string) =>
+	Layer.mergeAll(
+		Layer.succeed(Docker.Providers, unused),
+		Layer.succeed(Convex.Providers, unused),
+		Layer.succeed(SelfHosted.Providers, unused),
+		Command.providers()
+	).pipe(
+		Layer.provideMerge(
+			Layer.mergeAll(
+				NodeServices.layer,
+				Layer.succeed(Stack, {
+					name: 'saas-starter',
+					stage,
+					resources: {},
+					bindings: {},
+					actions: {}
+				}),
+				Layer.succeed(Stage, stage),
+				Layer.succeed(AlchemyContext, { dotAlchemy: '.alchemy', dev: false, adopt: false }),
+				Layer.sync(ArtifactStore, createArtifactStore)
+			)
+		)
+	);
+
 describe('prebuilt web image order', () => {
 	it('checks the image after Prepare and pushes the functions only after the check', async () => {
 		const stage = resolveStage('selfhost-external', ENV, appOrigin);
-		const spec = {
-			name: 'saas-starter',
-			stage: stage.name,
-			resources: {},
-			bindings: {},
-			actions: {}
-		};
 		const upstream = (props: unknown) => Object.keys(Output.upstreamAny(props));
 		const order = await Effect.runPromise(
 			Effect.gen(function* () {
@@ -61,27 +79,32 @@ describe('prebuilt web image order', () => {
 					check: upstream(Output.upstreamAny(built.artifact).WebImage?.Props),
 					functions: upstream(pushed.Props)
 				};
-			}).pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						Layer.succeed(Docker.Providers, unused),
-						Layer.succeed(Convex.Providers, unused),
-						Layer.succeed(SelfHosted.Providers, unused),
-						Command.providers()
-					).pipe(
-						Layer.provideMerge(
-							Layer.mergeAll(
-								NodeServices.layer,
-								Layer.succeed(Stack, spec),
-								Layer.succeed(Stage, stage.name),
-								Layer.succeed(AlchemyContext, { dotAlchemy: '.alchemy', dev: false, adopt: false }),
-								Layer.sync(ArtifactStore, createArtifactStore)
-							)
-						)
-					)
-				)
-			)
+			}).pipe(Effect.provide(layers(stage.name)))
 		);
 		expect(order).toEqual({ check: ['Prepare'], functions: ['WebImage'] });
+	});
+});
+
+describe('web image built on the engine', () => {
+	it('names the service image by its ID, which no registry is asked for', async () => {
+		const { DEPLOY_WEB_IMAGE: _prebuilt, ...env } = ENV;
+		const stage = resolveStage('selfhost-external', env, appOrigin);
+		const imageId = `sha256:${'b'.repeat(64)}`;
+		const image = await Effect.runPromise(
+			Effect.gen(function* () {
+				if (stage.web.kind !== 'docker') throw new Error('selfhost-external is a docker stage');
+				const built = yield* dockerWeb(stage, stage.web, {
+					engine: Output.literal('engine'),
+					net: Output.literal('net')
+				}).build(
+					Output.literal({ build: stage.build, origin: stage.origin, sha: 'a'.repeat(40) }),
+					Output.literal('')
+				);
+				return yield* Output.evaluate(built.image, {
+					WebImage: { imageRef: 'saas-starter-selfhost-external-web:aaaaaaa', imageId }
+				});
+			}).pipe(Effect.provide(layers(stage.name)), Effect.provide(inMemoryState()))
+		);
+		expect(image).toEqual({ imageRef: imageId });
 	});
 });
