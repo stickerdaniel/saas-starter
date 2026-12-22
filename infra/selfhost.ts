@@ -65,9 +65,12 @@ const POLL_INTERVAL_MS = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 const LIVE_UPDATE_MS = 30_000;
 const UNKNOWN_STAGE = 'selfhost-pr-1';
+const VERSION_PATH = '/_app/version.json';
+const HANDLER_PATH = '/.well-known/e2e-config.json';
 const MARKER_PATH = '/selfhost-marker.txt';
 const MARKER_FILE = path.join(WEB_ROOT, 'static', MARKER_PATH);
 const HOOK_FILE = path.join(WEB_ROOT, 'src', 'hooks.server.ts');
+const HOOK_ANCHOR = 'export const handle = sequence(';
 const MIGRATION_FILE = path.join(REPO_ROOT, MIGRATION_GATE);
 const CANARY_NAMES = ['AUTH_E2E_TEST_SECRET', 'SENTRY_AUTH_TOKEN'] as const;
 const CLOUD_CREDENTIALS =
@@ -104,6 +107,7 @@ export type VerdictId =
 	| 'V13'
 	| 'V14'
 	| 'V15'
+	| 'V16'
 	| 'A8';
 
 export type SharedVerdictId = 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6';
@@ -413,6 +417,50 @@ export function crashedRollout(observed: {
 				`previous marker ${observed.served === observed.marker ? 'served' : `not served (${observed.served ?? 'nothing'})`}`
 			],
 			pollPart(observed.poll)
+		]
+	};
+}
+
+interface UpdateStatus {
+	readonly updateState: string | undefined;
+	readonly updateStarted: string | undefined;
+	readonly updateCompleted: string | undefined;
+}
+
+export function failedHandler(
+	observed: UpdateStatus & {
+		readonly exit: number;
+		readonly marker: string;
+		readonly served: string | null;
+		readonly startedBefore: string | undefined;
+		readonly tasks: { readonly before: string | undefined; readonly after: string | undefined };
+		readonly poll: Poll;
+	}
+): Verdict {
+	const { updateState, updateStarted, updateCompleted, startedBefore, tasks } = observed;
+	const started = updateStarted === undefined ? undefined : nanos(updateStarted);
+	return {
+		id: 'V16',
+		name: 'A release whose handler fails every request rolls back',
+		parts: [
+			[observed.exit !== 0, `exit ${observed.exit}`],
+			[
+				updateState === 'rollback_completed',
+				`update status ${updateState ?? 'absent'} at ${updateCompleted ?? 'no time'}`
+			],
+			[
+				started !== undefined && (startedBefore === undefined || started > nanos(startedBefore)),
+				`update started ${updateStarted ?? 'never'}, the one before ${startedBefore ?? 'never'}`
+			],
+			[
+				tasks.before !== undefined && tasks.before === tasks.after,
+				`running task ${tasks.before ?? 'none'} -> ${tasks.after ?? 'none'}`
+			],
+			[
+				observed.served === observed.marker,
+				`previous marker ${observed.served === observed.marker ? 'served' : `not served (${observed.served ?? 'nothing'})`}`
+			],
+			pollPart(observed.poll, started === undefined ? undefined : Number(started / 1_000_000n))
 		]
 	};
 }
@@ -1018,7 +1066,7 @@ async function fetchText(url: string, init: RequestInit = {}): Promise<string | 
 }
 
 async function servedVersion(stage: Stage): Promise<string | null> {
-	const body = await fetchText(new URL('/_app/version.json', stage.origin).href);
+	const body = await fetchText(new URL(VERSION_PATH, stage.origin).href);
 	try {
 		const version: unknown = body === null ? undefined : JSON.parse(body);
 		return isRecord(version) && typeof version.version === 'string' ? version.version : null;
@@ -1029,15 +1077,15 @@ async function servedVersion(stage: Stage): Promise<string | null> {
 
 export async function whilePolling<T>(
 	origin: string,
-	action: () => Promise<T>
+	action: () => Promise<T>,
+	path = VERSION_PATH
 ): Promise<{ readonly result: T; readonly poll: Poll }> {
-	const stop = poll(origin);
+	const stop = poll(new URL(path, origin).href);
 	const result = await action().finally(stop);
 	return { result, poll: await stop() };
 }
 
-function poll(origin: string) {
-	const url = new URL('/_app/version.json', origin).href;
+function poll(url: string) {
 	const samples: Sample[] = [];
 	let running = true;
 	const loop = (async () => {
@@ -1070,11 +1118,15 @@ const service = (stage: Stage) => serviceName(stage, PRODUCT);
 const serviceField = (stage: Stage, template: string) =>
 	docker(stage, ['service', 'inspect', '--format', template, service(stage)]);
 
-function updateStatus(stage: Stage) {
+function updateStatus(stage: Stage): UpdateStatus {
 	const status: unknown = JSON.parse(serviceField(stage, '{{json .UpdateStatus}}') || 'null');
 	const field = (name: string) =>
 		isRecord(status) && typeof status[name] === 'string' ? status[name] : undefined;
-	return { updateState: field('State'), updateStarted: field('StartedAt') };
+	return {
+		updateState: field('State'),
+		updateStarted: field('StartedAt'),
+		updateCompleted: field('CompletedAt')
+	};
 }
 
 const runningTask = (stage: Stage) =>
@@ -1243,6 +1295,33 @@ const crashAtStart = (marker: string) => () => {
 	const undoMarker = writeMarker(marker)();
 	const hook = readFileSync(HOOK_FILE);
 	writeFileSync(HOOK_FILE, `${hook}\nif (!building) throw new Error('${marker}');\n`);
+	return () => {
+		writeFileSync(HOOK_FILE, hook);
+		undoMarker();
+	};
+};
+
+export function plantThrowingHook(source: string, marker: string): string {
+	const matches = source.split(HOOK_ANCHOR).length - 1;
+	if (matches !== 1)
+		throw new Error(
+			`apps/web/src/hooks.server.ts no longer matches the plant: "${HOOK_ANCHOR}" occurs ${matches} times.`
+		);
+	return source.replace(
+		HOOK_ANCHOR,
+		() => `${HOOK_ANCHOR}
+	async ({ event, resolve }) => {
+		if (!building) throw new Error('${marker}');
+		return resolve(event);
+	},`
+	);
+}
+
+const failEveryRequest = (marker: string) => () => {
+	const hook = readFileSync(HOOK_FILE, 'utf8');
+	const throwing = plantThrowingHook(hook, marker);
+	const undoMarker = writeMarker(marker)();
+	writeFileSync(HOOK_FILE, throwing);
 	return () => {
 		writeFileSync(HOOK_FILE, hook);
 		undoMarker();
@@ -1703,6 +1782,25 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 					environment: { ...PRODUCT.backend.environment, ...PRODUCT.backend.previewEnvironment }
 				})
 			);
+
+		await step('V16', async () => {
+			const before = runningTask(stage);
+			const { updateStarted: startedBefore } = updateStatus(stage);
+			const { result: attempt, poll: polled } = await whilePolling(
+				stage.origin,
+				() => deploy(run, failEveryRequest(`selfhost-${randomUUID()}`)),
+				HANDLER_PATH
+			);
+			return failedHandler({
+				exit: attempt.exit,
+				marker,
+				served: await fetchText(new URL(MARKER_PATH, stage.origin).href),
+				...updateStatus(stage),
+				startedBefore,
+				tasks: { before, after: runningTask(stage) },
+				poll: polled
+			});
+		});
 
 		if (selfHosted)
 			await step('V11', async () => {
