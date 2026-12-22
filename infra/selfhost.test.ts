@@ -1026,12 +1026,13 @@ describe('shared preview host', () => {
 
 	describe('cleanup (P4)', () => {
 		const running = 'running 5d0e1f2a3b4c 2026-12-22T08:18:20.398512137Z';
-		const nothing = { service: [], container: [], volume: [] };
+		const nothing = { service: [], container: [], volume: [], image: [] };
 		const observed = {
 			destroyed: [
 				{ stage: 'preview-1', exit: 0, left: nothing },
 				{ stage: 'preview-10', exit: 0, left: nothing }
 			],
+			tags: ['saas-starter-preview-10-web:earlier', 'saas-starter-preview-10-web:preview-1'],
 			sha: SHA,
 			served: SHA,
 			before: held,
@@ -1056,6 +1057,21 @@ describe('shared preview host', () => {
 			expect(
 				failing(sharedCleanup({ ...observed, destroyed: [{ ...first, left }, second] }))
 			).toEqual(['destroy of preview-1 exit 0, left service saas-starter-preview-1-web']);
+		});
+
+		it('fails a destroy that keeps an image tag', () => {
+			const [first, second] = observed.destroyed;
+			const left = { ...nothing, image: ['saas-starter-preview-10-web:earlier'] };
+			expect(
+				failing(sharedCleanup({ ...observed, destroyed: [first, { ...second, left }] }))
+			).toEqual(['destroy of preview-10 exit 0, left image saas-starter-preview-10-web:earlier']);
+		});
+
+		it('fails a cleanup that never had an earlier image tag to remove', () => {
+			const tags = observed.tags.slice(1);
+			expect(failing(sharedCleanup({ ...observed, tags }))).toEqual([
+				'preview-10 had 1 image tags before its cleanup: saas-starter-preview-10-web:preview-1'
+			]);
 		});
 
 		it('fails a destroy that takes the neighbour, the proxy or the network with it', () => {

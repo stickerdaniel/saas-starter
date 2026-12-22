@@ -20,6 +20,7 @@ import {
 	type Workflow
 } from './deploy-workflows';
 import { trackedFiles } from './export-profile';
+import { resolveStage } from '../infra/stage';
 import { SETUP_LAYOUTS } from './template-setup';
 
 const root = resolve(import.meta.dirname, '..');
@@ -67,7 +68,8 @@ const EVENTS = {
 
 type EventName = keyof typeof EVENTS;
 
-const contexts = (event: EventName): ExpressionContexts => ({
+const contexts = (event: EventName, vars: ExpressionValue = {}): ExpressionContexts => ({
+	vars,
 	github: {
 		event_name: EVENTS[event].name,
 		ref: EVENTS[event].ref,
@@ -120,7 +122,10 @@ const jobs = [...workflows].flatMap(([file, workflow]) =>
 	Object.entries(workflow.jobs).map(([id, job]) => ({ file, id, job, workflow }))
 );
 
-const runs = (job: Job, event: EventName) => runsWhen(job.if, contexts(event), SUCCESS);
+const PREVIEW_HOST = { DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev' };
+
+const runs = (job: Job, event: EventName, vars?: ExpressionValue) =>
+	runsWhen(job.if, contexts(event, vars), SUCCESS);
 
 const triggeredBy = (workflow: Workflow, event: EventName) => EVENTS[event].name in workflow.on;
 
@@ -189,7 +194,10 @@ describe('pull request code', () => {
 		}
 	});
 
-	it('runs a fork only in jobs behind the fork-preview approval', () => {
+	it.each([
+		['without a preview host', {}],
+		['with a preview host', PREVIEW_HOST]
+	])('runs a fork only in jobs behind the fork-preview approval %s', (_case, vars) => {
 		const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
 		const approved = (id: string): boolean => {
 			const job = required(stage.jobs[id], id);
@@ -199,7 +207,7 @@ describe('pull request code', () => {
 		const forkCallers = jobs.filter(
 			({ job, workflow }) =>
 				triggeredBy(workflow, 'a fork pull request target') &&
-				runs(job, 'a fork pull request target') &&
+				runs(job, 'a fork pull request target', vars) &&
 				calledWorkflow(job) === stage
 		);
 		expect(forkCallers.map(({ id }) => id)).toEqual(['fork']);
@@ -373,6 +381,69 @@ describe('stage writers', () => {
 			for (const step of job.steps ?? [])
 				if (step.uses?.startsWith('actions/checkout@'))
 					expect(step.with?.ref, id).toBe('${{ github.event.repository.default_branch }}');
+	});
+});
+
+describe('preview host cleanup', () => {
+	const cleanup = required(workflows.get('.github/workflows/preview-cleanup.yml'), 'cleanup');
+	const host = required(cleanup.jobs.host, 'host');
+	const env = (id: string) =>
+		required(
+			cleanup.jobs[id]?.steps?.find((step) => /cleanup\.ts (host|destroy)/.test(step.run ?? ''))
+				?.env,
+			`${id} env`
+		);
+	const value = (id: string, name: string, event: EventName, inputs: ExpressionValue = {}) =>
+		interpolate(env(id)[name], { ...contexts(event), inputs });
+
+	it('runs on every trigger once the host variable is set, and never before', () => {
+		const events = (Object.keys(EVENTS) as EventName[]).filter((event) =>
+			triggeredBy(cleanup, event)
+		);
+		expect(events.filter((event) => runs(host, event, PREVIEW_HOST))).toEqual(events);
+		expect(events.filter((event) => runs(host, event))).toEqual([]);
+	});
+
+	it('queues every run in the one group of the host, in its own environment', () => {
+		const groups = (['a pull request target', 'a schedule', 'a dispatch on main'] as const).map(
+			(event) => group(host, event)
+		);
+		expect(groups).toEqual(
+			groups.map(() => ({
+				group: 'deploy-preview-host',
+				'cancel-in-progress': false,
+				queue: 'max'
+			}))
+		);
+		expect(environmentName(host)).toBe('preview-host');
+	});
+
+	it('passes every input that a stage of the host reads', () => {
+		const samples: Record<string, string> = {
+			DEPLOY_DOCKER_ENDPOINT: 'host=ssh://deploy@previews.example.test',
+			DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev',
+			CONVEX_INSTANCE_SECRET: 'd'.repeat(64)
+		};
+		const passed = Object.fromEntries(
+			Object.keys(env('host')).map((name) => [name, samples[name] ?? 'set'])
+		);
+		expect(resolveStage('selfhost-pr-7', passed, (_kind, url) => url).pullRequest).toBe(7);
+	});
+
+	it('names the stage of the closed pull request, and no stage on a sweep', () => {
+		expect(value('host', 'STAGE', 'a pull request target')).toBe(`selfhost-pr-${NUMBER}`);
+		expect(value('host', 'STAGE', 'a schedule')).toBe('');
+	});
+
+	it.each([
+		['retire-host', { host: '1', destroy: '' }],
+		['retire-all', { host: '', destroy: '1' }]
+	])('retires open stages of one kind only with %s', (input, retired) => {
+		const inputs = { 'retire-host': false, 'retire-all': false, [input]: true };
+		expect({
+			host: value('host', 'RETIRE', 'a dispatch on main', inputs),
+			destroy: value('destroy', 'RETIRE', 'a dispatch on main', inputs)
+		}).toEqual(retired);
 	});
 });
 

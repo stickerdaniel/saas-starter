@@ -23,7 +23,10 @@ const ENV = {
 	WORKERS_SUBDOMAIN: 'zone',
 	CONVEX_SELF_HOSTED_URL: 'https://api.example.test',
 	CONVEX_SELF_HOSTED_SITE_URL: 'https://actions.example.test',
-	CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key'
+	CONVEX_SELF_HOSTED_ADMIN_KEY: 'admin-key',
+	CONVEX_INSTANCE_SECRET: 'd'.repeat(64),
+	CONVEX_PROJECT_ID: '7',
+	DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev'
 };
 
 const unused = { kind: 'ProviderCollection', get: () => undefined, providers: {} } as const;
@@ -92,6 +95,21 @@ describe('removal of the released resources', () => {
 		'destroys the %s web and the functions of a preview stage',
 		async (web) => {
 			expect(await removal('pr-1', web)).toEqual({ Web: 'destroy', Functions: 'destroy' });
+		},
+		120_000
+	);
+
+	it('retains the functions of a stage on a shared host, whose backend goes with them', async () => {
+		expect(await removal('selfhost-pr-1', 'cloudflare')).toEqual({
+			Web: 'destroy',
+			Functions: 'retain'
+		});
+	}, 120_000);
+
+	it.each(['selfhost', 'selfhost-external', 'selfhost-web'])(
+		'destroys the web service and the functions of the rehearsal stage %s',
+		async (name) => {
+			expect(await removal(name, 'cloudflare')).toEqual({ Web: 'destroy', Functions: 'destroy' });
 		},
 		120_000
 	);

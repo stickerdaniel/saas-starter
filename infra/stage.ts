@@ -54,6 +54,11 @@ export type ResolveOrigin = (kind: Stage['kind'], platformUrl: string) => string
 const PULL_REQUEST = /^pr-([1-9]\d*)$/;
 const HOST_PULL_REQUEST = /^selfhost-pr-([1-9]\d*)$/;
 
+export function hostPullRequest(name: string): number | undefined {
+	const number = HOST_PULL_REQUEST.exec(name)?.[1];
+	return number === undefined ? undefined : Number(number);
+}
+
 interface Rehearsal extends Hosting {
 	readonly build: Build;
 	readonly form?: BackendForm;
@@ -97,12 +102,11 @@ function decide(name: string, product: Product): Decided {
 	const preview = { kind: 'preview', pullRequest: null, hosting: product.hosting.preview } as const;
 	if (name === 'prod' || product.stages.includes(name))
 		return { ...production, hosting: product.hosting.production };
-	const hostPullRequest = HOST_PULL_REQUEST.exec(name)?.[1];
-	const docker = hostPullRequest ? HOST_PREVIEW : REHEARSALS[name];
+	const hosted = hostPullRequest(name);
+	const docker = hosted === undefined ? REHEARSALS[name] : HOST_PREVIEW;
 	if (docker) {
 		const { build, form, proxy, ...hosting } = docker;
-		const number = hostPullRequest ? Number(hostPullRequest) : null;
-		return { kind: 'preview', build, pullRequest: number, hosting, form, proxy };
+		return { kind: 'preview', build, pullRequest: hosted ?? null, hosting, form, proxy };
 	}
 	if (name === 'shape') return { ...preview, build: 'production' };
 	if (name === 'shadow') return { ...preview, build: 'preview' };
@@ -230,6 +234,9 @@ export function convexCloud(stage: Stage): CloudBackend {
 		throw new Error(`Stage ${stage.name} has a ${stage.backend.kind} backend, not Convex Cloud.`);
 	return stage.backend;
 }
+
+export const sharedHostWeb = ({ web }: Pick<Stage, 'web'>): DockerWeb | undefined =>
+	web.kind === 'docker' && web.proxy === 'shared' ? web : undefined;
 
 export const managedBackend = (stage: Pick<Stage, 'backend'>): ManagedBackend | undefined =>
 	stage.backend.kind === 'selfHosted' && stage.backend.form === 'managed'

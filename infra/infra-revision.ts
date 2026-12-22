@@ -3,7 +3,13 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { appOrigin } from './app.ts';
 import { PRODUCT, type Product } from './product.ts';
-import { previewHost, resolveStage, type ExternalBackend, type Stage } from './stage.ts';
+import {
+	previewHost,
+	resolveStage,
+	sharedHostWeb,
+	type ExternalBackend,
+	type Stage
+} from './stage.ts';
 import { dockerInfra, type DockerInfra } from './targets/docker.ts';
 
 export interface InfraSpec {
@@ -81,8 +87,8 @@ export function guardInfrastructure(
 }
 
 export function requirePreviewHost(stage: Pick<Stage, 'name' | 'web'>, engineHas: EngineHas): void {
-	const { web } = stage;
-	if (web.kind !== 'docker' || web.proxy !== 'shared') return;
+	const web = sharedHostWeb(stage);
+	if (!web) return;
 	const { network, proxy } = previewHost();
 	const missing = (
 		[

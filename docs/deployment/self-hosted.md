@@ -1,6 +1,6 @@
 # Self-hosted
 
-The deploy stack runs production on your own Docker host: the web app as a Docker Swarm service, and the backend on Convex Cloud or on your own Convex backend. `prod` deploys through the same workflow as on [Cloudflare Workers](cloudflare.md): the gates `Prepare` and `AfterPush`, the Convex push and the probe stay the same. Previews keep running through the [preview stack](previews.md).
+The deploy stack runs production on your own Docker host: the web app as a Docker Swarm service, and the backend on Convex Cloud or on your own Convex backend. `prod` deploys through the same workflow as on [Cloudflare Workers](cloudflare.md): the gates `Prepare` and `AfterPush`, the Convex push and the probe stay the same. The same stack runs previews on Docker, alongside the Worker previews in [Preview deployments](previews.md). Many stages share one [preview host](#preview-host).
 
 ## Prerequisites
 
@@ -177,6 +177,8 @@ A preview host runs many preview stages on one engine. Each stage `selfhost-pr-<
 
 The host is one trust domain. A deploy job runs the pull request's build scripts and `infra/` code with access to the Docker endpoint, which is root on the host. The containers of all stages also reach each other over the shared network, past any access check at the edge. Admit only pull requests you trust with every other preview on the host. Keep production, its secrets and its network off the host.
 
+Use a dedicated VM with no route to a private network and no credential in its instance metadata service. Enforce that outside the VM, in the provider's firewall or the network segment, because a deploy job can change every rule on the VM itself.
+
 ### Bootstrap
 
 Prepare the engine as in [Prerequisites](#prerequisites), steps 1 to 3 and 5. Then run these commands once on the host, from a checkout of the repository. `bun infra/stage-info.ts --stage selfhost-pr-1` prints the names as `network`, `proxy-container` and `product`. `PREVIEW_HOST_PATTERN` is the preview domain as a regular expression, with escaped dots.
@@ -190,7 +192,24 @@ docker run -d --name saas-starter-previews-proxy --restart unless-stopped \
   saas-starter-previews-proxy
 ```
 
+These 4 rules drop IPv4 traffic from the containers that enters through `docker_gwbridge` when the host forwards it to private address ranges or to the metadata service. They do not cover addresses of the VM itself, and they do not cover IPv6. The internet stays reachable. The backend needs that for its signing keys and its providers. The rules restrict the running app, not a deploy job, because a deploy job can change every rule on the VM. You must set them again after a reboot. If the host's DNS resolver has a private address, it needs an exception above these rules.
+
+```bash
+for range in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do
+  sudo iptables -I DOCKER-USER -i docker_gwbridge -d "$range" -j DROP
+done
+```
+
+### Edge
+
 The proxy speaks plain HTTP on the loopback port. Put an edge that terminates TLS in front of it, with a wildcard DNS record and a wildcard certificate for `*.example-previews.dev`. The edge must keep the `Host` header.
+
+| Edge                   | Fits                                     | Constraint                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloudflare Tunnel      | a VM without another web server          | The host opens no inbound port. The free certificate covers first-level names only, so the preview domain must be a zone of its own.                                                  |
+| your own reverse proxy | a network that already has an edge proxy | A wildcard certificate needs a DNS challenge. Keep its DNS credential off the preview host. A deploy job could read it. The edge needs a path to the loopback port, such as a tunnel. |
+
+You can put an edge access check in front of the web app hosts `selfhost-pr-*`. Leave the `convex-*` hosts open. Browsers open WebSockets to them, and the backend fetches its signing keys from them. The deploy probe sends no access token to a Docker stage, so it fails behind an access check.
 
 ### Stage inputs
 
@@ -209,6 +228,19 @@ A new stage gets its routes without a proxy restart. A host whose stage does not
 ### Proxy update
 
 A change of `docker/previews.Caddyfile` or `docker/previews.Dockerfile` reaches the host only through these steps. Build the image again with the second bootstrap command, remove the old container with `docker rm -f saas-starter-previews-proxy`, and run the third bootstrap command again. Every preview on the host is unreachable between the last 2 steps. The stages keep running.
+
+### Cleanup and recovery
+
+The job `Clean the preview host` in [`preview-cleanup.yml`](../../.github/workflows/preview-cleanup.yml) removes the stages of closed pull requests. The [environment variable reference](../reference/environment.md#github-environments) lists the values for its `preview-host` environment. The job is skipped until the repository variable `DEPLOY_PREVIEW_ORIGIN` is set, so set that variable last.
+
+The engine is the source of truth. After `alchemy destroy`, the job removes every remaining service, container, volume and image tag whose name starts with `<name>-<stage>-`, and it fails if any remain. The job also fails when `alchemy destroy` reported success but left a service, container or volume behind. The job still removes them so the stage is clean, and the log names what was left.
+
+When the host is lost or compromised:
+
+1. Create a new VM and prepare it as in [Bootstrap](#bootstrap). Update `DEPLOY_SSH_KEY`, `DEPLOY_SSH_KNOWN_HOSTS` and `DEPLOY_DOCKER_ENDPOINT`. After a compromise, replace every other secret in `preview-host` too.
+2. Dispatch `Preview Cleanup` with `retire-host`. It clears the recorded state of every host stage, open pull requests included. The next deploy of a stage starts with an empty database.
+
+To turn off the preview host, dispatch `Preview Cleanup` with `retire-host`, then delete `DEPLOY_PREVIEW_ORIGIN`.
 
 ## Checks in CI
 
