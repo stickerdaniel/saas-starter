@@ -4,6 +4,14 @@ Sections after 0.3.2 come from the fragments in [changelog.d](changelog.d).
 
 <!-- towncrier release notes start -->
 
+## 0.4.1 (2026-12-23)
+
+### Bug Fixes
+
+- A new project holds each agent skill once, and `.claude/skills` links to it. ([#2050](https://github.com/stickerdaniel/saas-starter/pull/2050))
+- The default template revision is `bbe1c5fec4b385c8a1006c3072b3b67b02f62560`. ([#2053](https://github.com/stickerdaniel/saas-starter/pull/2053))
+
+
 ## 0.4.0 (2026-12-17)
 
 ### Features
