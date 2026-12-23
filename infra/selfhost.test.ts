@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WEB_ROOT } from './app.ts';
+import { INFRA_ROOT } from './deploy.ts';
+import { PRODUCT } from './product.ts';
 import { NOTE_DASH } from './rehearsal.ts';
 import { PLANTED_FAILURE, START_NOT_RUNNING } from './recovery.ts';
 import {
@@ -24,9 +34,13 @@ import {
 	nanos,
 	ownRoutes,
 	passed,
+	plantBackendSetting,
 	plantThrowingHook,
 	productionGate,
+	recoveredStage,
 	refusedImage,
+	replacedBackend,
+	retakenService,
 	rollout,
 	sharedCleanup,
 	signedInUpdate,
@@ -38,10 +52,12 @@ import {
 	type Poll,
 	type Reading,
 	type Sample,
+	type Standing,
 	type Verdict,
 	buildImage,
 	REGISTRY,
-	whilePolling
+	whilePolling,
+	withoutState
 } from './selfhost.ts';
 import { resolveStage } from './stage.ts';
 
@@ -661,7 +677,8 @@ describe('application-only release (V10)', () => {
 		backend: BACKEND_ID,
 		image: 'sha256:3f80ac31cae0',
 		data: '2026-12-21T02:11:09Z',
-		proxy: 'a6a669eb991b'
+		proxy: 'a6a669eb991b',
+		proxyData: '2026-12-21T02:11:08Z'
 	};
 
 	it('passes a release that leaves the backend, its volume and the proxy alone', () => {
@@ -681,6 +698,300 @@ describe('application-only release (V10)', () => {
 	});
 });
 
+const RECOVERED = 'selfhost-0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+const OTHER_ID = '1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c';
+const LATER = '2026-12-22T10:29:17Z';
+const standing: Standing = {
+	backend: BACKEND_ID,
+	image: 'sha256:3f80ac31cae0',
+	data: '2026-12-22T09:52:44Z',
+	proxy: 'a6a669eb991b',
+	proxyData: '2026-12-22T09:52:43Z',
+	served: MARKER,
+	task: 'ljogavvabiegdmb96z5lxb1wc',
+	signedIn: true
+};
+
+describe('lost state of a managed stage (V17)', () => {
+	const refusal = (fqn: string, volume = fqn) =>
+		line(
+			fqn,
+			`fail ${NOTE_DASH} OwnedBySomeoneElse: Cannot adopt resource '${volume}' (Docker.Volume): it exists in the cloud but is not owned by this stack/stage/logical-id. Re-run with \`--adopt\` (or wrap the effect in \`adopt(true)\`) to take it over. (66ms)`,
+			'ERROR'
+		);
+	const refusedLog = [
+		line('BackendData', 'create'),
+		line('Engine', 'adopted'),
+		line('ProxyData', 'create'),
+		refusal('Proxy', 'ProxyData'),
+		refusal('ProxyData'),
+		refusal('Backend', 'BackendData'),
+		refusal('BackendData')
+	].join('\n');
+	const settled = ['Backend', 'BackendData', 'Proxy', 'ProxyData'].map((fqn) => line(fqn, 'noop'));
+	const refused = { exit: 1, log: refusedLog, after: standing };
+	const adopted = {
+		exit: 0,
+		marker: RECOVERED,
+		after: { ...standing, served: RECOVERED, task: 'wpsb61t470kl1r7ks5gtbm8ms' },
+		probeExit: 0
+	};
+	const recovery = {
+		before: standing,
+		refused,
+		adopted,
+		next: { exit: 0, log: settled.join('\n') }
+	};
+
+	it('passes a refusal that changes nothing and an adoption that keeps the data', () => {
+		expect(failing(recoveredStage(recovery))).toEqual([]);
+	});
+
+	it.each<[string, Partial<typeof refused>, string]>([
+		[
+			'a deploy without state that succeeds',
+			{ exit: 0 },
+			'exit 0 without state, refused BackendData and ProxyData'
+		],
+		[
+			'a deploy that takes the proxy volume over',
+			{ log: refusedLog.replace(refusal('ProxyData'), line('ProxyData', 'created (58ms)')) },
+			'exit 1 without state, did not refuse ProxyData'
+		],
+		[
+			'a refused deploy that replaces the web task',
+			{ after: { ...standing, task: adopted.after.task } },
+			`refused task ${standing.task} -> ${adopted.after.task}`
+		],
+		[
+			'a refused deploy that changes the served release',
+			{ after: { ...standing, served: null } },
+			`refused served ${MARKER} -> unknown`
+		],
+		[
+			'a refused deploy that loses the session',
+			{ after: { ...standing, signedIn: false } },
+			'session read before, not read after the refusal'
+		]
+	])('fails %s', (_case, change, observed) => {
+		const verdict = recoveredStage({ ...recovery, refused: { ...refused, ...change } });
+		expect(failing(verdict)).toEqual([observed]);
+	});
+
+	it.each(['backend', 'image', 'data', 'proxy', 'proxyData'] as const)(
+		'fails a refused deploy that changes %s',
+		(key) => {
+			const after = { ...standing, [key]: LATER };
+			expect(failing(recoveredStage({ ...recovery, refused: { ...refused, after } }))).toEqual([
+				`refused ${key} ${standing[key]} -> ${LATER}`
+			]);
+		}
+	);
+
+	it.each<[string, Partial<typeof adopted>, string]>([
+		['an adoption that exits red', { exit: 1 }, 'exit 1 with adoption'],
+		[
+			'an adoption that serves the previous release',
+			{ after: { ...adopted.after, served: MARKER } },
+			`its marker not served (${MARKER})`
+		],
+		['an adoption the probe rejects', { probeExit: 1 }, 'probe exit 1'],
+		[
+			'an adoption that creates the backend volume again',
+			{ after: { ...adopted.after, data: LATER } },
+			`adopted data ${standing.data} -> ${LATER}`
+		],
+		[
+			'an adoption that creates the proxy volume again',
+			{ after: { ...adopted.after, proxyData: LATER } },
+			`adopted proxyData ${standing.proxyData} -> ${LATER}`
+		],
+		[
+			'an adoption that loses the session',
+			{ after: { ...adopted.after, signedIn: false } },
+			'session read before, not read after the adoption'
+		]
+	])('fails %s', (_case, change, observed) => {
+		const verdict = recoveredStage({ ...recovery, adopted: { ...adopted, ...change } });
+		expect(failing(verdict)).toEqual([observed]);
+	});
+
+	it('fails a next deploy that still changes the backend', () => {
+		const log = recovery.next.log.replace(line('Backend', 'noop'), line('Backend', 'update'));
+		expect(failing(recoveredStage({ ...recovery, next: { exit: 1, log } }))).toEqual([
+			'exit 1 of the next deploy',
+			'plan Backend update, BackendData noop, Proxy noop, ProxyData noop'
+		]);
+	});
+});
+
+describe('lost state of an external stage (V17)', () => {
+	const SERVICE = 'mt5aya7tx3odc1v0q8s2k4wze';
+	const retaken = {
+		exit: 0,
+		marker: RECOVERED,
+		served: RECOVERED,
+		service: { before: SERVICE, after: SERVICE },
+		probeExit: 0
+	};
+
+	it('passes a deploy that takes its own service over', () => {
+		expect(failing(retakenService(retaken))).toEqual([]);
+	});
+
+	it.each<[string, Partial<typeof retaken>, string]>([
+		['a refused deploy', { exit: 1 }, 'exit 1 without state or adoption'],
+		[
+			'a service created again',
+			{ service: { before: SERVICE, after: 'muhityaodxbq' } },
+			`service ${SERVICE} -> muhityaodxbq`
+		],
+		[
+			'a deploy that serves the previous release',
+			{ served: MARKER },
+			`its marker not served (${MARKER})`
+		],
+		['a deploy the probe rejects', { probeExit: 1 }, 'probe exit 1']
+	])('fails %s', (_case, change, observed) => {
+		expect(failing(retakenService({ ...retaken, ...change }))).toEqual([observed]);
+	});
+});
+
+describe('stage state set aside (V17)', () => {
+	const inStage = async (body: (dir: string, aside: string) => Promise<void>) => {
+		const root = mkdtempSync(path.join(tmpdir(), 'selfhost-state-'));
+		const dir = path.join(root, 'state', 'selfhost');
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(path.join(dir, 'Backend.json'), 'original');
+		try {
+			await body(dir, path.join(root, 'aside', 'selfhost'));
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	};
+	const deployWithout = (dir: string, exit: number) => async () => {
+		expect(existsSync(dir)).toBe(false);
+		mkdirSync(dir);
+		writeFileSync(path.join(dir, 'Engine.json'), 'partial');
+		return { exit };
+	};
+
+	it('keeps the state of a recovery and drops the original', () =>
+		inStage(async (dir, aside) => {
+			expect(await withoutState(dir, aside, deployWithout(dir, 0))).toEqual({ exit: 0 });
+			expect(readdirSync(dir)).toEqual(['Engine.json']);
+			expect(existsSync(aside)).toBe(false);
+		}));
+
+	it('puts the original back after a failed recovery', () =>
+		inStage(async (dir, aside) => {
+			await withoutState(dir, aside, deployWithout(dir, 1));
+			expect(readdirSync(dir)).toEqual(['Backend.json']);
+			expect(existsSync(aside)).toBe(false);
+		}));
+
+	it('puts the original back when a step throws', () =>
+		inStage(async (dir, aside) => {
+			const failed = withoutState(dir, aside, async () => {
+				await deployWithout(dir, 0)();
+				throw new Error('docker service inspect exited 1');
+			});
+			await expect(failed).rejects.toThrow('docker service inspect exited 1');
+			expect(readdirSync(dir)).toEqual(['Backend.json']);
+		}));
+});
+
+describe('changed backend setting (V18)', () => {
+	const interrupted: Poll = {
+		samples: [
+			sample('2026-12-22T10:27:49.900Z', 4, 200),
+			sample('2026-12-22T10:27:50.000Z', 4, 200),
+			sample('2026-12-22T10:27:50.100Z', 3, 502),
+			sample('2026-12-22T10:27:55.000Z', 10_000, 'TimeoutError'),
+			sample('2026-12-22T10:28:02.400Z', 104, 200),
+			sample('2026-12-22T10:28:02.600Z', 4, 200)
+		]
+	};
+	const replaced = {
+		exit: 0,
+		log: [
+			line('Backend', 'replace'),
+			line('BackendData', 'noop'),
+			line('Backend', 'creating replacement'),
+			line('Backend', 'created (11.7s)')
+		].join('\n'),
+		before: standing,
+		after: { ...standing, backend: OTHER_ID },
+		probeExit: 0,
+		poll: interrupted
+	};
+
+	it('passes a replaced container on the same volume and records the interruption', () => {
+		const verdict = replacedBackend(replaced);
+		expect(failing(verdict)).toEqual([]);
+		expect(verdict.parts.map(([, observed]) => observed)).toContain(
+			'Convex origin answered no request for 12.5 s from 2026-12-22T10:27:50.004Z'
+		);
+	});
+
+	it.each<[string, Partial<typeof replaced>, string]>([
+		['a deploy that exits red', { exit: 1 }, 'exit 1'],
+		[
+			'a plan that replaces the volume',
+			{ log: replaced.log.replace(line('BackendData', 'noop'), line('BackendData', 'replace')) },
+			'plan Backend replace, BackendData replace'
+		],
+		[
+			'a backend that keeps its container',
+			{ after: standing },
+			`backend ${BACKEND_ID} -> ${BACKEND_ID}`
+		],
+		[
+			'another backend image',
+			{ after: { ...replaced.after, image: 'sha256:11b5d9f72196' } },
+			'image sha256:3f80ac31cae0 -> sha256:11b5d9f72196'
+		],
+		[
+			'a volume created again',
+			{ after: { ...replaced.after, data: LATER } },
+			`data ${standing.data} -> ${LATER}`
+		],
+		[
+			'a backend that starts without the session',
+			{ after: { ...replaced.after, signedIn: false } },
+			'session read before, not read after the replacement'
+		],
+		['a deploy the probe rejects', { probeExit: 1 }, 'probe exit 1'],
+		[
+			'a backend that never answers again',
+			{ poll: { samples: interrupted.samples.slice(0, 4) } },
+			'Convex origin did not answer again'
+		]
+	])('fails %s', (_case, change, observed) => {
+		expect(failing(replacedBackend({ ...replaced, ...change }))).toEqual([observed]);
+	});
+
+	it('adds one backend variable and changes no other product setting', async () => {
+		const source = readFileSync(path.join(INFRA_ROOT, 'product.ts'), 'utf8');
+		const dir = mkdtempSync(path.join(tmpdir(), 'selfhost-product-'));
+		const file = path.join(dir, 'product.ts');
+		writeFileSync(file, plantBackendSetting(source));
+		try {
+			const { PRODUCT: planted } = (await import(file)) as { PRODUCT: typeof PRODUCT };
+			const { environment, ...backend } = planted.backend;
+			const { environment: shipped, ...shippedBackend } = PRODUCT.backend;
+			expect(Object.keys(environment)).toHaveLength(Object.keys(shipped).length + 1);
+			expect(environment).toMatchObject(shipped);
+			expect(backend).toEqual(shippedBackend);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+		expect(() => plantBackendSetting(source.replace('\tenvironment: {', '\tenv: {'))).toThrow(
+			'infra/product.ts no longer matches the plant'
+		);
+	});
+});
+
 describe('failure after the push (V11)', () => {
 	const IMAGE = 'saas-starter-selfhost-web:preview@sha256:1a2b';
 	const failedAfterPush = [
@@ -688,8 +999,6 @@ describe('failure after the push (V11)', () => {
 		line('Functions', 'Pushing functions...'),
 		line('AfterPush', `fail ${NOTE_DASH} ${PLANTED_FAILURE}`, 'ERROR')
 	].join('\n');
-	const RECOVERED = 'selfhost-0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
-
 	const kept = {
 		exit: 1,
 		log: failedAfterPush,
