@@ -79,9 +79,10 @@ describe('authored legal content', () => {
 			])
 		);
 
+		const [operatorFirstName] = LEGAL_CONFIG.operatorName.trim().split(/\s+/);
 		expect(heading(aboutDocument)).toBe(`About ${LEGAL_CONFIG.brandName}`);
 		expect(new Set(literalTexts(aboutDocument))).toEqual(
-			new Set([LEGAL_CONFIG.brandName, 'Daniel'])
+			new Set([LEGAL_CONFIG.brandName, operatorFirstName])
 		);
 
 		expect(heading(contactDocument)).toBe('Contact');

@@ -99,8 +99,8 @@ describe('deploy entry', () => {
 		};
 
 		it.each([
-			['network', 'network saas-starter-previews'],
-			['container', 'container saas-starter-previews-proxy']
+			['network', `network ${PRODUCT.name}-previews`],
+			['container', `container ${PRODUCT.name}-previews-proxy`]
 		])('starts nothing without the shared %s', async (missing, named) => {
 			const { deps, runs, deployAttempted } = entry(HOST);
 			const engineHas: EntryDeps['engineHas'] = (_endpoint, kind) => kind !== missing;
@@ -123,26 +123,26 @@ describe('deploy entry', () => {
 		const backend = (stage: string, day: number): HostObject[] => [
 			{
 				kind: 'container',
-				name: `saas-starter-${stage}-backend`,
+				name: `${PRODUCT.name}-${stage}-backend`,
 				changedAt: `2026-12-${day}T08:18:33.913073299Z`
 			},
 			{
 				kind: 'volume',
-				name: `saas-starter-${stage}-backend-data`,
+				name: `${PRODUCT.name}-${stage}-backend-data`,
 				changedAt: `2026-12-${day}T08:18:33Z`
 			}
 		];
 		const web = (stage: string, day: number): HostObject[] => [
 			{
 				kind: 'service',
-				name: `saas-starter-${stage}-web`,
+				name: `${PRODUCT.name}-${stage}-web`,
 				changedAt: `2026-12-${day}T08:18:20.398512137Z`
 			},
-			{ kind: 'image', name: `saas-starter-${stage}-web:preview-32d1705c5ed1` }
+			{ kind: 'image', name: `${PRODUCT.name}-${stage}-web:preview-32d1705c5ed1` }
 		];
 		const PROXY: HostObject = {
 			kind: 'container',
-			name: 'saas-starter-previews-proxy',
+			name: `${PRODUCT.name}-previews-proxy`,
 			changedAt: '2026-12-01T08:18:33.913073299Z'
 		};
 		const others = (count: number) =>

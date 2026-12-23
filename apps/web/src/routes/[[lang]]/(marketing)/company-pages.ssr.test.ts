@@ -59,7 +59,7 @@ await Promise.all([
 
 /** `firstName` is how About introduces the operator. */
 const IDENTITIES: Array<{ label: string; legal: LegalIdentity; firstName: string }> = [
-	{ label: 'template', legal: TEMPLATE, firstName: 'Daniel' },
+	{ label: 'template', legal: TEMPLATE, firstName: TEMPLATE.operatorName.trim().split(/\s+/)[0]! },
 	{ label: 'fork', legal: FORK, firstName: 'Anne' },
 	{ label: 'sole proprietor', legal: { ...FORK, companyName: '' }, firstName: 'Anne' }
 ];

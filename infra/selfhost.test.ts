@@ -1247,7 +1247,7 @@ describe('rollout poll', () => {
 	});
 
 	it('keeps polling while the image builds and pushes', async () => {
-		const digest = `${REGISTRY}/saas-starter-selfhost-external-web@sha256:${'a'.repeat(64)}`;
+		const digest = `${REGISTRY}/${PRODUCT.name}-selfhost-external-web@sha256:${'a'.repeat(64)}`;
 		const bin = mkdtempSync(path.join(tmpdir(), 'selfhost-docker-'));
 		writeFileSync(
 			path.join(bin, 'docker'),
@@ -1274,7 +1274,7 @@ describe('rollout poll', () => {
 
 describe('rehearsal image build', () => {
 	it('passes the commit as APP_BUILD_SHA, which labels the runtime image', async () => {
-		const digest = `${REGISTRY}/saas-starter-selfhost-external-web@sha256:${'a'.repeat(64)}`;
+		const digest = `${REGISTRY}/${PRODUCT.name}-selfhost-external-web@sha256:${'a'.repeat(64)}`;
 		const bin = mkdtempSync(path.join(tmpdir(), 'selfhost-docker-'));
 		const recorded = path.join(bin, 'build-args');
 		writeFileSync(
@@ -1307,14 +1307,14 @@ describe('shared preview host', () => {
 		const neighbour = {
 			stage: 'preview-1',
 			version: SHA,
-			instance: 'saas-starter-preview-1',
+			instance: `${PRODUCT.name}-preview-1`,
 			marker: { status: 404, body: 'Not Found' },
 			jwks: '{"keys":[{"kid":"a"}]}'
 		};
 		const released = {
 			stage: 'preview-10',
 			version: SHA,
-			instance: 'saas-starter-preview-10',
+			instance: `${PRODUCT.name}-preview-10`,
 			marker: { status: 200, body: MARKER },
 			jwks: '{"keys":[{"kid":"b"}]}'
 		};
@@ -1341,7 +1341,7 @@ describe('shared preview host', () => {
 		it('fails API hosts that all reach the first stage', () => {
 			const crossed = { ...released, instance: neighbour.instance };
 			expect(failing(ownRoutes({ ...observed, released: crossed }))).toEqual([
-				'API of preview-10 is instance saas-starter-preview-1'
+				`API of preview-10 is instance ${PRODUCT.name}-preview-1`
 			]);
 		});
 

@@ -8,8 +8,10 @@ import {
 	type ProbeDeps,
 	type ServiceState
 } from './probe.ts';
+import { PRODUCT } from './product.ts';
 
 const SHA = 'c'.repeat(40);
+const WORKER = `${PRODUCT.name}-shadow`;
 const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
 const CONVEX_URL = 'https://shadow-1.convex.cloud';
@@ -64,10 +66,10 @@ function healthyStage(): Stage {
 			{ name: 'AUTH_E2E_TEST_SECRET', type: 'secret_text' },
 			{ name: 'PUBLIC_CONVEX_URL', type: 'plain_text', text: CONVEX_URL },
 			{ name: 'PUBLIC_CONVEX_SITE_URL', type: 'plain_text', text: CONVEX_SITE_URL },
-			{ name: 'PUBLIC_SITE_URL', type: 'plain_text', text: 'https://saas-starter-shadow.zone' },
+			{ name: 'PUBLIC_SITE_URL', type: 'plain_text', text: `https://${WORKER}.zone` },
 			{ name: 'VARLOCK_ENV', type: 'plain_text', text: 'preview' },
 			{ name: 'ALCHEMY_PHASE', type: 'plain_text', text: 'runtime' },
-			{ name: 'ALCHEMY_WORKER_NAME', type: 'plain_text', text: 'saas-starter-shadow' },
+			{ name: 'ALCHEMY_WORKER_NAME', type: 'plain_text', text: WORKER },
 			{ name: 'ALCHEMY_STACK_NAME', type: 'plain_text', text: 'SaasStarter' },
 			{ name: 'ALCHEMY_STAGE', type: 'plain_text', text: 'shadow' },
 			{ name: 'ALCHEMY_CLOUDFLARE_ACCOUNT_ID', type: 'plain_text', text: ACCOUNT }
@@ -93,9 +95,7 @@ function serve(stage: Stage) {
 		port: 0,
 		fetch(request, server) {
 			const { pathname } = new URL(request.url);
-			if (
-				pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/saas-starter-shadow/settings`
-			)
+			if (pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/${WORKER}/settings`)
 				return request.headers.get('authorization') === `Bearer ${ENV.CLOUDFLARE_API_TOKEN}`
 					? json({
 							success: true,
@@ -155,7 +155,7 @@ async function run(
 					fqn: 'Web',
 					status: 'created',
 					props: {
-						name: 'saas-starter-shadow',
+						name: WORKER,
 						env: {
 							PUBLIC_CONVEX_URL: CONVEX_URL,
 							__VARLOCK_ENV: { __redacted__: reveal ? graph : '<redacted>' }

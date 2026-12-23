@@ -3,9 +3,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { engineObjects, engineTime, lastChange, pruneEngine } from './preview-host.ts';
+import { PRODUCT } from './product.ts';
 
 const ENDPOINT = 'host=ssh://deploy@previews.example.test';
-const STAGE = 'saas-starter-selfhost-pr-1';
+const STAGE = `${PRODUCT.name}-selfhost-pr-1`;
 const TASK = `${STAGE}-web.1.x0b604azd1x6zn1t5e4as06qr`;
 
 const SERVED = {
