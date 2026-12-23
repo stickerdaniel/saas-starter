@@ -2035,6 +2035,8 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 				const { refused, ...adopted } = await loseState(stage, async () => {
 					const attempt = await deploy(run, unchanged);
 					const after = await standing();
+					docker(stage, ['rm', '--force', backendName(stage, PRODUCT)]);
+					docker(stage, ['volume', 'rm', `${backendName(stage, PRODUCT)}-data`]);
 					const adoption = await deploy(run, writeMarker(recovered), { args: ['--adopt'] });
 					return { exit: adoption.exit, refused: { ...attempt, after } };
 				});
