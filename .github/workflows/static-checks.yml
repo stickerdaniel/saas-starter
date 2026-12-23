@@ -264,6 +264,7 @@ jobs:
         working-directory: apps/web
       - run: bun run --cwd apps/web check:table-scroll
       - run: bun run --cwd apps/web check:streamdown-overlay
+      - run: bun run --cwd apps/web check:og-image-capture
 
   docs-fixture:
     name: Docs Fixture
