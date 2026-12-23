@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { cleanup, recordedPullRequests, type CleanupDeps } from './cleanup.ts';
 import type { HostObject } from './preview-host.ts';
+import { PRODUCT } from './product.ts';
 
 const ZONE_ENV = { WORKERS_SUBDOMAIN: 'zone', CONVEX_PROJECT_ID: '7' };
 
@@ -63,7 +64,7 @@ describe('preview cleanup', () => {
 		const { deps, destroyed, logs } = harness();
 		expect(await cleanup(['destroy', '--pull-request', '12'], deps)).toBe(0);
 		expect(destroyed).toEqual(['pr-12']);
-		expect(logs.at(-1)).toContain('saas-starter-pr-12 answers 404');
+		expect(logs.at(-1)).toContain(`${PRODUCT.name}-pr-12 answers 404`);
 	});
 
 	it('keeps the stage of an open pull request', async () => {
@@ -135,23 +136,23 @@ const HOST_ENV = {
 };
 
 const webService = (stage: string): HostObject[] => [
-	{ kind: 'service', name: `saas-starter-${stage}-web`, changedAt: '2026-12-22T08:18:20.398Z' },
-	{ kind: 'container', name: `saas-starter-${stage}-web.1.x0b604azd1x6zn1t5e4as06qr` }
+	{ kind: 'service', name: `${PRODUCT.name}-${stage}-web`, changedAt: '2026-12-22T08:18:20.398Z' },
+	{ kind: 'container', name: `${PRODUCT.name}-${stage}-web.1.x0b604azd1x6zn1t5e4as06qr` }
 ];
 const backendObjects = (stage: string): HostObject[] => [
-	{ kind: 'container', name: `saas-starter-${stage}-backend` },
-	{ kind: 'volume', name: `saas-starter-${stage}-backend-data` }
+	{ kind: 'container', name: `${PRODUCT.name}-${stage}-backend` },
+	{ kind: 'volume', name: `${PRODUCT.name}-${stage}-backend-data` }
 ];
 const image = (stage: string, tag: string): HostObject => ({
 	kind: 'image',
-	name: `saas-starter-${stage}-web:${tag}`
+	name: `${PRODUCT.name}-${stage}-web:${tag}`
 });
 const wholeStage = (stage: string) => [
 	...webService(stage),
 	...backendObjects(stage),
 	image(stage, 'preview-32d1705c5ed1')
 ];
-const PROXY: HostObject = { kind: 'container', name: 'saas-starter-previews-proxy' };
+const PROXY: HostObject = { kind: 'container', name: `${PRODUCT.name}-previews-proxy` };
 
 interface Host {
 	objects: HostObject[];
@@ -196,10 +197,10 @@ function previewHost(overrides: Partial<Host> = {}) {
 			destroyed.push(stage);
 			if (host.destroyExit !== 0) return host.destroyExit;
 			host.recorded = host.recorded.filter((name) => name !== stage);
-			if (contexts.includes(`saas-starter-${stage}`))
+			if (contexts.includes(`${PRODUCT.name}-${stage}`))
 				host.objects = host.objects.filter(
 					(object) =>
-						!object.name.startsWith(`saas-starter-${stage}-`) || host.destroyLeaves(object)
+						!object.name.startsWith(`${PRODUCT.name}-${stage}-`) || host.destroyLeaves(object)
 				);
 			return 0;
 		},
@@ -256,7 +257,7 @@ describe('preview host cleanup', () => {
 		});
 		expect(await clean('selfhost-pr-1', deps)).toBe(1);
 		expect(names()).toEqual([]);
-		expect(logs.at(-1)).toContain('left volume saas-starter-selfhost-pr-1-backend-data');
+		expect(logs.at(-1)).toContain(`left volume ${PRODUCT.name}-selfhost-pr-1-backend-data`);
 	});
 
 	it('cleans a partial stage that has no recorded state', async () => {
@@ -276,7 +277,7 @@ describe('preview host cleanup', () => {
 	});
 
 	it('fails when an object survives its removal', async () => {
-		const name = 'saas-starter-selfhost-pr-1-backend-data';
+		const name = `${PRODUCT.name}-selfhost-pr-1-backend-data`;
 		const { deps, logs } = previewHost({ objects: backendObjects('selfhost-pr-1'), stuck: [name] });
 		expect(await clean('selfhost-pr-1', deps)).toBe(1);
 		expect(logs.at(-1)).toContain(`the engine still lists volume ${name}`);
@@ -351,13 +352,13 @@ describe('preview host expiry and prune', () => {
 	const backendAged = (stage: string, container: number, volume: number): HostObject[] => [
 		{
 			kind: 'container',
-			name: `saas-starter-${stage}-backend`,
+			name: `${PRODUCT.name}-${stage}-backend`,
 			changedAt: daysAgo(container)
 		},
-		{ kind: 'volume', name: `saas-starter-${stage}-backend-data`, changedAt: daysAgo(volume) }
+		{ kind: 'volume', name: `${PRODUCT.name}-${stage}-backend-data`, changedAt: daysAgo(volume) }
 	];
 	const stageAged = (stage: string, updated: number, created: number): HostObject[] => [
-		{ kind: 'service', name: `saas-starter-${stage}-web`, changedAt: daysAgo(updated) },
+		{ kind: 'service', name: `${PRODUCT.name}-${stage}-web`, changedAt: daysAgo(updated) },
 		...backendAged(stage, created, created),
 		image(stage, 'preview-32d1705c5ed1')
 	];

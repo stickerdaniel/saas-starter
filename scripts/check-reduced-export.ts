@@ -12,9 +12,11 @@
  * path of the removed sets is gone, and of the other tracked files only `contractFiles` may
  * change their content, none its mode.
  *
- * With `--created-project`, the copy gets `bun run setup` with the three core options, as the
- * creator passes them for a project with tests, the creator's install steps for the tree's setup
- * version, and every tooling test under `vitest.tooling.config.ts`.
+ * With `--created-project`, the copy gets `bun run setup` with a name, an operator and no docs, as
+ * the creator passes them for a project with tests, the creator's install steps for the tree's
+ * setup version, every tooling test under `vitest.tooling.config.ts`, the web tests that render
+ * or read the values setup writes, and the deploy stack tests. No E2E file may name the template
+ * brand or operator.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -35,6 +37,7 @@ import {
 	type PathSetName,
 	type WorkspaceRoot
 } from '../packages/tooling/src/path-sets';
+import { LEGAL_CONFIG } from '../packages/product-config/src/config/legal.ts';
 import { SETUP_LAYOUTS, setupLayoutOf, type TemplateSetupVersion } from './template-setup';
 import { inventoryViolations, type Inventory } from './inventory-violations';
 
@@ -54,21 +57,32 @@ export const CREATED_PROJECT_INSTALLS = {
 	4: [['install'], FROZEN_INSTALL, INFRA_INSTALL]
 } as const satisfies Record<TemplateSetupVersion, ReadonlyArray<readonly string[]>>;
 
-interface CoreOptions {
-	slug: string;
-	repo: string;
-	brand: string;
-}
-
-export const CREATED_PROJECT: CoreOptions = {
+export const CREATED_PROJECT = {
 	slug: 'created-project',
 	repo: 'example-owner/created-project',
-	brand: 'Created Project'
-};
+	brand: 'Created Project',
+	operator: 'Erika Mustermann',
+	docs: 'off'
+} as const;
 
-export function createdProjectSetupArguments({ slug, repo, brand }: CoreOptions): string[] {
-	return ['run', 'setup', `--slug=${slug}`, `--repo=${repo}`, `--brand=${brand}`];
-}
+export const CREATED_PROJECT_SETUP = [
+	'run',
+	'setup',
+	`--slug=${CREATED_PROJECT.slug}`,
+	`--repo=${CREATED_PROJECT.repo}`,
+	`--brand=${CREATED_PROJECT.brand}`,
+	`--operator=${CREATED_PROJECT.operator}`,
+	'--without-docs'
+];
+
+const SETUP_VALUE_TESTS = [
+	'src/lib/content',
+	'docs',
+	'marketing',
+	'meta-titles',
+	'pwa-manifest',
+	'SEOHead'
+];
 
 function fail(message: string): never {
 	throw new Error(message);
@@ -234,9 +248,21 @@ function checkCreatedProject(root: string, copy: string, tracked: readonly strin
 		readFileSync(join(copy, 'package.json'), 'utf8')
 	);
 	setupLayoutOf(manifest);
+	const pinned = tracked.filter(
+		(path) =>
+			path.startsWith('apps/web/e2e/') &&
+			[LEGAL_CONFIG.brandName, LEGAL_CONFIG.operatorName].some((name) =>
+				readFileSync(join(copy, path), 'utf8').includes(name)
+			)
+	);
+	if (pinned.length > 0) {
+		fail(
+			`These E2E files name the template brand or operator, which setup replaces. Read the name from LEGAL_CONFIG:\n${pinned.join('\n')}`
+		);
+	}
 	console.log(`Copied ${copy} at setup version ${manifest.templateSetupVersion}.`);
 
-	step(copy, 'Setup', 'bun', ...createdProjectSetupArguments(CREATED_PROJECT));
+	step(copy, 'Setup', 'bun', ...CREATED_PROJECT_SETUP);
 	commit(copy, 'setup');
 	for (const [index, args] of CREATED_PROJECT_INSTALLS[manifest.templateSetupVersion].entries()) {
 		step(copy, `Install ${index + 1}`, 'bun', ...args);
@@ -253,7 +279,20 @@ function checkCreatedProject(root: string, copy: string, tracked: readonly strin
 		'--maxWorkers=4',
 		'--passWithNoTests=false'
 	);
-	console.log('\nThe created project passed every tooling test.');
+	step(
+		copy,
+		'Web tests of the setup values',
+		'bun',
+		'run',
+		'--cwd',
+		'apps/web',
+		'test:files',
+		'--maxWorkers=4',
+		'--passWithNoTests=false',
+		...SETUP_VALUE_TESTS
+	);
+	step(copy, 'Deploy stack tests', 'bun', 'run', '--cwd', 'infra', 'test');
+	console.log('\nThe created project passed its checks.');
 }
 
 function inCopy(

@@ -136,7 +136,7 @@ describe('infrastructure presence on a retained stage', () => {
 
 	it('refuses to create a missing volume', () => {
 		expect(guard('prod', pinned, SELF_HOSTED_WEB, missingVolume)).toThrow(
-			/missing volume saas-starter-prod-proxy-data/
+			`missing volume ${PRODUCT.name}-prod-proxy-data`
 		);
 	});
 
@@ -338,9 +338,9 @@ describe('infrastructure revision of a managed backend', () => {
 
 	it('refuses to create a missing backend volume', () => {
 		const missingData: EngineHas = (_endpoint, kind, name) =>
-			!(kind === 'volume' && name === 'saas-starter-prod-backend-data');
+			!(kind === 'volume' && name === `${PRODUCT.name}-prod-backend-data`);
 		expect(managedGuard(MANAGED, managedPinned, missingData)).toThrow(
-			/missing volume saas-starter-prod-backend-data/
+			`missing volume ${PRODUCT.name}-prod-backend-data`
 		);
 	});
 
@@ -422,7 +422,7 @@ describe('infrastructure revision of a managed backend', () => {
 		expect(proxy?.environment).toMatchObject({
 			CONVEX_ADDRESS: ':3210',
 			CONVEX_SITE_ADDRESS: ':3211',
-			CONVEX_UPSTREAM: 'saas-starter-selfhost-backend'
+			CONVEX_UPSTREAM: `${PRODUCT.name}-selfhost-backend`
 		});
 		expect(proxy?.ports).toEqual([
 			{ external: 8088, internal: 80 },
@@ -459,7 +459,7 @@ describe('infrastructure revision of an external backend', () => {
 describe('web reads of the backend', () => {
 	it('reads a managed backend over the stage network', () => {
 		expect(webRuntimeEnv(stage('prod', MANAGED_ENV, MANAGED), MANAGED)).toEqual({
-			CONVEX_INTERNAL_URL: 'http://saas-starter-prod-backend:3210'
+			CONVEX_INTERNAL_URL: `http://${PRODUCT.name}-prod-backend:3210`
 		});
 	});
 
@@ -490,12 +490,12 @@ describe('infrastructure of a stage on a shared host', () => {
 	it('holds a backend and its volume, and no network or proxy of its own', () => {
 		const spec = shared();
 		expect(spec?.backend).toMatchObject({
-			name: 'saas-starter-selfhost-pr-7-backend',
-			networks: [{ name: 'saas-starter-previews' }],
-			volumes: [{ hostPath: 'saas-starter-selfhost-pr-7-backend-data' }]
+			name: `${PRODUCT.name}-selfhost-pr-7-backend`,
+			networks: [{ name: `${PRODUCT.name}-previews` }],
+			volumes: [{ hostPath: `${PRODUCT.name}-selfhost-pr-7-backend-data` }]
 		});
 		expect(spec?.backendData).toMatchObject({
-			name: 'saas-starter-selfhost-pr-7-backend-data',
+			name: `${PRODUCT.name}-selfhost-pr-7-backend-data`,
 			removal: 'destroy'
 		});
 		expect([spec?.net, spec?.proxy, spec?.proxyData]).toEqual([undefined, undefined, undefined]);

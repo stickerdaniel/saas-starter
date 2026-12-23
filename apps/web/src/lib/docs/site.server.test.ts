@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-function loadWithMissingPages(building: boolean) {
+function loadWithMissingPage(building: boolean) {
 	vi.resetModules();
 	vi.doMock('$app/env', () => ({ building }));
+	vi.doMock('./catalog', () => ({
+		docsCatalog: { pages: [{ source: 'docs/guide.md', slug: '', section: 'Guide' }] }
+	}));
 	vi.doMock('./source.server', () => ({
 		repositoryDocs: { root: 'docs/', markdown: {}, assets: {} }
 	}));
@@ -11,19 +14,20 @@ function loadWithMissingPages(building: boolean) {
 
 afterEach(() => {
 	vi.doUnmock('$app/env');
+	vi.doUnmock('./catalog');
 	vi.doUnmock('./source.server');
 	vi.doUnmock('./engine');
 });
 
 describe('publishedDocs', () => {
 	it('leaves a broken catalog to the first request at runtime, outside Worker startup', async () => {
-		const { publishedDocs } = await loadWithMissingPages(false);
-		expect(publishedDocs).toThrow(/^Docs page docs\/introduction\.md: the file does not exist$/);
+		const { publishedDocs } = await loadWithMissingPage(false);
+		expect(publishedDocs).toThrow(/^Docs page docs\/guide\.md: the file does not exist$/);
 	});
 
 	it('fails the build that loads a broken catalog', async () => {
-		await expect(loadWithMissingPages(true)).rejects.toThrow(
-			/^Docs page docs\/introduction\.md: the file does not exist$/
+		await expect(loadWithMissingPage(true)).rejects.toThrow(
+			/^Docs page docs\/guide\.md: the file does not exist$/
 		);
 	});
 

@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { LEGAL_CONFIG } from '@repo/product-config/src/config/legal.ts';
 import { test } from './utils/test';
 
 test.describe('public PWA manifest', () => {
@@ -7,7 +8,7 @@ test.describe('public PWA manifest', () => {
 		expect(response.ok()).toBe(true);
 
 		const manifest = JSON.parse(await response.text());
-		expect(manifest.name).toBe('SaaS Starter');
+		expect(manifest.name).toBe(LEGAL_CONFIG.brandName);
 		expect(manifest.display).toBe('standalone');
 
 		const maskable = (manifest.icons ?? []).filter((i: { purpose?: string }) =>

@@ -16,7 +16,7 @@ import toolingConfig from '../vitest.tooling.config.ts';
 import {
 	CREATED_PROJECT,
 	CREATED_PROJECT_INSTALLS,
-	createdProjectSetupArguments
+	CREATED_PROJECT_SETUP
 } from './check-reduced-export.ts';
 import {
 	rootCollects,
@@ -823,9 +823,7 @@ describe('created project check', () => {
 				without: [],
 				dryRun: false
 			};
-			expect(createdProjectSetupArguments(CREATED_PROJECT)).toEqual(
-				setupArguments(options, version)
-			);
+			expect(CREATED_PROJECT_SETUP).toEqual(setupArguments(options, version));
 			expect(CREATED_PROJECT_INSTALLS[version]).toEqual(installSteps(version, false, true));
 		}
 	);
