@@ -20,6 +20,7 @@
 	interface Props {
 		/** Page title (without site name suffix) */
 		title?: string;
+		tabTitle?: string;
 		/** Meta description */
 		description?: string;
 		/** Custom canonical URL (optional, defaults to current page) */
@@ -50,6 +51,7 @@
 
 	let {
 		title,
+		tabTitle = title && `${title} | ${LEGAL_CONFIG.brandName}`,
 		description,
 		canonicalUrl,
 		ogType,
@@ -124,7 +126,7 @@
 	     renders it twice ("Pricing | Brand | Brand"). The meta-title unit test
 	     guards the i18n side. -->
 	{#if title}
-		<title>{title} | {LEGAL_CONFIG.brandName}</title>
+		<title>{tabTitle}</title>
 		<meta property="og:title" content={title} />
 		<meta name="twitter:title" content={title} />
 	{/if}

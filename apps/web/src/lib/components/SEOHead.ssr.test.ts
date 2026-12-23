@@ -45,6 +45,33 @@ describe('SEOHead indexing', () => {
 	});
 });
 
+describe('SEOHead titles', () => {
+	const titles = (tabTitle?: string) => {
+		const { head } = render(SEOHead, { props: { title: 'Page', tabTitle } });
+		return {
+			tab: head.match(/<title>([^<]*)<\/title>/)?.[1],
+			openGraph: head.match(/<meta property="og:title" content="([^"]*)"/)?.[1],
+			twitter: head.match(/<meta name="twitter:title" content="([^"]*)"/)?.[1]
+		};
+	};
+
+	it('appends the brand to the page title in the tab only', () => {
+		expect(titles()).toEqual({
+			tab: `Page | ${LEGAL_CONFIG.brandName}`,
+			openGraph: 'Page',
+			twitter: 'Page'
+		});
+	});
+
+	it('shows a custom tab title and keeps the page title in link previews', () => {
+		expect(titles('Custom tab')).toEqual({
+			tab: 'Custom tab',
+			openGraph: 'Page',
+			twitter: 'Page'
+		});
+	});
+});
+
 describe('SEOHead structured data', () => {
 	it('renders one graph with the website and the legal organization on the homepage', () => {
 		const { head } = render(SEOHead, {
