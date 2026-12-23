@@ -23,7 +23,8 @@ import {
 	publishStagedTarget,
 	updateMarker,
 	validateArchiveTargetPaths,
-	writeArchive
+	writeArchive,
+	writeLinks
 } from '../src/target.js';
 
 const temporaryDirectories: string[] = [];
@@ -236,6 +237,22 @@ describe('target ownership', () => {
 			code: 'ENOENT'
 		});
 		await expect(markerAt(staging)).resolves.toMatchObject({ state: 'ready', phase: 'complete' });
+	});
+
+	it('publishes a skill link as a link when Windows copies the staging directory', async () => {
+		const parent = await temporaryParent('create-saas-starter-link-publish-');
+		const plan = await inspectTarget('project', parent);
+		const staging = await createStagingTarget(plan, marker(), activeSignal());
+		await mkdir(path.join(staging, '.agents/skills/example'), { recursive: true });
+		await writeFile(path.join(staging, '.agents/skills/example/SKILL.md'), '# Skill\n');
+		const links = [{ path: '.claude/skills/example', target: '../../.agents/skills/example' }];
+		await expect(writeLinks(staging, { links }, activeSignal())).resolves.toBe('linked');
+
+		await publishStagedTarget(plan, staging, activeSignal(), { platform: 'win32' });
+
+		const link = path.join(plan.path, '.claude/skills/example');
+		expect((await lstat(link)).isSymbolicLink()).toBe(true);
+		expect(await readFile(path.join(link, 'SKILL.md'), 'utf8')).toBe('# Skill\n');
 	});
 
 	it('removes the Windows marker when interrupted at the commit boundary', async () => {

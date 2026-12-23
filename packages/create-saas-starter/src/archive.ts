@@ -26,8 +26,14 @@ interface ArchiveFile {
 	mode: number;
 }
 
+interface ArchiveLink {
+	path: string;
+	target: string;
+}
+
 export interface ValidatedArchive {
 	files: ArchiveFile[];
+	links: ArchiveLink[];
 	sha256: string;
 	tree: TemplateTree;
 	/** The sets that `templateProfiles` lets a project leave out. */
@@ -38,10 +44,6 @@ export interface ValidatedArchive {
 
 export interface ArchiveValidationMetrics {
 	treeParentLookups: number;
-	aliasIndexComparisons: number;
-	aliasDescendantVisits: number;
-	aliasEntriesMaterialized: number;
-	aliasBytesMaterialized: number;
 }
 
 interface ParsedEntry {
@@ -316,97 +318,32 @@ function validateTree(
 	return tree;
 }
 
-function lowerBoundEntries(
-	entries: Array<[string, ParsedEntry]>,
-	key: string,
-	metrics?: ArchiveValidationMetrics
-): number {
-	let low = 0;
-	let high = entries.length;
-	while (low < high) {
-		const middle = low + Math.floor((high - low) / 2);
-		if (metrics) metrics.aliasIndexComparisons += 1;
-		if (entries[middle]![0] < key) low = middle + 1;
-		else high = middle;
-	}
-	return low;
-}
-
-function materializeAliases(
+function resolveAliases(
 	entries: ParsedEntry[],
 	metrics?: ArchiveValidationMetrics
-): ParsedEntry[] {
+): { files: ParsedEntry[]; links: ArchiveLink[] } {
 	const tree = validateTree(entries, metrics);
-	const indexedEntries = [...tree.entries()].sort(([left], [right]) =>
-		left < right ? -1 : left > right ? 1 : 0
-	);
-	const result = entries.filter((entry) => entry.type !== 'symlink');
-	let bytes = result.reduce((total, entry) => total + (entry.data?.length ?? 0), 0);
-	const add = (sourceItem: ParsedEntry, destination: string) => {
-		const dataBytes = sourceItem.data?.length ?? 0;
-		if (result.length === MAX_ARCHIVE_ENTRIES) {
-			fail('alias materialization exceeds the entry limit');
-		}
-		if (bytes + dataBytes > MAX_DECOMPRESSED_BYTES) {
-			fail('alias materialization exceeds the size limit');
-		}
-		const key = portableKey(destination);
-		if (tree.has(key) && tree.get(key)?.type !== 'symlink') {
-			fail(`alias collision at ${destination}`);
-		}
-		const entry = {
-			...sourceItem,
-			path: destination,
-			data: sourceItem.data ? Buffer.from(sourceItem.data) : undefined
-		};
-		tree.set(key, entry);
-		result.push(entry);
-		bytes += dataBytes;
-		if (metrics) {
-			metrics.aliasEntriesMaterialized += 1;
-			metrics.aliasBytesMaterialized += dataBytes;
-		}
-	};
-
-	for (const alias of entries.filter((entry) => entry.type === 'symlink')) {
-		let source: string;
-		if (alias.path === 'CLAUDE.md' && alias.linkpath === 'AGENTS.md') {
-			source = 'AGENTS.md';
-		} else {
-			const match = /^\.claude\/skills\/([^/]+)$/.exec(alias.path);
-			if (!match || alias.linkpath !== `../../.agents/skills/${match[1]}`) {
-				fail(`unknown symbolic link ${alias.path}`);
-			}
-			source = `.agents/skills/${match[1]}`;
-		}
-		const sourceKey = portableKey(source);
-		const sourceEntry = tree.get(sourceKey);
-		if (!sourceEntry || sourceEntry.type === 'symlink') {
+	const files = entries.filter((entry) => entry.type !== 'symlink');
+	const links: ArchiveLink[] = [];
+	const source = (alias: ParsedEntry, target: string, type: ParsedEntry['type']): ParsedEntry => {
+		const entry = tree.get(portableKey(target));
+		if (entry?.type !== type || entry.path !== target) {
 			fail(`symbolic link target is missing: ${alias.path}`);
 		}
-		const descendants = [sourceEntry];
-		const descendantPrefix = `${sourceKey}/`;
-		for (
-			let index = lowerBoundEntries(indexedEntries, descendantPrefix, metrics);
-			index < indexedEntries.length && indexedEntries[index]![0].startsWith(descendantPrefix);
-			index++
-		) {
-			if (metrics) metrics.aliasDescendantVisits += 1;
-			descendants.push(indexedEntries[index]![1]);
+		return entry;
+	};
+	for (const alias of entries.filter((entry) => entry.type === 'symlink')) {
+		if (alias.path === 'CLAUDE.md' && alias.linkpath === 'AGENTS.md') {
+			files.push({ ...source(alias, 'AGENTS.md', 'file'), path: alias.path });
+			continue;
 		}
-		if (descendants.some((entry) => entry.type === 'symlink')) {
-			fail(`symbolic link target contains another link: ${alias.path}`);
-		}
-		for (const sourceItem of descendants) {
-			const suffix = sourceItem.path.slice(source.length);
-			const destination = `${alias.path}${suffix}`;
-			validatePortablePath(destination);
-			add(sourceItem, destination);
-		}
+		const skill = /^\.claude\/skills\/([^/]+)$/.exec(alias.path)?.[1];
+		const target = `../../.agents/skills/${skill}`;
+		if (!skill || alias.linkpath !== target) fail(`unknown symbolic link ${alias.path}`);
+		source(alias, `.agents/skills/${skill}`, 'directory');
+		links.push({ path: alias.path, target });
 	}
-
-	validateTree(result, metrics);
-	return result;
+	return { files, links };
 }
 
 function stripArchiveRoot(entries: ParsedEntry[]): ParsedEntry[] {
@@ -702,11 +639,12 @@ export async function validateTemplateArchive(
 	validateRawTarMetadata(raw);
 	const parsed = parseTar(raw);
 	const rooted = stripArchiveRoot(parsed);
-	const materialized = materializeAliases(rooted, metrics);
-	const contract = validateTemplateContract(materialized, revision);
+	const { files, links } = resolveAliases(rooted, metrics);
+	const contract = validateTemplateContract(files, revision);
 	return {
 		...contract,
-		files: materialized.map((entry) => ({
+		links,
+		files: files.map((entry) => ({
 			path: entry.path,
 			type: entry.type as 'file' | 'directory',
 			data: entry.data,

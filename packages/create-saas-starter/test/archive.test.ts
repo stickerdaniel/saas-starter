@@ -41,23 +41,21 @@ function paxRecord(key: string, value: string): string {
 
 function validationMetrics(): ArchiveValidationMetrics {
 	return {
-		treeParentLookups: 0,
-		aliasIndexComparisons: 0,
-		aliasDescendantVisits: 0,
-		aliasEntriesMaterialized: 0,
-		aliasBytesMaterialized: 0
+		treeParentLookups: 0
 	};
 }
 
 describe('validateTemplateArchive', () => {
-	it('materializes measured aliases and preserves executable bits', async () => {
+	it('keeps a skill alias as a link and preserves executable bits', async () => {
 		const archive = await validates();
 		const claude = archive.files.find((entry) => entry.path === 'CLAUDE.md');
-		const skill = archive.files.find((entry) => entry.path === '.claude/skills/example/SKILL.md');
 		const executable = archive.files.find((entry) => entry.path === 'scripts/executable.ts');
 
 		expect(claude?.data?.toString()).toBe('# Guidance\n');
-		expect(skill?.data?.toString()).toBe('# Skill\n');
+		expect(archive.links).toEqual([
+			{ path: '.claude/skills/example', target: '../../.agents/skills/example' }
+		]);
+		expect(archive.files.filter((entry) => entry.path.startsWith('.claude/'))).toEqual([]);
 		expect(executable?.mode).toBe(0o755);
 		expect(archive.sha256).toMatch(/^[0-9a-f]{64}$/);
 	});
@@ -398,6 +396,29 @@ describe('validateTemplateArchive', () => {
 		).rejects.toThrow(/target is missing/);
 	});
 
+	it.each([
+		['to another skill', '../../.agents/skills/other'],
+		['to a path outside the project', '../../../outside']
+	])('rejects a skill link %s', async (_name, linkpath) => {
+		const entries = replacing('root/.claude/skills/example', {
+			path: 'root/.claude/skills/example',
+			type: 'SymbolicLink',
+			linkpath
+		});
+		await expect(validateTemplateArchive(tarGz(entries), REVISION)).rejects.toThrow(
+			/unknown symbolic link/
+		);
+	});
+
+	it('rejects a skill link without its skill directory', async () => {
+		const entries = validTemplateEntries().filter(
+			(entry) => !entry.path.startsWith('root/.agents/')
+		);
+		await expect(validateTemplateArchive(tarGz(entries), REVISION)).rejects.toThrow(
+			/target is missing: \.claude\/skills\/example/
+		);
+	});
+
 	it.each(['package.json', 'bun.lock'])(
 		'rejects an archive missing setup input %s',
 		async (requiredFile) => {
@@ -462,9 +483,9 @@ describe('validateTemplateArchive', () => {
 		}
 	);
 
-	it('bounds tree and alias indexing work at the materialized entry limit', async () => {
+	it('bounds tree work at the entry limit', async () => {
 		const base = validTemplateEntries();
-		const fillers = Array.from({ length: 19_999 - base.length }, (_, index) => ({
+		const fillers = Array.from({ length: 20_000 - base.length }, (_, index) => ({
 			path: `root/entries/${index.toString().padStart(5, '0')}`,
 			data: ''
 		}));
@@ -472,58 +493,8 @@ describe('validateTemplateArchive', () => {
 
 		const archive = await validateTemplateArchive(tarGz([...fillers, ...base]), REVISION, metrics);
 
-		expect(archive.files).toHaveLength(20_000);
+		expect(archive.files.length + archive.links.length).toBe(20_000);
 		expect(metrics.treeParentLookups).toBeLessThan(100_000);
-		expect(metrics.aliasIndexComparisons).toBeLessThanOrEqual(32);
-		expect(metrics.aliasDescendantVisits).toBe(1);
-	});
-
-	it('stops alias entry materialization as soon as the limit is reached', async () => {
-		const base = validTemplateEntries().filter(
-			(entry) =>
-				!entry.path.startsWith('root/.agents/skills/example') &&
-				entry.path !== 'root/.claude/skills/example'
-		);
-		const aliases = Array.from({ length: 20 }, (_, index) => [
-			{ path: `root/.agents/skills/alias-${index}`, type: 'Directory' as const },
-			{ path: `root/.agents/skills/alias-${index}/SKILL.md`, data: 'x' },
-			{
-				path: `root/.claude/skills/alias-${index}`,
-				type: 'SymbolicLink' as const,
-				linkpath: `../../.agents/skills/alias-${index}`
-			}
-		]).flat();
-		const fillers = Array.from({ length: 20_000 - base.length - aliases.length }, (_, index) => ({
-			path: `root/entries/${index.toString().padStart(5, '0')}`,
-			data: ''
-		}));
-		const metrics = validationMetrics();
-
-		await expect(
-			validateTemplateArchive(tarGz([...base, ...fillers, ...aliases]), REVISION, metrics)
-		).rejects.toThrow(/alias materialization exceeds the entry limit/);
-		expect(metrics.aliasEntriesMaterialized).toBe(21);
-		expect(metrics.aliasEntriesMaterialized).toBeLessThan(41);
-	});
-
-	it('checks alias bytes before copying the entry that exceeds the limit', async () => {
-		const metrics = validationMetrics();
-
-		await expect(
-			validateTemplateArchive(
-				tarGz([
-					...validTemplateEntries(),
-					{
-						path: 'root/.agents/skills/example/large.bin',
-						data: Buffer.alloc(33 * 1024 * 1024)
-					}
-				]),
-				REVISION,
-				metrics
-			)
-		).rejects.toThrow(/alias materialization exceeds the size limit/);
-		expect(metrics.aliasEntriesMaterialized).toBe(2);
-		expect(metrics.aliasBytesMaterialized).toBe(11);
 	});
 
 	it('rejects archives above the parsed entry limit', async () => {
