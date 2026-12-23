@@ -123,7 +123,11 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 	[
 		'packages/backend/',
 		suiteRule({
-			files: ['shared/uploads/consumers.ts', 'shared/uploads/model-capabilities.ts'],
+			files: [
+				'confect/__goldens__/registrations.json',
+				'shared/uploads/consumers.ts',
+				'shared/uploads/model-capabilities.ts'
+			],
 			declarations: /^confect\/.+\.spec\.ts$/
 		})
 	],

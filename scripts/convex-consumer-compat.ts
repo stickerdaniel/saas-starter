@@ -25,10 +25,25 @@
  * git, which prevents the commit that removes a function from blessing its own
  * removal.
  *
+ * The top-level argument keys of those functions follow two rules, because
+ * Convex rejects a call that lacks a required key or carries an unknown one. A
+ * key that is required now must have existed at the baseline, and a key the
+ * baseline required must still exist. Each change takes two releases: add the
+ * key as optional and send it, then require it, or make the key optional and
+ * stop sending it, then remove it. The second release has the condition of a
+ * removed alias: the first one is deployed, and no open tab, pending scheduled
+ * job or rollback build still uses the old shape. This check cannot see that.
+ * Both sides are the registration golden, read from the baseline commit and
+ * from the checkout. A function without an argument key map on either side gets
+ * no verdict.
+ *
  * The check is an incomplete lower bound. Direct app references and namespace
  * adapters are read as text, so a reference through a renamed import, bracket
  * notation, or a dynamically assembled value does not register. It reliably
- * catches the common case: a rename done in one commit across both sides.
+ * catches the common case: a rename done in one commit across both sides. The
+ * argument rules leave five gaps: return values, nested validators, a changed
+ * type of a shared key, a removed optional key that callers still send, and the
+ * timing of the second release.
  *
  * Backend source keeps every function path it names. An action or HTTP action
  * that is still running when Convex deploys resolves its next nested call
@@ -63,7 +78,9 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import {
+	argumentKeysIn,
 	backendPaths,
+	brokenArguments,
 	brokenReferences,
 	consumerReferencesIn,
 	entryModules,
@@ -73,7 +90,10 @@ import {
 	requiredReferences,
 	schedulerRoots,
 	workingTreeSources,
+	type ArgumentKeys,
+	type ArgumentRule,
 	type BackendPaths,
+	type BrokenArgument,
 	type ConsumerReferences,
 	type ConsumerSource,
 	type Reference
@@ -525,6 +545,17 @@ async function discover(tree: RevisionTree): Promise<Discovery> {
 	};
 }
 
+function argumentKeysAt(tree: RevisionTree, layout: Layout): Map<string, ArgumentKeys> {
+	const file = `${layout.backend.confectRoot}/__goldens__/registrations.json`;
+	if (!tree.isFile(file)) return new Map();
+	const golden = jsonObjectAt(tree, file);
+	if (typeof golden === 'string') {
+		console.error(golden);
+		process.exit(1);
+	}
+	return argumentKeysIn(golden);
+}
+
 /**
  * Deletes `directory`, a temporary root outside the repository, from a detached child, so
  * the verdict does not wait for it. It is outside the repository, so a late or failed
@@ -651,6 +682,76 @@ function surfaceAt(
 	}
 }
 
+function referencedFrom(commit: string, references: readonly Reference[]): string {
+	const files = [...new Set(references.map(({ file }) => file))];
+	return `    referenced at ${commit.slice(0, 8)} from ${files.join(', ')}`;
+}
+
+function reportLostFunctions(
+	commit: string,
+	broken: readonly Reference[],
+	promised: Surface,
+	available: Surface
+): void {
+	console.error('convex-consumer-compat: deployed app code would lose these functions.\n');
+	for (const [identifier, refs] of Map.groupBy(broken, (ref) => ref.identifier)) {
+		const was = promised.get(identifier)!;
+		const now = available.get(identifier);
+		const fate = !now
+			? 'no longer exported'
+			: now.kind !== was.kind
+				? `now a ${now.kind}, was a ${was.kind}`
+				: `now ${now.visibility}, was ${refs[0]!.visibility}`;
+		console.error(`  ${identifier}: ${fate}`);
+		console.error(referencedFrom(commit, refs));
+	}
+	console.error(
+		'\nConvex deploys before the app build, stale browser tabs outlive both, and a\n' +
+			'platform rollback restores old app code against the new backend. Keep the old\n' +
+			'name published exactly as it was. An alias to the new implementation is\n' +
+			'enough. Remove it only after no supported client, running action or pending\n' +
+			'scheduled job can call it. See\n' +
+			'https://github.com/stickerdaniel/saas-starter/issues/789.'
+	);
+}
+
+const ARGUMENT_RULES: Readonly<Record<ArgumentRule, { fate: string; path: string }>> = {
+	'added-required': {
+		fate: 'is required now and did not exist',
+		path: 'To add a key, ship it as optional and send it, then require it.'
+	},
+	'removed-required': {
+		fate: 'is gone and was required',
+		path: 'To remove a key, make it optional and stop sending it, then remove it.'
+	}
+};
+
+function reportBrokenArguments(commit: string, broken: readonly BrokenArgument[]): void {
+	console.error(
+		'convex-consumer-compat: these functions would reject calls from deployed app code.\n'
+	);
+	for (const [identifier, breaks] of Map.groupBy(broken, (entry) => entry.reference.identifier)) {
+		for (const line of new Set(
+			breaks.map(({ key, rule }) => `  ${identifier}: argument ${key} ${ARGUMENT_RULES[rule].fate}`)
+		)) {
+			console.error(line);
+		}
+		console.error(
+			referencedFrom(
+				commit,
+				breaks.map(({ reference }) => reference)
+			)
+		);
+	}
+	const paths = [...new Set(broken.map(({ rule }) => ARGUMENT_RULES[rule].path))];
+	console.error(
+		`\nSplit the change into two releases.\n${paths.join('\n')}\n` +
+			'Ship the second release only after the first one is deployed and no open tab,\n' +
+			'pending scheduled job or rollback build still uses the old arguments. This\n' +
+			'check cannot see that.'
+	);
+}
+
 export async function main(): Promise<void> {
 	const baseline = resolveBaseline();
 	if (!baseline) {
@@ -668,9 +769,11 @@ export async function main(): Promise<void> {
 		process.exit(0);
 	}
 
-	const head = await discover(workingTree());
+	const headTree = workingTree();
+	const head = await discover(headTree);
 	const workingTreeUnresolved = head.references.unresolved;
-	const base = await discover(commitTree(baseline.commit));
+	const baseTree = commitTree(baseline.commit);
+	const base = await discover(baseTree);
 	const baselineConsumers = base.references;
 	if (workingTreeUnresolved.length > 0 || baselineConsumers.unresolved.length > 0) {
 		console.error(
@@ -724,41 +827,24 @@ export async function main(): Promise<void> {
 		new Set(required.map((ref) => ref.identifier))
 	);
 	const broken = brokenReferences(required, promised, available);
+	const promisedKeys = argumentKeysAt(baseTree, base.layout);
+	const availableKeys = argumentKeysAt(headTree, head.layout);
+	const brokenKeys = brokenArguments(required, promisedKeys, availableKeys);
+	const identifiers = [...new Set(required.map((ref) => ref.identifier))];
+	const compared = identifiers.filter((id) => promisedKeys.has(id) && availableKeys.has(id)).length;
+	console.log(
+		`convex-consumer-compat: compared the argument keys of ${compared} of ${identifiers.length} referenced functions.`
+	);
 
-	if (broken.length === 0) {
+	if (broken.length === 0 && brokenKeys.length === 0) {
 		console.log(
-			`convex-consumer-compat: ${new Set(required.map((r) => r.identifier)).size} referenced functions still published unchanged.`
+			`convex-consumer-compat: ${identifiers.length} referenced functions still published unchanged.`
 		);
 		process.exit(0);
 	}
 
-	const byIdentifier = new Map<string, Reference[]>();
-	for (const ref of broken) {
-		byIdentifier.set(ref.identifier, [...(byIdentifier.get(ref.identifier) ?? []), ref]);
-	}
-
-	console.error('convex-consumer-compat: deployed app code would lose these functions.\n');
-	for (const [identifier, refs] of byIdentifier) {
-		const was = promised.get(identifier)!;
-		const now = available.get(identifier);
-		const fate = !now
-			? 'no longer exported'
-			: now.kind !== was.kind
-				? `now a ${now.kind}, was a ${was.kind}`
-				: `now ${now.visibility}, was ${refs[0]!.visibility}`;
-		console.error(`  ${identifier}: ${fate}`);
-		console.error(
-			`    referenced at ${baseline.commit.slice(0, 8)} from ${[...new Set(refs.map((r) => r.file))].join(', ')}`
-		);
-	}
-	console.error(
-		'\nConvex deploys before the app build, stale browser tabs outlive both, and a\n' +
-			'platform rollback restores old app code against the new backend. Keep the old\n' +
-			'name published exactly as it was. An alias to the new implementation is\n' +
-			'enough. Remove it only after no supported client, running action or pending\n' +
-			'scheduled job can call it. See\n' +
-			'https://github.com/stickerdaniel/saas-starter/issues/789.'
-	);
+	if (broken.length > 0) reportLostFunctions(baseline.commit, broken, promised, available);
+	if (brokenKeys.length > 0) reportBrokenArguments(baseline.commit, brokenKeys);
 	process.exit(1);
 }
 

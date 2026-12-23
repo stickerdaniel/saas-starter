@@ -845,3 +845,86 @@ describe('Convex compatibility across layouts', () => {
 		COMPAT_CASE_TIMEOUT_MS
 	);
 });
+
+describe('Convex argument compatibility', () => {
+	type Keys = Readonly<Record<string, 'required' | 'optional'>>;
+	const release = (viewer: Keys, start: Keys = {}) =>
+		workspaceCheckout({
+			...APP,
+			'src/lib/confect/__goldens__/registrations.json': JSON.stringify({
+				columns: ['visibility', 'kind', 'args digest', 'returns digest', 'args keys'],
+				modules: {
+					jobs: { start: ['public', 'mutation', '', '', start] },
+					users: { viewer: ['public', 'query', '', '', viewer] }
+				}
+			})
+		});
+
+	it(
+		'fails a head that requires a new key and drops a required one',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(release({ name: 'required' }));
+				const baseline = fixture.commit('Baseline');
+				fixture.checkout(release({ team: 'required' }, { unreferenced: 'required' }));
+				fixture.commit('Head');
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(1);
+				expect(output).toContain('users:viewer: argument team is required now and did not exist');
+				expect(output).toContain('users:viewer: argument name is gone and was required');
+				expect(output).toContain(
+					`referenced at ${baseline.slice(0, 8)} from apps/web/src/routes/+page.ts`
+				);
+				expect(output).toContain('Split the change into two releases.');
+				expect(output).not.toContain('jobs:start');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	it(
+		'passes both releases of an added and a removed key',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(release({ name: 'required' }));
+				fixture.commit('Baseline');
+				const releases: Keys[] = [{ name: 'optional', team: 'optional' }, { team: 'required' }];
+				for (const keys of releases) {
+					fixture.checkout(release(keys));
+					fixture.commit('Release');
+
+					const { status, output } = fixture.run();
+					expect(status, output).toBe(0);
+					expect(output).toContain('compared the argument keys of 1 of 4 referenced functions.');
+				}
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+
+	it(
+		'passes a baseline whose golden has no key column',
+		() => {
+			withLayoutFixture((fixture) => {
+				fixture.checkout(
+					workspaceCheckout({
+						...APP,
+						'src/lib/confect/__goldens__/registrations.json': JSON.stringify({
+							columns: ['visibility', 'kind', 'args digest', 'returns digest'],
+							modules: { users: { viewer: ['public', 'query', '', ''] } }
+						})
+					})
+				);
+				fixture.commit('Baseline');
+				fixture.checkout(release({ team: 'required' }));
+				fixture.commit('Head');
+
+				const { status, output } = fixture.run();
+				expect(status, output).toBe(0);
+				expect(output).toContain('compared the argument keys of 0 of 4 referenced functions.');
+			});
+		},
+		COMPAT_CASE_TIMEOUT_MS
+	);
+});

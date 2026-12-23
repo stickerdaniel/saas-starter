@@ -48,6 +48,8 @@ describe('the tests set', () => {
 		expect(
 			[
 				'eslint/without-type-information.ts',
+				'packages/backend/confect/__goldens__/http-responses.json',
+				'packages/backend/confect/__goldens__/registrations.json',
 				'packages/backend/confect/admin/auditLog/queries.spec.ts',
 				'packages/backend/confect/admin/auditLog/queries.test.ts',
 				'packages/backend/convex/schema.spec.ts',
@@ -58,6 +60,7 @@ describe('the tests set', () => {
 			].filter(inTests(workspaceTree))
 		).toEqual([
 			'eslint/without-type-information.ts',
+			'packages/backend/confect/__goldens__/registrations.json',
 			'packages/backend/confect/admin/auditLog/queries.test.ts',
 			'packages/backend/convex/schema.spec.ts',
 			'packages/ui/src/components/ui/button/button.spec.ts',
