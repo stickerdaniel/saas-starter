@@ -36,13 +36,14 @@ const IMAGE_MODULE_PATH = join(ROOT, 'src/lib/components/og-image-url.generated.
 const MESSAGES_PATH = join(ROOT, '../../packages/product-config/src/i18n/en.json');
 const FIGURE_DIR = join(ROOT, 'src/lib/components/desk-computer');
 const FIGURE_SVG = join(FIGURE_DIR, 'desk-computer.svg');
-// Everything that changes what the card shows: the figure, its theme colours, the
-// headline font and this recorder's layout. hero.tagline joins them in hashPreviewSources.
+const TOKENS_PATH = join(ROOT, '../../packages/ui/src/components/ui/tokens.css');
+// Everything that changes what the card shows: the figure, the headline font and this
+// recorder's layout. hero.tagline and the theme's custom properties join them in
+// hashPreviewSources.
 const PREVIEW_SOURCES = [
 	join(FIGURE_DIR, 'DeskComputer.svelte'),
 	FIGURE_SVG,
 	join(FIGURE_DIR, 'desk-computer.ts'),
-	join(ROOT, '../../packages/ui/src/components/ui/tokens.css'),
 	join(ROOT, 'scripts/marketing-fonts.ts'),
 	import.meta.filename
 ];
@@ -71,6 +72,8 @@ const heroTagline = (): string =>
 /** Hash of everything the preview shows: the hero headline, the figure, theme, font and layout. */
 export function hashPreviewSources(): string {
 	const hash = createHash('sha256').update(heroTagline());
+	for (const [property] of readFileSync(TOKENS_PATH, 'utf8').matchAll(/--[\w-]+:[^;{}]+;/g))
+		hash.update(property);
 	for (const file of PREVIEW_SOURCES) hash.update(readFileSync(file));
 	return hash.digest('hex').slice(0, 8);
 }
