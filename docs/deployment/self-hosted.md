@@ -127,7 +127,7 @@ The Caddy image tag is a hash of `docker/caddy.Dockerfile`, `docker/Caddyfile` a
 
 The same steps apply to a change of `backend.memory` or `backend.environment`.
 
-The backend is offline while the stack replaces its container. In the CI rehearsal, which replaces the container on the same image, the backend's public address answered no request for V18_SECONDS seconds. The web app keeps running, but its Convex calls fail during that time.
+The backend is offline while the stack replaces its container. The web app keeps running. Its Convex calls fail during that time. The CI rehearsal replaces the container on the same image. The backend's public address answered no request for V18_SECONDS seconds in that rehearsal.
 
 ### Image pruning
 
@@ -175,34 +175,40 @@ cd apps/web && bunx convex export --include-file-storage --path backup.zip
 
 with the variables of [Backend variables](#backend-variables) set. Without `--include-file-storage` the export leaves out the stored files. A backend on Postgres keeps its documents in that database and its stored files on the backend volume: back up both.
 
-Restore a backup into the existing volume, because a deploy refuses a volume that was removed and created again under the same name.
+Restore a backup into the existing volume. A deploy refuses a volume that was removed and created again under the same name.
 
 ### Lost stack state
 
-The state store records which resources belong to the stack. When the store answers but holds no record of the stage, a deploy can stop with this message:
+The state store records which resources belong to the stack. A deploy can stop with this message when the store answers but holds no record of the stage:
 
 ```text
 Cannot adopt resource '<id>' (<type>): it exists in the cloud but is not owned by this stack/stage/logical-id. Re-run with `--adopt` (or wrap the effect in `adopt(true)`) to take it over.
 ```
 
-The message means that the resource exists and that the stack has no record of owning it. The stack looks up 2 kinds of resources this way:
+The message means the resource exists and the stack has no record of owning it. These 2 kinds of resources give the message after a lost state:
 
 | Resource                                               | Looked up by                                                                                          |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `BackendData` and `ProxyData`, the Docker volumes      | the volume names `<name>-prod-backend-data` and `<name>-prod-proxy-data`                              |
 | `Backend`, the deployment with Convex Cloud as backend | the default production deployment of the project in `CONVEX_PROJECT_ID`, whatever the deployment name |
 
-A lost state gives this message. A volume name that another stack uses gives the same message, so the message alone does not prove a lost state. The refused deploy leaves the containers, the volumes and the web release unchanged.
+The network, the containers and the web service carry labels of the stack. A deploy takes them over without the message.
 
-1. Confirm that the state of the stage is lost and that each named resource belongs to this stage. For a volume, `docker volume inspect <volume> --format '{{json .Labels}}'` prints the stack and the stage that created it.
-2. Set the `production` variable `DEPLOY_ADOPT=1` and run one deploy with the settings of the last successful deploy. The run takes the named resources over, records them in the state and publishes the web release. It keeps the volumes and their data.
+Another stack's volume with the same name gives the same message. The message alone does not prove a lost state.
+
+The refused deploy leaves the containers, the volumes and the web release unchanged for a managed backend. The refused `ProxyData` stops only the Caddy container in a stage with an external backend and `proxy: 'caddy'`. The deploy still pushes the functions, runs `AfterPush` and publishes the web release. It then ends with an error. Existing containers and volumes stay unchanged in both cases.
+
+1. Confirm that the stage's state is lost. Confirm that each named resource belongs to this stage.
+   - Docker volumes: `docker volume inspect <volume> --format '{{json .Labels}}'` prints the stack and the stage that created the volume.
+   - Convex Cloud: the message names `'Backend' (Convex.Deployment)`, not the deployment's name. Compare `CONVEX_PROJECT_ID` and the name of the production deployment in the Convex dashboard before step 2. `DEPLOY_ADOPT=1` takes over another project's production deployment if `CONVEX_PROJECT_ID` holds that project's id. The deploy then pushes this app's functions to that deployment and overwrites its `SITE_URL` and `CAPABILITY_PROFILE` environment variables.
+2. Set the `production` variable `DEPLOY_ADOPT=1`. Run one deploy with the settings of the last successful deploy. The deploy takes over the named resources, records them in the state and publishes the web release. It keeps the volumes and their data.
 3. Delete `DEPLOY_ADOPT`.
 
 A stage with an external backend and an external proxy has no stack volume. Its next deploy takes over its own service and network without `DEPLOY_ADOPT`.
 
-CI rehearses 2 forms of this recovery: a managed backend with Caddy, and an external backend with an external proxy. The recovery with Convex Cloud as the backend is not rehearsed.
+CI rehearses 2 forms of this recovery: a managed backend with Caddy, and an external backend with an external proxy. CI does not rehearse recovery with Convex Cloud as the backend.
 
-The message `Docker volume '<volume>' no longer matches the recorded physical generation` is a different case. The state is present, but the volume was removed and created again under its name. `DEPLOY_ADOPT` does not help there.
+The message `Docker volume '<volume>' no longer matches the recorded physical generation` is a different case. The state is present. The volume was removed and created again under its name. `DEPLOY_ADOPT` does not help there.
 
 ## Preview host
 
