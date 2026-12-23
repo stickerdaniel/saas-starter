@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import {
 	appendFileSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync
 } from 'node:fs';
@@ -67,10 +69,13 @@ const LIVE_UPDATE_MS = 30_000;
 const UNKNOWN_STAGE = 'selfhost-pr-1';
 const VERSION_PATH = '/_app/version.json';
 const HANDLER_PATH = '/.well-known/e2e-config.json';
+const BACKEND_VERSION_PATH = '/version';
 const MARKER_PATH = '/selfhost-marker.txt';
 const MARKER_FILE = path.join(WEB_ROOT, 'static', MARKER_PATH);
 const HOOK_FILE = path.join(WEB_ROOT, 'src', 'hooks.server.ts');
 const HOOK_ANCHOR = 'export const handle = sequence(';
+const PRODUCT_FILE = path.join(INFRA_ROOT, 'product.ts');
+const BACKEND_SETTING_ANCHOR = '\t\tenvironment: {';
 const MIGRATION_FILE = path.join(REPO_ROOT, MIGRATION_GATE);
 const CANARY_NAMES = ['AUTH_E2E_TEST_SECRET', 'SENTRY_AUTH_TOKEN'] as const;
 const CLOUD_CREDENTIALS =
@@ -90,6 +95,7 @@ const UPDATE_FAILED =
 
 const PREPARED = /^(created|updated)\b/;
 const FOREIGN_REVISION = '1'.padStart(40, '0');
+const STACK_VOLUMES = ['BackendData', 'ProxyData'] as const;
 
 export type VerdictId =
 	| 'V1'
@@ -108,6 +114,8 @@ export type VerdictId =
 	| 'V14'
 	| 'V15'
 	| 'V16'
+	| 'V17'
+	| 'V18'
 	| 'A8';
 
 export type SharedVerdictId = 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6';
@@ -173,6 +181,28 @@ const plannedPart = (log: string, expected: Readonly<Record<string, string>>) =>
 		`plan ${actual.map(([fqn, action]) => `${fqn} ${action}`).join(', ')}`
 	] as const;
 };
+
+const unchangedPart = (
+	name: string,
+	before: string | null | undefined,
+	after: string | null | undefined
+) =>
+	[
+		Boolean(before) && before === after,
+		`${name} ${before || 'unknown'} -> ${after || 'unknown'}`
+	] as const;
+
+const markerPart = (name: string, marker: string, served: string | null) =>
+	[
+		served === marker,
+		`${name} ${served === marker ? 'served' : `not served (${served ?? 'nothing'})`}`
+	] as const;
+
+const sessionPart = (moment: string, before: boolean, after: boolean) =>
+	[
+		before && after,
+		`session ${before ? 'read' : 'not read'} before, ${after ? 'read' : 'not read'} after ${moment}`
+	] as const;
 
 export const nanos = (timestamp: string) => {
 	const match = /^(.+?)(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(timestamp);
@@ -623,6 +653,7 @@ export interface Identity {
 	readonly image: string;
 	readonly data: string;
 	readonly proxy: string;
+	readonly proxyData: string;
 }
 
 export function appOnlyRelease(observed: {
@@ -631,10 +662,7 @@ export function appOnlyRelease(observed: {
 	readonly after: Identity;
 }): Verdict {
 	const same = (key: keyof Identity) =>
-		[
-			observed.before[key] !== '' && observed.before[key] === observed.after[key],
-			`${key} ${observed.before[key] || 'unknown'} -> ${observed.after[key] || 'unknown'}`
-		] as const;
+		unchangedPart(key, observed.before[key], observed.after[key]);
 	return {
 		id: 'V10',
 		name: 'An application release leaves the backend, its volume and the proxy alone',
@@ -701,8 +729,7 @@ export function missingSeed(observed: {
 		(line) => line.fqn === 'AfterPush' && line.text.includes(SEED_REFUSED)
 	);
 	const { marker, recovery } = observed;
-	const markerPart = (served: string | null) =>
-		served === marker ? 'served' : `not served (${served ?? 'nothing'})`;
+	const recovered = markerPart('its marker', marker, recovery.served);
 	return {
 		id: 'V15',
 		name: 'A preview without its admin password keeps the web release, and the password recovers it',
@@ -711,10 +738,133 @@ export function missingSeed(observed: {
 				observed.exit !== 0 && pushed && refused,
 				`exit ${observed.exit}, Pushing functions ${pushed ? 'present' : 'absent'}, AfterPush ${refused ? 'refused' : 'did not refuse'} the preview without a seeded admin`
 			],
-			[observed.served === marker, `previous marker ${markerPart(observed.served)}`],
+			markerPart('previous marker', marker, observed.served),
+			[recovery.exit === 0 && recovered[0], `recovery exit ${recovery.exit}, ${recovered[1]}`]
+		]
+	};
+}
+
+export interface Standing extends Identity {
+	readonly served: string | null;
+	readonly task: string | undefined;
+	readonly signedIn: boolean;
+}
+
+const refusedAdoption = (log: string, fqn: string) =>
+	lines(log).some(
+		(line) =>
+			line.fqn === fqn &&
+			FAILED.test(line.text) &&
+			line.text.includes(`OwnedBySomeoneElse: Cannot adopt resource '${fqn}'`)
+	);
+
+export function recoveredStage(observed: {
+	readonly before: Standing;
+	readonly refused: Deploy & { readonly after: Standing };
+	readonly adopted: {
+		readonly exit: number;
+		readonly marker: string;
+		readonly after: Standing;
+		readonly probeExit: number;
+	};
+	readonly next: Deploy;
+}): Verdict {
+	const { before, refused, adopted, next } = observed;
+	const accepted = STACK_VOLUMES.filter((fqn) => !refusedAdoption(refused.log, fqn));
+	return {
+		id: 'V17',
+		name: "A deploy without the stage's state changes nothing on the engine, and a deploy with adoption recovers the stage",
+		parts: [
 			[
-				recovery.exit === 0 && recovery.served === marker,
-				`recovery exit ${recovery.exit}, its marker ${markerPart(recovery.served)}`
+				refused.exit !== 0 && accepted.length === 0,
+				`exit ${refused.exit} without state, ${accepted.length === 0 ? `refused ${STACK_VOLUMES.join(' and ')}` : `did not refuse ${accepted.join(' and ')}`}`
+			],
+			...(['served', 'task', 'backend', 'image', 'data', 'proxy', 'proxyData'] as const).map(
+				(key) => unchangedPart(`refused ${key}`, before[key], refused.after[key])
+			),
+			sessionPart('the refusal', before.signedIn, refused.after.signedIn),
+			[adopted.exit === 0, `exit ${adopted.exit} with adoption`],
+			markerPart('its marker', adopted.marker, adopted.after.served),
+			[adopted.probeExit === 0, `probe exit ${adopted.probeExit}`],
+			...(['data', 'proxyData'] as const).map((key) =>
+				unchangedPart(`adopted ${key}`, before[key], adopted.after[key])
+			),
+			sessionPart('the adoption', before.signedIn, adopted.after.signedIn),
+			[next.exit === 0, `exit ${next.exit} of the next deploy`],
+			plannedPart(next.log, {
+				Backend: 'noop',
+				BackendData: 'noop',
+				Proxy: 'noop',
+				ProxyData: 'noop'
+			})
+		]
+	};
+}
+
+export function retakenService(observed: {
+	readonly exit: number;
+	readonly marker: string;
+	readonly served: string | null;
+	readonly service: { readonly before: string; readonly after: string };
+	readonly probeExit: number;
+}): Verdict {
+	return {
+		id: 'V17',
+		name: "A deploy without the stage's state takes its own service and network over",
+		parts: [
+			[observed.exit === 0, `exit ${observed.exit} without state or adoption`],
+			unchangedPart('service', observed.service.before, observed.service.after),
+			markerPart('its marker', observed.marker, observed.served),
+			[observed.probeExit === 0, `probe exit ${observed.probeExit}`]
+		]
+	};
+}
+
+function longestSilence({ samples }: Poll) {
+	const last = samples.at(-1);
+	if (!last || failedSample(last)) return undefined;
+	const answers = samples.filter((sample) => !failedSample(sample)).map(({ at, ms }) => at + ms);
+	return answers
+		.slice(1)
+		.map((end, index) => {
+			const from = answers[index] ?? end;
+			return { from, ms: end - from };
+		})
+		.reduce<{ readonly from: number; readonly ms: number } | undefined>(
+			(longest, silence) => (longest && longest.ms >= silence.ms ? longest : silence),
+			undefined
+		);
+}
+
+export function replacedBackend(
+	observed: Deploy & {
+		readonly before: Identity & { readonly signedIn: boolean };
+		readonly after: Identity & { readonly signedIn: boolean };
+		readonly probeExit: number;
+		readonly poll: Poll;
+	}
+): Verdict {
+	const { before, after } = observed;
+	const silence = longestSilence(observed.poll);
+	return {
+		id: 'V18',
+		name: 'A changed backend setting replaces the backend container and keeps its volume and the data',
+		parts: [
+			[observed.exit === 0, `exit ${observed.exit}`],
+			plannedPart(observed.log, { Backend: 'replace', BackendData: 'noop' }),
+			[
+				before.backend !== '' && after.backend !== '' && before.backend !== after.backend,
+				`backend ${before.backend || 'unknown'} -> ${after.backend || 'unknown'}`
+			],
+			unchangedPart('image', before.image, after.image),
+			unchangedPart('data', before.data, after.data),
+			sessionPart('the replacement', before.signedIn, after.signedIn),
+			[observed.probeExit === 0, `probe exit ${observed.probeExit}`],
+			[
+				silence !== undefined,
+				silence === undefined
+					? 'Convex origin did not answer again'
+					: `Convex origin answered no request for ${(silence.ms / 1000).toFixed(1)} s from ${new Date(silence.from).toISOString()}`
 			]
 		]
 	};
@@ -836,12 +986,8 @@ export interface Holding {
 }
 
 const heldParts = (stage: string, before: Holding, after: Holding) =>
-	(['task', 'backend', 'data'] as const).map(
-		(key) =>
-			[
-				before[key] !== '' && before[key] === after[key],
-				`${stage} ${key} ${before[key] || 'unknown'} -> ${after[key] || 'unknown'}`
-			] as const
+	(['task', 'backend', 'data'] as const).map((key) =>
+		unchangedPart(`${stage} ${key}`, before[key], after[key])
 	);
 
 export function undisturbedNeighbour(observed: {
@@ -1256,13 +1402,17 @@ async function relabeled(run: Run, base: string, revision: string): Promise<stri
 	}
 }
 
-async function deploy(run: Run, change: () => () => void, image?: string): Promise<Deploy> {
+async function deploy(
+	run: Run,
+	change: () => () => void,
+	{ image, args = [] }: { readonly image?: string; readonly args?: readonly string[] } = {}
+): Promise<Deploy> {
 	const undo = change();
 	try {
 		const web =
 			run.shape === 'external' ? { DEPLOY_WEB_IMAGE: image ?? (await buildImage(run)) } : {};
 		const child = Bun.spawn(
-			[process.execPath, path.join(INFRA_ROOT, 'deploy.ts'), '--stage', run.stage.name],
+			[process.execPath, path.join(INFRA_ROOT, 'deploy.ts'), '--stage', run.stage.name, ...args],
 			{
 				cwd: REPO_ROOT,
 				env: { ...run.env, ...web },
@@ -1284,6 +1434,12 @@ async function deploy(run: Run, change: () => () => void, image?: string): Promi
 	}
 }
 
+const probe = ({ stage, sha, env }: Run): number =>
+	Bun.spawnSync(
+		[process.execPath, path.join(INFRA_ROOT, 'probe.ts'), '--stage', stage.name, '--sha', sha],
+		{ cwd: REPO_ROOT, env, stdout: 'inherit', stderr: 'inherit' }
+	).exitCode;
+
 const unchanged = () => () => undefined;
 
 const writeMarker = (marker: string) => () => {
@@ -1301,21 +1457,35 @@ const crashAtStart = (marker: string) => () => {
 	};
 };
 
-export function plantThrowingHook(source: string, marker: string): string {
-	const matches = source.split(HOOK_ANCHOR).length - 1;
+function plantAfter(file: string, source: string, anchor: string, text: string): string {
+	const matches = source.split(anchor).length - 1;
 	if (matches !== 1)
 		throw new Error(
-			`apps/web/src/hooks.server.ts no longer matches the plant: "${HOOK_ANCHOR}" occurs ${matches} times.`
+			`${path.relative(REPO_ROOT, file)} no longer matches the plant: "${anchor}" occurs ${matches} times.`
 		);
-	return source.replace(
+	return source.replace(anchor, () => `${anchor}${text}`);
+}
+
+export const plantThrowingHook = (source: string, marker: string): string =>
+	plantAfter(
+		HOOK_FILE,
+		source,
 		HOOK_ANCHOR,
-		() => `${HOOK_ANCHOR}
+		`
 	async ({ event, resolve }) => {
 		if (!building) throw new Error('${marker}');
 		return resolve(event);
 	},`
 	);
-}
+
+export const plantBackendSetting = (source: string): string =>
+	plantAfter(PRODUCT_FILE, source, BACKEND_SETTING_ANCHOR, " SELFHOST_REHEARSAL: 'replaced',");
+
+const changeBackendSetting = () => {
+	const product = readFileSync(PRODUCT_FILE, 'utf8');
+	writeFileSync(PRODUCT_FILE, plantBackendSetting(product));
+	return () => writeFileSync(PRODUCT_FILE, product);
+};
 
 const failEveryRequest = (marker: string) => () => {
 	const hook = readFileSync(HOOK_FILE, 'utf8');
@@ -1512,11 +1682,13 @@ function identity(stage: Stage): Identity {
 		}
 	};
 	const backend = backendName(stage, PRODUCT);
+	const proxy = `${PRODUCT.name}-${stage.name}-proxy`;
 	return {
 		backend: inspect(['inspect', '--format', '{{.Id}}', backend]),
 		image: inspect(['inspect', '--format', '{{.Image}}', backend]),
 		data: inspect(['volume', 'inspect', '--format', '{{.CreatedAt}}', `${backend}-data`]),
-		proxy: inspect(['inspect', '--format', '{{.Id}}', `${PRODUCT.name}-${stage.name}-proxy`])
+		proxy: inspect(['inspect', '--format', '{{.Id}}', proxy]),
+		proxyData: inspect(['volume', 'inspect', '--format', '{{.CreatedAt}}', `${proxy}-data`])
 	};
 }
 
@@ -1563,8 +1735,35 @@ function readKnobs(stage: Stage): Knobs {
 	};
 }
 
+const stateDir = (stage: Stage) =>
+	path.join(INFRA_ROOT, '.alchemy', 'state', STACK_NAME, stage.name);
+
+export async function withoutState<T extends { readonly exit: number }>(
+	dir: string,
+	aside: string,
+	recover: () => Promise<T>
+): Promise<T> {
+	mkdirSync(path.dirname(aside), { recursive: true });
+	renameSync(dir, aside);
+	let recovered = false;
+	try {
+		const result = await recover();
+		recovered = result.exit === 0;
+		return result;
+	} finally {
+		if (recovered) rmSync(aside, { recursive: true });
+		else {
+			rmSync(dir, { recursive: true, force: true });
+			renameSync(aside, dir);
+		}
+	}
+}
+
+const loseState = <T extends { readonly exit: number }>(stage: Stage, recover: () => Promise<T>) =>
+	withoutState(stateDir(stage), path.join(INFRA_ROOT, '.alchemy', 'aside', stage.name), recover);
+
 function stateFiles(run: Run): string {
-	const dir = path.join(INFRA_ROOT, '.alchemy', 'state', STACK_NAME, run.stage.name);
+	const dir = stateDir(run.stage);
 	return existsSync(dir)
 		? readdirSync(dir, { recursive: true, withFileTypes: true })
 				.filter((item) => item.isFile())
@@ -1579,7 +1778,7 @@ async function refusedRelease(run: Run, image: string, reason: string) {
 	const attempt = await deploy(
 		run,
 		planted(() => plantFunction(marker)),
-		image
+		{ image }
 	);
 	return {
 		...attempt,
@@ -1714,10 +1913,7 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 			);
 			markerLog = attempt.log;
 			const current = runningTask(stage);
-			const probe = Bun.spawnSync(
-				[process.execPath, path.join(INFRA_ROOT, 'probe.ts'), '--stage', stage.name, '--sha', sha],
-				{ cwd: REPO_ROOT, env: run.env, stdout: 'inherit', stderr: 'inherit' }
-			);
+			const probeExit = probe(run);
 			return rollout({
 				marker,
 				served: await fetchText(new URL(MARKER_PATH, stage.origin).href),
@@ -1727,7 +1923,7 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 						? { started: task(stage, current), stopped: task(stage, old) }
 						: undefined,
 				poll: polled,
-				probeExit: probe.exitCode,
+				probeExit,
 				...updateStatus(stage)
 			});
 		});
@@ -1825,10 +2021,69 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 				});
 			});
 
+		const standing = async (): Promise<Standing> => ({
+			...identity(stage),
+			served: await fetchText(new URL(MARKER_PATH, stage.origin).href),
+			task: runningTask(stage),
+			signedIn: await signedIn(stage, cookie)
+		});
+
+		if (shape === 'managed')
+			await step('V17', async () => {
+				const before = await standing();
+				const recovered = `selfhost-${randomUUID()}`;
+				const { refused, ...adopted } = await loseState(stage, async () => {
+					const attempt = await deploy(run, unchanged);
+					const after = await standing();
+					const adoption = await deploy(run, writeMarker(recovered), { args: ['--adopt'] });
+					return { exit: adoption.exit, refused: { ...attempt, after } };
+				});
+				const after = await standing();
+				const probeExit = probe(run);
+				return recoveredStage({
+					before,
+					refused,
+					adopted: { ...adopted, marker: recovered, after, probeExit },
+					next: await deploy(run, writeMarker(recovered))
+				});
+			});
+
+		if (shape === 'external')
+			await step('V17', async () => {
+				const before = serviceField(stage, '{{.ID}}');
+				const recovered = `selfhost-${randomUUID()}`;
+				const { exit } = await loseState(stage, () => deploy(run, writeMarker(recovered)));
+				return retakenService({
+					exit,
+					marker: recovered,
+					served: await fetchText(new URL(MARKER_PATH, stage.origin).href),
+					service: { before, after: serviceField(stage, '{{.ID}}') },
+					probeExit: probe(run)
+				});
+			});
+
+		if (shape === 'managed')
+			await step('V18', async () => {
+				const before = await standing();
+				const { result: attempt, poll: polled } = await whilePolling(
+					checkedBackend(stage).url,
+					() => deploy(run, changeBackendSetting),
+					BACKEND_VERSION_PATH
+				);
+				return replacedBackend({
+					...attempt,
+					before,
+					after: await standing(),
+					probeExit: probe(run),
+					poll: polled
+				});
+			});
+
 		await step('V5', async () => {
 			const image = serviceField(stage, '{{.Spec.TaskTemplate.ContainerSpec.Image}}');
 			const secrets: Record<string, string> = {
 				...(selfHosted && { 'admin key': key }),
+				...(shape === 'managed' && { 'admin key after the recovery': await adminKey(run) }),
 				...(managedBackend(stage) && {
 					CONVEX_INSTANCE_SECRET: process.env.CONVEX_INSTANCE_SECRET ?? ''
 				})
