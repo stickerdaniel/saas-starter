@@ -21,6 +21,8 @@ Production deploys queue in the concurrency group `deploy-prod`; a newer push wa
 
 The resources of the row `Kept by a destroy` carry a retain policy: no destroy of stage `prod` deletes them. A destroy removes the Docker web service, and the next deploy creates it again. Never run `alchemy destroy --stage prod`.
 
+On Convex Cloud, changing `CONVEX_PROJECT_ID` requires a token that can read the stored production deployment. The next deploy moves it into the new project. Data and URL stay. The deploy fails if that deployment is unreadable. It never uses the new project's existing production deployment.
+
 ## First Admin
 
 Sign up on the site, then either set the user's role to `admin` in the Convex dashboard or run in `apps/web` (with the email you signed up with):

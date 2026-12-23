@@ -1,3 +1,21 @@
+diff --git a/lib/Deployment.js b/lib/Deployment.js
+index 0d9b4d33242362caa29acc7afb7a087ba24992ae..7853d4433f27ac93ce892c0064355463f2635f88 100644
+--- a/lib/Deployment.js
++++ b/lib/Deployment.js
+@@ -245,8 +245,11 @@ export const DeploymentProvider = () => Provider.effect(Deployment, Effect.gen(f
+             const target = yield* targetOf(id, news);
+             // Observe. The name comes first, because it survives a transfer that
+             // crashed before its state was written.
+-            let deployment = (output !== undefined ? yield* byName(output.deploymentName) : undefined) ??
+-                (yield* observe(projectId, target.reference));
++            let deployment = output !== undefined ? yield* byName(output.deploymentName) : undefined;
++            const lookupByProject = output === undefined || news.type === "preview" || output.projectId === projectId;
++            if (deployment === undefined && lookupByProject) {
++                deployment = yield* observe(projectId, target.reference);
++            }
+             // A 404 may mean another team's deployment.
+             if (deployment === undefined && output !== undefined) {
+                 yield* assertTeam(output.teamId, `deployment ${output.deploymentName}`);
 diff --git a/lib/Functions.d.ts b/lib/Functions.d.ts
 index b9c05fa3b84278cad4e8079b972c4d3e2dfbb968..4ea32f236140f42360d39ff314a246df9dd153da 100644
 --- a/lib/Functions.d.ts
@@ -93,6 +111,25 @@ index 2217738d8006b12916818634ffff85ebe817a397..1f22dbe0889b21241e87111d340640f6
 +export const providers = () => Layer.effect(Providers, Provider.collection([StageDatabase, StageStorage])).pipe(Layer.provide(Layer.mergeAll(StageDatabaseProvider(), StageStorageProvider())), Layer.provideMerge(SelfHosted.providers()), Layer.provideMerge(Cloud.providers()), Layer.provideMerge(AWS.providers()));
  //# sourceMappingURL=Providers.js.map
 \ No newline at end of file
+diff --git a/src/Deployment.ts b/src/Deployment.ts
+index c84eed9e519514dfbdf480b40728526a7db38361..4d665c4076a385e61431826b0a77d800da17bcd6 100644
+--- a/src/Deployment.ts
++++ b/src/Deployment.ts
+@@ -388,8 +388,12 @@ export const DeploymentProvider = () =>
+           // Observe. The name comes first, because it survives a transfer that
+           // crashed before its state was written.
+           let deployment =
+-            (output !== undefined ? yield* byName(output.deploymentName) : undefined) ??
+-            (yield* observe(projectId, target.reference));
++            output !== undefined ? yield* byName(output.deploymentName) : undefined;
++          const lookupByProject =
++            output === undefined || news.type === "preview" || output.projectId === projectId;
++          if (deployment === undefined && lookupByProject) {
++            deployment = yield* observe(projectId, target.reference);
++          }
+ 
+           // A 404 may mean another team's deployment.
+           if (deployment === undefined && output !== undefined) {
 diff --git a/src/EnvironmentVariables.ts b/src/EnvironmentVariables.ts
 index dcbd53084d33eb6103d16db0411bc85c85d6b462..81a8e6151f3f9a1ab4b66ad8b9a87a3a65b6f687 100644
 --- a/src/EnvironmentVariables.ts
