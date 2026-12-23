@@ -1,12 +1,17 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import * as clack from '@clack/prompts';
-import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, readlink, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assertSupportedNodeVersion, type CliRuntime } from '../src/index.js';
+import { assertSupportedNodeVersion, LINK_SKILLS_COMMAND, type CliRuntime } from '../src/index.js';
 import { DEFAULT_TEMPLATE_SHA } from '../src/options.js';
-import { createStagingTarget, publishStagedTarget, updateMarker } from '../src/target.js';
+import {
+	createStagingTarget,
+	publishStagedTarget,
+	updateMarker,
+	writeLinks
+} from '../src/target.js';
 import { runSetupAndInstall } from '../src/process.js';
 import type { PromptAdapter } from '../src/prompts.js';
 import {
@@ -335,7 +340,12 @@ describe('template profiles', () => {
 		signal: AbortSignal,
 		entries: TarFixtureEntry[],
 		args: string[],
-		given: { setup?: number; install?: number; company?: string } = {}
+		given: {
+			setup?: number;
+			install?: number;
+			company?: string;
+			writeLinks?: typeof writeLinks;
+		} = {}
 	) {
 		const { parent, messages, cli } = await fixtureIo(signal);
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue(responseFromBuffer(tarGz(entries)));
@@ -349,6 +359,7 @@ describe('template profiles', () => {
 		);
 		const code = await cli(projectArguments, {
 			...stagingIn(parent),
+			...(given.writeLinks && { writeLinks: given.writeLinks }),
 			runSetupAndInstall: async (input) => {
 				staging = input.target;
 				return await runSetupAndInstall({
@@ -373,6 +384,7 @@ describe('template profiles', () => {
 		});
 		const [setup, ...installs] = children;
 		return {
+			parent,
 			code,
 			messages,
 			setup: setup!,
@@ -410,6 +422,43 @@ describe('template profiles', () => {
 		}
 	);
 
+	const SKILL_LINK = path.join('project', '.claude', 'skills', 'example');
+
+	async function expectLinkedSkill(parent: string): Promise<void> {
+		const link = path.join(parent, SKILL_LINK);
+		expect((await lstat(link)).isSymbolicLink()).toBe(true);
+		expect((await readlink(link)).replaceAll('\\', '/')).toBe('../../.agents/skills/example');
+		expect(await readFile(path.join(link, 'SKILL.md'), 'utf8')).toBe('# Skill\n');
+	}
+
+	it('creates a project that holds each skill once, behind a link', async ({ signal }) => {
+		const { parent, code, messages } = await runProfile(signal, validTemplateEntries(), []);
+
+		expect(code).toBe(0);
+		await expectLinkedSkill(parent);
+		expect(messages.join('\n')).not.toContain('symbolic links');
+	});
+
+	it('creates the project without skill links where the system refuses them, and names the command that adds them', async ({
+		signal
+	}) => {
+		const refused = Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+		const { parent, code, messages } = await runProfile(signal, validTemplateEntries(), [], {
+			writeLinks: (target, archive, linkSignal) =>
+				writeLinks(target, archive, linkSignal, async () => {
+					throw refused;
+				})
+		});
+
+		expect(code).toBe(0);
+		await expect(markerAt(path.join(parent, 'project'))).resolves.toMatchObject({ state: 'ready' });
+		expect(await readdir(path.join(parent, 'project', '.claude', 'skills'))).toEqual([]);
+		expect(messages).toContain(LINK_SKILLS_COMMAND);
+
+		execSync(LINK_SKILLS_COMMAND, { cwd: path.join(parent, 'project') });
+		await expectLinkedSkill(parent);
+	});
+
 	it('leaves the test suite out with --without-tests and hands setup the extracted files', async ({
 		signal
 	}) => {
@@ -434,8 +483,7 @@ describe('template profiles', () => {
 			'.agents/skills/example/SKILL.md',
 			'scripts/executable.ts',
 			'src/example.test.ts',
-			'CLAUDE.md',
-			'.claude/skills/example/SKILL.md'
+			'CLAUDE.md'
 		]);
 		expect(run.installs).toEqual([['install'], ['install', '--frozen-lockfile']]);
 		await expect(lstat(path.dirname(run.list!))).rejects.toMatchObject({ code: 'ENOENT' });

@@ -262,7 +262,10 @@ describe('format-only static checks', () => {
 
 	// A Windows checkout with core.symlinks=false materializes the tracked link as an
 	// ordinary file holding its target's path, and there is nothing to expand there.
-	it.skipIf(!lstatSync(path.join(ROOT, '.claude/skills/upstream-sync')).isSymbolicLink())(
+	const skillLink = lstatSync(path.join(ROOT, '.claude/skills/upstream-sync'), {
+		throwIfNoEntry: false
+	});
+	it.skipIf(!skillLink?.isSymbolicLink())(
 		'expands a symlinked directory for every scope except format',
 		() => {
 			const link = '.claude/skills/upstream-sync';

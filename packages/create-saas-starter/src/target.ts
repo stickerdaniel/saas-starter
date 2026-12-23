@@ -13,6 +13,7 @@ import {
 	rename,
 	rm,
 	stat,
+	symlink,
 	unlink
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -358,7 +359,8 @@ export async function publishStagedTarget(
 			await rename(staging, plan.path);
 			return {};
 		}
-		for (const entry of (await readdir(staging)).filter((entry) => entry !== SCAFFOLD_MARKER)) {
+		const entries = (await readdir(staging)).filter((entry) => entry !== SCAFFOLD_MARKER);
+		for (const entry of entries.sort()) {
 			throwIfAborted(signal);
 			await copy(path.join(staging, entry), path.join(plan.path, entry), {
 				recursive: true,
@@ -430,6 +432,28 @@ export async function writeArchive(
 		);
 		throwIfAborted(signal);
 	}
+}
+
+export async function writeLinks(
+	target: string,
+	archive: Pick<ValidatedArchive, 'links'>,
+	signal: AbortSignal,
+	link: typeof symlink = symlink
+): Promise<'linked' | 'refused'> {
+	for (const entry of archive.links) {
+		throwIfAborted(signal);
+		const destination = archivePathForTarget(target, entry.path);
+		await mkdir(path.dirname(destination), { recursive: true, mode: 0o755 });
+		try {
+			await link(entry.target, destination, 'dir');
+		} catch (error) {
+			if (['EPERM', 'ENOTSUP'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+				return 'refused';
+			}
+			throw error;
+		}
+	}
+	return 'linked';
 }
 
 /**

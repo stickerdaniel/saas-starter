@@ -41,6 +41,7 @@ import {
 	validateArchiveTargetPaths,
 	writeArchive,
 	writeArchiveList,
+	writeLinks,
 	type ScaffoldMarker,
 	type ScaffoldPhase
 } from './target.js';
@@ -62,6 +63,7 @@ export interface CliRuntime {
 	publishStagedTarget: typeof publishStagedTarget;
 	runSetupAndInstall: typeof runSetupAndInstall;
 	updateMarker: typeof updateMarker;
+	writeLinks: typeof writeLinks;
 }
 
 const defaultIo: CliIo = {
@@ -77,7 +79,8 @@ const defaultRuntime: CliRuntime = {
 	createStagingTarget,
 	publishStagedTarget,
 	runSetupAndInstall,
-	updateMarker
+	updateMarker,
+	writeLinks
 };
 
 export interface InterruptEmitter {
@@ -92,6 +95,8 @@ export function listenForInterrupt(
 	emitter.on('SIGINT', listener);
 	return () => emitter.off('SIGINT', listener);
 }
+
+export const LINK_SKILLS_COMMAND = `node -e "for (const entry of fs.readdirSync('.agents/skills', { withFileTypes: true })) if (entry.isDirectory()) fs.symlinkSync('../../.agents/skills/' + entry.name, '.claude/skills/' + entry.name, 'dir')"`;
 
 const minimumNodeVersion = [22, 22, 2] as const;
 
@@ -225,6 +230,7 @@ export async function runCli(
 		recoveryPath = staging;
 		validateArchiveTargetPaths(staging, archive);
 		await writeArchive(staging, archive, controller.signal);
+		const links = await runtime.writeLinks(staging, archive, controller.signal);
 		const omission: Omission | undefined =
 			options.without.length > 0
 				? { sets: options.without, archiveList: await writeArchiveList(staging, archive) }
@@ -298,6 +304,12 @@ export async function runCli(
 		io.stdout(
 			'The generated README lists the seeded local test account. Use it only for local development.'
 		);
+		if (links === 'refused') {
+			io.stderr(
+				'Warning: The system refused symbolic links, so .claude/skills is empty and Claude Code finds no project skills. On Windows, turn on Developer Mode. Then run this command in the project:'
+			);
+			io.stderr(LINK_SKILLS_COMMAND);
+		}
 		const reminder = legalReminder(options);
 		if (reminder) io.stdout(reminder);
 		return 0;
