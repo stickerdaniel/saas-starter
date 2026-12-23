@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import type { HandleServerError } from '@sveltejs/kit/hooks';
 import type * as Sentry from '@sentry/sveltekit';
@@ -60,6 +60,10 @@ function reportedEvents(): Sentry.Event[] {
 			.map(([, payload]) => payload as Sentry.Event)
 	);
 }
+
+beforeEach(() => {
+	envelopes.length = 0;
+});
 
 afterAll(async () => {
 	await (await loadSentry())?.close();
