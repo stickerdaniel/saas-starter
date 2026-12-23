@@ -1483,8 +1483,16 @@ export const plantBackendSetting = (source: string): string =>
 
 const changeBackendSetting = () => {
 	const product = readFileSync(PRODUCT_FILE, 'utf8');
+	const targetFile = path.join(INFRA_ROOT, 'targets', 'docker.ts');
+	const target = readFileSync(targetFile, 'utf8');
+	const moved = target.replace("'/convex/data'", "'/convex/moved'");
+	if (moved === target) throw new Error('infra/targets/docker.ts holds no data mount to move.');
 	writeFileSync(PRODUCT_FILE, plantBackendSetting(product));
-	return () => writeFileSync(PRODUCT_FILE, product);
+	writeFileSync(targetFile, moved);
+	return () => {
+		writeFileSync(PRODUCT_FILE, product);
+		writeFileSync(targetFile, target);
+	};
 };
 
 const failEveryRequest = (marker: string) => () => {
