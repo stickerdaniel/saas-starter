@@ -58,20 +58,23 @@ describe('lazy support loading', () => {
 		window.dispatchEvent(new Event('load'));
 		expect(requestIdleCallback).toHaveBeenCalledOnce();
 		idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
-		await vi.waitFor(() => expect(document.body.textContent).toContain('Support ready'));
+		await vi.dynamicImportSettled();
+		expect(document.body.textContent).toContain('Support ready');
 	});
 
 	it('opens immediately when the visitor clicks before the page finishes loading', async () => {
 		renderLauncher();
 		document.querySelector('button')?.click();
-		await vi.waitFor(() => expect(document.body.textContent).toContain('Support ready'));
+		await vi.dynamicImportSettled();
+		expect(document.body.textContent).toContain('Support ready');
 		expect(goto).toHaveBeenCalledWith('/en?support=open', { reset: false });
 	});
 
 	it('loads a direct support link without waiting for page assets or idle time', async () => {
 		window.history.replaceState({}, '', '/en?support=open');
 		renderLauncher();
-		await vi.waitFor(() => expect(document.body.textContent).toContain('Support ready'));
+		await vi.dynamicImportSettled();
+		expect(document.body.textContent).toContain('Support ready');
 		expect(requestIdleCallback).not.toHaveBeenCalled();
 	});
 

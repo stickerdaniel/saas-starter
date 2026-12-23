@@ -68,7 +68,7 @@ function button(name: string): HTMLButtonElement | undefined {
 	);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
 	unhandledRejections.length = 0;
 	process.on('unhandledRejection', recordRejection);
 	const client = {
@@ -83,6 +83,7 @@ beforeEach(() => {
 		target: document.body,
 		props: { client, content: CustomerSupport, contentProps: {} }
 	});
+	await vi.dynamicImportSettled();
 });
 
 afterEach(async () => {
@@ -93,19 +94,13 @@ afterEach(async () => {
 });
 
 async function expectCaptureErrorRecovery(): Promise<void> {
-	const screenshot = await vi.waitFor(() => {
-		const action = button('Screenshot');
-		expect(action).toBeDefined();
-		return action!;
-	});
-	screenshot.click();
+	expect(button('Screenshot')).toBeDefined();
+	button('Screenshot')!.click();
+	await vi.dynamicImportSettled();
 
-	const dialog = await vi.waitFor(() => {
-		const element = document.querySelector('[role="alertdialog"]');
-		expect(element, 'capture-error dialog').not.toBeNull();
-		return element!;
-	});
-	const title = document.getElementById(dialog.getAttribute('aria-labelledby')!);
+	const dialog = document.querySelector('[role="alertdialog"]');
+	expect(dialog, 'capture-error dialog').not.toBeNull();
+	const title = document.getElementById(dialog!.getAttribute('aria-labelledby')!);
 	expect(title?.textContent).toBe(en.support.screenshot.error.title);
 	expect(
 		document.querySelector(`[role="dialog"][aria-label="${en.support.screenshot.aria_label}"]`)
@@ -149,13 +144,12 @@ describe('customer support screenshot editor', () => {
 		await expectCaptureErrorRecovery();
 
 		button(en.support.screenshot.error.retry)!.click();
+		await vi.dynamicImportSettled();
 
-		await vi.waitFor(() =>
-			expect(
-				document.querySelector('[data-testid="screenshot-editor-ready"]'),
-				'editor after retry'
-			).not.toBeNull()
-		);
+		expect(
+			document.querySelector('[data-testid="screenshot-editor-ready"]'),
+			'editor after retry'
+		).not.toBeNull();
 		expect(document.querySelector('[role="alertdialog"]')).toBeNull();
 	});
 });

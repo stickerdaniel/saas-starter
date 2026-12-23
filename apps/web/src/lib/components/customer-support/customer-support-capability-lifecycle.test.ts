@@ -200,9 +200,8 @@ describe('customer support capability lifecycle', () => {
 		await tick();
 
 		expect(feedbackLauncher().disabled).toBe(false);
-		await vi.waitFor(() =>
-			expect(document.querySelector('[data-testid="support-message-send"]')).not.toBeNull()
-		);
+		await vi.dynamicImportSettled();
+		expect(document.querySelector('[data-testid="support-message-send"]')).not.toBeNull();
 		expect(document.body.textContent).not.toContain(en.support.chatbar.disclosure);
 	});
 
@@ -213,9 +212,8 @@ describe('customer support capability lifecycle', () => {
 			billing: { usable: false, reason: 'unavailable' },
 			ai: { usable: false, reason: 'unavailable' }
 		});
-		await vi.waitFor(() =>
-			expect(document.querySelector('[data-testid="support-message-send"]')).not.toBeNull()
-		);
+		await vi.dynamicImportSettled();
+		expect(document.querySelector('[data-testid="support-message-send"]')).not.toBeNull();
 
 		expect(state.signInVisitor).not.toHaveBeenCalled();
 	});
