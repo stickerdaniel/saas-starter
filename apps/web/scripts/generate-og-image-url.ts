@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const IMAGE_PATH = resolve(import.meta.dirname!, '../static/og-image.png');
+export const IMAGE_PATH = resolve(import.meta.dirname!, '../static/og-image.png');
 const OUTPUT_PATH = resolve(
 	import.meta.dirname!,
 	'../src/lib/components/og-image-url.generated.ts'
@@ -34,8 +34,10 @@ export const renderModule = (hash: string): string => `// GENERATED FILE — do 
 export const OG_IMAGE_URL = '/og-image.png?v=${hash}';
 `;
 
-if (import.meta.main) {
+export function stampImageUrl() {
 	const hash = hashImage(readFileSync(IMAGE_PATH));
 	writeFileSync(OUTPUT_PATH, renderModule(hash));
 	console.log(`Wrote ${OUTPUT_PATH} for /og-image.png?v=${hash}`);
 }
+
+if (import.meta.main) stampImageUrl();
