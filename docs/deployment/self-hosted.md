@@ -127,7 +127,7 @@ The Caddy image tag is a hash of `docker/caddy.Dockerfile`, `docker/Caddyfile` a
 
 The same steps apply to a change of `backend.memory` or `backend.environment`.
 
-The backend is offline while the stack replaces its container. The web app keeps running. Its Convex calls fail during that time. The backend's public address answered no request for 0.8 to 0.9 seconds in 3 CI runs using the same image and a small test database. A new image can migrate the database when it starts. The backend stays offline until that migration ends, so an upgrade can take longer.
+The backend is offline while the stack replaces its container. The web app keeps running. Its Convex calls fail during that time. The backend's public address answered no request for 0.8 to 1.0 seconds in 4 CI runs using the same image and a small test database. A new image can migrate the database when it starts. The backend stays offline until that migration ends, so an upgrade can take longer.
 
 ### Image pruning
 
