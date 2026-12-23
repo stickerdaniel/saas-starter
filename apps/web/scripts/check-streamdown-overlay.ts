@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { expect } from '@playwright/test';
-import { runFixtureCheck } from './fixture-browser.ts';
+import { expect, runFixtureCheck } from './fixture-browser.ts';
 
 // Streamdown's fullscreen overlay is a global rule keyed on `data-expanded`, an attribute
 // other libraries set too: Sonner marks every toast with it while the stack is hovered.
