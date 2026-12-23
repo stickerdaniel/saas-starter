@@ -3,13 +3,23 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type Page } from '@playwright/test';
+import {
+	chromium,
+	expect as playwrightExpect,
+	type Browser,
+	type Page,
+	type Request
+} from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-export const operationTimeout = 10_000;
+export const operationTimeout = 60_000;
+export const shutdownTimeout = 10_000;
+const checkTimeout = 300_000;
+
+export const expect = playwrightExpect.configure({ timeout: operationTimeout });
 
 async function deadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,6 +33,44 @@ async function deadline<T>(promise: Promise<T>, ms: number, label: string): Prom
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+function failStalledLoads(page: Page, fail: (error: Error) => void) {
+	const pending = new Set<Request>();
+	let loading = false;
+	let stalled: ReturnType<typeof setTimeout> | undefined;
+	const restart = () => {
+		clearTimeout(stalled);
+		if (!loading) return;
+		stalled = setTimeout(() => {
+			const urls = Array.from(pending, (request) => request.url());
+			fail(
+				new Error(
+					`Page load stalled: no request finished for ${operationTimeout}ms while waiting for ${urls.slice(0, 5).join(', ') || 'the fixture script to finish'}`
+				)
+			);
+		}, operationTimeout);
+	};
+	const settle = (request: Request) => {
+		pending.delete(request);
+		restart();
+	};
+	const stop = () => {
+		loading = false;
+		restart();
+	};
+	page.on('request', (request) => {
+		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+			pending.clear();
+			loading = true;
+		}
+		pending.add(request);
+		restart();
+	});
+	page.on('requestfinished', settle);
+	page.on('requestfailed', settle);
+	page.on('load', stop);
+	page.on('close', stop);
 }
 
 /**
@@ -48,11 +96,6 @@ export async function runFixtureCheck({
 	let stopping = false;
 	let workFinished = false;
 	let passed = false;
-	// Last resort for a stuck third-party shutdown, after both closes have been attempted.
-	const hardDeadline = setTimeout(() => {
-		console.error(`${label} exceeded its overall shutdown deadline`);
-		process.exit(1);
-	}, 120_000);
 	try {
 		await deadline(
 			(async () => {
@@ -102,7 +145,7 @@ export async function runFixtureCheck({
 									if (new URL(request.url ?? '/', 'http://fixture').pathname !== '/') return next();
 									response.setHeader('Content-Type', 'text/html');
 									response.end(
-										`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title></head><body><div id="app"></div><script type="module">import {mount} from '/node_modules/svelte/src/index-client.js';import App from '/${fixture}';import '/src/routes/layout.css';mount(App,{target:document.getElementById('app'),props:Object.fromEntries(new URLSearchParams(location.search))});</script></body></html>`
+										`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title></head><body><div id="app"></div><script type="module" onerror="reportError(new Error('The fixture script failed to load'))">import {mount} from '/node_modules/svelte/src/index-client.js';import App from '/${fixture}';import '/src/routes/layout.css';mount(App,{target:document.getElementById('app'),props:Object.fromEntries(new URLSearchParams(location.search))});</script></body></html>`
 									);
 								});
 							}
@@ -126,34 +169,71 @@ export async function runFixtureCheck({
 					await browser.close();
 					return;
 				}
-				const page = await browser.newPage({
-					viewport: { width: 1280, height: 800 },
-					reducedMotion: 'reduce'
-				});
+				const page = await deadline(
+					browser.newPage({
+						viewport: { width: 1280, height: 800 },
+						reducedMotion: 'reduce'
+					}),
+					operationTimeout,
+					'Opening the browser page'
+				);
 				page.setDefaultTimeout(operationTimeout);
-				page.setDefaultNavigationTimeout(30_000);
-				const errors: string[] = [];
-				page.on('pageerror', (error) => errors.push(error.message));
-				await run(page, `http://127.0.0.1:${address.port}`);
-				assert.deepEqual(errors, [], 'The real fixture must not raise browser errors');
+				page.setDefaultNavigationTimeout(0);
+				const broken = Promise.withResolvers<never>();
+				const failedRequests: string[] = [];
+				page.on('response', (response) => {
+					if (response.status() >= 400)
+						failedRequests.push(`${response.url()} (${response.status()})`);
+				});
+				page.on('requestfailed', (request) =>
+					failedRequests.push(`${request.url()} (${request.failure()?.errorText})`)
+				);
+				page.on('pageerror', (error) =>
+					broken.reject(
+						new Error(
+							[
+								`The real fixture must not raise browser errors: ${error.message}`,
+								...failedRequests
+							].join('\n'),
+							{ cause: error }
+						)
+					)
+				);
+				failStalledLoads(page, broken.reject);
+				const origin = `http://127.0.0.1:${address.port}`;
+				// Chromium drops its open connections, loopback included, whenever a network
+				// interface of the host changes, so Playwright fetches from Vite in its place.
+				await page.route(`${origin}/**`, async (route) => {
+					try {
+						await route.fulfill({ response: await route.fetch({ timeout: 0, maxRetries: 3 }) });
+					} catch (error) {
+						broken.reject(error);
+					}
+				});
+				await Promise.race([run(page, origin), broken.promise]);
 			})().finally(() => {
 				workFinished = true;
 			}),
-			90_000,
+			checkTimeout,
 			label
 		);
 		passed = true;
 	} finally {
 		stopping = true;
+		// Last resort for a stuck third-party shutdown, after both closes have been attempted.
+		const hardDeadline = setTimeout(() => {
+			console.error(`${label} exceeded its overall shutdown deadline`);
+			process.exit(1);
+		}, 3 * shutdownTimeout);
 		const cleanup = await Promise.allSettled([
 			deadline(
 				Promise.resolve().then(() => browser?.close()),
-				operationTimeout,
+				shutdownTimeout,
 				'Browser shutdown'
 			),
 			deadline(
 				Promise.resolve().then(() => server?.close()),
-				operationTimeout,
+				shutdownTimeout,
 				'Vite shutdown'
 			)
 		]);

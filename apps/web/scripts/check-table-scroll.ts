@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { expect, type Page } from '@playwright/test';
-import { operationTimeout, runFixtureCheck } from './fixture-browser.ts';
+import type { Page } from '@playwright/test';
+import { expect, runFixtureCheck } from './fixture-browser.ts';
 
 const tolerance = 2;
 
@@ -46,8 +46,7 @@ async function check(page: Page) {
 	await page.mouse.wheel(0, 240);
 	await expect
 		.poll(async () => initial.firstRow.top - (await page.evaluate(geometry)).firstRow.top, {
-			message: 'Scrolling the table must bring different rows into view',
-			timeout: operationTimeout
+			message: 'Scrolling the table must bring different rows into view'
 		})
 		.toBeGreaterThan(150);
 	const scrolled = await page.evaluate(geometry);
@@ -156,8 +155,7 @@ async function checkPageFlow(page: Page) {
 	await page.mouse.wheel(0, 240);
 	await expect
 		.poll(async () => initial.firstRowTop - (await measure()).firstRowTop, {
-			message: 'Scrolling over the table in page flow must bring different rows into view',
-			timeout: operationTimeout
+			message: 'Scrolling over the table in page flow must bring different rows into view'
 		})
 		.toBeGreaterThan(150);
 	const scrolled = await measure();
