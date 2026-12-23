@@ -210,6 +210,21 @@ describe('Convex Cloud deployment of a stage', () => {
 		});
 	});
 
+	it('is found again in its own project after a refused move', async () => {
+		await deployed('prod', 1, 'stand-in-1');
+		cloud.remove('stand-in-1');
+		expect((await deploy('prod', 2)).output).toContain('DeploymentVanished');
+		cloud.add(1);
+		await deployed('prod', 1, 'stand-in-2');
+	});
+
+	it('is the existing preview of the new project when a preview expired', async () => {
+		await deployed('pr-4', 1, 'stand-in-1');
+		cloud.remove('stand-in-1');
+		cloud.add(2, 'preview', 'preview/pr-4');
+		await deployed('pr-4', 2, 'stand-in-2');
+	});
+
 	it('is created again when a preview expired', async () => {
 		await deployed('pr-4', 1, 'stand-in-1');
 		cloud.remove('stand-in-1');
