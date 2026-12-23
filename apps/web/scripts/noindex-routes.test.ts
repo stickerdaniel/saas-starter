@@ -3,17 +3,18 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROUTES_ROOT = path.resolve('src/routes/[[lang]]');
+const PAGE_COMPONENT = /^\+page(?:@.*)?\.svelte$/;
 
-// Recursively collect every +page.svelte under a route group directory.
+// Recursively collect every page component under a route group directory.
 function collectPages(dir: string): string[] {
 	if (!fs.existsSync(dir)) return [];
 	const entries = fs.readdirSync(dir, { recursive: true, withFileTypes: true });
 	return entries
-		.filter((entry) => entry.isFile() && entry.name === '+page.svelte')
+		.filter((entry) => entry.isFile() && PAGE_COMPONENT.test(entry.name))
 		.map((entry) => path.join(entry.parentPath, entry.name));
 }
 
-// True when a +page.svelte imports the SEOHead component at all.
+// True when a page component imports the SEOHead component at all.
 function usesSeoHead(source: string): boolean {
 	return /SEOHead/.test(source);
 }
@@ -26,7 +27,7 @@ function passesNoindex(source: string): boolean {
 }
 
 describe('private route noindex', () => {
-	it('every (auth), app, and admin +page.svelte using SEOHead passes noindex', () => {
+	it('every (auth), app, and admin page using SEOHead passes noindex', () => {
 		const privatePages = [
 			...collectPages(path.join(ROUTES_ROOT, '(auth)')),
 			...collectPages(path.join(ROUTES_ROOT, 'app')),
@@ -43,7 +44,7 @@ describe('private route noindex', () => {
 		}
 	});
 
-	it('no (marketing) +page.svelte passes noindex', () => {
+	it('no (marketing) page passes noindex', () => {
 		const marketingPages = collectPages(path.join(ROUTES_ROOT, '(marketing)'));
 
 		// Fail loudly if the globbing finds nothing, instead of passing vacuously.

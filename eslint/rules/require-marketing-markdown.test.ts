@@ -4,6 +4,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import rule from './require-marketing-markdown.js';
 
+const PAGE_FILES = [
+	'+page.svelte',
+	'+page@.svelte',
+	'+page@[[lang]].svelte',
+	'+page@(marketing).svelte'
+];
+
 function createContext(filename: string) {
 	const report = vi.fn();
 
@@ -26,7 +33,7 @@ describe('require-marketing-markdown rule', () => {
 		}
 	});
 
-	it('reports when a marketing page is missing a sibling page.md.ts file', () => {
+	it.each(PAGE_FILES)('reports a marketing %s without a sibling page.md.ts', (pageFile) => {
 		const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'marketing-rule-'));
 		tempDirs.push(tempDir);
 
@@ -37,7 +44,7 @@ describe('require-marketing-markdown rule', () => {
 			'[[lang]]',
 			'(marketing)',
 			'privacy',
-			'+page.svelte'
+			pageFile
 		);
 
 		fs.mkdirSync(path.dirname(pagePath), { recursive: true });

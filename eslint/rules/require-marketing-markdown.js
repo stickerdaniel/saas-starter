@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const MARKETING_ROUTE_SEGMENT = `${path.sep}src${path.sep}routes${path.sep}[[lang]]${path.sep}(marketing)${path.sep}`;
+const PAGE_COMPONENT = /^\+page(?:@.*)?\.svelte$/;
 
 export default {
 	meta: {
@@ -18,7 +19,7 @@ export default {
 		const filename = context.filename ?? context.getFilename();
 
 		const shouldCheck =
-			filename.endsWith(`${path.sep}+page.svelte`) && filename.includes(MARKETING_ROUTE_SEGMENT);
+			PAGE_COMPONENT.test(path.basename(filename)) && filename.includes(MARKETING_ROUTE_SEGMENT);
 
 		if (!shouldCheck) {
 			return {};
