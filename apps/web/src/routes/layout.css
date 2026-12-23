@@ -194,6 +194,12 @@
 }
 
 @layer base {
+	html {
+		@media (pointer: fine) {
+			overscroll-behavior-y: none;
+		}
+	}
+
 	html.auth-shell-bg,
 	body.auth-shell-bg {
 		background-color: var(--sidebar);
