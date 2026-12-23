@@ -297,7 +297,8 @@ function main() {
 		lastSynced,
 		syncedAt: (marker?.syncedAt as string) || null,
 		excluded: (marker?.excluded as unknown[]) || [],
-		...(marker?.omitted !== undefined && { omitted: marker.omitted })
+		...(marker?.omitted !== undefined && { omitted: marker.omitted }),
+		...(marker?.omittedPaths !== undefined && { omittedPaths: marker.omittedPaths })
 	};
 
 	// Write path (opt-in): persist the marker after a successful sync.

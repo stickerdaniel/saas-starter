@@ -7,7 +7,10 @@
  * security-only tool: all enhancements are candidates. Each commit gets a priority
  * tag (security highest) and the divergence categories it touches, and nothing is
  * filtered out by default, so every commit stays in view. A commit whose files all belong to
- * the path sets the marker's `omitted` names gets the label `omitted-only` and stays listed.
+ * the path sets the marker's `omitted` names or to the starter directories and files its
+ * `omittedPaths` lists gets the label `omitted-only` and stays listed. An `omittedPaths` entry
+ * that matches no starter path, or that covers a starter path this project still tracks, stops
+ * the script.
  *
  * Unit of review = the first-parent commit on upstream's default branch. Upstream lands
  * each PR as one such commit, a squash or a merge commit, so each is the canonical, net,
@@ -189,13 +192,48 @@ function changeRecords(output: string): ChangeRecord[] {
 	return records;
 }
 
-/** A commit whose every side lies in the sets this project omits; it still gets reviewed. */
+function isStringList(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+}
+
+/** Whether `entry` names `path` itself or a directory that holds it. */
+function covers(entry: string, path: string): boolean {
+	const name = entry.replace(/\/$/, '');
+	return path === name || path.startsWith(`${name}/`);
+}
+
+function omittedPathProblems(
+	omittedPaths: readonly string[],
+	starterPaths: ReadonlySet<string>,
+	projectPaths: ReadonlySet<string>
+): string[] {
+	return omittedPaths.flatMap((entry) => {
+		const covered = [...starterPaths].filter((path) => covers(entry, path));
+		if (covered.length === 0) {
+			return [`${JSON.stringify(entry)} matches no path of the starter. Correct or remove it.`];
+		}
+		const kept = covered.find((path) => projectPaths.has(path));
+		return kept === undefined
+			? []
+			: [
+					`${JSON.stringify(entry)} covers ${kept}, which this project still has. List only removed paths.`
+				];
+	});
+}
+
+/** A commit whose every side lies in the sets or paths this project omits; it still gets reviewed. */
 export function isOmittedOnly(
 	sides: readonly ChangeSide[],
-	omitted: readonly PathSetName[]
+	omitted: readonly PathSetName[],
+	omittedPaths: readonly string[] = []
 ): boolean {
 	return (
-		sides.length > 0 && sides.every(({ path, layout }) => inPathSets(TREES[layout], path, omitted))
+		sides.length > 0 &&
+		sides.every(
+			({ path, layout }) =>
+				inPathSets(TREES[layout], path, omitted) ||
+				omittedPaths.some((entry) => covers(entry, path))
+		)
 	);
 }
 
@@ -246,6 +284,32 @@ function main() {
 		console.error(`${MARKER} has an invalid omitted list: ${JSON.stringify(omitted)}`);
 		process.exit(1);
 	}
+	const omittedPaths = marker?.omittedPaths ?? [];
+	if (!isStringList(omittedPaths)) {
+		console.error(
+			`${MARKER} has an invalid omittedPaths list: ${JSON.stringify(omittedPaths)}. ` +
+				'It must be an array of starter directories and files.'
+		);
+		process.exit(1);
+	}
+	if (omittedPaths.length > 0) {
+		const paths = (args: string[]) =>
+			gitOutput(['-C', root, ...args, '-z'], false)
+				.split('\0')
+				.filter(Boolean);
+		const starterPaths = [base, 'upstream/main'].flatMap((revision) =>
+			paths(['ls-tree', '-r', '--name-only', revision])
+		);
+		const problems = omittedPathProblems(
+			omittedPaths,
+			new Set(starterPaths),
+			new Set(paths(['ls-files']))
+		);
+		if (problems.length > 0) {
+			console.error(`${MARKER} has invalid omittedPaths entries:\n  ${problems.join('\n  ')}`);
+			process.exit(1);
+		}
+	}
 
 	// Oldest-first first-parent commits since base, merge commits included; %x09 = tab field
 	// sep. The full SHA only matches excluded entries; output keeps the short one.
@@ -284,7 +348,7 @@ function main() {
 			files: records.length,
 			categories: categoriesFor(sides),
 			alreadyExcluded: isExcluded(fullSha, excluded),
-			...(isOmittedOnly(sides, omitted) && { omittedOnly: true })
+			...(isOmittedOnly(sides, omitted, omittedPaths) && { omittedOnly: true })
 		};
 	});
 

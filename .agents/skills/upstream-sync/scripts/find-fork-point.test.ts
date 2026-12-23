@@ -336,10 +336,14 @@ describe('find-fork-point', () => {
 		expect(r.stdout).toBe('');
 	});
 
-	it('keeps the omitted field when --mark-synced records a sync', () => {
+	it('keeps the omitted fields when --mark-synced records a sync', () => {
 		const fork = cloneAt('mark-omitted', shas.u2);
 		writeFiles(fork, {
-			'.upstream-sync.json': JSON.stringify({ forkPoint: shas.u2, omitted: ['tests'] })
+			'.upstream-sync.json': JSON.stringify({
+				forkPoint: shas.u2,
+				omitted: ['tests'],
+				omittedPaths: ['packages/cli/']
+			})
 		});
 		commitAll(fork, 'chore: record setup');
 
@@ -354,7 +358,8 @@ describe('find-fork-point', () => {
 		expect(JSON.parse(readFileSync(join(fork, '.upstream-sync.json'), 'utf-8'))).toMatchObject({
 			forkPoint: shas.u2,
 			lastSynced: shas.u3,
-			omitted: ['tests']
+			omitted: ['tests'],
+			omittedPaths: ['packages/cli/']
 		});
 	});
 
@@ -459,6 +464,81 @@ describe('find-fork-point', () => {
 				'fix: app and its test'
 			]);
 			expect(omits.count).toBe(keeps.commits.length);
+		});
+	});
+
+	describe('a project that removed starter paths', () => {
+		beforeEach(() => {
+			writeFiles(upstream, {
+				'packages/api/index.ts': CLI_SOURCE,
+				'packages/api-client/index.ts': 'export const client = 1;\n',
+				'docs/api.md': '# API\n'
+			});
+			shas.u4 = commitAll(upstream, 'feat: add the api');
+		});
+
+		function consumer(name: string, marker: Record<string, unknown>): string {
+			const fork = cloneAt(name, shas.u4);
+			rmSync(join(fork, 'packages/api'), { recursive: true });
+			rmSync(join(fork, 'docs/api.md'));
+			writeFiles(fork, {
+				'.upstream-sync.json': JSON.stringify({ lastSynced: shas.u4, ...marker })
+			});
+			commitAll(fork, 'refactor: remove the api');
+			return fork;
+		}
+
+		function labels(fork: string): unknown[] {
+			const listed = bunJson(fork, LIST_CHANGES).json as {
+				commits: Array<Record<string, unknown>>;
+			};
+			return listed.commits.map(({ subject, omittedOnly }) => [subject, omittedOnly]);
+		}
+
+		it('labels only commits whose every path is removed or in an omitted set', () => {
+			writeFiles(upstream, { 'packages/api/index.ts': 'v2\n', 'docs/api.md': 'v2\n' });
+			commitAll(upstream, 'fix: api and its page');
+			writeFiles(upstream, { 'packages/api/new.ts': 'v1\n', 'src/app.test.ts': 'v1\n' });
+			commitAll(upstream, 'feat: api file and an app test');
+			writeFiles(upstream, { 'packages/api/index.ts': 'v3\n', 'src/app.ts': 'v3\n' });
+			commitAll(upstream, 'fix: api and app');
+			writeFiles(upstream, { 'packages/api-client/index.ts': 'v2\n' });
+			commitAll(upstream, 'fix: client');
+
+			const omittedPaths = ['packages/api/', 'docs/api.md'];
+			expect(labels(consumer('removed', { omitted: ['tests'], omittedPaths }))).toEqual([
+				['fix: api and its page', true],
+				['feat: api file and an app test', true],
+				['fix: api and app', undefined],
+				['fix: client', undefined]
+			]);
+		});
+
+		it('does not label a rename out of a removed directory', () => {
+			git(upstream, ['mv', 'packages/api/index.ts', 'src/api.ts']);
+			commitAll(upstream, 'refactor: move the api into the app');
+
+			expect(labels(consumer('rename-out', { omittedPaths: ['packages/api'] }))).toEqual([
+				['refactor: move the api into the app', undefined]
+			]);
+		});
+
+		it.each([
+			['a value that is not a list', 'packages/api', 'invalid omittedPaths list: "packages/api"'],
+			['an entry that is not a path', ['packages/api', 1], 'invalid omittedPaths list'],
+			['a misspelled path', ['packages/api', 'packages/apy'], '"packages/apy" matches no path'],
+			['an empty entry', [''], '"" matches no path'],
+			[
+				'a path the project still has',
+				['packages'],
+				'"packages" covers packages/api-client/index.ts'
+			]
+		])('stops with a message on %s', (_, omittedPaths, message) => {
+			const r = bunRun(consumer('invalid', { omittedPaths }), LIST_CHANGES);
+
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(message);
+			expect(r.stdout).toBe('');
 		});
 	});
 
