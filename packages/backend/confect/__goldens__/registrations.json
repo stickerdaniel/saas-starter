@@ -1,229 +1,945 @@
 {
-	"columns": ["visibility", "kind", "args digest", "returns digest"],
+	"columns": ["visibility", "kind", "args digest", "returns digest", "args keys"],
 	"modules": {
 		"account/closure": {
-			"admit": ["internal", "mutation", "3b83ee450a3cde21", "bb0ebf54086bdde4"],
-			"closeAccount": ["public", "action", "3b83ee450a3cde21", "e8ddb8fa54788c02"],
-			"commit": ["internal", "mutation", "3b83ee450a3cde21", "2e28068746c2820f"],
-			"continueCleanup": ["internal", "mutation", "3b83ee450a3cde21", "bcde375ebd4cbacf"]
+			"admit": [
+				"internal",
+				"mutation",
+				"3b83ee450a3cde21",
+				"bb0ebf54086bdde4",
+				{ "userId": "required" }
+			],
+			"closeAccount": [
+				"public",
+				"action",
+				"3b83ee450a3cde21",
+				"e8ddb8fa54788c02",
+				{ "userId": "required" }
+			],
+			"commit": [
+				"internal",
+				"mutation",
+				"3b83ee450a3cde21",
+				"2e28068746c2820f",
+				{ "userId": "required" }
+			],
+			"continueCleanup": [
+				"internal",
+				"mutation",
+				"3b83ee450a3cde21",
+				"bcde375ebd4cbacf",
+				{ "userId": "required" }
+			]
 		},
 		"admin/auditLog/queries": {
-			"getAuditLogCount": ["public", "query", "7007d72b130860d8", "cddf8275afa15408"],
-			"listAuditLogs": ["public", "query", "57a27e7c5e71f924", "217ae2be5635ae39"],
-			"resolveAuditLogLastPage": ["public", "query", "644863d775dae027", "057bb8c475eaeb7e"],
-			"resolveAuditLogUser": ["public", "query", "3b83ee450a3cde21", "3f2be43c82e6bef4"]
+			"getAuditLogCount": [
+				"public",
+				"query",
+				"7007d72b130860d8",
+				"cddf8275afa15408",
+				{
+					"actionFilter": "optional",
+					"adminUserId": "optional",
+					"search": "optional",
+					"targetUserId": "optional"
+				}
+			],
+			"listAuditLogs": [
+				"public",
+				"query",
+				"57a27e7c5e71f924",
+				"217ae2be5635ae39",
+				{
+					"actionFilter": "optional",
+					"adminUserId": "optional",
+					"cursor": "optional",
+					"numItems": "required",
+					"search": "optional",
+					"sortBy": "optional",
+					"targetUserId": "optional"
+				}
+			],
+			"resolveAuditLogLastPage": [
+				"public",
+				"query",
+				"644863d775dae027",
+				"057bb8c475eaeb7e",
+				{
+					"actionFilter": "optional",
+					"adminUserId": "optional",
+					"numItems": "required",
+					"search": "optional",
+					"sortBy": "optional",
+					"targetUserId": "optional"
+				}
+			],
+			"resolveAuditLogUser": [
+				"public",
+				"query",
+				"3b83ee450a3cde21",
+				"3f2be43c82e6bef4",
+				{ "userId": "required" }
+			]
 		},
 		"admin/customerNotifications/admission": {
-			"admitObservation": ["internal", "mutation", "edc70aa247f981d1", "bcde375ebd4cbacf"]
+			"admitObservation": [
+				"internal",
+				"mutation",
+				"edc70aa247f981d1",
+				"bcde375ebd4cbacf",
+				{
+					"current": "required",
+					"firstPayment": "required",
+					"observedAt": "required",
+					"userId": "required"
+				}
+			]
 		},
 		"admin/customerNotifications/cancel": {
-			"cancelUnsentEmails": ["internal", "mutation", "2c69bcbd0d188659", "bcde375ebd4cbacf"]
+			"cancelUnsentEmails": [
+				"internal",
+				"mutation",
+				"2c69bcbd0d188659",
+				"bcde375ebd4cbacf",
+				{ "emailIds": "required" }
+			]
 		},
 		"admin/customerNotifications/send": {
-			"enqueueRecipient": ["internal", "mutation", "2783c2f3f398aadf", "00404e686415370f"],
-			"sendCancellation": ["internal", "mutation", "b2100b3d93f09f90", "bcde375ebd4cbacf"],
-			"sendNewCustomer": ["internal", "mutation", "b2100b3d93f09f90", "bcde375ebd4cbacf"]
+			"enqueueRecipient": [
+				"internal",
+				"mutation",
+				"2783c2f3f398aadf",
+				"00404e686415370f",
+				{
+					"html": "required",
+					"subject": "required",
+					"template": "required",
+					"text": "required",
+					"to": "required"
+				}
+			],
+			"sendCancellation": [
+				"internal",
+				"mutation",
+				"b2100b3d93f09f90",
+				"bcde375ebd4cbacf",
+				{ "notificationId": "required" }
+			],
+			"sendNewCustomer": [
+				"internal",
+				"mutation",
+				"b2100b3d93f09f90",
+				"bcde375ebd4cbacf",
+				{ "notificationId": "required" }
+			]
 		},
 		"admin/founderWelcome/mutations": {
-			"setFounderEmailEnabled": ["public", "mutation", "9ce3e863afcf23e6", "bcde375ebd4cbacf"],
-			"stepDown": ["public", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
-			"updateConfig": ["public", "mutation", "3a159412def7d8d5", "bcde375ebd4cbacf"],
-			"updateFounderEmailTemplate": ["public", "mutation", "df6b5bd19ce7d7d8", "bcde375ebd4cbacf"]
+			"setFounderEmailEnabled": [
+				"public",
+				"mutation",
+				"9ce3e863afcf23e6",
+				"bcde375ebd4cbacf",
+				{ "email": "required", "enabled": "required" }
+			],
+			"stepDown": ["public", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf", {}],
+			"updateConfig": [
+				"public",
+				"mutation",
+				"3a159412def7d8d5",
+				"bcde375ebd4cbacf",
+				{
+					"body": "required",
+					"name": "required",
+					"replyTo": "optional",
+					"subject": "required",
+					"title": "required"
+				}
+			],
+			"updateFounderEmailTemplate": [
+				"public",
+				"mutation",
+				"df6b5bd19ce7d7d8",
+				"bcde375ebd4cbacf",
+				{ "body": "required", "email": "required", "subject": "required" }
+			]
 		},
 		"admin/founderWelcome/queries": {
-			"getFounderEmailSettings": ["public", "query", "5151b7eb8536aa97", "a0405bc354f8ea9a"],
-			"getFounderWelcomeConfig": ["public", "query", "5151b7eb8536aa97", "2d7a03d420c8fa00"],
+			"getFounderEmailSettings": ["public", "query", "5151b7eb8536aa97", "a0405bc354f8ea9a", {}],
+			"getFounderWelcomeConfig": ["public", "query", "5151b7eb8536aa97", "2d7a03d420c8fa00", {}],
 			"getFounderWelcomeConfigInternal": [
 				"internal",
 				"query",
 				"5151b7eb8536aa97",
-				"bed6ca0041548a8d"
+				"bed6ca0041548a8d",
+				{}
 			]
 		},
 		"admin/journey/erasure": {
-			"continueErasure": ["internal", "mutation", "b078c2873cd93549", "bcde375ebd4cbacf"],
-			"erasePage": ["internal", "mutation", "310c029168906ce9", "f8e62f4d961b3962"]
+			"continueErasure": [
+				"internal",
+				"mutation",
+				"b078c2873cd93549",
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "cursor": "optional", "step": "required", "userId": "required" }
+			],
+			"erasePage": [
+				"internal",
+				"mutation",
+				"310c029168906ce9",
+				"f8e62f4d961b3962",
+				{ "cursor": "optional", "step": "required", "userId": "required" }
+			]
 		},
 		"admin/journey/sources/aiChat": {
-			"read": ["internal", "query", "5ea626106e5ebccd", "fe9f7824d139f518"]
+			"read": [
+				"internal",
+				"query",
+				"5ea626106e5ebccd",
+				"fe9f7824d139f518",
+				{
+					"episode": "required",
+					"paymentAt": "required",
+					"signupAt": "required",
+					"userId": "required",
+					"window": "required"
+				}
+			]
 		},
 		"admin/journey/sources/community": {
-			"read": ["internal", "query", "5ea626106e5ebccd", "fe9f7824d139f518"]
+			"read": [
+				"internal",
+				"query",
+				"5ea626106e5ebccd",
+				"fe9f7824d139f518",
+				{
+					"episode": "required",
+					"paymentAt": "required",
+					"signupAt": "required",
+					"userId": "required",
+					"window": "required"
+				}
+			]
 		},
 		"admin/journey/sources/support": {
-			"read": ["internal", "query", "5ea626106e5ebccd", "1adda5a7c2129c01"]
+			"read": [
+				"internal",
+				"query",
+				"5ea626106e5ebccd",
+				"1adda5a7c2129c01",
+				{
+					"episode": "required",
+					"paymentAt": "required",
+					"signupAt": "required",
+					"userId": "required",
+					"window": "required"
+				}
+			]
 		},
 		"admin/mutations": {
-			"banUser": ["public", "mutation", "756a5ab6a79627a5", "296b6c98fce8621a"],
-			"reopenAccount": ["public", "mutation", "3b83ee450a3cde21", "a94c952aa4077432"],
-			"revokeUserSessions": ["public", "mutation", "3b83ee450a3cde21", "296b6c98fce8621a"],
-			"seedFirstAdmin": ["internal", "mutation", "92a026eb059d4cf1", "70f9faba18dd41a1"],
-			"setUserRole": ["public", "mutation", "34cffabf4b8149cc", "296b6c98fce8621a"],
-			"unbanUser": ["public", "mutation", "3b83ee450a3cde21", "296b6c98fce8621a"]
+			"banUser": [
+				"public",
+				"mutation",
+				"756a5ab6a79627a5",
+				"296b6c98fce8621a",
+				{ "reason": "required", "userId": "required" }
+			],
+			"reopenAccount": [
+				"public",
+				"mutation",
+				"3b83ee450a3cde21",
+				"a94c952aa4077432",
+				{ "userId": "required" }
+			],
+			"revokeUserSessions": [
+				"public",
+				"mutation",
+				"3b83ee450a3cde21",
+				"296b6c98fce8621a",
+				{ "userId": "required" }
+			],
+			"seedFirstAdmin": [
+				"internal",
+				"mutation",
+				"92a026eb059d4cf1",
+				"70f9faba18dd41a1",
+				{ "email": "required" }
+			],
+			"setUserRole": [
+				"public",
+				"mutation",
+				"34cffabf4b8149cc",
+				"296b6c98fce8621a",
+				{ "role": "required", "userId": "required" }
+			],
+			"unbanUser": [
+				"public",
+				"mutation",
+				"3b83ee450a3cde21",
+				"296b6c98fce8621a",
+				{ "userId": "required" }
+			]
 		},
 		"admin/notificationPreferences/index": {
-			"addCustomEmail": ["public", "mutation", "92a026eb059d4cf1", "bcde375ebd4cbacf"],
-			"getJourneyRecipients": ["internal", "query", "bfb4cd2c4e41e8e9", "d23af736a6a78bb5"],
-			"getNotificationRecipientCount": ["public", "query", "a10f5208c79ad271", "cddf8275afa15408"],
+			"addCustomEmail": [
+				"public",
+				"mutation",
+				"92a026eb059d4cf1",
+				"bcde375ebd4cbacf",
+				{ "email": "required" }
+			],
+			"getJourneyRecipients": [
+				"internal",
+				"query",
+				"bfb4cd2c4e41e8e9",
+				"d23af736a6a78bb5",
+				{ "type": "required" }
+			],
+			"getNotificationRecipientCount": [
+				"public",
+				"query",
+				"a10f5208c79ad271",
+				"cddf8275afa15408",
+				{ "search": "optional", "typeFilter": "optional" }
+			],
 			"getRecipientsForNotificationType": [
 				"internal",
 				"query",
 				"bfb4cd2c4e41e8e9",
-				"58b0824194bb057c"
+				"58b0824194bb057c",
+				{ "type": "required" }
 			],
-			"listNotificationRecipients": ["public", "query", "8470dd1eb40c023d", "a6c355dc10a6f56b"],
-			"removeCustomEmail": ["public", "mutation", "92a026eb059d4cf1", "bcde375ebd4cbacf"],
+			"listNotificationRecipients": [
+				"public",
+				"query",
+				"8470dd1eb40c023d",
+				"a6c355dc10a6f56b",
+				{
+					"cursor": "optional",
+					"numItems": "required",
+					"search": "optional",
+					"sortBy": "optional",
+					"typeFilter": "optional"
+				}
+			],
+			"removeCustomEmail": [
+				"public",
+				"mutation",
+				"92a026eb059d4cf1",
+				"bcde375ebd4cbacf",
+				{ "email": "required" }
+			],
 			"resolveNotificationRecipientsLastPage": [
 				"public",
 				"query",
 				"24cefe17721b2f78",
-				"057bb8c475eaeb7e"
+				"057bb8c475eaeb7e",
+				{ "numItems": "required", "search": "optional", "typeFilter": "optional" }
 			],
-			"syncAllAdminPreferences": ["internal", "mutation", "5151b7eb8536aa97", "3b105d594b6f6b4a"],
-			"updatePreference": ["public", "mutation", "0a07f0a75f961bb3", "cddf8275afa15408"],
-			"updatePreferences": ["public", "mutation", "a3e450358f45f6fb", "cddf8275afa15408"]
+			"syncAllAdminPreferences": [
+				"internal",
+				"mutation",
+				"5151b7eb8536aa97",
+				"3b105d594b6f6b4a",
+				{}
+			],
+			"updatePreference": [
+				"public",
+				"mutation",
+				"0a07f0a75f961bb3",
+				"cddf8275afa15408",
+				{ "email": "required", "field": "required", "value": "required" }
+			],
+			"updatePreferences": [
+				"public",
+				"mutation",
+				"a3e450358f45f6fb",
+				"cddf8275afa15408",
+				{ "emails": "required", "field": "required", "value": "required" }
+			]
 		},
 		"admin/notificationPreferences/mutations": {
-			"addCustomEmail": ["public", "mutation", "92a026eb059d4cf1", "bcde375ebd4cbacf"],
-			"removeCustomEmail": ["public", "mutation", "92a026eb059d4cf1", "bcde375ebd4cbacf"],
-			"syncAllAdminPreferences": ["internal", "mutation", "5151b7eb8536aa97", "3b105d594b6f6b4a"],
-			"updatePreference": ["public", "mutation", "0a07f0a75f961bb3", "cddf8275afa15408"],
-			"updatePreferences": ["public", "mutation", "a3e450358f45f6fb", "cddf8275afa15408"]
+			"addCustomEmail": [
+				"public",
+				"mutation",
+				"92a026eb059d4cf1",
+				"bcde375ebd4cbacf",
+				{ "email": "required" }
+			],
+			"removeCustomEmail": [
+				"public",
+				"mutation",
+				"92a026eb059d4cf1",
+				"bcde375ebd4cbacf",
+				{ "email": "required" }
+			],
+			"syncAllAdminPreferences": [
+				"internal",
+				"mutation",
+				"5151b7eb8536aa97",
+				"3b105d594b6f6b4a",
+				{}
+			],
+			"updatePreference": [
+				"public",
+				"mutation",
+				"0a07f0a75f961bb3",
+				"cddf8275afa15408",
+				{ "email": "required", "field": "required", "value": "required" }
+			],
+			"updatePreferences": [
+				"public",
+				"mutation",
+				"a3e450358f45f6fb",
+				"cddf8275afa15408",
+				{ "emails": "required", "field": "required", "value": "required" }
+			]
 		},
 		"admin/notificationPreferences/queries": {
-			"getJourneyRecipients": ["internal", "query", "bfb4cd2c4e41e8e9", "d23af736a6a78bb5"],
-			"getNotificationRecipientCount": ["public", "query", "a10f5208c79ad271", "cddf8275afa15408"],
+			"getJourneyRecipients": [
+				"internal",
+				"query",
+				"bfb4cd2c4e41e8e9",
+				"d23af736a6a78bb5",
+				{ "type": "required" }
+			],
+			"getNotificationRecipientCount": [
+				"public",
+				"query",
+				"a10f5208c79ad271",
+				"cddf8275afa15408",
+				{ "search": "optional", "typeFilter": "optional" }
+			],
 			"getRecipientsForNotificationType": [
 				"internal",
 				"query",
 				"bfb4cd2c4e41e8e9",
-				"58b0824194bb057c"
+				"58b0824194bb057c",
+				{ "type": "required" }
 			],
-			"listNotificationRecipients": ["public", "query", "8470dd1eb40c023d", "a6c355dc10a6f56b"],
+			"listNotificationRecipients": [
+				"public",
+				"query",
+				"8470dd1eb40c023d",
+				"a6c355dc10a6f56b",
+				{
+					"cursor": "optional",
+					"numItems": "required",
+					"search": "optional",
+					"sortBy": "optional",
+					"typeFilter": "optional"
+				}
+			],
 			"resolveNotificationRecipientsLastPage": [
 				"public",
 				"query",
 				"24cefe17721b2f78",
-				"057bb8c475eaeb7e"
+				"057bb8c475eaeb7e",
+				{ "numItems": "required", "search": "optional", "typeFilter": "optional" }
 			]
 		},
 		"admin/queries": {
-			"getDashboardMetrics": ["public", "query", "5151b7eb8536aa97", "9fec8f9995992245"],
-			"getUserCount": ["public", "query", "ebbd33a02cc3b46b", "cddf8275afa15408"],
-			"listUsers": ["public", "query", "d2eb96603d5116a0", "dfe59c89f1ecffef"],
-			"resolveUsersLastPage": ["public", "query", "1d4c04994de31aa6", "057bb8c475eaeb7e"]
+			"getDashboardMetrics": ["public", "query", "5151b7eb8536aa97", "9fec8f9995992245", {}],
+			"getUserCount": [
+				"public",
+				"query",
+				"ebbd33a02cc3b46b",
+				"cddf8275afa15408",
+				{
+					"providerFilter": "optional",
+					"roleFilter": "optional",
+					"search": "optional",
+					"statusFilter": "optional"
+				}
+			],
+			"listUsers": [
+				"public",
+				"query",
+				"d2eb96603d5116a0",
+				"dfe59c89f1ecffef",
+				{
+					"cursor": "optional",
+					"numItems": "required",
+					"providerFilter": "optional",
+					"roleFilter": "optional",
+					"search": "optional",
+					"sortBy": "optional",
+					"statusFilter": "optional"
+				}
+			],
+			"resolveUsersLastPage": [
+				"public",
+				"query",
+				"1d4c04994de31aa6",
+				"057bb8c475eaeb7e",
+				{
+					"numItems": "required",
+					"providerFilter": "optional",
+					"roleFilter": "optional",
+					"search": "optional",
+					"sortBy": "optional",
+					"statusFilter": "optional"
+				}
+			]
 		},
 		"admin/support/mutations": {
-			"addInternalUserNote": ["public", "mutation", "e63c8c8973444af4", "bcde375ebd4cbacf"],
-			"sendAdminReply": ["public", "mutation", "123012237ef3d79e", "bcde375ebd4cbacf"],
-			"updateThreadAssignment": ["public", "mutation", "df3ac5977a6e95db", "bcde375ebd4cbacf"],
-			"updateThreadPriority": ["public", "mutation", "0608512c68ee8597", "bcde375ebd4cbacf"],
-			"updateThreadStatus": ["public", "mutation", "a4a76fcc94e97501", "bcde375ebd4cbacf"]
+			"addInternalUserNote": [
+				"public",
+				"mutation",
+				"e63c8c8973444af4",
+				"bcde375ebd4cbacf",
+				{ "content": "required", "userId": "required" }
+			],
+			"sendAdminReply": [
+				"public",
+				"mutation",
+				"123012237ef3d79e",
+				"bcde375ebd4cbacf",
+				{ "fileIds": "optional", "prompt": "required", "threadId": "required" }
+			],
+			"updateThreadAssignment": [
+				"public",
+				"mutation",
+				"df3ac5977a6e95db",
+				"bcde375ebd4cbacf",
+				{ "adminUserId": "optional", "threadId": "required" }
+			],
+			"updateThreadPriority": [
+				"public",
+				"mutation",
+				"0608512c68ee8597",
+				"bcde375ebd4cbacf",
+				{ "priority": "optional", "threadId": "required" }
+			],
+			"updateThreadStatus": [
+				"public",
+				"mutation",
+				"a4a76fcc94e97501",
+				"bcde375ebd4cbacf",
+				{ "status": "required", "threadId": "required" }
+			]
 		},
 		"admin/support/notificationDelivery": {
-			"cleanupReceipts": ["internal", "mutation", "81f31fcf04de73e1", "bcde375ebd4cbacf"],
-			"enqueueRecipient": ["internal", "mutation", "63bffc7bdadee11c", "7cb541e84f226754"]
+			"cleanupReceipts": [
+				"internal",
+				"mutation",
+				"81f31fcf04de73e1",
+				"bcde375ebd4cbacf",
+				{ "cursor": "required", "notificationId": "required" }
+			],
+			"enqueueRecipient": [
+				"internal",
+				"mutation",
+				"63bffc7bdadee11c",
+				"7cb541e84f226754",
+				{
+					"claimToken": "required",
+					"email": "required",
+					"generation": "required",
+					"isBareHandoff": "required",
+					"isReopen": "required",
+					"messages": "required",
+					"notificationId": "required",
+					"threadId": "required",
+					"userName": "required"
+				}
+			]
 		},
 		"admin/support/notifications": {
-			"cancelPendingNotification": ["internal", "mutation", "7f3f856a82776c16", "7cb541e84f226754"],
+			"cancelPendingNotification": [
+				"internal",
+				"mutation",
+				"7f3f856a82776c16",
+				"7cb541e84f226754",
+				{ "threadId": "required" }
+			],
 			"claimNotificationForSending": [
 				"internal",
 				"mutation",
 				"8150302be42e4690",
-				"aeee47b5665cbd37"
+				"aeee47b5665cbd37",
+				{ "issueToken": "optional", "notificationId": "required", "receiptProtocol": "optional" }
 			],
-			"deletePendingNotification": ["internal", "mutation", "9a5797daa4dbd749", "7cb541e84f226754"],
-			"getMessageContents": ["internal", "query", "566bd568c6532cf2", "08ce8c669820121b"],
-			"getNotificationTargetEmails": ["internal", "query", "af1b1ff81b5a406c", "58b0824194bb057c"],
-			"getRecentUserMessages": ["internal", "query", "3ccd0f488b2e5243", "58b0824194bb057c"],
-			"getSupportThread": ["internal", "query", "7f3f856a82776c16", "007ebd230df59bbf"],
-			"listLegacyNotificationClaims": ["internal", "query", "aba4a69d6728db62", "55654eea66428c2f"],
-			"recoverNotificationClaim": ["internal", "mutation", "de0ea8e3b4328065", "7cb541e84f226754"],
+			"deletePendingNotification": [
+				"internal",
+				"mutation",
+				"9a5797daa4dbd749",
+				"7cb541e84f226754",
+				{ "claimToken": "optional", "notificationId": "required" }
+			],
+			"getMessageContents": [
+				"internal",
+				"query",
+				"566bd568c6532cf2",
+				"08ce8c669820121b",
+				{ "messageIds": "required" }
+			],
+			"getNotificationTargetEmails": [
+				"internal",
+				"query",
+				"af1b1ff81b5a406c",
+				"58b0824194bb057c",
+				{ "assignedTo": "optional", "notificationType": "required" }
+			],
+			"getRecentUserMessages": [
+				"internal",
+				"query",
+				"3ccd0f488b2e5243",
+				"58b0824194bb057c",
+				{ "limit": "optional", "threadId": "required" }
+			],
+			"getSupportThread": [
+				"internal",
+				"query",
+				"7f3f856a82776c16",
+				"007ebd230df59bbf",
+				{ "threadId": "required" }
+			],
+			"listLegacyNotificationClaims": [
+				"internal",
+				"query",
+				"aba4a69d6728db62",
+				"55654eea66428c2f",
+				{ "paginationOpts": "required" }
+			],
+			"recoverNotificationClaim": [
+				"internal",
+				"mutation",
+				"de0ea8e3b4328065",
+				"7cb541e84f226754",
+				{
+					"claimToken": "required",
+					"deadline": "required",
+					"generation": "required",
+					"notificationId": "required"
+				}
+			],
 			"reschedulePendingNotification": [
 				"internal",
 				"mutation",
 				"1711c6d0a600cf6f",
-				"7cb541e84f226754"
+				"7cb541e84f226754",
+				{ "claimToken": "optional", "delayMs": "optional", "notificationId": "required" }
 			],
-			"scheduleAdminNotification": ["internal", "mutation", "f135a5f77df23ec6", "bcde375ebd4cbacf"],
-			"sendPendingAdminNotification": ["internal", "action", "90339e40e92a6978", "bcde375ebd4cbacf"]
+			"scheduleAdminNotification": [
+				"internal",
+				"mutation",
+				"f135a5f77df23ec6",
+				"bcde375ebd4cbacf",
+				{
+					"isReopen": "required",
+					"messageIds": "required",
+					"notificationType": "required",
+					"threadId": "required"
+				}
+			],
+			"sendPendingAdminNotification": [
+				"internal",
+				"action",
+				"90339e40e92a6978",
+				"bcde375ebd4cbacf",
+				{ "notificationId": "required" }
+			]
 		},
 		"admin/support/queries": {
-			"getAwaitingResponseCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408"],
-			"getThreadForAdmin": ["public", "query", "7f3f856a82776c16", "969330d4c872a4be"],
-			"listAdmins": ["public", "query", "5151b7eb8536aa97", "eb954dfaf3d485de"],
-			"listInternalUserNotes": ["public", "query", "e2d17c59d2ace079", "0acfcd796acb4734"],
-			"listMessageRoutesForAdmin": ["public", "query", "7f3f856a82776c16", "46d0b4dc2eb296ff"],
-			"listMessagesForAdmin": ["public", "query", "41992ba5b0bbfc81", "0c4eff9f3ccf00b3"],
-			"listThreadsForAdmin": ["public", "query", "be2dcdbc6890cdad", "348e13aa1974aa81"]
+			"getAwaitingResponseCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408", {}],
+			"getThreadForAdmin": [
+				"public",
+				"query",
+				"7f3f856a82776c16",
+				"969330d4c872a4be",
+				{ "threadId": "required" }
+			],
+			"listAdmins": ["public", "query", "5151b7eb8536aa97", "eb954dfaf3d485de", {}],
+			"listInternalUserNotes": [
+				"public",
+				"query",
+				"e2d17c59d2ace079",
+				"0acfcd796acb4734",
+				{ "paginationOpts": "optional", "userId": "required" }
+			],
+			"listMessageRoutesForAdmin": [
+				"public",
+				"query",
+				"7f3f856a82776c16",
+				"46d0b4dc2eb296ff",
+				{ "threadId": "required" }
+			],
+			"listMessagesForAdmin": [
+				"public",
+				"query",
+				"41992ba5b0bbfc81",
+				"0c4eff9f3ccf00b3",
+				{ "paginationOpts": "required", "streamArgs": "optional", "threadId": "required" }
+			],
+			"listThreadsForAdmin": [
+				"public",
+				"query",
+				"be2dcdbc6890cdad",
+				"348e13aa1974aa81",
+				{
+					"filter": "required",
+					"paginationOpts": "optional",
+					"search": "optional",
+					"status": "optional"
+				}
+			]
 		},
 		"aiChat/activityMigration": {
-			"runPage": ["internal", "mutation", "1383e1fdc1595d03", "bcde375ebd4cbacf"],
-			"start": ["internal", "mutation", "567f4ac803cf4d68", "016db72088fb47ff"],
-			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338"]
+			"runPage": [
+				"internal",
+				"mutation",
+				"1383e1fdc1595d03",
+				"bcde375ebd4cbacf",
+				{ "cursor": "required", "id": "required" }
+			],
+			"start": [
+				"internal",
+				"mutation",
+				"567f4ac803cf4d68",
+				"016db72088fb47ff",
+				{ "restart": "optional" }
+			],
+			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338", {}]
 		},
 		"aiChat/files": {
-			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f"],
-			"checkPreviewAccess": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
-			"getAttachmentText": ["public", "action", "14ef1120ab5b3177", "413e85261d58b45c"]
+			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f", {}],
+			"checkPreviewAccess": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf", {}],
+			"getAttachmentText": [
+				"public",
+				"action",
+				"14ef1120ab5b3177",
+				"413e85261d58b45c",
+				{ "locale": "optional", "url": "required" }
+			]
 		},
 		"aiChat/messages": {
-			"admitOutageTurn": ["internal", "mutation", "3b83ee450a3cde21", "7cb541e84f226754"],
-			"createAIResponse": ["internal", "action", "ab153c745735f7fd", "bcde375ebd4cbacf"],
-			"getFileMetadataBatch": ["public", "query", "e0f227178d8bb417", "ea1a86249a1cb0ee"],
-			"listMessages": ["public", "query", "41992ba5b0bbfc81", "0c4eff9f3ccf00b3"],
-			"sendMessage": ["public", "mutation", "123012237ef3d79e", "131ac4f6b3cc872f"]
+			"admitOutageTurn": [
+				"internal",
+				"mutation",
+				"3b83ee450a3cde21",
+				"7cb541e84f226754",
+				{ "userId": "required" }
+			],
+			"createAIResponse": [
+				"internal",
+				"action",
+				"ab153c745735f7fd",
+				"bcde375ebd4cbacf",
+				{ "promptMessageId": "required", "threadId": "required", "userId": "optional" }
+			],
+			"getFileMetadataBatch": [
+				"public",
+				"query",
+				"e0f227178d8bb417",
+				"ea1a86249a1cb0ee",
+				{ "urls": "required" }
+			],
+			"listMessages": [
+				"public",
+				"query",
+				"41992ba5b0bbfc81",
+				"0c4eff9f3ccf00b3",
+				{ "paginationOpts": "required", "streamArgs": "optional", "threadId": "required" }
+			],
+			"sendMessage": [
+				"public",
+				"mutation",
+				"123012237ef3d79e",
+				"131ac4f6b3cc872f",
+				{ "fileIds": "optional", "prompt": "required", "threadId": "required" }
+			]
 		},
 		"aiChat/threads": {
-			"backfillThreadMetadata": ["internal", "mutation", "5151b7eb8536aa97", "91f2a227ec254f1e"],
-			"createThread": ["public", "mutation", "5151b7eb8536aa97", "7f3f856a82776c16"],
-			"deleteStaleWarmThreads": ["internal", "mutation", "5151b7eb8536aa97", "519fb59a7a2d1268"],
-			"deleteThread": ["public", "mutation", "7f3f856a82776c16", "bcde375ebd4cbacf"],
-			"getOrCreateWarmThread": ["public", "mutation", "5151b7eb8536aa97", "7f3f856a82776c16"],
-			"getWarmThread": ["public", "query", "5151b7eb8536aa97", "44dec5d2f93d7f4f"],
-			"listThreads": ["public", "query", "f14bd0a6d604268b", "687717ad68772565"],
-			"setThreadTitleIfEmpty": ["internal", "mutation", "957b87426e4073a2", "bcde375ebd4cbacf"],
-			"updateThreadMetadata": ["internal", "mutation", "737abc3a7053d5df", "bcde375ebd4cbacf"]
+			"backfillThreadMetadata": [
+				"internal",
+				"mutation",
+				"5151b7eb8536aa97",
+				"91f2a227ec254f1e",
+				{}
+			],
+			"createThread": ["public", "mutation", "5151b7eb8536aa97", "7f3f856a82776c16", {}],
+			"deleteStaleWarmThreads": [
+				"internal",
+				"mutation",
+				"5151b7eb8536aa97",
+				"519fb59a7a2d1268",
+				{}
+			],
+			"deleteThread": [
+				"public",
+				"mutation",
+				"7f3f856a82776c16",
+				"bcde375ebd4cbacf",
+				{ "threadId": "required" }
+			],
+			"getOrCreateWarmThread": ["public", "mutation", "5151b7eb8536aa97", "7f3f856a82776c16", {}],
+			"getWarmThread": ["public", "query", "5151b7eb8536aa97", "44dec5d2f93d7f4f", {}],
+			"listThreads": [
+				"public",
+				"query",
+				"f14bd0a6d604268b",
+				"687717ad68772565",
+				{ "limit": "optional" }
+			],
+			"setThreadTitleIfEmpty": [
+				"internal",
+				"mutation",
+				"957b87426e4073a2",
+				"bcde375ebd4cbacf",
+				{ "threadId": "required", "title": "required" }
+			],
+			"updateThreadMetadata": [
+				"internal",
+				"mutation",
+				"737abc3a7053d5df",
+				"bcde375ebd4cbacf",
+				{ "lastMessage": "optional", "lastMessageAt": "optional", "threadId": "required" }
+			]
 		},
 		"aiChat/titles": {
-			"generateThreadTitle": ["internal", "action", "9f8c80681082602d", "bcde375ebd4cbacf"]
+			"generateThreadTitle": [
+				"internal",
+				"action",
+				"9f8c80681082602d",
+				"bcde375ebd4cbacf",
+				{ "prompt": "required", "threadId": "required", "userId": "optional" }
+			]
 		},
 		"aiUsage/record": {
-			"insert": ["internal", "mutation", "855d87c32941e050", "bcde375ebd4cbacf"]
+			"insert": [
+				"internal",
+				"mutation",
+				"855d87c32941e050",
+				"bcde375ebd4cbacf",
+				{
+					"feature": "required",
+					"models": "required",
+					"status": "optional",
+					"threadId": "optional",
+					"userId": "optional"
+				}
+			]
 		},
 		"auth": {
-			"commitPasswordChange": ["internal", "mutation", "eea6b36391485946", "9cb605b6e5de7a76"],
-			"completePasswordReset": ["internal", "mutation", "e0dbe80e2f32f86f", "c5fae99792e8fd1c"],
-			"getAvailableOAuthProviders": ["public", "query", "5151b7eb8536aa97", "3bde3f56ec759292"],
-			"issuePasswordReset": ["internal", "action", "045a237d0128e948", "bcde375ebd4cbacf"],
-			"onCreate": ["internal", "mutation", "4a114ce21fdc770e", "74234e98afe7498f"],
-			"onDelete": ["internal", "mutation", "4a114ce21fdc770e", "74234e98afe7498f"],
-			"onUpdate": ["internal", "mutation", "c231f2075d06af1f", "74234e98afe7498f"],
-			"revokeSessionTokens": ["internal", "mutation", "decc704133b374cd", "bcde375ebd4cbacf"],
-			"revokeSessions": ["internal", "mutation", "e15662bae16c7f93", "bcde375ebd4cbacf"]
+			"commitPasswordChange": [
+				"internal",
+				"mutation",
+				"eea6b36391485946",
+				"9cb605b6e5de7a76",
+				{
+					"passwordHash": "required",
+					"rotateSession": "required",
+					"sessionToken": "required",
+					"verifiedHash": "required"
+				}
+			],
+			"completePasswordReset": [
+				"internal",
+				"mutation",
+				"e0dbe80e2f32f86f",
+				"c5fae99792e8fd1c",
+				{ "identifier": "required", "passwordHash": "required" }
+			],
+			"getAvailableOAuthProviders": ["public", "query", "5151b7eb8536aa97", "3bde3f56ec759292", {}],
+			"issuePasswordReset": [
+				"internal",
+				"action",
+				"045a237d0128e948",
+				"bcde375ebd4cbacf",
+				{ "email": "required", "redirectTo": "optional" }
+			],
+			"onCreate": [
+				"internal",
+				"mutation",
+				"4a114ce21fdc770e",
+				"74234e98afe7498f",
+				{ "doc": "required", "model": "required" }
+			],
+			"onDelete": [
+				"internal",
+				"mutation",
+				"4a114ce21fdc770e",
+				"74234e98afe7498f",
+				{ "doc": "required", "model": "required" }
+			],
+			"onUpdate": [
+				"internal",
+				"mutation",
+				"c231f2075d06af1f",
+				"74234e98afe7498f",
+				{ "model": "required", "newDoc": "required", "oldDoc": "required" }
+			],
+			"revokeSessionTokens": [
+				"internal",
+				"mutation",
+				"decc704133b374cd",
+				"bcde375ebd4cbacf",
+				{ "cursor": "required", "model": "required", "sessionIds": "required" }
+			],
+			"revokeSessions": [
+				"internal",
+				"mutation",
+				"e15662bae16c7f93",
+				"bcde375ebd4cbacf",
+				{ "createdAtOrBefore": "required", "keepToken": "optional", "userId": "required" }
+			]
 		},
 		"autumn": {
-			"attach": ["public", "action", "806dde732cd8106a", "7eef91ad560b5bb9"],
-			"billingPortal": ["public", "action", "b59d01022c4862cc", "7eef91ad560b5bb9"],
-			"checkout": ["public", "action", "806dde732cd8106a", "7eef91ad560b5bb9"],
-			"createCustomer": ["public", "action", "c8e09f23e7d414b7", "74234e98afe7498f"]
+			"attach": [
+				"public",
+				"action",
+				"806dde732cd8106a",
+				"7eef91ad560b5bb9",
+				{ "options": "optional", "productId": "required", "successUrl": "optional" }
+			],
+			"billingPortal": [
+				"public",
+				"action",
+				"b59d01022c4862cc",
+				"7eef91ad560b5bb9",
+				{ "returnUrl": "optional" }
+			],
+			"checkout": [
+				"public",
+				"action",
+				"806dde732cd8106a",
+				"7eef91ad560b5bb9",
+				{ "options": "optional", "productId": "required", "successUrl": "optional" }
+			],
+			"createCustomer": [
+				"public",
+				"action",
+				"c8e09f23e7d414b7",
+				"74234e98afe7498f",
+				{ "errorOnNotFound": "optional", "expand": "optional" }
+			]
 		},
-		"capabilities": { "getUsability": ["public", "query", "5151b7eb8536aa97", "d88eb7e302105a77"] },
+		"capabilities": {
+			"getUsability": ["public", "query", "5151b7eb8536aa97", "d88eb7e302105a77", {}]
+		},
 		"emails/events": {
-			"handleEmailEvent": ["internal", "mutation", "e8fa517d67e015f7", "bcde375ebd4cbacf"]
+			"handleEmailEvent": [
+				"internal",
+				"mutation",
+				"e8fa517d67e015f7",
+				"bcde375ebd4cbacf",
+				{ "event": "required", "id": "required" }
+			]
 		},
 		"emails/founderEmailBilling": {
 			"resolveFounderCancellationBilling": [
 				"internal",
 				"action",
 				"9102aa1e607aed9c",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "sendId": "required", "userId": "required" }
 			],
 			"resolveFounderFeedbackBilling": [
 				"internal",
 				"action",
 				"0a5f9905a877e05a",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{ "sendId": "required", "userId": "required" }
 			]
 		},
 		"emails/founderEmailErasure": {
@@ -231,33 +947,61 @@
 				"internal",
 				"mutation",
 				"00209d145af94ad5",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "userId": "required" }
 			],
-			"eraseFounderEmailPage": ["internal", "mutation", "3b83ee450a3cde21", "7cb541e84f226754"]
+			"eraseFounderEmailPage": [
+				"internal",
+				"mutation",
+				"3b83ee450a3cde21",
+				"7cb541e84f226754",
+				{ "userId": "required" }
+			]
 		},
 		"emails/founderEmailLedger": {
-			"getSentFounderWelcome": ["internal", "query", "3b83ee450a3cde21", "2f9d403d8340aedb"],
-			"isFounderEmailSendPending": ["internal", "query", "d0b03688b7a50b3e", "7cb541e84f226754"]
+			"getSentFounderWelcome": [
+				"internal",
+				"query",
+				"3b83ee450a3cde21",
+				"2f9d403d8340aedb",
+				{ "userId": "required" }
+			],
+			"isFounderEmailSendPending": [
+				"internal",
+				"query",
+				"d0b03688b7a50b3e",
+				"7cb541e84f226754",
+				{ "sendId": "required" }
+			]
 		},
 		"emails/founderEmails": {
 			"recordFounderEmailSendFailure": [
 				"internal",
 				"mutation",
 				"d0b03688b7a50b3e",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{ "sendId": "required" }
 			],
 			"sendFounderCancellationEmail": [
 				"internal",
 				"mutation",
 				"e8de1afe6e816a02",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "billing": "required", "sendId": "required" }
 			],
-			"sendFounderFeedbackEmail": ["internal", "mutation", "d6b44801d95f0585", "bcde375ebd4cbacf"],
+			"sendFounderFeedbackEmail": [
+				"internal",
+				"mutation",
+				"d6b44801d95f0585",
+				"bcde375ebd4cbacf",
+				{ "billing": "optional", "sendId": "required", "thread": "optional" }
+			],
 			"setPersonalEmailSuppression": [
 				"internal",
 				"mutation",
 				"3fd2c24efe79102c",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{ "suppressed": "required", "userId": "required" }
 			]
 		},
 		"emails/founderIncidentDelivery": {
@@ -265,241 +1009,925 @@
 				"internal",
 				"mutation",
 				"550f1a20ada109b8",
-				"a0eb3a942596767d"
+				"a0eb3a942596767d",
+				{ "incident": "required", "userId": "required" }
 			]
 		},
 		"emails/founderIncidentDrafts": {
-			"previewDraft": ["internal", "query", "550f1a20ada109b8", "2f83e21a15425d94"],
-			"queueDraft": ["internal", "mutation", "e865a50f2da7b472", "f3dd7cef935ed82a"],
-			"saveDraft": ["internal", "mutation", "0203383bc0230b52", "ffaa83ca0d5299e8"]
+			"previewDraft": [
+				"internal",
+				"query",
+				"550f1a20ada109b8",
+				"2f83e21a15425d94",
+				{ "incident": "required", "userId": "required" }
+			],
+			"queueDraft": [
+				"internal",
+				"mutation",
+				"e865a50f2da7b472",
+				"f3dd7cef935ed82a",
+				{ "approvalDigest": "required", "incident": "required", "userId": "required" }
+			],
+			"saveDraft": [
+				"internal",
+				"mutation",
+				"0203383bc0230b52",
+				"ffaa83ca0d5299e8",
+				{ "expectedRevision": "required", "incident": "required", "templates": "required" }
+			]
 		},
 		"emails/founderIncidentSend": {
-			"queueFounderIncidentEmail": ["internal", "mutation", "550f1a20ada109b8", "f3dd7cef935ed82a"]
+			"queueFounderIncidentEmail": [
+				"internal",
+				"mutation",
+				"550f1a20ada109b8",
+				"f3dd7cef935ed82a",
+				{ "incident": "required", "userId": "required" }
+			]
 		},
 		"emails/send": {
 			"sendAdminReplyNotification": [
 				"internal",
 				"mutation",
 				"6d84d6756f0d3223",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{
+					"adminName": "required",
+					"email": "required",
+					"messagePreview": "required",
+					"pageUrl": "optional",
+					"supportThreadId": "required",
+					"threadId": "required"
+				}
 			],
-			"sendFounderWelcomeEmail": ["internal", "mutation", "ed21b6c675637494", "bcde375ebd4cbacf"],
+			"sendFounderWelcomeEmail": [
+				"internal",
+				"mutation",
+				"ed21b6c675637494",
+				"bcde375ebd4cbacf",
+				{ "founderWelcomeId": "required" }
+			],
 			"sendNewTicketAdminNotification": [
 				"internal",
 				"mutation",
 				"eee04928dca09f57",
-				"7cb541e84f226754"
+				"7cb541e84f226754",
+				{
+					"email": "required",
+					"isBareHandoff": "required",
+					"isReopen": "required",
+					"messages": "required",
+					"threadId": "required",
+					"userName": "required"
+				}
 			],
 			"sendNewUserSignupNotification": [
 				"internal",
 				"mutation",
 				"f9da563fead0fb98",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{
+					"signupMethod": "required",
+					"signupTime": "required",
+					"userEmail": "required",
+					"userName": "optional"
+				}
 			],
 			"sendOrganizationInvitationEmail": [
 				"internal",
 				"mutation",
 				"0e13ddaf4e0a997d",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{
+					"email": "required",
+					"expiresAt": "required",
+					"invitationId": "required",
+					"inviterName": "required",
+					"organizationName": "required"
+				}
 			],
-			"sendResetPasswordEmail": ["internal", "mutation", "04201227d7ffff59", "bcde375ebd4cbacf"],
-			"sendVerificationEmail": ["internal", "mutation", "c3bcf9db80bf806b", "bcde375ebd4cbacf"]
+			"sendResetPasswordEmail": [
+				"internal",
+				"mutation",
+				"04201227d7ffff59",
+				"bcde375ebd4cbacf",
+				{
+					"email": "required",
+					"resetUrl": "required",
+					"userId": "required",
+					"userName": "optional"
+				}
+			],
+			"sendVerificationEmail": [
+				"internal",
+				"mutation",
+				"c3bcf9db80bf806b",
+				"bcde375ebd4cbacf",
+				{
+					"email": "required",
+					"expiryMinutes": "optional",
+					"userId": "required",
+					"verificationUrl": "required"
+				}
+			]
 		},
 		"files/cleanup": {
-			"cleanupExpiredFiles": ["internal", "mutation", "f14bd0a6d604268b", "44e3478819658fcf"]
+			"cleanupExpiredFiles": [
+				"internal",
+				"mutation",
+				"f14bd0a6d604268b",
+				"44e3478819658fcf",
+				{ "limit": "optional" }
+			]
 		},
 		"files/metadata": {
-			"storeFileMetadata": ["internal", "mutation", "b8844095cf30aa53", "1f59fe9c346cb913"]
+			"storeFileMetadata": [
+				"internal",
+				"mutation",
+				"b8844095cf30aa53",
+				"1f59fe9c346cb913",
+				{
+					"fileId": "required",
+					"height": "required",
+					"storageId": "required",
+					"url": "required",
+					"width": "required"
+				}
+			]
 		},
 		"files/owners": {
-			"purge": ["internal", "mutation", "ffa600649688302d", "bcde375ebd4cbacf"],
-			"record": ["internal", "mutation", "f34ff83f4d23fff3", "bcde375ebd4cbacf"]
+			"purge": [
+				"internal",
+				"mutation",
+				"ffa600649688302d",
+				"bcde375ebd4cbacf",
+				{ "fileIds": "required" }
+			],
+			"record": [
+				"internal",
+				"mutation",
+				"f34ff83f4d23fff3",
+				"bcde375ebd4cbacf",
+				{ "fileId": "required", "ownerId": "required" }
+			]
 		},
 		"files/vacuum": {
-			"deleteUnusedFiles": ["internal", "mutation", "e91a6f41160e06d0", "bcde375ebd4cbacf"]
+			"deleteUnusedFiles": [
+				"internal",
+				"mutation",
+				"e91a6f41160e06d0",
+				"bcde375ebd4cbacf",
+				{ "cursor": "optional" }
+			]
 		},
 		"localDev": {
-			"ensureSeededAdmin": ["internal", "mutation", "5151b7eb8536aa97", "1c49ae7253550e23"]
+			"ensureSeededAdmin": ["internal", "mutation", "5151b7eb8536aa97", "1c49ae7253550e23", {}]
 		},
 		"messages": {
-			"admitOutageMessage": ["internal", "mutation", "ef30e797aa8884ae", "bcde375ebd4cbacf"],
-			"enforceAndTrackMessageUsage": ["internal", "action", "0344023963f4dfc5", "bcde375ebd4cbacf"],
-			"list": ["public", "query", "5151b7eb8536aa97", "8e7407263fbfc41c"],
-			"listAs": ["internal", "query", "3b83ee450a3cde21", "8e7407263fbfc41c"],
-			"markMessageSettled": ["internal", "mutation", "ef30e797aa8884ae", "bcde375ebd4cbacf"],
-			"removeMessage": ["internal", "mutation", "ef30e797aa8884ae", "bcde375ebd4cbacf"],
-			"send": ["public", "mutation", "af8c522ac6f049c6", "ef30e797aa8884ae"],
-			"sendAs": ["internal", "mutation", "6669bd127c720621", "ef30e797aa8884ae"]
+			"admitOutageMessage": [
+				"internal",
+				"mutation",
+				"ef30e797aa8884ae",
+				"bcde375ebd4cbacf",
+				{ "messageId": "required" }
+			],
+			"enforceAndTrackMessageUsage": [
+				"internal",
+				"action",
+				"0344023963f4dfc5",
+				"bcde375ebd4cbacf",
+				{ "messageId": "required", "userId": "required" }
+			],
+			"list": ["public", "query", "5151b7eb8536aa97", "8e7407263fbfc41c", {}],
+			"listAs": [
+				"internal",
+				"query",
+				"3b83ee450a3cde21",
+				"8e7407263fbfc41c",
+				{ "userId": "required" }
+			],
+			"markMessageSettled": [
+				"internal",
+				"mutation",
+				"ef30e797aa8884ae",
+				"bcde375ebd4cbacf",
+				{ "messageId": "required" }
+			],
+			"removeMessage": [
+				"internal",
+				"mutation",
+				"ef30e797aa8884ae",
+				"bcde375ebd4cbacf",
+				{ "messageId": "required" }
+			],
+			"send": [
+				"public",
+				"mutation",
+				"af8c522ac6f049c6",
+				"ef30e797aa8884ae",
+				{ "body": "required" }
+			],
+			"sendAs": [
+				"internal",
+				"mutation",
+				"6669bd127c720621",
+				"ef30e797aa8884ae",
+				{ "body": "required", "userId": "required" }
+			]
 		},
-		"oauth/access": { "verify": ["internal", "query", "0557935292381b2b", "47c3af49d5bbfcfa"] },
+		"oauth/access": {
+			"verify": [
+				"internal",
+				"query",
+				"0557935292381b2b",
+				"47c3af49d5bbfcfa",
+				{ "audiences": "required", "token": "required" }
+			]
+		},
 		"oauth/cleanup": {
-			"deleteExpiredTokens": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
-			"deleteStaleClients": ["internal", "mutation", "e91a6f41160e06d0", "bcde375ebd4cbacf"],
-			"eraseUserGrants": ["internal", "mutation", "3b83ee450a3cde21", "bcde375ebd4cbacf"]
+			"deleteExpiredTokens": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf", {}],
+			"deleteStaleClients": [
+				"internal",
+				"mutation",
+				"e91a6f41160e06d0",
+				"bcde375ebd4cbacf",
+				{ "cursor": "optional" }
+			],
+			"eraseUserGrants": [
+				"internal",
+				"mutation",
+				"3b83ee450a3cde21",
+				"bcde375ebd4cbacf",
+				{ "userId": "required" }
+			]
 		},
 		"oauth/connections": {
-			"endpoint": ["public", "query", "5151b7eb8536aa97", "54a27eed635f2569"],
-			"epoch": ["internal", "query", "3b83ee450a3cde21", "cddf8275afa15408"],
-			"list": ["public", "query", "aba4a69d6728db62", "2361221e2a29e65d"],
-			"recordUse": ["internal", "mutation", "6811c68d9fccbccc", "bcde375ebd4cbacf"],
-			"revoke": ["public", "mutation", "bd9e044020132fa6", "fefea1c739ee397e"]
+			"endpoint": ["public", "query", "5151b7eb8536aa97", "54a27eed635f2569", {}],
+			"epoch": [
+				"internal",
+				"query",
+				"3b83ee450a3cde21",
+				"cddf8275afa15408",
+				{ "userId": "required" }
+			],
+			"list": [
+				"public",
+				"query",
+				"aba4a69d6728db62",
+				"2361221e2a29e65d",
+				{ "paginationOpts": "required" }
+			],
+			"recordUse": [
+				"internal",
+				"mutation",
+				"6811c68d9fccbccc",
+				"bcde375ebd4cbacf",
+				{ "at": "required", "clientId": "required", "grant": "required", "userId": "required" }
+			],
+			"revoke": [
+				"public",
+				"mutation",
+				"bd9e044020132fa6",
+				"fefea1c739ee397e",
+				{ "consentId": "required" }
+			]
 		},
 		"oauth/metadata": {
-			"authorizationServer": ["internal", "query", "5151b7eb8536aa97", "e627abcc79e4377f"]
+			"authorizationServer": ["internal", "query", "5151b7eb8536aa97", "e627abcc79e4377f", {}]
 		},
 		"organizations/mutations": {
-			"acceptInvitation": ["public", "mutation", "d193361ba5362bed", "b21345538722cfa9"],
-			"cancelInvitation": ["public", "mutation", "d193361ba5362bed", "bcde375ebd4cbacf"],
-			"create": ["public", "mutation", "284d6cabb9a05804", "b21345538722cfa9"],
-			"invite": ["public", "mutation", "8115db039ce85b18", "d193361ba5362bed"],
-			"leave": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
-			"rejectInvitation": ["public", "mutation", "d193361ba5362bed", "bcde375ebd4cbacf"],
-			"remove": ["public", "mutation", "b21345538722cfa9", "bcde375ebd4cbacf"],
-			"removeMember": ["public", "mutation", "dba641d499807788", "bcde375ebd4cbacf"],
-			"setActive": ["public", "mutation", "8e073a8acadd20ee", "bcde375ebd4cbacf"],
-			"update": ["public", "mutation", "8b41155a8d751efb", "bcde375ebd4cbacf"],
-			"updateMemberRole": ["public", "mutation", "95f86de58b3aa72c", "bcde375ebd4cbacf"]
+			"acceptInvitation": [
+				"public",
+				"mutation",
+				"d193361ba5362bed",
+				"b21345538722cfa9",
+				{ "invitationId": "required" }
+			],
+			"cancelInvitation": [
+				"public",
+				"mutation",
+				"d193361ba5362bed",
+				"bcde375ebd4cbacf",
+				{ "invitationId": "required" }
+			],
+			"create": [
+				"public",
+				"mutation",
+				"284d6cabb9a05804",
+				"b21345538722cfa9",
+				{ "logo": "optional", "name": "required", "slug": "required" }
+			],
+			"invite": [
+				"public",
+				"mutation",
+				"8115db039ce85b18",
+				"d193361ba5362bed",
+				{
+					"email": "required",
+					"organizationId": "required",
+					"resend": "optional",
+					"role": "required"
+				}
+			],
+			"leave": [
+				"public",
+				"mutation",
+				"b21345538722cfa9",
+				"bcde375ebd4cbacf",
+				{ "organizationId": "required" }
+			],
+			"rejectInvitation": [
+				"public",
+				"mutation",
+				"d193361ba5362bed",
+				"bcde375ebd4cbacf",
+				{ "invitationId": "required" }
+			],
+			"remove": [
+				"public",
+				"mutation",
+				"b21345538722cfa9",
+				"bcde375ebd4cbacf",
+				{ "organizationId": "required" }
+			],
+			"removeMember": [
+				"public",
+				"mutation",
+				"dba641d499807788",
+				"bcde375ebd4cbacf",
+				{ "memberId": "required", "organizationId": "required" }
+			],
+			"setActive": [
+				"public",
+				"mutation",
+				"8e073a8acadd20ee",
+				"bcde375ebd4cbacf",
+				{ "organizationId": "required" }
+			],
+			"update": [
+				"public",
+				"mutation",
+				"8b41155a8d751efb",
+				"bcde375ebd4cbacf",
+				{ "logo": "optional", "name": "optional", "organizationId": "required", "slug": "optional" }
+			],
+			"updateMemberRole": [
+				"public",
+				"mutation",
+				"95f86de58b3aa72c",
+				"bcde375ebd4cbacf",
+				{ "memberId": "required", "organizationId": "required", "role": "required" }
+			]
 		},
 		"organizations/provisioningMigration": {
-			"runPage": ["internal", "mutation", "e27944dc9e0b64d7", "bcde375ebd4cbacf"],
-			"start": ["internal", "mutation", "5151b7eb8536aa97", "016db72088fb47ff"],
-			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338"]
+			"runPage": [
+				"internal",
+				"mutation",
+				"e27944dc9e0b64d7",
+				"bcde375ebd4cbacf",
+				{ "cursor": "required", "id": "required" }
+			],
+			"start": ["internal", "mutation", "5151b7eb8536aa97", "016db72088fb47ff", {}],
+			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338", {}]
 		},
 		"organizations/queries": {
-			"current": ["public", "query", "5151b7eb8536aa97", "256b5215547f3163"],
-			"detail": ["public", "query", "b21345538722cfa9", "256b5215547f3163"],
-			"invitation": ["public", "query", "d193361ba5362bed", "2253def7b7fd74f7"],
-			"overview": ["public", "query", "5151b7eb8536aa97", "c2b208468e6f89b3"]
+			"current": ["public", "query", "5151b7eb8536aa97", "256b5215547f3163", {}],
+			"detail": [
+				"public",
+				"query",
+				"b21345538722cfa9",
+				"256b5215547f3163",
+				{ "organizationId": "required" }
+			],
+			"invitation": [
+				"public",
+				"query",
+				"d193361ba5362bed",
+				"2253def7b7fd74f7",
+				{ "invitationId": "required" }
+			],
+			"overview": ["public", "query", "5151b7eb8536aa97", "c2b208468e6f89b3", {}]
 		},
 		"previewDev": {
-			"ensurePreviewAdmin": ["internal", "mutation", "5151b7eb8536aa97", "1c49ae7253550e23"]
+			"ensurePreviewAdmin": ["internal", "mutation", "5151b7eb8536aa97", "1c49ae7253550e23", {}]
 		},
 		"storage": {
-			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f"],
-			"finalizeProfileImage": ["internal", "mutation", "7d592e379ed43500", "00404e686415370f"]
+			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f", {}],
+			"finalizeProfileImage": [
+				"internal",
+				"mutation",
+				"7d592e379ed43500",
+				"00404e686415370f",
+				{ "storageId": "required", "uploadToken": "required" }
+			]
 		},
 		"support/files": {
-			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f"],
-			"checkPreviewAccess": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
-			"getAttachmentText": ["public", "action", "14ef1120ab5b3177", "413e85261d58b45c"]
+			"authorizeUpload": ["internal", "mutation", "5151b7eb8536aa97", "00404e686415370f", {}],
+			"checkPreviewAccess": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf", {}],
+			"getAttachmentText": [
+				"public",
+				"action",
+				"14ef1120ab5b3177",
+				"413e85261d58b45c",
+				{ "locale": "optional", "url": "required" }
+			]
 		},
 		"support/handoff": {
-			"internalSetHandoff": ["internal", "mutation", "82244c7e5465b09c", "bcde375ebd4cbacf"],
-			"settleUnansweredTurn": ["internal", "mutation", "187c3115578f0a1a", "bcde375ebd4cbacf"]
+			"internalSetHandoff": [
+				"internal",
+				"mutation",
+				"82244c7e5465b09c",
+				"bcde375ebd4cbacf",
+				{ "acknowledge": "optional", "threadId": "required" }
+			],
+			"settleUnansweredTurn": [
+				"internal",
+				"mutation",
+				"187c3115578f0a1a",
+				"bcde375ebd4cbacf",
+				{
+					"attempts": "optional",
+					"errorName": "optional",
+					"promptMessageId": "required",
+					"reason": "required",
+					"status": "optional",
+					"threadId": "required",
+					"visibleText": "optional"
+				}
+			]
 		},
 		"support/messages": {
-			"createAIResponse": ["internal", "action", "ab153c745735f7fd", "bcde375ebd4cbacf"],
-			"createAssistantMessage": ["internal", "mutation", "03de732690c90cb5", "0c4eff9f3ccf00b3"],
-			"ensureSupportTurnSettled": ["internal", "mutation", "8755baaf04f6633f", "bcde375ebd4cbacf"],
-			"getFileMetadataBatch": ["public", "query", "e0f227178d8bb417", "ea1a86249a1cb0ee"],
-			"getTurnOutcome": ["internal", "query", "9fcf647695703c12", "98708561a703500c"],
-			"listMessages": ["public", "query", "41992ba5b0bbfc81", "0c4eff9f3ccf00b3"],
-			"sendMessage": ["public", "mutation", "12c1db16b2be3498", "ec710e67d9c3aacd"]
+			"createAIResponse": [
+				"internal",
+				"action",
+				"ab153c745735f7fd",
+				"bcde375ebd4cbacf",
+				{ "promptMessageId": "required", "threadId": "required", "userId": "optional" }
+			],
+			"createAssistantMessage": [
+				"internal",
+				"mutation",
+				"03de732690c90cb5",
+				"0c4eff9f3ccf00b3",
+				{ "text": "required", "threadId": "required" }
+			],
+			"ensureSupportTurnSettled": [
+				"internal",
+				"mutation",
+				"8755baaf04f6633f",
+				"bcde375ebd4cbacf",
+				{
+					"checksLeft": "required",
+					"jobId": "required",
+					"promptMessageId": "required",
+					"threadId": "required"
+				}
+			],
+			"getFileMetadataBatch": [
+				"public",
+				"query",
+				"e0f227178d8bb417",
+				"ea1a86249a1cb0ee",
+				{ "urls": "required" }
+			],
+			"getTurnOutcome": [
+				"internal",
+				"query",
+				"9fcf647695703c12",
+				"98708561a703500c",
+				{ "promptMessageId": "required", "threadId": "required" }
+			],
+			"listMessages": [
+				"public",
+				"query",
+				"41992ba5b0bbfc81",
+				"0c4eff9f3ccf00b3",
+				{ "paginationOpts": "required", "streamArgs": "optional", "threadId": "required" }
+			],
+			"sendMessage": [
+				"public",
+				"mutation",
+				"12c1db16b2be3498",
+				"ec710e67d9c3aacd",
+				{
+					"appVersion": "optional",
+					"fileIds": "optional",
+					"pageUrl": "optional",
+					"prompt": "required",
+					"threadId": "required"
+				}
+			]
 		},
 		"support/migration": {
-			"claimLegacyThreads": ["public", "mutation", "58bd21c762b308fa", "8f844cbe2204c5b8"],
-			"linkVisitor": ["internal", "mutation", "bebd56bd7e6d69e3", "8f844cbe2204c5b8"],
-			"migrateAnonymousTickets": ["public", "mutation", "d237b17f4b7103ea", "8f844cbe2204c5b8"],
-			"moveHistory": ["internal", "mutation", "b2088f8c4eb31a95", "bcde375ebd4cbacf"]
+			"claimLegacyThreads": [
+				"public",
+				"mutation",
+				"58bd21c762b308fa",
+				"8f844cbe2204c5b8",
+				{ "legacyUserId": "required" }
+			],
+			"linkVisitor": [
+				"internal",
+				"mutation",
+				"bebd56bd7e6d69e3",
+				"8f844cbe2204c5b8",
+				{ "accountId": "required", "visitorId": "required" }
+			],
+			"migrateAnonymousTickets": [
+				"public",
+				"mutation",
+				"d237b17f4b7103ea",
+				"8f844cbe2204c5b8",
+				{ "anonymousUserId": "required" }
+			],
+			"moveHistory": [
+				"internal",
+				"mutation",
+				"b2088f8c4eb31a95",
+				"bcde375ebd4cbacf",
+				{ "fromId": "required", "toId": "required" }
+			]
 		},
 		"support/promptStore": {
-			"getActive": ["internal", "query", "ce54fcef5458a793", "9eb9d9bb9dd67fb0"],
-			"savePrompt": ["internal", "mutation", "6a6c0b063cbc2254", "4dcea807fa198ca5"],
-			"setActive": ["internal", "mutation", "429c6d8355f38328", "bcde375ebd4cbacf"]
+			"getActive": [
+				"internal",
+				"query",
+				"ce54fcef5458a793",
+				"9eb9d9bb9dd67fb0",
+				{ "locale": "optional" }
+			],
+			"savePrompt": [
+				"internal",
+				"mutation",
+				"6a6c0b063cbc2254",
+				"4dcea807fa198ca5",
+				{ "locale": "optional", "note": "optional", "systemPrompt": "required" }
+			],
+			"setActive": [
+				"internal",
+				"mutation",
+				"429c6d8355f38328",
+				"bcde375ebd4cbacf",
+				{ "active": "required", "id": "required" }
+			]
 		},
 		"support/rateLimitAlerts": {
-			"sampleAnonymousRateLimits": ["internal", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"]
+			"sampleAnonymousRateLimits": [
+				"internal",
+				"mutation",
+				"5151b7eb8536aa97",
+				"bcde375ebd4cbacf",
+				{}
+			]
 		},
 		"support/readState": {
-			"markThreadRead": ["public", "mutation", "3ed5bff077c34133", "bcde375ebd4cbacf"],
-			"unreadAdminReplyCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408"]
+			"markThreadRead": [
+				"public",
+				"mutation",
+				"3ed5bff077c34133",
+				"bcde375ebd4cbacf",
+				{ "readThroughMessageId": "required", "threadId": "required" }
+			],
+			"unreadAdminReplyCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408", {}]
 		},
 		"support/threads": {
-			"backfillThreadMetadata": ["internal", "mutation", "5151b7eb8536aa97", "91f2a227ec254f1e"],
-			"createThread": ["public", "mutation", "b733fed2394aacb7", "e9d95330c06cfbaf"],
-			"deleteEmptyThreads": ["internal", "mutation", "5151b7eb8536aa97", "a6d891bf136dfa07"],
-			"getAdminAvatars": ["public", "query", "5151b7eb8536aa97", "00cd166cb63e45ab"],
-			"getOrCreateWarmThread": ["public", "mutation", "3afd47c883a99f21", "e9d95330c06cfbaf"],
-			"getThread": ["public", "query", "7f3f856a82776c16", "33a1c890135d5647"],
-			"getThreadLocale": ["internal", "query", "7f3f856a82776c16", "00404e686415370f"],
-			"listThreads": ["public", "query", "79831af32e1e82c3", "e180379d06b4a256"],
-			"sweepEmptyThread": ["internal", "mutation", "60481676961eec09", "bcde375ebd4cbacf"],
-			"syncUserProfile": ["internal", "mutation", "5b0226b5fd507590", "bcde375ebd4cbacf"],
-			"updateLastMessage": ["internal", "mutation", "7f3f856a82776c16", "bcde375ebd4cbacf"],
-			"updateNotificationEmail": ["public", "mutation", "d49e80bf628aa76b", "7cb541e84f226754"],
-			"updateThreadHandoff": ["public", "mutation", "2ea221d122211cb6", "7cb541e84f226754"],
-			"updateThreadMetadata": ["internal", "mutation", "06dab6a516d5daa0", "bcde375ebd4cbacf"]
+			"backfillThreadMetadata": [
+				"internal",
+				"mutation",
+				"5151b7eb8536aa97",
+				"91f2a227ec254f1e",
+				{}
+			],
+			"createThread": [
+				"public",
+				"mutation",
+				"b733fed2394aacb7",
+				"e9d95330c06cfbaf",
+				{ "pageUrl": "optional", "title": "optional" }
+			],
+			"deleteEmptyThreads": ["internal", "mutation", "5151b7eb8536aa97", "a6d891bf136dfa07", {}],
+			"getAdminAvatars": ["public", "query", "5151b7eb8536aa97", "00cd166cb63e45ab", {}],
+			"getOrCreateWarmThread": [
+				"public",
+				"mutation",
+				"3afd47c883a99f21",
+				"e9d95330c06cfbaf",
+				{ "pageUrl": "optional" }
+			],
+			"getThread": [
+				"public",
+				"query",
+				"7f3f856a82776c16",
+				"33a1c890135d5647",
+				{ "threadId": "required" }
+			],
+			"getThreadLocale": [
+				"internal",
+				"query",
+				"7f3f856a82776c16",
+				"00404e686415370f",
+				{ "threadId": "required" }
+			],
+			"listThreads": [
+				"public",
+				"query",
+				"79831af32e1e82c3",
+				"e180379d06b4a256",
+				{ "paginationOpts": "optional" }
+			],
+			"sweepEmptyThread": [
+				"internal",
+				"mutation",
+				"60481676961eec09",
+				"bcde375ebd4cbacf",
+				{ "supportThreadId": "required" }
+			],
+			"syncUserProfile": [
+				"internal",
+				"mutation",
+				"5b0226b5fd507590",
+				"bcde375ebd4cbacf",
+				{
+					"cursor": "optional",
+					"endCursor": "optional",
+					"userEmail": "optional",
+					"userId": "required",
+					"userName": "optional"
+				}
+			],
+			"updateLastMessage": [
+				"internal",
+				"mutation",
+				"7f3f856a82776c16",
+				"bcde375ebd4cbacf",
+				{ "threadId": "required" }
+			],
+			"updateNotificationEmail": [
+				"public",
+				"mutation",
+				"d49e80bf628aa76b",
+				"7cb541e84f226754",
+				{ "email": "required", "threadId": "required" }
+			],
+			"updateThreadHandoff": [
+				"public",
+				"mutation",
+				"2ea221d122211cb6",
+				"7cb541e84f226754",
+				{ "appVersion": "optional", "pageUrl": "optional", "threadId": "required" }
+			],
+			"updateThreadMetadata": [
+				"internal",
+				"mutation",
+				"06dab6a516d5daa0",
+				"bcde375ebd4cbacf",
+				{ "summary": "optional", "threadId": "required", "title": "optional" }
+			]
 		},
 		"tests": {
 			"cleanupAnonymousSupportThreads": [
 				"public",
 				"mutation",
 				"d79ce408c1924999",
-				"786bcb8cebf9ce69"
+				"786bcb8cebf9ce69",
+				{ "secret": "required", "threadIds": "required" }
 			],
-			"cleanupTestData": ["public", "mutation", "4750ddae3b3c42e6", "12d2f70bab140133"],
+			"cleanupTestData": [
+				"public",
+				"mutation",
+				"4750ddae3b3c42e6",
+				"12d2f70bab140133",
+				{ "emails": "optional", "secret": "required" }
+			],
 			"createAnonymousSupportThread": [
 				"public",
 				"mutation",
 				"954ab80635668c02",
-				"88adde7cdb7c8e9f"
+				"88adde7cdb7c8e9f",
+				{
+					"anonymousUserId": "required",
+					"count": "optional",
+					"pageUrl": "optional",
+					"secret": "required",
+					"title": "optional"
+				}
 			],
-			"createTestAdminUser": ["public", "mutation", "fc1e15266873dd30", "92ddf515cbf730e0"],
+			"createTestAdminUser": [
+				"public",
+				"mutation",
+				"fc1e15266873dd30",
+				"92ddf515cbf730e0",
+				{ "email": "required", "secret": "required" }
+			],
 			"createUnreadAnonymousSupportReply": [
 				"public",
 				"mutation",
 				"676c5280e30ed951",
-				"5574bbcc80efe9f8"
+				"5574bbcc80efe9f8",
+				{
+					"anonymousUserId": "required",
+					"messageAppVersion": "optional",
+					"messageRoute": "optional",
+					"newerThreadCount": "optional",
+					"secret": "required"
+				}
 			],
-			"deleteAgentThread": ["internal", "mutation", "7f3f856a82776c16", "bcde375ebd4cbacf"],
-			"deleteAiChatHistoryRows": ["public", "mutation", "0e666c15799c3f54", "bcde375ebd4cbacf"],
-			"deleteAuditLogRows": ["public", "mutation", "7ab1d66c2742c08b", "bcde375ebd4cbacf"],
-			"deleteOwnedFixture": ["public", "mutation", "c753ddfe54361b77", "519fb59a7a2d1268"],
+			"deleteAgentThread": [
+				"internal",
+				"mutation",
+				"7f3f856a82776c16",
+				"bcde375ebd4cbacf",
+				{ "threadId": "required" }
+			],
+			"deleteAiChatHistoryRows": [
+				"public",
+				"mutation",
+				"0e666c15799c3f54",
+				"bcde375ebd4cbacf",
+				{ "ids": "required", "secret": "required" }
+			],
+			"deleteAuditLogRows": [
+				"public",
+				"mutation",
+				"7ab1d66c2742c08b",
+				"bcde375ebd4cbacf",
+				{ "ids": "required", "secret": "required" }
+			],
+			"deleteOwnedFixture": [
+				"public",
+				"mutation",
+				"c753ddfe54361b77",
+				"519fb59a7a2d1268",
+				{ "fixture": "required", "secret": "required" }
+			],
 			"deleteSupportNotificationFixture": [
 				"public",
 				"mutation",
 				"f748f8126c8bbb1d",
-				"bcde375ebd4cbacf"
+				"bcde375ebd4cbacf",
+				{ "notificationId": "required", "secret": "required" }
 			],
-			"deleteTestUser": ["public", "action", "fc1e15266873dd30", "f8161d1521478928"],
-			"findOwnedTestData": ["public", "query", "20847d0c62478868", "e8555c1cf526f496"],
-			"getAuthUserIdByEmail": ["public", "mutation", "fc1e15266873dd30", "376c7d0747f6cfdd"],
-			"getPasswordResetToken": ["public", "mutation", "fc1e15266873dd30", "c14b71aa2f8a5a56"],
-			"getSupportThreadsByUserId": ["public", "mutation", "f02ef852b7f485ac", "f22a4169bb82df99"],
-			"health": ["public", "query", "e3b36a6473b293e2", "efde83ecf2efd768"],
+			"deleteTestUser": [
+				"public",
+				"action",
+				"fc1e15266873dd30",
+				"f8161d1521478928",
+				{ "email": "required", "secret": "required" }
+			],
+			"findOwnedTestData": [
+				"public",
+				"query",
+				"20847d0c62478868",
+				"e8555c1cf526f496",
+				{
+					"fixtures": "required",
+					"recipientEmails": "required",
+					"secret": "required",
+					"supportOwners": "required",
+					"supportThreadIds": "required",
+					"userEmails": "required"
+				}
+			],
+			"getAuthUserIdByEmail": [
+				"public",
+				"mutation",
+				"fc1e15266873dd30",
+				"376c7d0747f6cfdd",
+				{ "email": "required", "secret": "required" }
+			],
+			"getPasswordResetToken": [
+				"public",
+				"mutation",
+				"fc1e15266873dd30",
+				"c14b71aa2f8a5a56",
+				{ "email": "required", "secret": "required" }
+			],
+			"getSupportThreadsByUserId": [
+				"public",
+				"mutation",
+				"f02ef852b7f485ac",
+				"f22a4169bb82df99",
+				{ "secret": "required", "userId": "required" }
+			],
+			"health": [
+				"public",
+				"query",
+				"e3b36a6473b293e2",
+				"efde83ecf2efd768",
+				{ "secret": "required" }
+			],
 			"recoverSupportNotificationFixture": [
 				"public",
 				"mutation",
 				"a1149b4d4115e4d7",
-				"6c4ac7f566418be7"
+				"6c4ac7f566418be7",
+				{
+					"claimToken": "required",
+					"generation": "required",
+					"notificationId": "required",
+					"secret": "required"
+				}
 			],
-			"resetAiChatFileUploadLimit": ["public", "mutation", "fc1e15266873dd30", "bcde375ebd4cbacf"],
-			"resetOAuthRegistrationLimit": ["public", "mutation", "e3b36a6473b293e2", "bcde375ebd4cbacf"],
-			"seedAiChatHistoryRows": ["public", "mutation", "22b7a194f989e509", "318ebd6468b6ce68"],
-			"seedAuditLogRows": ["public", "mutation", "ddb929ac849d844c", "0aac72c03bcb064a"],
+			"resetAiChatFileUploadLimit": [
+				"public",
+				"mutation",
+				"fc1e15266873dd30",
+				"bcde375ebd4cbacf",
+				{ "email": "required", "secret": "required" }
+			],
+			"resetOAuthRegistrationLimit": [
+				"public",
+				"mutation",
+				"e3b36a6473b293e2",
+				"bcde375ebd4cbacf",
+				{ "secret": "required" }
+			],
+			"seedAiChatHistoryRows": [
+				"public",
+				"mutation",
+				"22b7a194f989e509",
+				"318ebd6468b6ce68",
+				{
+					"fixtureToken": "required",
+					"rows": "required",
+					"secret": "required",
+					"userId": "required"
+				}
+			],
+			"seedAuditLogRows": [
+				"public",
+				"mutation",
+				"ddb929ac849d844c",
+				"0aac72c03bcb064a",
+				{
+					"count": "required",
+					"fixtureId": "required",
+					"fixtureToken": "required",
+					"offset": "required",
+					"reasonBytes": "optional",
+					"secret": "required"
+				}
+			],
 			"seedSupportNotificationClaim": [
 				"public",
 				"mutation",
 				"038f29651bb733e0",
-				"de0ea8e3b4328065"
+				"de0ea8e3b4328065",
+				{ "fixtureToken": "required", "secret": "required" }
 			],
-			"verifyTestUserEmail": ["public", "mutation", "fc1e15266873dd30", "ea8b91484616e13d"]
+			"verifyTestUserEmail": [
+				"public",
+				"mutation",
+				"fc1e15266873dd30",
+				"ea8b91484616e13d",
+				{ "email": "required", "secret": "required" }
+			]
 		},
 		"tours": {
-			"finish": ["public", "mutation", "0c878673d69abcd0", "bcde375ebd4cbacf"],
-			"progress": ["public", "mutation", "bbcf0d72740b3c4a", "bcde375ebd4cbacf"],
-			"status": ["public", "query", "13db955dcb328da6", "1caad1ee005d33fd"]
+			"finish": [
+				"public",
+				"mutation",
+				"0c878673d69abcd0",
+				"bcde375ebd4cbacf",
+				{ "expectedUserId": "required", "outcome": "required", "tourId": "required" }
+			],
+			"progress": [
+				"public",
+				"mutation",
+				"bbcf0d72740b3c4a",
+				"bcde375ebd4cbacf",
+				{ "expectedUserId": "required", "step": "required", "tourId": "required" }
+			],
+			"status": [
+				"public",
+				"query",
+				"13db955dcb328da6",
+				"1caad1ee005d33fd",
+				{ "expectedUserId": "required", "tourId": "required" }
+			]
 		},
 		"users": {
-			"dismissPasskeyNudge": ["public", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf"],
-			"getPasskeyNudgeDismissal": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408"],
-			"hasPassword": ["public", "query", "5151b7eb8536aa97", "7cb541e84f226754"],
-			"setPassword": ["public", "mutation", "726ecaac6da85351", "923165779003134c"],
-			"viewer": ["public", "query", "5151b7eb8536aa97", "6baf81d4ce1ebfc8"],
-			"viewerAs": ["internal", "query", "3b83ee450a3cde21", "6baf81d4ce1ebfc8"]
+			"dismissPasskeyNudge": ["public", "mutation", "5151b7eb8536aa97", "bcde375ebd4cbacf", {}],
+			"getPasskeyNudgeDismissal": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408", {}],
+			"hasPassword": ["public", "query", "5151b7eb8536aa97", "7cb541e84f226754", {}],
+			"setPassword": [
+				"public",
+				"mutation",
+				"726ecaac6da85351",
+				"923165779003134c",
+				{ "newPassword": "required" }
+			],
+			"viewer": ["public", "query", "5151b7eb8536aa97", "6baf81d4ce1ebfc8", {}],
+			"viewerAs": [
+				"internal",
+				"query",
+				"3b83ee450a3cde21",
+				"6baf81d4ce1ebfc8",
+				{ "userId": "required" }
+			]
 		},
 		"visitors/cleanup": {
-			"deleteStaleVisitors": ["internal", "mutation", "5151b7eb8536aa97", "b838ecd4cd3da1c7"]
+			"deleteStaleVisitors": ["internal", "mutation", "5151b7eb8536aa97", "b838ecd4cd3da1c7", {}]
 		}
 	}
 }

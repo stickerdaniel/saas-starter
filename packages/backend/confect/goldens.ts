@@ -5,6 +5,9 @@ import { format } from 'prettier';
 export type Json =
 	null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
+export type ArgumentKeysColumn = 'args keys';
+export type KeyPresence = 'required' | 'optional';
+
 export const GOLDENS_DIR = fileURLToPath(new URL('./__goldens__', import.meta.url));
 
 export function isJsonList(value: Json | undefined): value is readonly Json[] {

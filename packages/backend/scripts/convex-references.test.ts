@@ -14,8 +14,10 @@ import { describe, expect, it } from 'vitest';
 
 import { confectCodegen } from './confect-codegen';
 import {
+	argumentKeysIn,
 	backendPaths,
 	backendReferencesIn,
+	brokenArguments,
 	brokenReferences,
 	consumerReferencesIn,
 	expandNamespaceReferences,
@@ -24,7 +26,8 @@ import {
 	namespaceReferencesIn,
 	protectedIdentifiersOf,
 	requiredReferences,
-	scheduledIdentifiersIn
+	scheduledIdentifiersIn,
+	type Reference
 } from './convex-references';
 import { freshSurfaceOf, surfaceOf, type Surface } from './convex-surface';
 
@@ -682,6 +685,50 @@ describe('scheduled targets under src/lib/confect', () => {
 		expect(
 			consumerReferencesIn([{ file: 'src/lib/convex/admission.ts', source }], FLAT).unresolved
 		).toEqual([]);
+	});
+});
+
+describe('argument keys of referenced functions', () => {
+	const viewer: Reference = { identifier: 'users:viewer', visibility: 'public', file };
+	const golden = (args: unknown, columns = ['visibility', 'args keys']) => ({
+		columns,
+		modules: { users: { viewer: ['public', args] } }
+	});
+	const verdict = (was: object, now: object, required = [viewer]) =>
+		brokenArguments(required, argumentKeysIn(was), argumentKeysIn(now));
+
+	it.each([
+		['adds a required key', {}, { team: 'required' }, 'team', 'added-required'],
+		['removes a required key', { name: 'required' }, {}, 'name', 'removed-required']
+	])('breaks a call when the head %s', (_change, was, now, key, rule) => {
+		expect(verdict(golden(was), golden(now))).toEqual([{ reference: viewer, key, rule }]);
+	});
+
+	it.each([
+		['adds an optional key', {}, { team: 'optional' }],
+		['requires an optional key', { team: 'optional' }, { team: 'required' }],
+		['makes a required key optional', { name: 'required' }, { name: 'optional' }],
+		['removes an optional key', { name: 'optional' }, {}]
+	])('accepts a head that %s', (_change, was, now) => {
+		expect(verdict(golden(was), golden(now))).toEqual([]);
+	});
+
+	it.each([
+		['no key map', (keys: object) => [golden(null), golden(keys)]],
+		['no key column', (keys: object) => [golden(keys, ['visibility', 'kind']), golden(keys)]],
+		['no registrations', (keys: object) => [{}, golden(keys)]]
+	])('gives no verdict on a side with %s', (_shape, sides) => {
+		const [without, team] = sides({ team: 'required' });
+		const [, name] = sides({ name: 'required' });
+
+		expect(verdict(without!, team!)).toEqual([]);
+		expect(verdict(name!, without!)).toEqual([]);
+	});
+
+	it('ignores a changed function that the baseline app does not reference', () => {
+		const settings = { ...viewer, identifier: 'users:settings' };
+
+		expect(verdict(golden({}), golden({ team: 'required' }), [settings])).toEqual([]);
 	});
 });
 

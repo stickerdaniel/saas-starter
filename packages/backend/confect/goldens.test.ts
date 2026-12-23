@@ -8,7 +8,14 @@ import {
 import { describe, expect, it } from 'vitest';
 import nativeRouter from '../convex/http';
 import { convexModules } from './convexTest.modules';
-import { digest, goldenText, isJsonList, type Json } from './goldens';
+import {
+	digest,
+	goldenText,
+	isJsonList,
+	type ArgumentKeysColumn,
+	type Json,
+	type KeyPresence
+} from './goldens';
 
 const NATIVE = '../convex/';
 const AUTHORED_ENTRY_FILES = new Set([
@@ -83,8 +90,19 @@ function visibilityOf(registered: Registered): string {
 	return 'unknown';
 }
 
+function argumentKeys(validator: Json, what: string): Readonly<Record<string, KeyPresence>> | null {
+	const { type, value } = object(validator, what);
+	if (type !== 'object') return null;
+	return Object.fromEntries(
+		Object.entries(object(value, what)).map(([key, field]) => [
+			key,
+			object(field, `${what} ${key}`).optional === true ? 'optional' : 'required'
+		])
+	);
+}
+
 async function publishedRegistrations() {
-	const modules: Record<string, Record<string, readonly string[]>> = {};
+	const modules: Record<string, Record<string, readonly Json[]>> = {};
 	for (const key of Object.keys(convexModules).sort()) {
 		const file = key.slice(NATIVE.length);
 		if (file.startsWith('_generated/') || AUTHORED_ENTRY_FILES.has(file)) continue;
@@ -93,13 +111,15 @@ async function publishedRegistrations() {
 			a < b ? -1 : a > b ? 1 : 0
 		)) {
 			if (!isRegistered(value)) continue;
+			const args = json(JSON.parse(value.exportArgs()), `${module}:${name} args`);
 			modules[module] = {
 				...modules[module],
 				[name]: [
 					visibilityOf(value),
 					kindOf(value),
-					digest(json(JSON.parse(value.exportArgs()), `${module}:${name} args`)),
-					digest(json(JSON.parse(value.exportReturns()), `${module}:${name} returns`))
+					digest(args),
+					digest(json(JSON.parse(value.exportReturns()), `${module}:${name} returns`)),
+					argumentKeys(args, `${module}:${name} args`)
 				]
 			};
 		}
@@ -216,7 +236,13 @@ describe('Convex goldens', () => {
 	it('keep every published registration with its validators', async () => {
 		await expect(
 			await goldenText({
-				columns: ['visibility', 'kind', 'args digest', 'returns digest'],
+				columns: [
+					'visibility',
+					'kind',
+					'args digest',
+					'returns digest',
+					'args keys' satisfies ArgumentKeysColumn
+				],
 				modules: await publishedRegistrations()
 			})
 		).toMatchFileSnapshot(golden('registrations.json'));

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import typescript from 'typescript';
 
+import type { ArgumentKeysColumn, KeyPresence } from '../confect/goldens';
 import { ENTRY_EXTENSIONS, type Surface, type Visibility } from './convex-surface';
 
 // Vite rewrites every use of an imported name into a read off the import
@@ -836,5 +837,53 @@ export function brokenReferences(
 		const was = promised.get(ref.identifier)!;
 		const now = available.get(ref.identifier);
 		return !now || now.kind !== was.kind || now.visibility !== ref.visibility;
+	});
+}
+
+export type ArgumentKeys = ReadonlyMap<string, KeyPresence>;
+export type ArgumentRule = 'added-required' | 'removed-required';
+export type BrokenArgument = { reference: Reference; key: string; rule: ArgumentRule };
+
+function entriesOf(value: unknown): Array<[string, unknown]> | null {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+		? Object.entries(value)
+		: null;
+}
+
+function isKeyPresence(entry: [string, unknown]): entry is [string, KeyPresence] {
+	return entry[1] === 'required' || entry[1] === 'optional';
+}
+
+export function argumentKeysIn(golden: {
+	readonly columns?: unknown;
+	readonly modules?: unknown;
+}): Map<string, ArgumentKeys> {
+	const name: ArgumentKeysColumn = 'args keys';
+	const column = Array.isArray(golden.columns) ? golden.columns.indexOf(name) : -1;
+	const keys = new Map<string, ArgumentKeys>();
+	if (column === -1) return keys;
+	for (const [module, functions] of entriesOf(golden.modules) ?? []) {
+		for (const [fn, row] of entriesOf(functions) ?? []) {
+			const entries = Array.isArray(row) ? entriesOf(row[column]) : null;
+			if (entries?.every(isKeyPresence)) keys.set(`${module}:${fn}`, new Map(entries));
+		}
+	}
+	return keys;
+}
+
+export function brokenArguments(
+	required: readonly Reference[],
+	promised: ReadonlyMap<string, ArgumentKeys>,
+	available: ReadonlyMap<string, ArgumentKeys>
+): BrokenArgument[] {
+	return required.flatMap((reference) => {
+		const was = promised.get(reference.identifier);
+		const now = available.get(reference.identifier);
+		if (!was || !now) return [];
+		const missing = (keys: ArgumentKeys, from: ArgumentKeys, rule: ArgumentRule) =>
+			[...keys]
+				.filter(([key, presence]) => presence === 'required' && !from.has(key))
+				.map(([key]) => ({ reference, key, rule }));
+		return [...missing(now, was, 'added-required'), ...missing(was, now, 'removed-required')];
 	});
 }
