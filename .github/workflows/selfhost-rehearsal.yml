@@ -12,7 +12,15 @@ concurrency:
 
 jobs:
   selfhost-preview:
-    name: Self-hosted preview
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Self-hosted preview
+            stage: selfhost-suite
+          - name: Self-hosted preview verdicts
+            stage: selfhost
     cache-mode: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -78,7 +86,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Plant a Node action
-        if: steps.trigger.outputs.deploy == 'true'
+        if: steps.trigger.outputs.deploy == 'true' && matrix.stage == 'selfhost'
         run: |
           bun install --frozen-lockfile --cwd infra
           bun infra/selfhost.ts plant --stage selfhost
@@ -86,24 +94,24 @@ jobs:
       - name: Record the backend exits
         if: steps.trigger.outputs.deploy == 'true'
         env:
-          BACKEND: saas-starter-selfhost-backend
+          BACKEND: saas-starter-${{ matrix.stage }}-backend
         run: |
           nohup docker events --filter container="$BACKEND" --filter event=oom --filter event=die --filter event=start \
             --format '{{.Time}} {{.Action}} exitCode={{index .Actor.Attributes "exitCode"}}' \
             > "$RUNNER_TEMP/backend-events.log" 2>&1 &
 
-      - name: Rehearse stage selfhost
+      - name: Deploy stage ${{ matrix.stage }}
         id: stage
         if: steps.trigger.outputs.deploy == 'true'
         uses: ./.github/actions/deploy-stage
         with:
-          stage: selfhost
+          stage: ${{ matrix.stage }}
           sha: ${{ env.STAGE_SHA }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Run the preview suite
-        if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
+        if: matrix.stage == 'selfhost-suite' && steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
         uses: ./.github/actions/e2e-run
         with:
           lane: full
@@ -118,16 +126,16 @@ jobs:
           E2E_AUTUMN: offline
 
       - name: Reconcile the suite against its inventory
-        if: steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
+        if: matrix.stage == 'selfhost-suite' && steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
         run: |
           mkdir e2e-selfhost-evidence
           cp apps/web/inventory.json apps/web/results.json e2e-selfhost-evidence/
           bun apps/web/scripts/e2e-ci.ts reconcile e2e-selfhost-evidence
 
-      - name: Check that the backend held through the suite
+      - name: Check that the backend held
         if: always() && steps.stage.outputs.attempted == 'true'
         env:
-          BACKEND: saas-starter-selfhost-backend
+          BACKEND: saas-starter-${{ matrix.stage }}-backend
         run: |
           read -r restarts oom started <<<"$(docker inspect "$BACKEND" --format '{{.RestartCount}} {{.State.OOMKilled}} {{.State.StartedAt}}')"
           echo "restarts $restarts, OOMKilled $oom, started $started"
@@ -142,15 +150,15 @@ jobs:
           fi
           kills=$(sed -nE 's/.*oom_kill ([0-9]+).*/\1/p' <<<"$events")
           if [ "$restarts" != 0 ] || [ "$oom" != false ] || [ "${kills:-unread}" != 0 ]; then
-            echo "::error::The backend restarted, lost a process to the OOM killer or gave no oom_kill count during the suite."
+            echo "::error::The backend restarted, lost a process to the OOM killer or gave no oom_kill count."
             exit 1
           fi
 
-      - name: Destroy stage selfhost
+      - name: Destroy stage ${{ matrix.stage }}
         if: always() && steps.stage.outputs.attempted == 'true'
         uses: ./.github/actions/deploy-stage
         with:
-          stage: selfhost
+          stage: ${{ matrix.stage }}
           sha: ${{ env.STAGE_SHA }}
           entry: destroy
 

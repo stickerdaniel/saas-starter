@@ -121,6 +121,7 @@ describe('deploy-stage action', () => {
 			]
 		],
 		['selfhost', ['Deploy stage', 'Probe stage', 'Rehearse the self-hosted release']],
+		['selfhost-suite', ['Deploy stage', 'Probe stage']],
 		['preview-10', ['Deploy stage', 'Probe stage']],
 		['selfhost-pr-7', ['Deploy stage', 'Probe stage']]
 	])('deploys %s with its own steps', (stage, steps) => {
@@ -154,6 +155,7 @@ describe('deploy-stage action', () => {
 
 	it.each([
 		['shape', '', ['Destroy stage']],
+		['selfhost-suite', '', ['Destroy stage']],
 		['selfhost-web', '', ['Destroy stage', 'Check what the destroy left']],
 		[
 			'selfhost-external',

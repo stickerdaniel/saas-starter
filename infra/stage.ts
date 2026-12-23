@@ -65,18 +65,20 @@ interface Rehearsal extends Hosting {
 	readonly proxy?: StageProxy;
 }
 
-const HOST_PREVIEW = {
+const MANAGED_PREVIEW = {
 	web: 'docker',
 	backend: 'selfHosted',
 	build: 'preview',
-	form: 'managed',
-	proxy: 'shared'
+	form: 'managed'
 } as const satisfies Rehearsal;
+
+const HOST_PREVIEW = { ...MANAGED_PREVIEW, proxy: 'shared' } as const satisfies Rehearsal;
 
 export const SHARED_REHEARSALS = ['preview-1', 'preview-10'] as const;
 
 const REHEARSALS: Readonly<Record<string, Rehearsal>> = {
-	selfhost: { web: 'docker', backend: 'selfHosted', build: 'preview', form: 'managed' },
+	selfhost: MANAGED_PREVIEW,
+	'selfhost-suite': MANAGED_PREVIEW,
 	'selfhost-external': {
 		web: 'docker',
 		backend: 'selfHosted',

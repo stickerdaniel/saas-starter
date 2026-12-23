@@ -18,6 +18,7 @@ import {
 	STAGE_WORKFLOW,
 	suiteMarker,
 	type Job,
+	type Step,
 	type Workflow
 } from './deploy-workflows';
 import { trackedFiles } from './export-profile';
@@ -539,6 +540,80 @@ describe('self-hosted rehearsals', () => {
 			expect(environmentName(job), id).toBeUndefined();
 			expect(JSON.stringify(job), id).not.toContain('secrets.');
 		}
+	});
+
+	it('runs the suite and the verdicts in parallel jobs that both check the backend', () => {
+		const job = required(rehearsal.jobs['selfhost-preview'], 'selfhost-preview');
+		const strategy = job.strategy as {
+			readonly 'fail-fast': boolean;
+			readonly matrix: { readonly include: ReadonlyArray<{ name: string; stage: string }> };
+		};
+		const stageAction = readWorkflow(
+			root,
+			'.github/actions/deploy-stage/action.yml'
+		) as unknown as {
+			readonly runs: { readonly steps: readonly Step[] };
+		};
+		const TASKS = {
+			plant: 'infra/selfhost.ts plant',
+			verdicts: 'infra/selfhost.ts --stage',
+			suite: './.github/actions/e2e-run',
+			reconcile: 'e2e-ci.ts reconcile',
+			backend: 'oom_kill',
+			cleanup: 'infra/selfhost.ts cleanup'
+		};
+		const tasks = (steps: readonly Step[], given: ExpressionContexts): string[] =>
+			steps
+				.filter((step) =>
+					runsWhen(
+						typeof step.if === 'string'
+							? step.if.replace(/hashFiles\([^)]*\)/g, "'found'")
+							: step.if,
+						given,
+						SUCCESS
+					)
+				)
+				.flatMap((step) => {
+					if (step.uses !== './.github/actions/deploy-stage')
+						return Object.entries(TASKS).flatMap(([task, text]) =>
+							`${step.uses ?? ''}${step.run ?? ''}`.includes(text) ? [task] : []
+						);
+					return tasks(stageAction.runs.steps, {
+						env: {},
+						inputs: {
+							entry: 'deploy',
+							attach: '',
+							...Object.fromEntries(
+								Object.entries(step.with ?? {}).map(([name, value]) => [
+									name,
+									interpolate(value, { ...given, env: {} })
+								])
+							)
+						},
+						steps: {
+							info: { outputs: { web: 'docker', backend: 'selfHosted' } },
+							deploy: { outputs: { attempted: 'true' } },
+							probe: { outcome: 'success' },
+							destroy: { outcome: 'success' }
+						}
+					});
+				});
+
+		expect(
+			strategy.matrix.include.map((matrix) =>
+				tasks(job.steps ?? [], {
+					matrix,
+					steps: {
+						trigger: { outputs: { deploy: 'true' } },
+						stage: { outputs: { attempted: 'true' } }
+					}
+				})
+			)
+		).toEqual([
+			['suite', 'reconcile', 'backend'],
+			['plant', 'verdicts', 'backend', 'cleanup']
+		]);
+		expect(strategy['fail-fast'], 'a red suite cancels no verdict, and the reverse').toBe(false);
 	});
 
 	it('rehearses the self-hosted web against Convex Cloud only on dispatch', () => {

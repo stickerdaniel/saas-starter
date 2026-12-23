@@ -168,6 +168,7 @@ describe('self-hosted stages', () => {
 
 	it.each([
 		['selfhost', 'docker', 'caddy', { kind: 'selfHosted', form: 'managed' }, 'preview'],
+		['selfhost-suite', 'docker', 'caddy', { kind: 'selfHosted', form: 'managed' }, 'preview'],
 		[
 			'selfhost-external',
 			'docker',
