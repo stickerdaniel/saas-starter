@@ -1092,8 +1092,11 @@ export function sharedCleanup(observed: {
 	};
 }
 
+const FREE_WEB_LIMIT_MS = 5_000;
+
 export function unservedHosts(observed: {
 	readonly unknown: readonly Reply[];
+	readonly webMs: number;
 	readonly stageNames: readonly Reply[];
 	readonly foreign: Reply;
 }): Verdict {
@@ -1104,6 +1107,10 @@ export function unservedHosts(observed: {
 			[
 				observed.unknown.length === 3 && observed.unknown.every(({ status }) => status === 503),
 				`3 hosts of a stage that does not run answered ${observed.unknown.map(({ status }) => status).join(', ')}`
+			],
+			[
+				observed.webMs < FREE_WEB_LIMIT_MS,
+				`web app of a stage that does not run answered after ${Math.round(observed.webMs)} ms`
 			],
 			[
 				observed.stageNames.length === 3 &&
@@ -2473,8 +2480,12 @@ async function shareHost(sha: string): Promise<Verdict[]> {
 		const byName = (url: string) =>
 			reply(url, { host: new URL(url).host.replace('slot-1', neighbour.stage.name) });
 		const { url, siteUrl } = checkedBackend(neighbour.stage);
+		const startedAt = performance.now();
+		const web = await free(origin);
+		const webMs = performance.now() - startedAt;
 		return unservedHosts({
-			unknown: [await free(origin), await free(url), await free(siteUrl)],
+			unknown: [web, await free(url), await free(siteUrl)],
+			webMs,
 			stageNames: [await byName(origin), await byName(url), await byName(siteUrl)],
 			foreign: await reply(origin, { host: 'foreign.example' })
 		});
