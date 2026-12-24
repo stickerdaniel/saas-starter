@@ -1,4 +1,9 @@
-import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import {
+	expect as baseExpect,
+	type BrowserContext,
+	type Locator,
+	type Page
+} from '@playwright/test';
 import { guardClientErrors, test } from './utils/test';
 import 'varlock/auto-load';
 import { ConvexHttpClient } from 'convex/browser';
@@ -8,16 +13,30 @@ import { getPreviewBypass } from './utils/preview-bypass';
 import { resolveSiteUrl } from './utils/site-url';
 import { getRepositoryUrl } from '@repo/product-config/src/config/site.ts';
 import { ownAnonymousSupportOwner, ownSupportThreads } from './utils/owned-test-data';
+import { signInVisitor } from './utils/visitor-session';
 
 const convexUrl = resolveConvexUrl();
 const siteUrl = resolveSiteUrl();
 const testSecret = process.env.AUTH_E2E_TEST_SECRET!;
 const bypass = getPreviewBypass();
+// One assertion here can wait for several Convex round trips in a row: opening the
+// reply loads the messages and the thread, marks it read, then updates the count.
+// Locally that chain passes 5 s at load average 60 on 32 cores. CI has 15 s already.
+const expect = baseExpect.configure({ timeout: 15_000 });
+
+// Live queries answer as the signed-in owner only after the hydrated page has
+// fetched its Convex token, so waiting for it keeps page boot out of the assertions.
+async function openWithSession(page: Page, path: string) {
+	await Promise.all([page.waitForResponse('**/api/auth/convex/token'), page.goto(path)]);
+}
 
 test('shows an unread support reply and reports when the customer opens it', async ({
 	page: adminPage,
 	browser
 }) => {
+	// Measured locally at load average 33 to 89 on 32 cores: 14 to 46 s. As the first
+	// test of a run, opening the uncompiled admin route takes up to 31 s of that.
+	test.setTimeout(120_000);
 	const anonymousUserId = `anon_${crypto.randomUUID()}`;
 	ownAnonymousSupportOwner(anonymousUserId);
 	const client = new ConvexHttpClient(convexUrl);
@@ -37,8 +56,7 @@ test('shows an unread support reply and reports when the customer opens it', asy
 
 	let userContext: BrowserContext | undefined;
 	try {
-		// The project signs every context in as the admin unless it names a session,
-		// and only a visitor session claims the seeded legacy ticket.
+		// The project signs every context in as the admin unless it names a session.
 		userContext = await guardClientErrors(
 			await browser.newContext({
 				baseURL: siteUrl,
@@ -46,15 +64,18 @@ test('shows an unread support reply and reports when the customer opens it', asy
 				extraHTTPHeaders: bypass.headers
 			})
 		);
+		// support-migration.spec.ts covers the claim in the browser. Here it is setup:
+		// left to the page, its sign-in requests run inside the first badge assertion.
+		const visitor = await signInVisitor(userContext.request);
+		await visitor.client.mutation(api.support.migration.claimLegacyThreads, {
+			legacyUserId: anonymousUserId
+		});
 		const userPage = await userContext.newPage();
 
-		await adminPage.goto(`/admin/support?thread=${threadId}`);
+		await openWithSession(adminPage, `/admin/support?thread=${threadId}`);
 		await expect(adminPage.getByTestId('support-user-read-status')).toHaveText('Not read yet');
 
-		await userPage.addInitScript((id) => {
-			localStorage.setItem('supportUserId', JSON.stringify(id));
-		}, anonymousUserId);
-		await userPage.goto('/');
+		await openWithSession(userPage, '/');
 
 		const launcher = userPage.getByRole('button', {
 			name: 'Open feedback, 1 unread support message'
@@ -82,6 +103,9 @@ test('shows an unread support reply and reports when the customer opens it', asy
 		await launcher.click();
 		await revealUnreadThread();
 		await unreadThread.click();
+		await expect(
+			userPage.getByRole('heading', { name: 'Support team', level: 4, exact: true })
+		).toBeVisible();
 		await expect(shownIndicators(userPage)).toHaveCount(0);
 
 		await expect(adminPage.getByTestId('support-user-read-status')).toContainText('Read ');
