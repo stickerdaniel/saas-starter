@@ -130,7 +130,8 @@ function codedTurnError(thrown: unknown): CodedTurnError {
 async function runTurnAttempt(
 	ctx: ConvexActionCtx,
 	turn: SupportTurn,
-	instructions: string | undefined
+	instructions: string | undefined,
+	replyKey: string
 ): Promise<TurnAttempt> {
 	const sink = makeAgentUsageSink();
 	try {
@@ -139,6 +140,7 @@ async function runTurnAttempt(
 			{ threadId: turn.threadId, userId: turn.userId },
 			{
 				promptMessageId: turn.promptMessageId,
+				replyKey,
 				instructions,
 				prepareStep: prepareToolErrorRedactionStep,
 				experimental_transform: toolErrorRedactionTransform
@@ -175,7 +177,8 @@ const runTurn = (ctx: ConvexActionCtx, turn: SupportTurn, instructions: string |
 				return run;
 			}
 
-			attempts.push(yield* Effect.promise(() => runTurnAttempt(ctx, turn, instructions)));
+			const replyKey = `attempt-${attempts.length + 1}`;
+			attempts.push(yield* Effect.promise(() => runTurnAttempt(ctx, turn, instructions, replyKey)));
 			const outcome = yield* readOutcome(turn);
 			if (outcome.handedOff || outcome.visibleText || attempts.length === MAX_TURN_ATTEMPTS) {
 				const run: TurnRun = { attempts, outcome, retryRefused: false };
@@ -275,11 +278,12 @@ async function openThread(
 async function saveAssistantMessage(ctx: ConvexMutationCtx, threadId: string, text: string) {
 	const supportThread = await findSupportThread(ctx, threadId);
 	if (supportThread?.isHandedOff) return null;
-	return await supportAgent.saveMessage(ctx, {
+	await supportAgent.saveMessage(ctx, {
 		threadId,
 		message: { role: 'assistant', content: text },
 		skipEmbeddings: true
 	});
+	return null;
 }
 
 async function listVisitorMessages(

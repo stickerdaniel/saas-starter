@@ -89,12 +89,12 @@
 		"test:files": "vitest --run"
 	},
 	"dependencies": {
-		"@ai-sdk/provider": "4.0.40",
+		"@ai-sdk/provider": "4.0.43",
 		"@better-auth/oauth-provider": "1.7.30",
 		"@better-auth/passkey": "1.7.30",
 		"@confect/core": "11.1.0",
 		"@confect/server": "11.1.0",
-		"@convex-dev/agent": "0.7.11",
+		"@convex-dev/agent": "0.7.14",
 		"@convex-dev/better-auth": "0.13.1",
 		"@convex-dev/rate-limiter": "0.4.3",
 		"@convex-dev/resend": "0.2.10",
@@ -103,7 +103,7 @@
 		"@gilhrpenner/convex-files-control": "0.6.0",
 		"@openrouter/ai-sdk-provider": "3.1.0",
 		"@useautumn/convex": "0.0.23",
-		"ai": "7.1.1",
+		"ai": "7.1.14",
 		"atmn": "2.0.365",
 		"autumn-js": "0.1.85",
 		"better-auth": "1.7.30",

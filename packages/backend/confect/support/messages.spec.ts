@@ -7,7 +7,6 @@ import {
 	AssistantMessageArgsSchema,
 	FileMetadataBatchArgsSchema,
 	FileMetadataBatchSchema,
-	SavedAssistantMessageSchema,
 	SendMessageArgsSchema,
 	SentMessageSchema,
 	TurnArgsSchema,
@@ -29,7 +28,7 @@ export default GroupSpec.make()
 		FunctionSpec.internalMutation({
 			name: 'createAssistantMessage',
 			args: () => AssistantMessageArgsSchema.fields,
-			returns: () => SavedAssistantMessageSchema
+			returns: () => Schema.Null
 		})
 	)
 	.addFunction(
