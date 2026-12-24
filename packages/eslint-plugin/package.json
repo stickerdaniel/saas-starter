@@ -47,7 +47,7 @@
 		"@repo/tooling": "workspace:*",
 		"knip": "6.42.1",
 		"svelte-eslint-parser": "1.13.0",
-		"typescript-eslint": "8.74.0",
+		"typescript-eslint": "8.76.0",
 		"vitest": "5.1.2"
 	},
 	"imports": {
