@@ -245,6 +245,8 @@ export default defineConfig(async ({ command, mode }) => {
 		// https://github.com/get-convex/convex-backend/issues/312
 		process.env.ISOLATE_MAX_USER_HEAP_SIZE ??= '134217728';
 		process.env.ISOLATE_MAX_HEAP_EXTRA_SIZE ??= '134217728';
+		// The limit is wall time, so on a busy host a function also spends it waiting for a CPU.
+		if (isTestMode) process.env.DATABASE_UDF_USER_TIMEOUT_SECONDS ??= '5';
 
 		plugins.push(
 			{
