@@ -7,22 +7,20 @@ import zeroTotalAnnualActive from './__fixtures__/autumn/zero-total-annual-activ
 import zeroTotalAnnualAfterMonthly from './__fixtures__/autumn/zero-total-annual-after-monthly.json';
 import zeroTotalEndedA from './__fixtures__/autumn/zero-total-ended-a.json';
 
-// The fixtures are Cadenza production reads from 2026-10-07 with the plan ids
-// mapped to the template's (provenance inside each file), so the clock sits on
-// that day.
+// After the last invoice in the fixtures.
 const NOW = Date.UTC(2026, 9, 7, 12);
 const DAY = 86_400_000;
 
 /** A fork that also sells an annual plan. */
 const WITH_ANNUAL = { pro: 'month', pro_annual: 'year' } as const;
 
-describe('normalizeCustomerBilling on measured Autumn reads', () => {
+describe('normalizeCustomerBilling on Autumn reads', () => {
 	it('reads a paying monthly customer', () => {
 		expect(normalizeCustomerBilling(payingActiveCouponCard.data, NOW)).toEqual({
 			kind: 'observed',
 			firstPayment: {
-				invoiceAt: 1791318993000,
-				total: 23.2,
+				invoiceAt: Date.UTC(2026, 9, 5, 9),
+				total: 7.5,
 				currency: 'eur',
 				planId: 'pro',
 				interval: 'month'
@@ -35,8 +33,8 @@ describe('normalizeCustomerBilling on measured Autumn reads', () => {
 		expect(normalizeCustomerBilling(payingScheduledCancelLink.data, NOW)).toEqual({
 			kind: 'observed',
 			firstPayment: {
-				invoiceAt: 1791240829000,
-				total: 29,
+				invoiceAt: Date.UTC(2026, 9, 3, 8),
+				total: 10,
 				currency: 'eur',
 				planId: 'pro',
 				interval: 'month'
@@ -44,7 +42,10 @@ describe('normalizeCustomerBilling on measured Autumn reads', () => {
 			current: {
 				planId: 'pro',
 				interval: 'month',
-				scheduledCancellation: { canceledAt: 1791312087000, accessUntil: 1793919229000 }
+				scheduledCancellation: {
+					canceledAt: Date.UTC(2026, 9, 4, 8),
+					accessUntil: Date.UTC(2026, 10, 3, 8)
+				}
 			}
 		});
 	});
@@ -78,7 +79,7 @@ describe('normalizeCustomerBilling on measured Autumn reads', () => {
 	});
 });
 
-// Model cases: hand-built variations of the measured shape, not provider observations.
+// Model cases: hand-built variations of the fixtures' shape.
 describe('normalizeCustomerBilling on model reads', () => {
 	type Invoice = {
 		status: string;
@@ -239,8 +240,8 @@ describe('payment amounts', () => {
 	});
 
 	it('formats the invoice total in its own currency and the reader locale', () => {
-		expect(formatAmount(payment(23.2, 'eur'), 'en')).toBe('€23.20');
-		expect(formatAmount(payment(23.2, 'eur'), 'de')).toBe('23,20 €');
+		expect(formatAmount(payment(7.5, 'eur'), 'en')).toBe('€7.50');
+		expect(formatAmount(payment(7.5, 'eur'), 'de')).toBe('7,50 €');
 		expect(formatAmount(payment(10, 'usd'), 'fr')).toBe('10,00 $US');
 	});
 

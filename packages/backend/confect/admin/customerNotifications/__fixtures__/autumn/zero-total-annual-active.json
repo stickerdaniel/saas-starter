@@ -1,14 +1,14 @@
 {
-	"provenance": "autumn-js 0.1.85 customers.get, API 1.2, prod, 2026-10-07; projected to parser fields. Ported from Cadenza as a template-shaped model, not a template observation: plan ids mapped premium to pro and premium_annual to pro_annual, no other value changed",
+	"provenance": "Shape of an autumn-js 0.1.85 customers.get response, API 1.2, projected to a few fields. Every value is invented",
 	"statusCode": 200,
 	"data": {
 		"products": [
 			{
 				"id": "pro_annual",
 				"status": "active",
-				"started_at": 1784133514059,
+				"started_at": 1781085605000,
 				"canceled_at": null,
-				"current_period_end": 1816879636000,
+				"current_period_end": 1813831200000,
 				"is_add_on": false
 			}
 		],
@@ -17,21 +17,21 @@
 				"status": "paid",
 				"total": 0,
 				"currency": "eur",
-				"created_at": 1785343668000,
+				"created_at": 1782295200000,
 				"product_ids": ["pro_annual"]
 			},
 			{
 				"status": "paid",
 				"total": 0,
 				"currency": "eur",
-				"created_at": 1784133509000,
+				"created_at": 1781085600000,
 				"product_ids": ["pro_annual"]
 			}
 		],
 		"rewards": {
 			"discounts": [
 				{
-					"name": "100% Off Discount",
+					"name": "Example 100%",
 					"type": "percentage_discount",
 					"discount_value": 100,
 					"duration_type": "forever",
@@ -43,11 +43,11 @@
 			"type": "card",
 			"card": {
 				"brand": "visa",
-				"country": "DE"
+				"country": "NL"
 			},
 			"billing_details": {
 				"address": {
-					"country": "DE"
+					"country": "NL"
 				}
 			}
 		}

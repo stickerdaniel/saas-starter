@@ -23,7 +23,7 @@ const SECRET = `whsec_${Buffer.from('template-autumn-webhook-test-key').toString
 const OTHER_SECRET = `whsec_${Buffer.from('somebody-elses-webhook-test-key').toString('base64')}`;
 const CUSTOMER = 'user_ada';
 const SIGNUP = Date.UTC(2026, 9, 1, 9);
-/** After the fixtures' invoices (2026-10-05 and 2026-10-06). */
+/** After the fixtures' invoices (2026-10-03 and 2026-10-05). */
 const NOW = Date.UTC(2026, 9, 7, 12);
 /** Provider and payload text that must never leave the observer. */
 const SENTINEL = 'PRIVATE-SENTINEL-c41d';
