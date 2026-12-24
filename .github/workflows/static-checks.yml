@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 15
     env:
       MISSPELL_VERSION: v0.3.4
-      BUN_LINT_SHA256: a0e0a0b2ab38f7792c4421581e2774348cd63a673b68df62775bd7aa4fa3b638
+      BUN_LINT_SHA256: 590ab7476d8bdc90c4c3da9a420b740296530b5660cc248ae6f4cf6d346d17e4
       PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
       PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
     steps:
@@ -100,11 +100,11 @@ jobs:
           key: bun-lint-${{ env.BUN_LINT_SHA256 }}
       - name: Install Bun with native Svelte linting
         env:
-          # bun-linux-x64.zip of stickerdaniel/bun release svelte-lint-30f88ef2. The
+          # bun-linux-x64.zip of stickerdaniel/bun release svelte-lint-168e6bc2. The
           # github.com download link answered 502 and 503 for minutes during a GitHub
           # incident for unauthenticated users; this authenticated API asset endpoint
           # serves the same bytes.
-          URL: https://api.github.com/repos/stickerdaniel/bun/releases/assets/866457326
+          URL: https://api.github.com/repos/stickerdaniel/bun/releases/assets/935582098
           GH_TOKEN: ${{ github.token }}
           CACHE_HIT: ${{ steps.bun-lint-cache.outputs.cache-hit }}
         run: |
