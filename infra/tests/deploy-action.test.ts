@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'bun:test';
 import { REPO_ROOT } from '../app.ts';
 import { PRODUCT, type Product } from '../product.ts';
 import { stageHosting } from '../stage.ts';
-import { removeTempDirs, tempDir } from './temp-dirs.ts';
+import { httpsStandIn, runStep } from './https-stand-in.ts';
+import { removeTempDirs } from './temp-dirs.ts';
 
 interface Step {
 	readonly name: string;
@@ -175,57 +176,20 @@ describe('edge cache purge', () => {
 	afterAll(removeTempDirs);
 
 	async function purge(answers: readonly Response[]) {
-		const home = await tempDir('edge-cache-purge-');
-		const key = path.join(home, 'key.pem');
-		const cert = path.join(home, 'cert.pem');
-		const openssl = Bun.spawnSync([
-			'openssl',
-			'req',
-			'-x509',
-			'-newkey',
-			'rsa:2048',
-			'-nodes',
-			'-days',
-			'1',
-			'-subj',
-			'/CN=api.cloudflare.com',
-			'-keyout',
-			key,
-			'-out',
-			cert
-		]);
-		expect(openssl.exitCode).toBe(0);
 		const requests: string[] = [];
-		await using server = Bun.serve({
-			hostname: '127.0.0.1',
-			port: 0,
-			tls: { key: Bun.file(key), cert: Bun.file(cert) },
-			async fetch(request) {
-				requests.push(`${request.method} ${new URL(request.url).pathname} ${await request.text()}`);
-				return answers[requests.length - 1] ?? new Response(null, { status: 500 });
-			}
+		await using server = await httpsStandIn(async (request) => {
+			requests.push(`${request.method} ${new URL(request.url).pathname} ${await request.text()}`);
+			return answers[requests.length - 1] ?? new Response(null, { status: 500 });
 		});
-		writeFileSync(
-			path.join(home, '.curlrc'),
-			`insecure\nconnect-to = "api.cloudflare.com:443:127.0.0.1:${server.port}"\n`
-		);
 		const step = action.runs.steps.find(({ name }) => name === 'Purge the edge cache');
-		const shell = Bun.spawn(
-			['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', step?.run ?? 'exit 1'],
-			{
-				env: {
-					PATH: process.env.PATH,
-					CURL_HOME: home,
-					HOME: home,
-					CF_PURGE_TOKEN: 'token',
-					CF_ZONE_ID: 'zone'
-				},
-				stdout: 'pipe',
-				stderr: 'ignore'
-			}
-		);
-		const output = await new Response(shell.stdout).text();
-		return { exitCode: await shell.exited, output, requests };
+		const { exitCode, stdout } = await runStep(step?.run, {
+			PATH: process.env.PATH,
+			CURL_HOME: server.home,
+			HOME: server.home,
+			CF_PURGE_TOKEN: 'token',
+			CF_ZONE_ID: 'zone'
+		});
+		return { exitCode, output: stdout, requests };
 	}
 
 	const PURGE = 'POST /client/v4/zones/zone/purge_cache {"purge_everything":true}';

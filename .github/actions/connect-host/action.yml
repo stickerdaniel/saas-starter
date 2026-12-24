@@ -1,0 +1,104 @@
+name: Connect to the preview host
+description: Open one shared SSH connection to the preview host through its Cloudflare Tunnel and check its Docker engine
+runs:
+  using: composite
+  steps:
+    - name: Install cloudflared
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        . "$GITHUB_ACTION_PATH/../../../docker/cloudflared.env"
+        dir=$RUNNER_TEMP/connect-host
+        install -d -m 700 "$dir" "$dir/bin"
+        for wait in 3 3 3 3 0; do
+          gh release download "$CLOUDFLARED_VERSION" --repo cloudflare/cloudflared \
+            --pattern cloudflared-linux-amd64 --output "$dir/download" --clobber && break
+          sleep "$wait"
+        done
+        if [ ! -s "$dir/download" ]; then
+          echo "::error::GitHub did not serve cloudflared $CLOUDFLARED_VERSION in 5 attempts."
+          exit 1
+        fi
+        if ! sha256sum --check --status <<< "$CLOUDFLARED_SHA256  $dir/download"; then
+          echo "::error::The checksum of cloudflared $CLOUDFLARED_VERSION differs from docker/cloudflared.env."
+          exit 1
+        fi
+        install -m 755 "$dir/download" "$dir/bin/cloudflared"
+        rm "$dir/download"
+
+    - name: Connect to the preview host
+      shell: bash
+      run: |
+        for name in DEPLOY_SSH_KEY DEPLOY_SSH_GATE DEPLOY_SSH_KNOWN_HOSTS DEPLOY_DOCKER_ENDPOINT; do
+          if [ -z "${!name}" ]; then
+            echo "::error::Set $name in the preview-host environment."
+            exit 1
+          fi
+        done
+        if ! [[ $DEPLOY_DOCKER_ENDPOINT =~ ^host=(ssh://([a-z_][a-z0-9_-]*)@([a-z0-9-]+(\.[a-z0-9-]+)+))$ ]]; then
+          echo '::error::DEPLOY_DOCKER_ENDPOINT must have the form host=ssh://deploy@origin.example.com.'
+          exit 1
+        fi
+        url=${BASH_REMATCH[1]}
+        user=${BASH_REMATCH[2]}
+        host=${BASH_REMATCH[3]}
+        dir=$RUNNER_TEMP/connect-host
+
+        answer=
+        for wait in 3 3 3 3 0; do
+          answer=$(curl -sS -o /dev/null --max-time 20 -w '%{http_code} %header{cf-mitigated}' "https://$host/") && break
+          answer=
+          sleep "$wait"
+        done
+        if [ -z "$answer" ]; then
+          echo "::error::$host did not answer 5 requests."
+          exit 1
+        fi
+        if [ "$answer" != '403 ' ]; then
+          echo "::error::$host answered ${answer% } to a request without the gate header. Only a 403 from its WAF rule lets this job connect. Restore the rule first: without it everyone reaches the host."
+          exit 1
+        fi
+
+        umask 077
+        if ! base64 --decode <<< "$DEPLOY_SSH_KEY" > "$dir/key"; then
+          echo '::error::DEPLOY_SSH_KEY must be the private key file in base64.'
+          exit 1
+        fi
+        unset DEPLOY_SSH_KEY
+        printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$dir/known_hosts"
+        cat > "$dir/config" << CONFIG
+        Host $host
+          User $user
+          BatchMode yes
+          ConnectTimeout 30
+          StrictHostKeyChecking yes
+          UserKnownHostsFile "$dir/known_hosts"
+          IdentityFile "$dir/key"
+          IdentitiesOnly yes
+          IdentityAgent none
+          ServerAliveInterval 30
+          ControlMaster auto
+          ControlPath "$dir/master"
+          ControlPersist yes
+          ProxyCommand "$dir/bin/cloudflared" access ssh --hostname %h -H "x-preview-gate: \$DEPLOY_SSH_GATE"
+        CONFIG
+        printf '#!/bin/sh\nexec %q -F %q "$@"\n' "$(command -pv ssh)" "$dir/config" > "$dir/bin/ssh"
+        chmod 700 "$dir/bin/ssh"
+        echo "$dir/bin" >> "$GITHUB_PATH"
+        export PATH="$dir/bin:$PATH"
+
+        connected=
+        for wait in 3 3 3 3 0; do
+          if ssh -fN -o ControlPersist=no "$host" 2> "$dir/log"; then
+            connected=1
+            break
+          fi
+          cat "$dir/log"
+          sleep "$wait"
+        done
+        if [ -z "$connected" ]; then
+          echo "::error::No SSH connection to $host after 5 attempts."
+          exit 1
+        fi
+        docker -H "$url" version --format 'Connected to Docker {{.Server.Version}} on the preview host.'

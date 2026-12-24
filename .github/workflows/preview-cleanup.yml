@@ -120,29 +120,56 @@ jobs:
       - name: Install deploy tool dependencies
         working-directory: infra
         run: bun install --frozen-lockfile
-      - name: Install the deploy key
+      - name: Connect to the preview host
+        uses: ./.github/actions/connect-host
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_GATE: ${{ secrets.DEPLOY_SSH_GATE }}
           DEPLOY_SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
-        run: |
-          for name in DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Set $name in the preview-host environment."
-              exit 1
-            fi
-          done
-          install -d -m 700 ~/.ssh
-          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519)
-          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          DEPLOY_DOCKER_ENDPOINT: ${{ vars.DEPLOY_DOCKER_ENDPOINT }}
       - name: Clean the stages of closed pull requests and expired stages
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_STATE: local
+          DEPLOY_SSH_GATE: ${{ secrets.DEPLOY_SSH_GATE }}
           DEPLOY_DOCKER_ENDPOINT: ${{ vars.DEPLOY_DOCKER_ENDPOINT }}
           DEPLOY_PREVIEW_ORIGIN: ${{ vars.DEPLOY_PREVIEW_ORIGIN }}
-          CONVEX_INSTANCE_SECRET: ${{ secrets.CONVEX_INSTANCE_SECRET }}
           STAGE: ${{ github.event_name == 'pull_request_target' && format('selfhost-pr-{0}', github.event.pull_request.number) || '' }}
           RETIRE: ${{ github.event_name == 'workflow_dispatch' && inputs.retire-host && '1' || '' }}
           EXPIRE_AFTER_DAYS: ${{ inputs.expire-after-days }}
-        run: bun infra/cleanup.ts host ${STAGE:+--stage "$STAGE"} ${RETIRE:+--retire} ${EXPIRE_AFTER_DAYS:+--expire-after-days "$EXPIRE_AFTER_DAYS"}
+        run: |
+          ALCHEMY_STATE_PASSPHRASE=$(openssl rand -hex 32)
+          CONVEX_INSTANCE_SECRET=$(openssl rand -hex 32)
+          export ALCHEMY_STATE_PASSPHRASE CONVEX_INSTANCE_SECRET
+          bun infra/cleanup.ts host ${STAGE:+--stage "$STAGE"} ${RETIRE:+--retire} ${EXPIRE_AFTER_DAYS:+--expire-after-days "$EXPIRE_AFTER_DAYS"}
+
+  host-report:
+    name: Report a failed host cleanup
+    needs: host
+    if: >-
+      !cancelled() &&
+      github.event_name == 'schedule' &&
+      needs.host.result != 'success' &&
+      needs.host.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue unless one is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: The daily cleanup of the preview host failed
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          reported=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.title == env.TITLE) | .html_url')
+          if [ -n "$reported" ]; then
+            echo "Already reported in $reported"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues" --jq .html_url -f title="$TITLE" -f body="[This run]($RUN_URL) of \`Preview Cleanup\` failed in the job \`Clean the preview host\`.
+
+          The log names the cause. When the origin name of the host gave another answer than 403, restore its WAF rule first: without the rule, everyone reaches the SSH login and can load pages from the host. The runbook is in \`docs/deployment/self-hosted.md\`, section \`Preview host\`.
+
+          Later failures add no issue while this one is open. Close it after a green run."

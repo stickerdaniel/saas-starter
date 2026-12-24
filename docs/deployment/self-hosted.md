@@ -220,24 +220,76 @@ Use a dedicated VM with no route to a private network and no credential in its i
 
 ### Bootstrap
 
-Prepare the engine as in [Prerequisites](#prerequisites), steps 1 to 3 and 5. Then run these commands once on the host, from a checkout of the repository. `bun infra/stage-info.ts --stage selfhost-pr-1` prints the names as `network`, `proxy-container` and `product`. `PREVIEW_HOST_PATTERN` is the preview domain as a regular expression, with escaped dots.
+The VM runs Ubuntu on amd64 and accepts no connection from outside. A Cloudflare Tunnel publishes the previews and gives the jobs their way to SSH. The examples use the zone `example-previews.dev` and the origin name `origin.example-previews.dev`. Keep this order, so the origin name never answers without its WAF rule.
+
+1. Create the gate secret and the deploy key:
+
+   ```bash
+   openssl rand -hex 32
+   ssh-keygen -t ed25519 -N '' -C preview-host -f deploy_key
+   ```
+
+2. Add a custom WAF rule with the action Block to the zone, with the gate secret in place of the placeholder:
+
+   ```text
+   starts_with(lower(http.host), "origin.example-previews.dev")
+   and not any(http.request.headers["x-preview-gate"][*] eq "<gate secret>")
+   ```
+
+   Without the rule everyone reaches the SSH login, and a compromised VM can serve pages to browsers under the origin name.
+
+3. Create a tunnel with 2 routes in this order: `origin.example-previews.dev` to `ssh://localhost:22`, then `*.example-previews.dev` to `http://localhost:8088`.
+4. Add 2 proxied CNAME records, `origin` and `*`, to `<tunnel id>.cfargotunnel.com`.
+5. Set a password for your admin user on the VM with `sudo passwd <user>` and sign in with it once at the provider's console. Cloud images lock that password. After the next step the console is your only way to `sudo`.
+6. Run [`docker/preview-host.sh`](../../docker/preview-host.sh) on the VM, from a checkout of the repository. The first argument is the VM's hostname, which stops the script on any other machine. The script reads the tunnel token from standard input:
+
+   ```bash
+   read -rs TUNNEL_TOKEN
+   printf '%s\n' "$TUNNEL_TOKEN" | sudo docker/preview-host.sh <hostname> deploy_key.pub
+   ```
+
+   The script replaces `/etc/ssh/sshd_config` and drops every new connection from other machines and from containers to the VM. Afterwards SSH answers through the tunnel alone and admits only the user `deploy` with this one key. When the script stops with an error, keep your session open and run it again. The last line of its output is the host key.
+
+7. Start the proxy with the commands below.
+8. Request the origin name from outside with `curl -sS -o /dev/null -w '%{http_code}\n' https://origin.example-previews.dev/`. The answer must be 403. `nc -vz -w 5 <address of the VM> 22` from another machine must get no answer.
+9. Create the `preview-host` environment on GitHub and limit it to the branch `main`. The deploy key in it is root on the VM. Without the limit, everyone who can push a branch can read the key through a workflow.
+10. Fill the environment with the values of the [environment variable reference](../reference/environment.md#github-environments).
+11. Set the repository variable `DEPLOY_PREVIEW_ORIGIN` last. It switches the cleanup job on.
+
+Read the host key on the VM, as the script prints it. `ssh-keyscan` cannot reach the VM, and a key read through the tunnel proves nothing about the machine behind it.
+
+`bun infra/stage-info.ts --stage selfhost-pr-1` prints the names of the proxy commands as `network`, `proxy-container` and `product`. `PREVIEW_HOST_PATTERN` is the preview domain as a regular expression, with escaped dots.
 
 ```bash
 docker network create --driver overlay --attachable saas-starter-previews
 docker build --provenance=false -f docker/previews.Dockerfile -t saas-starter-previews-proxy docker
-docker run -d --name saas-starter-previews-proxy --restart unless-stopped \
+docker run -d --name saas-starter-previews-proxy --restart always \
   --network saas-starter-previews -p 127.0.0.1:8088:8088 \
   -e PREVIEW_HOST_PATTERN='example-previews\.dev' -e PREVIEW_PREFIX=saas-starter -e PREVIEW_PORT=8088 \
   saas-starter-previews-proxy
 ```
 
-These 4 rules drop IPv4 traffic from the containers that enters through `docker_gwbridge` when the host forwards it to private address ranges or to the metadata service. They do not cover addresses of the VM itself, and they do not cover IPv6. The internet stays reachable. The backend needs that for its signing keys and its providers. The rules restrict the running app, not a deploy job, because a deploy job can change every rule on the VM. You must set them again after a reboot. If the host's DNS resolver has a private address, it needs an exception above these rules.
+The script also drops IPv4 traffic from the containers to private address ranges and to the metadata service. The internet stays reachable. The backend needs that for its signing keys and its providers. The firewall restricts the running app, not a deploy job, because a deploy job can change every rule on the VM. Docker starts only while the firewall is loaded.
+
+On AWS and Google Cloud the VM's DNS resolver has a private address, which the containers cannot reach. Set `"dns": ["1.1.1.1"]` in `/etc/docker/daemon.json` there and restart Docker.
+
+If the VM shares its public address with other machines, also close the mail ports 25, 465, 587 and 2525 outside the VM. Abuse from a preview can get the shared address blocked.
+
+### Connection of the jobs
+
+The action [`connect-host`](../../.github/actions/connect-host/action.yml) opens one SSH connection through the tunnel, and all Docker calls of the job share it. Before it connects, it requests the origin name without the gate header and goes on only after a 403 that is no bot challenge. A deleted or changed WAF rule stops the job this way.
+
+`cloudflared access ssh` takes the gate header only as an argument. On Linux every process of the machine can read the arguments of every other one. A GitHub-hosted runner is a VM of its own for each job, so the readers are the steps of the same job. Run these jobs on no runner that other jobs share.
+
+### Version updates
+
+Docker and `cloudflared` get no automatic updates on the VM. [`docker/cloudflared.env`](../../docker/cloudflared.env) holds the version and the checksum of `cloudflared` for the VM and the jobs. To raise the versions, change this file, update the checkout on the VM and run the setup script again while no job uses the host:
 
 ```bash
-for range in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do
-  sudo iptables -I DOCKER-USER -i docker_gwbridge -d "$range" -j DROP
-done
+sudo cat /etc/cloudflared/token | sudo docker/preview-host.sh "$(hostname)" deploy_key.pub
 ```
+
+The script installs the newest Docker packages and keeps the stages. A Docker update restarts every container.
 
 ### Edge
 
@@ -247,6 +299,8 @@ The proxy speaks plain HTTP on the loopback port. Put an edge that terminates TL
 | ---------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cloudflare Tunnel      | a VM without another web server          | The host opens no inbound port. The free certificate covers first-level names only, so the preview domain must be a zone of its own.                                                  |
 | your own reverse proxy | a network that already has an edge proxy | A wildcard certificate needs a DNS challenge. Keep its DNS credential off the preview host. A deploy job could read it. The edge needs a path to the loopback port, such as a tunnel. |
+
+The table covers the public addresses of the previews. The jobs reach the host through the tunnel with either edge.
 
 You can put an edge access check in front of the web app hosts `selfhost-pr-*`. Leave the `convex-*` hosts open. Browsers open WebSockets to them, and the backend fetches its signing keys from them. The deploy probe sends no access token to a Docker stage, so it fails behind an access check.
 
@@ -289,14 +343,28 @@ The prune covers the whole engine. An image's age runs from its pull or its buil
 
 The job `Clean the preview host` in [`preview-cleanup.yml`](../../.github/workflows/preview-cleanup.yml) removes the stages of closed pull requests. The [environment variable reference](../reference/environment.md#github-environments) lists the values for its `preview-host` environment. The job is skipped until the repository variable `DEPLOY_PREVIEW_ORIGIN` is set, so set that variable last.
 
-The engine is the source of truth. After `alchemy destroy`, the job removes every remaining service, container, volume and image tag whose name starts with `<name>-<stage>-`, and it fails if any remain. The job also fails when `alchemy destroy` reported success but left a service, container or volume behind. The job still removes them so the stage is clean, and the log names what was left.
+The engine is the source of truth. The job holds no Cloudflare credential and starts with an empty stack state on the runner. It removes every service, container, volume and image tag whose name starts with `<name>-<stage>-`, and it fails if any remain.
 
-When the host is lost or compromised:
+A failed daily run opens one issue. Later failures add none while that issue is open. Close it after a green run.
 
-1. Create a new VM and prepare it as in [Bootstrap](#bootstrap). Update `DEPLOY_SSH_KEY`, `DEPLOY_SSH_KNOWN_HOSTS` and `DEPLOY_DOCKER_ENDPOINT`. After a compromise, replace every other secret in `preview-host` too.
-2. Dispatch `Preview Cleanup` with `retire-host`. It clears the recorded state of every host stage, open pull requests included. The next deploy of a stage starts with an empty database.
+When the host is lost, create a new VM and repeat steps 5 to 7 of [Bootstrap](#bootstrap). Update `DEPLOY_SSH_KNOWN_HOSTS`. The next deploy of a stage starts with an empty database.
 
-To turn off the preview host, dispatch `Preview Cleanup` with `retire-host`, then delete `DEPLOY_PREVIEW_ORIGIN`.
+When the host is compromised, replace these 4 together:
+
+1. The tunnel token. Refresh it and disconnect the existing connectors. This ends the public access and the way of the jobs.
+2. The gate secret, in the WAF rule and in `DEPLOY_SSH_GATE`.
+3. The deploy key, in `DEPLOY_SSH_KEY`.
+4. The host key. Create a new VM with steps 5 to 7 of [Bootstrap](#bootstrap) and update `DEPLOY_SSH_KNOWN_HOSTS`.
+
+Then replace every other secret in `preview-host`. A deploy job is root on the VM and can read the tunnel token and the host key. Whoever holds both passes for the VM and receives the build contexts and the secrets of later deploys, so replacing one of them is not enough.
+
+To remove the preview host, keep this order. The records go before the WAF rule, so the origin name is never open:
+
+1. Dispatch `Preview Cleanup` with `retire-host`.
+2. Delete the repository variable `DEPLOY_PREVIEW_ORIGIN`.
+3. Delete the DNS records, then the WAF rule, then the tunnel.
+4. Delete the VM, or run `sudo systemctl disable --now cloudflared` on it.
+5. Delete the `preview-host` environment.
 
 ## Checks in CI
 
