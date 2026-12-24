@@ -482,6 +482,7 @@ export default GroupImpl.make(messages).pipe(
 				const effectiveUserId = owner.ownerId;
 				const wasWarmThread = supportThread.isWarm === true;
 				const wasHandedOff = supportThread.isHandedOff === true;
+				const wasClosedByCode = supportThread.closeReason !== undefined;
 				const aiEnabled =
 					isSupportAiEnabled() && getCapabilityConfigurations().ai.state === 'ready';
 				const isHumanOnly = wasHandedOff || !aiEnabled;
@@ -503,7 +504,7 @@ export default GroupImpl.make(messages).pipe(
 				const messageId = yield* Effect.promise(() => saveVisitorMessage(ctx, args, fileParts));
 
 				const announced =
-					isHumanOnly && !wasHandedOff && !wasWarmThread
+					isHumanOnly && (!wasHandedOff || wasClosedByCode) && !wasWarmThread
 						? yield* (yield* QueryRunner)
 								.runQuery(refs.internal.admin.support.notifications.getRecentUserMessages, {
 									threadId: args.threadId

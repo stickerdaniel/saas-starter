@@ -526,4 +526,43 @@ describe('the admin mail about a ticket closed around it', () => {
 			expect(await pendingMails(t)).toEqual([owned.threadId]);
 		});
 	});
+
+	const closeInDashboard = async (t: Harness, { threadId }: Owned) => {
+		const admin = await signInAs(t, 'account');
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'user',
+				where: [{ field: '_id', operator: 'eq', value: admin.userId }],
+				update: { role: 'admin' }
+			}
+		});
+		await admin.caller.mutation(api.admin.support.mutations.updateThreadStatus, {
+			threadId,
+			status: 'done'
+		});
+	};
+
+	it.each([
+		{ from: 'the command', closeFrom: close, mailed: ['The export is empty', 'Still empty'] },
+		{ from: 'the dashboard', closeFrom: closeInDashboard, mailed: ['Still empty'] }
+	])('carries $mailed when the customer writes after $from closed it', async (scenario) => {
+		const t = harness();
+		const owned = await ownedThread(t);
+		const write = (prompt: string) =>
+			owned.caller.mutation(api.support.messages.sendMessage, {
+				threadId: owned.threadId,
+				prompt
+			});
+		await write('The export is empty');
+		expect(await pendingMails(t)).toEqual([owned.threadId]);
+		await scenario.closeFrom(t, owned);
+		expect(await pendingMails(t)).toEqual([]);
+
+		await write('Still empty');
+
+		expect(await pendingMails(t)).toEqual([owned.threadId]);
+		const { messageIds } = await pendingRow(t);
+		const mailed = await t.query(notifications.getMessageContents, { messageIds });
+		expect(mailed.map(({ text }) => text)).toEqual(scenario.mailed);
+	});
 });
