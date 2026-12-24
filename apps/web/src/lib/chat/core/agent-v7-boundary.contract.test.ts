@@ -116,10 +116,10 @@ function createAgentFixture(): AgentFixture {
 			events.push('stream:finish');
 			return null;
 		}
-		if (isAgentFunction(reference, 'streams/abort')) {
+		if (isAgentFunction(reference, 'streams/fail')) {
 			finalizations.push(args);
-			events.push('stream:abort');
-			return null;
+			events.push('stream:fail');
+			return true;
 		}
 		throw new Error('Unexpected Agent mutation');
 	});
@@ -226,7 +226,7 @@ async function runAgentTurn(execute: () => Promise<unknown>) {
 	return { fixture, model, steps, chunks, uiChunks };
 }
 
-describe('Agent 0.7.1 and AI SDK 7 error boundary', () => {
+describe('Agent and AI SDK error boundary', () => {
 	it('redacts a protocol failure before continuation, persistence, deltas, and UI output', async () => {
 		const captured = await runAgentTurn(async () => {
 			throw new Error(SENTINEL);
@@ -278,7 +278,7 @@ describe('Agent 0.7.1 and AI SDK 7 error boundary', () => {
 		expect(JSON.stringify(boundary)).not.toContain(SAFE_TOOL_ERROR_MESSAGE);
 	});
 
-	it('sanitizes provider error events before Agent failure finalization and abort persistence', async () => {
+	it('sanitizes provider error events before the Agent stores why the reply and its stream failed', async () => {
 		const fixture = createAgentFixture();
 		const model = new MockLanguageModelV4({
 			doStream: async () => ({
@@ -310,9 +310,14 @@ describe('Agent 0.7.1 and AI SDK 7 error boundary', () => {
 		await result.consumeStream();
 		consoleError.mockRestore();
 
-		expect(JSON.stringify(fixture.finalizations)).not.toContain(SENTINEL);
+		expect(fixture.finalizations).toEqual([
+			{ streamId: 'stream-1', reason: SAFE_TOOL_ERROR_MESSAGE }
+		]);
+		expect(fixture.addMessages.flatMap(({ messages }) => messages)).toContainEqual(
+			expect.objectContaining({ status: 'failed', error: SAFE_TOOL_ERROR_MESSAGE })
+		);
+		expect(JSON.stringify(fixture.addMessages)).not.toContain(SENTINEL);
 		expect(JSON.stringify(fixture.deltas)).not.toContain(SENTINEL);
-		expect(JSON.stringify(fixture)).toContain(SAFE_TOOL_ERROR_MESSAGE);
 	});
 
 	it('decodes sanitized UIMessageChunk stream fixtures', async () => {

@@ -1,6 +1,6 @@
 import type { LanguageModelV4, LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import type { UIMessage } from '@convex-dev/agent';
-import type { MessageDoc, StreamDelta } from '@convex-dev/agent/validators';
+import type { MessageDoc, StreamDelta, StreamMessage } from '@convex-dev/agent/validators';
 import type { ModelMessage, StreamTextTransform, TextStreamPart, ToolSet } from 'ai';
 
 export const SAFE_TOOL_ERROR_MESSAGE = 'Tool execution failed.';
@@ -199,6 +199,12 @@ export function redactStreamDeltas<T extends StreamDelta>(deltas: T[]): T[] {
 		});
 		return changed ? ({ ...delta, parts } as T) : delta;
 	});
+}
+
+export function redactStreamMessages(streams: StreamMessage[]): StreamMessage[] {
+	return streams.map((stream) =>
+		stream.abortReason === undefined ? stream : { ...stream, abortReason: SAFE_TOOL_ERROR_MESSAGE }
+	);
 }
 
 export function redactToolErrorParts<T extends { type: string }>(parts: T[]): T[] {

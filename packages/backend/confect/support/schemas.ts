@@ -1,7 +1,3 @@
-import type { Agent } from '@convex-dev/agent';
-import { vMessageDoc } from '@convex-dev/agent/validators';
-import { validate } from 'convex-helpers/validators';
-import { v } from 'convex/values';
 import * as Schema from 'effect/Schema';
 import { Id } from '../_generated/id';
 import { StreamArgs } from '../schemas/agent';
@@ -225,19 +221,6 @@ export const AssistantMessageArgsSchema = Schema.Struct({
 	threadId: Schema.String,
 	text: Schema.String
 });
-
-type SavedAssistantMessage = Awaited<ReturnType<Agent['saveMessage']>> | null;
-
-const savedAssistantMessage = v.union(
-	v.null(),
-	v.object({ messageId: v.string(), message: vMessageDoc })
-);
-
-export const SavedAssistantMessageSchema = Schema.toType(
-	Schema.Unknown.pipe(
-		Schema.refine((value): value is SavedAssistantMessage => validate(savedAssistantMessage, value))
-	)
-);
 
 export const FileMetadataBatchArgsSchema = Schema.Struct({
 	urls: Schema.mutable(Schema.Array(Schema.String))

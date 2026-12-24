@@ -264,6 +264,34 @@ describe('listMessagesForThread', () => {
 		expect(JSON.stringify(result.streams)).not.toContain('PRIVATE_DELTA_DIAGNOSTIC');
 	});
 
+	it('hides why a stream was aborted from a stream list', async () => {
+		vi.mocked(listMessages).mockResolvedValue({ page: [], isDone: true, continueCursor: '' });
+		vi.mocked(syncStreams).mockResolvedValue({
+			kind: 'list',
+			messages: [
+				{
+					streamId: 'stream-1',
+					status: 'aborted',
+					abortReason: 'PRIVATE_ABORT_DIAGNOSTIC',
+					format: 'UIMessageChunk',
+					order: 1,
+					stepOrder: 0
+				}
+			]
+		});
+
+		const result = await listMessagesForThread({ runQuery: vi.fn() } as never, {
+			threadId: 'thread-1',
+			paginationOpts: { numItems: 0, cursor: null },
+			streamArgs: { kind: 'list' }
+		});
+
+		expect(result.streams).toMatchObject({
+			messages: [{ streamId: 'stream-1', status: 'aborted' }]
+		});
+		expect(JSON.stringify(result)).not.toContain('PRIVATE_ABORT_DIAGNOSTIC');
+	});
+
 	it('redacts directly loaded materialization deltas before decoding', async () => {
 		vi.mocked(listMessages).mockResolvedValue({
 			page: [rawMessage({ order: 1 })],

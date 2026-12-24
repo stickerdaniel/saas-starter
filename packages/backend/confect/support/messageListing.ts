@@ -16,6 +16,7 @@ import type { ChatMessage, MessagesQueryResponse } from '../../shared/chat/core/
 import {
 	redactMessageDocToolErrors,
 	redactStreamDeltas,
+	redactStreamMessages,
 	redactUIMessageToolErrors
 } from '../../shared/chat/core/tool-error-redaction';
 
@@ -104,7 +105,10 @@ export async function listMessagesForThread(
 	const streams: SyncStreamsReturnValue =
 		syncedStreams?.kind === 'deltas'
 			? { ...syncedStreams, deltas: redactStreamDeltas(syncedStreams.deltas) }
-			: syncedStreams;
+			: syncedStreams && {
+					...syncedStreams,
+					messages: redactStreamMessages(syncedStreams.messages)
+				};
 
 	if (streams?.kind !== 'list' || args.paginationOpts.numItems === 0) {
 		return { ...paginated, page: enrichedPage, streams };
