@@ -13,14 +13,14 @@
 		"@alchemy.run/convex": "2.0.0-beta.88",
 		"@alchemy.run/docker": "2.0.0-beta.88",
 		"@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
-		"@effect/platform-bun": "4.2.0",
-		"@effect/platform-node": "4.2.0",
+		"@effect/platform-bun": "4.2.1",
+		"@effect/platform-node": "4.2.1",
 		"alchemy": "2.0.0-beta.88",
-		"convex": "1.51.0",
-		"effect": "4.2.0"
+		"convex": "1.52.0",
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"bun-types": "1.4.5"
 	},
 	"patchedDependencies": {
