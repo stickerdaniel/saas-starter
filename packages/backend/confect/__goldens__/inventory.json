@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "ec85366f4da9cc33",
+	"digest": "41dff47bd5d1eb94",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -85,6 +85,7 @@
 		},
 		"admin/support/mutations": {
 			"addInternalUserNote": ["public", "mutation", "Convex", "Confect"],
+			"closeThread": ["internal", "mutation", "Convex", "Confect"],
 			"sendAdminReply": ["public", "mutation", "Convex", "Confect"],
 			"updateThreadAssignment": ["public", "mutation", "Convex", "Confect"],
 			"updateThreadPriority": ["public", "mutation", "Convex", "Confect"],

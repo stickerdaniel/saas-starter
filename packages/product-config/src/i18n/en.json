@@ -213,6 +213,7 @@
 			"details": {
 				"assignee": "Assignee",
 				"close_panel": "Close details panel",
+				"close_reason": "Reason for closing",
 				"notes": "Internal Notes",
 				"open_panel": "Open details panel",
 				"page_url": "Page URL",

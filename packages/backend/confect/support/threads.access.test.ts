@@ -3,7 +3,7 @@
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, components } from '../../convex/_generated/api';
+import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../convexComponents.fixtures';
@@ -234,5 +234,66 @@ describe('support handoff route metadata', () => {
 		expect(await agentMessages(t, threadId)).toHaveLength(2);
 		expect(await messageContexts(t)).toEqual([]);
 		expect(await supportThreads(t)).toEqual([expect.objectContaining({ isHandedOff: true })]);
+	});
+});
+
+describe('a closed support ticket for its customer', () => {
+	const reason = 'Fixed in the latest release';
+
+	async function closedThread(t: Harness) {
+		const owner = await signInAs(t, 'visitor');
+		const { threadId } = await owner.caller.mutation(api.support.threads.createThread, {});
+		await t.mutation(internal.admin.support.mutations.closeThread, { threadId, reason });
+		return { threadId, owner };
+	}
+	type Closed = Awaited<ReturnType<typeof closedThread>>;
+
+	it('comes back from every query without the reason', async () => {
+		const t = harness();
+		const { threadId, owner } = await closedThread(t);
+
+		const thread = await owner.caller.query(api.support.threads.getThread, { threadId });
+		const threads = await owner.caller.query(api.support.threads.listThreads, {});
+		const others = await Promise.all([
+			owner.caller.query(api.support.messages.listMessages, {
+				threadId,
+				paginationOpts: { numItems: 10, cursor: null }
+			}),
+			owner.caller.query(api.support.readState.unreadAdminReplyCount, {}),
+			owner.caller.query(api.support.threads.getAdminAvatars, {})
+		]);
+
+		expect(thread.status).toBe('archived');
+		expect(threads.page.map(({ _id, status }) => ({ _id, status }))).toEqual([
+			{ _id: threadId, status: 'archived' }
+		]);
+		expect(JSON.stringify([thread, threads, others])).not.toContain(reason);
+	});
+
+	it.each([
+		{
+			event: 'the customer writes a message',
+			reach: (_t: Harness, { threadId, owner }: Closed) =>
+				owner.caller.mutation(api.support.messages.sendMessage, { threadId, prompt: 'Hello' })
+		},
+		{
+			event: 'the customer asks for the team',
+			reach: (_t: Harness, { threadId, owner }: Closed) =>
+				owner.caller.mutation(api.support.threads.updateThreadHandoff, { threadId })
+		},
+		{
+			event: 'the AI hands it to the team',
+			reach: (t: Harness, { threadId }: Closed) =>
+				t.mutation(internal.support.handoff.internalSetHandoff, { threadId })
+		}
+	])('opens again without the reason when $event', async ({ reach }) => {
+		const t = harness();
+		const closed = await closedThread(t);
+
+		await reach(t, closed);
+
+		const [thread] = await supportThreads(t);
+		expect(thread).toMatchObject({ status: 'open', awaitingAdminResponse: true });
+		expect(thread).not.toHaveProperty('closeReason');
 	});
 });

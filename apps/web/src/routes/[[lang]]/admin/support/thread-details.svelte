@@ -231,6 +231,19 @@
 						</Select.Root>
 					</Field.Field>
 
+					{#if thread.supportMetadata.closeReason}
+						<Field.Field>
+							<Field.Label><T keyName="admin.support.details.close_reason" /></Field.Label>
+							<p
+								data-tolgee-restricted
+								class="text-sm break-words whitespace-pre-wrap"
+								data-testid="support-close-reason"
+							>
+								{thread.supportMetadata.closeReason}
+							</p>
+						</Field.Field>
+					{/if}
+
 					{#if thread.supportMetadata.lastAdminReplyAt}
 						<Field.Field>
 							<Field.Label><T keyName="admin.support.details.reply_status" /></Field.Label>

@@ -7,20 +7,21 @@ import * as Layer from 'effect/Layer';
 import { components } from '../../../convex/_generated/api';
 import type { MutationCtx as ConvexMutationCtx } from '../../../convex/_generated/server';
 import refs from '../../_generated/refs';
-import { MutationCtx, Scheduler } from '../../_generated/services';
+import { MutationCtx, QueryRunner, Scheduler } from '../../_generated/services';
 import { MAX_MESSAGE_FILES, MAX_MESSAGE_LENGTH } from '../../constants';
 import { AdminSupportRefusal } from '../../errorCodecs';
 import { requireOwnedFiles } from '../../files/owners';
 import RequireAdminImpl from '../../middleware/RequireAdmin.impl';
 import { CurrentUser } from '../../middleware/RequireUser.spec';
 import { shouldSendNotification } from '../../support/notificationPreferences';
-import { syncSupportLastMessage } from '../../support/threadLifecycle';
+import { closeSupportThread, syncSupportLastMessage } from '../../support/threadLifecycle';
 import { ADMIN_SUPPORT_ERROR_CODES } from './errors';
 import mutations from './mutations.spec';
 import type {
 	AdminReplyArgsSchema,
 	InternalNoteArgsSchema,
 	ThreadAssignmentArgsSchema,
+	ThreadCloseArgsSchema,
 	ThreadPriorityArgsSchema,
 	ThreadStatusArgsSchema
 } from './schemas';
@@ -91,12 +92,42 @@ const assignThread = ({ threadId, adminUserId }: typeof ThreadAssignmentArgsSche
 
 const setThreadStatus = ({ threadId, status }: typeof ThreadStatusArgsSchema.Type) =>
 	Effect.gen(function* () {
+		if (status === 'done') {
+			yield* withCtx((ctx) => closeSupportThread(ctx, { threadId }));
+			return null;
+		}
 		const supportThread = yield* requireSupportThread(threadId);
 		yield* withCtx((ctx) =>
-			ctx.db.patch('supportThreads', supportThread._id, { status, updatedAt: Date.now() })
+			ctx.db.patch('supportThreads', supportThread._id, {
+				status,
+				closeReason: undefined,
+				updatedAt: Date.now()
+			})
 		);
-		if (status === 'done') yield* cancelPendingNotification(threadId);
 		return null;
+	});
+
+const closeAndShowNewestMessage = (args: typeof ThreadCloseArgsSchema.Type) =>
+	Effect.gen(function* () {
+		yield* withCtx((ctx) => closeSupportThread(ctx, args));
+		const messageIds = yield* (yield* QueryRunner)
+			.runQuery(refs.internal.admin.support.notifications.getRecentUserMessages, {
+				threadId: args.threadId,
+				limit: 1
+			})
+			.pipe(Effect.orDie);
+		const [message] = yield* withCtx((ctx) =>
+			ctx.runQuery(components.agent.messages.getMessagesByIds, { messageIds: [...messageIds] })
+		);
+		return {
+			newestCustomerMessage: message
+				? {
+						sentAt: new Date(message._creationTime).toISOString(),
+						text: message.text ?? '',
+						attachments: message.fileIds?.length ?? 0
+					}
+				: null
+		};
 	});
 
 const setThreadPriority = ({ threadId, priority }: typeof ThreadPriorityArgsSchema.Type) =>
@@ -229,6 +260,11 @@ export default GroupImpl.make(mutations).pipe(
 		FunctionImpl.make(mutations, 'addInternalUserNote', (args) =>
 			Effect.gen(function* () {
 				return yield* addNote(args);
+			})
+		),
+		FunctionImpl.make(mutations, 'closeThread', (args) =>
+			Effect.gen(function* () {
+				return yield* closeAndShowNewestMessage(args);
 			})
 		),
 		FunctionImpl.make(mutations, 'sendAdminReply', (args) =>

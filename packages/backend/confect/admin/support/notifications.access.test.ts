@@ -2,11 +2,13 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { components, internal } from '../../../convex/_generated/api';
+import { api, components, internal } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import schema from '../../../convex/schema';
+import authSchema from '../../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../../convexComponents.fixtures';
-import { convexModules } from '../../convexTest.modules';
+import { convexModules, preloadModules } from '../../convexTest.modules';
+import { signInAs } from '../../sessions.fixtures';
 
 vi.mock('../../emails/resend', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
@@ -16,7 +18,11 @@ vi.mock('../../emails/resend', async (importOriginal) => ({
 	})
 }));
 
+const betterAuthModules = await preloadModules(
+	import.meta.glob('../../../convex-components/betterAuth/**/*.ts')
+);
 const agentComponent = await preloadComponent.agent();
+const rateLimiterComponent = await preloadComponent.rateLimiter();
 
 const START = Date.UTC(2030, 0, 1);
 const MINUTE = 60 * 1000;
@@ -29,7 +35,9 @@ const CLEANUP = 'admin/support/notificationDelivery:cleanupReceipts';
 
 const harness = () => {
 	const t = convexTest(schema, convexModules);
+	t.registerComponent('betterAuth', authSchema, betterAuthModules);
 	agentComponent.register(t);
+	rateLimiterComponent.register(t);
 	return t;
 };
 type Harness = ReturnType<typeof harness>;
@@ -459,5 +467,63 @@ describe('admin support notifications without identity', () => {
 		});
 
 		expect(result).toEqual({ page: [legacyId], continueCursor: expect.any(String), isDone: true });
+	});
+});
+
+describe('the admin mail about a ticket closed around it', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	const ownedThread = async (t: Harness) => {
+		const { caller } = await signInAs(t, 'visitor');
+		const { threadId } = await caller.mutation(api.support.threads.createThread, {});
+		return { threadId, caller };
+	};
+	type Owned = Awaited<ReturnType<typeof ownedThread>>;
+
+	const close = (t: Harness, { threadId }: Owned) =>
+		t.mutation(internal.admin.support.mutations.closeThread, { threadId, reason: 'Fixed' });
+
+	const pendingMails = async (t: Harness) => {
+		vi.advanceTimersByTime(1);
+		await t.finishInProgressScheduledFunctions();
+		const rows = await t.run((ctx) => ctx.db.query('pendingAdminNotifications').take(10));
+		return rows.map((row) => row.threadId);
+	};
+
+	describe.each([
+		{
+			event: 'the customer writes',
+			reach: (_t: Harness, { threadId, caller }: Owned) =>
+				caller.mutation(api.support.messages.sendMessage, { threadId, prompt: 'Hello' })
+		},
+		{
+			event: 'the customer asks for the team',
+			reach: (_t: Harness, { threadId, caller }: Owned) =>
+				caller.mutation(api.support.threads.updateThreadHandoff, { threadId })
+		},
+		{
+			event: 'the AI hands over',
+			reach: (t: Harness, { threadId }: Owned) =>
+				t.mutation(internal.support.handoff.internalSetHandoff, { threadId })
+		}
+	])('when $event', ({ reach }) => {
+		it('stays out when the ticket closes right after', async () => {
+			const t = harness();
+			const owned = await ownedThread(t);
+			await reach(t, owned);
+			await close(t, owned);
+
+			expect(await pendingMails(t)).toEqual([]);
+		});
+
+		it('is pending when the ticket was closed before', async () => {
+			const t = harness();
+			const owned = await ownedThread(t);
+			await close(t, owned);
+			await reach(t, owned);
+
+			expect(await pendingMails(t)).toEqual([owned.threadId]);
+		});
 	});
 });

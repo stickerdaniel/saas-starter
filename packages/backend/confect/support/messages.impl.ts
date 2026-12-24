@@ -265,6 +265,7 @@ async function openThread(
 	await ctx.db.patch('supportThreads', supportThread._id, {
 		isWarm: supportThread.isWarm === true ? false : supportThread.isWarm,
 		status: 'open',
+		closeReason: undefined,
 		isHandedOff: isHumanOnly ? true : supportThread.isHandedOff,
 		awaitingAdminResponse: true,
 		updatedAt: now

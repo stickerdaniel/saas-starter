@@ -17,6 +17,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  */
 export default {
 ["addInternalUserNote"]: RegisteredConvexFunction.register({ ...definitions["addInternalUserNote"], handler: forward(definitions["addInternalUserNote"].handler) }),
+["closeThread"]: RegisteredConvexFunction.register({ ...definitions["closeThread"], handler: forward(definitions["closeThread"].handler) }),
 ["sendAdminReply"]: RegisteredConvexFunction.register({ ...definitions["sendAdminReply"], handler: forward(definitions["sendAdminReply"].handler) }),
 ["updateThreadAssignment"]: RegisteredConvexFunction.register({ ...definitions["updateThreadAssignment"], handler: forward(definitions["updateThreadAssignment"].handler) }),
 ["updateThreadPriority"]: RegisteredConvexFunction.register({ ...definitions["updateThreadPriority"], handler: forward(definitions["updateThreadPriority"].handler) }),

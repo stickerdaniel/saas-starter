@@ -572,7 +572,7 @@
 
 								<!-- Badges -->
 								<div class="flex flex-wrap items-center gap-1.5 pl-10">
-									{#if thread.supportMetadata.awaitingAdminResponse}
+									{#if thread.supportMetadata.status === 'open' && thread.supportMetadata.awaitingAdminResponse}
 										<Badge variant="default"><T keyName="admin.support.thread.badge.new" /></Badge>
 									{/if}
 									{#if thread.supportMetadata.priority}

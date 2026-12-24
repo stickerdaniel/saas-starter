@@ -489,6 +489,13 @@
 				"bcde375ebd4cbacf",
 				{ "content": "required", "userId": "required" }
 			],
+			"closeThread": [
+				"internal",
+				"mutation",
+				"621179e98c170b85",
+				"3dcb08ac2c3f61d1",
+				{ "reason": "required", "threadId": "required" }
+			],
 			"sendAdminReply": [
 				"public",
 				"mutation",
@@ -591,7 +598,7 @@
 				"internal",
 				"query",
 				"7f3f856a82776c16",
-				"007ebd230df59bbf",
+				"5a07723976f66035",
 				{ "threadId": "required" }
 			],
 			"listLegacyNotificationClaims": [
@@ -646,7 +653,7 @@
 				"public",
 				"query",
 				"7f3f856a82776c16",
-				"969330d4c872a4be",
+				"25057c2aee97bf95",
 				{ "threadId": "required" }
 			],
 			"listAdmins": ["public", "query", "5151b7eb8536aa97", "eb954dfaf3d485de", {}],
@@ -675,7 +682,7 @@
 				"public",
 				"query",
 				"be2dcdbc6890cdad",
-				"348e13aa1974aa81",
+				"8219c9f97217ef37",
 				{
 					"filter": "required",
 					"paginationOpts": "optional",

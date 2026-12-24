@@ -69,6 +69,12 @@ const withMutation = <A>(run: (ctx: ConvexMutationCtx) => Promise<A>) =>
 const withQuery = <A>(run: (ctx: ConvexQueryCtx) => Promise<A>) =>
 	QueryCtx.use((ctx) => Effect.promise(() => run(ctx)));
 
+const findSupportThread = (ctx: ConvexQueryCtx, threadId: string) =>
+	ctx.db
+		.query('supportThreads')
+		.withIndex('by_thread', (q) => q.eq('threadId', threadId))
+		.first();
+
 const isPending = (scheduledFnId: Id<'_scheduled_functions'>) =>
 	withMutation(async (ctx) => (await ctx.db.system.get(scheduledFnId))?.state.kind === 'pending');
 
@@ -127,6 +133,8 @@ const scheduleAdminNotification = (
 ): SchedulingEffect<null> =>
 	Effect.gen(function* () {
 		if (getEmailDeliveryConfiguration().state !== 'ready') return null;
+		const supportThread = yield* withMutation((ctx) => findSupportThread(ctx, args.threadId));
+		if (supportThread?.status === 'done') return null;
 
 		// An empty messageIds (a bare "Talk to a human") still notifies admins. The
 		// email then renders a fallback line instead of message excerpts.
@@ -580,12 +588,7 @@ const cancelPendingNotification = ({ threadId }: { threadId: string }): Scheduli
 	});
 
 const getSupportThread = ({ threadId }: { threadId: string }) =>
-	withQuery((ctx) =>
-		ctx.db
-			.query('supportThreads')
-			.withIndex('by_thread', (q) => q.eq('threadId', threadId))
-			.first()
-	);
+	withQuery((ctx) => findSupportThread(ctx, threadId));
 
 const listLegacyNotificationClaims = ({ paginationOpts }: typeof LegacyClaimsArgsSchema.Type) =>
 	withQuery(async (ctx) => {

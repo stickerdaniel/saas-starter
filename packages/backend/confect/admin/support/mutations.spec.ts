@@ -4,8 +4,10 @@ import { AdminSupportRefusalCodec } from '../../errorCodecs';
 import RequireAdmin from '../../middleware/RequireAdmin.spec';
 import {
 	AdminReplyArgsSchema,
+	ClosedThreadSchema,
 	InternalNoteArgsSchema,
 	ThreadAssignmentArgsSchema,
+	ThreadCloseArgsSchema,
 	ThreadPriorityArgsSchema,
 	ThreadStatusArgsSchema
 } from './schemas';
@@ -18,6 +20,13 @@ export default GroupSpec.make()
 			returns: () => Schema.Null,
 			error: () => AdminSupportRefusalCodec
 		}).middleware(RequireAdmin)
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'closeThread',
+			args: () => ThreadCloseArgsSchema.fields,
+			returns: () => ClosedThreadSchema
+		})
 	)
 	.addFunction(
 		FunctionSpec.publicMutation({

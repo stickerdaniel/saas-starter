@@ -24,7 +24,11 @@ vi.mock('../impersonate-user', () => ({
 }));
 
 const supportMetadata = vi.hoisted(() => ({
-	current: {} as { status: 'open' | 'done'; priority?: 'low' | 'medium' | 'high' }
+	current: {} as {
+		status: 'open' | 'done';
+		priority?: 'low' | 'medium' | 'high';
+		closeReason?: string;
+	}
 }));
 
 vi.mock('convex-svelte', () => ({
@@ -104,6 +108,19 @@ describe('ThreadDetails', () => {
 		expect(triggers()).toEqual(
 			expect.arrayContaining([de.admin.support.status.open, de.admin.support.priority.none])
 		);
+	});
+
+	it('shows why a ticket was closed', () => {
+		renderDetails({ status: 'done', closeReason: 'Fixed in the latest release' });
+
+		expect(document.body.textContent).toContain(de.admin.support.details.close_reason);
+		expect(document.body.textContent).toContain('Fixed in the latest release');
+	});
+
+	it('leaves the reason out of a ticket closed without one', () => {
+		renderDetails({ status: 'done' });
+
+		expect(document.body.textContent).not.toContain(de.admin.support.details.close_reason);
 	});
 
 	it('prefills the reply mail in the reader’s language', () => {

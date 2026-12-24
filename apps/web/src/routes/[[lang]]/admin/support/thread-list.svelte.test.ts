@@ -100,6 +100,7 @@ type Thread = {
 		threadId: string;
 		status: 'open' | 'done';
 		priority?: 'low' | 'medium' | 'high';
+		awaitingAdminResponse?: boolean;
 		createdAt: number;
 		updatedAt: number;
 	};
@@ -563,6 +564,23 @@ describe('ThreadList loop guard', () => {
 });
 
 describe('ThreadList labels', () => {
+	it.each([
+		{ status: 'open', badges: [en.admin.support.thread.badge.new, en.admin.support.status.open] },
+		{ status: 'done', badges: [en.admin.support.status.done] }
+	] as const)(
+		'marks a waiting ticket as new only while open: $status',
+		async ({ status, badges }) => {
+			renderList(createQuery({ threads: rows(1, { status, awaitingAdminResponse: true }) }));
+			await settle();
+
+			expect(
+				[...document.querySelectorAll('[data-slot="badge"]')].map((badge) =>
+					badge.textContent?.trim()
+				)
+			).toEqual(badges);
+		}
+	);
+
 	it('shows status, priority and the anonymous customer in the reader’s language', async () => {
 		useDictionary(de);
 		const source = createQuery({

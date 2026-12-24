@@ -106,6 +106,8 @@ export async function markHandedOff(
 	supportThread: Doc<'supportThreads'>
 ): Promise<void> {
 	await ctx.db.patch('supportThreads', supportThread._id, {
+		status: 'open',
+		closeReason: undefined,
 		isHandedOff: true,
 		awaitingAdminResponse: true,
 		updatedAt: Date.now()

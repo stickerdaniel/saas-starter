@@ -124,6 +124,17 @@ export const ThreadStatusArgsSchema = Schema.Struct({
 	status: SupportThreadStatusSchema
 });
 
+export const ThreadCloseArgsSchema = Schema.Struct({
+	threadId: Schema.String,
+	reason: Schema.String
+});
+
+export const ClosedThreadSchema = Schema.Struct({
+	newestCustomerMessage: Schema.NullOr(
+		Schema.Struct({ sentAt: Schema.String, text: Schema.String, attachments: Schema.Number })
+	)
+});
+
 export const ThreadPriorityArgsSchema = Schema.Struct({
 	threadId: Schema.String,
 	priority: Schema.optional(SupportThreadPrioritySchema)
