@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -310,15 +311,37 @@ describe('backend readiness through the docker CLI', () => {
 		};
 	}
 
+	const residentAfterGc = () => {
+		Bun.gc(true);
+		return process.memoryUsage().rss;
+	};
+
 	it('streams 100 MB of logs before the migration line', async () => {
+		const dir = await tempDir('backend-logs-');
+		const sent = path.join(dir, 'sent');
+		const measured = path.join(dir, 'measured');
 		await using fake = await cli(
-			`yes "$(head -c 4095 /dev/zero | tr '\\0' x)" | head -c 100000000; echo '${LINE.trim()}'`
+			[
+				`yes "$(head -c 4095 /dev/zero | tr '\\0' x)" | head -c 100000000`,
+				`touch ${sent}`,
+				`until [ -e ${measured} ]; do echo || exit 1; sleep 0.05; done`,
+				`echo '${LINE.trim()}'`
+			].join('; ')
 		);
-		const rss = process.memoryUsage().rss;
-		const result = await waitForBackend({ ...TARGET, url: fake.url }, fake.deps, 20_000);
+		const before = residentAfterGc();
+		let settled = false;
+		const readiness = waitForBackend({ ...TARGET, url: fake.url }, fake.deps, 20_000).finally(
+			() => {
+				settled = true;
+			}
+		);
+		while (!settled && !existsSync(sent)) await Bun.sleep(10);
+		const held = residentAfterGc() - before;
+		await writeFile(measured, '');
+		const result = await readiness;
+		expect(held).toBeLessThan(48 * 1024 * 1024);
 		expect(result.ready).toBe(true);
 		expect(await fake.stamps()).toBe(`${stampPath(START)}\n`);
-		expect(process.memoryUsage().rss - rss).toBeLessThan(64 * 1024 * 1024);
 	}, 30_000);
 
 	it('counts a timed-out docker call as failed whatever its exit status', async () => {
