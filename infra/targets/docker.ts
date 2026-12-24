@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as Docker from '@alchemy.run/docker';
@@ -338,8 +338,8 @@ export const imageBuildEnv = (input: AppStageInput) => {
 	return { hash, lines, args: { BUILD_ENV_HASH: hash, APP_BUILD_SHA: input.sha } };
 };
 
-export const webImageTag = (stage: Pick<Stage, 'build'>, input: AppStageInput) =>
-	`${stage.build}-${imageBuildEnv(input).hash.slice(0, 12)}`;
+const webImageTag = (stage: Pick<Stage, 'build'>, input: AppStageInput, deploy: string) =>
+	`${stage.build}-${imageBuildEnv(input).hash.slice(0, 12)}-${deploy}`;
 
 const healthcheck = (product: Product) => ({
 	cmd: [
@@ -443,9 +443,12 @@ export const dockerWeb = (
 	build: (appInput: Output.Output<AppStageInput>, after: Output.Output<unknown>) =>
 		Effect.gen(function* () {
 			if (web.image) return yield* prebuilt(web, web.image, appInput, after);
+			// A build that takes over the tag of the serving image removes that image from
+			// the engine, and Swarm can then start no task of the serving release.
+			const deploy = randomUUID().slice(0, 8);
 			const image = yield* Docker.Image('WebImage', {
 				name: serviceName(stage, product),
-				tag: appInput.pipe(Output.map((input) => webImageTag(stage, input))),
+				tag: appInput.pipe(Output.map((input) => webImageTag(stage, input, deploy))),
 				skipPush: true,
 				context: refs.engine,
 				build: {

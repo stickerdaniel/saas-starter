@@ -107,4 +107,27 @@ describe('web image built on the engine', () => {
 		);
 		expect(image).toEqual({ imageRef: imageId });
 	});
+
+	it('leaves the tag of the serving image alone when the same commit builds again', async () => {
+		const { DEPLOY_WEB_IMAGE: _prebuilt, ...env } = ENV;
+		const stage = resolveStage('selfhost-external', env, appOrigin);
+		const builtTag = () =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					if (stage.web.kind !== 'docker') throw new Error('selfhost-external is a docker stage');
+					const built = yield* dockerWeb(stage, stage.web, {
+						engine: Output.literal('engine'),
+						net: Output.literal('net')
+					}).build(
+						Output.literal({ build: stage.build, origin: stage.origin, sha: 'a'.repeat(40) }),
+						Output.literal('')
+					);
+					const image = Output.upstreamAny(built.artifact).WebImage;
+					if (!image) throw new Error('The engine build declares WebImage');
+					return yield* Output.evaluate((image.Props as Docker.ImageProps).tag, {});
+				}).pipe(Effect.provide(layers(stage.name)), Effect.provide(inMemoryState()))
+			);
+		const serving = await builtTag();
+		expect(await builtTag()).not.toBe(serving);
+	});
 });

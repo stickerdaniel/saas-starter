@@ -105,7 +105,7 @@ async function validate(revision: string, origin: string) {
 		throw new Error(
 			`Node import closure failed: ${resolution.error?.message || resolution.stderr}`
 		);
-	const server = spawn(process.execPath, ['build'], {
+	const server = spawn(process.execPath, ['--import', './exit-status.mjs', 'build'], {
 		env: { ...process.env, ORIGIN: origin, HOST: '127.0.0.1', PORT: '3000' },
 		stdio: ['ignore', 'pipe', 'pipe']
 	});
@@ -178,7 +178,7 @@ async function validate(revision: string, origin: string) {
 		await Promise.race([stopped, delay(5000)]);
 		if (server.exitCode === null && server.signalCode === null)
 			throw new Error(`Node server did not exit after SIGTERM: ${output}`);
-		if (server.exitCode !== 0 || server.signalCode !== null)
+		if (server.exitCode !== 143 || server.signalCode !== null)
 			throw new Error(
 				`Node server shutdown failed (exit ${server.exitCode}, signal ${server.signalCode}): ${output}`
 			);
