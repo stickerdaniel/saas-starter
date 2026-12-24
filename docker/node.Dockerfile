@@ -55,9 +55,12 @@ COPY --from=builder /app/apps/web/package.json ./package.json
 COPY --from=builder /app/apps/web/build ./build
 COPY --from=builder /app/apps/web/runtime-inventory.json ./runtime-inventory.json
 COPY --from=builder /app/apps/web/runtime-imports.json ./runtime-imports.json
+COPY docker/exit-status.mjs ./exit-status.mjs
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 ARG APP_BUILD_SHA
 LABEL org.opencontainers.image.revision=$APP_BUILD_SHA
 USER node
 EXPOSE 3000
-CMD ["node", "build"]
+# Swarm stops an unhealthy new task and counts exit status 0 as a successful start,
+# which can stop the previous task. The server therefore never exits with 0.
+CMD ["node", "--import", "./exit-status.mjs", "build"]

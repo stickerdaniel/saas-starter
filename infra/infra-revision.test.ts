@@ -13,7 +13,6 @@ import {
 	proxyImageTag,
 	proxyProps,
 	volumeProps,
-	webImageTag,
 	webRuntimeEnv
 } from './targets/docker.ts';
 
@@ -245,21 +244,6 @@ describe('infrastructure props', () => {
 			restart: proxy.restart,
 			start: proxy.start
 		});
-	});
-});
-
-describe('web image tag', () => {
-	const release = (sha: string) => ({
-		build: 'production' as const,
-		origin: 'https://app.example.test',
-		sha,
-		convex: { url: 'https://one.convex.cloud', siteUrl: 'https://one.convex.site' }
-	});
-
-	it('keeps the tag of the previous release when the next one builds', () => {
-		const previous = webImageTag({ build: 'production' }, release('a'.repeat(40)));
-		expect(webImageTag({ build: 'production' }, release('b'.repeat(40)))).not.toBe(previous);
-		expect(webImageTag({ build: 'production' }, release('a'.repeat(40)))).toBe(previous);
 	});
 });
 

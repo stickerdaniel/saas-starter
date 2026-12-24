@@ -2405,8 +2405,6 @@ async function shareHost(sha: string): Promise<Verdict[]> {
 			after: holding(survivor),
 			proxyAfter: sharedProxy(survivor)
 		};
-		const [image = ''] = stageObjects(survivor).image ?? [];
-		docker(survivor, ['tag', image, `${service(survivor)}:earlier`]);
 		const tags = stageObjects(survivor).image ?? [];
 		docker(survivor, ['rm', '--force', backendName(survivor, PRODUCT)]);
 		const last = await remove(released);
