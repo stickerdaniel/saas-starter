@@ -6,6 +6,23 @@ When a question needs a human, the thread moves to you. Admins work threads in a
 
 The agent runs on [Convex Agent](https://www.convex.dev/components/agent) with models from [OpenRouter](https://openrouter.ai/). Its behaviour starts from a seed prompt you rewrite for your product.
 
+## Close a ticket with a command
+
+You can close a ticket without a session in the dashboard. You need access to the deployment for that, so a client cannot do it. The thread ID is the `thread` value in the URL of the open ticket in `/admin/support`.
+
+```bash
+bunx convex run admin/support/mutations:closeThread '{"threadId":"<id>","reason":"Fixed in the latest release"}' --prod
+```
+
+- The ticket gets the status Done, and a pending email to the admins about it is cancelled.
+- Admins see the reason in the ticket details. Customers never see it.
+- The output has the newest message the customer wrote, or `null` when there is none. If you did not know that message, open the ticket again in the dashboard.
+- A ticket that is already closed stays as it is. An unknown ID ends with `ADMIN_SUPPORT_THREAD_NOT_FOUND`.
+
+The ticket opens again when the customer writes or asks for the team, and the reason is then gone. The next email to the admins has the customer's recent messages, because no admin may have seen the first one.
+
+Your own mutation closes a ticket with `closeSupportThread(ctx, { threadId, reason })` from [`threadLifecycle.ts`](../../packages/backend/confect/support/threadLifecycle.ts).
+
 ## Who can open an uploaded file
 
 Support and AI chat attachments live in Convex file storage. The browser gets each file as a storage URL from `ctx.storage.getUrl`. That URL is a bearer link: anyone who holds it can download the file without signing in, and it never expires.

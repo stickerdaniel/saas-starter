@@ -131,7 +131,7 @@ The backend is offline while the stack replaces its container. The web app keeps
 
 ### Image pruning
 
-Each release leaves its web image on the engine. Remove the images no container uses, older than a week:
+Each deploy leaves its web image on the engine under a tag of its own, also when it builds the same commit again. With a shared tag, the new build would remove the image of the serving release, and Swarm could not start that release again. Remove the images no container uses, older than a week:
 
 ```bash
 docker image prune --all --force --filter until=168h
@@ -151,7 +151,9 @@ docker build -f docker/node.Dockerfile -t starter-node \
 
 `APP_BUILD_SHA` also sets the image label `org.opencontainers.image.revision`. With `DEPLOY_WEB_IMAGE` set, the stack pulls the image on the engine before it pushes the functions. The deploy stops when the pull fails, when the image has no variant for the engine's platform, or when the label names a commit other than `DEPLOY_SHA`. An image built without `APP_BUILD_SHA` carries an empty label. The check refuses an empty or missing label: rebuild the image with `--build-arg APP_BUILD_SHA=<commit>`. The label states a commit and proves nothing about who built the image.
 
-The image sets `NODE_ADAPTER=1`, builds with adapter-node and runs `node build` as a non-root user. Public URLs are compiled into the frontend; rebuild to change the origin or backend. Pass private runtime settings such as `CONVEX_INTERNAL_URL` through the container environment.
+The image sets `NODE_ADAPTER=1`, builds with adapter-node and runs the server as a non-root user. The server exits with 143 after a stop, never with 0. Swarm can count exit status 0 of an unhealthy new task as a successful start and then stop the healthy previous one.
+
+Public URLs are compiled into the frontend; rebuild to change the origin or backend. Pass private runtime settings such as `CONVEX_INTERNAL_URL` through the container environment.
 
 Validate the production dependency tree, server modules, asset hashes and HTTP responses under Node:
 
