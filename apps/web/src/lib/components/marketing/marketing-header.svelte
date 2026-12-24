@@ -92,9 +92,23 @@
 	]);
 
 	let menuState = $state(false);
+	let menu = $state<HTMLElement | null>(null);
+	let menuButton = $state<HTMLElement | null>(null);
+
+	function closeMenuFromOutside({ target }: MouseEvent) {
+		if (!menuState || !(target instanceof Node)) return;
+		if (menu?.contains(target) || menuButton?.contains(target)) return;
+		menuState = false;
+	}
+
+	function closeMenuOnEscape(event: KeyboardEvent) {
+		if (!menuState || event.key !== 'Escape') return;
+		menuState = false;
+		menuButton?.focus();
+	}
 </script>
 
-<svelte:window bind:scrollY />
+<svelte:window bind:scrollY onclickcapture={closeMenuFromOutside} onkeydown={closeMenuOnEscape} />
 
 <header class="font-marketing-critical">
 	<nav class="fixed inset-x-0 top-(--top-notices-height,0px) z-40 scroll-lock-inset pt-4">
@@ -212,6 +226,7 @@
 					<LightSwitch variant="ghost" />
 					<LanguageSwitcher variant="ghost" />
 					<Button
+						bind:ref={menuButton}
 						variant="ghost"
 						size="icon"
 						type="button"
@@ -242,6 +257,7 @@
 	<!-- Mobile Menu Dropdown -->
 	{#if menuState}
 		<div
+			bind:this={menu}
 			id="marketing-mobile-menu"
 			class="fixed top-(--top-notices-height,0px) right-4 left-4 z-30 mt-24 scroll-lock-inset rounded-2xl border border-white/[0.06] bg-background/95 p-6 backdrop-blur-xl lg:hidden"
 		>
