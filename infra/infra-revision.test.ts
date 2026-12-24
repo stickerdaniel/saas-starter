@@ -465,6 +465,7 @@ describe('infrastructure of a stage on a shared host', () => {
 	const shared = () =>
 		infraSpec(
 			stage('selfhost-pr-7', {
+				DEPLOY_PREVIEW_SLOT: 'slot-2',
 				DEPLOY_DOCKER_ENDPOINT: ENV.DEPLOY_DOCKER_ENDPOINT,
 				DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev',
 				CONVEX_INSTANCE_SECRET: 'd'.repeat(64)
@@ -475,7 +476,7 @@ describe('infrastructure of a stage on a shared host', () => {
 		const spec = shared();
 		expect(spec?.backend).toMatchObject({
 			name: `${PRODUCT.name}-selfhost-pr-7-backend`,
-			networks: [{ name: `${PRODUCT.name}-previews` }],
+			networks: [{ name: `${PRODUCT.name}-previews`, aliases: [`${PRODUCT.name}-slot-2-backend`] }],
 			volumes: [{ hostPath: `${PRODUCT.name}-selfhost-pr-7-backend-data` }]
 		});
 		expect(spec?.backendData).toMatchObject({

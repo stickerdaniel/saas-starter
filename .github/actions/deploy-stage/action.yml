@@ -20,6 +20,9 @@ outputs:
   attempted:
     description: true when the stack ran a deploy
     value: ${{ steps.deploy.outputs.attempted }}
+  refused:
+    description: true when the preview host had no free address and nothing was deployed
+    value: ${{ steps.deploy.outputs.refused }}
   site-url:
     description: Public origin of the stage
     value: ${{ steps.probe.outputs.site-url }}

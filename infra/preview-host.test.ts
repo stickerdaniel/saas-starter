@@ -14,8 +14,8 @@ const SERVED = {
 	'ps --all': `${TASK}\n${STAGE}-backend\nunrelated`,
 	'volume ls': `${STAGE}-backend-data`,
 	'image ls': `${STAGE}-web:preview-32d1705c5ed1\nnode:24-alpine`,
-	'service inspect': `${STAGE}-web "2026-12-22T08:18:20.398512137Z"`,
-	'container inspect': `/${TASK} "2026-12-22T08:18:33.913073299Z"\n/${STAGE}-backend "2026-12-21T06:30:11.483205484Z"`,
+	'service inspect': `${STAGE}-web "2026-12-22T08:18:20.398512137Z" ${PRODUCT.name}-slot-2-web`,
+	'container inspect': `/${TASK} "2026-12-22T08:18:33.913073299Z"\n/${STAGE}-backend "2026-12-21T06:30:11.483205484Z" ${STAGE}-backend ${PRODUCT.name}-slot-2-backend 1c5fd52e3a90`,
 	'volume inspect': `${STAGE}-backend-data "2026-12-21T14:30:10+08:00"`,
 	'info --format': '"2026-12-22T22:43:22.427775581+08:00"'
 };
@@ -61,6 +61,16 @@ describe('the engine of a preview host', () => {
 		expect(changed(without('container'))).toBe(Date.parse('2026-12-22T08:18:20.398Z'));
 		expect(changed(without('container', 'service'))).toBe(Date.parse('2026-12-21T06:30:10Z'));
 		expect(changed(without('container', 'service', 'volume'))).toBeUndefined();
+	});
+
+	it('reads the address of a stage from the network aliases of its service and its backend', () => {
+		serve(SERVED);
+		expect(
+			engineObjects(ENDPOINT).flatMap(({ kind, name, slot }) => (slot ? [[kind, name, slot]] : []))
+		).toEqual([
+			['service', `${STAGE}-web`, 'slot-2'],
+			['container', `${STAGE}-backend`, 'slot-2']
+		]);
 	});
 
 	it('reads the time from the engine', () => {

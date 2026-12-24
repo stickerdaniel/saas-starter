@@ -1,0 +1,176 @@
+name: Docker Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  branch:
+    name: Check the branch
+    if: >-
+      vars.DEPLOY_PREVIEW_ORIGIN != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type == 'User'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      current: ${{ steps.workflow.outputs.current }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Look for this workflow on the branch
+        id: workflow
+        run: |
+          workflow=${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY/"}
+          workflow=${workflow%%@*}
+          if [ -f "$workflow" ]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No Docker preview: the branch is older than $workflow and cannot claim an address. Update the branch from main."
+          fi
+
+  deploy:
+    name: Deploy to the preview host
+    needs: branch
+    if: needs.branch.outputs.current == 'true'
+    concurrency:
+      group: deploy-preview-host
+      cancel-in-progress: false
+      queue: max
+    cache-mode: read
+    runs-on: ubuntu-latest
+    timeout-minutes: &job-timeout 60
+    environment:
+      name: preview-host
+      deployment: false
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      site-url: ${{ steps.stage.outputs.site-url }}
+      refused: ${{ steps.stage.outputs.refused }}
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      VERCEL: ''
+      NODE_OPTIONS: --max-old-space-size=4096
+      STAGE: selfhost-pr-${{ github.event.pull_request.number }}
+      STAGE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Check the checked-out commit
+        run: test "$(git rev-parse HEAD)" = "$STAGE_SHA"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Connect to the preview host
+        uses: ./.github/actions/connect-host
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_GATE: ${{ secrets.DEPLOY_SSH_GATE }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_DOCKER_ENDPOINT: ${{ vars.DEPLOY_DOCKER_ENDPOINT }}
+
+      - name: Set the passphrase of this run's state
+        run: |
+          passphrase=$(openssl rand -hex 32)
+          echo "::add-mask::$passphrase"
+          echo "ALCHEMY_STATE_PASSPHRASE=$passphrase" >> "$GITHUB_ENV"
+
+      - name: Deploy the stage
+        id: stage
+        uses: ./.github/actions/deploy-stage
+        with:
+          stage: ${{ env.STAGE }}
+          sha: ${{ env.STAGE_SHA }}
+          environment: preview-host
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOY_STATE: local
+          DEPLOY_ADOPT: '1'
+          DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
+          DEPLOY_SSH_GATE: ${{ secrets.DEPLOY_SSH_GATE }}
+          DEPLOY_DOCKER_ENDPOINT: ${{ vars.DEPLOY_DOCKER_ENDPOINT }}
+          DEPLOY_PREVIEW_ORIGIN: ${{ vars.DEPLOY_PREVIEW_ORIGIN }}
+          CONVEX_INSTANCE_SECRET: ${{ secrets.CONVEX_INSTANCE_SECRET }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          PREVIEW_ADMIN_PASSWORD: ${{ secrets.PREVIEW_ADMIN_PASSWORD }}
+          AUTUMN_SECRET_KEY: ${{ secrets.AUTUMN_SECRET_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          AUTH_EMAIL: ${{ vars.AUTH_EMAIL }}
+          EMAIL_ASSET_URL: ${{ vars.EMAIL_ASSET_URL }}
+
+      - name: Sign in as the seeded admin
+        if: steps.stage.outputs.attempted == 'true'
+        env:
+          DEPLOY_DOCKER_ENDPOINT: ${{ vars.DEPLOY_DOCKER_ENDPOINT }}
+          DEPLOY_PREVIEW_ORIGIN: ${{ vars.DEPLOY_PREVIEW_ORIGIN }}
+          CONVEX_INSTANCE_SECRET: ${{ secrets.CONVEX_INSTANCE_SECRET }}
+          PREVIEW_ADMIN_PASSWORD: ${{ secrets.PREVIEW_ADMIN_PASSWORD }}
+        run: bun infra/selfhost.ts auth --stage "$STAGE"
+
+  comment:
+    name: Comment the address
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Write the preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SITE_URL: ${{ needs.deploy.outputs.site-url }}
+          REFUSED: ${{ needs.deploy.outputs.refused }}
+          DEPLOY_PREVIEW_ORIGIN: ${{ vars.DEPLOY_PREVIEW_ORIGIN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '"\(.state) \(.head.sha)"')
+          read -r state head <<< "$pull"
+          if [ "$state" != open ] || [ "$head" != "$HEAD_SHA" ]; then
+            echo "Pull request $PR_NUMBER is $state at $head; $HEAD_SHA gets no comment."
+            exit 0
+          fi
+          host=${DEPLOY_PREVIEW_ORIGIN#https://}
+          host=${host%/}
+          address=
+          for slot in slot-1 slot-2 slot-3; do
+            if [ "$SITE_URL" = "https://$slot.$host" ]; then address=$SITE_URL; fi
+          done
+          if [ "$REFUSED" = true ]; then
+            text="No Docker preview for \`${HEAD_SHA:0:7}\`: all 3 addresses are taken. The [run]($RUN_URL) names the holders. The next push tries again."
+          elif [ -n "$address" ]; then
+            text=$(printf '| Commit | URL | Run |\n| - | - | - |\n| %s | %s | [Deploy](%s) |\n\n%s' \
+              "${HEAD_SHA:0:7}" "$address" "$RUN_URL" \
+              'This address belongs to this pull request until it closes or has no deploy for 2 days. After that it can show another pull request. Open it in a private window: the browser keeps drafts and sign-ins of the pull request that had the address before.')
+          elif [ -n "$SITE_URL" ]; then
+            echo '::warning::The stage reported no address of the preview host; the comment stays unchanged.'
+            exit 0
+          else
+            echo 'Nothing was deployed; the comment stays unchanged.'
+            exit 0
+          fi
+          marker='<!-- docker-preview-url -->'
+          body=$(printf '%s\n## Docker preview\n\n%s\n' "$marker" "$text")
+          comments=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          read -r comment <<< "$comments"
+          if [ -n "$comment" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
+          fi

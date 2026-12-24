@@ -26,6 +26,7 @@ import {
 	failedHandler,
 	failedMigration,
 	firstRelease,
+	handedOver,
 	hostInputsOnly,
 	internalReads,
 	keptBackend,
@@ -39,6 +40,7 @@ import {
 	productionGate,
 	recoveredStage,
 	refusedImage,
+	releasedWithoutState,
 	replacedBackend,
 	retakenService,
 	rollout,
@@ -1308,20 +1310,27 @@ describe('shared preview host', () => {
 			stage: 'preview-1',
 			version: SHA,
 			instance: `${PRODUCT.name}-preview-1`,
-			marker: { status: 404, body: 'Not Found' },
+			marker: { status: 404, body: 'Not Found', edgeCache: 'no-store' },
 			jwks: '{"keys":[{"kid":"a"}]}'
 		};
 		const released = {
 			stage: 'preview-10',
 			version: SHA,
 			instance: `${PRODUCT.name}-preview-10`,
-			marker: { status: 200, body: MARKER },
+			marker: { status: 200, body: MARKER, edgeCache: 'no-store' },
 			jwks: '{"keys":[{"kid":"b"}]}'
 		};
 		const observed = { sha: SHA, marker: MARKER, neighbour, released };
 
 		it('passes 6 hosts that reach their own stage', () => {
 			expect(failing(ownRoutes(observed))).toEqual([]);
+		});
+
+		it('fails a response that the edge may cache for the next stage on the address', () => {
+			const cached = { ...released, marker: { ...released.marker, edgeCache: null } };
+			expect(failing(ownRoutes({ ...observed, released: cached }))).toEqual([
+				'preview-10 tells the edge cache nothing'
+			]);
 		});
 
 		it('fails web hosts that all reach the first stage', () => {
@@ -1481,10 +1490,94 @@ describe('shared preview host', () => {
 		});
 	});
 
+	describe('handover of an address (P7)', () => {
+		const observed = {
+			slot: 'slot-1',
+			exit: 0,
+			before: { instance: `${PRODUCT.name}-preview-1`, signedIn: true },
+			after: {
+				stage: 'preview-10',
+				instance: `${PRODUCT.name}-preview-10`,
+				oldSession: false,
+				newSession: true
+			}
+		};
+
+		it('passes a stage that starts with its own database', () => {
+			expect(failing(handedOver(observed))).toEqual([]);
+		});
+
+		it('fails a stage that opens the database of the stage before it', () => {
+			const after = { ...observed.after, oldSession: true };
+			expect(failing(handedOver({ ...observed, after }))).toEqual([
+				'preview-10 accepts the session of the first stage'
+			]);
+		});
+
+		it('fails an address that still serves the stage before it, or nothing', () => {
+			const { instance } = observed.before;
+			expect(failing(handedOver({ ...observed, after: { ...observed.after, instance } }))).toEqual([
+				`slot-1 instance ${instance} -> ${instance}`
+			]);
+			const down = { ...observed.after, instance: null, newSession: false };
+			expect(failing(handedOver({ ...observed, exit: 1, after: down }))).toEqual([
+				'deploy of preview-10 on slot-1 exit 1',
+				`slot-1 instance ${instance} -> unknown`,
+				'preview-10 does not read a session of its own'
+			]);
+		});
+
+		it('fails a comparison without a session on the first stage', () => {
+			const before = { ...observed.before, signedIn: false };
+			expect(failing(handedOver({ ...observed, before }))).toEqual([
+				'first stage did not read its session'
+			]);
+		});
+	});
+
+	describe('release without stored state (P8)', () => {
+		const before = {
+			backend: BACKEND_ID,
+			started: '2026-12-22T08:18:20.398512137Z',
+			data: held.data,
+			signedIn: true
+		};
+		const observed = {
+			exit: 0,
+			probeExit: 0,
+			marker: MARKER,
+			served: MARKER,
+			before,
+			after: before
+		};
+
+		it('passes a release that keeps the backend, its data and the session', () => {
+			expect(failing(releasedWithoutState(observed))).toEqual([]);
+		});
+
+		it('fails a release that the engine refuses to adopt', () => {
+			expect(
+				failing(releasedWithoutState({ ...observed, exit: 1, probeExit: 1, served: null }))
+			).toEqual(['exit 1 without state', 'its marker not served (nothing)', 'probe exit 1']);
+		});
+
+		it('fails a release that restarts the backend on a new volume', () => {
+			const started = '2026-12-22T08:31:02.114203991Z';
+			const data = '2026-12-22T08:31:01Z';
+			const after = { ...before, started, data, signedIn: false };
+			expect(failing(releasedWithoutState({ ...observed, after }))).toEqual([
+				`started ${before.started} -> ${started}`,
+				`data ${before.data} -> ${data}`,
+				'session read before, not read after the release'
+			]);
+		});
+	});
+
 	describe('hosts without a stage (P5)', () => {
 		it('passes 503 for an unknown stage and 404 for a foreign domain', () => {
 			const verdict = unservedHosts({
 				unknown: Array(3).fill({ status: 503, body: '' }),
+				stageNames: Array(3).fill({ status: 404, body: '' }),
 				foreign: { status: 404, body: '' }
 			});
 			expect(failing(verdict)).toEqual([]);
@@ -1493,6 +1586,7 @@ describe('shared preview host', () => {
 		it('fails a proxy that has no route for one host of a pull request stage', () => {
 			const verdict = unservedHosts({
 				unknown: [503, 404, 503].map((status) => ({ status, body: '' })),
+				stageNames: Array(3).fill({ status: 404, body: '' }),
 				foreign: { status: 404, body: '' }
 			});
 			expect(failing(verdict)).toEqual([
@@ -1503,9 +1597,16 @@ describe('shared preview host', () => {
 		it('fails a catch-all that serves a stage', () => {
 			const served = { status: 200, body: '<html>' };
 			expect(
-				failing(unservedHosts({ unknown: [served, served, served], foreign: served }))
+				failing(
+					unservedHosts({
+						unknown: [served, served, served],
+						stageNames: [served, served, served],
+						foreign: served
+					})
+				)
 			).toEqual([
 				'3 hosts of a stage that does not run answered 200, 200, 200',
+				'3 hosts with the name of a running stage answered 200, 200, 200',
 				'foreign domain answered 200'
 			]);
 		});
@@ -1521,11 +1622,12 @@ describe('shared preview host', () => {
 		};
 		const deployed = {
 			stage: 'preview-1',
+			slot: 'slot-1',
 			sha: SHA,
 			origins: [
-				'http://preview-1.localhost:8088',
-				'http://convex-preview-1.localhost:8088',
-				'http://convex-site-preview-1.localhost:8088'
+				'http://slot-1.localhost:8088',
+				'http://convex-slot-1.localhost:8088',
+				'http://convex-site-slot-1.localhost:8088'
 			],
 			state: '{"AdminKey":{"value":{"__encrypted__":"v1:9f1c"}}}',
 			secrets: {

@@ -22,6 +22,7 @@ import {
 	type Workflow
 } from './deploy-workflows';
 import { trackedFiles } from './export-profile';
+import { PRODUCT } from '../infra/product';
 import { resolveStage } from '../infra/stage';
 import { SETUP_LAYOUTS } from './template-setup';
 
@@ -32,9 +33,10 @@ const HEAD = '53788f8c9bb606f1f97426c404d13a8d229b718f';
 const BASE = '7ff20deb5c83d5300191b2d8bc97e9d91b456f8e';
 const NUMBER = 7;
 
-const pullRequest = (headRepo: string) => ({
+const pullRequest = (headRepo: string, author: 'User' | 'Bot' = 'User') => ({
 	pull_request: {
 		number: NUMBER,
+		user: { type: author },
 		head: { sha: HEAD, repo: { full_name: headRepo } },
 		base: { sha: BASE, repo: { full_name: REPOSITORY } }
 	},
@@ -48,6 +50,11 @@ const EVENTS = {
 		name: 'pull_request',
 		ref: `refs/pull/${NUMBER}/merge`,
 		event: pullRequest(REPOSITORY)
+	},
+	'a pull request of a bot': {
+		name: 'pull_request',
+		ref: `refs/pull/${NUMBER}/merge`,
+		event: pullRequest(REPOSITORY, 'Bot')
 	},
 	'a fork pull request': {
 		name: 'pull_request',
@@ -386,6 +393,111 @@ describe('stage writers', () => {
 	});
 });
 
+const secretsOf = (job: Job) =>
+	new Set(
+		[...JSON.stringify(job).matchAll(/\bsecrets\b(?:\.(\w+))?/g)].map(
+			([text, name]) => name ?? text
+		)
+	);
+
+const cloudflareNames = (workflow: Workflow, job: Job) =>
+	[workflow, job, ...(job.steps ?? [])]
+		.flatMap(({ env }) => Object.keys(env ?? {}))
+		.filter((name) => /^(CLOUDFLARE|CF)_/.test(name));
+
+describe('Docker preview', () => {
+	const preview = required(workflows.get('.github/workflows/docker-preview.yml'), 'docker-preview');
+	const cleanup = required(workflows.get('.github/workflows/preview-cleanup.yml'), 'cleanup');
+	const branch = required(preview.jobs.branch, 'branch');
+	const deploy = required(preview.jobs.deploy, 'deploy');
+	const comment = required(preview.jobs.comment, 'comment');
+	const stage = required(
+		deploy.steps?.find((step) => step.uses === './.github/actions/deploy-stage'),
+		'the stage step'
+	);
+
+	it('deploys only a pull request of this repository by a person, once the host is set', () => {
+		const admitted = (vars?: ExpressionValue) =>
+			(Object.keys(EVENTS) as EventName[]).filter(
+				(event) => triggeredBy(preview, event) && runs(branch, event, vars)
+			);
+		expect(admitted(PREVIEW_HOST)).toEqual(['a pull request']);
+		expect(admitted()).toEqual([]);
+	});
+
+	it('reaches the host and its secrets only after the check of the branch', () => {
+		expect(environmentName(branch)).toBeUndefined();
+		expect(secretsOf(branch)).toEqual(new Set());
+		expect(deploy.needs).toBe('branch');
+		const started = (current: string) =>
+			runsWhen(deploy.if, { needs: { branch: { outputs: { current } } } }, SUCCESS);
+		expect([started('true'), started('')]).toEqual([true, false]);
+	});
+
+	it('waits in the group of the host cleanup and holds the environment of the host', () => {
+		const host = required(cleanup.jobs.host, 'host');
+		expect(group(deploy, 'a pull request')).toEqual(group(host, 'a pull request target'));
+		expect(environments(deploy, 'a pull request')).toEqual(['preview-host']);
+	});
+
+	it('comments from a job that runs no pull request code and holds no secret', () => {
+		expect(comment.permissions).toEqual({ 'pull-requests': 'write' });
+		expect((comment.steps ?? []).filter((step) => step.uses !== undefined)).toEqual([]);
+		expect(comment.needs).toBe('deploy');
+		expect(environmentName(comment)).toBeUndefined();
+		expect(secretsOf(comment)).toEqual(new Set());
+	});
+
+	it('hands both results of the deploy to the comment', () => {
+		const { outputs } = deploy as Job & { outputs: Record<string, string> };
+		const passed = (outcome: Record<string, string>) => {
+			const probed = {
+				deploy: { outputs: { refused: outcome.refused ?? '' } },
+				probe: { outputs: { 'site-url': outcome.site ?? '' } }
+			};
+			const action = Object.fromEntries(
+				Object.keys(outputs).map((name) => [
+					name,
+					interpolate(required(readAction().outputs[name], name).value, { steps: probed })
+				])
+			);
+			const steps = { stage: { outputs: action } };
+			const needs = {
+				deploy: {
+					outputs: Object.fromEntries(
+						Object.entries(outputs).map(([name, value]) => [name, interpolate(value, { steps })])
+					)
+				}
+			};
+			const env = comment.steps?.[0]?.env;
+			return [env?.SITE_URL, env?.REFUSED].map((value) => interpolate(value, { needs }));
+		};
+		const site = 'https://slot-1.example-previews.dev';
+		expect(passed({ site })).toEqual([site, '']);
+		expect(passed({ refused: 'true' })).toEqual(['', 'true']);
+	});
+
+	it('holds no Cloudflare credential, and adopts the stage with its state on the runner', () => {
+		expect(cloudflareNames(preview, deploy)).toEqual([]);
+		expect([...secretsOf(deploy)].filter((name) => /^(CLOUDFLARE|CF)_/.test(name))).toEqual([]);
+		expect(stage.env).toMatchObject({ DEPLOY_STATE: 'local', DEPLOY_ADOPT: '1' });
+	});
+
+	it('passes every value that the backend of a host stage takes', () => {
+		const withoutSuite = PRODUCT.backend.convexEnv.filter(
+			(name) => name !== 'AUTH_E2E_TEST_SECRET'
+		);
+		expect(Object.keys(stage.env ?? {})).toEqual(
+			expect.arrayContaining([
+				'DEPLOY_DOCKER_ENDPOINT',
+				'DEPLOY_PREVIEW_ORIGIN',
+				'CONVEX_INSTANCE_SECRET',
+				...withoutSuite
+			])
+		);
+	});
+});
+
 describe('preview host cleanup', () => {
 	const cleanup = required(workflows.get('.github/workflows/preview-cleanup.yml'), 'cleanup');
 	const host = required(cleanup.jobs.host, 'host');
@@ -440,19 +552,9 @@ describe('preview host cleanup', () => {
 		expect(passed.ALCHEMY_STATE_PASSPHRASE).toMatch(/^[0-9a-f]{64}$/);
 	});
 
-	const secretsOf = (job: Job) =>
-		new Set(
-			[...JSON.stringify(job).matchAll(/\bsecrets\b(?:\.(\w+))?/g)].map(
-				([text, name]) => name ?? text
-			)
-		);
-
 	it('holds the SSH secrets alone, no Cloudflare credential, and keeps its state on the runner', () => {
 		expect(secretsOf(host)).toEqual(new Set(['DEPLOY_SSH_KEY', 'DEPLOY_SSH_GATE']));
-		const names = [cleanup, host, ...(host.steps ?? [])].flatMap(({ env }) =>
-			Object.keys(env ?? {})
-		);
-		expect(names.filter((name) => /^(CLOUDFLARE|CF)_/.test(name))).toEqual([]);
+		expect(cloudflareNames(cleanup, host)).toEqual([]);
 		expect(value('host', 'DEPLOY_STATE', 'a schedule')).toBe('local');
 	});
 
@@ -568,7 +670,7 @@ describe('self-hosted rehearsals', () => {
 					(event) => triggeredBy(rehearsal, event) && runs(job, event)
 				),
 				id
-			).toEqual(['a pull request', 'a fork pull request']);
+			).toEqual(['a pull request', 'a pull request of a bot', 'a fork pull request']);
 			expect(environmentName(job), id).toBeUndefined();
 			expect(JSON.stringify(job), id).not.toContain('secrets.');
 		}

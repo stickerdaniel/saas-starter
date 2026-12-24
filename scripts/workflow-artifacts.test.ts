@@ -625,6 +625,17 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 		for (const [id, job] of Object.entries(workflow.jobs))
 			expect(job.concurrency, `job ${id} runs under its caller's group`).toBeUndefined();
 	},
+	'docker-preview.yml': (workflow) => {
+		expect(workflow.concurrency, 'no workflow group may cancel a stage writer').toBeUndefined();
+		const [first, other] = [1276, 1280].map((pr) =>
+			resolveConcurrency(
+				workflow.jobs.deploy?.concurrency,
+				pullRequestEvent(workflow.name!, { pr, head: NEWER_HEAD, runId: String(pr) })
+			)
+		);
+		expect(first, 'pull requests claim an address of the one host in turn').toEqual(other);
+		expect(first).toMatchObject({ cancel: false, queue: 'max' });
+	},
 	// The verdict reads the PR body of its triggering event, and `edited` and
 	// `synchronize` runs can enter concurrency out of order. Any group would let a
 	// stale run cancel the newer head's run (without a queue, even a pending one),

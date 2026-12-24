@@ -62,7 +62,7 @@ export const PRODUCT = {
 		production: { web: 'cloudflare', backend: 'cloud' },
 		preview: { web: 'cloudflare', backend: 'cloud' }
 	},
-	preview: { maxStages: 6, expireAfterDays: 7 },
+	preview: { maxStages: 3, expireAfterDays: 2 },
 	stages: [],
 	web: {
 		proxy: 'caddy',

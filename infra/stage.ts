@@ -42,6 +42,7 @@ export interface Stage {
 	readonly kind: 'production' | 'preview';
 	readonly build: Build;
 	readonly pullRequest: number | null;
+	readonly slot?: string;
 	readonly web: WebTarget;
 	readonly backend: BackendTarget;
 	readonly origin: string;
@@ -161,7 +162,8 @@ export function resolveStage(
 ): Stage {
 	const { hosting, form, proxy, ...decided } = decide(name, product);
 	const retain = decided.kind === 'production';
-	const previewLabel = proxy === 'shared' ? name : undefined;
+	const slot = proxy === 'shared' ? env.DEPLOY_PREVIEW_SLOT || undefined : undefined;
+	const previewLabel = proxy === 'shared' ? (slot ?? name) : undefined;
 	const web = webInput(
 		hosting.web,
 		previewLabel === undefined
@@ -212,6 +214,7 @@ export function resolveStage(
 	return {
 		name,
 		...decided,
+		...(slot && { slot }),
 		...target,
 		backend:
 			backend.kind === 'cloud'

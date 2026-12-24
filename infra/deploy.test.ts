@@ -21,6 +21,7 @@ function entry(
 	const runs: Run[] = [];
 	const logs: string[] = [];
 	let attempted = false;
+	let refused = false;
 	const deps: EntryDeps = {
 		env: { ...ZONE_ENV, ...env },
 		now: () => STARTED_AT,
@@ -32,6 +33,9 @@ function entry(
 		onDeployAttempt: () => {
 			attempted = true;
 		},
+		onRefusal: () => {
+			refused = true;
+		},
 		run: async (command, options) => {
 			runs.push({ command, env: options.env });
 			return 0;
@@ -39,7 +43,14 @@ function entry(
 		log: (line) => logs.push(line)
 	};
 	const alchemy = () => runs.find((run) => run.command.includes('deploy'));
-	return { deps, runs, logs, alchemy, deployAttempted: () => attempted };
+	return {
+		deps,
+		runs,
+		logs,
+		alchemy,
+		deployAttempted: () => attempted,
+		refused: () => refused
+	};
 }
 
 const sameOrigin = (_build: string, platformUrl: string) => platformUrl;
@@ -118,13 +129,15 @@ describe('deploy entry', () => {
 			const moved = entry(HOST, { open: true, headSha: 'd'.repeat(40) });
 			expect(await deploy(['--stage', 'selfhost-pr-7'], moved.deps, sameOrigin)).toBe(0);
 			expect(moved.runs).toEqual([]);
+			expect(moved.refused()).toBe(false);
 		});
 
-		const backend = (stage: string, day: number): HostObject[] => [
+		const backend = (stage: string, day: number, slot?: string): HostObject[] => [
 			{
 				kind: 'container',
 				name: `${PRODUCT.name}-${stage}-backend`,
-				changedAt: `2026-12-${day}T08:18:33.913073299Z`
+				changedAt: `2026-12-${day}T08:18:33.913073299Z`,
+				slot
 			},
 			{
 				kind: 'volume',
@@ -132,11 +145,12 @@ describe('deploy entry', () => {
 				changedAt: `2026-12-${day}T08:18:33Z`
 			}
 		];
-		const web = (stage: string, day: number): HostObject[] => [
+		const web = (stage: string, day: number, slot?: string): HostObject[] => [
 			{
 				kind: 'service',
 				name: `${PRODUCT.name}-${stage}-web`,
-				changedAt: `2026-12-${day}T08:18:20.398512137Z`
+				changedAt: `2026-12-${day}T08:18:20.398512137Z`,
+				slot
 			},
 			{ kind: 'image', name: `${PRODUCT.name}-${stage}-web:preview-32d1705c5ed1` }
 		];
@@ -148,7 +162,10 @@ describe('deploy entry', () => {
 		const others = (count: number) =>
 			Array.from({ length: count }, (_, index) => `selfhost-pr-${index + 70}`);
 		const whole = (stages: readonly string[]) =>
-			stages.flatMap((stage, index) => [...backend(stage, 10), ...web(stage, 20 - index)]);
+			stages.flatMap((stage, index) => [
+				...backend(stage, 10, `slot-${index + 1}`),
+				...web(stage, 20 - index, `slot-${index + 1}`)
+			]);
 		const { maxStages } = PRODUCT.preview;
 		const onHost = (objects: readonly HostObject[]) => {
 			const fake = entry(HOST);
@@ -156,33 +173,78 @@ describe('deploy entry', () => {
 		};
 		const start = (stage: string, deps: EntryDeps) => deploy(['--stage', stage], deps, sameOrigin);
 
-		it('starts no new stage at the cap and lists the stages, oldest first', async () => {
-			const { deps, runs, deployAttempted } = onHost([PROXY, ...whole(others(maxStages))]);
-			const refusal = await start('selfhost-pr-7', deps).catch((error: Error) => error.message);
+		const address = ({ alchemy }: Pick<ReturnType<typeof entry>, 'alchemy'>) =>
+			alchemy()?.env.DEPLOY_PREVIEW_SLOT;
+
+		it('ends green without a deploy on a full host and lists the holders, oldest first', async () => {
+			const full = onHost([PROXY, ...whole(others(maxStages))]);
+			expect(await start('selfhost-pr-7', full.deps)).toBe(0);
 			expect(
-				[...String(refusal).matchAll(/selfhost-pr-7\d \(last changed [^)]+\)/g)].flat()
+				[...full.logs.join('\n').matchAll(/selfhost-pr-7\d on slot-\d \([^)]+\)/g)].flat()
 			).toEqual(
 				others(maxStages)
-					.map((name, index) => `${name} (last changed 2026-12-${20 - index}T08:18:20.398Z)`)
+					.map(
+						(name, index) =>
+							`${name} on slot-${index + 1} (last changed 2026-12-${20 - index}T08:18:20.398Z)`
+					)
 					.reverse()
 			);
-			expect(runs).toEqual([]);
-			expect(deployAttempted()).toBe(false);
+			expect(full.runs).toEqual([]);
+			expect(full.deployAttempted()).toBe(false);
+			expect(full.refused()).toBe(true);
+		});
+
+		it('gives a new stage the lowest free address', async () => {
+			const empty = onHost([PROXY]);
+			await start('selfhost-pr-7', empty.deps);
+			expect(address(empty)).toBe('slot-1');
+			const [first, second] = others(2) as [string, string];
+			const gap = onHost([...whole([first]), ...backend(second, 12, 'slot-3')]);
+			await start('selfhost-pr-7', gap.deps);
+			expect(address(gap)).toBe('slot-2');
+		});
+
+		it('keeps the address of a stage while a lower one is free', async () => {
+			const holder = onHost([
+				...backend('selfhost-pr-7', 10, 'slot-3'),
+				...web('selfhost-pr-7', 11, 'slot-3')
+			]);
+			await start('selfhost-pr-7', holder.deps);
+			expect(address(holder)).toBe('slot-3');
+		});
+
+		it.each([
+			['web service', web('selfhost-pr-70', 10, 'slot-1')],
+			['backend container', backend('selfhost-pr-70', 10, 'slot-1')]
+		])('leaves an address taken while only the %s of its holder is left', async (_case, left) => {
+			const next = onHost(left);
+			await start('selfhost-pr-7', next.deps);
+			expect(address(next)).toBe('slot-2');
+		});
+
+		it('replaces an address that the environment names', async () => {
+			const { deps, alchemy } = onHost(whole(others(1)));
+			await start('selfhost-pr-7', {
+				...deps,
+				env: { ...deps.env, DEPLOY_PREVIEW_SLOT: 'slot-1' }
+			});
+			expect(address({ alchemy })).toBe('slot-2');
 		});
 
 		it('deploys a new stage below the cap, whatever else the engine runs', async () => {
 			const { deps, runs } = onHost([
 				PROXY,
-				...whole([...others(maxStages - 1), 'preview-1', 'preview-10'])
+				...whole(others(maxStages - 1)),
+				...['preview-1', 'preview-10'].flatMap((name) => [...backend(name, 10), ...web(name, 10)])
 			]);
 			expect(await start('selfhost-pr-7', deps)).toBe(0);
 			expect(runs).toHaveLength(1);
 		});
 
 		it('deploys an existing stage at the cap', async () => {
-			const { deps, runs } = onHost(whole([...others(maxStages - 1), 'selfhost-pr-7']));
-			expect(await start('selfhost-pr-7', deps)).toBe(0);
-			expect(runs).toHaveLength(1);
+			const full = onHost(whole([...others(maxStages - 1), 'selfhost-pr-7']));
+			expect(await start('selfhost-pr-7', full.deps)).toBe(0);
+			expect(address(full)).toBe(`slot-${maxStages}`);
 		});
 
 		it('counts a stage without a web service, and deploys it again at the cap', async () => {
@@ -191,20 +253,22 @@ describe('deploy entry', () => {
 			expect(await start('selfhost-pr-8', retried.deps)).toBe(0);
 			expect(retried.runs).toHaveLength(1);
 			const added = onHost(partial);
-			await expect(start('selfhost-pr-7', added.deps)).rejects.toThrow('selfhost-pr-8');
+			expect(await start('selfhost-pr-7', added.deps)).toBe(0);
+			expect(added.logs.join('\n')).toContain('selfhost-pr-8 without an address');
 			expect(added.runs).toEqual([]);
 		});
 
 		it('does not take a stage whose number starts with the same digits for the stage', async () => {
 			const { deps, runs } = onHost(whole(others(maxStages)));
-			await expect(start('selfhost-pr-7', deps)).rejects.toThrow('not deployed');
+			expect(await start('selfhost-pr-7', deps)).toBe(0);
 			expect(runs).toEqual([]);
 		});
 
 		it('caps no rehearsal stage', async () => {
 			const { deps, runs } = onHost(whole(others(maxStages)));
-			expect(await start('preview-1', deps)).toBe(0);
-			expect(runs).toHaveLength(1);
+			const rehearsal = { ...deps, env: { ...deps.env, DEPLOY_PREVIEW_SLOT: 'slot-1' } };
+			expect(await start('preview-1', rehearsal)).toBe(0);
+			expect(runs.map(({ env }) => env.DEPLOY_PREVIEW_SLOT)).toEqual(['slot-1']);
 		});
 	});
 

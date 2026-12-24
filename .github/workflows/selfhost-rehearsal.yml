@@ -274,9 +274,9 @@ jobs:
         run: |
           docker network create --driver overlay --attachable "$NETWORK"
           docker build --provenance=false -f docker/previews.Dockerfile -t "$PROXY" docker
-          docker run -d --name "$PROXY" --restart unless-stopped \
+          docker run -d --name "$PROXY" --restart always \
             --network "$NETWORK" -p 127.0.0.1:8088:8088 \
-            --network-alias convex-site-preview-1.localhost --network-alias convex-site-preview-10.localhost \
+            --network-alias convex-site-slot-1.localhost --network-alias convex-site-slot-2.localhost \
             -e PREVIEW_HOST_PATTERN='localhost' -e PREVIEW_PREFIX="$PRODUCT" -e PREVIEW_PORT=8088 \
             "$PROXY"
 
@@ -287,6 +287,8 @@ jobs:
         with:
           stage: preview-1
           sha: ${{ env.STAGE_SHA }}
+        env:
+          DEPLOY_PREVIEW_SLOT: slot-1
 
       - name: Deploy stage preview-10
         if: steps.trigger.outputs.deploy == 'true'
@@ -294,6 +296,8 @@ jobs:
         with:
           stage: preview-10
           sha: ${{ env.STAGE_SHA }}
+        env:
+          DEPLOY_PREVIEW_SLOT: slot-2
 
       - name: Rehearse the shared host and destroy both stages
         if: always() && steps.first.outputs.attempted == 'true'
