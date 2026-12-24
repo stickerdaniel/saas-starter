@@ -423,13 +423,45 @@ describe('preview host cleanup', () => {
 	it('passes every input that a stage of the host reads', () => {
 		const samples: Record<string, string> = {
 			DEPLOY_DOCKER_ENDPOINT: 'host=ssh://deploy@previews.example.test',
-			DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev',
-			CONVEX_INSTANCE_SECRET: 'd'.repeat(64)
+			DEPLOY_PREVIEW_ORIGIN: 'https://example-previews.dev'
 		};
+		const given = Object.fromEntries(
+			Object.keys(env('host')).map((name) => [name, samples[name] ?? ''])
+		);
+		const command = host.steps?.find((step) => step.run?.includes('cleanup.ts host'))?.run;
+		const { stdout } = spawnSync('bash', ['-c', `bun() { env; }\n${command}`], {
+			env: { PATH: process.env.PATH, ...given },
+			encoding: 'utf8'
+		});
 		const passed = Object.fromEntries(
-			Object.keys(env('host')).map((name) => [name, samples[name] ?? 'set'])
+			stdout.split('\n').map((line) => [line.split('=')[0]!, line.slice(line.indexOf('=') + 1)])
 		);
 		expect(resolveStage('selfhost-pr-7', passed, (_kind, url) => url).pullRequest).toBe(7);
+		expect(passed.ALCHEMY_STATE_PASSPHRASE).toMatch(/^[0-9a-f]{64}$/);
+	});
+
+	const secretsOf = (job: Job) =>
+		new Set(
+			[...JSON.stringify(job).matchAll(/\bsecrets\b(?:\.(\w+))?/g)].map(
+				([text, name]) => name ?? text
+			)
+		);
+
+	it('holds the SSH secrets alone, no Cloudflare credential, and keeps its state on the runner', () => {
+		expect(secretsOf(host)).toEqual(new Set(['DEPLOY_SSH_KEY', 'DEPLOY_SSH_GATE']));
+		const names = [cleanup, host, ...(host.steps ?? [])].flatMap(({ env }) =>
+			Object.keys(env ?? {})
+		);
+		expect(names.filter((name) => /^(CLOUDFLARE|CF)_/.test(name))).toEqual([]);
+		expect(value('host', 'DEPLOY_STATE', 'a schedule')).toBe('local');
+	});
+
+	it('reports a failure from a job that may only write issues and runs no repository code', () => {
+		const report = required(cleanup.jobs['host-report'], 'host-report');
+		expect(report.permissions).toEqual({ issues: 'write' });
+		expect(environmentName(report)).toBeUndefined();
+		expect(secretsOf(report)).toEqual(new Set());
+		expect((report.steps ?? []).filter((step) => step.uses !== undefined)).toEqual([]);
 	});
 
 	it('names the stage of the closed pull request, and no stage on a sweep', () => {
