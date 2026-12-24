@@ -100,43 +100,41 @@
 
 	// Query admin avatars for the welcome screen
 	const adminAvatarsQuery = useQuery(api.support.threads.getAdminAvatars, {});
-	const adminUsers = $derived(adminAvatarsQuery.data ?? []);
+	const adminsWithPhoto = $derived(
+		(adminAvatarsQuery.data ?? []).flatMap(({ image, name }) => (image ? [{ image, name }] : []))
+	);
 
 	const isAdminDataLoaded = $derived(!adminAvatarsQuery.isLoading);
 
-	// Placeholder avatars with grayscale filter when not enough admins
+	// Placeholder avatars with grayscale filter when no admin has a photo
 	const placeholderAvatars = [memberFour, memberTwo, memberFive];
 	// With the agent switched off nobody is behind the bot face, so it drops
 	// out of the lineup that promises who will answer.
-	const showBotIcon = $derived(isSupportAiEnabled() && adminUsers.length < 3);
+	const showBotIcon = $derived(isSupportAiEnabled() && adminsWithPhoto.length < 3);
 
 	/**
-	 * The greeting shows a stack of three faces. The bot takes one of them when
-	 * it answers, so the admins fill two slots then and three otherwise. Any slot
-	 * a real admin cannot fill falls back to a grayscale placeholder, which keeps
-	 * the stack the same size on a deployment with a small team.
+	 * The greeting shows a stack of up to three faces. The bot takes one of them
+	 * when it answers, so the admins get two slots then and three otherwise. Only
+	 * admins with a photo appear. Grayscale placeholders fill the slots when no
+	 * admin has one.
 	 */
 	const displayAvatars = $derived.by(() => {
 		const slotCount = showBotIcon ? 2 : 3;
 		// Shuffle admins for randomness
-		const shuffledAdmins = [...adminUsers].sort(() => Math.random() - 0.5);
+		const shuffledAdmins = [...adminsWithPhoto].sort(() => Math.random() - 0.5);
 		const teamMemberAlt = untrack(() => $t('support.avatar.team_member'));
 
-		const avatars = shuffledAdmins.slice(0, slotCount).map((admin, i) => ({
-			src: admin.image ?? placeholderAvatars[i],
+		if (adminsWithPhoto.length === 0) {
+			return placeholderAvatars
+				.slice(0, slotCount)
+				.map((src) => ({ src, alt: teamMemberAlt, isPlaceholder: true }));
+		}
+
+		return shuffledAdmins.slice(0, slotCount).map((admin) => ({
+			src: admin.image,
 			alt: admin.name ?? teamMemberAlt,
 			isPlaceholder: false
 		}));
-
-		for (let i = avatars.length; i < slotCount; i++) {
-			avatars.push({
-				src: placeholderAvatars[i],
-				alt: teamMemberAlt,
-				isPlaceholder: true
-			});
-		}
-
-		return avatars;
 	});
 
 	// Track which avatar image URLs have actually finished loading in the DOM.
@@ -257,7 +255,7 @@
 					     focus ring or click target. -->
 					<div class="mb-6 flex -space-x-3" {@attach avatarGroupHover}>
 						{#if showBotIcon}
-							<!-- Avatar 1: Bot icon (only shown when <3 admins) -->
+							<!-- Avatar 1: Bot icon (only shown when <3 admins have a photo) -->
 							<motion.div
 								class="motion-reduce:transform-none!"
 								initial={{ opacity: 0, y: prefersReducedMotion.current ? 0 : 20 }}
