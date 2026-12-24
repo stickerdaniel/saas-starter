@@ -3,7 +3,7 @@ import type { EmailId } from '@convex-dev/resend';
 import { makeFunctionReference } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onDelete } from '../../authServer';
-import { admitObservation } from '../../../convex/admin/customerNotifications/admission';
+import { admitHistory } from '../../../convex/admin/customerNotifications/admission';
 import { cancelUnsentEmails } from '../../../convex/admin/customerNotifications/cancel';
 import { eraseFounderEmailPage } from '../../../convex/emails/founderEmailErasure';
 import { resend } from '../../emails/resend';
@@ -463,7 +463,7 @@ describe('customer notification ledger', () => {
 
 	// Convex refuses a dynamic import inside a mutation, so the Resend client is
 	// reached through its own mutation, never loaded by the erasure page.
-	it('cancels the pending sends admission scheduled for the user, the cancellation included', async () => {
+	it('cancels the pending sends of every kind admission scheduled for the user', async () => {
 		vi.stubEnv('AUTUMN_WEBHOOK_SECRET', 'whsec_erasure_test');
 		const day = 24 * 3_600_000;
 		const now = Date.now();
@@ -472,30 +472,50 @@ describe('customer notification ledger', () => {
 			functions: FUNCTIONS
 		});
 		installResend();
-		await store.mutate(admitObservation as unknown as Registered, {
+		const payment = (invoiceAt: number) => ({
+			invoiceAt,
+			total: 10,
+			currency: 'usd',
+			planId: 'pro',
+			interval: 'month'
+		});
+		await store.mutate(admitHistory as unknown as Registered, {
 			userId: USER,
-			firstPayment: {
-				invoiceAt: now - 5 * day,
-				total: 10,
-				currency: 'usd',
-				planId: 'pro',
-				interval: 'month'
-			},
-			current: {
-				planId: 'pro',
-				interval: 'month',
-				scheduledCancellation: { canceledAt: now - 3_600_000, accessUntil: now + 20 * day }
-			},
+			periods: [
+				{
+					startedAt: now - 6 * day,
+					billing: {
+						firstPayment: payment(now - 6 * day),
+						current: null,
+						planEnd: { planId: 'pro', endedAt: now - 5 * day, reason: 'payment_failed' }
+					}
+				},
+				{
+					startedAt: now - 4 * day,
+					billing: {
+						firstPayment: payment(now - 4 * day),
+						current: {
+							planId: 'pro',
+							interval: 'month',
+							scheduledCancellation: { canceledAt: now - 3_600_000, accessUntil: now + 20 * day }
+						}
+					}
+				}
+			],
+			chargesUnread: false,
+			trigger: 'webhook',
 			observedAt: now
 		});
 		expect(store.scheduled().map(({ name, state }) => [name, state])).toEqual([
+			['admin/customerNotifications/send:sendNewCustomer', 'pending'],
+			['admin/customerNotifications/send:sendLostCustomer', 'pending'],
 			['admin/customerNotifications/send:sendNewCustomer', 'pending'],
 			['admin/customerNotifications/send:sendCancellation', 'pending']
 		]);
 
 		await startErasure(store);
 
-		expect(store.scheduled().map(({ state }) => state)).toEqual(['canceled', 'canceled']);
+		expect(new Set(store.scheduled().map(({ state }) => state))).toEqual(new Set(['canceled']));
 		expect(store.docs('customerNotifications')).toEqual([]);
 	});
 

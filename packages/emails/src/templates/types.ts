@@ -168,11 +168,13 @@ export type CustomerJourney = {
 /**
  * Data required to render a new customer admin notification email
  *
- * Sent to admins when a customer's first eligible payment is observed.
+ * Sent to admins when a customer's first eligible payment is observed, or the
+ * first one after an earlier paid plan ended.
  *
  * @property customer - The customer's name, or their email when they have none
  * @property customerEmail - The customer's email address
  * @property amount - The first payment, formatted in its currency
+ * @property returned - Set for a customer who paid before, with how often the plan bills when the payment was for the plan that runs now; null for a new customer
  * @property previewText - Inbox preview line
  * @property journey - Tiles and timeline; null renders the email without them
  * @property timeZone - IANA zone every time is shown in, named in the footer
@@ -182,6 +184,7 @@ export type NewCustomerAdminNotificationEmailData = {
 	customer: string;
 	customerEmail: string;
 	amount: string;
+	returned: { cadence: 'month' | 'year' | null } | null;
 	previewText: string;
 	journey: CustomerJourney | null;
 	timeZone: string;
@@ -211,6 +214,21 @@ export type CancellationAdminNotificationEmailData = {
 	timeZone: string;
 	lookbackDays: number | null;
 	adminDashboardLink: string;
+};
+
+/**
+ * Data required to render a lost customer admin notification email
+ *
+ * Sent to admins when a paid plan ended without a cancellation email before it.
+ *
+ * @property plan - Display name of the plan that ended
+ * @property reason - Whether the last payment failed or the plan was canceled
+ * @property duration - From the first payment to the end of the plan, formatted
+ * @property lookbackDays - How many days before the end the journey covers, or null when it opens at signup
+ */
+export type LostCustomerAdminNotificationEmailData = CancellationAdminNotificationEmailData & {
+	plan: string;
+	reason: 'payment_failed' | 'canceled';
 };
 
 /**

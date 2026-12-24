@@ -882,7 +882,13 @@
 				"signup_to_paid": "del registro al pago",
 				"canceled": "Canceló",
 				"access_until": "Acceso hasta {date}",
-				"paid_to_canceled": "del pago a la cancelación"
+				"paid_to_canceled": "del pago a la cancelación",
+				"payment_failed": "Falló el pago de {amount}",
+				"payments_failed": "Fallaron {count} pagos de {amount}",
+				"plan_ended": "Terminó el plan",
+				"previous_plan_ended": "Terminó el plan anterior",
+				"paid_to_end": "del pago al fin del plan",
+				"previous_plan_to_paid": "del último plan al pago"
 			},
 			"source": {
 				"aiChat": {
@@ -946,6 +952,13 @@
 			"journey_unavailable": "No se pudo incluir el recorrido del cliente en este email.",
 			"footer": "Horas en {timeZone}. Recibes este email porque tienes activadas las notificaciones de nuevos clientes."
 		},
+		"returning_customer": {
+			"badge": "Cliente que vuelve",
+			"preview": "Volvió a pagar después de {duration}",
+			"subject_monthly": "Un cliente ha vuelto: {customer}, {amount}/mes",
+			"subject_yearly": "Un cliente ha vuelto: {customer}, {amount}/año",
+			"subject_first_payment": "Un cliente ha vuelto: {customer}, {amount}"
+		},
 		"cancellation": {
 			"badge": "Cancelación",
 			"title": "{customer} canceló tras {duration}",
@@ -953,6 +966,19 @@
 			"journey_unavailable": "No se pudo incluir el recorrido del cliente en este email.",
 			"footer": "Horas en {timeZone}. Actividad de los {days} días anteriores a la cancelación. Recibes este email porque tienes activadas las notificaciones de cancelaciones.",
 			"footer_since_signup": "Horas en {timeZone}. Actividad desde el registro. Recibes este email porque tienes activadas las notificaciones de cancelaciones."
+		},
+		"lost_customer": {
+			"badge": "Cliente perdido",
+			"title": "{plan} terminó para {customer}",
+			"footer": "Horas en {timeZone}. Actividad de los {days} días anteriores al fin del plan. Recibes este email porque tienes activadas las notificaciones de cancelaciones.",
+			"reason": {
+				"payment_failed": "El pago falló",
+				"canceled": "El plan fue cancelado"
+			},
+			"subject": {
+				"payment_failed": "{customer} se perdió después de {duration}, pago fallido",
+				"canceled": "{customer} se perdió después de {duration}, plan cancelado"
+			}
 		},
 		"rate_limit_alert": {
 			"description": "Los visitantes sin sesión iniciada comparten este límite. Lleva al menos {minutes} minutos en un nivel bajo.",

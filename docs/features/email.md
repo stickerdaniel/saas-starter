@@ -1,6 +1,6 @@
 # Email
 
-The app sends the emails a product needs: verification and password reset, a note to admins about new signups and support tickets, a reply notification when an admin answers a support thread, and the [admin customer emails](../setup/admin-notifications/customer-emails.md) for first payments and cancellations. Delivery goes through [Resend](https://www.convex.dev/components/resend) with automatic retries, idempotency, and delivery tracking.
+The app sends the emails a product needs: verification and password reset, a note to admins about new signups and support tickets, a reply notification when an admin answers a support thread, and the [admin customer emails](../setup/admin-notifications/customer-emails.md) for customers who pay, leave or come back. Delivery goes through [Resend](https://www.convex.dev/components/resend) with automatic retries, idempotency, and delivery tracking.
 
 ## Founder emails
 

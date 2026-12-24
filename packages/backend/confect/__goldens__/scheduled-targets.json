@@ -1,7 +1,10 @@
 {
 	"targets": [
 		"account/closure:continueCleanup internal mutation",
+		"admin/customerNotifications/observe:observeCustomer internal action",
+		"admin/customerNotifications/observe:observeDaily internal action",
 		"admin/customerNotifications/send:sendCancellation internal mutation",
+		"admin/customerNotifications/send:sendLostCustomer internal mutation",
 		"admin/customerNotifications/send:sendNewCustomer internal mutation",
 		"admin/journey/erasure:continueErasure internal mutation",
 		"admin/support/notificationDelivery:cleanupReceipts internal mutation",

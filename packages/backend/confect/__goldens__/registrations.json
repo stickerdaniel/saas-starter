@@ -82,17 +82,37 @@
 			]
 		},
 		"admin/customerNotifications/admission": {
+			"admitHistory": [
+				"internal",
+				"mutation",
+				"e95c56743e49d1cf",
+				"e2af43ab6b48b317",
+				{
+					"chargesUnread": "required",
+					"observedAt": "required",
+					"periods": "required",
+					"trigger": "required",
+					"userId": "required"
+				}
+			],
 			"admitObservation": [
 				"internal",
 				"mutation",
-				"edc70aa247f981d1",
+				"45ffcfb613cbc8ec",
 				"bcde375ebd4cbacf",
 				{
 					"current": "required",
-					"firstPayment": "required",
+					"firstPayment": "optional",
 					"observedAt": "required",
 					"userId": "required"
 				}
+			],
+			"customersWithNews": [
+				"internal",
+				"query",
+				"fc8e445eda1cbadf",
+				"58b0824194bb057c",
+				{ "customers": "required", "observedAt": "required", "trigger": "required" }
 			]
 		},
 		"admin/customerNotifications/cancel": {
@@ -104,11 +124,27 @@
 				{ "emailIds": "required" }
 			]
 		},
+		"admin/customerNotifications/observe": {
+			"observeCustomer": [
+				"internal",
+				"action",
+				"97593e3ff3f32b03",
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "trigger": "required", "userId": "required" }
+			],
+			"observeDaily": [
+				"internal",
+				"action",
+				"96eb6c7fdf0441aa",
+				"bcde375ebd4cbacf",
+				{ "attempt": "required" }
+			]
+		},
 		"admin/customerNotifications/send": {
 			"enqueueRecipient": [
 				"internal",
 				"mutation",
-				"2783c2f3f398aadf",
+				"baed311eb2931e57",
 				"00404e686415370f",
 				{
 					"html": "required",
@@ -119,6 +155,13 @@
 				}
 			],
 			"sendCancellation": [
+				"internal",
+				"mutation",
+				"b2100b3d93f09f90",
+				"bcde375ebd4cbacf",
+				{ "notificationId": "required" }
+			],
+			"sendLostCustomer": [
 				"internal",
 				"mutation",
 				"b2100b3d93f09f90",
@@ -194,7 +237,7 @@
 			"read": [
 				"internal",
 				"query",
-				"5ea626106e5ebccd",
+				"27ee0ff0fea7e5f9",
 				"fe9f7824d139f518",
 				{
 					"episode": "required",
@@ -209,7 +252,7 @@
 			"read": [
 				"internal",
 				"query",
-				"5ea626106e5ebccd",
+				"27ee0ff0fea7e5f9",
 				"fe9f7824d139f518",
 				{
 					"episode": "required",
@@ -224,7 +267,7 @@
 			"read": [
 				"internal",
 				"query",
-				"5ea626106e5ebccd",
+				"27ee0ff0fea7e5f9",
 				"1adda5a7c2129c01",
 				{
 					"episode": "required",

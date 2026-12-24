@@ -12,6 +12,7 @@ import type {
 	NewUserSignupNotificationEmailData,
 	NewCustomerAdminNotificationEmailData,
 	CancellationAdminNotificationEmailData,
+	LostCustomerAdminNotificationEmailData,
 	SupportRateLimitAlertEmailData,
 	CustomerJourney,
 	RenderedEmail
@@ -471,17 +472,34 @@ function renderCustomerEmail(
 	};
 }
 
-/** Sent to admins when a customer's first eligible payment is observed. */
+type Cadence = NonNullable<NewCustomerAdminNotificationEmailData['returned']>['cadence'];
+
+/** The subject names how often the plan bills only when the payment was for that plan. */
+function returningCustomerSubject(
+	cadence: Cadence,
+	params: { customer: string; amount: string },
+	locale: string
+): string {
+	if (cadence === 'month') return t(locale, 'email.returning_customer.subject_monthly', params);
+	if (cadence === 'year') return t(locale, 'email.returning_customer.subject_yearly', params);
+	return t(locale, 'email.returning_customer.subject_first_payment', params);
+}
+
+/** Sent to admins when a customer's first eligible payment, or the first after an earlier plan, is observed. */
 export function renderNewCustomerAdminNotificationEmail(
 	data: NewCustomerAdminNotificationEmailData,
 	locale: string = DEFAULT_LOCALE
 ): RenderedEmail & { subject: string } {
-	const { customer, amount } = data;
+	const { customer, amount, returned } = data;
 	return renderCustomerEmail(
 		{ html: NEWCUSTOMERADMINNOTIFICATION_HTML, text: NEWCUSTOMERADMINNOTIFICATION_TEXT },
 		{
-			subject: t(locale, 'email.subject.new_customer', { customer, amount }),
-			badgeText: t(locale, 'email.new_customer.badge'),
+			subject: returned
+				? returningCustomerSubject(returned.cadence, { customer, amount }, locale)
+				: t(locale, 'email.subject.new_customer', { customer, amount }),
+			badgeText: returned
+				? t(locale, 'email.returning_customer.badge')
+				: t(locale, 'email.new_customer.badge'),
 			titleText: t(locale, 'email.new_customer.title', { customer, amount }),
 			footerText: t(locale, 'email.new_customer.footer', { timeZone: data.timeZone }),
 			journeyUnavailable: t(locale, 'email.new_customer.journey_unavailable')
@@ -516,6 +534,38 @@ export function renderCancellationAdminNotificationEmail(
 							timeZone: data.timeZone,
 							days: data.lookbackDays
 						}),
+			journeyUnavailable: t(locale, 'email.cancellation.journey_unavailable')
+		},
+		data,
+		locale
+	);
+}
+
+/**
+ * Sent to admins when a paid plan ended and no cancellation email announced it.
+ * The subject names the reason. Same layout as the cancellation email.
+ */
+export function renderLostCustomerAdminNotificationEmail(
+	data: LostCustomerAdminNotificationEmailData,
+	locale: string = DEFAULT_LOCALE
+): RenderedEmail & { subject: string } {
+	const { customer, duration, plan, reason, lookbackDays, timeZone } = data;
+	return renderCustomerEmail(
+		{
+			html: CANCELLATIONADMINNOTIFICATION_HTML,
+			text: CANCELLATIONADMINNOTIFICATION_TEXT
+		},
+		{
+			subject:
+				reason === 'payment_failed'
+					? t(locale, 'email.lost_customer.subject.payment_failed', { customer, duration })
+					: t(locale, 'email.lost_customer.subject.canceled', { customer, duration }),
+			badgeText: t(locale, 'email.lost_customer.badge'),
+			titleText: t(locale, 'email.lost_customer.title', { customer, plan }),
+			footerText:
+				lookbackDays === null
+					? t(locale, 'email.cancellation.footer_since_signup', { timeZone })
+					: t(locale, 'email.lost_customer.footer', { timeZone, days: lookbackDays }),
 			journeyUnavailable: t(locale, 'email.cancellation.journey_unavailable')
 		},
 		data,

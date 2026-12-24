@@ -3,8 +3,11 @@ import { coverageNotes, orderSteps, pickTiles, type PresentedJourney } from '../
 import { createClock, formatDuration, type JourneyFormat } from '../journey/format';
 import type { JourneyMetric, JourneyRequest, JourneyStep } from '../journey/source';
 import { JOURNEY_RAIL_THEME, JOURNEY_TILE_THEME } from '@repo/emails/src/journey-theme.ts';
-import type { CustomerJourney } from '@repo/emails/src/templates/types.ts';
-import type { FrozenBilling, Payment } from './billing';
+import type {
+	CustomerJourney,
+	NewCustomerAdminNotificationEmailData
+} from '@repo/emails/src/templates/types.ts';
+import type { FailedPayment, FrozenBilling, Payment, PlanEnd } from './billing';
 
 /**
  * Builds the journey part of an admin customer email from a ledger row and
@@ -14,8 +17,12 @@ import type { FrozenBilling, Payment } from './billing';
  * preview. The template renders what it returns.
  */
 
+/** Set for a customer who paid before; `cadence` is null when the payment was for another plan. */
+type Returned = NewCustomerAdminNotificationEmailData['returned'];
+
 export type ComposedNewCustomer = {
 	amount: string;
+	returned: Returned;
 	previewText: string;
 	journey: CustomerJourney;
 };
@@ -27,14 +34,27 @@ export type ComposedCancellation = {
 	journey: CustomerJourney;
 };
 
+export type ComposedLostCustomer = {
+	/** From the payment to the end of the plan. */
+	duration: string;
+	/** The display name of the plan that ended. */
+	plan: string;
+	reason: PlanEnd['reason'];
+	previewText: string;
+	journey: CustomerJourney;
+};
+
 type ComposeArgs = {
 	billing: FrozenBilling;
 	presented: PresentedJourney;
 	format: JourneyFormat;
 };
 
-/** The invoice total in its own currency, in the recipient's locale. */
-export function formatAmount({ total, currency }: Payment, locale: SupportedLocale): string {
+/** An invoice total in its own currency, in the recipient's locale. */
+export function formatAmount(
+	{ total, currency }: Pick<Payment, 'total' | 'currency'>,
+	locale: SupportedLocale
+): string {
 	try {
 		return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(total);
 	} catch {
@@ -62,7 +82,19 @@ function milestones(
 	amount: string,
 	locale: SupportedLocale
 ): JourneyStep[] {
-	const { firstPayment } = billing;
+	const { firstPayment, previousEndedAt } = billing;
+	const returned: JourneyStep[] =
+		previousEndedAt === undefined
+			? []
+			: [
+					{
+						key: 'paid:previous_plan_ended',
+						at: previousEndedAt,
+						title: t(locale, 'email.customer_journey.milestone.previous_plan_ended'),
+						lines: [],
+						tone: 'neutral'
+					}
+				];
 	return [
 		{
 			key: 'signup:signed_up',
@@ -71,6 +103,7 @@ function milestones(
 			lines: [],
 			tone: 'neutral'
 		},
+		...returned,
 		{
 			key: 'paid:paid',
 			at: firstPayment.invoiceAt,
@@ -86,22 +119,20 @@ function milestones(
 }
 
 /**
- * The step that closes a cancellation's rail, at the cancellation (the
- * window's end), with the day access ends when the billing read had one.
+ * The step at the cancellation, with the day access ends when the billing read
+ * had one that lies after it.
  */
 function canceledStep(
-	billing: FrozenBilling,
-	request: JourneyRequest,
+	{ canceledAt, accessUntil }: { canceledAt: number; accessUntil?: number },
 	format: JourneyFormat
 ): JourneyStep {
 	const { locale } = format;
-	const accessUntil = billing.current?.scheduledCancellation?.accessUntil;
 	return {
 		key: 'canceled:canceled',
-		at: request.window.end,
+		at: canceledAt,
 		title: t(locale, 'email.customer_journey.milestone.canceled'),
 		lines:
-			accessUntil === undefined
+			accessUntil === undefined || accessUntil <= canceledAt
 				? []
 				: [
 						t(locale, 'email.customer_journey.milestone.access_until', {
@@ -110,6 +141,42 @@ function canceledStep(
 					],
 		tone: 'canceled'
 	};
+}
+
+/**
+ * One step for the declined charges of one amount, at the first of them, with the
+ * time of each other one below.
+ */
+function failedPaymentSteps(
+	failedPayments: readonly FailedPayment[],
+	format: JourneyFormat
+): JourneyStep[] {
+	const { locale } = format;
+	const clock = createClock(format);
+	const byAmount = new Map<string, FailedPayment[]>();
+	for (const failure of failedPayments) {
+		const amount = formatAmount(failure, locale);
+		byAmount.set(amount, [...(byAmount.get(amount) ?? []), failure]);
+	}
+	return [...byAmount].flatMap(([amount, [first, ...others]]) =>
+		first === undefined
+			? []
+			: [
+					{
+						key: 'paid:failed',
+						at: first.at,
+						title:
+							others.length === 0
+								? t(locale, 'email.customer_journey.milestone.payment_failed', { amount })
+								: t(locale, 'email.customer_journey.milestone.payments_failed', {
+										amount,
+										count: others.length + 1
+									}),
+						lines: others.map(({ at }) => clock.time(at, first.at)),
+						tone: 'problem' as const
+					}
+				]
+	);
 }
 
 /**
@@ -141,18 +208,36 @@ function composeJourney(
 const sourceSteps = (presented: PresentedJourney) =>
 	presented.sources.flatMap((source) => source.steps);
 
-/** The new-customer email's journey: signup, the payment, then the sources in registry order. */
+/**
+ * The new-customer email's journey: signup, the payment, then the sources in
+ * registry order. A customer who comes back is measured from the end of the
+ * earlier plan, which the rail shows.
+ */
 export function composeNewCustomer(args: ComposeArgs): ComposedNewCustomer {
 	const { billing, presented, format } = args;
 	const { request } = presented;
 	const { locale } = format;
-	const amount = formatAmount(billing.firstPayment, locale);
-	const duration = formatDuration(billing.firstPayment.invoiceAt - request.signupAt, locale);
-	const lead: JourneyMetric = {
-		key: 'paid:signup_to_paid',
-		label: t(locale, 'email.customer_journey.milestone.signup_to_paid'),
-		value: duration
-	};
+	const { firstPayment, current, previousEndedAt } = billing;
+	const amount = formatAmount(firstPayment, locale);
+	const returned: Returned =
+		previousEndedAt === undefined
+			? null
+			: { cadence: current?.planId === firstPayment.planId ? firstPayment.interval : null };
+	const duration = formatDuration(
+		firstPayment.invoiceAt - (previousEndedAt ?? request.signupAt),
+		locale
+	);
+	const lead: JourneyMetric = returned
+		? {
+				key: 'paid:previous_plan_to_paid',
+				label: t(locale, 'email.customer_journey.milestone.previous_plan_to_paid'),
+				value: duration
+			}
+		: {
+				key: 'paid:signup_to_paid',
+				label: t(locale, 'email.customer_journey.milestone.signup_to_paid'),
+				value: duration
+			};
 	const journey = composeJourney(
 		lead,
 		[...milestones(billing, request, amount, locale), ...sourceSteps(presented)],
@@ -160,35 +245,64 @@ export function composeNewCustomer(args: ComposeArgs): ComposedNewCustomer {
 	);
 	return {
 		amount,
-		previewText: previewText(journey.tiles, t(locale, 'email.new_customer.preview', { duration })),
+		returned,
+		previewText: previewText(
+			journey.tiles,
+			returned
+				? t(locale, 'email.returning_customer.preview', { duration })
+				: t(locale, 'email.new_customer.preview', { duration })
+		),
 		journey
 	};
 }
 
 /**
- * The cancellation email's journey: signup and the payment, shown even when
- * they fall before the window, the sources in registry order, then the
- * cancellation, which closes the rail at equal times.
+ * The journey of a customer who leaves: signup and the payment, shown even when
+ * they fall before the window, the sources in registry order, the declined
+ * charges, then `closing`, which ends the rail at equal times.
  */
-export function composeCancellation(args: ComposeArgs): ComposedCancellation {
+function composeLeaving(
+	args: ComposeArgs,
+	lead: Omit<JourneyMetric, 'value'>,
+	closing: readonly JourneyStep[]
+) {
 	const { billing, presented, format } = args;
 	const { request } = presented;
 	const { locale } = format;
 	const amount = formatAmount(billing.firstPayment, locale);
 	const duration = formatDuration(request.window.end - request.paymentAt, locale);
-	const lead: JourneyMetric = {
-		key: 'canceled:paid_to_canceled',
-		label: t(locale, 'email.customer_journey.milestone.paid_to_canceled'),
-		value: duration
-	};
 	const journey = composeJourney(
-		lead,
+		{ ...lead, value: duration },
 		[
 			...milestones(billing, request, amount, locale),
 			...sourceSteps(presented),
-			canceledStep(billing, request, format)
+			...failedPaymentSteps(billing.failedPayments ?? [], format),
+			...closing
 		],
 		args
+	);
+	return { duration, journey };
+}
+
+/** The cancellation email's journey, which the cancellation closes. */
+export function composeCancellation(args: ComposeArgs): ComposedCancellation {
+	const { billing, presented, format } = args;
+	const { locale } = format;
+	const { duration, journey } = composeLeaving(
+		args,
+		{
+			key: 'canceled:paid_to_canceled',
+			label: t(locale, 'email.customer_journey.milestone.paid_to_canceled')
+		},
+		[
+			canceledStep(
+				{
+					canceledAt: presented.request.window.end,
+					accessUntil: billing.current?.scheduledCancellation?.accessUntil
+				},
+				format
+			)
+		]
 	);
 	return {
 		duration,
@@ -196,3 +310,47 @@ export function composeCancellation(args: ComposeArgs): ComposedCancellation {
 		journey
 	};
 }
+
+/**
+ * The lost-customer email's journey, which the end of the plan and its reason
+ * close, after the cancellation when no email reported that.
+ */
+export function composeLostCustomer(args: ComposeArgs): ComposedLostCustomer {
+	const { billing, format } = args;
+	const { locale } = format;
+	const { planEnd } = billing;
+	if (!planEnd) throw new Error('plan_end_missing');
+	const { planId, endedAt, canceledAt, reason } = planEnd;
+	const reasonText = LOST_REASONS[reason](locale);
+	const { duration, journey } = composeLeaving(
+		args,
+		{
+			key: 'lost:paid_to_end',
+			label: t(locale, 'email.customer_journey.milestone.paid_to_end')
+		},
+		[
+			...(canceledAt === undefined
+				? []
+				: [canceledStep({ canceledAt, accessUntil: endedAt }, format)]),
+			{
+				key: 'lost:plan_ended',
+				at: endedAt,
+				title: t(locale, 'email.customer_journey.milestone.plan_ended'),
+				lines: [reasonText],
+				tone: 'canceled'
+			}
+		]
+	);
+	return {
+		duration,
+		plan: planName(planId, locale),
+		reason,
+		previewText: previewText(journey.tiles, reasonText),
+		journey
+	};
+}
+
+const LOST_REASONS: Record<PlanEnd['reason'], (locale: SupportedLocale) => string> = {
+	payment_failed: (locale) => t(locale, 'email.lost_customer.reason.payment_failed'),
+	canceled: (locale) => t(locale, 'email.lost_customer.reason.canceled')
+};

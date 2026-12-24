@@ -8,6 +8,17 @@ Define your own plans in `packages/backend/autumn.config.ts`, or generate a star
 
 The pricing page and its Markdown take the price, billing interval and community-message allowance of the active `free` and `pro` plans from the default export of `packages/backend/autumn.config.ts`, the catalog the Autumn CLI pushes and pulls. The plan names stay in the translations, which the billing emails share. A list-price change edits the config alone. Autumn charges a base price in the organisation's default currency, and a plan states no currency, so `BASE_CURRENCY` in [`apps/web/src/lib/server/pricing.ts`](../../apps/web/src/lib/server/pricing.ts) names it for display. Set it to the default currency of your Autumn organisation.
 
+## Emails about customers
+
+With the Autumn webhook connected, admins get one email with the customer's journey each time a paid plan starts, ends or starts again:
+
+- **New customer**: the first payment.
+- **Cancellation**: a customer cancels and keeps access until the period ends, also while a payment is overdue.
+- **Lost customer**: a plan ended and no cancellation email announced it. The subject says whether the payment failed or the plan was canceled.
+- **Returning customer**: the first payment after an earlier plan ended.
+
+The cancellation and the lost-customer email list the declined charges. A daily check compares Autumn's plans with the emails that went out, so a lost webhook delays an email by at most a day. Customers get none of these emails. [Admin customer emails](../setup/admin-notifications/customer-emails.md) covers the setup and the limits.
+
 ## Where to start in the code
 
 - [`packages/backend/autumn.config.ts`](../../packages/backend/autumn.config.ts): features and plans

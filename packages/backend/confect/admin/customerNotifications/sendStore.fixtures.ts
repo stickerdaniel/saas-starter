@@ -6,11 +6,12 @@ import * as aiChat from '../../../convex/admin/journey/sources/aiChat';
 import * as community from '../../../convex/admin/journey/sources/community';
 import * as support from '../../../convex/admin/journey/sources/support';
 import { getJourneyRecipients } from '../../../convex/admin/notificationPreferences/queries';
-import type { Payment } from './billing';
-import { cancellationEpisode, newCustomerEpisode } from './ledger';
+import type { FailedPayment, Payment, PlanEnd } from './billing';
+import { cancellationEpisode, lostEpisode, newCustomerEpisode } from './ledger';
 import {
 	enqueueRecipient,
 	sendCancellation,
+	sendLostCustomer,
 	sendNewCustomer
 } from '../../../convex/admin/customerNotifications/send';
 
@@ -44,8 +45,9 @@ export const PAYMENT: Payment = {
 	interval: 'month'
 };
 
-export const SEND = 'admin/customerNotifications/send:sendNewCustomer';
-export const SEND_CANCELLATION = 'admin/customerNotifications/send:sendCancellation';
+const SEND = 'admin/customerNotifications/send:sendNewCustomer';
+const SEND_CANCELLATION = 'admin/customerNotifications/send:sendCancellation';
+const SEND_LOST = 'admin/customerNotifications/send:sendLostCustomer';
 export const ENQUEUE = 'admin/customerNotifications/send:enqueueRecipient';
 const DISCOVERY = 'admin/notificationPreferences/queries:getJourneyRecipients';
 
@@ -73,6 +75,7 @@ export function setupSend(
 			[ENQUEUE]: asRegistered(enqueueRecipient),
 			[SEND]: asRegistered(sendNewCustomer),
 			[SEND_CANCELLATION]: asRegistered(sendCancellation),
+			[SEND_LOST]: asRegistered(sendLostCustomer),
 			...options.functions
 		}
 	});
@@ -105,14 +108,31 @@ export function setupSend(
 		);
 	}
 
-	/** The row admission writes for the customer's first payment. */
+	/**
+	 * The row admission writes for the customer's first payment, or for the first
+	 * one after an earlier plan that ended at `previousEndedAt`.
+	 */
 	function ledgerRow(
-		options: { postPaymentMs?: number; signupAt?: number; payment?: Partial<Payment> } = {}
+		options: {
+			postPaymentMs?: number;
+			signupAt?: number;
+			payment?: Partial<Payment>;
+			previousEndedAt?: number;
+			currentPlanId?: string;
+		} = {}
 	) {
-		const { postPaymentMs = 0, signupAt = SIGNUP } = options;
+		const { postPaymentMs = 0, signupAt = SIGNUP, previousEndedAt } = options;
 		const firstPayment = { ...PAYMENT, ...options.payment };
 		const { episodeKey, request, sendAt } = newCustomerEpisode(
-			{ userId: CUSTOMER, signupAt, firstPayment, now: firstPayment.invoiceAt },
+			{
+				userId: CUSTOMER,
+				signupAt,
+				firstPayment,
+				...(previousEndedAt !== undefined && {
+					returned: { startedAt: firstPayment.invoiceAt, previousEndedAt }
+				}),
+				now: firstPayment.invoiceAt
+			},
 			{ postPaymentMs }
 		);
 		return store.insert('customerNotifications', {
@@ -120,7 +140,11 @@ export function setupSend(
 			kind: 'new_customer',
 			episodeKey,
 			status: 'scheduled',
-			billing: { firstPayment, current: { planId: firstPayment.planId, interval: 'month' } },
+			billing: {
+				firstPayment,
+				current: { planId: options.currentPlanId ?? firstPayment.planId, interval: 'month' },
+				...(previousEndedAt !== undefined && { previousEndedAt })
+			},
 			request,
 			observedAt: firstPayment.invoiceAt,
 			sendAt
@@ -166,6 +190,35 @@ export function setupSend(
 		});
 	}
 
+	/** The row admission writes for a plan that ended without a cancellation email. */
+	function lostRow(
+		planEnd: Omit<PlanEnd, 'planId'>,
+		options: { signupAt?: number; failedPayments?: FailedPayment[] } = {}
+	) {
+		const { signupAt = SIGNUP, failedPayments } = options;
+		const { endedAt } = planEnd;
+		return store.insert('customerNotifications', {
+			userId: CUSTOMER,
+			kind: 'lost',
+			status: 'scheduled',
+			billing: {
+				firstPayment: PAYMENT,
+				current: null,
+				planEnd: { planId: PAYMENT.planId, ...planEnd },
+				...(failedPayments && { failedPayments })
+			},
+			observedAt: endedAt,
+			...lostEpisode({
+				userId: CUSTOMER,
+				signupAt,
+				anchor: PAYMENT,
+				startedAt: PAID,
+				endedAt,
+				now: endedAt
+			})
+		});
+	}
+
 	let threads = 0;
 	const seed = {
 		captureAll(at = SIGNUP - DAY) {
@@ -204,6 +257,9 @@ export function setupSend(
 	const sendCancel = (notificationId: string) =>
 		store.mutate(asRegistered(sendCancellation), { notificationId });
 
+	const sendLost = (notificationId: string) =>
+		store.mutate(asRegistered(sendLostCustomer), { notificationId });
+
 	const row = (id: string) => store.docs('customerNotifications').find((doc) => doc._id === id);
 
 	/** What each recipient's child enqueue received, in send order. */
@@ -216,7 +272,19 @@ export function setupSend(
 			template: string;
 		}>;
 
-	return { store, seed, preference, ledgerRow, cancellationRow, send, sendCancel, row, enqueued };
+	return {
+		store,
+		seed,
+		preference,
+		ledgerRow,
+		cancellationRow,
+		lostRow,
+		send,
+		sendCancel,
+		sendLost,
+		row,
+		enqueued
+	};
 }
 
 /** Stub the email capability as configured, the way the deployment sets it. */

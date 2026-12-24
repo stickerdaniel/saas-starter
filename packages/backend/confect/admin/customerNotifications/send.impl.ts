@@ -14,23 +14,25 @@ import { resend } from '../../emails/resend';
 import { getLocaleForEmail, getReadyEmailConfiguration } from '../../emails/send';
 import {
 	renderCancellationAdminNotificationEmail,
+	renderLostCustomerAdminNotificationEmail,
 	renderNewCustomerAdminNotificationEmail
 } from '../../emails/templates';
 import type {
 	CancellationAdminNotificationEmailData,
 	CustomerJourney,
+	LostCustomerAdminNotificationEmailData,
 	NewCustomerAdminNotificationEmailData
 } from '@repo/emails/src/templates/types.ts';
 import { collectJourney, presentJourney, type PresentedJourney } from '../journey/collect';
 import { resolveTimeZone, type JourneyFormat } from '../journey/format';
 import { JOURNEY_SOURCES } from '../journey/registry';
 import type { NotificationType } from '../notificationPreferences/queries';
-import { composeCancellation, composeNewCustomer } from './compose';
+import { composeCancellation, composeLostCustomer, composeNewCustomer } from './compose';
 import send from './send.spec';
 
 /**
  * The admin customer emails: one scheduled run per ledger row, which
- * finishes the row exactly once. Both episodes share this flow and differ
+ * finishes the row exactly once. All episodes share this flow and differ
  * only in their audience, template and composition.
  *
  * The journey is read once per row; everything after it runs per recipient,
@@ -56,7 +58,7 @@ const ENQUEUE_LIMITS = { documentsWritten: 10, bytesWritten: 256 * KiB };
 const MAX_PAYLOAD = { html: 128 * KiB, text: 32 * KiB };
 
 /** The `X-Email-Template` header of each email. */
-type EmailTemplate = 'new-customer' | 'cancellation';
+type EmailTemplate = 'new-customer' | 'cancellation' | 'lost-customer';
 
 type Notification = Doc<'customerNotifications'>;
 type Outcome = Pick<
@@ -104,6 +106,7 @@ const NEW_CUSTOMER_EMAIL: EpisodeEmail<NewCustomerAdminNotificationEmailData> = 
 			customer: customer.name || customer.email,
 			customerEmail: customer.email,
 			amount: composed.amount,
+			returned: composed.returned,
 			previewText: composed.previewText,
 			journey: composed.journey,
 			timeZone: format.timeZone,
@@ -113,13 +116,20 @@ const NEW_CUSTOMER_EMAIL: EpisodeEmail<NewCustomerAdminNotificationEmailData> = 
 	render: renderNewCustomerAdminNotificationEmail
 };
 
+/**
+ * How many days before the customer left the journey covers, or null when it opens
+ * at signup. Read from the frozen window, not today's policy, so the footer names
+ * what the journey covers.
+ */
+const lookbackDays = ({ request: { signupAt, window } }: Notification) =>
+	window.start <= signupAt ? null : Math.round((window.end - window.start) / DAY);
+
 const CANCELLATION_EMAIL: EpisodeEmail<CancellationAdminNotificationEmailData> = {
 	kind: 'cancellation',
 	audience: 'cancellations',
 	template: 'cancellation',
 	data({ row, presented, format, customer, adminDashboardLink }) {
 		const composed = composeCancellation({ billing: row.billing, presented, format });
-		const { signupAt, window } = row.request;
 		return {
 			customer: customer.name || customer.email,
 			customerEmail: customer.email,
@@ -127,12 +137,33 @@ const CANCELLATION_EMAIL: EpisodeEmail<CancellationAdminNotificationEmailData> =
 			previewText: composed.previewText,
 			journey: composed.journey,
 			timeZone: format.timeZone,
-			// The frozen window, not today's policy, so the footer names what the journey covers.
-			lookbackDays: window.start <= signupAt ? null : Math.round((window.end - window.start) / DAY),
+			lookbackDays: lookbackDays(row),
 			adminDashboardLink
 		};
 	},
 	render: renderCancellationAdminNotificationEmail
+};
+
+const LOST_CUSTOMER_EMAIL: EpisodeEmail<LostCustomerAdminNotificationEmailData> = {
+	kind: 'lost',
+	audience: 'cancellations',
+	template: 'lost-customer',
+	data({ row, presented, format, customer, adminDashboardLink }) {
+		const composed = composeLostCustomer({ billing: row.billing, presented, format });
+		return {
+			customer: customer.name || customer.email,
+			customerEmail: customer.email,
+			plan: composed.plan,
+			reason: composed.reason,
+			duration: composed.duration,
+			previewText: composed.previewText,
+			journey: composed.journey,
+			timeZone: format.timeZone,
+			lookbackDays: lookbackDays(row),
+			adminDashboardLink
+		};
+	},
+	render: renderLostCustomerAdminNotificationEmail
 };
 
 const decodeCustomer = Schema.decodeUnknownOption(
@@ -302,6 +333,12 @@ export default GroupImpl.make(send).pipe(
 		FunctionImpl.make(send, 'sendCancellation', ({ notificationId }) =>
 			Effect.gen(function* () {
 				yield* sendEpisode(notificationId, CANCELLATION_EMAIL);
+				return null;
+			})
+		),
+		FunctionImpl.make(send, 'sendLostCustomer', ({ notificationId }) =>
+			Effect.gen(function* () {
+				yield* sendEpisode(notificationId, LOST_CUSTOMER_EMAIL);
 				return null;
 			})
 		),

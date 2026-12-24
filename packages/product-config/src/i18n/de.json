@@ -882,7 +882,13 @@
 				"signup_to_paid": "Registrierung bis Zahlung",
 				"canceled": "Gekündigt",
 				"access_until": "Zugang bis {date}",
-				"paid_to_canceled": "Zahlung bis Kündigung"
+				"paid_to_canceled": "Zahlung bis Kündigung",
+				"payment_failed": "Zahlung über {amount} gescheitert",
+				"payments_failed": "{count} Zahlungen über {amount} gescheitert",
+				"plan_ended": "Plan beendet",
+				"previous_plan_ended": "Früherer Plan beendet",
+				"paid_to_end": "Zahlung bis Planende",
+				"previous_plan_to_paid": "letzter Plan bis Zahlung"
 			},
 			"source": {
 				"aiChat": {
@@ -946,6 +952,13 @@
 			"journey_unavailable": "Der Kundenverlauf konnte dieser E-Mail nicht beigefügt werden.",
 			"footer": "Zeiten in {timeZone}. Du erhältst diese E-Mail, weil du Benachrichtigungen über neue Kunden aktiviert hast."
 		},
+		"returning_customer": {
+			"badge": "Zurückgekehrter Kunde",
+			"preview": "Nach {duration} wieder bezahlt",
+			"subject_monthly": "Kunde ist zurück: {customer}, {amount}/Monat",
+			"subject_yearly": "Kunde ist zurück: {customer}, {amount}/Jahr",
+			"subject_first_payment": "Kunde ist zurück: {customer}, {amount}"
+		},
 		"cancellation": {
 			"badge": "Kündigung",
 			"title": "{customer} hat {duration} nach der Zahlung gekündigt",
@@ -953,6 +966,19 @@
 			"journey_unavailable": "Der Kundenverlauf konnte dieser E-Mail nicht beigefügt werden.",
 			"footer": "Zeiten in {timeZone}. Aktivität aus den {days} Tagen vor der Kündigung. Du erhältst diese E-Mail, weil du Benachrichtigungen über Kündigungen aktiviert hast.",
 			"footer_since_signup": "Zeiten in {timeZone}. Aktivität seit der Registrierung. Du erhältst diese E-Mail, weil du Benachrichtigungen über Kündigungen aktiviert hast."
+		},
+		"lost_customer": {
+			"badge": "Verlorener Kunde",
+			"title": "{plan} ist für {customer} beendet",
+			"footer": "Zeiten in {timeZone}. Aktivität aus den {days} Tagen vor dem Planende. Du erhältst diese E-Mail, weil du Benachrichtigungen über Kündigungen aktiviert hast.",
+			"reason": {
+				"payment_failed": "Die Zahlung ist gescheitert",
+				"canceled": "Der Plan wurde gekündigt"
+			},
+			"subject": {
+				"payment_failed": "{customer} nach {duration} verloren, Zahlung gescheitert",
+				"canceled": "{customer} nach {duration} verloren, Plan gekündigt"
+			}
 		},
 		"rate_limit_alert": {
 			"description": "Nicht angemeldete Besucher teilen sich dieses Limit. Es ist seit mindestens {minutes} Minuten knapp.",

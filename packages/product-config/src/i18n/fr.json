@@ -882,7 +882,13 @@
 				"signup_to_paid": "de l'inscription au paiement",
 				"canceled": "A résilié",
 				"access_until": "Accès jusqu'au {date}",
-				"paid_to_canceled": "du paiement à la résiliation"
+				"paid_to_canceled": "du paiement à la résiliation",
+				"payment_failed": "Paiement de {amount} échoué",
+				"payments_failed": "{count} paiements de {amount} échoués",
+				"plan_ended": "Fin de l’abonnement",
+				"previous_plan_ended": "Fin de l’abonnement précédent",
+				"paid_to_end": "du paiement à la fin de l’abonnement",
+				"previous_plan_to_paid": "du dernier abonnement au paiement"
 			},
 			"source": {
 				"aiChat": {
@@ -946,6 +952,13 @@
 			"journey_unavailable": "Le parcours client n'a pas pu être inclus dans cet email.",
 			"footer": "Heures en {timeZone}. Tu reçois cet email car les notifications de nouveaux clients sont activées."
 		},
+		"returning_customer": {
+			"badge": "Client de retour",
+			"preview": "A repayé après {duration}",
+			"subject_monthly": "Un client est de retour : {customer}, {amount}/mois",
+			"subject_yearly": "Un client est de retour : {customer}, {amount}/an",
+			"subject_first_payment": "Un client est de retour : {customer}, {amount}"
+		},
 		"cancellation": {
 			"badge": "Résiliation",
 			"title": "{customer} a résilié après {duration}",
@@ -953,6 +966,19 @@
 			"journey_unavailable": "Le parcours client n'a pas pu être inclus dans cet email.",
 			"footer": "Heures en {timeZone}. Activité des {days} jours précédant la résiliation. Tu reçois cet email car les notifications de résiliations sont activées.",
 			"footer_since_signup": "Heures en {timeZone}. Activité depuis l'inscription. Tu reçois cet email car les notifications de résiliations sont activées."
+		},
+		"lost_customer": {
+			"badge": "Client perdu",
+			"title": "{plan} a pris fin pour {customer}",
+			"footer": "Heures en {timeZone}. Activité des {days} jours précédant la fin de l’abonnement. Tu reçois cet email car les notifications de résiliations sont activées.",
+			"reason": {
+				"payment_failed": "Le paiement a échoué",
+				"canceled": "L’abonnement a été résilié"
+			},
+			"subject": {
+				"payment_failed": "{customer} perdu après {duration}, paiement échoué",
+				"canceled": "{customer} perdu après {duration}, abonnement résilié"
+			}
 		},
 		"rate_limit_alert": {
 			"description": "Les visiteurs non connectés partagent cette limite. Elle est basse depuis au moins {minutes} minutes.",

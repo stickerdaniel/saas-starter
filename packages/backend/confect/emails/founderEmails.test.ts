@@ -82,6 +82,7 @@ let sent: SentEmail[] = [];
 const network = vi.fn<typeof fetch>();
 /** Autumn's customer endpoint, which the feedback and cancellation emails read. */
 const AUTUMN_CUSTOMER = /^https:\/\/api\.useautumn\.com\/v1\/customers\//u;
+const AUTUMN_LIST = /^https:\/\/api\.useautumn\.com\/v1\/(?:subscriptions|invoices)\.list$/u;
 const autumnCustomer = vi.fn<(url: string) => Promise<Response>>();
 
 const founderSends = () =>
@@ -122,6 +123,8 @@ beforeEach(() => {
 			return Response.json(resendEmailRecord);
 		}
 		if (AUTUMN_CUSTOMER.test(url)) return await autumnCustomer(url);
+		// The admin emails read the plan history after the webhook; it is empty here.
+		if (AUTUMN_LIST.test(url)) return Response.json({ list: [], next_cursor: null });
 		throw new Error('Unexpected external transport in founder email test');
 	});
 	vi.stubGlobal('fetch', network);
@@ -538,6 +541,8 @@ describe('founder feedback email', () => {
 		network.mockImplementation(async (input) => {
 			const url = input instanceof Request ? input.url : String(input);
 			if (AUTUMN_CUSTOMER.test(url)) return await autumnCustomer(url);
+			// The admin emails read the plan history after the webhook; it is empty here.
+			if (AUTUMN_LIST.test(url)) return Response.json({ list: [], next_cursor: null });
 			return new Response(null, { status: 500 });
 		});
 		await drainScheduled(t);
@@ -795,7 +800,6 @@ describe('founder cancellation email', () => {
 		if (billing.kind !== 'observed') throw new Error(`fixture is ${billing.code}`);
 		await t.mutation(internal.admin.customerNotifications.admission.admitObservation, {
 			userId,
-			firstPayment: billing.firstPayment,
 			current: billing.current,
 			observedAt
 		});

@@ -66,7 +66,7 @@
 			}
 		},
 		"customerNotifications": {
-			"documentType": "05b613dc1db033f3",
+			"documentType": "6cfea5f66eb43838",
 			"indexes": {
 				"by_kind_and_episode": { "fields": ["kind", "episodeKey"] },
 				"by_user": { "fields": ["userId"] }

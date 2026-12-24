@@ -5,12 +5,12 @@ import { createJourneyStore } from '../journey/journeyStore.fixtures';
 import { admitObservation } from '../../../convex/admin/customerNotifications/admission';
 import http from '../../../convex/http';
 import payingActiveCouponCard from './__fixtures__/autumn/paying-active-coupon-card.json';
-import payingScheduledCancelLink from './__fixtures__/autumn/paying-scheduled-cancel-link.json';
 import zeroTotalEndedA from './__fixtures__/autumn/zero-total-ended-a.json';
 
 /**
  * POST /autumn-webhook through the real handler, billing read, normalizer and
- * admission, on the in-memory store. Deliveries are signed with svix's own
+ * admission, on the in-memory store. What the plan history it starts then sends is
+ * covered in `customerLifecycle.test.ts`. Deliveries are signed with svix's own
  * `Webhook.sign` and carry Svix's three headers. Autumn is a stubbed `fetch`
  * answering with the ported customer reads. The event payloads carry only the
  * fields this boundary reads; they are models, not captured Autumn events.
@@ -28,8 +28,13 @@ const NOW = Date.UTC(2026, 9, 7, 12);
 /** Provider and payload text that must never leave the observer. */
 const SENTINEL = 'PRIVATE-SENTINEL-c41d';
 const ADMIT = 'admin/customerNotifications/admission:admitObservation';
-const SEND = 'admin/customerNotifications/send:sendNewCustomer';
-const PAID = payingActiveCouponCard.data.invoices[0]!;
+const OBSERVE = 'admin/customerNotifications/observe:observeCustomer';
+/** The read of the plan history a delivery starts. */
+const STARTED = {
+	delayMs: 0,
+	name: OBSERVE,
+	args: { userId: CUSTOMER, trigger: 'webhook', attempt: 1 }
+};
 
 const unmodelled = () => {
 	throw new Error('Unmodelled action call');
@@ -46,9 +51,9 @@ const actionCtx = (store: ReturnType<typeof createJourneyStore>) => ({
 	meta: {}
 });
 
-function setup(functions: Record<string, Registered> = {}, createdAt = SIGNUP) {
+function setup(functions: Record<string, Registered> = {}) {
 	const store = createJourneyStore({
-		users: [{ _id: CUSTOMER, name: 'Ada', email: 'ada@example.com', createdAt }],
+		users: [{ _id: CUSTOMER, name: 'Ada', email: 'ada@example.com', createdAt: SIGNUP }],
 		functions: { [ADMIT]: admitObservation as unknown as Registered, ...functions }
 	});
 	const deliver = (request: Request) => {
@@ -214,7 +219,7 @@ describe('response table', () => {
 			'billing.updated naming the customer in both slots',
 			billingUpdated(CUSTOMER, { customer: { id: CUSTOMER } })
 		]
-	])('admits the first payment from %s', async (_, body) => {
+	])('starts the read of the plan history from %s', async (_, body) => {
 		const logs = captureLogs();
 		const { store, deliver, rows } = setup();
 		const fetchMock = stubAutumn(json(payingActiveCouponCard.data));
@@ -226,36 +231,8 @@ describe('response table', () => {
 		expect(fetchMock.mock.calls[0]?.[0]).toBe(
 			`https://api.useautumn.com/v1/customers/${CUSTOMER}?expand=invoices`
 		);
-		expect(rows()).toEqual([
-			expect.objectContaining({
-				userId: CUSTOMER,
-				kind: 'new_customer',
-				episodeKey: CUSTOMER,
-				status: 'scheduled',
-				billing: {
-					firstPayment: {
-						invoiceAt: PAID.created_at,
-						total: PAID.total,
-						currency: 'eur',
-						planId: 'pro',
-						interval: 'month'
-					},
-					current: { planId: 'pro', interval: 'month' }
-				},
-				request: {
-					episode: 'new_customer',
-					userId: CUSTOMER,
-					signupAt: SIGNUP,
-					paymentAt: PAID.created_at,
-					window: { start: SIGNUP, end: PAID.created_at }
-				},
-				observedAt: NOW,
-				sendAt: NOW
-			})
-		]);
-		const [row] = rows();
-		expect(store.scheduled()).toEqual([{ id: row!.scheduledFnId, name: SEND, state: 'pending' }]);
-		expect(store.jobs()).toEqual([{ delayMs: 0, name: SEND, args: { notificationId: row!._id } }]);
+		expect(rows()).toEqual([]);
+		expect(store.jobs()).toEqual([STARTED]);
 		expect(logs.lines).toEqual([]);
 	});
 
@@ -303,15 +280,15 @@ describe('response table', () => {
 	it.each([
 		['a customer Autumn does not know', json({ message: 'not found' }, 404)],
 		['a customer that never paid', json(zeroTotalEndedA.data)]
-	])('acknowledges %s and admits nothing', async (_, autumn) => {
+	])('acknowledges %s and starts nothing', async (_, autumn) => {
 		const logs = captureLogs();
-		const { deliver, rows } = setup();
+		const { store, deliver } = setup();
 		stubAutumn(autumn);
 
 		const response = await deliver(delivery(billingUpdated(CUSTOMER)));
 
 		expect(response.status).toBe(200);
-		expect(rows()).toEqual([]);
+		expect(store.scheduled()).toEqual([]);
 		expect(logs.lines).toEqual([]);
 	});
 
@@ -376,54 +353,9 @@ describe('response table', () => {
 		]);
 		expect(logs.text()).not.toContain(SENTINEL);
 	});
-
-	it('answers 503 and admits nothing when the signup time is not a number', async () => {
-		const logs = captureLogs();
-		const { deliver, rows } = setup({}, Number.NaN);
-		stubAutumn(json(payingActiveCouponCard.data));
-
-		const response = await deliver(delivery(billingUpdated(CUSTOMER)));
-
-		expect(response.status).toBe(503);
-		expect(rows()).toEqual([]);
-		expect(logs.lines).toEqual([expect.stringContaining("'admission_failed'")]);
-	});
 });
 
-describe('idempotent admission', () => {
-	it('admits concurrent identical deliveries once', async () => {
-		const { store, deliver, rows } = setup();
-		stubAutumn(json(payingActiveCouponCard.data));
-		const body = billingUpdated(CUSTOMER);
-		const id = 'msg_duplicate';
-
-		const responses = await Promise.all([
-			deliver(delivery(body, { id })),
-			deliver(delivery(body, { id }))
-		]);
-
-		expect(responses.map((response) => response.status)).toEqual([200, 200]);
-		expect(rows()).toHaveLength(1);
-		expect(store.scheduled()).toHaveLength(1);
-	});
-
-	it('joins the row when Svix redelivers after a lost acknowledgement', async () => {
-		const { store, deliver, rows } = setup();
-		// The redelivery reads different billing: an earlier invoice and a scheduled cancellation,
-		// which predates the stored payment and so admits no cancellation either.
-		stubAutumn(json(payingActiveCouponCard.data), json(payingScheduledCancelLink.data));
-		const body = billingUpdated(CUSTOMER);
-
-		await deliver(delivery(body, { id: 'msg_lost_ack' }));
-		const committed = rows();
-		vi.setSystemTime(NOW + 5 * 60_000);
-		const redelivered = await deliver(delivery(body, { id: 'msg_lost_ack' }));
-
-		expect(redelivered.status).toBe(200);
-		expect(rows()).toEqual(committed);
-		expect(store.scheduled()).toHaveLength(1);
-	});
-
+describe('refused admission', () => {
 	it('admits nothing once the secret is unset, even for a delivery verified before', async () => {
 		const { store, deliver, rows } = setup();
 		// The operator pauses observation while this delivery's billing read is in flight.
@@ -477,209 +409,10 @@ describe('idempotent admission', () => {
 	});
 });
 
-describe('cancellation admission', () => {
-	const SEND_CANCELLATION = 'admin/customerNotifications/send:sendCancellation';
-	const HOUR = 60 * 60_000;
-	const DAY = 24 * HOUR;
-	const CANCEL = payingScheduledCancelLink.data;
-	const CANCEL_PRODUCT = CANCEL.products[0]!;
-	const CANCEL_INVOICE = CANCEL.invoices[0]!;
-	/** The first payment the cancel-link read shows. */
-	const CANCEL_PAYMENT = {
-		invoiceAt: CANCEL_INVOICE.created_at,
-		total: CANCEL_INVOICE.total,
-		currency: 'eur',
-		planId: 'pro',
-		interval: 'month'
-	};
-	/** The first payment the coupon-card read shows. */
-	const COUPON_PAYMENT = { ...CANCEL_PAYMENT, invoiceAt: PAID.created_at, total: PAID.total };
-
-	/** The cancel-link read with its cancellation stamp, period end or invoices replaced. */
-	function cancelRead(
-		options: {
-			canceledAt?: number | null;
-			periodEnd?: number;
-			invoices?: Array<{ created_at: number; total?: number }>;
-		} = {}
-	) {
-		const { canceledAt = CANCEL_PRODUCT.canceled_at, periodEnd } = options;
-		return {
-			...CANCEL,
-			products: [
-				{
-					...CANCEL_PRODUCT,
-					canceled_at: canceledAt,
-					current_period_end: periodEnd ?? CANCEL_PRODUCT.current_period_end
-				}
-			],
-			invoices: (options.invoices ?? [CANCEL_INVOICE]).map((invoice) => ({
-				...CANCEL_INVOICE,
-				...invoice
-			}))
-		};
-	}
-
-	const cancellations = (rows: Array<Record<string, unknown>>) =>
-		rows.filter((row) => row.kind === 'cancellation');
-
-	it('admits a scheduled cancellation from the payment the same read admits, and sends it now', async () => {
-		const { store, deliver, rows } = setup();
-		stubAutumn(json(CANCEL));
-
-		const response = await deliver(delivery(billingUpdated(CUSTOMER)));
-
-		const canceledAt = CANCEL_PRODUCT.canceled_at;
-		expect(response.status).toBe(200);
-		expect(rows().map((row) => row.kind)).toEqual(['new_customer', 'cancellation']);
-		expect(cancellations(rows())).toEqual([
-			expect.objectContaining({
-				userId: CUSTOMER,
-				episodeKey: `${CUSTOMER}:${canceledAt}`,
-				status: 'scheduled',
-				billing: {
-					firstPayment: CANCEL_PAYMENT,
-					current: {
-						planId: 'pro',
-						interval: 'month',
-						scheduledCancellation: { canceledAt, accessUntil: CANCEL_PRODUCT.current_period_end }
-					}
-				},
-				// Signed up less than 30 days before canceling: the window opens at signup.
-				request: {
-					episode: 'cancellation',
-					userId: CUSTOMER,
-					signupAt: SIGNUP,
-					paymentAt: CANCEL_PAYMENT.invoiceAt,
-					window: { start: SIGNUP, end: canceledAt }
-				},
-				observedAt: NOW,
-				sendAt: NOW
-			})
-		]);
-		const [newCustomer, cancellation] = rows();
-		expect(store.jobs()).toEqual([
-			{ delayMs: 0, name: SEND, args: { notificationId: newCustomer!._id } },
-			{ delayMs: 0, name: SEND_CANCELLATION, args: { notificationId: cancellation!._id } }
-		]);
-		expect(cancellation!.scheduledFnId).toBe(store.scheduled()[1]?.id);
-	});
-
-	it('joins a redelivered cancellation without scheduling it again', async () => {
-		const { store, deliver, rows } = setup();
-		stubAutumn(json(CANCEL));
-
-		await deliver(delivery(billingUpdated(CUSTOMER)));
-		const committed = rows();
-		vi.setSystemTime(NOW + 5 * 60_000);
-		await deliver(delivery(productsUpdated(CUSTOMER)));
-
-		expect(rows()).toEqual(committed);
-		expect(store.scheduled()).toHaveLength(2);
-	});
-
-	it('sends again for a cancellation made again after it was withdrawn', async () => {
-		const { store, deliver, rows } = setup();
-		const recanceledAt = NOW - HOUR;
-		stubAutumn(
-			json(CANCEL),
-			json(cancelRead({ canceledAt: null })),
-			json(cancelRead({ canceledAt: recanceledAt }))
-		);
-
-		await deliver(delivery(billingUpdated(CUSTOMER)));
-		await deliver(delivery(billingUpdated(CUSTOMER)));
-		expect(cancellations(rows())).toHaveLength(1);
-		await deliver(delivery(billingUpdated(CUSTOMER)));
-
-		expect(cancellations(rows()).map((row) => row.episodeKey)).toEqual([
-			`${CUSTOMER}:${CANCEL_PRODUCT.canceled_at}`,
-			`${CUSTOMER}:${recanceledAt}`
-		]);
-		expect(
-			store.scheduled().filter((job) => job.name === SEND_CANCELLATION && job.state === 'pending')
-		).toHaveLength(2);
-	});
-
-	it('measures from the stored first payment after newer invoices replaced it, over the last 30 days', async () => {
-		const { deliver, rows } = setup();
-		const later = Date.UTC(2027, 8, 1);
-		const canceledAt = Date.UTC(2027, 7, 20);
-		stubAutumn(
-			json(payingActiveCouponCard.data),
-			json(
-				cancelRead({
-					canceledAt,
-					periodEnd: Date.UTC(2027, 8, 6),
-					// Ten monthly renewals, the earliest of them after the first payment.
-					invoices: Array.from({ length: 10 }, (_, month) => ({
-						created_at: Date.UTC(2026, 10 + month, 6)
-					}))
-				})
-			)
-		);
-
-		await deliver(delivery(billingUpdated(CUSTOMER)));
-		vi.setSystemTime(later);
-		await deliver(delivery(billingUpdated(CUSTOMER)));
-
-		expect(cancellations(rows())).toEqual([
-			expect.objectContaining({
-				billing: expect.objectContaining({ firstPayment: COUPON_PAYMENT }),
-				request: {
-					episode: 'cancellation',
-					userId: CUSTOMER,
-					signupAt: SIGNUP,
-					paymentAt: COUPON_PAYMENT.invoiceAt,
-					window: { start: canceledAt - 30 * DAY, end: canceledAt }
-				},
-				sendAt: later
-			})
-		]);
-	});
-
-	it('admits a cancellation without a paid invoice in the read only from a stored payment', async () => {
-		const zeroOnly = cancelRead({
-			canceledAt: NOW - HOUR,
-			invoices: [{ created_at: CANCEL_INVOICE.created_at, total: 0 }]
-		});
-		const unanchored = setup();
-		stubAutumn(json(zeroOnly));
-
-		const response = await unanchored.deliver(delivery(billingUpdated(CUSTOMER)));
-
-		expect(response.status).toBe(200);
-		expect(unanchored.rows()).toEqual([]);
-		expect(unanchored.store.scheduled()).toEqual([]);
-
-		const anchored = setup();
-		stubAutumn(json(payingActiveCouponCard.data), json(zeroOnly));
-		await anchored.deliver(delivery(billingUpdated(CUSTOMER)));
-		await anchored.deliver(delivery(billingUpdated(CUSTOMER)));
-
-		expect(cancellations(anchored.rows())).toEqual([
-			expect.objectContaining({
-				episodeKey: `${CUSTOMER}:${NOW - HOUR}`,
-				billing: expect.objectContaining({ firstPayment: COUPON_PAYMENT })
-			})
-		]);
-	});
-
-	it('admits no cancellation that predates its payment', async () => {
-		const { store, deliver, rows } = setup();
-		stubAutumn(json(cancelRead({ canceledAt: CANCEL_INVOICE.created_at - HOUR })));
-
-		await deliver(delivery(billingUpdated(CUSTOMER)));
-
-		expect(rows().map((row) => row.kind)).toEqual(['new_customer']);
-		expect(store.scheduled().map((job) => job.name)).toEqual([SEND]);
-	});
-});
-
 describe('private data stays out of the observer', () => {
 	it('keeps payload and provider text out of responses, rows and logs', async () => {
 		const logs = captureLogs();
-		const { deliver, rows } = setup();
+		const { store, deliver } = setup();
 		const read = {
 			...structuredClone(payingActiveCouponCard.data),
 			name: SENTINEL,
@@ -712,8 +445,8 @@ describe('private data stays out of the observer', () => {
 			'200',
 			'503'
 		]);
-		expect(rows()).toHaveLength(1);
-		for (const surface of [bodies.join('\n'), JSON.stringify(rows()), logs.text()]) {
+		expect(store.jobs()).toEqual([STARTED]);
+		for (const surface of [bodies.join('\n'), JSON.stringify(store.jobs()), logs.text()]) {
 			expect(surface).not.toContain(SENTINEL);
 		}
 	});

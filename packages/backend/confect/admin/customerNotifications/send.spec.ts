@@ -11,7 +11,7 @@ export default GroupSpec.make()
 				subject: Schema.String,
 				html: Schema.String,
 				text: Schema.String,
-				template: Schema.Literals(['new-customer', 'cancellation'])
+				template: Schema.Literals(['new-customer', 'cancellation', 'lost-customer'])
 			}),
 			returns: () => Schema.String
 		})
@@ -19,6 +19,13 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'sendCancellation',
+			args: () => ({ notificationId: Id('customerNotifications') }),
+			returns: () => Schema.Null
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'sendLostCustomer',
 			args: () => ({ notificationId: Id('customerNotifications') }),
 			returns: () => Schema.Null
 		})

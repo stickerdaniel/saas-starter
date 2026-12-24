@@ -29,7 +29,10 @@ export default Table.make(() =>
 		enqueuedCount: Schema.optional(Schema.Number),
 		failedCount: Schema.optional(Schema.Number),
 		audienceTruncated: Schema.optional(Schema.Boolean),
-		completedAt: Schema.optional(Schema.Number)
+		completedAt: Schema.optional(Schema.Number),
+		// A `cancellation` only: when a later read showed the plan running on. The end
+		// of the plan after that is a loss of its own.
+		resumedAt: Schema.optional(Schema.Number)
 	})
 )
 	.index('by_kind_and_episode', ['kind', 'episodeKey'])
