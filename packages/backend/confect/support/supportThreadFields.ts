@@ -13,6 +13,7 @@ export const SupportThreadSchema = Schema.Struct({
 	// true = pre-warmed empty support thread awaiting first message
 	isWarm: Schema.optional(Schema.Boolean),
 	status: SupportThreadStatusSchema,
+	closeReason: Schema.optional(Schema.String),
 	// true = human-only mode, undefined/false = AI responds
 	isHandedOff: Schema.optional(Schema.Boolean),
 	// true = user waiting for reply, false = admin has responded

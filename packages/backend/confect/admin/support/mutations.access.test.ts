@@ -2,13 +2,14 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import authSchema from '../../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
 import { MAX_MESSAGE_FILES, MAX_MESSAGE_LENGTH } from '../../constants';
+import { closeSupportThread } from '../../support/threadLifecycle';
 import { ADMIN_ERROR_CODES, createAdminError } from '../errors';
 import { ADMIN_SUPPORT_ERROR_CODES } from './errors';
 
@@ -252,40 +253,40 @@ describe('admin support mutation refusals', () => {
 	});
 });
 
-describe('admin reply attachments', () => {
-	const seedAgentThread = (t: Harness) =>
-		t.run(async (ctx) => {
-			const { _id: threadId } = await ctx.runMutation(components.agent.threads.createThread, {
-				userId: 'anon_visitor'
-			});
-			await ctx.db.insert('supportThreads', {
-				threadId,
-				userId: 'anon_visitor',
-				status: 'open',
-				isHandedOff: true,
-				awaitingAdminResponse: true,
-				createdAt: 1,
-				updatedAt: 2
-			});
-			return threadId;
+const seedAgentThread = (t: Harness) =>
+	t.run(async (ctx) => {
+		const { _id: threadId } = await ctx.runMutation(components.agent.threads.createThread, {
+			userId: 'anon_visitor'
 		});
+		await ctx.db.insert('supportThreads', {
+			threadId,
+			userId: 'anon_visitor',
+			status: 'open',
+			isHandedOff: true,
+			awaitingAdminResponse: true,
+			createdAt: 1,
+			updatedAt: 2
+		});
+		return threadId;
+	});
 
-	async function storeFile(t: Harness, ownerId: string | undefined, hash: string) {
-		const storageId = await t.run((ctx) =>
-			ctx.storage.store(new Blob([hash], { type: 'text/plain' }))
-		);
-		const { fileId } = await t.mutation(components.agent.files.addFile, {
-			storageId,
-			hash,
-			filename: `${hash}.txt`,
-			mediaType: 'text/plain'
-		});
-		if (ownerId !== undefined) {
-			await t.run((ctx) => ctx.db.insert('fileOwners', { fileId, ownerId }));
-		}
-		return fileId;
+async function storeFile(t: Harness, ownerId: string | undefined, hash: string) {
+	const storageId = await t.run((ctx) =>
+		ctx.storage.store(new Blob([hash], { type: 'text/plain' }))
+	);
+	const { fileId } = await t.mutation(components.agent.files.addFile, {
+		storageId,
+		hash,
+		filename: `${hash}.txt`,
+		mediaType: 'text/plain'
+	});
+	if (ownerId !== undefined) {
+		await t.run((ctx) => ctx.db.insert('fileOwners', { fileId, ownerId }));
 	}
+	return fileId;
+}
 
+describe('admin reply attachments', () => {
 	const fileParts = async (t: Harness, threadId: string) => {
 		const { page } = await t.query(components.agent.messages.listMessagesByThreadId, {
 			threadId,
@@ -338,7 +339,7 @@ describe('admin reply attachments', () => {
 });
 
 describe('admin support mutations as an admin', () => {
-	it('closes, prioritizes and assigns a thread and cancels its admin notification', async () => {
+	it('closes, prioritizes and assigns a thread', async () => {
 		const t = harness();
 		const threadDoc = await seedThread(t);
 		const admin = await signIn(t, 'admin', 'admin@example.com');
@@ -361,13 +362,13 @@ describe('admin support mutations as an admin', () => {
 			threadId: 'thread_1',
 			status: 'done'
 		});
-		expect(await scheduled(t)).toEqual([cancel]);
+		expect(await scheduled(t)).toEqual([]);
 		await admin.caller.mutation(mutations.updateThreadAssignment, {
 			threadId: 'thread_1',
 			adminUserId: admin.userId
 		});
 
-		expect(await scheduled(t)).toEqual([cancel, cancel]);
+		expect(await scheduled(t)).toEqual([cancel]);
 		expect(await t.run((ctx) => ctx.db.get('supportThreads', threadDoc))).toMatchObject({
 			status: 'done',
 			priority: 'high',
@@ -410,6 +411,179 @@ describe('admin support mutations as an admin', () => {
 		expect(await t.run((ctx) => ctx.db.query('internalUserNotes').take(1_000))).toMatchObject([
 			{ userId: 'customer_1', adminUserId: admin.userId, content: 'Refunded March' }
 		]);
+	});
+});
+
+describe('closing a support ticket', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	const reason = 'Fixed in the latest release';
+
+	const seedPendingNotification = (t: Harness, threadId: string) =>
+		t.run(async (ctx) => {
+			const notificationId = await ctx.db.insert('pendingAdminNotifications', {
+				threadId,
+				isReopen: false,
+				notificationType: 'newTickets',
+				scheduledFor: Date.now() + 240_000,
+				messageIds: [],
+				createdAt: Date.now()
+			});
+			const scheduledFnId = await ctx.scheduler.runAfter(
+				240_000,
+				internal.admin.support.notifications.sendPendingAdminNotification,
+				{ notificationId }
+			);
+			await ctx.db.patch('pendingAdminNotifications', notificationId, { scheduledFnId });
+		});
+
+	const ticket = async (admin: Awaited<ReturnType<typeof signIn>>, threadId: string) => {
+		const details = await admin.caller.query(api.admin.support.queries.getThreadForAdmin, {
+			threadId
+		});
+		return details.supportMetadata;
+	};
+
+	const closeByCommand = (t: Harness, threadId: string, shown = reason) =>
+		t.mutation(internal.admin.support.mutations.closeThread, { threadId, reason: shown });
+
+	it.each([
+		{
+			from: 'the dashboard',
+			close: (_t: Harness, admin: Caller, threadId: string) =>
+				admin.mutation(mutations.updateThreadStatus, { threadId, status: 'done' }),
+			shown: undefined
+		},
+		{
+			from: 'the command',
+			close: (t: Harness, _admin: Caller, threadId: string) => closeByCommand(t, threadId),
+			shown: reason
+		},
+		{
+			from: 'another mutation',
+			close: (t: Harness, _admin: Caller, threadId: string) =>
+				t.run((ctx) => closeSupportThread(ctx, { threadId, reason })),
+			shown: reason
+		}
+	])('settles the ticket and its pending mail in one step from $from', async ({ close, shown }) => {
+		const t = harness();
+		const threadId = await seedAgentThread(t);
+		await seedPendingNotification(t, threadId);
+		const admin = await signIn(t, 'admin', 'admin@example.com');
+
+		await close(t, admin.caller, threadId);
+
+		const closed = await ticket(admin, threadId);
+		expect(closed.status).toBe('done');
+		expect(closed.closeReason).toBe(shown);
+		const { pending, jobs } = await t.run(async (ctx) => ({
+			pending: await ctx.db.query('pendingAdminNotifications').take(10),
+			jobs: await ctx.db.system.query('_scheduled_functions').take(10)
+		}));
+		expect(pending).toEqual([]);
+		expect(jobs.map((job) => job.state.kind)).toEqual(['canceled']);
+	});
+
+	it('changes nothing on a second call', async () => {
+		const t = harness();
+		const threadId = await seedAgentThread(t);
+		await closeByCommand(t, threadId);
+		const before = await snapshot(t);
+		vi.advanceTimersByTime(1_000);
+
+		await closeByCommand(t, threadId, 'Another reason');
+
+		expect(await snapshot(t)).toEqual(before);
+	});
+
+	it('shows the newest customer message on the first and on a second call', async () => {
+		const t = harness();
+		const threadId = await seedAgentThread(t);
+		const { messages } = await t.mutation(components.agent.messages.addMessages, {
+			threadId,
+			messages: [
+				{ message: { role: 'user', content: 'The export is empty' } },
+				{ message: { role: 'user', content: 'It also fails for my team' } },
+				{ message: { role: 'user', content: 'Talk to support' } },
+				{ message: { role: 'assistant', content: 'We are looking into it' } }
+			]
+		});
+		const shown = {
+			newestCustomerMessage: {
+				sentAt: new Date(messages[1]._creationTime).toISOString(),
+				text: 'It also fails for my team',
+				attachments: 0
+			}
+		};
+
+		expect(await closeByCommand(t, threadId)).toEqual(shown);
+		expect(await closeByCommand(t, threadId)).toEqual(shown);
+	});
+
+	it('shows a customer message that holds only an attachment', async () => {
+		const t = harness();
+		const threadId = await seedAgentThread(t);
+		const fileId = await storeFile(t, 'anon_visitor', 'screenshot');
+		await t.mutation(components.agent.messages.addMessages, {
+			threadId,
+			messages: [
+				{
+					message: {
+						role: 'user',
+						content: [{ type: 'file', data: 'https://files.test/a', mediaType: 'text/plain' }]
+					},
+					fileIds: [fileId]
+				}
+			]
+		});
+
+		expect(await closeByCommand(t, threadId)).toMatchObject({
+			newestCustomerMessage: { text: '', attachments: 1 }
+		});
+	});
+
+	it('shows null when the customer wrote nothing', async () => {
+		const t = harness();
+		const threadId = await seedAgentThread(t);
+
+		expect(await closeByCommand(t, threadId)).toEqual({ newestCustomerMessage: null });
+	});
+
+	it('reports an unknown ticket', async () => {
+		const t = harness();
+
+		expect(await refusal(closeByCommand(t, 'thread_missing'))).toEqual({
+			code: ADMIN_SUPPORT_ERROR_CODES.threadNotFound
+		});
+	});
+
+	it('takes the ticket out of the waiting count until an admin opens it again', async () => {
+		const t = harness();
+		const threadId = await seedAgentThread(t);
+		const admin = await signIn(t, 'admin', 'admin@example.com');
+		const waiting = () =>
+			admin.caller.query(api.admin.support.queries.getAwaitingResponseCount, {});
+		expect(await waiting()).toBe(1);
+
+		await closeByCommand(t, threadId);
+		expect(await waiting()).toBe(0);
+
+		await admin.caller.mutation(mutations.updateThreadStatus, { threadId, status: 'open' });
+		expect(await waiting()).toBe(1);
+	});
+
+	it('drops the reason when an admin opens the ticket again', async () => {
+		const t = harness();
+		const threadId = await seedAgentThread(t);
+		const admin = await signIn(t, 'admin', 'admin@example.com');
+		await closeByCommand(t, threadId);
+
+		await admin.caller.mutation(mutations.updateThreadStatus, { threadId, status: 'open' });
+
+		const opened = await ticket(admin, threadId);
+		expect(opened.status).toBe('open');
+		expect(opened).not.toHaveProperty('closeReason');
 	});
 });
 

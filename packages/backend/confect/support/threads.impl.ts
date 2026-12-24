@@ -176,6 +176,8 @@ async function handOff(
 	const now = Date.now();
 	await ctx.db.patch('supportThreads', supportThread._id, {
 		isWarm: false,
+		status: 'open',
+		closeReason: undefined,
 		isHandedOff: true,
 		awaitingAdminResponse: true,
 		updatedAt: now

@@ -213,6 +213,7 @@
 			"details": {
 				"assignee": "Asignado a",
 				"close_panel": "Cerrar panel de detalles",
+				"close_reason": "Motivo del cierre",
 				"notes": "Notas Internas",
 				"open_panel": "Abrir panel de detalles",
 				"page_url": "URL de la página",

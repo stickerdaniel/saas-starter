@@ -179,7 +179,7 @@
 			"indexes": { "by_bucket": { "fields": ["bucket"] } }
 		},
 		"supportThreads": {
-			"documentType": "48370da6cc05e543",
+			"documentType": "ac341aa63165a8b3",
 			"indexes": {
 				"by_handed_off_assigned_updated": { "fields": ["isHandedOff", "assignedTo", "updatedAt"] },
 				"by_handed_off_status_assigned_updated": {

@@ -11,6 +11,7 @@
 	"admin/notificationPreferences/index:updatePreference",
 	"admin/notificationPreferences/index:updatePreferences",
 	"admin/notificationPreferences/mutations:syncAllAdminPreferences",
+	"admin/support/mutations:closeThread",
 	"admin/support/notifications:listLegacyNotificationClaims",
 	"aiChat/activityMigration:start",
 	"aiChat/activityMigration:status",

@@ -268,6 +268,7 @@ async function openThread(
 	await ctx.db.patch('supportThreads', supportThread._id, {
 		isWarm: supportThread.isWarm === true ? false : supportThread.isWarm,
 		status: 'open',
+		closeReason: undefined,
 		isHandedOff: isHumanOnly ? true : supportThread.isHandedOff,
 		awaitingAdminResponse: true,
 		updatedAt: now
@@ -485,6 +486,7 @@ export default GroupImpl.make(messages).pipe(
 				const effectiveUserId = owner.ownerId;
 				const wasWarmThread = supportThread.isWarm === true;
 				const wasHandedOff = supportThread.isHandedOff === true;
+				const wasClosedByCode = supportThread.closeReason !== undefined;
 				const aiEnabled =
 					isSupportAiEnabled() && getCapabilityConfigurations().ai.state === 'ready';
 				const isHumanOnly = wasHandedOff || !aiEnabled;
@@ -506,7 +508,7 @@ export default GroupImpl.make(messages).pipe(
 				const messageId = yield* Effect.promise(() => saveVisitorMessage(ctx, args, fileParts));
 
 				const announced =
-					isHumanOnly && !wasHandedOff && !wasWarmThread
+					isHumanOnly && (!wasHandedOff || wasClosedByCode) && !wasWarmThread
 						? yield* (yield* QueryRunner)
 								.runQuery(refs.internal.admin.support.notifications.getRecentUserMessages, {
 									threadId: args.threadId

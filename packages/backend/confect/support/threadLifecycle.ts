@@ -1,6 +1,7 @@
+import { ConvexError } from 'convex/values';
 import type { Doc } from '../../convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../../convex/_generated/server';
-import { components } from '../../convex/_generated/api';
+import { components, internal } from '../../convex/_generated/api';
 import { buildSupportMessageDenormalization, buildSupportSearchText } from './denormalization';
 import type { SupportLatestThreadMessage } from './denormalization';
 import { supportAgent } from './agent';
@@ -9,6 +10,7 @@ import { limitSupportOwner } from './ownerRateLimit';
 import { createRateLimitError } from './types';
 import { normalizeSupportPageRoute } from '../../shared/shared/support-page-route';
 import { ensureCaptureStart } from '../admin/journey/capture';
+import { ADMIN_SUPPORT_ERROR_CODES } from '../admin/support/errors';
 import { isVisitor } from '../utils/visitor';
 
 export async function limitSupportThreadCreate(
@@ -155,4 +157,25 @@ export async function recordFirstSupportContact(
 	if (supportThread.firstUserMessageAt !== undefined) return;
 	await ctx.db.patch('supportThreads', supportThread._id, { firstUserMessageAt: at });
 	await ensureCaptureStart(ctx, 'support');
+}
+
+export async function closeSupportThread(
+	ctx: MutationCtx,
+	{ threadId, reason }: { threadId: string; reason?: string }
+): Promise<void> {
+	const supportThread = await ctx.db
+		.query('supportThreads')
+		.withIndex('by_thread', (q) => q.eq('threadId', threadId))
+		.first();
+	if (!supportThread) throw new ConvexError({ code: ADMIN_SUPPORT_ERROR_CODES.threadNotFound });
+	if (supportThread.status === 'done') return;
+
+	await ctx.db.patch('supportThreads', supportThread._id, {
+		status: 'done',
+		closeReason: reason,
+		updatedAt: Date.now()
+	});
+	await ctx.runMutation(internal.admin.support.notifications.cancelPendingNotification, {
+		threadId
+	});
 }
