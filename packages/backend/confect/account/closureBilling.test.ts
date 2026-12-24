@@ -21,7 +21,7 @@ describe('billing preflight of a closure', () => {
 		['an annual paid plan', zeroTotalAnnualActive, 'ACTIVE_SUBSCRIPTION'],
 		['a plan cancelled to its period end', payingScheduledCancelLink, 'clear'],
 		['an ended plan', zeroTotalEndedA, 'clear']
-	])('classifies the measured read of %s', (_name, fixture, expected) => {
+	])('classifies the read of %s', (_name, fixture, expected) => {
 		expect(classifyForClosure(ok(fixture.data), RECORDED)).toBe(expected);
 	});
 

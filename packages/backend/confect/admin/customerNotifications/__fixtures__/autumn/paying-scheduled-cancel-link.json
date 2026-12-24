@@ -1,23 +1,23 @@
 {
-	"provenance": "autumn-js 0.1.85 customers.get, API 1.2, prod, 2026-10-07; projected to parser fields. Ported from Cadenza as a template-shaped model, not a template observation: plan ids mapped premium to pro and premium_annual to pro_annual, no other value changed",
+	"provenance": "Shape of an autumn-js 0.1.85 customers.get response, API 1.2, projected to a few fields. Every value is invented",
 	"statusCode": 200,
 	"data": {
 		"products": [
 			{
 				"id": "pro",
 				"status": "active",
-				"started_at": 1791240837770,
-				"canceled_at": 1791312087000,
-				"current_period_end": 1793919229000,
+				"started_at": 1791014405000,
+				"canceled_at": 1791100800000,
+				"current_period_end": 1793692800000,
 				"is_add_on": false
 			}
 		],
 		"invoices": [
 			{
 				"status": "paid",
-				"total": 29,
+				"total": 10,
 				"currency": "eur",
-				"created_at": 1791240829000,
+				"created_at": 1791014400000,
 				"product_ids": ["pro"]
 			}
 		],
@@ -28,7 +28,7 @@
 			"type": "link",
 			"billing_details": {
 				"address": {
-					"country": "US"
+					"country": "NL"
 				}
 			}
 		}
