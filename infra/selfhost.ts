@@ -1097,6 +1097,7 @@ const FREE_WEB_LIMIT_MS = 5_000;
 export function unservedHosts(observed: {
 	readonly unknown: readonly Reply[];
 	readonly webMs: number;
+	readonly outsideName: string;
 	readonly stageNames: readonly Reply[];
 	readonly foreign: Reply;
 }): Verdict {
@@ -1111,6 +1112,10 @@ export function unservedHosts(observed: {
 			[
 				observed.webMs < FREE_WEB_LIMIT_MS,
 				`web app of a stage that does not run answered after ${Math.round(observed.webMs)} ms`
+			],
+			[
+				observed.outsideName === 'unknown',
+				`example.com inside the proxy is ${observed.outsideName}`
 			],
 			[
 				observed.stageNames.length === 3 &&
@@ -2486,6 +2491,13 @@ async function shareHost(sha: string): Promise<Verdict[]> {
 		return unservedHosts({
 			unknown: [web, await free(url), await free(siteUrl)],
 			webMs,
+			outsideName: docker(neighbour.stage, [
+				'exec',
+				previewHost().proxy,
+				'sh',
+				'-c',
+				'timeout 3 getent hosts example.com || echo unknown'
+			]),
 			stageNames: [await byName(origin), await byName(url), await byName(siteUrl)],
 			foreign: await reply(origin, { host: 'foreign.example' })
 		});
