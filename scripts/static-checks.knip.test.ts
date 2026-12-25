@@ -991,6 +991,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				writeFileSync(path.join(checkout.repository, LINTED_SOURCE), 'export const fixture = 1;\n');
 				runFixtureGit(checkout.repository, ['add', '--', LINTED_SOURCE]);
 				checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify(responses);
+				// Every step on Actions prints the markers that stop workflow commands. A commit runs
+				// on a developer's machine.
+				checkout.env.GITHUB_ACTIONS = 'false';
 				return runChecker(checkout, ['--staged', '--scope', 'lint']);
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
