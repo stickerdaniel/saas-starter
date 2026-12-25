@@ -65,7 +65,7 @@ describe('reduceManifest', () => {
 			'apps/web/package.json',
 			v3('apps/web/'),
 			'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay',
-			['check:docs-fixture', 'test:e2e', 'test:e2e:headed', 'test:properties'],
+			['check:docs-fixture', 'test:e2e', 'test:e2e:headed', 'check:agent', 'test:properties'],
 			[
 				'@antithesishq/bombadil',
 				'@axe-core/playwright',
@@ -98,7 +98,7 @@ describe('reduceManifest', () => {
 			'whose suite scripts were renamed',
 			v3('apps/web/'),
 			renamed,
-			'it names the scripts ["check:docs-fixture","test:e2e:headed","test:properties"] and the devDependencies ["@antithesishq/bombadil","@axe-core/playwright","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
+			'it names the scripts ["check:agent","check:docs-fixture","test:e2e:headed","test:properties"] and the devDependencies ["@antithesishq/bombadil","@axe-core/playwright","@sentry/core","convex-test","dom-accessibility-api","miniflare"]'
 		],
 		[
 			'apps/web/package.json',

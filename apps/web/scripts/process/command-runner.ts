@@ -12,6 +12,12 @@ export interface CommandSpec {
 	timeoutMs?: number;
 	signal?: AbortSignal;
 	terminationGraceMs?: number;
+	/**
+	 * Kills what is left of the command's process group once the command exits on its own. Use it
+	 * with `output: 'inherit'`: a captured command settles only when every descendant closed its
+	 * output. Windows finds a process tree only through its living root, so nothing is killed there.
+	 */
+	killTreeOnExit?: boolean;
 	/** Exact values that must be removed from printable diagnostics. */
 	redact?: readonly string[];
 }
@@ -499,6 +505,7 @@ export async function runCommand(
 	timeout?.cancel();
 	spec.signal?.removeEventListener('abort', onAbort);
 	if (termination) await termination;
+	else if (spec.killTreeOnExit) dependencies.killProcessTree(child, 'SIGKILL');
 
 	if ('abandoned' in exit) {
 		return failureResult(
