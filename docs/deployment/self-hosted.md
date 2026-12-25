@@ -41,7 +41,7 @@ A managed backend needs `web: 'docker'` with `proxy: 'caddy'`. Convex Cloud as t
 | `backend.previewEnvironment` | upstream backend variables that only a preview build adds, so production never reads them. The backend stops a query or mutation after 1 second of wall-clock time in its own code, without database calls and module setup, so time spent waiting for a CPU counts. The 4-vCPU rehearsal runner also runs the web task and 4 browsers, so the default `DATABASE_UDF_USER_TIMEOUT_SECONDS: '5'` gives its functions 5 seconds. The Cloudflare preview keeps the 1 second limit of Convex Cloud. |
 | `backend.postgres`           | `undefined` keeps the database in SQLite on the backend volume. `{ requireSsl }` uses `CONVEX_POSTGRES_URL`.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `backend.convexEnv`          | Convex variables a preview build passes from the job environment to the backend                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `preview.maxStages`          | maximum stages a [preview host](#limits) holds at once                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `preview.maxStages`          | maximum stages a [preview host](#limits) holds at once, and the number of its [addresses](#addresses)                                                                                                                                                                                                                                                                                                                                                                                           |
 | `preview.expireAfterDays`    | days without a change before the daily cleanup destroys a stage on a [preview host](#limits)                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 The stack also sets the backend's stop signal `SIGINT` with a 30 second grace period, a healthcheck on `/version`, the restart policy `unless-stopped` and the systemd annotation `MemorySwapMax=uint64 0`, which keeps the swap cap across a `systemctl daemon-reload`. The web task's swap cap has no such annotation and returns to the engine default after a reload.
@@ -216,7 +216,9 @@ The message `Docker volume '<volume>' no longer matches the recorded physical ge
 
 A preview host runs many preview stages on one engine. Each stage `selfhost-pr-<number>` has its own web service, backend container and backend volume. All stages share one network and one Caddy proxy, which belong to the host and not to a stage. A stage's deploy fails before it changes the engine when one of the two is missing.
 
-The host is one trust domain. A deploy job runs the pull request's build scripts and `infra/` code with access to the Docker endpoint, which is root on the host. The containers of all stages also reach each other over the shared network, past any access check at the edge. Admit only pull requests you trust with every other preview on the host. Keep production, its secrets and its network off the host.
+The host is one trust domain. A deploy job runs the pull request's build scripts and `infra/` code with access to the Docker endpoint, which is root on the host. The containers of all stages also reach each other over the shared network, past any access check at the edge. Admit only pull requests you trust with every other preview on the host. Everyone who may push to the repository can reach every preview on the host, so give each group of people a host of its own. Keep production, its secrets and its network off the host.
+
+**Previews under a domain with other apps are the same site as those apps.** An example is `previews.example.com` next to `app.example.com`. A page in a preview can send requests to these apps with the visitor's cookies. It can also set cookies for the whole of `example.com`. Give the previews a domain of their own as soon as somebody else's code runs in a preview.
 
 Use a dedicated VM with no route to a private network and no credential in its instance metadata service. Enforce that outside the VM, in the provider's firewall or the network segment, because a deploy job can change every rule on the VM itself.
 
@@ -254,9 +256,9 @@ The VM runs Ubuntu on amd64 and accepts no connection from outside. A Cloudflare
 
 7. Start the proxy with the commands below.
 8. Request the origin name from outside with `curl -sS -o /dev/null -w '%{http_code}\n' https://origin.example-previews.dev/`. The answer must be 403. `nc -vz -w 5 <address of the VM> 22` from another machine must get no answer.
-9. Create the `preview-host` environment on GitHub and limit it to the branch `main`. The deploy key in it is root on the VM. Without the limit, everyone who can push a branch can read the key through a workflow.
+9. Create the `preview-host` environment on GitHub. Limit it to 2 branch name patterns: `main` for the cleanup and `refs/pull/*/merge` for the deploys of pull requests. The deploy key in it is root on the VM. Everyone who can push a branch to the repository and open a pull request from it can read the key through a changed workflow. This includes apps with write access. [Cleanup and recovery](#cleanup-and-recovery) has the steps for that case. GitHub gives no secret to a pull request from a fork.
 10. Fill the environment with the values of the [environment variable reference](../reference/environment.md#github-environments).
-11. Set the repository variable `DEPLOY_PREVIEW_ORIGIN` last. It switches the cleanup job on.
+11. Set the repository variable `DEPLOY_PREVIEW_ORIGIN` last. It switches the deploys of pull requests and the cleanup job on.
 
 Read the host key on the VM, as the script prints it. `ssh-keyscan` cannot reach the VM, and a key read through the tunnel proves nothing about the machine behind it.
 
@@ -295,7 +297,7 @@ The script installs the newest Docker packages and keeps the stages. A Docker up
 
 ### Edge
 
-The proxy speaks plain HTTP on the loopback port. Put an edge that terminates TLS in front of it, with a wildcard DNS record and a wildcard certificate for `*.example-previews.dev`. The edge must keep the `Host` header.
+The proxy speaks plain HTTP on the loopback port. Put an edge that terminates TLS in front of it, with a wildcard DNS record and a wildcard certificate for `*.example-previews.dev`. The edge must keep the `Host` header. The names never change, see [Addresses](#addresses), so an edge without wildcards can also hold one record and one certificate for each name.
 
 | Edge                   | Fits                                     | Constraint                                                                                                                                                                            |
 | ---------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -304,36 +306,57 @@ The proxy speaks plain HTTP on the loopback port. Put an edge that terminates TL
 
 The table covers the public addresses of the previews. The jobs reach the host through the tunnel with either edge.
 
-You can put an edge access check in front of the web app hosts `selfhost-pr-*`. Leave the `convex-*` hosts open. Browsers open WebSockets to them, and the backend fetches its signing keys from them. The deploy probe sends no access token to a Docker stage, so it fails behind an access check.
+You can put an edge access check in front of the web app hosts `slot-*`. Leave the `convex-*` hosts open. Browsers open WebSockets to them, and the backend fetches its signing keys from them. The deploy probe sends no access token to a Docker stage, so it fails behind an access check.
+
+### Addresses
+
+The host has fixed addresses, `slot-1` to `slot-3`. `PRODUCT.preview.maxStages` sets their number. The job `Comment the address` in [`docker-preview.yml`](../../.github/workflows/docker-preview.yml) lists them too, because it checks out no code.
+
+A pull request borrows an address. Its containers, its volume and its database keep the name of its stage, `selfhost-pr-<number>`.
+
+- The first deploy takes the lowest free address.
+- Later deploys keep it.
+- A failed deploy also keeps it when the backend container or the web service exists.
+- The cleanup removes the stage, and the address is free again.
+
+The next pull request on the address starts with an empty database. A session of the previous pull request is not valid there.
+
+The address is a network alias of the backend container and of the web service. The proxy finds the stage through these 2 aliases. The engine is therefore the only record of who holds an address:
+
+```bash
+docker service inspect saas-starter-selfhost-pr-1-web --format '{{json .Spec.TaskTemplate.Networks}}'
+```
 
 ### Stage inputs
 
-A stage reads 3 deploy inputs: `DEPLOY_DOCKER_ENDPOINT`, `DEPLOY_PREVIEW_ORIGIN` (for example `https://example-previews.dev`) and the secret `CONVEX_INSTANCE_SECRET`. It derives its addresses from its name and ignores `DEPLOY_ORIGIN`, `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_SITE_URL`:
+A stage reads 3 deploy inputs: `DEPLOY_DOCKER_ENDPOINT`, `DEPLOY_PREVIEW_ORIGIN` (for example `https://example-previews.dev`) and the secret `CONVEX_INSTANCE_SECRET`. It ignores `DEPLOY_ORIGIN`, `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_SITE_URL`. For a pull request, `infra/deploy.ts` picks the [address](#addresses) itself and passes it on as `DEPLOY_PREVIEW_SLOT`. The stage derives 3 origins from it:
 
-| Role                | Origin                                             |
-| ------------------- | -------------------------------------------------- |
-| web app             | `https://<stage>.example-previews.dev`             |
-| Convex API          | `https://convex-<stage>.example-previews.dev`      |
-| Convex HTTP actions | `https://convex-site-<stage>.example-previews.dev` |
+| Role                | Origin                                              |
+| ------------------- | --------------------------------------------------- |
+| web app             | `https://slot-<n>.example-previews.dev`             |
+| Convex API          | `https://convex-slot-<n>.example-previews.dev`      |
+| Convex HTTP actions | `https://convex-site-slot-<n>.example-previews.dev` |
 
 The backend fetches its signing keys from its own HTTP actions origin, so that name must resolve and answer from inside the backend container. Sign-in fails without it.
 
-A new stage gets its routes without a proxy restart. A host whose stage does not run answers 503 after 12 seconds. Any other host answers 404.
+A new stage gets its routes without a proxy restart. An address that no stage holds answers 503 after 12 seconds. Any other host answers 404.
 
 ### Proxy update
 
 A change of `docker/previews.Caddyfile` or `docker/previews.Dockerfile` reaches the host only through these steps. Build the image again with the second bootstrap command, remove the old container with `docker rm -f saas-starter-previews-proxy`, and run the third bootstrap command again. Every preview on the host is unreachable between the last 2 steps. The stages keep running.
 
+The proxy sends `Cloudflare-CDN-Cache-Control: no-store` with every response. Without it, Cloudflare could serve a cached image of the previous pull request under the same address.
+
 ### Limits
 
-| Limit                  | Value                             | What happens                                                                                                                                                                         |
-| ---------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Web task memory        | `PRODUCT.web.memory`, no swap     | The kernel kills the task. The service starts a new one.                                                                                                                             |
-| Backend memory         | `PRODUCT.backend.memory`, no swap | The kernel kills the backend. Docker restarts it.                                                                                                                                    |
-| Cleanups at a time     | 1                                 | Runs wait in the `deploy-preview-host` group.                                                                                                                                        |
-| Stages per host        | `PRODUCT.preview.maxStages`       | A new stage's deploy fails before it changes the engine. The error lists the stages by age. Any stage with an object on the engine counts. That stage can deploy again at the limit. |
-| Stage age              | `PRODUCT.preview.expireAfterDays` | The daily cleanup destroys the stage and its data, even for an open pull request. The next deploy creates it again with a new database.                                              |
-| Images and build cache | 24 hours                          | The daily cleanup prunes images that no container uses. It also prunes unused build cache.                                                                                           |
+| Limit                          | Value                             | What happens                                                                                                                                                                                                          |
+| ------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web task memory                | `PRODUCT.web.memory`, no swap     | The kernel kills the task. The service starts a new one.                                                                                                                                                              |
+| Backend memory                 | `PRODUCT.backend.memory`, no swap | The kernel kills the backend. Docker restarts it.                                                                                                                                                                     |
+| Deploys and cleanups at a time | 1                                 | Runs wait in the `deploy-preview-host` group.                                                                                                                                                                         |
+| Stages per host                | `PRODUCT.preview.maxStages`       | A new stage's deploy changes nothing on the engine and ends green. The log lists the other stages by age. Any stage with an object on the engine counts. A stage that holds an address can deploy again at the limit. |
+| Stage age                      | `PRODUCT.preview.expireAfterDays` | The daily cleanup destroys the stage and its data, even for an open pull request. Its address is free again. The next deploy creates it again with a new database.                                                    |
+| Images and build cache         | 24 hours                          | The daily cleanup prunes images that no container uses. It also prunes unused build cache.                                                                                                                            |
 
 Stage age starts from the newest of 3 times on the engine's clock: the last service update, a container's creation and the volume's creation. A task that Docker replaces counts as a change, for example after a crash.
 
@@ -343,7 +366,7 @@ The prune covers the whole engine. An image's age runs from its pull or its buil
 
 ### Cleanup and recovery
 
-The job `Clean the preview host` in [`preview-cleanup.yml`](../../.github/workflows/preview-cleanup.yml) removes the stages of closed pull requests. The [environment variable reference](../reference/environment.md#github-environments) lists the values for its `preview-host` environment. The job is skipped until the repository variable `DEPLOY_PREVIEW_ORIGIN` is set, so set that variable last.
+The job `Clean the preview host` in [`preview-cleanup.yml`](../../.github/workflows/preview-cleanup.yml) removes the stages of closed pull requests and frees their addresses. The [environment variable reference](../reference/environment.md#github-environments) lists the values for its `preview-host` environment. The job is skipped until the repository variable `DEPLOY_PREVIEW_ORIGIN` is set, so set that variable last.
 
 The engine is the source of truth. The job holds no Cloudflare credential and starts with an empty stack state on the runner. It removes every service, container, volume and image tag whose name starts with `<name>-<stage>-`, and it fails if any remain.
 
@@ -351,7 +374,7 @@ A failed daily run opens one issue. Later failures add none while that issue is 
 
 When the host is lost, create a new VM and repeat steps 5 to 7 of [Bootstrap](#bootstrap). Update `DEPLOY_SSH_KNOWN_HOSTS`. The next deploy of a stage starts with an empty database.
 
-When the host is compromised, replace these 4 together:
+When the host or an app with write access is compromised, first delete the pattern `refs/pull/*/merge` from the `preview-host` environment. No pull request can read the new values then. Replace these 4 together:
 
 1. The tunnel token. Refresh it and disconnect the existing connectors. This ends the public access and the way of the jobs.
 2. The gate secret, in the WAF rule and in `DEPLOY_SSH_GATE`.
@@ -372,14 +395,14 @@ To remove the preview host, keep this order. The records go before the WAF rule,
 
 5 jobs rehearse the self-hosted targets on the runner's own engine, against a single-node swarm. In every job except `Self-hosted preview`, [`infra/selfhost.ts`](../../infra/selfhost.ts) deploys faults after the first release and writes its verdicts to the job summary.
 
-| Job                            | Workflow                 | Stage                     | Backend                                   | Runs on                                              |
-| ------------------------------ | ------------------------ | ------------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| `Self-hosted preview`          | `selfhost-rehearsal.yml` | `selfhost-suite`          | managed, preview build, preview E2E suite | pull requests that match the trigger, forks included |
-| `Self-hosted preview verdicts` | `selfhost-rehearsal.yml` | `selfhost`                | managed, preview build                    | the same                                             |
-| `Self-hosted production shape` | `selfhost-rehearsal.yml` | `selfhost-external`       | external container, production build      | the same                                             |
-| `Self-hosted shared previews`  | `selfhost-rehearsal.yml` | `preview-1`, `preview-10` | managed, preview build, one shared proxy  | the same                                             |
-| `Self-hosted web`              | `deploy.yml`             | `selfhost-web`            | Convex Cloud preview deployment           | dispatch                                             |
+| Job                            | Workflow                 | Stage                     | Backend                                               | Runs on                                              |
+| ------------------------------ | ------------------------ | ------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| `Self-hosted preview`          | `selfhost-rehearsal.yml` | `selfhost-suite`          | managed, preview build, preview E2E suite             | pull requests that match the trigger, forks included |
+| `Self-hosted preview verdicts` | `selfhost-rehearsal.yml` | `selfhost`                | managed, preview build                                | the same                                             |
+| `Self-hosted production shape` | `selfhost-rehearsal.yml` | `selfhost-external`       | external container, production build                  | the same                                             |
+| `Self-hosted shared previews`  | `selfhost-rehearsal.yml` | `preview-1`, `preview-10` | managed, preview build, one shared proxy, 2 addresses | the same                                             |
+| `Self-hosted web`              | `deploy.yml`             | `selfhost-web`            | Convex Cloud preview deployment                       | dispatch                                             |
 
-`.github/workflows/selfhost-rehearsal.yml` runs on `pull_request` only. Its 4 jobs hold no secret and name no environment. They serve the app on port 8088 of `localhost` or of a name under it, which passkeys accept, and keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`). Autumn rejects their placeholder billing key, so `Self-hosted preview` skips the 2 specs that call Autumn, and the Cloudflare preview runs them. After the E2E suite, `Self-hosted preview` prints the backend's restart count, OOM state and cgroup memory events, and fails when the backend restarted or lost a process to the OOM killer. `Self-hosted preview verdicts` runs the same check after writing the verdicts. `Self-hosted shared previews` runs the bootstrap commands of [Preview host](#preview-host) and adds 2 network aliases to the proxy, because a container resolves no public name under `localhost`.
+`.github/workflows/selfhost-rehearsal.yml` runs on `pull_request` only. Its 4 jobs hold no secret and name no environment. They serve the app on port 8088 of `localhost` or of a name under it, which passkeys accept, and keep the stack state on the runner, encrypted with a passphrase of the run (`DEPLOY_STATE=local`). Autumn rejects their placeholder billing key, so `Self-hosted preview` skips the 2 specs that call Autumn, and the Cloudflare preview runs them. After the E2E suite, `Self-hosted preview` prints the backend's restart count, OOM state and cgroup memory events, and fails when the backend restarted or lost a process to the OOM killer. `Self-hosted preview verdicts` runs the same check after writing the verdicts. `Self-hosted shared previews` runs the bootstrap commands of [Preview host](#preview-host) and adds 2 network aliases to the proxy, because a container resolves no public name under `localhost`. The job deploys `preview-1` on `slot-1` and `preview-10` on `slot-2`. After it destroys both, it deploys `preview-10` on `slot-1`. It requires that the session of `preview-1` is not valid there. It then deploys once more without the stored state and requires the same backend container, data and session.
 
 The Node Container workflow checks native AMD64 packaging of `docker/node.Dockerfile` with placeholder public URLs. Those checks complement the real preview E2E suite. Dependency layers cache separately from source.

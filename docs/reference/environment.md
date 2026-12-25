@@ -78,15 +78,23 @@ A self-hosted Convex backend reads `ISOLATE_MAX_USER_HEAP_SIZE` and `ISOLATE_MAX
 
 A [preview host](../deployment/self-hosted.md#preview-host) uses its own `preview-host` environment and holds no Cloudflare credential:
 
-| Name                     | Kind                | Value                                                                                                                |
-| ------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `DEPLOY_SSH_KEY`         | secret              | Private key file of the deploy user in one line of base64, from `base64 < deploy_key \| tr -d '\n'`                  |
-| `DEPLOY_SSH_GATE`        | secret              | Gate secret, the 64 hex characters of the WAF rule                                                                   |
-| `DEPLOY_SSH_KNOWN_HOSTS` | variable            | Origin name and host key in one line, for example `origin.example-previews.dev ssh-ed25519 AAAA...`                  |
-| `DEPLOY_DOCKER_ENDPOINT` | variable            | `host=ssh://deploy@origin.example-previews.dev`, without a port                                                      |
-| `DEPLOY_PREVIEW_ORIGIN`  | repository variable | Base origin of the previews, for example `https://example-previews.dev`. Each stage derives its 3 addresses from it. |
+| Name                     | Kind                | Value                                                                                                                                                        |
+| ------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DEPLOY_SSH_KEY`         | secret              | Private key file of the deploy user in one line of base64, from `base64 < deploy_key \| tr -d '\n'`                                                          |
+| `DEPLOY_SSH_GATE`        | secret              | Gate secret, the 64 hex characters of the WAF rule                                                                                                           |
+| `DEPLOY_SSH_KNOWN_HOSTS` | variable            | Origin name and host key in one line, for example `origin.example-previews.dev ssh-ed25519 AAAA...`                                                          |
+| `DEPLOY_DOCKER_ENDPOINT` | variable            | `host=ssh://deploy@origin.example-previews.dev`, without a port                                                                                              |
+| `CONVEX_INSTANCE_SECRET` | secret              | 64 hex characters from `openssl rand -hex 32`. The stack derives the admin key of every preview backend from it.                                             |
+| `BETTER_AUTH_SECRET`     | secret              | Signs the sessions of all previews                                                                                                                           |
+| `PREVIEW_ADMIN_PASSWORD` | secret              | Password of the seeded admin, at most 256 characters                                                                                                         |
+| `AUTUMN_SECRET_KEY`      | secret              | Test key of Autumn, or a placeholder without billing                                                                                                         |
+| `OPENROUTER_API_KEY`     | secret              | OpenRouter key with a spending limit, or a placeholder without AI replies                                                                                    |
+| `RESEND_API_KEY`         | secret              | Resend key, or a placeholder without emails                                                                                                                  |
+| `AUTH_EMAIL`             | variable            | Sender address of the emails                                                                                                                                 |
+| `EMAIL_ASSET_URL`        | variable            | Public URL of the images in emails                                                                                                                           |
+| `DEPLOY_PREVIEW_ORIGIN`  | repository variable | Base origin of the previews, for example `https://example-previews.dev`. The 3 names of each [address](../deployment/self-hosted.md#addresses) are under it. |
 
-`DEPLOY_PREVIEW_ORIGIN` is a repository variable because a job condition cannot read environment variables. The job `Clean the preview host` is skipped while it is unset. In `production`, `DEPLOY_SSH_KEY` holds the key file as it is, without base64. A deploy of a host stage also needs `CONVEX_INSTANCE_SECRET`. The cleanup does not.
+`DEPLOY_PREVIEW_ORIGIN` is a repository variable because a job condition cannot read environment variables. The deploys of pull requests and the job `Clean the preview host` are skipped while it is unset. In `production`, `DEPLOY_SSH_KEY` holds the key file as it is, without base64. The cleanup needs only the `DEPLOY_*` values. A deploy needs all of them. A deploy job runs the pull request's code and can read every value, so use no key of production.
 
 The stage workflow also reads the repository variables `E2E_RUNNER`, `E2E_PUBLIC_SHARDS` and `E2E_MAX_PARALLEL`, which size the E2E jobs, and the repository secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, the Cloudflare Access service token that the probe, the E2E jobs and the Lighthouse audit send to previews behind Access. The public E2E lanes and the audit run without an environment, so these two stay repository secrets. The audit removes both values from its uploaded reports. `PUBLIC_CONVEX_URL` and `PUBLIC_CONVEX_SITE_URL` are not in this table: the stack derives both from the backend of the stage.
 

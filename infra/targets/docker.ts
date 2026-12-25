@@ -86,7 +86,7 @@ export interface BackendSpec extends Named {
 	};
 	readonly restart: 'unless-stopped';
 	readonly volumes: readonly Mount[];
-	readonly networks: ReadonlyArray<{ readonly name: string }>;
+	readonly networks: ReadonlyArray<{ readonly name: string; readonly aliases?: string[] }>;
 	readonly log: Log;
 	readonly start: true;
 }
@@ -102,7 +102,7 @@ export interface DockerInfra {
 	readonly backend?: BackendSpec;
 }
 
-type InfraStage = Pick<Stage, 'name' | 'build' | 'origin' | 'retain' | 'backend'>;
+type InfraStage = Pick<Stage, 'name' | 'build' | 'origin' | 'retain' | 'backend' | 'slot'>;
 
 const port = (url: URL) => Number(url.port || (url.protocol === 'http:' ? 80 : 443));
 
@@ -122,6 +122,9 @@ export const serviceName = (stage: Pick<Stage, 'name'>, product: Product = PRODU
 
 export const backendName = (stage: Pick<Stage, 'name'>, product: Product = PRODUCT) =>
 	`${product.name}-${stage.name}-backend`;
+
+const slotAlias = ({ slot }: Pick<Stage, 'slot'>, nameOf: typeof serviceName, product: Product) =>
+	slot === undefined ? {} : { aliases: [nameOf({ name: slot }, product)] };
 
 export const webRuntimeEnv = (
 	stage: Pick<Stage, 'name' | 'backend'>,
@@ -180,7 +183,7 @@ function backendSpec(
 		},
 		restart: 'unless-stopped',
 		volumes: [{ hostPath: refs.data, containerPath: BACKEND_DATA }],
-		networks: [{ name: refs.net }],
+		networks: [{ name: refs.net, ...slotAlias(stage, backendName, product) }],
 		log: product.backend.log,
 		start: true
 	};
@@ -318,7 +321,7 @@ export const backendProps = <Ref>(
 	healthcheck: { ...spec.healthcheck, cmd: [...spec.healthcheck.cmd] },
 	restart: spec.restart,
 	volumes: [{ hostPath: refs.data, containerPath: BACKEND_DATA }],
-	networks: [{ name: refs.net }],
+	networks: spec.networks.map((network) => ({ ...network, name: refs.net })),
 	logDriver: spec.log.driver,
 	logOptions: { ...spec.log.options },
 	start: spec.start
@@ -477,7 +480,7 @@ export const dockerWeb = (
 			name: serviceName(stage, product),
 			context: refs.engine,
 			image: Output.all(built.image, after).pipe(Output.map(([image]) => image)),
-			networks: [refs.net],
+			networks: [{ name: refs.net, ...slotAlias(stage, serviceName, product) }],
 			endpointMode: 'dnsrr',
 			replicas: 1,
 			environment: spine.appInput.pipe(

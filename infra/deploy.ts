@@ -11,7 +11,7 @@ import {
 	type EngineHas
 } from './infra-revision.ts';
 import { stackInputEnv } from './inputs.ts';
-import { engineObjects, requireFreeSlot, type HostObject } from './preview-host.ts';
+import { claimSlot, engineObjects, type HostObject } from './preview-host.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
 
@@ -36,7 +36,8 @@ export interface EntryDeps {
 	readonly remoteTip: (ref: string) => Promise<string>;
 	readonly engineHas: EngineHas;
 	readonly engineObjects: (endpoint: string) => readonly HostObject[];
-	readonly onDeployAttempt?: () => void;
+	readonly onDeployAttempt?: (slot: string | undefined) => void;
+	readonly onRefusal?: () => void;
 	readonly run: (
 		command: readonly string[],
 		options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }
@@ -95,15 +96,24 @@ export async function deploy(
 	}
 	guardInfrastructure(stage, deps.env, deps.engineHas);
 	requirePreviewHost(stage, deps.engineHas);
-	requireFreeSlot(stage, deps.engineObjects);
-	const env = { ...deps.env, ...ENTRY_ENV };
+	const claim = claimSlot(stage, deps.engineObjects);
+	if ('refusal' in claim) {
+		deps.log(claim.refusal);
+		deps.onRefusal?.();
+		return 0;
+	}
+	const env = {
+		...deps.env,
+		...ENTRY_ENV,
+		...(claim.slot && { DEPLOY_PREVIEW_SLOT: claim.slot })
+	};
 	const startedAt = deps.now();
 	const key = runKey({
 		id: attemptId(deps.env, startedAt),
 		startedAt,
 		jobTimeoutMinutes: jobTimeoutMinutes(deps.env)
 	});
-	deps.onDeployAttempt?.();
+	deps.onDeployAttempt?.(claim.slot);
 	return deps.run(
 		[...ALCHEMY_CLI, 'deploy', '--stage', stage.name, '--yes', ...(adopt ? ['--adopt'] : [])],
 		{ cwd: INFRA_ROOT, env: { ...env, ...stackEnv(), ...stackInputEnv({ sha, runKey: key }) } }
@@ -146,8 +156,12 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 	remoteTip: (ref) => githubTip(env, ref),
 	engineHas,
 	engineObjects,
-	onDeployAttempt: () => {
+	onDeployAttempt: (slot) => {
 		if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, 'attempted=true\n');
+		if (env.GITHUB_ENV && slot) appendFileSync(env.GITHUB_ENV, `DEPLOY_PREVIEW_SLOT=${slot}\n`);
+	},
+	onRefusal: () => {
+		if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, 'refused=true\n');
 	},
 	run: async (command, options) =>
 		Bun.spawn([...command], { ...options, stdio: ['inherit', 'inherit', 'inherit'] }).exited,

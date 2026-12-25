@@ -302,6 +302,29 @@ describe('preview stages on a shared host', () => {
 		});
 	});
 
+	it('serves a stage under its address and keeps its resources under its own name', () => {
+		const slot = { DEPLOY_PREVIEW_SLOT: 'slot-2' };
+		const stage = shared('selfhost-pr-7', { ...HOST, ...slot });
+		expect([stage.origin, stage.backend]).toEqual([
+			'https://slot-2.example-previews.dev',
+			expect.objectContaining({
+				url: 'https://convex-slot-2.example-previews.dev',
+				siteUrl: 'https://convex-site-slot-2.example-previews.dev'
+			})
+		]);
+		const spec = infraSpec(stage).docker;
+		const own = docker('selfhost-pr-7');
+		expect([spec?.engine, spec?.backendData, spec?.backend?.name]).toEqual([
+			own.engine,
+			own.backendData,
+			own.backend?.name
+		]);
+		expect(spec?.backend?.environment.INSTANCE_NAME).toBe(own.backend?.environment.INSTANCE_NAME);
+		expect(resolveStage('pr-7', { ...ZONE, ...slot }, (_kind, url) => url)).toEqual(
+			resolveStage('pr-7', ZONE, (_kind, url) => url)
+		);
+	});
+
 	it.each(Object.keys(HOST))('requires %s', (name) => {
 		expect(() => shared('selfhost-pr-7', { ...HOST, [name]: '' })).toThrow(`${name} is required.`);
 	});

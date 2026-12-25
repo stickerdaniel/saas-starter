@@ -11,6 +11,7 @@ export interface HostObject {
 	readonly kind: Kind;
 	readonly name: string;
 	readonly changedAt?: string;
+	readonly slot?: string;
 }
 
 const LIST: Readonly<Record<Kind, readonly string[]>> = {
@@ -21,8 +22,10 @@ const LIST: Readonly<Record<Kind, readonly string[]>> = {
 };
 
 const CHANGED_AT: Readonly<Record<Exclude<Kind, 'image'>, string>> = {
-	service: '{{.Spec.Name}} {{json .UpdatedAt}}',
-	container: '{{.Name}} {{json .Created}}',
+	service:
+		'{{.Spec.Name}} {{json .UpdatedAt}}{{range .Spec.TaskTemplate.Networks}}{{range .Aliases}} {{.}}{{end}}{{end}}',
+	container:
+		'{{.Name}} {{json .Created}}{{range .NetworkSettings.Networks}}{{range .Aliases}} {{.}}{{end}}{{end}}',
 	volume: '{{.Name}} {{json .CreatedAt}}'
 };
 
@@ -43,6 +46,10 @@ const PRUNE = [
 ];
 
 const VANISHED = /no such (service|container|volume|object)/i;
+
+const SLOT_ALIAS = new RegExp(`^${PRODUCT.name}-(slot-[1-9]\\d*)-(?:web|backend)$`);
+
+const SLOTS = Array.from({ length: PRODUCT.preview.maxStages }, (_, index) => `slot-${index + 1}`);
 
 const lines = (text: string) => text.split('\n').filter(Boolean);
 
@@ -65,8 +72,14 @@ export function engineObjects(endpoint: string): HostObject[] {
 		if (kind === 'image') return names.map((name) => ({ kind, name }));
 		if (names.length === 0) return [];
 		return read(endpoint, [kind, 'inspect', '--format', CHANGED_AT[kind], ...names]).map((line) => {
-			const [name, changedAt] = line.split(' ') as [string, string];
-			return { kind, name: name.replace(/^\//, ''), changedAt: JSON.parse(changedAt) as string };
+			const [name, changedAt, ...aliases] = line.split(' ') as [string, string, ...string[]];
+			const slot = aliases.flatMap((alias) => SLOT_ALIAS.exec(alias)?.[1] ?? [])[0];
+			return {
+				kind,
+				name: name.replace(/^\//, ''),
+				changedAt: JSON.parse(changedAt) as string,
+				...(slot && { slot })
+			};
 		});
 	});
 }
@@ -121,27 +134,42 @@ export function lastChange(objects: readonly HostObject[], stage: string): numbe
 	return times.length > 0 ? Math.max(...times) : undefined;
 }
 
-export function requireFreeSlot(
+export type Claim = { readonly slot: string | undefined } | { readonly refusal: string };
+
+const NO_SLOT: Claim = { slot: undefined };
+
+export function claimSlot(
 	stage: Pick<Stage, 'name' | 'web' | 'pullRequest'>,
 	engineObjects: (endpoint: string) => readonly HostObject[]
-): void {
+): Claim {
 	const web = sharedHostWeb(stage);
-	if (!web || stage.pullRequest === null) return;
+	if (!web || stage.pullRequest === null) return NO_SLOT;
 	const objects = engineObjects(web.endpoint);
-	const stages = pullRequestStages(objects);
-	const { maxStages } = PRODUCT.preview;
-	if (stages.includes(stage.name) || stages.length < maxStages) return;
-	const byAge = stages
-		.map((name) => ({ name, changed: lastChange(objects, name) }))
+	const own = new Set(stageObjects(objects, stage.name));
+	const others = pullRequestStages(objects).filter((name) => name !== stage.name);
+	const usable = SLOTS.filter(
+		(slot) => !objects.some((object) => object.slot === slot && !own.has(object))
+	);
+	const held = usable.find((slot) => [...own].some((object) => object.slot === slot));
+	const slot = held ?? (others.length < SLOTS.length ? usable[0] : undefined);
+	return slot ? { slot } : { refusal: refusal(stage.name, objects, others) };
+}
+
+function refusal(stage: string, objects: readonly HostObject[], others: readonly string[]): string {
+	const holders = others
+		.map((name) => ({
+			name,
+			slot: stageObjects(objects, name).find((object) => object.slot)?.slot,
+			changed: lastChange(objects, name)
+		}))
 		.sort((a, b) => (a.changed ?? 0) - (b.changed ?? 0))
-		.map(({ name, changed }) =>
-			changed === undefined
-				? `${name} (no recorded change)`
-				: `${name} (last changed ${new Date(changed).toISOString()})`
+		.map(
+			({ name, slot, changed }) =>
+				`${name} ${slot ? `on ${slot}` : 'without an address'} (${changed === undefined ? 'no recorded change' : `last changed ${new Date(changed).toISOString()}`})`
 		);
-	throw new Error(
-		`Stage ${stage.name} is not deployed: the preview host holds ${stages.length} stages and PRODUCT.preview.maxStages is ${maxStages}. ` +
-			`Oldest first: ${byAge.join(', ')}. ` +
-			'Close a pull request, or dispatch Preview Cleanup with expire-after-days.'
+	return (
+		`Stage ${stage} is not deployed: all ${SLOTS.length} addresses of the preview host are taken. ` +
+		`Oldest first: ${holders.join(', ')}. ` +
+		'Close a pull request, or dispatch Preview Cleanup with expire-after-days. The next push tries again.'
 	);
 }

@@ -5,10 +5,11 @@
 
 :{$PREVIEW_PORT:80} {
 	header X-Robots-Tag noindex
+	header Cloudflare-CDN-Cache-Control no-store
 
-	@actions header_regexp stage Host ^convex-site-([a-z0-9-]+)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
-	@api header_regexp stage Host ^convex-([a-z0-9-]+)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
-	@web header_regexp stage Host ^([a-z0-9-]+)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
+	@actions header_regexp stage Host ^convex-site-(slot-[1-9][0-9]*)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
+	@api header_regexp stage Host ^convex-(slot-[1-9][0-9]*)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
+	@web header_regexp stage Host ^(slot-[1-9][0-9]*)\.{$PREVIEW_HOST_PATTERN}(:[0-9]+)?$
 
 	handle @actions {
 		reverse_proxy {
