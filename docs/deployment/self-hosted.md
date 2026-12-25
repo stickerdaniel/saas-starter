@@ -268,6 +268,7 @@ Read the host key on the VM, as the script prints it. `ssh-keyscan` cannot reach
 docker network create --driver overlay --attachable saas-starter-previews
 docker build --provenance=false -f docker/previews.Dockerfile -t saas-starter-previews-proxy docker
 docker run -d --name saas-starter-previews-proxy --restart always \
+  --log-driver local --log-opt max-size=20m --log-opt max-file=5 \
   --network saas-starter-previews --dns 127.0.0.1 -p 127.0.0.1:8088:8088 \
   -e PREVIEW_HOST_PATTERN='example-previews\.dev' -e PREVIEW_PREFIX=saas-starter -e PREVIEW_PORT=8088 \
   saas-starter-previews-proxy
