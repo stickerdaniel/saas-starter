@@ -4,8 +4,8 @@ import { checkBannedPatterns } from './banned-patterns';
 import type { LintProject } from './layout';
 import { checkFormatting } from './prettier';
 import { checkEnglishProse, checkLiteralControlCharacters, englishProseFiles } from './prose';
-import { runCommand, startCommand, type CommandLine } from './process';
-import { printHeader } from './report';
+import { argumentBatches, runCommand, startCommand, type CommandLine } from './process';
+import { isBrief, note, printHeader } from './report';
 import { commandLine, type CheckRun } from './run';
 import { checkSpelling } from './spelling';
 
@@ -63,6 +63,19 @@ function startEarly<O extends Owner>(
 	};
 }
 
+/**
+ * An error anywhere in the project fails the run. Warnings print for the files of the run only:
+ * the other files keep theirs for a full run.
+ */
+async function runBriefOxlint(files: string[], atRoot: { readonly cwd: string }): Promise<void> {
+	const oxlint = ['oxlint', '--format', 'unix'];
+	await runCommand('bun', [...oxlint, '--quiet'], atRoot);
+	const ofFiles = [...oxlint, '--no-error-on-unmatched-pattern', '--'];
+	for (const batch of argumentBatches(files, ofFiles)) {
+		await runCommand('bun', [...ofFiles, ...batch], atRoot);
+	}
+}
+
 /** Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph. */
 export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
 	const { ledger, atRoot, scopedMode } = run;
@@ -92,21 +105,26 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			await runCommand('bun', ['eslint', ...eslintFixArgs, ...files], atRoot);
 			ledger.ran('eslint', files.length);
 		} else {
-			console.log('No JS/TS/Svelte files to lint');
+			note('No JS/TS/Svelte files to lint');
 			ledger.ran('eslint', 0);
 		}
 	}
-	console.log('\n');
+	note('\n');
 
 	printHeader(run.step++, 'oxlint');
-	await (early?.oxlint.finish() ?? runCommand(...oxlint));
+	if (isBrief()) await runBriefOxlint(ledger.filesFor('eslint'), atRoot);
+	else await (early?.oxlint.finish() ?? runCommand(...oxlint));
 	ledger.ran('oxlint');
-	console.log('\n');
+	note('\n');
 
 	printHeader(run.step++, 'Workspace graph');
-	await runCommand('bun', ['scripts/check-workspace-graph.ts'], atRoot);
+	await runCommand(
+		'bun',
+		['scripts/check-workspace-graph.ts', ...(isBrief() ? ['--quiet'] : [])],
+		atRoot
+	);
 	ledger.ran('workspace graph');
-	console.log('\n');
+	note('\n');
 }
 
 /** Knip group: each whole-project knip run of the layout. */

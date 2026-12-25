@@ -1,8 +1,24 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configDefaults } from 'vitest/config';
+import type { InlineConfig } from 'vitest/node';
+
+/**
+ * Vitest picks the `minimal` reporter in a coding agent's shell, which hides the console output
+ * of green tests. A command that names a test file or a test case asks for that output.
+ */
+function reportersFor(args: readonly string[]): NonNullable<InlineConfig['reporters']> {
+	const namesTests = args.some((arg) => /\.(?:test|spec)\.|^(?:-t|--testNamePattern)\b/.test(arg));
+	const setsSilent = args.some((arg) => arg.startsWith('--silent'));
+	const showLogs = namesTests && !setsSilent;
+	return configDefaults.reporters.map((reporter) =>
+		showLogs && reporter === 'minimal' ? ['minimal', { silent: false }] : reporter
+	);
+}
 
 export const sharedTestSettings = Object.freeze({
+	reporters: reportersFor(process.argv.slice(2)),
 	exclude: [
 		'e2e/**',
 		'**/node_modules/**',

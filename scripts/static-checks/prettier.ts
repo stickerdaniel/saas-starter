@@ -11,7 +11,7 @@ import {
 } from './paths';
 import type { Owner } from '../../.agents/skills/upstream-sync/layout/v3';
 import { argumentBatches, runCommand } from './process';
-import { fail, printHeader } from './report';
+import { fail, isBrief, note, printHeader } from './report';
 import type { CheckRun } from './run';
 
 /**
@@ -246,6 +246,8 @@ export function prettierLiteralPattern(file: string): string {
  */
 export function prettierArguments(formatFlag: '--check' | '--write', files?: string[]): string[] {
 	const invocation = ['prettier', formatFlag, '--ignore-unknown'];
+	// Leaves out the two lines about a clean run and keeps every warning and error.
+	if (isBrief()) invocation.push('--log-level', 'warn');
 	// Everything after the separator is a path. Without it Prettier reads a leading-dash
 	// filename as an option, discards it with a warning, finds nothing left to check and
 	// exits 0, so a repository file named "--anything.ts" is never looked at.
@@ -343,8 +345,8 @@ export async function checkFormatting<O extends Owner>(run: CheckRun<O>): Promis
 		await runFormatter(formatFlag, run.atRoot.cwd, files);
 		ledger.ran('prettier', files.length);
 	} else {
-		console.log('No files to format');
+		note('No files to format');
 		ledger.ran('prettier', 0);
 	}
-	console.log('\n');
+	note('\n');
 }

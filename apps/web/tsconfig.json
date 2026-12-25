@@ -5,6 +5,10 @@
 	"extends": ["@repo/tooling/tsconfig.base.json", "$app/tsconfig"],
 	"files": ["scripts/check-table-scroll.ts", "scripts/check-streamdown-overlay.ts"],
 	"compilerOptions": {
+		// Vitest and the dev:test stack sync with an outDir of their own, and each sync rewrites
+		// the one shared $app/tsconfig.json with it. `./$types` keeps resolving through the dev
+		// server's route types.
+		"rootDirs": [".", ".svelte-kit/types"],
 		"sourceMap": true,
 		"declaration": true,
 		"declarationMap": true

@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
 	existsSync,
@@ -47,16 +47,19 @@ function linkedCheckout(): string {
 // settles the env once per process, and without __VARLOCK_ENV, which would hand
 // the child this process's env instead. CI skips the local Convex backend the
 // dev:test config would otherwise boot.
-it('leaves a running dev server its env and dependency cache', { timeout: 60_000 }, () => {
-	const checkout = linkedCheckout();
-	try {
-		const sentinel = `https://dev-test-${randomUUID()}.invalid`;
-		const { __VARLOCK_ENV: _parentEnv, ...env } = process.env;
-		const output = execFileSync(
-			'bun',
-			[
-				'-e',
-				`import { createServer } from 'vite';
+it(
+	'starts without a warning and leaves a running dev server its env and cache',
+	{ timeout: 60_000 },
+	() => {
+		const checkout = linkedCheckout();
+		try {
+			const sentinel = `https://dev-test-${randomUUID()}.invalid`;
+			const { __VARLOCK_ENV: _parentEnv, ...env } = process.env;
+			const child = spawnSync(
+				'bun',
+				[
+					'-e',
+					`import { createServer } from 'vite';
 				const vite = await createServer({
 					server: { middlewareMode: true, ws: false, watch: null },
 					appType: 'custom',
@@ -66,22 +69,28 @@ it('leaves a running dev server its env and dependency cache', { timeout: 60_000
 				await vite.close();
 				const served = JSON.stringify({ url: env.PUBLIC_CONVEX_URL, cacheDir: vite.config.cacheDir });
 				process.stdout.write(served + '\\n', () => process.exit());`
-			],
-			{
-				cwd: checkout,
-				env: { ...env, CI: '1', npm_lifecycle_event: 'dev:test', PUBLIC_CONVEX_URL: sentinel },
-				encoding: 'utf8',
-				timeout: 50_000
-			}
-		);
-		const served: { url: string; cacheDir: string } = JSON.parse(output.trim().split('\n').at(-1)!);
+				],
+				{
+					cwd: checkout,
+					env: { ...env, CI: '1', npm_lifecycle_event: 'dev:test', PUBLIC_CONVEX_URL: sentinel },
+					encoding: 'utf8',
+					timeout: 50_000
+				}
+			);
+			expect(child.status, child.stderr).toBe(0);
+			// Every warning of the app config prints again in each Vitest run, dev server and commit.
+			expect(child.stderr).toBe('');
+			const served: { url: string; cacheDir: string } = JSON.parse(
+				child.stdout.trim().split('\n').at(-1)!
+			);
 
-		expect(served.url).toBe(sentinel);
-		const devEnv = join(checkout, '.svelte-kit/generated/dev/env/public/server.js');
-		expect(existsSync(devEnv) ? readFileSync(devEnv, 'utf8') : '').not.toContain(sentinel);
-		// Vite resolves cacheDir with forward slashes, also on Windows.
-		expect(served.cacheDir).not.toBe(normalizePath(join(checkout, 'node_modules/.vite')));
-	} finally {
-		rmSync(checkout, { recursive: true, force: true });
+			expect(served.url).toBe(sentinel);
+			const devEnv = join(checkout, '.svelte-kit/generated/dev/env/public/server.js');
+			expect(existsSync(devEnv) ? readFileSync(devEnv, 'utf8') : '').not.toContain(sentinel);
+			// Vite resolves cacheDir with forward slashes, also on Windows.
+			expect(served.cacheDir).not.toBe(normalizePath(join(checkout, 'node_modules/.vite')));
+		} finally {
+			rmSync(checkout, { recursive: true, force: true });
+		}
 	}
-});
+);

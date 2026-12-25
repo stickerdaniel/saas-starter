@@ -834,7 +834,7 @@ if (import.meta.main) {
 		process.exit(0);
 	}
 	const { files, problems } = graphProblems(checkout);
-	console.log(summary(checkout, files));
+	if (!process.argv.includes('--quiet')) console.log(summary(checkout, files));
 	for (const problem of problems) console.error(problem);
 	process.exit(problems.length ? 1 : 0);
 }

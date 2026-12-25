@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
-import { generatedNoticeProblems } from './generated';
+import { generatedNoticeProblems } from './generated.ts';
 
 const text = v.pipe(v.string(), v.trim(), v.minLength(1));
 const httpUrl = v.pipe(

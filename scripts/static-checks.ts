@@ -19,6 +19,8 @@
  *   --ci         Assert mode: uses --check for formatting, omits --fix for ESLint.
  *                Requires misspell to be installed (fails if missing).
  *   --staged     Assert-only staged-file gate; skips knip. Run fix mode before staging and retrying.
+ *                Prints a step only when its tools report something. Oxlint warnings cover the
+ *                staged files, its errors the whole project.
  *   --scope      Run a subset of checks: "lint" (misspell, literal controls, English prose,
  *                banned patterns, prettier, eslint, oxlint, workspace graph), "knip" (each
  *                project's knip), "types" (build-emails, svelte-check, CLI typecheck),
@@ -69,7 +71,7 @@ import {
 	prettierProjectPaths,
 	prettierTraversalPaths
 } from './static-checks/prettier';
-import { colors } from './static-checks/report';
+import { colors, note, reportBriefly, RULE } from './static-checks/report';
 import { LINT_CHECKS, routesOf, TYPE_CHECKS } from './static-checks/routes';
 import type { CheckRun } from './static-checks/run';
 import { assertStagedChangeUnchanged, readStagedChange } from './static-checks/staged';
@@ -137,6 +139,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 	const shouldRunLint = !scope || scope === 'lint';
 	const shouldRunKnip = !scope || scope === 'knip';
 	const shouldRunTypes = !scope || scope === 'types';
+	if (mode === 'staged') reportBriefly();
 	const scopedMode = mode === 'files' || mode === 'staged';
 	const scopeLabel = scope ?? 'lint + knip + types';
 
@@ -166,13 +169,13 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		ledger.noWork('staged changes only delete paths absent from the final index');
 	}
 
-	console.log('======================================================');
-	console.log(
+	note(RULE);
+	note(
 		mode === 'full'
 			? `Static Checks (full project — ${scopeLabel})`
 			: `Static Checks (${ledger.named} ${mode === 'staged' ? 'staged' : 'specified'} files — ${scopeLabel})`
 	);
-	console.log('======================================================\n');
+	note(`${RULE}\n`);
 
 	const run: CheckRun<O> = {
 		layout,

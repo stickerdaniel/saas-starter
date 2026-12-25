@@ -7,16 +7,16 @@ import {
 	CATALOGUE_TEXT_FILE,
 	catalogueSchema,
 	type Catalogue
-} from '../../src/lib/licenses/catalogue';
-import { loadThirdPartyLicensesConfig, type ThirdPartyLicensesConfig } from './config';
+} from '../../src/lib/licenses/catalogue.ts';
+import { loadThirdPartyLicensesConfig, type ThirdPartyLicensesConfig } from './config.ts';
 import {
 	cssInputProblems,
 	findCssPackageInputs,
 	findServiceWorkerEntry,
 	type RepositoryStylePackage
-} from './inputs';
-import { resolveThirdPartyNotices, type ShippedInput } from './resolve';
-import { buildCatalogue, serializeCatalogueJson, serializeCatalogueText } from './serialize';
+} from './inputs.ts';
+import { resolveThirdPartyNotices, type ShippedInput } from './resolve.ts';
+import { buildCatalogue, serializeCatalogueJson, serializeCatalogueText } from './serialize.ts';
 
 export interface ThirdPartyLicensesOptions {
 	/** Configuration file, relative to the Vite root. */

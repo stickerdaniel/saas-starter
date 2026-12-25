@@ -1,10 +1,11 @@
+import { Writable } from 'node:stream';
 import {
 	runSanitizedCommand,
 	sanitizeTerminalField,
 	type SanitizedCommandOptions,
 	type SanitizedCommandResult
 } from '../terminal-output';
-import { colors } from './report';
+import { colors, isBrief, showTitle } from './report';
 
 /** Keep structured command lines below Windows' process argument limit. */
 export function argumentBatches(
@@ -43,6 +44,7 @@ function reportCommandOutcome(
 	result: SanitizedCommandResult | null
 ): void {
 	if (result === null) {
+		showTitle();
 		console.error(
 			`${colors.red}Command could not start: ${sanitizeTerminalField(command)}${colors.reset}`
 		);
@@ -50,10 +52,21 @@ function reportCommandOutcome(
 	}
 
 	if (result.status !== 0) {
+		showTitle();
 		const invocation = sanitizeTerminalField(`${command} ${args.join(' ')}`);
 		console.error(`${colors.red}Command failed: ${invocation}${colors.reset}`);
 		process.exit(result.status ?? 1);
 	}
+}
+
+/** Forwards to `output`, with the title of the step before the first line. */
+function titled(output: Writable): Writable {
+	return new Writable({
+		write(chunk: Buffer, _encoding, done) {
+			showTitle();
+			output.write(chunk, done);
+		}
+	});
 }
 
 export async function runCommand(
@@ -61,7 +74,12 @@ export async function runCommand(
 	args: string[],
 	options?: SanitizedCommandOptions
 ): Promise<void> {
-	const result = await runSanitizedCommand(command, args, options).catch(() => null);
+	const outputs = isBrief()
+		? { stdout: titled(process.stdout), stderr: titled(process.stderr) }
+		: undefined;
+	const result = await runSanitizedCommand(command, args, { ...outputs, ...options }).catch(
+		() => null
+	);
 	reportCommandOutcome(command, args, result);
 }
 

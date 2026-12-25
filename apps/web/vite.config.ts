@@ -10,9 +10,9 @@ import { convexVite } from 'convex-vite';
 import { DEV_FEATURES, type DevFeature } from '#repo/backend/shared/dev/features.ts';
 import { variables as envVariables } from './src/env.ts';
 import { buildContentSecurityPolicy } from './src/lib/security/csp.js';
-import { appVersion } from './scripts/app-version';
-import { isCloudflareBuild, isPreviewBuild } from './scripts/build-target';
-import { findAvailablePort, portlessOwnsPort } from './scripts/dev-ports';
+import { appVersion } from './scripts/app-version.ts';
+import { isCloudflareBuild, isPreviewBuild } from './scripts/build-target.ts';
+import { findAvailablePort, portlessOwnsPort } from './scripts/dev-ports.ts';
 import {
 	LOCAL_CONVEX_BINARY_ASSETS,
 	LOCAL_CONVEX_BINARY_VERSION
@@ -27,22 +27,22 @@ import {
 } from '#repo/backend/scripts/local-convex-env.ts';
 import { startupReporter } from '#repo/backend/scripts/local-convex-startup.ts';
 import { sentrySvelteKitOptions } from './scripts/sentry-options.ts';
-import { prepareEmbeddedEnvManifest } from './scripts/strip-varlock-secrets';
+import { prepareEmbeddedEnvManifest } from './scripts/strip-varlock-secrets.ts';
 import {
 	clearTestBackendExit,
 	recordTestBackendExit
 } from '#repo/backend/scripts/test-backend-exit.ts';
-import { thirdPartyLicenses } from './scripts/third-party-licenses/index';
+import { thirdPartyLicenses } from './scripts/third-party-licenses/index.ts';
 import {
 	SANS_FAMILY,
 	SANS_FONT,
 	SANS_UNICODE_RANGE,
 	SANS_WEIGHTS,
 	marketingFonts
-} from './scripts/marketing-fonts';
-import { kitGeneratedHmr } from './scripts/kit-generated-hmr';
-import { legalDocument } from './scripts/legal-document';
-import { INLINE_STYLE_THRESHOLD } from './scripts/inline-styles';
+} from './scripts/marketing-fonts.ts';
+import { kitGeneratedHmr } from './scripts/kit-generated-hmr.ts';
+import { legalDocument } from './scripts/legal-document.ts';
+import { INLINE_STYLE_THRESHOLD } from './scripts/inline-styles.ts';
 import {
 	jsdomAnimationFrameSetup,
 	sharedTestSettings,
@@ -412,20 +412,7 @@ export default defineConfig(async ({ command, mode }) => {
 		...(devtoolsEnabled ? [svelteDevtools()] : []),
 		sveltekit({
 			...(!cloudflareBuild && { adapter: node() }),
-			...(isolatedOutDir && {
-				outDir: isolatedOutDir,
-				// node_modules/$app/tsconfig.json stays shared. Its rootDirs keep naming the dev
-				// server's route types, which editors and svelte-check resolve `./$types` through.
-				typescript: {
-					config: (config) => {
-						const rootDirs: unknown = config.compilerOptions?.rootDirs;
-						if (!Array.isArray(rootDirs)) return;
-						config.compilerOptions.rootDirs = rootDirs.map((dir) =>
-							String(dir).replace(`${isolatedOutDir}/types`, '.svelte-kit/types')
-						);
-					}
-				}
-			}),
+			...(isolatedOutDir && { outDir: isolatedOutDir }),
 			preprocess: vitePreprocess(),
 			compilerOptions: {
 				// Remote functions require the async compiler mode.
@@ -460,7 +447,9 @@ export default defineConfig(async ({ command, mode }) => {
 		kitGeneratedHmr(kitOutDir),
 		devtoolsJson(),
 		// Serves the committed web fonts under hashed URLs. The static/fonts URLs remain for
-		// emails, which need stable URLs across deployments.
+		// emails, which need stable URLs across deployments. Kit never runs transformIndexHtml
+		// and warns about a plugin that has it, so the root layout renders the preloads from
+		// fontless/runtime and the hook is dropped below.
 		fontless({
 			// Fontless requires a provider. With `remote: false`, the npm provider resolves
 			// families only from installed font packages and makes no network request.
@@ -483,7 +472,7 @@ export default defineConfig(async ({ command, mode }) => {
 			})),
 			// Keep an installed font version from replacing the self-hosted files.
 			experimental: { disableLocalFallbacks: true }
-		}),
+		}).map(({ transformIndexHtml: _unsupported, ...plugin }) => plugin),
 		moduleGraph({
 			outFile: path.join(cwd, kitOutDir, 'output', MODULE_GRAPH_FILE),
 			root: cwd,

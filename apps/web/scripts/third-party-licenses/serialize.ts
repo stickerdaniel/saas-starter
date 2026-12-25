@@ -4,7 +4,7 @@ import {
 	noticesText,
 	type Catalogue,
 	type CatalogueEntry
-} from '../../src/lib/licenses/catalogue';
+} from '../../src/lib/licenses/catalogue.ts';
 
 function compare(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;

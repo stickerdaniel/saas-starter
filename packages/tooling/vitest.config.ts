@@ -9,6 +9,7 @@ const SHIM_TEST = 'test-setup/jsdom-animation-frame.test.ts';
 
 export default defineConfig({
 	test: {
+		reporters: sharedTestSettings.reporters,
 		projects: [
 			{
 				test: {
