@@ -27,6 +27,15 @@ function deferred<T>(): {
 	return { promise, resolve, reject };
 }
 
+function isRunning(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 async function* outputStream(
 	...chunks: Array<string | Uint8Array>
 ): AsyncIterable<string | Uint8Array> {
@@ -356,6 +365,38 @@ describe('runCommand', () => {
 						expect(error).toMatchObject({ code: 'ESRCH' });
 					}
 				}
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+		20_000
+	);
+
+	it.skipIf(process.platform === 'win32')(
+		'ends a descendant that outlives a command which exits on its own',
+		async () => {
+			const dir = mkdtempSync(path.join(tmpdir(), 'command-runner-orphan-'));
+			const pidFile = path.join(dir, 'orphan.pid');
+			const leader = [
+				"const { spawn } = require('node:child_process');",
+				"const orphan = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });",
+				"require('node:fs').writeFileSync(process.argv[process.argv.length - 1], String(orphan.pid));",
+				'process.exit(3);'
+			].join('\n');
+			let pid: number | undefined;
+			try {
+				const result = await runCommand({
+					command: process.execPath,
+					args: ['-e', leader, pidFile],
+					output: 'inherit',
+					killTreeOnExit: true
+				});
+				pid = Number(readFileSync(pidFile, 'utf8'));
+
+				expect(result).toMatchObject({ ok: false, kind: 'non_zero_exit', exitCode: 3 });
+				await vi.waitFor(() => expect(isRunning(pid!)).toBe(false), { timeout: 5_000 });
+				pid = undefined;
+			} finally {
+				if (pid !== undefined && isRunning(pid)) process.kill(pid, 'SIGKILL');
 				rmSync(dir, { recursive: true, force: true });
 			}
 		},

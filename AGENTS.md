@@ -141,6 +141,7 @@ A finished mechanical guard fails on the buggy revision for the same causal reas
 - `bun run --filter @repo/web test:unit` — Vitest unit suite
 - `bun run test:upstream-report` — repository-backed detector suite; required after upstream-report code or test changes
 - `bun run --filter @repo/web test:e2e` — Playwright suite; required after E2E changes
+- `bun run --filter @repo/web check:agent`: one conversation of the app's chat agent with a scripted model on a throwaway local backend; required after an update of `@convex-dev/agent`, `ai` or `convex`
 - `bun run --filter @repo/web test:properties`: Bombadil property exploration of the local test stack; on demand and advisory
 - `bun run test` — complete test suite
 - `bun run --filter @repo/backend check:convex` — required after Convex or Convex-imported shared-code changes

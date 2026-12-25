@@ -103,9 +103,10 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 	[
 		'apps/web/',
 		suiteRule({
-			roots: ['e2e/'],
+			roots: ['e2e/', 'scripts/agent-check/'],
 			files: [
 				'playwright.config.ts',
+				'scripts/agent-check.ts',
 				'scripts/check-docs-fixture.ts',
 				'scripts/docs-fixture.ts',
 				'scripts/docs-fixture.vite.config.ts',
@@ -194,7 +195,13 @@ export const pathSets = {
 				]
 			},
 			'apps/web/': {
-				removedScripts: ['check:docs-fixture', 'test:e2e', 'test:e2e:headed', 'test:properties'],
+				removedScripts: [
+					'check:agent',
+					'check:docs-fixture',
+					'test:e2e',
+					'test:e2e:headed',
+					'test:properties'
+				],
 				replacedScripts: {
 					test: 'bun run test:unit && bun run check:table-scroll && bun run check:streamdown-overlay'
 				},

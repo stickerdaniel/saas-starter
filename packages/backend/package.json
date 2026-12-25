@@ -59,6 +59,7 @@
 		"./testing/confect/admin/errors.ts": "./confect/admin/errors.ts",
 		"./testing/confect/admin/notificationPreferences/helpers.ts": "./confect/admin/notificationPreferences/helpers.ts",
 		"./testing/confect/aiChat/agent.ts": "./confect/aiChat/agent.ts",
+		"./testing/confect/aiChat/__tests__/agentCheck.fixtures.ts": "./confect/aiChat/__tests__/agentCheck.fixtures.ts",
 		"./testing/confect/autumn.ts": "./confect/autumn.ts",
 		"./testing/confect/convexComponents.fixtures.ts": "./confect/convexComponents.fixtures.ts",
 		"./testing/confect/convexTest.modules.ts": "./confect/convexTest.modules.ts",
