@@ -36,7 +36,10 @@
 			dynamic a tasks.{$PREVIEW_PREFIX}-{re.stage.1}-web 3000 {
 				refresh 1s
 			}
-			lb_try_duration 12s
+			lb_try_duration 2s
+			transport http {
+				dial_timeout 500ms
+			}
 		}
 	}
 	handle {

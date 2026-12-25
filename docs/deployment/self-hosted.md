@@ -339,7 +339,7 @@ A stage reads 3 deploy inputs: `DEPLOY_DOCKER_ENDPOINT`, `DEPLOY_PREVIEW_ORIGIN`
 
 The backend fetches its signing keys from its own HTTP actions origin, so that name must resolve and answer from inside the backend container. Sign-in fails without it.
 
-A new stage gets its routes without a proxy restart. An address that no stage holds answers 503 after 12 seconds. Any other host answers 404.
+A new stage gets its routes without a proxy restart. The web app of an address that no stage holds answers 503 after 2 seconds, its `convex-*` hosts answer it after 12 seconds. Any other host answers 404.
 
 ### Proxy update
 
