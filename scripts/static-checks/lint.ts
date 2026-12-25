@@ -11,6 +11,9 @@ import { checkSpelling } from './spelling';
 
 type LintProjectState = 'no named file' | 'no creator package' | 'starts';
 
+/** The ESLint config and the sources of its local rules: a change to one can report any file. */
+const ESLINT_RULE_SOURCE = /^(?:eslint\.config|eslint\/.+|packages\/eslint-plugin\/src\/.+)\.js$/;
+
 /** Each whole-project linter of the layout, and whether this run starts it. */
 function lintProjectsOf<O extends Owner>(run: CheckRun<O>) {
 	const { layout, mode, ledgerInputs } = run;
@@ -83,9 +86,18 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 	// Svelte rules in native code: https://github.com/stickerdaniel/bun/releases
 	const bunLint = process.env.BUN_LINT_BINARY;
 	const eslintFixArgs = run.assertMode ? [] : ['--fix'];
-	const projectEslint: CommandLine = bunLint
-		? [bunLint, ['lint', '--no-script', '--flavor=eslint', ...eslintFixArgs, '.'], atRoot]
-		: ['bun', ['eslint', '.', '--concurrency', '2', ...eslintFixArgs], atRoot];
+	const projectEslintWith = (fixArgs: string[]): CommandLine =>
+		bunLint
+			? [bunLint, ['lint', '--no-script', '--flavor=eslint', ...fixArgs, '.'], atRoot]
+			: ['bun', ['eslint', '.', '--concurrency', '2', ...fixArgs], atRoot];
+	const projectEslint = projectEslintWith(eslintFixArgs);
+	/** Fixes stay in the named files. The staged gate reads only them, to stay fast. */
+	const lintNamedFiles = async (files: string[]) => {
+		await runCommand('bun', ['eslint', ...eslintFixArgs, ...files], atRoot);
+		if (run.mode === 'files' && files.some((file) => ESLINT_RULE_SOURCE.test(file))) {
+			await runCommand(...projectEslintWith([]));
+		}
+	};
 	const oxlint: CommandLine = ['bun', ['oxlint'], atRoot];
 	const early = startEarly(run, projectEslint, oxlint);
 
@@ -102,7 +114,7 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			await (early?.eslint.finish() ?? runCommand(...projectEslint));
 			ledger.ran('eslint');
 		} else if (files.length > 0) {
-			await runCommand('bun', ['eslint', ...eslintFixArgs, ...files], atRoot);
+			await lintNamedFiles(files);
 			ledger.ran('eslint', files.length);
 		} else {
 			note('No JS/TS/Svelte files to lint');

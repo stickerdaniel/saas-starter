@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import {
+	chmodSync,
 	existsSync,
 	readdirSync,
 	lstatSync,
@@ -19,7 +20,9 @@ import { describe, expect, it } from 'vitest';
 import { ATTACHMENT_FIXTURE, showsEveryFile } from '../e2e/properties/seed';
 import {
 	bombadilHeading,
+	browserEnv,
 	classifyRun,
+	missingBrowser,
 	parseTraceLine,
 	PLANTS,
 	preparePlantTree,
@@ -785,6 +788,56 @@ async function summaryOfEarlyFailure(testPort: string) {
 		rmSync(runDir, { recursive: true });
 	}
 }
+
+describe('the browser of a run', () => {
+	const suffix = process.platform === 'win32' ? '.exe' : '';
+
+	function withBrowsers(
+		check: (browsers: { onPath: string; empty: string; playwright: string }) => void
+	) {
+		const directory = mkdtempSync(path.join(tmpdir(), 'ui-properties-browser-'));
+		const onPath = path.join(directory, 'bin');
+		const empty = path.join(directory, 'empty');
+		const playwright = path.join(directory, `playwright${suffix}`);
+		mkdirSync(onPath);
+		mkdirSync(empty);
+		for (const file of [path.join(onPath, `chromium${suffix}`), playwright]) {
+			writeFileSync(file, '');
+			chmodSync(file, 0o755);
+		}
+		try {
+			check({ onPath, empty, playwright });
+		} finally {
+			rmSync(directory, { recursive: true });
+		}
+	}
+
+	it('is the Chromium of Playwright when the search path has none', () => {
+		withBrowsers(({ empty, playwright }) => {
+			expect(browserEnv({ PATH: empty }, playwright)).toEqual({ CHROME: playwright });
+		});
+	});
+
+	it('stays the one the developer chose or has in the search path', () => {
+		withBrowsers(({ onPath, empty, playwright }) => {
+			expect(browserEnv({ PATH: [empty, onPath].join(path.delimiter) }, playwright)).toEqual({});
+			expect(browserEnv({ PATH: empty, CHROME: '/opt/chrome' }, playwright)).toEqual({});
+		});
+	});
+
+	it('is left to Bombadil when Playwright has none installed', () => {
+		withBrowsers(({ empty }) => {
+			expect(browserEnv({ PATH: empty }, path.join(empty, 'chrome'))).toEqual({});
+		});
+	});
+
+	it('names the install command when Bombadil finds none', () => {
+		expect(missingBrowser('Error: failed to locate chromium/chrome executable\n')).toContain(
+			'bunx playwright install chromium'
+		);
+		expect(missingBrowser('Test finished after time limit!')).toBeNull();
+	});
+});
 
 describe('a run that fails before Bombadil starts', () => {
 	it('writes summary.json with port-taken and exit 1 when anything answers on the test port', async () => {

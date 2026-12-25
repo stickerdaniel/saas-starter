@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
+	accessSync,
+	constants,
 	createReadStream,
 	existsSync,
 	lstatSync,
@@ -8,6 +10,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +18,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
+import { chromium } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import * as v from 'valibot';
@@ -387,6 +391,7 @@ export type HarnessReason =
 	| 'plant-not-applied'
 	| 'stack-start'
 	| 'setup'
+	| 'no-browser'
 	| 'bombadil-error'
 	| 'wrong-heading'
 	| 'short-span'
@@ -477,6 +482,48 @@ class HarnessFailure extends Error {
 	) {
 		super(detail);
 	}
+}
+
+/** The names Bombadil looks up in the search path. */
+const BROWSER_NAMES = [
+	'google-chrome-stable',
+	'google-chrome',
+	'chromium-browser',
+	'chromium',
+	'chrome'
+];
+
+function isExecutable(file: string): boolean {
+	try {
+		accessSync(file, constants.X_OK);
+		return statSync(file).isFile();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Bombadil reads `CHROME`, then the search path, then the system's install locations. It does
+ * not know where Playwright installs its Chromium.
+ */
+export function browserEnv(
+	env: Record<string, string | undefined>,
+	playwrightChromium: string
+): { CHROME?: string } {
+	if (env.CHROME) return {};
+	const suffix = process.platform === 'win32' ? '.exe' : '';
+	const inSearchPath = (env.PATH ?? '')
+		.split(path.delimiter)
+		.some((directory) =>
+			BROWSER_NAMES.some((name) => isExecutable(path.join(directory, `${name}${suffix}`)))
+		);
+	return !inSearchPath && isExecutable(playwrightChromium) ? { CHROME: playwrightChromium } : {};
+}
+
+export function missingBrowser(bombadilOutput: string): string | null {
+	return bombadilOutput.includes('failed to locate chromium/chrome executable')
+		? 'Bombadil found no Chromium. Run "bunx playwright install chromium" in apps/web.'
+		: null;
 }
 
 const outputOf = (result: CommandResult) => `${result.stdout}${result.stderr}`;
@@ -881,6 +928,7 @@ async function main(): Promise<number> {
 				surface.specification
 			],
 			cwd,
+			env: browserEnv(process.env, chromium.executablePath()),
 			timeoutMs: limitSeconds * 1000 + BOMBADIL_SLACK_MS,
 			signal: interrupt.signal
 		});
@@ -891,6 +939,9 @@ async function main(): Promise<number> {
 		const stackLog = outputOf(stackResult);
 		if (interrupt.signal.aborted)
 			throw new HarnessFailure('interrupted', 'the run was interrupted');
+
+		const noBrowser = missingBrowser(outputOf(bombadil));
+		if (noBrowser) throw new HarnessFailure('no-browser', noBrowser);
 
 		const statesFile = path.join(runDir, 'states.jsonl');
 		if (existsSync(trace)) {
@@ -954,6 +1005,7 @@ async function main(): Promise<number> {
 						error instanceof Error ? (error.stack ?? error.message) : String(error)
 					);
 		outcome = harnessError(failure.reason);
+		if (failure.reason === 'no-browser') console.error(failure.message);
 		writeFileSync(path.join(runDir, 'error.log'), `${failure.reason}: ${failure.message}\n`);
 	} finally {
 		stackControl.abort();
