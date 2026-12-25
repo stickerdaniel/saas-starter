@@ -42,7 +42,7 @@ Some jurisdictions do not allow the disclaimer or exclusion of certain warrantie
 
 ## VIII. Termination.
 
-We may suspend or terminate your account (or any part thereof) or use of the Service if we believe that you have violated or acted inconsistently with these Terms of Service. You may delete your account at any time through the account settings. Upon termination, we may immediately deactivate or delete your account and all related information and files and bar any further access to such files or the Service. You agree that we will not be liable to you or any third party for any termination of your access to the Service.
+We may suspend or terminate your account (or any part thereof) or use of the Service if we believe that you have violated or acted inconsistently with these Terms of Service. You may ask us to delete your account at any time through our [contact page](contact). Upon termination, we may immediately deactivate or delete your account and all related information and files and bar any further access to such files or the Service. You agree that we will not be liable to you or any third party for any termination of your access to the Service.
 
 ## IX. Data Protection.
 
