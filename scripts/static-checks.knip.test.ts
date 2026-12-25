@@ -853,6 +853,34 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		}
 	}, 45_000);
 
+	it.each([
+		{ changed: 'eslint.config.js', status: 23 },
+		{ changed: 'eslint/rules/no-test-in-loop.js', status: 23 },
+		{ changed: 'packages/eslint-plugin/src/effect-scope.js', status: 23 },
+		{ changed: LINTED_SOURCE, status: 0 }
+	])(
+		'exits $status for $changed when an unnamed file breaks an ESLint rule',
+		({ changed, status }) => {
+			const checkout = createCheckerClone();
+			delete checkout.env.CI;
+			checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
+				command: 'bun',
+				args: ['eslint', '.', '--concurrency', '2'],
+				status: 23
+			});
+			try {
+				const file = path.join(checkout.repository, changed);
+				mkdirSync(path.dirname(file), { recursive: true });
+				writeFileSync(file, 'export default [];\n');
+				const result = runChecker(checkout, ['--scope', 'lint', changed]);
+				expect(result.status, `${result.stdout}${result.stderr}`).toBe(status);
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		45_000
+	);
+
 	it('runs knip once in a local full-project run', () => {
 		const checkout = createCheckerClone();
 		// The documented local full-project run: no arguments, no --ci, and no CI in the
