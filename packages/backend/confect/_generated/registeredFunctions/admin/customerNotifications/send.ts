@@ -18,5 +18,6 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
 export default {
 ["enqueueRecipient"]: RegisteredConvexFunction.register({ ...definitions["enqueueRecipient"], handler: forward(definitions["enqueueRecipient"].handler) }),
 ["sendCancellation"]: RegisteredConvexFunction.register({ ...definitions["sendCancellation"], handler: forward(definitions["sendCancellation"].handler) }),
+["sendLostCustomer"]: RegisteredConvexFunction.register({ ...definitions["sendLostCustomer"], handler: forward(definitions["sendLostCustomer"].handler) }),
 ["sendNewCustomer"]: RegisteredConvexFunction.register({ ...definitions["sendNewCustomer"], handler: forward(definitions["sendNewCustomer"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../../../admin/customerNotifications/send.spec")["default"]>;

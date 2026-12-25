@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 
-export const JourneyEpisodeSchema = Schema.Literals(['new_customer', 'cancellation']);
+export const JourneyEpisodeSchema = Schema.Literals(['new_customer', 'cancellation', 'lost']);
 
 export const JourneyRequestFields = {
 	episode: JourneyEpisodeSchema,

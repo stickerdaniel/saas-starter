@@ -785,3 +785,151 @@ describe('cancellation email rendering', () => {
 		}
 	});
 });
+
+describe('lost customer email from a seeded ledger row', () => {
+	const COPY = { en, de, es, fr };
+	const ENDED = PAID + 60 * DAY;
+
+	it('groups the declined charges by amount and closes the rail with the end', async () => {
+		const { seed, lostRow, sendLost, enqueued } = setupSend();
+		seed.captureAll();
+		seed.receipt(ENDED - 20 * DAY);
+		installResend();
+
+		await sendLost(
+			lostRow(
+				{ endedAt: ENDED, reason: 'payment_failed' },
+				{
+					failedPayments: [
+						{ at: ENDED - 9 * DAY, total: 10, currency: 'usd' },
+						{ at: ENDED - 6 * DAY, total: 8, currency: 'usd' },
+						{ at: ENDED - 3 * DAY, total: 10, currency: 'usd' },
+						{ at: ENDED, total: 10, currency: 'usd' }
+					]
+				}
+			)
+		);
+
+		const [email] = enqueued();
+		expect(email?.template).toBe('lost-customer');
+		expect(timedSteps(email!.text)).toEqual([
+			'Signed up (Tue, Oct 6, 09:12)',
+			'Paid $10.00 (Thu, Oct 8, 14:30)',
+			'Sent 1 AI chat message (Tue, Nov 17, 14:30)',
+			'3 payments of $10.00 failed (Sat, Nov 28, 14:30)',
+			'Payment of $8.00 failed (Tue, Dec 1, 14:30)',
+			'Plan ended (Mon, Dec 7, 14:30)'
+		]);
+		expect(email!.text).toContain('  Fri, Dec 4, 14:30\n  Mon, Dec 7, 14:30');
+		expect(email!.text).toContain('60 d: paid to end of plan');
+	});
+
+	it('names the cancellation no email reported before the end', async () => {
+		const { lostRow, sendLost, enqueued } = setupSend();
+		installResend();
+		await sendLost(lostRow({ endedAt: ENDED, canceledAt: ENDED - 12 * DAY, reason: 'canceled' }));
+		expect(timedSteps(enqueued()[0]!.text).slice(-2)).toEqual([
+			'Canceled (Wed, Nov 25, 14:30)',
+			'Plan ended (Mon, Dec 7, 14:30)'
+		]);
+		expect(enqueued()[0]!.text).toContain('Access until Mon, Dec 7');
+	});
+
+	it.each(['payment_failed', 'canceled'] as const)(
+		'renders every locale in HTML and text for %s',
+		async (reason) => {
+			const customer = { name: `O'Brien <Ops>`, email: 'ops@example.com' };
+			const { lostRow, sendLost, enqueued } = setupSend({
+				customer,
+				admins: (['en', 'de', 'es', 'fr'] as const).map((locale) => ({
+					id: `admin_${locale}`,
+					email: `${locale}@example.com`,
+					locale
+				}))
+			});
+			installResend();
+
+			await sendLost(lostRow({ endedAt: ENDED, reason }));
+
+			expect(enqueued()).toHaveLength(4);
+			for (const email of enqueued()) {
+				const locale = email.to.split('@')[0] as keyof typeof COPY;
+				const { lost_customer: copy, customer_journey: journey } = COPY[locale].email;
+				const params = {
+					customer: customer.name,
+					duration: formatDuration(ENDED - PAID, locale),
+					plan: 'Pro',
+					days: '30',
+					timeZone: 'UTC'
+				};
+				expect(email.subject).toBe(fill(copy.subject[reason], params));
+				for (const text of [
+					copy.badge,
+					fill(copy.title, params),
+					fill(copy.footer, params),
+					journey.milestone.plan_ended,
+					copy.reason[reason]
+				]) {
+					expect(email.text).toContain(text);
+				}
+				expect(email.html).toContain(
+					fill(copy.title, { ...params, customer: 'O&#39;Brien &lt;Ops&gt;' })
+				);
+				expect(email.html).not.toContain('<Ops>');
+			}
+		}
+	);
+});
+
+describe('returning customer email from a seeded ledger row', () => {
+	const COPY = { en, de, es, fr };
+
+	it('covers the time since the earlier plan ended, in every locale', async () => {
+		const { seed, ledgerRow, send, enqueued } = setupSend({
+			admins: (['en', 'de', 'es', 'fr'] as const).map((locale) => ({
+				id: `admin_${locale}`,
+				email: `${locale}@example.com`,
+				locale
+			}))
+		});
+		const invoiceAt = PAID + 90 * DAY;
+		const previousEndedAt = PAID + 30 * DAY;
+		seed.captureAll();
+		seed.receipt(SIGNUP + HOUR);
+		seed.receipt(previousEndedAt + DAY);
+		installResend();
+
+		await send(ledgerRow({ previousEndedAt, payment: { invoiceAt } }));
+
+		expect(enqueued()).toHaveLength(4);
+		for (const email of enqueued()) {
+			const locale = email.to.split('@')[0] as keyof typeof COPY;
+			const { returning_customer: copy, customer_journey: journey } = COPY[locale].email;
+			const amount = email.subject.replace(
+				fill(copy.subject_monthly, {}).split('{amount}')[1]!,
+				''
+			);
+			expect(amount).toContain('10');
+			expect(email.text).toContain(copy.badge);
+			expect(email.text).toContain(journey.milestone.previous_plan_ended);
+			expect(email.text).toContain(
+				`${formatDuration(60 * DAY, locale)}: ${journey.milestone.previous_plan_to_paid}`
+			);
+		}
+		const { subject, text } = enqueued()[0]!;
+		expect(subject).toBe('Customer is back: Ada Lovelace, $10.00/mo');
+		expect(timedSteps(text)).toEqual([
+			'Signed up (Tue, Oct 6, 09:12)',
+			'Previous plan ended (Sat, Nov 7, 14:30)',
+			'Sent 1 AI chat message (Sun, Nov 8, 14:30)',
+			'Paid $10.00 (Wed, Jan 6, 14:30)'
+		]);
+	});
+
+	it('names no billing interval when the payment was for another plan', async () => {
+		const { ledgerRow, send, enqueued } = setupSend();
+		installResend();
+		await send(ledgerRow({ previousEndedAt: SIGNUP + DAY, currentPlanId: 'pro_annual' }));
+		expect(enqueued()[0]?.subject).toBe('Customer is back: Ada Lovelace, $10.00');
+	});
+});

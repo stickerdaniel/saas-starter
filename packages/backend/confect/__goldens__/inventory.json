@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "41dff47bd5d1eb94",
+	"digest": "e485d6e934fb28a8",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -15,14 +15,21 @@
 			"resolveAuditLogUser": ["public", "query", "Convex", "Confect"]
 		},
 		"admin/customerNotifications/admission": {
-			"admitObservation": ["internal", "mutation", "Convex", "Confect"]
+			"admitHistory": ["internal", "mutation", "Convex", "Confect"],
+			"admitObservation": ["internal", "mutation", "Convex", "Confect"],
+			"customersWithNews": ["internal", "query", "Convex", "Confect"]
 		},
 		"admin/customerNotifications/cancel": {
 			"cancelUnsentEmails": ["internal", "mutation", "Convex", "Confect"]
 		},
+		"admin/customerNotifications/observe": {
+			"observeCustomer": ["internal", "action", "Convex", "Confect"],
+			"observeDaily": ["internal", "action", "Convex", "Confect"]
+		},
 		"admin/customerNotifications/send": {
 			"enqueueRecipient": ["internal", "mutation", "Convex", "Confect"],
 			"sendCancellation": ["internal", "mutation", "Convex", "Confect"],
+			"sendLostCustomer": ["internal", "mutation", "Convex", "Confect"],
 			"sendNewCustomer": ["internal", "mutation", "Convex", "Confect"]
 		},
 		"admin/founderWelcome/mutations": {

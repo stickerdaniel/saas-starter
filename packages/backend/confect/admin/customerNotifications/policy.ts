@@ -29,10 +29,25 @@ export const NEW_CUSTOMER = { postPaymentMs: 0 };
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
- * The cancellation email. Its journey covers the `lookbackMs` before the
- * cancellation, starting no earlier than signup.
+ * The cancellation and the lost-customer email. Their journey covers the
+ * `lookbackMs` before the cancellation or the end of the plan, starting no
+ * earlier than signup.
  */
-export const CANCELLATION = { lookbackMs: 30 * DAY };
+export const LEAVING = { lookbackMs: 30 * DAY };
+
+/**
+ * How old a payment, a cancellation or an end may be when it is first seen and
+ * still be reported. It keeps an app that turns the emails on from reporting
+ * customers it lost long ago. A webhook read reports a running plan and its
+ * cancellation at any age.
+ */
+export const REPORT_WITHIN_MS = 7 * DAY;
+
+/**
+ * How long a cancellation or an end waits for declined charges Autumn could not
+ * serve. It outlasts one daily check, so a second one still finds them.
+ */
+export const DECLINED_CHARGES_WAIT_MS = 36 * 60 * 60 * 1000;
 
 /** At most this many recipients get one email. */
 export const MAX_RECIPIENTS = 20;

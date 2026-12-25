@@ -34,6 +34,11 @@
 		"function": "files/vacuum:deleteUnusedFiles",
 		"schedule": { "hours": 1, "type": "interval" }
 	},
+	"observeCustomerBilling": {
+		"args": [{ "attempt": 1 }],
+		"function": "admin/customerNotifications/observe:observeDaily",
+		"schedule": { "hours": 24, "type": "interval" }
+	},
 	"sampleAnonymousSupportRateLimits": {
 		"args": [{}],
 		"function": "support/rateLimitAlerts:sampleAnonymousRateLimits",

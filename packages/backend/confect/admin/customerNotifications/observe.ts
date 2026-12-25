@@ -4,17 +4,18 @@ import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import { Webhook } from 'svix';
 import { env } from '../../../convex/_generated/server';
 import { readCustomerBilling } from './autumnRead';
-import { normalizeCustomerBilling, type Current, type Payment } from './billing';
+import { normalizeCustomerBilling, type Current } from './billing';
 
 /**
  * The Autumn webhook (`/autumn-webhook`, delivered by Svix). A billing event
  * only says that something changed, so every accepted delivery reads the
- * customer from Autumn and admits what the read shows, before answering.
+ * customer from Autumn once before answering, and starts the longer read of the
+ * plan history (`observe.impl.ts`) for a customer with a payment or a plan.
  *
  * Svix redelivers on any non-2xx: 503 for anything a later attempt may fix,
  * and 400 for a payload this handler cannot use, which keeps it visible in
  * the Autumn dashboard. Admission is idempotent, so a lost acknowledgement or
- * a duplicate delivery joins the existing row.
+ * a duplicate delivery joins the existing rows.
  *
  * Logs carry a fixed code and at most the customer id; never the payload,
  * Autumn's response or an error, which may carry provider text.
@@ -25,7 +26,6 @@ const CUSTOMER_PRODUCTS_UPDATED = 'customer.products.updated';
 
 export type Observation = {
 	readonly userId: string;
-	readonly firstPayment: Payment | null;
 	readonly current: Current | null;
 	readonly observedAt: number;
 };
@@ -134,11 +134,10 @@ export const handleAutumnWebhook = <R>(
 			yield* logged('warn', { code: `billing_malformed_${observed.code}`, userId });
 			return respond(200);
 		}
-		if (!observed.firstPayment && !observed.current?.scheduledCancellation) return respond(200);
+		if (!observed.firstPayment && !observed.current) return respond(200);
 
 		const admitted = yield* admit({
 			userId,
-			firstPayment: observed.firstPayment,
 			current: observed.current,
 			observedAt
 		});

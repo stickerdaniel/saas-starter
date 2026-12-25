@@ -68,6 +68,16 @@ export default CronJobs.make()
 			{}
 		)
 	)
+	// Find customers won or lost while no billing webhook arrived, for the admin customer
+	// emails. Reads the plan lists from Autumn and writes only when an email is missing.
+	.add(
+		CronJob.make(
+			'observeCustomerBilling',
+			Duration.hours(24),
+			refs.internal.admin.customerNotifications.observe.observeDaily,
+			{ attempt: 1 }
+		)
+	)
 	// Email admins when a global anonymous support rate limit stays nearly used up.
 	// Reads three rate limit rows per run and writes only when a bucket changes state.
 	.add(

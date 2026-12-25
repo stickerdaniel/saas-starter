@@ -31,23 +31,59 @@ export type Payment = typeof PaymentSchema.Type;
 
 /**
  * The active eligible product. `scheduledCancellation` is set only while a
- * cancellation is scheduled and access has not ended yet.
+ * cancellation is scheduled and the plan still runs. It has no `accessUntil`
+ * when Autumn lists no end for the plan.
  */
 export const CurrentSchema = Schema.Struct({
 	planId: Schema.String,
 	interval: BillingIntervalSchema,
 	scheduledCancellation: Schema.optional(
-		Schema.Struct({ canceledAt: Schema.Number, accessUntil: Schema.Number })
+		Schema.Struct({ canceledAt: Schema.Number, accessUntil: Schema.optional(Schema.Number) })
 	)
 });
 export type Current = typeof CurrentSchema.Type;
 
-/** What a ledger row freezes: the payment that anchors the email and the product at admission. */
+/** One declined charge, with the total of the invoice it was for. */
+const FailedPaymentSchema = Schema.Struct({
+	at: Schema.Number,
+	total: Schema.Number,
+	currency: Schema.String
+});
+export type FailedPayment = typeof FailedPaymentSchema.Type;
+
+/** `canceledAt` is set when the plan ran on after the cancellation until `endedAt`. */
+const PlanEndSchema = Schema.Struct({
+	planId: Schema.String,
+	endedAt: Schema.Number,
+	canceledAt: Schema.optional(Schema.Number),
+	reason: Schema.Literals(['payment_failed', 'canceled'])
+});
+export type PlanEnd = typeof PlanEndSchema.Type;
+
+/**
+ * What a ledger row freezes: the payment that anchors the email, the product at
+ * admission or how it ended, the declined charges around a cancellation or an
+ * end, oldest first, and when an earlier paid plan of the same customer ended.
+ */
 export const FrozenBillingSchema = Schema.Struct({
 	firstPayment: PaymentSchema,
-	current: Schema.NullOr(CurrentSchema)
+	current: Schema.NullOr(CurrentSchema),
+	planEnd: Schema.optional(PlanEndSchema),
+	failedPayments: Schema.optional(Schema.mutable(Schema.Array(FailedPaymentSchema))),
+	previousEndedAt: Schema.optional(Schema.Number)
 });
 export type FrozenBilling = typeof FrozenBillingSchema.Type;
+
+/**
+ * One stretch of paid plans without a gap, from the start of the first to the
+ * end of the last or until now. `startedAt` never changes, so it names the
+ * period. A period without `planEnd` still runs.
+ */
+export const PaidPeriodSchema = Schema.Struct({
+	startedAt: Schema.Number,
+	billing: FrozenBillingSchema
+});
+export type PaidPeriod = typeof PaidPeriodSchema.Type;
 
 /**
  * Normalizing one Autumn customer read (API 1.2, `GET /customers/<id>` with
@@ -97,7 +133,7 @@ function isOccurrence(value: unknown, now: number): value is number {
 	return typeof value === 'number' && Number.isFinite(value) && value <= now + FUTURE_TOLERANCE_MS;
 }
 
-function isEligible(plans: EligiblePlans, id: unknown): id is string {
+export function isEligible(plans: EligiblePlans, id: unknown): id is string {
 	return typeof id === 'string' && Object.prototype.hasOwnProperty.call(plans, id);
 }
 

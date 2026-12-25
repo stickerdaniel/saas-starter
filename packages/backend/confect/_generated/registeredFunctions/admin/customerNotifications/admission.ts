@@ -16,5 +16,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  * @internal
  */
 export default {
+["admitHistory"]: RegisteredConvexFunction.register({ ...definitions["admitHistory"], handler: forward(definitions["admitHistory"].handler) }),
 ["admitObservation"]: RegisteredConvexFunction.register({ ...definitions["admitObservation"], handler: forward(definitions["admitObservation"].handler) }),
+["customersWithNews"]: RegisteredConvexFunction.register({ ...definitions["customersWithNews"], handler: forward(definitions["customersWithNews"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../../../admin/customerNotifications/admission.spec")["default"]>;

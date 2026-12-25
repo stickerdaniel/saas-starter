@@ -882,7 +882,13 @@
 				"signup_to_paid": "signup to paid",
 				"canceled": "Canceled",
 				"access_until": "Access until {date}",
-				"paid_to_canceled": "paid to canceled"
+				"paid_to_canceled": "paid to canceled",
+				"payment_failed": "Payment of {amount} failed",
+				"payments_failed": "{count} payments of {amount} failed",
+				"plan_ended": "Plan ended",
+				"previous_plan_ended": "Previous plan ended",
+				"paid_to_end": "paid to end of plan",
+				"previous_plan_to_paid": "last plan to payment"
 			},
 			"source": {
 				"aiChat": {
@@ -946,6 +952,13 @@
 			"journey_unavailable": "The customer journey could not be included in this email.",
 			"footer": "Times in {timeZone}. You're receiving this email because you have new customer notifications enabled."
 		},
+		"returning_customer": {
+			"badge": "Returning customer",
+			"preview": "Paid again after {duration}",
+			"subject_monthly": "Customer is back: {customer}, {amount}/mo",
+			"subject_yearly": "Customer is back: {customer}, {amount}/yr",
+			"subject_first_payment": "Customer is back: {customer}, {amount}"
+		},
 		"cancellation": {
 			"badge": "Cancellation",
 			"title": "{customer} canceled after {duration}",
@@ -953,6 +966,19 @@
 			"journey_unavailable": "The customer journey could not be included in this email.",
 			"footer": "Times in {timeZone}. Activity from the {days} days before the cancellation. You're receiving this email because you have cancellation notifications enabled.",
 			"footer_since_signup": "Times in {timeZone}. Activity since signup. You're receiving this email because you have cancellation notifications enabled."
+		},
+		"lost_customer": {
+			"badge": "Lost customer",
+			"title": "{plan} ended for {customer}",
+			"footer": "Times in {timeZone}. Activity from the {days} days before the plan ended. You're receiving this email because you have cancellation notifications enabled.",
+			"reason": {
+				"payment_failed": "The payment failed",
+				"canceled": "The plan was canceled"
+			},
+			"subject": {
+				"payment_failed": "{customer} lost after {duration}, payment failed",
+				"canceled": "{customer} lost after {duration}, plan canceled"
+			}
 		},
 		"rate_limit_alert": {
 			"description": "Signed-out visitors share this limit. It has been low for at least {minutes} minutes.",
