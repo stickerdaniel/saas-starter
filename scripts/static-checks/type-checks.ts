@@ -11,7 +11,7 @@ import {
 } from './layout';
 import { formatPathForDiagnostic, isMissingPathError, REPO_ROOT, toPosix } from './paths';
 import { runCommand } from './process';
-import { fail, printHeader } from './report';
+import { fail, note, printHeader } from './report';
 import { TYPE_CHECKS } from './routes';
 import { commandLine, type CheckRun } from './run';
 
@@ -185,8 +185,8 @@ async function checkTypeCoverage<O extends Owner>(run: CheckRun<O>): Promise<voi
 				'  recognized here; verify it with the whole-project `bun scripts/static-checks.ts --scope types`.'
 		);
 	}
-	console.log(`${sources.length} named source file(s) are read by a type-checked project`);
-	console.log('\n');
+	note(`${sources.length} named source file(s) are read by a type-checked project`);
+	note('\n');
 }
 
 /** The type checks after svelte-check and create-saas-starter, in the order they run. */
@@ -219,7 +219,7 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 	printHeader(run.step++, 'Build emails');
 	await runCommand(...commandLine(layout, layout.tasks['build-emails']));
 	ledger.ran('build-emails');
-	console.log('\n');
+	note('\n');
 
 	printHeader(run.step++, 'Type checking');
 	{
@@ -234,7 +234,7 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 				NODE_OPTIONS: '--max-old-space-size=8192'
 			}));
 		if (!ran) {
-			console.log('No TypeScript/Svelte files to check');
+			note('No TypeScript/Svelte files to check');
 			ledger.ran('svelte-check', 0);
 		} else {
 			// svelte-check is tsconfig-driven: the routed files decide whether it runs, then it
@@ -242,7 +242,7 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			ledger.ran('svelte-check', 'project');
 		}
 	}
-	console.log('\n');
+	note('\n');
 
 	// create-saas-starter has a separate NodeNext project and also owns the shared
 	// Windows process helper. App svelte-check deliberately excludes the package.
@@ -250,16 +250,16 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 	{
 		const files = ledger.filesFor('cli-types');
 		if (run.creatorState === 'absent') {
-			console.log('Generated project has no creator package');
+			note('Generated project has no creator package');
 			ledger.skipped('cli-types', 'creator package removed by setup');
 		} else if ((!scopedMode || files.length > 0) && (await runTypeCheck('cli-types', files))) {
 			ledger.ran('cli-types', 'project');
 		} else {
-			console.log('No create-saas-starter TypeScript inputs to check');
+			note('No create-saas-starter TypeScript inputs to check');
 			ledger.ran('cli-types', 0);
 		}
 	}
-	console.log('\n');
+	note('\n');
 
 	for (const { check, title, none } of PROJECT_TYPE_STEPS) {
 		printHeader(run.step++, title);
@@ -267,15 +267,15 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 		if ((!scopedMode || files.length > 0) && (await runTypeCheck(check, files))) {
 			ledger.ran(check, 'project');
 		} else {
-			console.log(none);
+			note(none);
 			ledger.ran(check, 0);
 		}
-		console.log('\n');
+		note('\n');
 	}
 
 	// Validate through the public constructor without credentials or remote operations.
 	printHeader(run.step, 'Autumn config');
 	await runCommand(...commandLine(layout, layout.tasks['Autumn config']));
 	ledger.ran('Autumn config');
-	console.log('\n');
+	note('\n');
 }

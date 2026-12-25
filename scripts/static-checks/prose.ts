@@ -9,7 +9,7 @@ import {
 } from '../english-policy/content';
 import type { ProseFile, startProseWorkers } from '../english-policy/workers';
 import { isIgnoredPath, REPO_ROOT } from './paths';
-import { colors, fail, printHeader } from './report';
+import { colors, fail, note, printHeader, showTitle } from './report';
 import { CHECKOUT_ROUTED, ROUTES, type Routed, type Routes } from './routes';
 import type { CheckRun } from './run';
 
@@ -64,12 +64,13 @@ export async function checkLiteralControlCharacters<O extends Owner>(
 		violations.push(...literalControlCharacterViolations(file, text));
 	}
 	if (violations.length > 0) {
+		showTitle();
 		for (const violation of violations) console.error(`${colors.red}${violation}${colors.reset}`);
 		fail(`Found ${violations.length} literal control character violation(s).`);
 	}
-	console.log(`Scanned ${files.length} Markdown/text files — no literal control characters found`);
+	note(`Scanned ${files.length} Markdown/text files — no literal control characters found`);
 	run.ledger.ran('literal-control-char', files.length);
-	console.log('\n');
+	note('\n');
 }
 
 /**
@@ -89,6 +90,7 @@ export async function checkEnglishProse<O extends Owner>(
 		run.routed.proseKind
 	);
 	const findings = await (started?.findings() ?? englishProseFindings(files));
+	if (findings.length > 0) showTitle();
 	for (const finding of findings) {
 		console.error(
 			`${colors.red}${sanitizeTerminalField(formatEnglishFinding(finding))}${colors.reset}`
@@ -97,7 +99,7 @@ export async function checkEnglishProse<O extends Owner>(
 	if (findings.length > 0) {
 		fail(`Found ${findings.length} clear non-English prose violation(s).`);
 	}
-	console.log(`Scanned ${files.length} files — no clear non-English prose found`);
+	note(`Scanned ${files.length} files — no clear non-English prose found`);
 	run.ledger.ran('english-prose', files.length);
-	console.log('\n');
+	note('\n');
 }

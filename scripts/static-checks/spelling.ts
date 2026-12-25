@@ -1,7 +1,8 @@
 import type { Owner } from '../../.agents/skills/upstream-sync/layout/v3';
+import { NOT_INSTALLED } from './ledger';
 import { isIgnoredPath } from './paths';
 import { runCommand } from './process';
-import { colors, fail, printHeader } from './report';
+import { colors, fail, note, printHeader } from './report';
 import { ROUTES, type Routes } from './routes';
 import type { CheckRun } from './run';
 
@@ -23,7 +24,7 @@ export async function checkSpelling<O extends Owner>(run: CheckRun<O>): Promise<
 			: spellcheckFiles(run.fullExistingPaths, run.routed.routes);
 
 		if (files.length === 0) {
-			console.log('No files to spell check');
+			note('No files to spell check');
 		} else {
 			// Batches stay below command line length limits
 			const chunkSize = 100;
@@ -35,15 +36,9 @@ export async function checkSpelling<O extends Owner>(run: CheckRun<O>): Promise<
 	} else if (run.ciMode) {
 		fail('ERROR: misspell is required in CI but not installed');
 	} else {
-		console.log(
-			`${colors.yellow}WARNING: misspell not installed (skipping spell check)${colors.reset}`
-		);
-		console.log('Install with: go install github.com/client9/misspell/cmd/misspell@latest');
-		ledger.skipped(
-			'misspell',
-			'not installed',
-			scopedMode && ledger.filesFor('misspell').length > 0
-		);
+		note(`${colors.yellow}WARNING: misspell not installed (skipping spell check)${colors.reset}`);
+		note('Install with: go install github.com/client9/misspell/cmd/misspell@latest');
+		ledger.skipped('misspell', NOT_INSTALLED, scopedMode && ledger.filesFor('misspell').length > 0);
 	}
-	console.log('\n');
+	note('\n');
 }

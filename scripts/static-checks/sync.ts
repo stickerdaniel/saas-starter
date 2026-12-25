@@ -4,7 +4,7 @@ import type { Owner } from '../../.agents/skills/upstream-sync/layout/v3';
 import { withSvelteKitSyncLock } from '../../apps/web/scripts/svelte-kit-sync-lock';
 import { REPO_ROOT } from './paths';
 import { runCommand } from './process';
-import { fail, printHeader } from './report';
+import { fail, note, printHeader } from './report';
 import { commandLine, type CheckRun } from './run';
 
 /** Printed while another process syncs this checkout; the guard test waits for it. */
@@ -49,5 +49,5 @@ export async function syncSvelteKit<O extends Owner>(run: CheckRun<O>): Promise<
 		() => console.log(SVELTE_KIT_SYNC_WAIT_MESSAGE)
 	);
 	run.ledger.ran('svelte-kit sync');
-	console.log('\n');
+	note('\n');
 }

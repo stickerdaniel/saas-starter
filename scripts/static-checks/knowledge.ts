@@ -4,7 +4,7 @@ import { formatPolicyFinding } from '../knowledge-policy/policy';
 import { runKnowledgePolicy } from '../knowledge-policy/repository';
 import { sanitizeTerminalField } from '../terminal-output';
 import { REPO_ROOT } from './paths';
-import { printHeader } from './report';
+import { note, printHeader, showTitle } from './report';
 import type { CheckRun } from './run';
 
 export function checkKnowledgePlacement<O extends Owner>(run: CheckRun<O>): void {
@@ -21,6 +21,7 @@ export function checkKnowledgePlacement<O extends Owner>(run: CheckRun<O>): void
 		policy: knowledgePolicy,
 		scope: policyScope
 	});
+	if (result.findings.length > 0) showTitle();
 	for (const policyFinding of result.findings) {
 		const line = sanitizeTerminalField(formatPolicyFinding(policyFinding));
 		console[policyFinding.severity === 'error' ? 'error' : 'warn'](`  ${line}`);
@@ -28,7 +29,7 @@ export function checkKnowledgePlacement<O extends Owner>(run: CheckRun<O>): void
 	const errors = result.findings.filter((item) => item.severity === 'error').length;
 	const warnings = result.findings.length - errors;
 	const scopeNote = result.escalatedFromFiles ? ' (files scope escalated to full)' : '';
-	console.log(
+	note(
 		`Scanned ${result.filesEvaluated} knowledge-bearing files${scopeNote}: ` +
 			`${errors} error(s), ${warnings} warning(s)`
 	);
@@ -42,5 +43,5 @@ export function checkKnowledgePlacement<O extends Owner>(run: CheckRun<O>): void
 		run.scopedMode ? ledger.filesFor('knowledge-placement').length : result.filesEvaluated
 	);
 	if (errors > 0) process.exit(1);
-	console.log('');
+	note();
 }

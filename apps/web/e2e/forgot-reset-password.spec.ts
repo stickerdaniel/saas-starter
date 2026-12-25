@@ -2,7 +2,6 @@ import { waitForAuthenticated } from './utils/auth';
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './utils/test';
 import fs from 'fs';
-import path from 'path';
 import { fileURLToPath } from 'url';
 import 'varlock/auto-load';
 import { ConvexHttpClient } from 'convex/browser';

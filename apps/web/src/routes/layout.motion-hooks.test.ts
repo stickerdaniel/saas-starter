@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -8,8 +7,6 @@ import { fileURLToPath } from 'node:url';
  * outside it, a tap on a touch screen leaves the chevron and arms stuck in their
  * hover pose.
  */
-
-const root = join(import.meta.dirname, '../..');
 
 function blockBody(source: string, marker: string, from = 0): string {
 	const markerIndex = source.indexOf(marker, from);

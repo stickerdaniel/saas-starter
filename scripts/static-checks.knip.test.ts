@@ -976,6 +976,65 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		}
 	}, 45_000);
 
+	describe('output of a staged lint run', () => {
+		const ESLINT = { command: 'bun', args: ['eslint', LINTED_SOURCE] };
+		const OXLINT = ['oxlint', '--format', 'unix'];
+		const OXLINT_ERRORS = { command: 'bun', args: [...OXLINT, '--quiet'] };
+		const OXLINT_FILES = {
+			command: 'bun',
+			args: [...OXLINT, '--no-error-on-unmatched-pattern', '--', LINTED_SOURCE]
+		};
+
+		function runStaged(...responses: object[]) {
+			const checkout = createCheckerClone();
+			try {
+				writeFileSync(path.join(checkout.repository, LINTED_SOURCE), 'export const fixture = 1;\n');
+				runFixtureGit(checkout.repository, ['add', '--', LINTED_SOURCE]);
+				checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify(responses);
+				// Every step on Actions prints the markers that stop workflow commands. A commit runs
+				// on a developer's machine.
+				checkout.env.GITHUB_ACTIONS = 'false';
+				return runChecker(checkout, ['--staged', '--scope', 'lint']);
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		}
+
+		it('is one line when no step reports anything', () => {
+			const result = runStaged();
+			expect(result.status, result.stderr).toBe(0);
+			expect(result.stderr).toBe('');
+			expect(result.stdout).toBe('All checks passed! 1 staged file(s) (lint)\n');
+		}, 45_000);
+
+		it('keeps every warning about a staged file', () => {
+			const result = runStaged(
+				{ ...ESLINT, status: 0, stdout: `${LINTED_SOURCE}: eslint warning\n` },
+				{ ...OXLINT_FILES, status: 0, stdout: `${LINTED_SOURCE}: oxlint warning\n` }
+			);
+			expect(result.status, result.stderr).toBe(0);
+			expect(result.stdout).toBe(
+				`7. ESLint\n${LINTED_SOURCE}: eslint warning\n` +
+					`8. oxlint\n${LINTED_SOURCE}: oxlint warning\n` +
+					'All checks passed! 1 staged file(s) (lint)\n'
+			);
+		}, 45_000);
+
+		it.each([
+			['ESLint', '7. ESLint', ESLINT],
+			['oxlint in any file of the project', '8. oxlint', OXLINT_ERRORS]
+		])(
+			'starts with the error of %s',
+			(_check, title, command) => {
+				const result = runStaged({ ...command, status: 1, stdout: 'the lint error\n' });
+				expect(result.status, result.stderr).toBe(1);
+				expect(result.stdout).toBe(`${title}\nthe lint error\n`);
+				expect(result.stderr).toBe(`Command failed: bun ${command.args.join(' ')}\n`);
+			},
+			45_000
+		);
+	});
+
 	it.each(['unset', 'unspecified'])(
 		'rejects a literal %s clean driver before staged checker dispatch',
 		(driver) => {

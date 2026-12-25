@@ -5,7 +5,7 @@ import { sanitizeTerminalField } from '../terminal-output';
 import { CONFIG } from './config';
 import type { CheckLayout, OwnerChecks } from './layout';
 import { REPO_ROOT, toPosix } from './paths';
-import { colors, printHeader } from './report';
+import { colors, note, printHeader, showTitle } from './report';
 import type { CheckRun } from './run';
 
 /**
@@ -128,13 +128,14 @@ export async function checkBannedPatterns<O extends Owner>(run: CheckRun<O>): Pr
 	}
 
 	if (violations.length > 0) {
+		showTitle();
 		console.error(`${colors.red}Found ${violations.length} banned pattern(s):${colors.reset}`);
 		for (const violation of violations) {
 			console.error(`  ${sanitizeTerminalField(violation)}`);
 		}
 		process.exit(1);
 	}
-	console.log(`Scanned ${filesToScan.length} files — no banned patterns found`);
+	note(`Scanned ${filesToScan.length} files — no banned patterns found`);
 	run.ledger.ran('banned-patterns', filesToScan.length);
-	console.log('\n');
+	note('\n');
 }

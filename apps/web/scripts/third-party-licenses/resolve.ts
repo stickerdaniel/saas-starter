@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CatalogueEntry } from '../../src/lib/licenses/catalogue';
 import type { PackageOverride, ThirdPartyLicensesConfig } from './config';
-import { normalizeNoticeText, renderGeneratedNotice } from './generated';
+import { normalizeNoticeText, renderGeneratedNotice } from './generated.ts';
 
 /** A module id or file that ships in the public output, with its component label. */
 export interface ShippedInput {

@@ -1,9 +1,11 @@
 import { isIgnoredPath } from './paths';
-import { colors, fail } from './report';
+import { colors, fail, isBrief, RULE } from './report';
 import { CHECK_IDS, TYPE_CHECKS, type CheckId, type Routes } from './routes';
 
 /** Source extensions a TypeScript program can read, plus Svelte components. */
 const TYPE_SOURCE = /\.(?:[cm]?[jt]sx?|svelte)$/;
+
+export const NOT_INSTALLED = 'not installed';
 
 export type Mode = 'files' | 'staged' | 'full';
 
@@ -140,6 +142,15 @@ export class Ledger {
 		console.log(`${colors.yellow}NO WORK: ${honest.join('; ')}.${colors.reset}`);
 	}
 
+	/** Names each check that covers a file of this run but could not start on this machine. */
+	unavailable(): void {
+		for (const [id, outcome] of this.outcomes) {
+			if (outcome.kind === 'skipped' && outcome.suppressed && outcome.reason === NOT_INSTALLED) {
+				console.log(`${colors.yellow}Skipped ${id}: ${outcome.reason}${colors.reset}`);
+			}
+		}
+	}
+
 	summary(): void {
 		for (const [id, outcome] of this.outcomes) {
 			const detail =
@@ -161,9 +172,16 @@ export class Ledger {
 /** The only path to a zero exit code. */
 export function finish(ledger: Ledger, scopeLabel: string): void {
 	ledger.assertWorkPerformed(scopeLabel);
-	console.log('======================================================');
-	console.log(`${colors.green}All checks passed!${colors.reset}`);
-	ledger.summary();
-	console.log('======================================================');
+	if (isBrief()) {
+		console.log(
+			`${colors.green}All checks passed!${colors.reset} ${ledger.named} staged file(s) (${scopeLabel})`
+		);
+		ledger.unavailable();
+	} else {
+		console.log(RULE);
+		console.log(`${colors.green}All checks passed!${colors.reset}`);
+		ledger.summary();
+		console.log(RULE);
+	}
 	process.exitCode = 0;
 }
