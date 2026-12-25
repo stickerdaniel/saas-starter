@@ -275,6 +275,7 @@ jobs:
           docker network create --driver overlay --attachable "$NETWORK"
           docker build --provenance=false -f docker/previews.Dockerfile -t "$PROXY" docker
           docker run -d --name "$PROXY" --restart always \
+            --log-driver local --log-opt max-size=20m --log-opt max-file=5 \
             --network "$NETWORK" --dns 127.0.0.1 -p 127.0.0.1:8088:8088 \
             --network-alias convex-site-slot-1.localhost --network-alias convex-site-slot-2.localhost \
             -e PREVIEW_HOST_PATTERN='localhost' -e PREVIEW_PREFIX="$PRODUCT" -e PREVIEW_PORT=8088 \
