@@ -1,16 +1,18 @@
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-import { createDeploymentExecution, DeploymentError, type DeploymentExecution } from './execution';
+import {
+	createDeploymentExecution,
+	DeploymentError,
+	stageFailure,
+	type DeploymentExecution
+} from './execution';
 
 /**
  * The entrypoint reports a failure once, without raw provider errors. A message
  * carries a command capture only where its step opted in with `showOutput`.
  */
-export function reportCliFailure(error: unknown): void {
-	console.error(
-		error instanceof DeploymentError
-			? `[${error.code}] ${error.message}`
-			: 'Deployment failed unexpectedly.'
-	);
+export function reportCliFailure(stage: string, error: unknown): void {
+	const failure = stageFailure(stage, error);
+	console.error(`[${failure.code}] ${failure.message}`);
 }
 
 /** Keep handlers installed until the runner has settled its children, then release them. */
@@ -42,13 +44,14 @@ export function parseGateArgs<const T extends ParseArgsOptionsConfig>(
 }
 
 export async function runGate(
+	stage: string,
 	gate: (execution: DeploymentExecution) => Promise<void>
 ): Promise<void> {
 	await withCliSignals(async (signal) => {
 		try {
 			await gate(createDeploymentExecution({ signal }));
 		} catch (error) {
-			reportCliFailure(error);
+			reportCliFailure(stage, error);
 			process.exitCode = 1;
 		}
 	});

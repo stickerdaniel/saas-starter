@@ -1,6 +1,6 @@
 import { parseGateArgs, runGate } from './cli';
 import { checkManagedEnv, checkPreviewEnv, type ManagedConvexEnv } from './convex-env';
-import { checkAborted, DeploymentError, type DeploymentExecution } from './execution';
+import { checkAborted, DeploymentError, runStage, type DeploymentExecution } from './execution';
 import { prepareAiChatHistory, prepareOrganizations } from './migrations';
 import { selectedDeployment, targetFromEnvironment, type ConvexTarget } from './target';
 
@@ -16,11 +16,15 @@ export async function afterPush(
 	options: AfterPushOptions
 ): Promise<void> {
 	checkAborted(execution.signal);
-	if (options.previewSiteUrl !== null)
-		await checkPreviewEnv(options.target, options.previewSiteUrl, execution, options.requireSeed);
-	if (options.managed) await checkManagedEnv(options.target, options.managed, execution);
-	await prepareAiChatHistory(options.target, execution);
-	await prepareOrganizations(options.target, execution);
+	const { target, previewSiteUrl, managed } = options;
+	if (previewSiteUrl !== null)
+		await runStage('preview environment check', () =>
+			checkPreviewEnv(target, previewSiteUrl, execution, options.requireSeed)
+		);
+	if (managed)
+		await runStage('managed environment check', () => checkManagedEnv(target, managed, execution));
+	await runStage('AI history migration', () => prepareAiChatHistory(target, execution));
+	await runStage('organization migration', () => prepareOrganizations(target, execution));
 	checkAborted(execution.signal);
 }
 
@@ -62,7 +66,7 @@ export function afterPushOptions(
 }
 
 if (import.meta.main) {
-	await runGate((execution) =>
+	await runGate('after push', (execution) =>
 		afterPush(execution, afterPushOptions(process.argv.slice(2), execution.env))
 	);
 }

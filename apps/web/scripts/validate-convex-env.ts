@@ -169,7 +169,7 @@ export async function main(
 if (import.meta.main) {
 	await withCliSignals((signal) => main(undefined, createDeploymentExecution({ signal }))).catch(
 		(error) => {
-			reportCliFailure(error);
+			reportCliFailure('Convex environment check', error);
 			process.exitCode = 1;
 		}
 	);

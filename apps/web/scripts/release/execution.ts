@@ -15,12 +15,36 @@ export type ExecutionControls = Pick<CommandSpec, 'signal' | 'timeoutMs'>;
 
 export class DeploymentError extends Error {
 	constructor(
-		readonly code: 'configuration' | 'command_failed' | 'aborted' | 'timed_out',
+		readonly code: 'configuration' | 'command_failed' | 'aborted' | 'timed_out' | 'unexpected',
 		message: string,
 		readonly exitCode?: number
 	) {
 		super(message);
 		this.name = 'DeploymentError';
+	}
+}
+
+const ERROR_CLASS_NAME = /^(?:[A-Z][A-Za-z]{0,60})?(?:Error|Exception)$/;
+
+/**
+ * Names the stage and the error class of a failure no stage expected. The text
+ * and the cause of the error can hold secrets, addresses or provider answers,
+ * so the result carries neither.
+ */
+export function stageFailure(stage: string, error: unknown): DeploymentError {
+	if (error instanceof DeploymentError) return error;
+	const name = error instanceof Error && ERROR_CLASS_NAME.test(error.name) ? error.name : null;
+	return new DeploymentError(
+		'unexpected',
+		`Deployment failed unexpectedly at stage "${stage}"${name ? ` with ${name}` : ''}.`
+	);
+}
+
+export async function runStage<T>(stage: string, work: () => Promise<T>): Promise<T> {
+	try {
+		return await work();
+	} catch (error) {
+		throw stageFailure(stage, error);
 	}
 }
 

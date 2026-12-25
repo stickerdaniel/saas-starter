@@ -7,6 +7,7 @@ import {
 	checkAborted,
 	DeploymentError,
 	requireCommand,
+	runStage,
 	type DeploymentExecution
 } from './execution';
 import { hostedTarget, selfHostedTarget, WEB_ROOT, type ConvexTarget } from './target';
@@ -37,14 +38,19 @@ export async function prepare(
 	options: PrepareOptions
 ): Promise<void> {
 	checkAborted(execution.signal);
-	if (options.production)
-		await validateConvexEnv(options.production, 'production', execution, options.managed);
+	const { production } = options;
+	if (production)
+		await runStage('production environment check', () =>
+			validateConvexEnv(production, 'production', execution, options.managed)
+		);
 	checkAborted(execution.signal);
-	const emails = await execution.run({
-		command: 'bun',
-		args: ['run', '--filter', '@repo/emails', 'build:emails'],
-		cwd: WEB_ROOT
-	});
+	const emails = await runStage('email templates', () =>
+		execution.run({
+			command: 'bun',
+			args: ['run', '--filter', '@repo/emails', 'build:emails'],
+			cwd: WEB_ROOT
+		})
+	);
 	requireCommand(
 		emails,
 		'Failed to generate the email templates. Run `bun run --filter @repo/emails build:emails` to see the template errors.'
@@ -58,9 +64,9 @@ export async function prepare(
 			`The backend imports generated files that do not exist: ${missing.join(', ')}.`
 		);
 	checkAborted(execution.signal);
-	await (options.confectPreflight ?? confectPreflight)(BACKEND_ROOT, {
-		signal: execution.signal
-	});
+	await runStage('Confect codegen', () =>
+		(options.confectPreflight ?? confectPreflight)(BACKEND_ROOT, { signal: execution.signal })
+	);
 	checkAborted(execution.signal);
 }
 
@@ -88,7 +94,7 @@ export function prepareOptions(args: readonly string[], env: NodeJS.ProcessEnv):
 }
 
 if (import.meta.main) {
-	await runGate((execution) =>
+	await runGate('prepare', (execution) =>
 		prepare(execution, prepareOptions(process.argv.slice(2), execution.env))
 	);
 }
