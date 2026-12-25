@@ -262,13 +262,13 @@ The VM runs Ubuntu on amd64 and accepts no connection from outside. A Cloudflare
 
 Read the host key on the VM, as the script prints it. `ssh-keyscan` cannot reach the VM, and a key read through the tunnel proves nothing about the machine behind it.
 
-`bun infra/stage-info.ts --stage selfhost-pr-1` prints the names of the proxy commands as `network`, `proxy-container` and `product`. `PREVIEW_HOST_PATTERN` is the preview domain as a regular expression, with escaped dots.
+`bun infra/stage-info.ts --stage selfhost-pr-1` prints the names of the proxy commands as `network`, `proxy-container` and `product`. `PREVIEW_HOST_PATTERN` is the preview domain as a regular expression, with escaped dots. Without `--dns 127.0.0.1`, a slow DNS server holds up every preview.
 
 ```bash
 docker network create --driver overlay --attachable saas-starter-previews
 docker build --provenance=false -f docker/previews.Dockerfile -t saas-starter-previews-proxy docker
 docker run -d --name saas-starter-previews-proxy --restart always \
-  --network saas-starter-previews -p 127.0.0.1:8088:8088 \
+  --network saas-starter-previews --dns 127.0.0.1 -p 127.0.0.1:8088:8088 \
   -e PREVIEW_HOST_PATTERN='example-previews\.dev' -e PREVIEW_PREFIX=saas-starter -e PREVIEW_PORT=8088 \
   saas-starter-previews-proxy
 ```

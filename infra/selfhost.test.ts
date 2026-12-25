@@ -1578,6 +1578,7 @@ describe('shared preview host', () => {
 			const verdict = unservedHosts({
 				unknown: Array(3).fill({ status: 503, body: '' }),
 				webMs: 2_040,
+				outsideName: 'unknown',
 				stageNames: Array(3).fill({ status: 404, body: '' }),
 				foreign: { status: 404, body: '' }
 			});
@@ -1588,6 +1589,7 @@ describe('shared preview host', () => {
 			const verdict = unservedHosts({
 				unknown: [503, 404, 503].map((status) => ({ status, body: '' })),
 				webMs: 2_040,
+				outsideName: 'unknown',
 				stageNames: Array(3).fill({ status: 404, body: '' }),
 				foreign: { status: 404, body: '' }
 			});
@@ -1596,13 +1598,14 @@ describe('shared preview host', () => {
 			]);
 		});
 
-		it('fails a slow catch-all that serves a stage', () => {
+		it('fails a slow catch-all that serves a stage and asks an outside DNS server', () => {
 			const served = { status: 200, body: '<html>' };
 			expect(
 				failing(
 					unservedHosts({
 						unknown: [served, served, served],
 						webMs: 12_230,
+						outsideName: '104.20.23.154  example.com',
 						stageNames: [served, served, served],
 						foreign: served
 					})
@@ -1610,6 +1613,7 @@ describe('shared preview host', () => {
 			).toEqual([
 				'3 hosts of a stage that does not run answered 200, 200, 200',
 				'web app of a stage that does not run answered after 12230 ms',
+				'example.com inside the proxy is 104.20.23.154  example.com',
 				'3 hosts with the name of a running stage answered 200, 200, 200',
 				'foreign domain answered 200'
 			]);
