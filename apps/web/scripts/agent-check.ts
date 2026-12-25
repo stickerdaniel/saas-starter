@@ -41,6 +41,7 @@ async function main(): Promise<number> {
 			const generated = await runCommand({
 				command: process.execPath,
 				args: ['run', '--cwd', path.join(checkout.repository, workspace!), script!],
+				env: { DO_NOT_TRACK: '1' },
 				signal: interrupt.signal
 			});
 			if (!generated.ok) {
@@ -53,11 +54,13 @@ async function main(): Promise<number> {
 			args: [
 				fileURLToPath(import.meta.resolve('./agent-check/conversation.ts')),
 				backend,
-				checkout.directory
+				checkout.directory,
+				String(process.pid)
 			],
 			// `CI` keeps the Convex CLI from reporting to Sentry, `DISABLE_BEACON` the backend from
-			// reporting to Convex.
+			// reporting to Convex, `DO_NOT_TRACK` Varlock from reporting to its own service.
 			env: {
+				DO_NOT_TRACK: '1',
 				CI: '1',
 				DISABLE_BEACON: 'true',
 				TMPDIR: checkout.directory,

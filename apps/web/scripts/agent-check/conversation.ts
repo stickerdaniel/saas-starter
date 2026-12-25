@@ -37,8 +37,7 @@ const installed = (name: string): string =>
 		.version;
 
 /** Ends this process group once the command that owns it is gone and can no longer do so. */
-function endWithOwner(directory: string) {
-	const owner = process.ppid;
+function endWithOwner(owner: number, directory: string) {
 	setInterval(() => {
 		if (process.ppid === owner || process.platform === 'win32') return;
 		rmSync(directory, { recursive: true, force: true });
@@ -188,8 +187,11 @@ async function converse(call: Call) {
 	console.log(`ok  ${stored.length} messages are stored, the stopped reply with its text`);
 }
 
-const [projectDir, directory] = process.argv.slice(2);
-endWithOwner(required(directory, 'run directory'));
+const [projectDir, directory, owner] = process.argv.slice(2);
+endWithOwner(
+	Number(required(owner, 'process id of the owner')),
+	required(directory, 'run directory')
+);
 console.log(
 	`@convex-dev/agent ${installed('@convex-dev/agent')}, ai ${installed('ai')}, convex ${installed('convex')}`
 );
