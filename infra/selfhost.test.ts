@@ -107,26 +107,34 @@ describe('first release (V1)', () => {
 	} as const;
 
 	it('passes the head served through the proxy with a backend that answers', () => {
-		expect(passed(firstRelease({ sha: SHA, served: SHA, query }))).toBe(true);
+		expect(passed(firstRelease({ sha: SHA, served: SHA, encoding: 'zstd', query }))).toBe(true);
 	});
 
 	it('fails a proxy that points at another service', () => {
-		expect(failing(firstRelease({ sha: SHA, served: null, query }))).toEqual([
+		expect(failing(firstRelease({ sha: SHA, served: null, encoding: 'zstd', query }))).toEqual([
 			'version.json serves nothing'
+		]);
+	});
+
+	it('fails a proxy that sends the page uncompressed', () => {
+		expect(failing(firstRelease({ sha: SHA, served: SHA, encoding: null, query }))).toEqual([
+			'the landing page arrives with content-encoding none'
 		]);
 	});
 
 	it('fails a backend whose Node action does not run', () => {
 		const node = { kind: 'not served', detail: 'answered 500' } as const;
-		expect(failing(firstRelease({ sha: SHA, served: SHA, query, node }))).toEqual([
-			'Node action answered 500'
-		]);
+		expect(failing(firstRelease({ sha: SHA, served: SHA, encoding: 'zstd', query, node }))).toEqual(
+			['Node action answered 500']
+		);
 		const isolate = { kind: 'value', value: null } as const;
-		expect(failing(firstRelease({ sha: SHA, served: SHA, query, node: isolate }))).toEqual([
-			'Node action answered null'
-		]);
+		expect(
+			failing(firstRelease({ sha: SHA, served: SHA, encoding: 'zstd', query, node: isolate }))
+		).toEqual(['Node action answered null']);
 		const ran = { kind: 'value', value: 'node v22.21.1' } as const;
-		expect(failing(firstRelease({ sha: SHA, served: SHA, query, node: ran }))).toEqual([]);
+		expect(
+			failing(firstRelease({ sha: SHA, served: SHA, encoding: 'zstd', query, node: ran }))
+		).toEqual([]);
 	});
 
 	it('fails a release that serves another image than the passed one', () => {
@@ -136,6 +144,7 @@ describe('first release (V1)', () => {
 				firstRelease({
 					sha: SHA,
 					served: SHA,
+					encoding: 'zstd',
 					query,
 					image: { expected: passedImage, actual: 'saas-starter-selfhost-external-web:2' }
 				})
