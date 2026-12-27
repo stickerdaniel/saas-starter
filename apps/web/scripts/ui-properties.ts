@@ -1046,18 +1046,13 @@ const command = Command.make(
 		),
 		checkout: Flag.String('checkout').pipe(
 			Flag.withMetavar('directory'),
-			Flag.optional,
-			Flag.withDescription('Repository root whose HEAD a plant run copies')
+			Flag.withDescription('Repository root whose HEAD a plant run copies. The last one counts'),
+			Flag.atLeast(0),
+			Flag.map((directories) => directories.at(-1))
 		)
 	},
-	handler(async ({ plantName, checkout, ...input }) => {
-		process.exit(
-			await explore({
-				...input,
-				plantName: Option.getOrUndefined(plantName),
-				checkout: Option.getOrUndefined(checkout)
-			})
-		);
+	handler(async ({ plantName, ...input }) => {
+		process.exit(await explore({ ...input, plantName: Option.getOrUndefined(plantName) }));
 	})
 ).pipe(Command.withDescription('Explore a surface of the local test stack for broken properties.'));
 
