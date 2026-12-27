@@ -38,7 +38,6 @@ const RUNS = {
 	'dev:backend:cloud': ['run', '--cwd', 'apps/web', 'dev:backend:cloud'],
 	'dev:cloud': ['run', '--cwd', 'apps/web', 'dev:cloud']
 } as const satisfies Record<string, readonly string[]>;
-const WORKSPACE_PREFIX = /^@repo\/web [\w:]+: /;
 
 type Script = keyof typeof RUNS;
 
@@ -165,8 +164,6 @@ type DevCase = {
 	started: Command[];
 };
 
-const outputLine = (line: string) => line.replace(WORKSPACE_PREFIX, '').trimEnd();
-
 function startCommand(dev: DevCase, script: Script, env: NodeJS.ProcessEnv): Command {
 	const child = spawn(testExecutable('bun'), RUNS[script], {
 		cwd: dev.repository,
@@ -190,7 +187,7 @@ function startCommand(dev: DevCase, script: Script, env: NodeJS.ProcessEnv): Com
 		stream?.on('data', (chunk: string) => {
 			const parts = (rest + chunk).split('\n');
 			rest = parts.pop() ?? '';
-			lines.push(...parts.map(outputLine));
+			lines.push(...parts.map((line) => line.trimEnd()));
 			for (const listener of listeners) listener();
 		});
 	}
@@ -226,9 +223,9 @@ function alive(pid: number): boolean {
 	}
 }
 
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
+function killGroup(pid: number): void {
 	try {
-		process.kill(-pid, signal);
+		process.kill(-pid, 'SIGKILL');
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
 	}
@@ -239,13 +236,13 @@ async function stop(command: Command): Promise<void> {
 	if (pid === undefined || command.child.exitCode !== null || command.child.signalCode !== null) {
 		return;
 	}
-	signalGroup(pid, 'SIGTERM');
+	command.child.kill('SIGTERM');
 	const stopped = await Promise.race([
 		command.exited.then(() => true),
 		new Promise<false>((resolve) => setTimeout(() => resolve(false), STOP_MS))
 	]);
 	if (!stopped) {
-		signalGroup(pid, 'SIGKILL');
+		killGroup(pid);
 		await command.exited;
 	}
 }
@@ -293,7 +290,7 @@ async function stopCase(dev: DevCase): Promise<void> {
 	for (const command of dev.started) await stop(command);
 	const left = await waitUntilGone(standInPids(dev));
 	for (const pid of left) process.kill(pid, 'SIGKILL');
-	expect(left).toEqual([]);
+	expect(left, 'dev servers that outlive their command').toEqual([]);
 	expect(dev.started.filter(({ child }) => child.pid !== undefined && alive(child.pid))).toEqual(
 		[]
 	);
@@ -390,14 +387,6 @@ async function expectOneLockfileNotice(
 }
 
 describe.skipIf(process.platform === 'win32')('the lockfile notice of the dev commands', () => {
-	it('reads an output line with and without the prefix of a workspace command alike', () => {
-		const record = `${STAND_IN_LINE}{"command":"vite"}`;
-		expect([`@repo/web dev:test: ${record}  `, `${record}  `].map(outputLine)).toEqual([
-			record,
-			record
-		]);
-	});
-
 	it.concurrent(
 		'dev gives one notice',
 		async ({ onTestFinished }) => {

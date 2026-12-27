@@ -168,6 +168,7 @@ export default defineConfig<object, WorkerAccountOptions>({
 					// on an internal port); otherwise poll the computed per-project test port.
 					...(portlessOwnsPort() ? { url: baseURL } : { port: TEST_VITE_PORT }),
 					reuseExistingServer: false,
-					timeout: 90000
+					timeout: 90000,
+					gracefulShutdown: { signal: 'SIGINT', timeout: 10_000 }
 				}
 });
