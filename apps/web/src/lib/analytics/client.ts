@@ -1,3 +1,4 @@
+import { finishBeforeAuthChange } from '#lib/utils/before-auth-change.js';
 import type { AnalyticsController } from './controller';
 
 /**
@@ -25,7 +26,8 @@ export function captureAnalyticsEvent(
 }
 
 /**
- * Wraps a sign-out or an impersonation start or stop. Analytics stays closed from
+ * Wraps a sign-out or an impersonation start or stop. Steps that need the leaving
+ * session, registered with `beforeAuthChange`, finish first. Analytics stays closed from
  * before the request until the session store has fetched the session again after
  * it, so nothing is attributed to the account that is leaving. When `changed` says
  * the request was refused, analytics resumes under the unchanged session. A request
@@ -39,6 +41,7 @@ export async function duringAuthChange<T>(
 	const operation = current?.beginAuthChange();
 	let result: T;
 	try {
+		await finishBeforeAuthChange();
 		result = await run();
 	} catch (error) {
 		if (operation) current?.endAuthChange(operation, 'unknown');

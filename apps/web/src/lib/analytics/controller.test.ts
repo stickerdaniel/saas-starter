@@ -833,6 +833,7 @@ describe('duringAuthChange', () => {
 			() => new Promise<{ error: unknown }>((resolve) => (finish = resolve)),
 			(result) => !result.error
 		);
+		await settle();
 		// A session refresh unrelated to the request completes while it runs.
 		harness.controller.setAuth({ kind: 'pending' });
 		harness.controller.setAuth(user('user_1'));

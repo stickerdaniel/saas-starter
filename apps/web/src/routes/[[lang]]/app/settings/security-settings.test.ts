@@ -34,6 +34,7 @@ vi.mock('svelte-sonner', () => ({ toast }));
 
 import en from '@repo/product-config/src/i18n/en.json';
 import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
+import { duringAuthChange } from '#lib/analytics/client.js';
 import SecuritySettingsHarness from './test-fixtures/SecuritySettingsHarness.svelte';
 
 let component: ReturnType<typeof mount> | undefined;
@@ -212,27 +213,65 @@ describe('deleting a passkey', () => {
 		return toast.mock.lastCall![1];
 	}
 
+	const removal = [{ id: 'old-passkey', fetchOptions: { keepalive: true } }];
+
+	function hidePage() {
+		vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+		document.dispatchEvent(new Event('visibilitychange'));
+	}
+
 	it.each([
 		['its toast times out', (undo: UndoToast) => undo.onAutoClose()],
 		['its toast is dismissed', (undo: UndoToast) => undo.onDismiss()],
-		['the page closes first', () => window.dispatchEvent(new Event('pagehide'))]
+		['the page is hidden or closes', hidePage]
 	])('sends one request once %s', async (_, end) => {
 		const undo = await deleteListedPasskey();
 		end(undo);
 		await vi.waitFor(() => expect(passkey.deletePasskey).toHaveBeenCalled());
 		undo.onDismiss();
-		window.dispatchEvent(new Event('pagehide'));
-		await tick();
-		expect(passkey.deletePasskey).toHaveBeenCalledOnce();
-		expect(passkey.deletePasskey.mock.lastCall![0]).toMatchObject({ id: 'old-passkey' });
+		undo.action.onClick();
+		hidePage();
+		await duringAuthChange(
+			async () => {},
+			() => true
+		);
+		expect(passkey.deletePasskey.mock.calls).toEqual([removal]);
+		expect(document.body.textContent).not.toContain('Old laptop');
 	});
 
-	it('sends no request after an undo, also when the page closes', async () => {
+	it('removes the passkey before the session ends', async () => {
+		const undo = await deleteListedPasskey();
+		let answer = (_: { data: object; error: null }) => {};
+		passkey.deletePasskey.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+		const signOut = vi.fn(async () => {});
+		const signedOut = duringAuthChange(signOut, () => true);
+		await vi.waitFor(() => expect(passkey.deletePasskey).toHaveBeenCalled());
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(signOut).not.toHaveBeenCalled();
+		answer({ data: {}, error: null });
+		await signedOut;
+		expect(signOut).toHaveBeenCalledOnce();
+		undo.onDismiss();
+		expect(passkey.deletePasskey.mock.calls).toEqual([removal]);
+	});
+
+	it('lists the passkey again when the server refuses the removal', async () => {
+		const undo = await deleteListedPasskey();
+		passkey.deletePasskey.mockResolvedValue({ data: null, error: { status: 500 } });
+		undo.onAutoClose();
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Old laptop'));
+		expect(toast.error).toHaveBeenCalledExactlyOnceWith(en.auth.messages.passkey_delete_failed);
+	});
+
+	it('sends no request after an undo', async () => {
 		const undo = await deleteListedPasskey();
 		undo.action.onClick();
 		undo.onDismiss();
-		window.dispatchEvent(new Event('pagehide'));
-		await tick();
+		hidePage();
+		await duringAuthChange(
+			async () => {},
+			() => true
+		);
 		expect(document.body.textContent).toContain('Old laptop');
 		await new Promise((resolve) => setTimeout(resolve));
 		expect(passkey.deletePasskey).not.toHaveBeenCalled();
