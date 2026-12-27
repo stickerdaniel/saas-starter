@@ -50,11 +50,11 @@ describe('Convex environment validation entry', () => {
 		const h = harness();
 		await expect(
 			validateConvexEnvironment(['--prod', '--expected-profile', 'production'], h.execution)
-		).resolves.toBeUndefined();
+		).resolves.toBe(true);
 		expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('runtime-secret');
 	});
 
-	it('rejects mismatched and invalid expected profiles before later work', async () => {
+	it('rejects a deployment with another capability profile', async () => {
 		const mismatch = harness({}, defaultReply);
 		await expect(
 			validateConvexEnvironment(
@@ -62,11 +62,17 @@ describe('Convex environment validation entry', () => {
 				mismatch.execution
 			)
 		).rejects.toMatchObject({ code: 'configuration' });
+	});
 
-		const invalid = harness();
-		await expect(
-			validateConvexEnvironment(['--expected-profile', 'staging'], invalid.execution)
-		).rejects.toMatchObject({ code: 'configuration' });
-		expect(invalid.spawn).not.toHaveBeenCalled();
+	it.each([
+		['a misspelled flag', ['--prd'], '--prod'],
+		['an unknown profile', ['--expected-profile', 'staging'], '"preview"'],
+		['a flag without its value', ['--deployment-name'], 'Missing value']
+	])('reads no deployment for %s and names the fix', async (_case, args, hint) => {
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const h = harness();
+		await expect(validateConvexEnvironment(args, h.execution)).resolves.toBe(false);
+		expect(h.spawn).not.toHaveBeenCalled();
+		expect(errors.mock.calls.flat().join('\n')).toContain(hint);
 	});
 });

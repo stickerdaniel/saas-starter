@@ -1,11 +1,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
+import * as Option from 'effect/Option';
+import * as Command from 'effect/cli/Command';
+import * as Flag from 'effect/cli/Flag';
 import * as v from 'valibot';
 import { readAdminKey } from '@repo/backend/scripts/confect-dev.ts';
 import { LOCAL_CONVEX_BINARY_VERSION } from '@repo/backend/scripts/local-convex-binary.ts';
 import { required } from '@repo/tooling/src/required.ts';
+import { handler, runCli } from './process/cli';
 
 export const MAX_LOAD_AVERAGE = 8;
 const REQUEST_DEADLINE_MS = 10_000;
@@ -319,32 +322,44 @@ async function run(root: string, options: RunOptions) {
 	};
 }
 
-if (import.meta.main) {
-	const { values } = parseArgs({
-		options: {
-			function: { type: 'string' },
-			kind: { type: 'string', default: 'mutation' },
-			args: { type: 'string', default: '{}' },
-			identity: { type: 'string' },
-			out: { type: 'string' }
-		}
-	});
-	const kind = v.parse(v.picklist(['query', 'mutation']), values.kind);
-	if (!values.function) {
-		throw new Error(
-			'Usage: bun run measure:backend --function <module:name> [--kind mutation] [--identity <json>]'
-		);
-	}
-	const report = await run(process.cwd(), {
-		identifier: values.function,
-		kind,
-		args: JSON.parse(values.args),
-		identity: values.identity
-			? v.parse(actingIdentitySchema, JSON.parse(values.identity))
-			: undefined
-	});
-	const text = JSON.stringify(report, null, 2);
-	if (values.out) writeFileSync(values.out, `${text}\n`);
-	console.log(text);
-	if (report.status !== 'counted') process.exitCode = 1;
-}
+const command = Command.make(
+	'measure:backend',
+	{
+		identifier: Flag.String('function').pipe(
+			Flag.withMetavar('module:name'),
+			Flag.withDescription('Function to call')
+		),
+		kind: Flag.Literals('kind', ['query', 'mutation']).pipe(Flag.withDefault('mutation')),
+		args: Flag.String('args').pipe(
+			Flag.withMetavar('json'),
+			Flag.withDefault('{}'),
+			Flag.withDescription('Arguments of the function')
+		),
+		identity: Flag.String('identity').pipe(
+			Flag.withMetavar('json'),
+			Flag.optional,
+			Flag.withDescription('Identity that calls the function')
+		),
+		out: Flag.String('out').pipe(
+			Flag.withMetavar('file'),
+			Flag.optional,
+			Flag.withDescription('Also write the report to this file')
+		)
+	},
+	handler(async ({ identifier, kind, args, identity, out }) => {
+		const report = await run(process.cwd(), {
+			identifier,
+			kind,
+			args: JSON.parse(args),
+			identity: Option.isSome(identity)
+				? v.parse(actingIdentitySchema, JSON.parse(identity.value))
+				: undefined
+		});
+		const text = JSON.stringify(report, null, 2);
+		if (Option.isSome(out)) writeFileSync(out.value, `${text}\n`);
+		console.log(text);
+		if (report.status !== 'counted') process.exitCode = 1;
+	})
+).pipe(Command.withDescription('Measure the latency of a function on the local backend.'));
+
+if (import.meta.main && !(await runCli(command))) process.exitCode = 1;

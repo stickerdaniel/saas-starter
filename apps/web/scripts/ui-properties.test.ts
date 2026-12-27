@@ -766,10 +766,10 @@ describe('classifyRun with a plant', () => {
 	});
 });
 
-async function summaryOfEarlyFailure(testPort: string) {
+async function earlyFailure(testPort: string, args: readonly string[] = []) {
 	const run = await promisify(execFile)(
 		'bun',
-		[path.join(import.meta.dirname, 'ui-properties.ts')],
+		[path.join(import.meta.dirname, 'ui-properties.ts'), ...args],
 		{
 			env: { ...process.env, TEST_VITE_PORT: testPort }
 		}
@@ -782,7 +782,8 @@ async function summaryOfEarlyFailure(testPort: string) {
 	try {
 		return {
 			code: run.code,
-			summary: JSON.parse(readFileSync(path.join(runDir, 'summary.json'), 'utf8'))
+			summary: JSON.parse(readFileSync(path.join(runDir, 'summary.json'), 'utf8')),
+			error: readFileSync(path.join(runDir, 'error.log'), 'utf8')
 		};
 	} finally {
 		rmSync(runDir, { recursive: true });
@@ -848,7 +849,7 @@ describe('a run that fails before Bombadil starts', () => {
 		await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
 		const { port } = server.address() as AddressInfo;
 		try {
-			const { code, summary } = await summaryOfEarlyFailure(String(port));
+			const { code, summary } = await earlyFailure(String(port));
 			expect(code).toBe(1);
 			expect(summary).toMatchObject({
 				outcome: 'harness-error',
@@ -862,9 +863,30 @@ describe('a run that fails before Bombadil starts', () => {
 	});
 
 	it('writes summary.json with the reason unexpected when an error has no harness reason', async () => {
-		const { code, summary } = await summaryOfEarlyFailure('not-a-port');
+		const { code, summary } = await earlyFailure('not-a-port');
 		expect(code).toBe(1);
 		expect(summary).toMatchObject({ outcome: 'harness-error', reason: 'unexpected', exitCode: 1 });
+	});
+
+	it('copies the checkout given last, so a developer can replace the one in package.json', async () => {
+		const directory = mkdtempSync(path.join(tmpdir(), 'ui-properties-checkout-'));
+		const first = path.join(directory, 'first');
+		const last = path.join(directory, 'last');
+		const server = createServer();
+		await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+		const { port } = server.address() as AddressInfo;
+		await new Promise((closed) => server.close(closed));
+		try {
+			const { code, error } = await earlyFailure(String(port), [
+				...['--checkout', first],
+				...['--plant', PLANTS[0]!.name],
+				...['--checkout', last]
+			]);
+			expect(code).toBe(1);
+			expect(error).toContain(`${last} is not the top of a Git checkout`);
+		} finally {
+			rmSync(directory, { recursive: true });
+		}
 	});
 });
 

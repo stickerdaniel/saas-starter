@@ -9,12 +9,12 @@
  * Not CI. Burns OpenRouter credits. Needs OPENROUTER_API_KEY (env or
  * .env.convex.local).
  *
- *   bun run model:eval                                 # check the AI chat model in use
- *   bun run model:eval -- --model "$MODEL"             # check an OpenRouter model id
- *   bun run model:eval -- --model a --model b          # compare several
- *   bun run model:eval -- --json /tmp/eval.json        # also write raw results
+ * `bun run model:eval --help` lists the flags.
  */
 import { writeFileSync } from 'node:fs';
+import * as Option from 'effect/Option';
+import * as Command from 'effect/cli/Command';
+import * as Flag from 'effect/cli/Flag';
 import { AI_CHAT_MODEL_ID } from '@repo/backend/confect/utils/chatModel.ts';
 import {
 	checkCatalog,
@@ -29,19 +29,9 @@ import { runProbe } from './model-eval/harness.ts';
 import { fetchCatalog, getCatalogEntry, loadOpenRouterApiKey } from './model-eval/openrouter.ts';
 import { allUsable, printDetails, printMatrix, printSummary } from './model-eval/report.ts';
 import type { Capability, CatalogInfo, ModelReport, Verdict } from './model-eval/types.ts';
+import { handler, runCli } from './process/cli.ts';
 
 const PROBE_TIMEOUT_MS = 90_000;
-
-function parseArgs(argv: string[]): { models: string[]; jsonPath: string | null } {
-	const models: string[] = [];
-	let jsonPath: string | null = null;
-	for (let i = 0; i < argv.length; i++) {
-		if (argv[i] === '--model' && argv[i + 1]) models.push(argv[++i]!);
-		else if (argv[i] === '--json' && argv[i + 1]) jsonPath = argv[++i]!;
-	}
-	if (models.length === 0) models.push(AI_CHAT_MODEL_ID);
-	return { models, jsonPath };
-}
 
 function failVerdicts(caps: Capability[], err: unknown): Verdict[] {
 	const msg = err instanceof Error ? err.message : String(err);
@@ -71,8 +61,7 @@ async function evalModel(model: string, catalog: CatalogInfo | null): Promise<Mo
 	return { model, catalog, verdicts, error: null };
 }
 
-async function main() {
-	const { models, jsonPath } = parseArgs(process.argv.slice(2));
+async function evaluate(models: readonly string[], jsonPath: string | undefined) {
 	process.env.OPENROUTER_API_KEY = loadOpenRouterApiKey();
 
 	console.log('Model capability eval (OpenRouter)');
@@ -95,7 +84,33 @@ async function main() {
 	process.exit(allUsable(reports) ? 0 : 1);
 }
 
-main().catch((err) => {
-	console.error(err);
-	process.exit(1);
-});
+const command = Command.make(
+	'model:eval',
+	{
+		models: Flag.String('model').pipe(
+			Flag.atLeast(0),
+			Flag.withDescription(
+				'OpenRouter model id; repeat it to compare several. Default: the AI chat model in use'
+			)
+		),
+		json: Flag.String('json').pipe(
+			Flag.optional,
+			Flag.withDescription('Also write the raw results to this file')
+		)
+	},
+	handler(({ models, json }) =>
+		evaluate(models.length > 0 ? models : [AI_CHAT_MODEL_ID], Option.getOrUndefined(json))
+	)
+).pipe(
+	Command.withDescription('Check what a chat model supports. Every run spends OpenRouter credits.')
+);
+
+runCli(command).then(
+	(accepted) => {
+		if (!accepted) process.exit(1);
+	},
+	(err) => {
+		console.error(err);
+		process.exit(1);
+	}
+);

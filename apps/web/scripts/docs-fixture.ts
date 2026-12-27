@@ -1,9 +1,7 @@
 /**
  * Builds and serves the app with a fixture docs catalog, apart from the ordinary build.
  *
- * Usage:
- *   bun scripts/docs-fixture.ts build [--variant published|empty]
- *   bun scripts/docs-fixture.ts serve [--port <port>]
+ * `bun scripts/docs-fixture.ts --help` lists its two commands.
  *
  * The build runs the repository's `prebuild` script, then Vite's JavaScript API with
  * scripts/docs-fixture.vite.config.ts: vite.config.ts for adapter-node plus one plugin that
@@ -15,10 +13,13 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
+import * as Option from 'effect/Option';
+import * as Command from 'effect/cli/Command';
+import * as Flag from 'effect/cli/Flag';
 import { createBuilder } from 'vite';
 import { loadBuildEnvironment, resolveBuildSiteOrigin } from './build';
 import { findAvailablePort } from './dev-ports';
+import { handler, runCli } from './process/cli';
 
 const root = path.resolve(import.meta.dirname, '..');
 const fixtureRoot = path.join(root, '.svelte-kit', 'docs-fixture');
@@ -158,26 +159,35 @@ export async function serveFixture(
 	throw new Error(`The fixture server did not answer on ${origin} within 30 s`);
 }
 
-if (import.meta.main) {
-	const { positionals, values } = parseArgs({
-		allowPositionals: true,
-		options: {
-			variant: { type: 'string', default: 'published' },
-			port: { type: 'string' }
-		}
-	});
-	const [command] = positionals;
-	if (command === 'build' && isVariant(values.variant)) {
-		await buildFixture(values.variant);
-	} else if (command === 'serve') {
-		const { server, origin } = await serveFixture(values.port ? Number(values.port) : undefined);
-		console.log(`[docs-fixture] Serving ${origin} as PID ${server.pid}`);
-		process.once('SIGINT', () => server.kill());
-		process.once('SIGTERM', () => server.kill());
-	} else {
-		console.error(
-			`Usage: bun scripts/docs-fixture.ts build [--variant ${Object.keys(VARIANTS).join('|')}] | serve [--port <port>]`
-		);
-		process.exit(1);
-	}
-}
+const command = Command.make('docs-fixture').pipe(
+	Command.withDescription('Build or serve the app with a fixture docs catalog.'),
+	Command.withSubcommands([
+		Command.make(
+			'build',
+			{
+				variant: Flag.Literals('variant', Object.keys(VARIANTS) as Variant[]).pipe(
+					Flag.withDefault('published'),
+					Flag.withDescription('Catalog that the build holds')
+				)
+			},
+			handler(({ variant }) => buildFixture(variant))
+		).pipe(Command.withDescription('Build the app with the fixture catalog')),
+		Command.make(
+			'serve',
+			{
+				port: Flag.Int('port').pipe(
+					Flag.optional,
+					Flag.withDescription('Port on loopback. Default: a free port')
+				)
+			},
+			handler(async ({ port }) => {
+				const { server, origin } = await serveFixture(Option.getOrUndefined(port));
+				console.log(`[docs-fixture] Serving ${origin} as PID ${server.pid}`);
+				process.once('SIGINT', () => server.kill());
+				process.once('SIGTERM', () => server.kill());
+			})
+		).pipe(Command.withDescription('Serve the last fixture build'))
+	])
+);
+
+if (import.meta.main && !(await runCli(command))) process.exitCode = 1;

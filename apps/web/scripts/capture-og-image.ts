@@ -1,14 +1,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
+import * as Option from 'effect/Option';
+import * as Command from 'effect/cli/Command';
+import * as Flag from 'effect/cli/Flag';
 import { computeDevPort, parsePortOverride, portlessOwnsPort } from './dev-ports';
 import { IMAGE_PATH, stampImageUrl } from './generate-og-image-url';
+import { handler, runCli } from './process/cli';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const PREVIEW_PATH = join(ROOT, '../../scratch/og-image-preview.png');
-const USAGE =
-	"Usage: bun run capture:og-image --route <path or URL> --selector '<element>' [--fit-safe-area] [--dark] [--out <file.png>]";
 
 const CARD = { width: 1200, height: 630 } as const;
 const CAPTURE_SCALE = 3;
@@ -120,22 +121,19 @@ const devOrigin = () =>
 		? process.env.PORTLESS_SITE_URL
 		: `http://localhost:${parsePortOverride('DEV_VITE_PORT') ?? computeDevPort(ROOT)}`;
 
-async function main() {
-	const { values } = parseArgs({
-		options: {
-			route: { type: 'string' },
-			selector: { type: 'string' },
-			'fit-safe-area': { type: 'boolean', default: false },
-			dark: { type: 'boolean', default: false },
-			out: { type: 'string' }
-		}
-	});
-	const { route, selector, dark, out } = values;
-	if (!route || !selector) throw new Error(USAGE);
+interface Capture {
+	readonly route: string;
+	readonly selector: string;
+	readonly fitSafeArea: boolean;
+	readonly dark: boolean;
+	readonly out: string | undefined;
+}
+
+async function capture({ route, selector, fitSafeArea, dark, out }: Capture) {
 	const url = new URL(route, devOrigin()).href;
 	const imagePath = out ? resolve(out) : IMAGE_PATH;
 	const previewPath = out ? imagePath.replace(/(\.png)?$/i, '-preview.png') : PREVIEW_PATH;
-	const area = values['fit-safe-area'] ? SAFE_AREA : WHOLE_CARD;
+	const area = fitSafeArea ? SAFE_AREA : WHOLE_CARD;
 
 	const browser = await chromium.launch();
 	try {
@@ -154,9 +152,35 @@ async function main() {
 	}
 }
 
+const command = Command.make(
+	'capture:og-image',
+	{
+		route: Flag.String('route').pipe(
+			Flag.withMetavar('path or URL'),
+			Flag.withDescription('Page that shows the element')
+		),
+		selector: Flag.String('selector').pipe(Flag.withDescription('CSS selector of the element')),
+		fitSafeArea: Flag.Boolean('fit-safe-area').pipe(
+			Flag.withDefault(false),
+			Flag.withDescription('Keep the element inside the area that square crops show')
+		),
+		dark: Flag.Boolean('dark').pipe(
+			Flag.withDefault(false),
+			Flag.withDescription('Capture the dark theme')
+		),
+		out: Flag.String('out').pipe(
+			Flag.withMetavar('file.png'),
+			Flag.optional,
+			Flag.withDescription('Write this file and leave the social card as it is')
+		)
+	},
+	handler(({ out, ...input }) => capture({ ...input, out: Option.getOrUndefined(out) }))
+).pipe(Command.withDescription('Capture an element of the running app as the social card.'));
+
 if (import.meta.main) {
-	await main().catch((error: Error) => {
+	const accepted = await runCli(command).catch((error: Error) => {
 		console.error(error.message);
-		process.exit(1);
+		return false;
 	});
+	if (!accepted) process.exit(1);
 }

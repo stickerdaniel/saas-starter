@@ -1334,6 +1334,7 @@ export default defineConfig(
 						'apps/web/src/lib/effect/client-runtime.ts',
 						'packages/backend/shared/effect/lifetime.ts',
 						'apps/web/src/lib/server/effect-runtime.ts',
+						'apps/web/scripts/process/cli.ts',
 						'**/*.{test,spec}.ts'
 					]
 				}
