@@ -202,7 +202,7 @@ const EFFECT_LEAF_MODULES = [
 	'scheduler',
 	'clock',
 	'testing'
-].map((name) => `src/lib/effect/${name}.ts`);
+].map((name) => `packages/backend/shared/effect/${name}.ts`);
 const localPlugin = {
 	processors: {
 		// Varlock writes a file-wide disable into generated environment types. Blank
