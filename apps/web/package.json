@@ -97,6 +97,7 @@
 		"@axe-core/playwright": "4.14.1",
 		"@confect/core": "11.1.0",
 		"@confect/server": "11.1.0",
+		"@effect/platform-node": "4.2.1",
 		"@jsrepo/transform-prettier": "8.0.5",
 		"@lucide/svelte": "1.89.0",
 		"@playwright/test": "1.65.2",

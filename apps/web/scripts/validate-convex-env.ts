@@ -7,11 +7,7 @@
  * source of truth. Any var whose preceding decorator block does NOT contain
  * `@optional` is considered required.
  *
- * Usage:
- *   bun scripts/validate-convex-env.ts                              # development deployment
- *   bun scripts/validate-convex-env.ts --prod                       # production deployment
- *   bun scripts/validate-convex-env.ts --deployment-name <name>     # specific deployment by name
- *   bun scripts/validate-convex-env.ts --preview-name <branch>      # preview deployment (legacy)
+ * `bun scripts/validate-convex-env.ts --help` lists the flags.
  *
  * For preview deployments, prefer --deployment-name with the actual deployment name
  * instead of --preview-name, as --preview-name uses a separate namespace.
@@ -23,6 +19,10 @@ import {
 	validateCapabilityEnvironment,
 	type CapabilityProfile
 } from '@repo/backend/shared/dev/features.ts';
+import * as Option from 'effect/Option';
+import * as Command from 'effect/cli/Command';
+import * as Flag from 'effect/cli/Flag';
+import { handler, runCli } from './process/cli';
 import type { CommandResult } from './process/command-runner';
 import { reportCliFailure, withCliSignals } from './release/cli';
 import { stripAnsi } from './release/utils';
@@ -30,7 +30,8 @@ import {
 	createDeploymentExecution,
 	DeploymentError,
 	requireCommand,
-	throwIfStopped
+	throwIfStopped,
+	type DeploymentExecution
 } from './release/execution';
 
 export function getRequiredVarNames(
@@ -136,38 +137,57 @@ export async function validateConvexEnvironment(
 	return environment;
 }
 
-export async function main(
-	args = process.argv.slice(2),
-	execution = createDeploymentExecution()
-): Promise<void> {
-	const valueAfter = (flag: string) => {
-		const index = args.indexOf(flag);
-		return index === -1 ? undefined : args[index + 1];
-	};
-	const deploymentName = valueAfter('--deployment-name');
-	const previewName = valueAfter('--preview-name');
-	const expectedProfile = valueAfter('--expected-profile') as CapabilityProfile | undefined;
-	if (
-		args.includes('--expected-profile') &&
-		(!expectedProfile || !['local', 'test', 'preview', 'production'].includes(expectedProfile))
-	) {
-		throw new DeploymentError(
-			'configuration',
-			'--expected-profile requires local, test, preview, or production'
-		);
-	}
-	const deploymentArgs = deploymentName
-		? ['--deployment-name', deploymentName]
-		: args.includes('--prod')
-			? ['--prod']
-			: previewName
-				? ['--preview-name', previewName]
-				: [];
-	await validateConvexEnvironment(deploymentArgs, expectedProfile, execution);
-}
+const PROFILES = ['local', 'test', 'preview', 'production'] as const satisfies CapabilityProfile[];
+
+const command = (execution: DeploymentExecution) =>
+	Command.make(
+		'validate-convex-env',
+		{
+			prod: Flag.Boolean('prod').pipe(
+				Flag.withDefault(false),
+				Flag.withDescription('Check the production deployment')
+			),
+			deploymentName: Flag.String('deployment-name').pipe(
+				Flag.optional,
+				Flag.withDescription('Check the deployment of this name')
+			),
+			previewName: Flag.String('preview-name').pipe(
+				Flag.optional,
+				Flag.withDescription('Check the preview deployment of this branch (legacy namespace)')
+			),
+			expectedProfile: Flag.Literals('expected-profile', PROFILES).pipe(
+				Flag.optional,
+				Flag.withDescription('Require this capability profile')
+			)
+		},
+		handler(async ({ prod, deploymentName, previewName, expectedProfile }) => {
+			const deploymentArgs = Option.isSome(deploymentName)
+				? ['--deployment-name', deploymentName.value]
+				: prod
+					? ['--prod']
+					: Option.isSome(previewName)
+						? ['--preview-name', previewName.value]
+						: [];
+			await validateConvexEnvironment(
+				deploymentArgs,
+				Option.getOrUndefined(expectedProfile),
+				execution
+			);
+		})
+	).pipe(
+		Command.withDescription(
+			'Check that a Convex deployment has every required variable. Without a flag: the development deployment.'
+		)
+	);
+
+export const main = (args?: readonly string[], execution = createDeploymentExecution()) =>
+	runCli(command(execution), args);
 
 if (import.meta.main) {
-	await withCliSignals((signal) => main(undefined, createDeploymentExecution({ signal }))).catch(
+	await withCliSignals((signal) => main(undefined, createDeploymentExecution({ signal }))).then(
+		(accepted) => {
+			if (!accepted) process.exitCode = 1;
+		},
 		(error) => {
 			reportCliFailure('Convex environment check', error);
 			process.exitCode = 1;

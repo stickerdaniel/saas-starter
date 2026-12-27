@@ -22,6 +22,8 @@ Effect is pinned to `4.2.1`, together with `@effect/vitest`. Read its source at 
 
 The first seven are leaf modules: they import only `effect/*` subpaths, `convex/values` and each other. `local/effect-leaf-imports` enforces it, because forks copy the seven files as one set.
 
+Web scripts with flags use `apps/web/scripts/process/cli.ts`.
+
 `errors.ts` imports no `effect/Schema`: Schema costs about 150 ms and 8 MB RSS per Bun process. `Schema.TaggedErrorClass` does not exist in 4.2.1.
 
 ## Rules that lint enforces

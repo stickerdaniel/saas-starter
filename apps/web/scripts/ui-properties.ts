@@ -17,14 +17,18 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { parseArgs, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import { chromium } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
+import * as Option from 'effect/Option';
+import * as Command from 'effect/cli/Command';
+import * as Flag from 'effect/cli/Flag';
 import * as v from 'valibot';
 import { isPortAvailable, resolveTestPort } from './dev-ports';
 import { ATTACHMENT_FIXTURE, SEEDED_QUESTION, showsEveryFile } from '../e2e/properties/seed';
 import { LOCAL_SEEDED_ADMIN } from '@repo/backend/scripts/local-convex-env.ts';
+import { handler, runCli } from './process/cli';
 import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
 import { testBackendUrlFile } from './test-backend-url';
 
@@ -794,12 +798,6 @@ async function readStates(file: string): Promise<TraceState[]> {
 	return states;
 }
 
-function surfaceNamed(name: string): Surface {
-	const surface = Object.entries(SURFACES).find(([candidate]) => candidate === name)?.[1];
-	if (!surface) throw new Error(`--surface must be one of: ${Object.keys(SURFACES).join(', ')}`);
-	return surface;
-}
-
 function plantNamed(name: string, surface: Surface): Plant {
 	const plant = PLANTS.find(
 		(candidate) => candidate.name === name && surface.plants.includes(candidate.name)
@@ -808,26 +806,18 @@ function plantNamed(name: string, surface: Surface): Plant {
 	return plant;
 }
 
-function limitFrom(value: string): number {
-	const seconds = Number(value);
-	if (!Number.isSafeInteger(seconds) || seconds < 1) {
-		throw new Error(`--time-limit "${value}" is not a positive whole number of seconds`);
-	}
-	return seconds;
+interface PropertyRun {
+	readonly limitSeconds: number;
+	readonly surfaceName: SurfaceName;
+	readonly plantName: string | undefined;
+	readonly checkout: string | undefined;
 }
 
-async function main(): Promise<number> {
-	const { values } = parseArgs({
-		options: {
-			'time-limit': { type: 'string', default: String(DEFAULT_LIMIT_SECONDS) },
-			plant: { type: 'string' },
-			checkout: { type: 'string' },
-			surface: { type: 'string', default: 'support-widget' }
-		}
-	});
-	const limitSeconds = limitFrom(values['time-limit']);
-	const surface = surfaceNamed(values.surface);
-	const plant = values.plant === undefined ? undefined : plantNamed(values.plant, surface);
+async function explore(options: PropertyRun): Promise<number> {
+	const { limitSeconds, surfaceName } = options;
+	const surface: Surface = SURFACES[surfaceName];
+	const plant =
+		options.plantName === undefined ? undefined : plantNamed(options.plantName, surface);
 	const root = path.resolve(import.meta.dirname, '..');
 	const stamp = new Date().toISOString().replaceAll(':', '-');
 	const runDir = path.join(
@@ -880,7 +870,7 @@ async function main(): Promise<number> {
 		let cwd = root;
 		if (plant) {
 			tree = mkdtempSync(path.join(tmpdir(), 'ui-properties-'));
-			const checkout = values.checkout === undefined ? root : path.resolve(values.checkout);
+			const checkout = options.checkout === undefined ? root : path.resolve(options.checkout);
 			cwd = await preparePlantTree(root, checkout, plant.name, interrupt.signal, tree);
 		}
 
@@ -1022,7 +1012,7 @@ async function main(): Promise<number> {
 	const tailGapSeconds = Number((limitSeconds - counts.spanSeconds).toFixed(1));
 	writeFileSync(
 		path.join(runDir, 'summary.json'),
-		`${JSON.stringify({ ...outcome, exitCode, bombadilExitCode: facts.exitCode, heading: facts.heading, reloaded: facts.reloaded, reload, limitSeconds, surface: values.surface, plant: plant?.name, readiness, ...counts, tailGapSeconds, violations: violations.map(({ state, second, property }) => ({ state, second, property })) }, null, '\t')}\n`
+		`${JSON.stringify({ ...outcome, exitCode, bombadilExitCode: facts.exitCode, heading: facts.heading, reloaded: facts.reloaded, reload, limitSeconds, surface: surfaceName, plant: plant?.name, readiness, ...counts, tailGapSeconds, violations: violations.map(({ state, second, property }) => ({ state, second, property })) }, null, '\t')}\n`
 	);
 	console.log(`Outcome: ${outcome.outcome}${'reason' in outcome ? ` (${outcome.reason})` : ''}`);
 	console.log(JSON.stringify(counts));
@@ -1034,4 +1024,41 @@ async function main(): Promise<number> {
 	return exitCode;
 }
 
-if (import.meta.main) process.exit(await main());
+const command = Command.make(
+	'test:properties',
+	{
+		limitSeconds: Flag.Int('time-limit').pipe(
+			Flag.withMetavar('seconds'),
+			Flag.filter(
+				(seconds) => seconds >= 1,
+				() => 'a positive number of seconds'
+			),
+			Flag.withDefault(DEFAULT_LIMIT_SECONDS),
+			Flag.withDescription(`Length of the run. Default: ${DEFAULT_LIMIT_SECONDS}`)
+		),
+		surfaceName: Flag.Literals('surface', Object.keys(SURFACES) as SurfaceName[]).pipe(
+			Flag.withDefault('support-widget'),
+			Flag.withDescription('Part of the app to explore. Default: support-widget')
+		),
+		plantName: Flag.String('plant').pipe(
+			Flag.optional,
+			Flag.withDescription('Apply this known defect first and expect the run to find it')
+		),
+		checkout: Flag.String('checkout').pipe(
+			Flag.withMetavar('directory'),
+			Flag.optional,
+			Flag.withDescription('Repository root whose HEAD a plant run copies')
+		)
+	},
+	handler(async ({ plantName, checkout, ...input }) => {
+		process.exit(
+			await explore({
+				...input,
+				plantName: Option.getOrUndefined(plantName),
+				checkout: Option.getOrUndefined(checkout)
+			})
+		);
+	})
+).pipe(Command.withDescription('Explore a surface of the local test stack for broken properties.'));
+
+if (import.meta.main && !(await runCli(command))) process.exitCode = 1;
