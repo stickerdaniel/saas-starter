@@ -1,7 +1,29 @@
 // @vitest-environment node
 
+import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createViteServer } from './build-emails';
+import { createViteServer, writeGenerated } from './build-emails';
+
+describe('generated email module', () => {
+	it.each([
+		['keeps the modification time of an unchanged file', 'same', true],
+		['replaces a changed file', 'new', false]
+	])('%s', (_case, content, kept) => {
+		const directory = mkdtempSync(join(tmpdir(), 'generated-email-'));
+		const file = join(directory, 'welcome.ts');
+		try {
+			writeFileSync(file, 'same');
+			utimesSync(file, 1, 1);
+			writeGenerated(file, content);
+			expect(readFileSync(file, 'utf8')).toBe(content);
+			expect(statSync(file).mtimeMs === 1000).toBe(kept);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+});
 
 describe('email generator Vite server', () => {
 	// The app config runs SvelteKit, varlock and the local Convex backend, and each of
