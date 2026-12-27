@@ -48,11 +48,12 @@ With `web.proxy: 'caddy'` in [`infra/product.ts`](../../infra/product.ts), the s
 3. Set `DEPLOY_INFRA_REVISION` to the output of `bun infra/infra-revision.ts --stage prod`. The host of `SITE_URL` is Caddy's site address, so a new domain is an infrastructure change.
 4. Deploy. The stack rebuilds the web image with the new origin and updates Caddy to the new site address. With `DEPLOY_WEB_IMAGE` set, the stack builds no web image: build that image with the new origin first, because the image compiles its public URLs in.
 
-With `web.proxy: 'external'`, your own proxy holds the certificate. It takes over the 3 duties of [`docker/Caddyfile`](../../docker/Caddyfile):
+With `web.proxy: 'external'`, your own proxy holds the certificate. It takes over the 4 duties of [`docker/Caddyfile`](../../docker/Caddyfile):
 
 - Join the stage network `<name>-prod` and forward to `tasks.<name>-prod-web` on port 3000. The service runs with DNS round robin, so resolve that name on every request or with a short refresh, as the `dynamic a` upstream does.
 - Retry a failed upstream connection for up to 12 seconds, as `lb_try_duration 12s` does, so a `GET` that meets a stopped task during a start-first rollout reaches the new one.
 - Answer a 404 under `/_app/immutable/` with `Cache-Control: no-store`. The production probe fails the deploy without it.
+- Compress the pages. The web container sends them uncompressed.
 
 ## Cache headers
 

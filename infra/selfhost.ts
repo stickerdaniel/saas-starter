@@ -226,6 +226,7 @@ const answered = (query: Query) =>
 export function firstRelease(observed: {
 	readonly sha: string;
 	readonly served: string | null;
+	readonly encoding: string | null;
 	readonly query: Query;
 	readonly node?: Query;
 	readonly image?: { readonly expected: string; readonly actual: string | undefined };
@@ -241,6 +242,10 @@ export function firstRelease(observed: {
 		name: 'The first release serves the head through the proxy, and its backend answers',
 		parts: [
 			[observed.served === observed.sha, `version.json serves ${observed.served ?? 'nothing'}`],
+			[
+				observed.encoding === 'zstd' || observed.encoding === 'gzip',
+				`the landing page arrives with content-encoding ${observed.encoding ?? 'none'}`
+			],
 			[usable, `capabilities:getUsability ${answered(observed.query)}`],
 			...(node
 				? [
@@ -1314,6 +1319,16 @@ async function servedVersion(stage: Stage): Promise<string | null> {
 	}
 }
 
+async function pageEncoding(origin: string): Promise<string | null> {
+	const response = await fetch(new URL('/en', origin).href, {
+		headers: { accept: 'text/html', 'accept-encoding': 'gzip, zstd' },
+		redirect: 'error',
+		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+	});
+	await response.body?.cancel();
+	return response.headers.get('content-encoding');
+}
+
 export async function whilePolling<T>(
 	origin: string,
 	action: () => Promise<T>,
@@ -1917,6 +1932,7 @@ async function rehearse(stage: Stage, shape: Shape, sha: string): Promise<Verdic
 			firstRelease({
 				sha,
 				served: first.served,
+				encoding: await pageEncoding(stage.origin),
 				query: await call(first.convexUrl, 'query', 'capabilities:getUsability'),
 				...(shape === 'managed' && {
 					node: await call(first.convexUrl, 'action', 'selfhostNode:runtime')
