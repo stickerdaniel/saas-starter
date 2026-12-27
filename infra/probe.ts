@@ -112,19 +112,14 @@ function probeArgs(args: readonly string[]) {
 		args: [...args],
 		options: {
 			stage: { type: 'string' },
-			sha: { type: 'string' },
-			'tolerate-binding': { type: 'string', multiple: true }
+			sha: { type: 'string' }
 		},
 		strict: true,
 		allowPositionals: false
 	});
 	if (!values.stage) throw new Error('--stage is required.');
 	if (!values.sha) throw new Error('--sha is required.');
-	return {
-		stage: values.stage,
-		sha: values.sha,
-		tolerated: new Set(values['tolerate-binding'] ?? [])
-	};
+	return { stage: values.stage, sha: values.sha };
 }
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -183,10 +178,8 @@ export async function probe(
 	readonly outputs: StackOutputs;
 	readonly versionId: string | undefined;
 	readonly findings: readonly Finding[];
-	readonly tolerated: readonly string[];
 }> {
-	const { stage: name, sha, tolerated } = probeArgs(args);
-	let toleratedBound: readonly string[] = [];
+	const { stage: name, sha } = probeArgs(args);
 	let versionId: string | undefined;
 	const stage = resolveStage(name, deps.env, (_kind, platformUrl) => platformUrl);
 	const outputs = stackOutputs(
@@ -303,9 +296,7 @@ export async function probe(
 				...PLATFORM_BINDINGS,
 				...ALCHEMY_BINDINGS
 			]);
-			const extra = [...names].filter((bound) => !expected.has(bound));
-			toleratedBound = extra.filter((bound) => tolerated.has(bound)).sort();
-			const unexpected = extra.filter((bound) => !tolerated.has(bound));
+			const unexpected = [...names].filter((bound) => !expected.has(bound));
 			const missing = [...expected].filter((name) => !names.has(name));
 			return failures([
 				unexpected.length > 0 && `unexpected ${unexpected.sort().join(', ')}`,
@@ -415,7 +406,7 @@ export async function probe(
 			: await checks[check](REQUEST_TIMEOUT_MS).catch(errorMessage);
 		findings.push({ check, failure });
 	}
-	return { outputs, versionId, findings, tolerated: toleratedBound };
+	return { outputs, versionId, findings };
 }
 
 export async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
@@ -494,13 +485,12 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 
 if (import.meta.main) {
 	try {
-		const { outputs, versionId, findings, tolerated } = await probe(
+		const { outputs, versionId, findings } = await probe(
 			process.argv.slice(2),
 			processDeps(process.env)
 		);
 		for (const { check, failure } of findings)
 			console.log(failure === undefined ? `ok    ${check}` : `FAIL  ${check}: ${failure}`);
-		if (tolerated.length > 0) console.log(`note  binding names: tolerated ${tolerated.join(', ')}`);
 		if (findings.some((finding) => finding.failure !== undefined)) process.exitCode = 1;
 		else if (process.env.GITHUB_OUTPUT)
 			appendFileSync(

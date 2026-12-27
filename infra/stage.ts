@@ -233,12 +233,6 @@ export function cloudflareWorker(stage: Stage): CloudflareWeb {
 	return stage.web;
 }
 
-export function convexCloud(stage: Stage): CloudBackend {
-	if (stage.backend.kind !== 'cloud')
-		throw new Error(`Stage ${stage.name} has a ${stage.backend.kind} backend, not Convex Cloud.`);
-	return stage.backend;
-}
-
 export const sharedHostWeb = ({ web }: Pick<Stage, 'web'>): DockerWeb | undefined =>
 	web.kind === 'docker' && web.proxy === 'shared' ? web : undefined;
 

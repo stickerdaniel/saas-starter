@@ -6,6 +6,7 @@ import { NodeServices } from '@effect/platform-node';
 import { AlchemyContext } from 'alchemy/AlchemyContext';
 import { ArtifactStore, createArtifactStore } from 'alchemy/Artifacts';
 import * as Command from 'alchemy/Command';
+import * as Output from 'alchemy/Output';
 import type { ResourceLike } from 'alchemy/Resource';
 import { Stack } from 'alchemy/Stack';
 import { Stage } from 'alchemy/Stage';
@@ -40,7 +41,7 @@ const product = (web: WebKind): Product => {
 	};
 };
 
-const removal = async (name: string, web: WebKind) => {
+const declared = async (name: string, web: WebKind) => {
 	const stage = resolveStage(name, ENV, (_kind, url) => url, product(web));
 	const resources: Record<string, ResourceLike> = {};
 	await Effect.runPromise(
@@ -75,12 +76,15 @@ const removal = async (name: string, web: WebKind) => {
 			)
 		)
 	);
-	return Object.fromEntries(
-		Object.values(resources)
+	return Object.values(resources);
+};
+
+const removal = async (name: string, web: WebKind) =>
+	Object.fromEntries(
+		(await declared(name, web))
 			.filter((resource) => ['Web', 'Functions'].includes(resource.LogicalId))
 			.map((resource) => [resource.LogicalId, resource.RemovalPolicy])
 	);
-};
 
 describe('removal of the released resources', () => {
 	it('retains the Worker and the functions of a retained Cloudflare stage', async () => {
@@ -110,6 +114,18 @@ describe('removal of the released resources', () => {
 		'destroys the web service and the functions of the rehearsal stage %s',
 		async (name) => {
 			expect(await removal(name, 'cloudflare')).toEqual({ Web: 'destroy', Functions: 'destroy' });
+		},
+		120_000
+	);
+});
+
+describe('order of a release', () => {
+	it.each(['cloudflare', 'docker'] as const)(
+		'publishes the %s web only after the checks that follow the function push',
+		async (kind) => {
+			const resources = await declared('prod', kind);
+			const web = resources.find((resource) => resource.LogicalId === 'Web');
+			expect(Object.keys(Output.upstreamAny(web?.Props))).toContain('AfterPush');
 		},
 		120_000
 	);

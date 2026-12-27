@@ -395,31 +395,6 @@ describe('preview stage probe', () => {
 		]
 	];
 
-	it('passes a tolerated extra binding and reports its name', async () => {
-		const stage = healthyStage();
-		stage.bindings.push({ name: 'REHEARSAL_SECRET', type: 'secret_text' });
-		const { failed, tolerated } = await run(stage, [
-			'--tolerate-binding',
-			'REHEARSAL_SECRET',
-			'--tolerate-binding',
-			'CONVEX_DEPLOY_KEY'
-		]);
-		expect(failed).toEqual([]);
-		expect(tolerated).toEqual(['REHEARSAL_SECRET']);
-	});
-
-	it('still fails an extra binding outside the tolerated names', async () => {
-		const stage = healthyStage();
-		stage.bindings.push(
-			{ name: 'REHEARSAL_SECRET', type: 'secret_text' },
-			{ name: 'CONVEX_MANAGEMENT_TOKEN', type: 'secret_text' }
-		);
-		const { failed } = await run(stage, ['--tolerate-binding', 'REHEARSAL_SECRET']);
-		expect(failed).toEqual([
-			{ check: 'binding names', failure: 'unexpected CONVEX_MANAGEMENT_TOKEN' }
-		]);
-	});
-
 	it.each(faults)('fails %s when the stage %s', async (check, _case, plant, message) => {
 		const stage = healthyStage();
 		plant(stage);
