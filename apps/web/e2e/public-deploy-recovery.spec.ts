@@ -88,11 +88,11 @@ test.describe('deploy recovery of a page that failed to start', () => {
 		);
 
 		await page.goto('/en/privacy');
+		await waitForBackstop(page);
 		test.skip(
 			await servedByDevServer(page),
 			'The dev server serves modules from source, never as hashed /_app/immutable/ chunks'
 		);
-		await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 });
 		expect(documents).toBe(3);
 	});
 });
