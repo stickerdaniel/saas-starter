@@ -3,6 +3,7 @@
 }
 
 {$SITE_ADDRESS} {
+	encode zstd gzip
 	header /_app/immutable/* {
 		Cache-Control no-store
 		match status 404
