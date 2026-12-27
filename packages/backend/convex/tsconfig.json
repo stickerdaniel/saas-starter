@@ -24,7 +24,10 @@
 		"forceConsistentCasingInFileNames": true,
 		"module": "ESNext",
 		"isolatedModules": true,
-		"noEmit": true
+		"noEmit": true,
+
+		"incremental": true,
+		"tsBuildInfoFile": "../node_modules/.cache/convex/deploy.tsbuildinfo"
 	},
 	"include": ["./**/*", "../confect/**/*", "../convex-components/**/*"],
 	"exclude": ["./_generated"]
