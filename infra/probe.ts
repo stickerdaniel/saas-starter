@@ -84,7 +84,7 @@ interface SharedOutputs {
 
 export type StackOutputs = SharedOutputs &
 	(
-		| { readonly kind: 'cloudflare'; readonly workerUrl: string; readonly versionId: string }
+		| { readonly kind: 'cloudflare'; readonly workerUrl: string }
 		| { readonly kind: 'docker'; readonly serviceName: string; readonly image: string }
 	);
 
@@ -144,7 +144,7 @@ function stackOutputs(value: unknown, kind: StackOutputs['kind']): StackOutputs 
 		convexSiteUrl: text('convexSiteUrl')
 	};
 	return kind === 'cloudflare'
-		? { ...shared, kind, workerUrl: text('workerUrl'), versionId: text('versionId') }
+		? { ...shared, kind, workerUrl: text('workerUrl') }
 		: { ...shared, kind, serviceName: text('serviceName'), image: text('image') };
 }
 
@@ -181,11 +181,13 @@ export async function probe(
 	deps: ProbeDeps
 ): Promise<{
 	readonly outputs: StackOutputs;
+	readonly versionId: string | undefined;
 	readonly findings: readonly Finding[];
 	readonly tolerated: readonly string[];
 }> {
 	const { stage: name, sha, tolerated } = probeArgs(args);
 	let toleratedBound: readonly string[] = [];
+	let versionId: string | undefined;
 	const stage = resolveStage(name, deps.env, (_kind, platformUrl) => platformUrl);
 	const outputs = stackOutputs(
 		await deps.readState(`${STACK_NAME}/${name}/output`, false),
@@ -221,20 +223,30 @@ export async function probe(
 		return served === expected ? undefined : `serves ${String(served)}, expected ${expected}`;
 	};
 
+	const workerScript = async (resource: string, timeoutMs = REQUEST_TIMEOUT_MS) => {
+		const account = required(deps.env, 'CLOUDFLARE_ACCOUNT_ID');
+		const response = await deps.fetch(
+			`${deps.cloudflareApi}/accounts/${account}/workers/scripts/${cloudflareWorker(stage).workerName}/${resource}`,
+			{
+				headers: { authorization: `Bearer ${required(deps.env, 'CLOUDFLARE_API_TOKEN')}` },
+				signal: AbortSignal.timeout(timeoutMs)
+			}
+		);
+		if (!response.ok) throw new Error(`Cloudflare answered ${response.status}`);
+		return field(await response.json(), 'result');
+	};
+
+	const deployedVersion = async (timeoutMs: number) => {
+		const deployments = field(await workerScript('deployments', timeoutMs), 'deployments');
+		const versions = Array.isArray(deployments) ? field(deployments[0], 'versions') : undefined;
+		const version = Array.isArray(versions)
+			? versions.find((candidate) => field(candidate, 'percentage') === 100)
+			: undefined;
+		return field(version, 'version_id');
+	};
+
 	let settingsRequest: Promise<unknown> | undefined;
-	const workerSettings = () =>
-		(settingsRequest ??= (async () => {
-			const account = required(deps.env, 'CLOUDFLARE_ACCOUNT_ID');
-			const response = await deps.fetch(
-				`${deps.cloudflareApi}/accounts/${account}/workers/scripts/${cloudflareWorker(stage).workerName}/settings`,
-				{
-					headers: { authorization: `Bearer ${required(deps.env, 'CLOUDFLARE_API_TOKEN')}` },
-					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-				}
-			);
-			if (!response.ok) throw new Error(`Cloudflare answered ${response.status}`);
-			return field(await response.json(), 'result');
-		})());
+	const workerSettings = () => (settingsRequest ??= workerScript('settings'));
 
 	let serviceRequest: Promise<ServiceState> | undefined;
 	const service = () => {
@@ -245,10 +257,19 @@ export async function probe(
 
 	const checks: Record<Check, (timeoutMs: number) => Promise<string | undefined>> = {
 		'version file': (timeoutMs) => compare('/_app/version.json', 'version', sha, timeoutMs),
-		'version id': (timeoutMs) =>
-			outputs.kind === 'cloudflare'
-				? compare('/.well-known/e2e-config.json', 'versionId', outputs.versionId, timeoutMs)
-				: Promise.resolve('a Docker stage has no Worker version'),
+		'version id': async (timeoutMs) => {
+			const [identity, deployed] = await Promise.all([
+				json('/.well-known/e2e-config.json', timeoutMs),
+				deployedVersion(timeoutMs)
+			]);
+			const [source, served] = [field(identity, 'sourceSha'), field(identity, 'versionId')];
+			versionId = typeof served === 'string' ? served : undefined;
+			return failures([
+				source !== sha && `runs ${String(source)}, expected ${sha}`,
+				versionId === undefined && 'serves no version id',
+				served !== deployed && `serves ${String(served)}, deployed ${String(deployed)}`
+			]);
+		},
 		'landing page': async (timeoutMs) => {
 			const response = await get('/en', timeoutMs);
 			const type = response.headers.get('content-type') ?? 'no content type';
@@ -394,7 +415,7 @@ export async function probe(
 			: await checks[check](REQUEST_TIMEOUT_MS).catch(errorMessage);
 		findings.push({ check, failure });
 	}
-	return { outputs, findings, tolerated: toleratedBound };
+	return { outputs, versionId, findings, tolerated: toleratedBound };
 }
 
 export async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
@@ -473,7 +494,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 
 if (import.meta.main) {
 	try {
-		const { outputs, findings, tolerated } = await probe(
+		const { outputs, versionId, findings, tolerated } = await probe(
 			process.argv.slice(2),
 			processDeps(process.env)
 		);
@@ -484,7 +505,7 @@ if (import.meta.main) {
 		else if (process.env.GITHUB_OUTPUT)
 			appendFileSync(
 				process.env.GITHUB_OUTPUT,
-				`site-url=${outputs.siteUrl}\nconvex-url=${outputs.convexUrl}\nconvex-site-url=${outputs.convexSiteUrl}\n${outputs.kind === 'cloudflare' ? `version-id=${outputs.versionId}\n` : ''}`
+				`site-url=${outputs.siteUrl}\nconvex-url=${outputs.convexUrl}\nconvex-site-url=${outputs.convexSiteUrl}\n${versionId ? `version-id=${versionId}\n` : ''}`
 			);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
