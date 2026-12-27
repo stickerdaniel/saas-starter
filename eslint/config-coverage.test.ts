@@ -347,6 +347,23 @@ describe('project options of the workspace rules', () => {
 	}, 60_000);
 });
 
+describe('effect leaf modules through the flat config', () => {
+	async function leafFindings(code: string, filePath: string) {
+		const [result] = await eslint.lintText(code, { filePath });
+		return result.messages.filter(({ ruleId }) => ruleId === 'local/effect-leaf-imports');
+	}
+
+	it.each(['errors', 'retry', 'timeout', 'lifetime', 'scheduler', 'clock', 'testing'])(
+		'refuses an import from outside the set in %s.ts',
+		async (name) => {
+			const filePath = `packages/backend/shared/effect/${name}.ts`;
+			expect(existsSync(filePath)).toBe(true);
+			expect(await leafFindings(`export * from '../dates';`, filePath)).toHaveLength(1);
+			expect(await leafFindings(`export * from './errors';`, filePath)).toEqual([]);
+		}
+	);
+});
+
 describe('registration ratchet through the flat config', () => {
 	async function ratchetReports(text: string, filePath: string) {
 		const [result] = await eslint.lintText(text, { filePath });
