@@ -11,6 +11,9 @@ export default defineConfig({
 	// Every workspace runs its own tests; the root owns the files outside them.
 	test: mergeConfig(mergeConfig(sharedTestSettings, toolingTestSettings), {
 		exclude: ['apps/**', 'packages/**', 'infra/**'],
+		// The checker runs the Bun build named here in place of Prettier and ESLint, so a value
+		// from the caller's shell would change the commands these tests record.
+		env: { BUN_LINT_BINARY: '' },
 		sequence: { sequencer: HeavySuiteSequencer }
 	})
 });

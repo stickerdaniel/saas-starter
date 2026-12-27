@@ -295,7 +295,6 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 	 */
 	function runSlowFormatterLint(githubActions: boolean) {
 		const checkout = createCheckerClone();
-		delete checkout.env.BUN_LINT_BINARY;
 		checkout.env.GITHUB_ACTIONS = String(githubActions);
 		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
 			...PRETTIER_PROJECT,
@@ -425,7 +424,6 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		'starts no lint command in a GitHub Actions %s scope',
 		(scope) => {
 			const checkout = createCheckerClone();
-			delete checkout.env.BUN_LINT_BINARY;
 			checkout.env.GITHUB_ACTIONS = 'true';
 			try {
 				const result = runChecker(checkout, ['--ci', '--scope', scope]);
@@ -563,6 +561,27 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			rmSync(checkout.directory, { recursive: true, force: true });
 		}
 	}
+
+	it.each([
+		['refuses the types scope', ['--ci', '--scope', 'types'], 1],
+		['refuses a named file of it', ['--scope', 'types', 'infra/stage.ts'], 1],
+		['checks a named file outside it', ['--scope', 'types', 'scripts/terminal-output.ts'], 0]
+	])(
+		'%s while infra/ has a lockfile and no packages',
+		(_case, args, status) => {
+			const checkout = createCheckerClone();
+			try {
+				writeFileSync(path.join(checkout.repository, 'infra', 'bun.lock'), '');
+				const result = runChecker(checkout, args);
+				const output = `${result.stdout}${result.stderr}`;
+				expect(result.status, output).toBe(status);
+				expect(output.includes('bun install --frozen-lockfile --cwd infra')).toBe(status === 1);
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		45_000
+	);
 
 	it('refuses a varlock install that bun.lock does not resolve before sync', () => {
 		const { status, output, log } = runWithLockedVarlock(`${INSTALLED_VARLOCK}-locked`);
