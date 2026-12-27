@@ -20,7 +20,9 @@
 				// A failed chunk import means a deploy replaced the build, or that servers
 				// with the old and the new build both answer during one. Until the root
 				// layout runs, the page has no working control and holds nothing to lose:
-				// reload it with growing pauses, at most START_RELOADS times in a row.
+				// reload it with growing pauses, at most START_RELOADS times in a row. A start
+				// during such a pause keeps the page, and only a start without a failed
+				// import renews the series.
 				// Afterwards reload once per tab. The root layout can keep the page while
 				// a file is in flight, which the reload would discard; the attempt then
 				// stays unspent for the next failure. Never preventDefault: Vite rethrows
@@ -28,16 +30,21 @@
 				// Storage that cannot hold the marker gets no reload, so it cannot loop.
 				const START_RELOADS = 5;
 				let started = false;
-				let restarting = false;
+				let failed = false;
 				let hold = null;
 				const restart = () => {
-					if (restarting) return;
+					if (failed) return;
+					failed = true;
 					try {
 						const spent = Number(sessionStorage.getItem('sk:start-reloads'));
 						if (spent >= START_RELOADS) return;
 						sessionStorage.setItem('sk:start-reloads', String(spent + 1));
-						restarting = true;
-						setTimeout(() => location.reload(), spent && 1000 * 2 ** spent);
+						setTimeout(
+							() => {
+								if (!started) location.reload();
+							},
+							spent && 1000 * 2 ** spent
+						);
 					} catch {}
 				};
 				window.addEventListener('vite:preloadError', () => {
@@ -66,7 +73,7 @@
 						hold = next;
 						started = true;
 						try {
-							sessionStorage.removeItem('sk:start-reloads');
+							if (!failed) sessionStorage.removeItem('sk:start-reloads');
 						} catch {}
 						// Expose that the one reload after the start is wired so E2E can
 						// observe readiness before simulating a stale chunk load.

@@ -164,6 +164,7 @@ function appShell(session = new Map<string, string>()) {
 	const window = new EventTarget() as EventTarget & Partial<Pick<Window, '__deployRecovery'>>;
 	const reload = vi.fn();
 	const pauses: number[] = [];
+	const waiting: Array<() => void> = [];
 	runInNewContext(script, {
 		window,
 		sessionStorage: {
@@ -174,7 +175,7 @@ function appShell(session = new Map<string, string>()) {
 		location: { reload },
 		setTimeout: (callback: () => void, pause: number) => {
 			pauses.push(pause);
-			callback();
+			waiting.push(callback);
 		}
 	});
 
@@ -182,6 +183,7 @@ function appShell(session = new Map<string, string>()) {
 		recovery: window.__deployRecovery!,
 		reload,
 		pauses,
+		endPause: () => waiting.splice(0).forEach((callback) => callback()),
 		attempt: () => session.get('sk:preload-reloaded') ?? null,
 		/** What Vite dispatches when a chunk import fails. */
 		failImport() {
@@ -244,6 +246,7 @@ describe('deploy recovery of a page that failed to start', () => {
 	])('reloads when the browser reports "%s"', (message) => {
 		const shell = appShell();
 		shell.reject(new TypeError(message));
+		shell.endPause();
 		expect(shell.reload).toHaveBeenCalledOnce();
 	});
 
@@ -253,6 +256,7 @@ describe('deploy recovery of a page that failed to start', () => {
 			const shell = appShell(session);
 			shell.failImport();
 			shell.reject(new TypeError('Importing a module script failed.'));
+			shell.endPause();
 			return shell;
 		});
 		expect(documents.map((shell) => shell.reload.mock.calls.length)).toEqual([1, 1, 1, 1, 1, 0, 0]);
@@ -268,17 +272,30 @@ describe('deploy recovery of a page that failed to start', () => {
 
 		const later = appShell(session);
 		later.failImport();
+		later.endPause();
 		expect(later.reload).toHaveBeenCalledOnce();
+	});
+
+	it('reloads once for a file that stays missing while the app still starts', () => {
+		const session = new Map<string, string>();
+		const reloads = Array.from({ length: 8 }, () => {
+			const shell = appShell(session);
+			shell.failImport();
+			if (shell.pauses[0] === 0) shell.endPause();
+			shell.recovery.hold(() => false);
+			shell.endPause();
+			return shell.reload.mock.calls.length;
+		});
+		expect(reloads).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
 	});
 
 	it('leaves the page alone for any other rejection and once the app runs', () => {
 		const shell = appShell();
 		shell.reject(new Error('The analytics host is blocked'));
 		shell.reject(undefined);
-		expect(shell.reload).not.toHaveBeenCalled();
-
 		shell.recovery.hold(() => false);
 		shell.reject(new TypeError('Importing a module script failed.'));
+		shell.endPause();
 		expect(shell.reload).not.toHaveBeenCalled();
 	});
 });
