@@ -7,7 +7,7 @@
  * Run with: bun run build:emails
  */
 
-import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
@@ -56,6 +56,12 @@ export const ${name.toUpperCase()}_TEXT = \`${escapedText}\`;
  */
 export function convertMarkersToTemplate(html: string): string {
 	return html.replace(/__ETA_(\w+)__/g, '{{$1}}').replace(/__BASEURL__/g, '{{baseUrl}}');
+}
+
+/** Leaves a file with the same content untouched, so a running dev server sees no change. */
+export function writeGenerated(file: string, content: string): void {
+	if (existsSync(file) && readFileSync(file, 'utf8') === content) return;
+	writeFileSync(file, content);
 }
 
 // The renderer shares node_modules/.vite with any running dev server. An optimizer
@@ -154,7 +160,7 @@ async function buildEmails() {
 
 				// Write to file
 				const filePath = join(GENERATED_DIR, `${fileName}.ts`);
-				writeFileSync(filePath, fileContent, 'utf-8');
+				writeGenerated(filePath, fileContent);
 
 				console.log(
 					`    -> Generated ${fileName}.ts (${html.length} chars HTML, ${text.length} chars text)`
@@ -175,7 +181,7 @@ async function buildEmails() {
 
 ${exportStatements}
 `;
-		writeFileSync(join(GENERATED_DIR, 'index.ts'), indexContent, 'utf-8');
+		writeGenerated(join(GENERATED_DIR, 'index.ts'), indexContent);
 
 		// Summary
 		console.log('\n--- Build Summary ---');
