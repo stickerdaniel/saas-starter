@@ -1,3 +1,4 @@
+import { finishBeforeAuthChange } from '#lib/utils/before-auth-change.js';
 import type { AnalyticsController } from './controller';
 
 /**
@@ -25,21 +26,24 @@ export function captureAnalyticsEvent(
 }
 
 /**
- * Wraps a sign-out or an impersonation start or stop. Analytics stays closed from
+ * Wraps a sign-out or an impersonation start or stop. Steps that need the leaving
+ * session, registered with `beforeAuthChange`, go first. A tab that closes meanwhile
+ * still sends the request if `run` passes on its fetch options. Analytics stays closed from
  * before the request until the session store has fetched the session again after
  * it, so nothing is attributed to the account that is leaving. When `changed` says
  * the request was refused, analytics resumes under the unchanged session. A request
  * that throws may still have changed the session, so it counts as changed.
  */
 export async function duringAuthChange<T>(
-	run: () => Promise<T>,
+	run: (fetchOptions: { keepalive: true }) => Promise<T>,
 	changed: (result: T) => boolean
 ): Promise<T> {
 	const current = controller;
 	const operation = current?.beginAuthChange();
 	let result: T;
 	try {
-		result = await run();
+		await finishBeforeAuthChange();
+		result = await run({ keepalive: true });
 	} catch (error) {
 		if (operation) current?.endAuthChange(operation, 'unknown');
 		throw error;

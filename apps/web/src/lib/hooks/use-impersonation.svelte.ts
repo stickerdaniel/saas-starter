@@ -172,7 +172,7 @@ export class ImpersonationState {
 		let result: Awaited<ReturnType<typeof authClient.admin.stopImpersonating>>;
 		try {
 			result = await duringAuthChange(
-				() => authClient.admin.stopImpersonating(),
+				(fetchOptions) => authClient.admin.stopImpersonating({ fetchOptions }),
 				(result) => !result.error
 			);
 		} catch {
@@ -221,7 +221,7 @@ export class ImpersonationState {
 		this.#pending = true;
 		try {
 			const result = await duringAuthChange(
-				() => authClient.signOut(),
+				(fetchOptions) => authClient.signOut({ fetchOptions }),
 				(result) => !result.error
 			);
 			if (result.error) {

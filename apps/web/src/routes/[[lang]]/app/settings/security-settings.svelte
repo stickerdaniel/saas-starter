@@ -1,3 +1,9 @@
+<script module lang="ts">
+	// Outlives the page, so a passkey stays hidden when its list loads again while the
+	// removal waits, and an undo still brings it back.
+	let removed = $state<string[]>([]);
+</script>
+
 <script lang="ts">
 	import { TruncatedText } from '@repo/ui/src/components/ui/truncated-text/index.ts';
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
@@ -18,6 +24,7 @@
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import type { Passkey } from '@better-auth/passkey';
 	import { getAuthErrorKey } from '#lib/utils/auth-messages.js';
+	import { beforeAuthChange } from '#lib/utils/before-auth-change.js';
 	import { getPasskeyDevice } from '#lib/utils/passkey-device.js';
 	import { addPasskey, suggestPasskeyName } from '#lib/components/auth/passkey-registration.js';
 	import { IsMounted } from 'runed';
@@ -29,7 +36,8 @@
 	const device = $derived(getPasskeyDevice(mounted.current ? navigator : undefined));
 	const suggestedName = $derived(suggestPasskeyName($t, user?.name, device));
 
-	let passkeys = $state<Passkey[]>([]);
+	let stored = $state<Passkey[]>([]);
+	const passkeys = $derived(stored.filter(({ id }) => !removed.includes(id)));
 	let isLoading = $state(false);
 	let isAdding = $state(false);
 	let editedName = $state<string | undefined>();
@@ -49,7 +57,7 @@
 			if (err) {
 				error = getAuthErrorKey(err, 'auth.messages.passkey_load_failed');
 			} else {
-				passkeys = data ?? [];
+				stored = data ?? [];
 			}
 		} catch {
 			error = 'auth.messages.passkey_load_failed';
@@ -81,32 +89,20 @@
 	}
 
 	function handleDeletePasskey(id: string) {
-		// Optimistically remove the passkey from local state
-		const removedPasskey = passkeys.find((p) => p.id === id);
-		if (!removedPasskey) return;
-
-		const originalIndex = passkeys.indexOf(removedPasskey);
-		passkeys = passkeys.filter((p) => p.id !== id);
+		removed.push(id);
 		// Loaded before the page closes: a closing page finishes no import, so no request follows it.
 		const authClient = import('#lib/auth-client-oauth.js');
-		let settled = false;
+		const waiting = new AbortController();
+		let removal: Promise<void> | undefined;
 
-		const settle = () => {
-			if (settled) return false;
-			settled = true;
-			window.removeEventListener('pagehide', deleteOnLeave);
-			return true;
-		};
+		const restore = () => (removed = removed.filter((other) => other !== id));
 
-		const restore = () => passkeys.splice(originalIndex, 0, removedPasskey);
-
-		const executeDelete = async (keepalive = false) => {
-			if (!settle()) return;
+		const sendRemoval = async () => {
 			try {
 				const { oauthAuthClient } = await authClient;
 				const { error: err } = await oauthAuthClient.passkey.deletePasskey({
 					id,
-					fetchOptions: { keepalive }
+					fetchOptions: { keepalive: true }
 				});
 				if (err) {
 					toast.error($t(getAuthErrorKey(err, 'auth.messages.passkey_delete_failed')));
@@ -115,8 +111,12 @@
 			} catch {
 				toast.error($t('auth.messages.passkey_delete_failed'));
 				restore();
+			} finally {
+				waiting.abort();
 			}
 		};
+
+		const remove = () => (removal ??= sendRemoval());
 
 		haptic.trigger('warning');
 		const undoToast = toast($t('auth.messages.passkey_deleted'), {
@@ -124,19 +124,30 @@
 			action: {
 				label: $t('settings.security.passkey_undo'),
 				onClick: () => {
-					if (settle()) restore();
+					if (removal) return;
+					removal = Promise.resolve();
+					waiting.abort();
+					restore();
 				}
 			},
-			onAutoClose: () => executeDelete(),
-			onDismiss: () => executeDelete()
+			onAutoClose: remove,
+			onDismiss: remove
 		});
 
-		// The toast and its timer end with the page, and the browser may restore the page later.
-		function deleteOnLeave() {
-			void executeDelete(true);
+		// A hidden tab holds its toasts open, a closing page is hidden first, and an
+		// ending session takes the right to remove the passkey, so the undo ends there.
+		const removeNow = () => {
 			toast.dismiss(undoToast);
-		}
-		window.addEventListener('pagehide', deleteOnLeave);
+			return remove();
+		};
+		document.addEventListener(
+			'visibilitychange',
+			() => {
+				if (document.hidden) void removeNow();
+			},
+			{ signal: waiting.signal }
+		);
+		beforeAuthChange(removeNow, waiting.signal);
 	}
 
 	function formatDate(date: Date): string {
