@@ -87,18 +87,27 @@
 
 		const originalIndex = passkeys.indexOf(removedPasskey);
 		passkeys = passkeys.filter((p) => p.id !== id);
-		let undone = false;
+		// Loaded before the page closes: a closing page finishes no import, so no request follows it.
+		const authClient = import('#lib/auth-client-oauth.js');
+		let settled = false;
 
-		const restore = () => {
-			undone = true;
-			passkeys.splice(originalIndex, 0, removedPasskey);
+		const settle = () => {
+			if (settled) return false;
+			settled = true;
+			window.removeEventListener('pagehide', deleteOnLeave);
+			return true;
 		};
 
-		const executeDelete = async () => {
-			if (undone) return;
+		const restore = () => passkeys.splice(originalIndex, 0, removedPasskey);
+
+		const executeDelete = async (keepalive = false) => {
+			if (!settle()) return;
 			try {
-				const { oauthAuthClient } = await import('#lib/auth-client-oauth.js');
-				const { error: err } = await oauthAuthClient.passkey.deletePasskey({ id });
+				const { oauthAuthClient } = await authClient;
+				const { error: err } = await oauthAuthClient.passkey.deletePasskey({
+					id,
+					fetchOptions: { keepalive }
+				});
 				if (err) {
 					toast.error($t(getAuthErrorKey(err, 'auth.messages.passkey_delete_failed')));
 					restore();
@@ -110,15 +119,24 @@
 		};
 
 		haptic.trigger('warning');
-		toast($t('auth.messages.passkey_deleted'), {
+		const undoToast = toast($t('auth.messages.passkey_deleted'), {
 			duration: 5000,
 			action: {
 				label: $t('settings.security.passkey_undo'),
-				onClick: restore
+				onClick: () => {
+					if (settle()) restore();
+				}
 			},
 			onAutoClose: () => executeDelete(),
 			onDismiss: () => executeDelete()
 		});
+
+		// The toast and its timer end with the page, and the browser may restore the page later.
+		function deleteOnLeave() {
+			void executeDelete(true);
+			toast.dismiss(undoToast);
+		}
+		window.addEventListener('pagehide', deleteOnLeave);
 	}
 
 	function formatDate(date: Date): string {

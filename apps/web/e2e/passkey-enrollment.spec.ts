@@ -98,6 +98,14 @@ test('offers, registers and uses a passkey while preserving the destination', as
 		expect(
 			await page.evaluate(() => JSON.parse(localStorage.getItem('auth:last-auth-method') ?? 'null'))
 		).toBe('passkey');
+
+		await page.goto('/en/app/settings?tab=security');
+		await page.getByRole('button', { name: 'Delete passkey', exact: true }).click();
+		await expect(page.getByText('Passkey deleted', { exact: true })).toBeVisible();
+		await page.goto('about:blank');
+		await expect
+			.poll(async () => (await page.request.get('/api/auth/passkey/list-user-passkeys')).json())
+			.toEqual([]);
 	} finally {
 		await client().action(api.tests.deleteTestUser, { email, secret: secret() });
 	}
