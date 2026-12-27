@@ -112,12 +112,11 @@ function decide(name: string, product: Product): Decided {
 		return { kind: 'preview', build, pullRequest: hosted ?? null, hosting, form, proxy };
 	}
 	if (name === 'shape') return { ...preview, build: 'production' };
-	if (name === 'shadow') return { ...preview, build: 'preview' };
 	const pullRequest = PULL_REQUEST.exec(name)?.[1];
 	if (pullRequest) return { ...preview, build: 'preview', pullRequest: Number(pullRequest) };
 	const extra = product.stages.length ? `, ${product.stages.join(', ')}` : '';
 	throw new Error(
-		`Stage "${name}" is none of prod, shadow, shape, pr-<number>, selfhost-pr-<number>, ${Object.keys(REHEARSALS).join(', ')}${extra}.`
+		`Stage "${name}" is none of prod, shape, pr-<number>, selfhost-pr-<number>, ${Object.keys(REHEARSALS).join(', ')}${extra}.`
 	);
 }
 

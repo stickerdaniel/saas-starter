@@ -339,7 +339,7 @@ describe('deploy entry', () => {
 
 	it('does not mark a deploy attempt for a malformed project ID', async () => {
 		const { deps, deployAttempted } = entry({ CONVEX_PROJECT_ID: 'preview-project-slug' });
-		await expect(deploy(['--stage', 'shadow'], deps, sameOrigin)).rejects.toThrow(
+		await expect(deploy(['--stage', 'shape'], deps, sameOrigin)).rejects.toThrow(
 			'CONVEX_PROJECT_ID must be a positive integer'
 		);
 		expect(deployAttempted()).toBe(false);
@@ -355,7 +355,7 @@ describe('deploy entry', () => {
 				return 1;
 			}
 		};
-		expect(await deploy(['--stage', 'shadow'], failedDeploy, sameOrigin)).toBe(1);
+		expect(await deploy(['--stage', 'shape'], failedDeploy, sameOrigin)).toBe(1);
 	});
 
 	it('names a new run key for each job attempt', async () => {

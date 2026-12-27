@@ -11,11 +11,11 @@ import {
 import { PRODUCT } from './product.ts';
 
 const SHA = 'c'.repeat(40);
-const WORKER = `${PRODUCT.name}-shadow`;
+const WORKER = `${PRODUCT.name}-pr-7`;
 const VERSION_ID = '7f8a1c52-0e3b-4c0d-9a51-3c2f1b6d9e40';
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
-const CONVEX_URL = 'https://shadow-1.convex.cloud';
-const CONVEX_SITE_URL = 'https://shadow-1.convex.site';
+const CONVEX_URL = 'https://preview-1.convex.cloud';
+const CONVEX_SITE_URL = 'https://preview-1.convex.site';
 const RUNTIME_BINDINGS = ['AUTH_E2E_TEST_SECRET', 'PUBLIC_SITE_URL', 'VARLOCK_ENV'];
 
 const ENV = {
@@ -73,7 +73,7 @@ function healthyStage(): Stage {
 			{ name: 'ALCHEMY_PHASE', type: 'plain_text', text: 'runtime' },
 			{ name: 'ALCHEMY_WORKER_NAME', type: 'plain_text', text: WORKER },
 			{ name: 'ALCHEMY_STACK_NAME', type: 'plain_text', text: 'SaasStarter' },
-			{ name: 'ALCHEMY_STAGE', type: 'plain_text', text: 'shadow' },
+			{ name: 'ALCHEMY_STAGE', type: 'plain_text', text: 'pr-7' },
 			{ name: 'ALCHEMY_CLOUDFLARE_ACCOUNT_ID', type: 'plain_text', text: ACCOUNT }
 		],
 		flags: ['nodejs_compat', 'new_module_registry'],
@@ -155,7 +155,7 @@ async function run(
 		env,
 		fetch: (url, init) => fetch(url, init),
 		readState: async (path, reveal) => {
-			if (path === 'SaasStarter/shadow/output')
+			if (path === 'SaasStarter/pr-7/output')
 				return {
 					siteUrl: origin,
 					workerUrl: origin,
@@ -163,7 +163,7 @@ async function run(
 					convexSiteUrl: CONVEX_SITE_URL,
 					sha: SHA
 				};
-			if (path === 'SaasStarter/shadow/Web') {
+			if (path === 'SaasStarter/pr-7/Web') {
 				const graph = JSON.stringify(stage.graph);
 				return {
 					fqn: 'Web',
@@ -191,7 +191,7 @@ async function run(
 		},
 		now: () => now
 	};
-	const result = await probe(['--stage', 'shadow', '--sha', SHA, ...extraArgs], deps);
+	const result = await probe(['--stage', 'pr-7', '--sha', SHA, ...extraArgs], deps);
 	const failed = result.findings.filter((finding) => finding.failure !== undefined);
 	const text = JSON.stringify(result.findings);
 	for (const value of Object.values(env).filter((value) => value.length > 8))
@@ -210,7 +210,7 @@ function stallFirst(stage: Stage, pathname: string, misses: number) {
 	stage.routes[pathname] = (port) => (misses-- > 0 ? unrouted() : route(port));
 }
 
-describe('shadow stage probe', () => {
+describe('preview stage probe', () => {
 	it('passes a healthy stage and hands the stack output to the E2E suite', async () => {
 		const { failed, outputs, versionId } = await run(healthyStage());
 		expect(failed).toEqual([]);
@@ -461,7 +461,7 @@ describe('alchemy state read output', () => {
 				ALCHEMY_LOG_LEVEL: 'debug',
 				FORCE_COLOR: color
 			};
-			expect(await processDeps(ambient).readState('SaasStarter/shadow/Web', true)).toEqual({
+			expect(await processDeps(ambient).readState('SaasStarter/pr-7/Web', true)).toEqual({
 				versionId: 'v1'
 			});
 		} finally {
@@ -471,8 +471,8 @@ describe('alchemy state read output', () => {
 
 	it('rejects output with a log line before the JSON', () => {
 		expect(() =>
-			stateJson('SaasStarter/shadow/output', '[16:44:17.374] INFO: Cloudflare\nnull\n')
-		).toThrow('alchemy state read SaasStarter/shadow/output printed no JSON.');
+			stateJson('SaasStarter/pr-7/output', '[16:44:17.374] INFO: Cloudflare\nnull\n')
+		).toThrow('alchemy state read SaasStarter/pr-7/output printed no JSON.');
 	});
 });
 

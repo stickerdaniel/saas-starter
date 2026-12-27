@@ -94,13 +94,11 @@ Push a revert commit to `main`. A rerun of an older production run is no rollbac
 
 ## Checks in CI
 
-| Job                                        | Workflow                         | Stage                               | Runs on                                                               |
-| ------------------------------------------ | -------------------------------- | ----------------------------------- | --------------------------------------------------------------------- |
-| `Preview`                                  | `deploy.yml`                     | `pr-<number>`                       | pull requests from this repository, with the E2E suite and Lighthouse |
-| `Fork preview`                             | `deploy.yml`                     | `pr-<number>`                       | fork pull requests, after a maintainer approves the run               |
-| `Production shape`                         | `deploy.yml`                     | `shape`                             | pull requests that change the deploy path, and dispatch               |
-| `Production`                               | `deploy.yml`                     | `prod`                              | a push to `main`                                                      |
-| `Diagnostics rehearsal`, `Shape rehearsal` | `alchemy-adoption-rehearsal.yml` | `prod` in the `preview` environment | dispatch                                                              |
-| `Recovery rehearsal`                       | `alchemy-adoption-rehearsal.yml` | `shadow`                            | dispatch                                                              |
+| Job                | Workflow     | Stage         | Runs on                                                               |
+| ------------------ | ------------ | ------------- | --------------------------------------------------------------------- |
+| `Preview`          | `deploy.yml` | `pr-<number>` | pull requests from this repository, with the E2E suite and Lighthouse |
+| `Fork preview`     | `deploy.yml` | `pr-<number>` | fork pull requests, after a maintainer approves the run               |
+| `Production shape` | `deploy.yml` | `shape`       | pull requests that change the deploy path, and dispatch               |
+| `Production`       | `deploy.yml` | `prod`        | a push to `main`                                                      |
 
 Every deploy job runs the probe above. `Production shape` deploys a production build into the `preview` environment, then [`infra/sequence.ts`](../../infra/sequence.ts) plants a failing `postbuild` and requires that the deploy stops before the Convex push. [Preview deployments](previews.md) covers the triggers, the order of runs and the cleanup.

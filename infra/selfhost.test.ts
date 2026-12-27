@@ -14,8 +14,8 @@ import path from 'node:path';
 import { WEB_ROOT } from './app.ts';
 import { INFRA_ROOT } from './deploy.ts';
 import { PRODUCT } from './product.ts';
-import { NOTE_DASH } from './rehearsal.ts';
-import { PLANTED_FAILURE, START_NOT_RUNNING } from './recovery.ts';
+import { PLANTED_FAILURE, START_NOT_RUNNING } from './planted-migration.ts';
+import { NOTE_DASH } from './tests/alchemy-lines.ts';
 import {
 	appOnlyRelease,
 	cleanup,

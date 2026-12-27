@@ -94,7 +94,7 @@ describe('stage decisions', () => {
 		});
 	});
 
-	it.each(['main', 'pr-0', 'pr-1a', 'PR-1', 'shadow-2'])('refuses the stage %s', (name) => {
+	it.each(['main', 'pr-0', 'pr-1a', 'PR-1', 'shape-2'])('refuses the stage %s', (name) => {
 		expect(() => resolveStage(name, ZONE, appOrigin)).toThrow(/none of prod/);
 	});
 
@@ -368,7 +368,7 @@ describe('preview stages on a shared host', () => {
 			);
 	});
 
-	it.each(['pr-7', 'shape', 'shadow'])('keeps %s on a Worker', (name) => {
+	it.each(['pr-7', 'shape'])('keeps %s on a Worker', (name) => {
 		expect(shared(name, { ...ZONE, ...HOST })).toMatchObject({
 			web: { kind: 'cloudflare', workerName: `${PRODUCT.name}-${name}` },
 			backend: { kind: 'cloud', deployment: { type: 'preview', reference: name } },
