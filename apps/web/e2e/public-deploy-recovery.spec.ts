@@ -12,10 +12,10 @@ type SentinelWindow = Window & {
 	__deployReloadArmed?: boolean;
 };
 
-// Wait until the inline app shell has actually wired the reload backstop: it flips
-// __deployReloadArmed true in the same block that adds the listener. Keying off
-// this readiness flag is deterministic, unlike blind-firing vite:preloadError and
-// hoping to land after hydration finishes.
+// Wait until the root layout has started the app: the inline app shell flips
+// __deployReloadArmed true at that point, and from then on a failed import gets the
+// one reload per tab. Keying off this readiness flag is deterministic, unlike
+// blind-firing vite:preloadError and hoping to land after hydration finishes.
 async function waitForBackstop(page: Page) {
 	await page.waitForFunction(
 		() => (window as SentinelWindow).__deployReloadArmed === true,
@@ -66,6 +66,34 @@ test.describe('deploy stale-chunk recovery', () => {
 			await page.waitForTimeout(250);
 		}
 		expect(await page.evaluate(() => (window as SentinelWindow).__reloadSentinel)).toBe(true);
+	});
+});
+
+// Cheaper layers rejected because: only a browser reports a missing entry file the
+// way SvelteKit's inline start script meets it, outside Vite's preload wrapper.
+test.describe('deploy recovery of a page that failed to start', () => {
+	test.use({
+		allowedClientErrors: [
+			/^Failed to fetch dynamically imported module: \S+\/_app\/immutable\/entry\/start\.\S+\.js$/
+		]
+	});
+
+	test('a missing entry file reloads the page until it starts', async ({ page }) => {
+		let documents = 0;
+		page.on('request', (request) => {
+			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++;
+		});
+		await page.route('**/_app/immutable/entry/start.*.js', (route) =>
+			documents <= 2 ? route.fulfill({ status: 404, body: '' }) : route.fallback()
+		);
+
+		await page.goto('/en/privacy');
+		await waitForBackstop(page);
+		test.skip(
+			await servedByDevServer(page),
+			'The dev server serves modules from source, never as hashed /_app/immutable/ chunks'
+		);
+		expect(documents).toBe(3);
 	});
 });
 

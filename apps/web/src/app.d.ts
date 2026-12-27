@@ -21,7 +21,8 @@ declare global {
 	interface DeployRecovery {
 		/**
 		 * Asks `keepPage` before a failed chunk import reloads the page; returning
-		 * true keeps it. Returns the matching detach.
+		 * true keeps it. Returns the matching detach. The root layout calls this
+		 * when the app starts, which ends the reloads of a page that failed to.
 		 */
 		hold(keepPage: () => boolean): () => void;
 	}
