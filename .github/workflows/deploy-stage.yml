@@ -18,6 +18,9 @@ on:
       e2e:
         type: boolean
         default: false
+      audit:
+        type: string
+        default: ''
       destroy:
         type: boolean
         default: false
@@ -61,6 +64,7 @@ jobs:
     outputs:
       attempted: ${{ steps.stage.outputs.attempted }}
       e2e: ${{ steps.profile.outputs.e2e }}
+      audit: ${{ steps.profile.outputs.audit }}
       site-url: ${{ steps.stage.outputs.site-url }}
       convex-url: ${{ steps.stage.outputs.convex-url }}
       convex-site-url: ${{ steps.stage.outputs.convex-site-url }}
@@ -92,9 +96,11 @@ jobs:
         env:
           SUITE: ${{ hashFiles('apps/web/playwright.config.ts') != '' }}
           E2E: ${{ inputs.e2e }}
+          AUDIT: ${{ inputs.audit }}
           BASE_SHA: ${{ inputs.base-sha }}
         run: |
           echo "e2e=$([ "$E2E" = true ] && [ "$SUITE" = true ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "$SUITE" = true ]; then echo "audit=$AUDIT" >> "$GITHUB_OUTPUT"; fi
           if [ "$STAGE" = shape ] && [ -n "$BASE_SHA" ]; then
             bun infra/shape-trigger.ts --base "$BASE_SHA" --head "$STAGE_SHA" >> "$GITHUB_OUTPUT"
           else
@@ -257,11 +263,13 @@ jobs:
   lighthouse:
     name: Lighthouse budget
     needs: deploy
-    if: ${{ !cancelled() && needs.deploy.outputs.e2e == 'true' && needs.deploy.outputs.attempted == 'true' }}
+    if: ${{ !cancelled() && needs.deploy.outputs.audit != '' && needs.deploy.outputs.attempted == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      result: ${{ steps.audit.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -272,16 +280,19 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - name: List the files the pull request changes
         id: changes
+        if: inputs.base-sha != ''
         env:
           BASE_SHA: ${{ inputs.base-sha }}
         run: |
-          if [ -z "$BASE_SHA" ] || ! base=$(git merge-base "$BASE_SHA" HEAD); then
-            echo "::warning::No merge base with ${BASE_SHA:-no base}; auditing."
+          if ! base=$(git merge-base "$BASE_SHA" HEAD); then
+            echo "::warning::No merge base with $BASE_SHA; auditing."
             exit 0
           fi
           git diff --no-renames --name-only "$base" HEAD | jq -R . | jq -s . > "$RUNNER_TEMP/changed-files.json"
           echo "files=$RUNNER_TEMP/changed-files.json" >> "$GITHUB_OUTPUT"
       - name: Audit the landing page
+        id: audit
+        continue-on-error: ${{ needs.deploy.outputs.audit == 'report' }}
         timeout-minutes: 15
         env:
           URL: ${{ needs.deploy.outputs.site-url }}
@@ -311,7 +322,7 @@ jobs:
     permissions: {}
     outputs:
       e2e: ${{ needs.deploy.result == 'success' && needs.reconcile.result || needs.deploy.result }}
-      lighthouse: ${{ needs.deploy.result == 'success' && needs.lighthouse.result || needs.deploy.result }}
+      lighthouse: ${{ needs.lighthouse.outputs.result }}
     steps:
       - name: Require the deploy
         env:

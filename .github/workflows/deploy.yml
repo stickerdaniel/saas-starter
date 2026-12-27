@@ -29,6 +29,7 @@ jobs:
       environment: production
       sha: ${{ github.sha }}
       tip-ref: refs/heads/main
+      audit: enforce
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -63,6 +64,7 @@ jobs:
       sha: ${{ github.event.pull_request.head.sha }}
       base-sha: ${{ github.event.pull_request.base.sha }}
       e2e: true
+      audit: report
     secrets: &zone
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -93,6 +95,7 @@ jobs:
       sha: ${{ github.event.pull_request.head.sha }}
       base-sha: ${{ github.event.pull_request.base.sha }}
       e2e: true
+      audit: report
     secrets: *zone
 
   shape:
@@ -243,7 +246,12 @@ jobs:
           }
           if [ "$SUITE" = true ]; then
             verdict 'E2E Tests' "$E2E"
-            verdict Lighthouse "$LIGHTHOUSE"
+            case "$LIGHTHOUSE" in
+              success) audit="Lighthouse passed on stage pr-${PR_NUMBER}" ;;
+              failure) audit="Lighthouse failed on stage pr-${PR_NUMBER}. It blocks no merge, main turns red." ;;
+              *) audit="Lighthouse did not run on stage pr-${PR_NUMBER}" ;;
+            esac
+            status Lighthouse success "$audit"
           fi
           if [ "$STAGE_RESULT" != success ]; then exit 0; fi
           label=${SITE_URL#https://}

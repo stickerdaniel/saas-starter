@@ -294,6 +294,43 @@ describe('Access service token', () => {
 	});
 });
 
+describe('landing page audit', () => {
+	const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
+	const lighthouse = required(stage.jobs.lighthouse, 'lighthouse');
+	const step = required(
+		lighthouse.steps?.find(({ id }) => id === 'audit'),
+		'the audit step'
+	);
+
+	/** Every audit an event starts, with whether a failed one leaves its job green. */
+	const audits = (event: EventName) =>
+		jobs.flatMap(({ job, workflow }) => {
+			if (calledWorkflow(job) !== stage || !triggeredBy(workflow, event) || !runs(job, event))
+				return [];
+			const { audit = '' } = withInputs(job, event) as { audit?: string };
+			const needs = { deploy: { result: 'success', outputs: { audit, attempted: 'true' } } };
+			return runsWhen(lighthouse.if, { needs }, SUCCESS)
+				? [{ audit, tolerated: interpolate(step['continue-on-error'], { needs }) }]
+				: [];
+		});
+
+	it.each(['a pull request', 'a fork pull request target'] as const)(
+		'reports a failed audit of %s without failing its job',
+		(event) => {
+			expect(audits(event)).toEqual([{ audit: 'report', tolerated: true }]);
+		}
+	);
+
+	it('fails the production run on a failed audit', () => {
+		expect(audits('a push to main')).toEqual([{ audit: 'enforce', tolerated: false }]);
+	});
+
+	it('starts none after a production run that deployed nothing', () => {
+		const needs = { deploy: { result: 'success', outputs: { audit: 'enforce', attempted: '' } } };
+		expect(runsWhen(lighthouse.if, { needs }, SUCCESS)).toBe(false);
+	});
+});
+
 describe('preview report', () => {
 	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
 	const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
