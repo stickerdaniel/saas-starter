@@ -33,17 +33,42 @@ export function typeRuns<O extends Owner>(
 	return [...runs.values()];
 }
 
-/** The type project configs, repository-relative, in the order the type checks run. */
-export function typeProjectConfigs<O extends Owner>(layout: CheckLayout<O>): string[] {
+/**
+ * The type project configs, repository-relative, in the order the type checks run. With
+ * `filesFor`, only those of the projects a scoped run starts.
+ */
+export function typeProjectConfigs<O extends Owner>(
+	layout: CheckLayout<O>,
+	filesFor?: (check: TypeCheck) => readonly string[]
+): string[] {
 	return [
 		...new Set(
 			TYPE_CHECKS.flatMap((check) =>
-				typeRuns(layout, check).map(
+				typeRuns(layout, check, filesFor?.(check)).map(
 					(project) => layout.owners[project.runsIn].directory + project.config
 				)
 			)
 		)
 	];
+}
+
+/**
+ * A project beside its own bun.lock, such as the deploy stack, is outside the root install.
+ * Without its packages, TypeScript reports every import of them instead of the cause.
+ */
+function assertTypeProjectsInstalled<O extends Owner>({ layout, ledger, ...run }: CheckRun<O>) {
+	const configs = typeProjectConfigs(
+		layout,
+		run.scopedMode ? (check) => ledger.filesFor(check) : undefined
+	);
+	for (const directory of new Set(configs.map((config) => path.posix.dirname(config)))) {
+		const installs = (entry: string) => existsSync(path.join(REPO_ROOT, directory, entry));
+		if (!installs('bun.lock') || installs('node_modules')) continue;
+		fail(
+			`${directory}/ has its own bun.lock, but its packages are not installed.`,
+			`  Run \`bun install --frozen-lockfile --cwd ${directory}\`, then retry.`
+		);
+	}
 }
 
 /**
@@ -213,6 +238,7 @@ const PROJECT_TYPE_STEPS = [
 export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
 	const { layout, ledger, scopedMode } = run;
 	const runTypeCheck = typeCheckRunner(run);
+	assertTypeProjectsInstalled(run);
 	if (scopedMode && run.scope === 'types') await checkTypeCoverage(run);
 
 	// Type checking needs the built emails
