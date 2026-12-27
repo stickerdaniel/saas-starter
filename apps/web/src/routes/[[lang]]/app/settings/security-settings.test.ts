@@ -24,7 +24,9 @@ const passkey = vi.hoisted(() => ({
 	addPasskey: vi.fn(),
 	deletePasskey: vi.fn()
 }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() =>
+	Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() })
+);
 vi.mock('#lib/auth-client-oauth.js', () => ({ oauthAuthClient: { passkey } }));
 vi.mock('@repo/ui/src/hooks/use-haptic.svelte.ts', () => ({ haptic: { trigger: vi.fn() } }));
 vi.mock('$app/state', () => ({ page: { data: { lang: 'en' } } }));
@@ -183,5 +185,56 @@ describe('adding a passkey', () => {
 		expect(haptic.trigger).toHaveBeenCalledWith('error');
 		expect(passkey.listUserPasskeys).toHaveBeenCalledOnce();
 		expect(document.body.textContent).toContain(en.settings.security.no_passkeys);
+	});
+});
+
+describe('deleting a passkey', () => {
+	type UndoToast = {
+		action: { onClick: () => void };
+		onAutoClose: () => void;
+		onDismiss: () => void;
+	};
+
+	async function deleteListedPasskey(): Promise<UndoToast> {
+		passkey.listUserPasskeys.mockResolvedValueOnce({
+			data: [{ id: 'old-passkey', name: 'Old laptop', createdAt: new Date('2026-01-02') }],
+			error: null
+		});
+		passkey.deletePasskey.mockResolvedValue({ data: {}, error: null });
+		await render();
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Old laptop'));
+		document
+			.querySelector<HTMLButtonElement>(`[aria-label="${en.settings.security.delete_passkey}"]`)!
+			.click();
+		await tick();
+		expect(document.body.textContent).not.toContain('Old laptop');
+		expect(passkey.deletePasskey).not.toHaveBeenCalled();
+		return toast.mock.lastCall![1];
+	}
+
+	it.each([
+		['its toast times out', (undo: UndoToast) => undo.onAutoClose()],
+		['its toast is dismissed', (undo: UndoToast) => undo.onDismiss()],
+		['the page closes first', () => window.dispatchEvent(new Event('pagehide'))]
+	])('sends one request once %s', async (_, end) => {
+		const undo = await deleteListedPasskey();
+		end(undo);
+		await vi.waitFor(() => expect(passkey.deletePasskey).toHaveBeenCalled());
+		undo.onDismiss();
+		window.dispatchEvent(new Event('pagehide'));
+		await tick();
+		expect(passkey.deletePasskey).toHaveBeenCalledOnce();
+		expect(passkey.deletePasskey.mock.lastCall![0]).toMatchObject({ id: 'old-passkey' });
+	});
+
+	it('sends no request after an undo, also when the page closes', async () => {
+		const undo = await deleteListedPasskey();
+		undo.action.onClick();
+		undo.onDismiss();
+		window.dispatchEvent(new Event('pagehide'));
+		await tick();
+		expect(document.body.textContent).toContain('Old laptop');
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(passkey.deletePasskey).not.toHaveBeenCalled();
 	});
 });
