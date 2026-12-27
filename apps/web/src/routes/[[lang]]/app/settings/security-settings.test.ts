@@ -195,85 +195,178 @@ describe('deleting a passkey', () => {
 		onAutoClose: () => void;
 		onDismiss: () => void;
 	};
+	type Answer = { data: object | null; error: { status: number } | null };
 
-	async function deleteListedPasskey(): Promise<UndoToast> {
-		passkey.listUserPasskeys.mockResolvedValueOnce({
-			data: [{ id: 'old-passkey', name: 'Old laptop', createdAt: new Date('2026-01-02') }],
+	const request = (id: string) => [{ id, fetchOptions: { keepalive: true } }];
+	const shows = (name: string) => document.body.textContent!.includes(name);
+	const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+
+	function store(...names: string[]) {
+		passkey.listUserPasskeys.mockResolvedValue({
+			data: names.map((name) => ({ id: idOf(name), name, createdAt: new Date('2026-01-02') })),
 			error: null
 		});
-		passkey.deletePasskey.mockResolvedValue({ data: {}, error: null });
-		await render();
-		await vi.waitFor(() => expect(document.body.textContent).toContain('Old laptop'));
-		document
+	}
+
+	let run = 0;
+	const idOf = (name: string) => `${name}-${run}`;
+
+	async function deletePasskey(name: string): Promise<UndoToast> {
+		const row = Array.from(document.querySelectorAll('[data-slot="item"]')).find((item) =>
+			item.textContent?.includes(name)
+		)!;
+		row
 			.querySelector<HTMLButtonElement>(`[aria-label="${en.settings.security.delete_passkey}"]`)!
 			.click();
 		await tick();
-		expect(document.body.textContent).not.toContain('Old laptop');
-		expect(passkey.deletePasskey).not.toHaveBeenCalled();
+		expect(shows(name)).toBe(false);
 		return toast.mock.lastCall![1];
 	}
 
-	const removal = [{ id: 'old-passkey', fetchOptions: { keepalive: true } }];
+	async function openList(...names: string[]) {
+		store(...names);
+		await render();
+		await vi.waitFor(() => expect(names.every(shows)).toBe(true));
+	}
 
 	function hidePage() {
 		vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
 		document.dispatchEvent(new Event('visibilitychange'));
 	}
 
+	function signOut() {
+		const send = vi.fn<(fetchOptions: { keepalive: true }) => Promise<void>>(async () => {});
+		return { send, done: duringAuthChange(send, () => true) };
+	}
+
+	beforeEach(() => {
+		run += 1;
+		toast.mockReturnValue('undo-toast');
+		passkey.deletePasskey.mockResolvedValue({ data: {}, error: null });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		passkey.listUserPasskeys.mockResolvedValue({ data: [], error: null });
+	});
+
 	it.each([
 		['its toast times out', (undo: UndoToast) => undo.onAutoClose()],
 		['its toast is dismissed', (undo: UndoToast) => undo.onDismiss()],
 		['the page is hidden or closes', hidePage]
 	])('sends one request once %s', async (_, end) => {
-		const undo = await deleteListedPasskey();
+		await openList('Old laptop');
+		const undo = await deletePasskey('Old laptop');
+		expect(passkey.deletePasskey).not.toHaveBeenCalled();
 		end(undo);
 		await vi.waitFor(() => expect(passkey.deletePasskey).toHaveBeenCalled());
 		undo.onDismiss();
 		undo.action.onClick();
 		hidePage();
-		await duringAuthChange(
-			async () => {},
-			() => true
-		);
-		expect(passkey.deletePasskey.mock.calls).toEqual([removal]);
-		expect(document.body.textContent).not.toContain('Old laptop');
+		await signOut().done;
+		expect(passkey.deletePasskey.mock.calls).toEqual([request(idOf('Old laptop'))]);
+		expect(shows('Old laptop')).toBe(false);
 	});
 
-	it('removes the passkey before the session ends', async () => {
-		const undo = await deleteListedPasskey();
-		let answer = (_: { data: object; error: null }) => {};
-		passkey.deletePasskey.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-		const signOut = vi.fn(async () => {});
-		const signedOut = duringAuthChange(signOut, () => true);
+	it('takes the undo away when the page is hidden', async () => {
+		await openList('Old laptop');
+		await deletePasskey('Old laptop');
+		hidePage();
+		expect(toast.dismiss).toHaveBeenCalledWith('undo-toast');
+	});
+
+	it('removes every deleted passkey before the session ends', async () => {
+		await openList('Old laptop', 'Old phone', 'Kept key');
+		await deletePasskey('Old laptop');
+		await deletePasskey('Old phone');
+		const answers: Array<(answer: Answer) => void> = [];
+		passkey.deletePasskey.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+		const { send, done } = signOut();
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		answers.pop()!({ data: {}, error: null });
+		await nextTask();
+		expect(send).not.toHaveBeenCalled();
+		answers.pop()!({ data: {}, error: null });
+		await done;
+		expect(send).toHaveBeenCalledOnce();
+		expect(passkey.deletePasskey.mock.calls).toEqual([
+			request(idOf('Old laptop')),
+			request(idOf('Old phone'))
+		]);
+	});
+
+	it('signs out at once when the tab closes before the removal is answered', async () => {
+		await openList('Old laptop');
+		await deletePasskey('Old laptop');
+		passkey.deletePasskey.mockReturnValue(new Promise(() => {}));
+		const { send } = signOut();
 		await vi.waitFor(() => expect(passkey.deletePasskey).toHaveBeenCalled());
-		await new Promise((resolve) => setTimeout(resolve));
-		expect(signOut).not.toHaveBeenCalled();
-		answer({ data: {}, error: null });
-		await signedOut;
-		expect(signOut).toHaveBeenCalledOnce();
-		undo.onDismiss();
-		expect(passkey.deletePasskey.mock.calls).toEqual([removal]);
+		await nextTask();
+		expect(send).not.toHaveBeenCalled();
+		hidePage();
+		for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+		expect(send).toHaveBeenCalledExactlyOnceWith({ keepalive: true });
 	});
 
-	it('lists the passkey again when the server refuses the removal', async () => {
-		const undo = await deleteListedPasskey();
-		passkey.deletePasskey.mockResolvedValue({ data: null, error: { status: 500 } });
-		undo.onAutoClose();
-		await vi.waitFor(() => expect(document.body.textContent).toContain('Old laptop'));
+	it('signs out after 3 seconds when the removal is never answered', async () => {
+		await openList('Old laptop');
+		await deletePasskey('Old laptop');
+		passkey.deletePasskey.mockReturnValue(new Promise(() => {}));
+		vi.useFakeTimers();
+		const { send } = signOut();
+		await vi.advanceTimersByTimeAsync(2900);
+		expect(send).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(200);
+		expect(send).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		['refuses the removal', () => Promise.resolve({ data: null, error: { status: 500 } })],
+		['cannot be reached', () => Promise.reject(new Error('offline'))]
+	])('lists the passkey again and signs out when the server %s', async (_, answer) => {
+		await openList('Old laptop');
+		await deletePasskey('Old laptop');
+		passkey.deletePasskey.mockImplementation(answer);
+		const { send, done } = signOut();
+		await done;
+		expect(send).toHaveBeenCalledOnce();
+		await vi.waitFor(() => expect(shows('Old laptop')).toBe(true));
 		expect(toast.error).toHaveBeenCalledExactlyOnceWith(en.auth.messages.passkey_delete_failed);
 	});
 
 	it('sends no request after an undo', async () => {
-		const undo = await deleteListedPasskey();
+		await openList('Old laptop');
+		const undo = await deletePasskey('Old laptop');
 		undo.action.onClick();
 		undo.onDismiss();
 		hidePage();
-		await duringAuthChange(
-			async () => {},
-			() => true
-		);
-		expect(document.body.textContent).toContain('Old laptop');
-		await new Promise((resolve) => setTimeout(resolve));
+		await signOut().done;
+		expect(shows('Old laptop')).toBe(true);
+		await nextTask();
 		expect(passkey.deletePasskey).not.toHaveBeenCalled();
+	});
+
+	it('lists each passkey once when the undo follows a new passkey', async () => {
+		await openList('Old laptop');
+		const undo = await deletePasskey('Old laptop');
+		store('Old laptop', 'New key');
+		await addPasskey();
+		await vi.waitFor(() => expect(shows('New key')).toBe(true));
+		expect(shows('Old laptop')).toBe(false);
+		undo.action.onClick();
+		await tick();
+		expect(document.querySelectorAll('[data-slot="item"] button')).toHaveLength(2);
+		expect(shows('Old laptop')).toBe(true);
+	});
+
+	it('keeps the passkey hidden on a second visit until the undo', async () => {
+		await openList('Old laptop', 'Kept key');
+		const undo = await deletePasskey('Old laptop');
+		await unmount(component!);
+		await render();
+		await vi.waitFor(() => expect(shows('Kept key')).toBe(true));
+		expect(shows('Old laptop')).toBe(false);
+		undo.action.onClick();
+		await vi.waitFor(() => expect(shows('Old laptop')).toBe(true));
 	});
 });

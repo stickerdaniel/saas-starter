@@ -1,3 +1,9 @@
+<script module lang="ts">
+	// Outlives the page, so a passkey stays hidden when its list loads again while the
+	// removal waits, and an undo still brings it back.
+	let removed = $state<string[]>([]);
+</script>
+
 <script lang="ts">
 	import { TruncatedText } from '@repo/ui/src/components/ui/truncated-text/index.ts';
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
@@ -30,7 +36,8 @@
 	const device = $derived(getPasskeyDevice(mounted.current ? navigator : undefined));
 	const suggestedName = $derived(suggestPasskeyName($t, user?.name, device));
 
-	let passkeys = $state<Passkey[]>([]);
+	let stored = $state<Passkey[]>([]);
+	const passkeys = $derived(stored.filter(({ id }) => !removed.includes(id)));
 	let isLoading = $state(false);
 	let isAdding = $state(false);
 	let editedName = $state<string | undefined>();
@@ -50,7 +57,7 @@
 			if (err) {
 				error = getAuthErrorKey(err, 'auth.messages.passkey_load_failed');
 			} else {
-				passkeys = data ?? [];
+				stored = data ?? [];
 			}
 		} catch {
 			error = 'auth.messages.passkey_load_failed';
@@ -82,18 +89,13 @@
 	}
 
 	function handleDeletePasskey(id: string) {
-		// Optimistically remove the passkey from local state
-		const removedPasskey = passkeys.find((p) => p.id === id);
-		if (!removedPasskey) return;
-
-		const originalIndex = passkeys.indexOf(removedPasskey);
-		passkeys = passkeys.filter((p) => p.id !== id);
+		removed.push(id);
 		// Loaded before the page closes: a closing page finishes no import, so no request follows it.
 		const authClient = import('#lib/auth-client-oauth.js');
 		const waiting = new AbortController();
 		let removal: Promise<void> | undefined;
 
-		const restore = () => passkeys.splice(originalIndex, 0, removedPasskey);
+		const restore = () => (removed = removed.filter((other) => other !== id));
 
 		const sendRemoval = async () => {
 			try {

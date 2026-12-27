@@ -68,7 +68,7 @@
 	async function signOut() {
 		signingOut = true;
 		const result = await duringAuthChange(
-			() => authClient.signOut(),
+			(fetchOptions) => authClient.signOut({ fetchOptions }),
 			(result) => !result.error
 		);
 		if (!result.error) {
