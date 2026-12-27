@@ -1274,6 +1274,18 @@ describe.skipIf(process.platform === 'win32')('preview status writer', () => {
 		}
 	);
 
+	it.each([
+		['success', 'Lighthouse passed on stage pr-1276'],
+		['failure', 'Lighthouse failed on stage pr-1276. It blocks no merge, main turns red.'],
+		['', 'Lighthouse did not run on stage pr-1276']
+	])('reports an audit that ended %j without failing the head', (lighthouse, description) => {
+		const call = post({ LIGHTHOUSE: lighthouse }).posts.find((post) =>
+			post.includes('context=Lighthouse')
+		);
+		expect(call).toContain('state=success');
+		expect(call).toContain(`description=${description}`);
+	});
+
 	it('posts no test verdict for a project without the suite', () => {
 		expect(post({ SUITE: 'false' }).posts).toEqual([]);
 	});

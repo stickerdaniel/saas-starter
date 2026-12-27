@@ -15,6 +15,7 @@ export interface Step {
 	readonly if?: unknown;
 	readonly uses?: string;
 	readonly run?: string;
+	readonly 'continue-on-error'?: unknown;
 	readonly with?: Readonly<Record<string, unknown>>;
 	readonly env?: Readonly<Record<string, unknown>>;
 	readonly 'working-directory'?: string;
@@ -70,13 +71,17 @@ const PROFILE_OFF: ExpressionContexts = {
 	inputs: {
 		stage: 'pr-1',
 		e2e: true,
+		audit: 'report',
 		destroy: false,
 		environment: 'preview',
 		sha: '',
 		'base-sha': ''
 	},
 	needs: {
-		deploy: { result: 'success', outputs: { e2e: 'false', attempted: 'true', count: '1' } }
+		deploy: {
+			result: 'success',
+			outputs: { e2e: 'false', audit: '', attempted: 'true', count: '1' }
+		}
 	},
 	steps: {
 		profile: { outputs: { e2e: 'false', deploy: 'true' } },
