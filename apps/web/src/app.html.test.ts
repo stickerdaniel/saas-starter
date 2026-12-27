@@ -37,7 +37,10 @@ describe('app.html theme initializer', () => {
 	});
 });
 
-describe('app.html deploy reload', () => {
+describe.each([
+	['before the app starts', false],
+	['once the app has started', true]
+])('app.html deploy reload %s', (_, started) => {
 	const bootstrap = headScript(RELOAD_EVENT);
 
 	function boot(storage: Pick<Storage, 'getItem' | 'setItem'>) {
@@ -45,8 +48,14 @@ describe('app.html deploy reload', () => {
 		const reload = vi.fn();
 		const window = {
 			addEventListener: (type: string, listener: () => void) => listeners.set(type, listener)
-		};
-		new Function('window', 'location', 'sessionStorage', bootstrap!)(window, { reload }, storage);
+		} as unknown as Window;
+		new Function('window', 'location', 'sessionStorage', 'setTimeout', bootstrap!)(
+			window,
+			{ reload },
+			storage,
+			(run: () => void) => run()
+		);
+		if (started) window.__deployRecovery.hold(() => false);
 		return { preloadError: () => listeners.get(RELOAD_EVENT)!(), reload };
 	}
 
