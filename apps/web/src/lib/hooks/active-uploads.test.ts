@@ -154,7 +154,7 @@ describe('deployReloadTarget', () => {
  * app code like the browser does. jsdom cannot reload, so the stand-in
  * location records the request instead.
  */
-function appShell() {
+function appShell(session = new Map<string, string>()) {
 	const scripts = new DOMParser().parseFromString(appTemplate, 'text/html').scripts;
 	const script = [...scripts]
 		.map((element) => element.textContent)
@@ -162,26 +162,36 @@ function appShell() {
 	if (!script) throw new Error('src/app.html lost its deploy-recovery script');
 
 	const window = new EventTarget() as EventTarget & Partial<Pick<Window, '__deployRecovery'>>;
-	const session = new Map<string, string>();
 	const reload = vi.fn();
+	const pauses: number[] = [];
 	runInNewContext(script, {
 		window,
 		sessionStorage: {
 			getItem: (key: string) => session.get(key) ?? null,
-			setItem: (key: string, value: string) => session.set(key, value)
+			setItem: (key: string, value: string) => session.set(key, value),
+			removeItem: (key: string) => session.delete(key)
 		},
-		location: { reload }
+		location: { reload },
+		setTimeout: (callback: () => void, pause: number) => {
+			pauses.push(pause);
+			callback();
+		}
 	});
 
 	return {
 		recovery: window.__deployRecovery!,
 		reload,
+		pauses,
 		attempt: () => session.get('sk:preload-reloaded') ?? null,
 		/** What Vite dispatches when a chunk import fails. */
 		failImport() {
 			const event = new Event('vite:preloadError', { cancelable: true });
 			window.dispatchEvent(event);
 			return event;
+		},
+		/** What the browser dispatches when nothing catches a rejected promise. */
+		reject(reason: unknown) {
+			window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
 		}
 	};
 }
@@ -223,6 +233,53 @@ describe('deploy recovery after a failed chunk import', () => {
 		shell.failImport();
 		expect(shell.reload).toHaveBeenCalledOnce();
 		expect(uploads.heldReloadCount).toBe(0);
+	});
+});
+
+describe('deploy recovery of a page that failed to start', () => {
+	it.each([
+		'Importing a module script failed.',
+		'Failed to fetch dynamically imported module: https://example.test/_app/entry/start.js',
+		'error loading dynamically imported module: https://example.test/_app/entry/start.js'
+	])('reloads when the browser reports "%s"', (message) => {
+		const shell = appShell();
+		shell.reject(new TypeError(message));
+		expect(shell.reload).toHaveBeenCalledOnce();
+	});
+
+	it('reloads once per document with growing pauses and then gives up', () => {
+		const session = new Map<string, string>();
+		const documents = Array.from({ length: 7 }, () => {
+			const shell = appShell(session);
+			shell.failImport();
+			shell.reject(new TypeError('Importing a module script failed.'));
+			return shell;
+		});
+		expect(documents.map((shell) => shell.reload.mock.calls.length)).toEqual([1, 1, 1, 1, 1, 0, 0]);
+		const pauses = documents.flatMap((shell) => shell.pauses);
+		expect(pauses[0]).toBe(0);
+		expect(pauses).toEqual([...new Set(pauses)].sort((a, b) => a - b));
+	});
+
+	it('grants the full series again after the app has started', () => {
+		const session = new Map<string, string>();
+		for (let i = 0; i < 5; i++) appShell(session).failImport();
+		appShell(session).recovery.hold(() => false);
+
+		const later = appShell(session);
+		later.failImport();
+		expect(later.reload).toHaveBeenCalledOnce();
+	});
+
+	it('leaves the page alone for any other rejection and once the app runs', () => {
+		const shell = appShell();
+		shell.reject(new Error('The analytics host is blocked'));
+		shell.reject(undefined);
+		expect(shell.reload).not.toHaveBeenCalled();
+
+		shell.recovery.hold(() => false);
+		shell.reject(new TypeError('Importing a module script failed.'));
+		expect(shell.reload).not.toHaveBeenCalled();
 	});
 });
 
