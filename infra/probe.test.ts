@@ -36,6 +36,7 @@ interface Binding {
 
 interface Stage {
 	routes: Record<string, (port: number) => Response>;
+	deployed: () => string;
 	access?: { readonly id: string; readonly secret: string };
 	bindings: Binding[];
 	flags: string[];
@@ -43,11 +44,12 @@ interface Stage {
 }
 
 const json = (body: unknown, init?: ResponseInit) => Response.json(body, init);
-const discovery = (versionId = VERSION_ID) =>
-	json({ sourceSha: SHA, convexUrl: CONVEX_URL, convexSiteUrl: CONVEX_SITE_URL, versionId });
+const discovery = (versionId = VERSION_ID, sourceSha = SHA) =>
+	json({ sourceSha, convexUrl: CONVEX_URL, convexSiteUrl: CONVEX_SITE_URL, versionId });
 
 function healthyStage(): Stage {
 	return {
+		deployed: () => VERSION_ID,
 		routes: {
 			'/_app/version.json': () => json({ version: SHA }),
 			'/.well-known/e2e-config.json': () => discovery(),
@@ -95,18 +97,31 @@ function serve(stage: Stage) {
 		port: 0,
 		fetch(request, server) {
 			const { pathname } = new URL(request.url);
-			if (pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/${WORKER}/settings`)
+			const script = `/client/v4/accounts/${ACCOUNT}/workers/scripts/${WORKER}`;
+			const api: Record<string, () => unknown> = {
+				[`${script}/settings`]: () => ({
+					bindings: stage.bindings,
+					compatibility_date: '2026-03-31',
+					compatibility_flags: stage.flags
+				}),
+				[`${script}/deployments`]: () => ({
+					deployments: [
+						{
+							source: 'api',
+							strategy: 'percentage',
+							versions: [{ version_id: stage.deployed(), percentage: 100 }]
+						},
+						{
+							source: 'api',
+							strategy: 'percentage',
+							versions: [{ version_id: 'previous-version', percentage: 100 }]
+						}
+					]
+				})
+			};
+			if (api[pathname])
 				return request.headers.get('authorization') === `Bearer ${ENV.CLOUDFLARE_API_TOKEN}`
-					? json({
-							success: true,
-							errors: [],
-							messages: [],
-							result: {
-								bindings: stage.bindings,
-								compatibility_date: '2026-03-31',
-								compatibility_flags: stage.flags
-							}
-						})
+					? json({ success: true, errors: [], messages: [], result: api[pathname]() })
 					: json({ success: false, errors: [{ code: 10000 }] }, { status: 403 });
 			if (
 				stage.access &&
@@ -144,7 +159,6 @@ async function run(
 				return {
 					siteUrl: origin,
 					workerUrl: origin,
-					versionId: VERSION_ID,
 					convexUrl: CONVEX_URL,
 					convexSiteUrl: CONVEX_SITE_URL,
 					sha: SHA
@@ -182,7 +196,7 @@ async function run(
 	const text = JSON.stringify(result.findings);
 	for (const value of Object.values(env).filter((value) => value.length > 8))
 		expect(text).not.toContain(value);
-	return { failed, outputs: result.outputs, tolerated: result.tolerated, elapsedMs: now };
+	return { ...result, failed, elapsedMs: now };
 }
 
 const unrouted = () =>
@@ -198,9 +212,28 @@ function stallFirst(stage: Stage, pathname: string, misses: number) {
 
 describe('shadow stage probe', () => {
 	it('passes a healthy stage and hands the stack output to the E2E suite', async () => {
-		const { failed, outputs } = await run(healthyStage());
+		const { failed, outputs, versionId } = await run(healthyStage());
 		expect(failed).toEqual([]);
-		expect(outputs).toMatchObject({ convexUrl: CONVEX_URL, versionId: VERSION_ID });
+		expect(outputs).toMatchObject({ convexUrl: CONVEX_URL });
+		expect(versionId).toBe(VERSION_ID);
+	});
+
+	it('waits while Cloudflare still lists the previous deployment', async () => {
+		const listed = ['previous-version', 'previous-version'];
+		const stage = { ...healthyStage(), deployed: () => listed.shift() ?? VERSION_ID };
+		const { failed, versionId } = await run(stage);
+		expect(failed).toEqual([]);
+		expect(listed).toEqual([]);
+		expect(versionId).toBe(VERSION_ID);
+	});
+
+	it('fails a previous Worker that Cloudflare still lists as deployed', async () => {
+		const stage = { ...healthyStage(), deployed: () => 'previous-version' };
+		const previous = 'd'.repeat(40);
+		stage.routes['/.well-known/e2e-config.json'] = () => discovery('previous-version', previous);
+		expect((await run(stage)).failed).toEqual([
+			{ check: 'version id', failure: `runs ${previous}, expected ${SHA}` }
+		]);
 	});
 
 	it('reaches an Access-protected stage with the service token the environment holds', async () => {
@@ -240,7 +273,7 @@ describe('shadow stage probe', () => {
 			discovery(reads++ % 2 === 0 ? VERSION_ID : 'previous-version');
 		const { failed, elapsedMs } = await run(stage);
 		expect(failed).toEqual([
-			{ check: 'version id', failure: `serves previous-version, expected ${VERSION_ID}` }
+			{ check: 'version id', failure: `serves previous-version, deployed ${VERSION_ID}` }
 		]);
 		expect(elapsedMs).toBeGreaterThanOrEqual(180_000);
 	});
