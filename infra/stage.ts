@@ -112,12 +112,11 @@ function decide(name: string, product: Product): Decided {
 		return { kind: 'preview', build, pullRequest: hosted ?? null, hosting, form, proxy };
 	}
 	if (name === 'shape') return { ...preview, build: 'production' };
-	if (name === 'shadow') return { ...preview, build: 'preview' };
 	const pullRequest = PULL_REQUEST.exec(name)?.[1];
 	if (pullRequest) return { ...preview, build: 'preview', pullRequest: Number(pullRequest) };
 	const extra = product.stages.length ? `, ${product.stages.join(', ')}` : '';
 	throw new Error(
-		`Stage "${name}" is none of prod, shadow, shape, pr-<number>, selfhost-pr-<number>, ${Object.keys(REHEARSALS).join(', ')}${extra}.`
+		`Stage "${name}" is none of prod, shape, pr-<number>, selfhost-pr-<number>, ${Object.keys(REHEARSALS).join(', ')}${extra}.`
 	);
 }
 
@@ -232,12 +231,6 @@ export function cloudflareWorker(stage: Stage): CloudflareWeb {
 	if (stage.web.kind !== 'cloudflare')
 		throw new Error(`Stage ${stage.name} has a ${stage.web.kind} web target, not a Worker.`);
 	return stage.web;
-}
-
-export function convexCloud(stage: Stage): CloudBackend {
-	if (stage.backend.kind !== 'cloud')
-		throw new Error(`Stage ${stage.name} has a ${stage.backend.kind} backend, not Convex Cloud.`);
-	return stage.backend;
 }
 
 export const sharedHostWeb = ({ web }: Pick<Stage, 'web'>): DockerWeb | undefined =>

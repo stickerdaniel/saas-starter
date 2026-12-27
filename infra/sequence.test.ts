@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { NOTE_DASH } from './rehearsal.ts';
 import {
+	latestTraffic,
 	plantedAnswer,
 	VERDICTS,
 	verdicts,
@@ -8,6 +8,7 @@ import {
 	type Attempt,
 	type Reading
 } from './sequence.ts';
+import { NOTE_DASH } from './tests/alchemy-lines.ts';
 
 const MARKER = 'sequence-5f0c6a1e-7d2b-4c3a-9e8f-1a2b3c4d5e6f';
 const SHA = '54c8cfcbc98d1a62d09d07f5ef8791fe154c6f3c';
@@ -122,5 +123,35 @@ describe('planted function answer', () => {
 		} finally {
 			fetch.mockRestore();
 		}
+	});
+});
+
+describe('the Worker traffic', () => {
+	it('reads the newest deployment from the Cloudflare envelope', () => {
+		const deployment = (id: string, created_on: string, versions: readonly object[]) => ({
+			id,
+			created_on,
+			source: 'api',
+			strategy: 'percentage',
+			versions
+		});
+		expect(
+			latestTraffic({
+				success: true,
+				errors: [],
+				messages: [],
+				result: {
+					deployments: [
+						deployment('d-1', '2026-12-09T08:00:00.000000Z', [
+							{ version_id: 'v-1', percentage: 100 }
+						]),
+						deployment('d-2', '2026-12-09T09:00:00.000000Z', [
+							{ version_id: 'v-3', percentage: 10 },
+							{ version_id: 'v-2', percentage: 90 }
+						])
+					]
+				}
+			})
+		).toBe('v-2@90 v-3@10');
 	});
 });

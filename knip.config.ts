@@ -86,7 +86,6 @@ export default {
 				'deploy.ts',
 				'infra-revision.ts',
 				'probe.ts',
-				'provider-push.ts',
 				'selfhost.ts',
 				'sequence.ts',
 				'stage-info.ts',

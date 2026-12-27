@@ -23,8 +23,13 @@ import { dockerHost } from './infra-revision.ts';
 import { required } from './inputs.ts';
 import { PRODUCT, STACK_NAME } from './product.ts';
 import { alchemyState, isRecord } from './probe.ts';
-import { MIGRATION_GATE, PLANTED_FAILURE, plantFailure, START_NOT_RUNNING } from './recovery.ts';
-import { parseLogLine } from './rehearsal.ts';
+import { parseLogLine } from './alchemy-log.ts';
+import {
+	MIGRATION_GATE,
+	PLANTED_FAILURE,
+	plantFailure,
+	START_NOT_RUNNING
+} from './planted-migration.ts';
 import {
 	backendOrigin,
 	entry,

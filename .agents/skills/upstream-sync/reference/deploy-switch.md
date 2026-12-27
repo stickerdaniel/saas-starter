@@ -47,7 +47,7 @@ Shared steps, except:
 
 - Step 3: in `preview` and `fork-preview`, `CONVEX_PROJECT_ID` names the preview team's project and `WORKERS_SUBDOMAIN` the preview account's subdomain.
 - Step 4: `preview` and `fork-preview` hold the preview account's token and id and the preview team's access token; `production` holds the production ones.
-- Step 5: the repository variable holds the preview subdomain. Each account bootstraps its own `alchemy-state-store`: preview's holds the `pr-*`, `shadow` and `shape` stages, production's holds `prod`.
+- Step 5: the repository variable holds the preview subdomain. Each account bootstraps its own `alchemy-state-store`: preview's holds the `pr-*` and `shape` stages, production's holds `prod`.
 - Step 7: `shape` takes its Sentry values from `preview`; use a test project or leave them empty.
 - Step 8: set the preview defaults on the preview project, with test credentials only.
 

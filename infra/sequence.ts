@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { parseLogLine } from './alchemy-log.ts';
 import { BACKEND_ROOT, REPO_ROOT, WEB_ROOT } from './app.ts';
 import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { required } from './inputs.ts';
 import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts';
 import { STACK_NAME } from './product.ts';
-import { latestDeployment } from './recovery.ts';
-import { getJson, parseLogLine } from './rehearsal.ts';
 import { cloudflareWorker, resolveStage, type Stage } from './stage.ts';
 import { isHostLocal } from './inputs.ts';
 
@@ -226,24 +225,49 @@ async function servedVersion(env: NodeJS.ProcessEnv, origin: string): Promise<st
 	}
 }
 
+export function latestTraffic(body: unknown): string | undefined {
+	const deployments = field(field(body, 'result'), 'deployments');
+	if (!Array.isArray(deployments)) return undefined;
+	const [latest] = deployments
+		.filter((item: unknown) => typeof field(item, 'id') === 'string')
+		.toSorted(
+			(a: unknown, b: unknown) =>
+				Date.parse(String(field(b, 'created_on'))) - Date.parse(String(field(a, 'created_on')))
+		);
+	const versions = field(latest, 'versions');
+	if (!Array.isArray(versions)) return undefined;
+	return versions
+		.map((version: unknown) => `${field(version, 'version_id')}@${field(version, 'percentage')}`)
+		.sort()
+		.join(' ');
+}
+
+async function traffic(env: NodeJS.ProcessEnv, workerName: string): Promise<string | undefined> {
+	const response = await fetch(
+		`${CLOUDFLARE_API}/accounts/${required(env, 'CLOUDFLARE_ACCOUNT_ID')}/workers/scripts/${workerName}/deployments`,
+		{
+			headers: { authorization: `Bearer ${required(env, 'CLOUDFLARE_API_TOKEN')}` },
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+		}
+	);
+	if (!response.ok) throw new Error(`Cloudflare answered ${response.status}.`);
+	return latestTraffic(await response.json());
+}
+
 async function read(
 	env: NodeJS.ProcessEnv,
 	stage: Stage
 ): Promise<Reading & { readonly convexUrl: unknown }> {
 	const state = await stageState(env);
-	const deployments = await getJson(
-		`${CLOUDFLARE_API}/accounts/${required(env, 'CLOUDFLARE_ACCOUNT_ID')}/workers/scripts/${cloudflareWorker(stage).workerName}/deployments`,
-		required(env, 'CLOUDFLARE_API_TOKEN'),
-		'Cloudflare'
-	);
+	const worker = cloudflareWorker(stage);
 	const row = (fqn: Row) => {
 		const value = entry(state, fqn);
 		return value === undefined ? undefined : JSON.stringify(value);
 	};
 	return {
 		rows: { Functions: row('Functions'), AfterPush: row('AfterPush'), Web: row('Web') },
-		traffic: latestDeployment(deployments)?.traffic.join(' '),
-		served: await servedVersion(env, cloudflareWorker(stage).platformUrl),
+		traffic: await traffic(env, worker.workerName),
+		served: await servedVersion(env, worker.platformUrl),
 		convexUrl: field(field(entry(state, 'Backend'), 'attr'), 'url')
 	};
 }
