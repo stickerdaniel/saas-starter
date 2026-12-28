@@ -13,6 +13,15 @@ vi.mock('./support-unread-state.svelte.ts', () => ({
 }));
 vi.mock('./customer-support.svelte', () => import('./test-fixtures/LoadedSupport.svelte'));
 
+const { nativeGetContext } = vi.hoisted(() => {
+	const nativeGetContext = vi.fn((type: string, attributes?: WebGLContextAttributes) => ({
+		type,
+		getContextAttributes: () => ({ preserveDrawingBuffer: false, ...attributes })
+	}));
+	Object.assign(HTMLCanvasElement.prototype, { getContext: nativeGetContext });
+	return { nativeGetContext };
+});
+
 import { goto } from '$app/navigation';
 import LazySupportHost from './test-fixtures/LazySupportHost.svelte';
 
@@ -84,5 +93,20 @@ describe('lazy support loading', () => {
 		await unmount(component!);
 		component = undefined;
 		expect(cancelIdleCallback).toHaveBeenCalledWith(7);
+	});
+
+	it.each(['webgl', 'webgl2'] as const)(
+		'keeps the pixels of a %s canvas on the page readable for the screenshot',
+		(type) => {
+			const context = document
+				.createElement('canvas')
+				.getContext(type, { alpha: false, preserveDrawingBuffer: false }) as WebGLRenderingContext;
+			expect(context.getContextAttributes()).toEqual({ alpha: false, preserveDrawingBuffer: true });
+		}
+	);
+
+	it('leaves the settings of a 2D canvas unchanged', () => {
+		document.createElement('canvas').getContext('2d', { alpha: false });
+		expect(nativeGetContext).toHaveBeenLastCalledWith('2d', { alpha: false });
 	});
 });

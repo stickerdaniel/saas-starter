@@ -1,3 +1,9 @@
+<script lang="ts" module>
+	import { keepWebglPixels } from '#lib/utils/keep-webgl-pixels.ts';
+
+	keepWebglPixels();
+</script>
+
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
