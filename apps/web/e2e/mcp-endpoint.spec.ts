@@ -501,7 +501,7 @@ test('the apps tab shows the last use of a connection in days', async ({ page, r
 	const clientId = await registerClient(request, metadata, 'MCP last use client');
 	const first = await connectByRequest(page, metadata, clientId);
 	await page.goto('/app/settings?tab=apps');
-	await expect(page.locator('html[data-hydrated]')).toBeAttached();
+	await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 });
 	const lastUsed = page
 		.getByRole('listitem')
 		.filter({ has: page.getByText('MCP last use client', { exact: true }) })

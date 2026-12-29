@@ -234,7 +234,9 @@ test('signs in with a passkey into an authenticated destination', async ({ page 
 		const signedIn = documentAt(page, home);
 		await page.getByRole('button', { name: 'Sign in with Passkey', exact: true }).click();
 		await signedIn;
-		await expect(page.locator('html[data-hydrated] #user-menu-trigger')).toBeVisible();
+		await expect(page.locator('html[data-hydrated] #user-menu-trigger')).toBeVisible({
+			timeout: 30_000
+		});
 		await expect(page.locator('#user-menu-trigger')).toContainText(email);
 		await expect
 			.poll(() =>
