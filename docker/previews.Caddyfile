@@ -33,7 +33,7 @@
 			match status 404
 		}
 		reverse_proxy {
-			dynamic a tasks.{$PREVIEW_PREFIX}-{re.stage.1}-web 3000 {
+			dynamic a {$PREVIEW_PREFIX}-{re.stage.1}-web 3000 {
 				refresh 1s
 			}
 			lb_try_duration 2s

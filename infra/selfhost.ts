@@ -1104,10 +1104,20 @@ export function sharedCleanup(observed: {
 
 const FREE_WEB_LIMIT_MS = 5_000;
 
+export const failedLookups = (journal: string, name: string) =>
+	journal
+		.split('\n')
+		.filter(
+			(entry) =>
+				entry.includes('[resolver] failed to query external DNS server') &&
+				/question="([^"]*)"/.exec(entry)?.[1]?.includes(name)
+		).length;
+
 export function unservedHosts(observed: {
 	readonly unknown: readonly Reply[];
 	readonly webMs: number;
 	readonly outsideName: string;
+	readonly failedLookups: { readonly outside: number; readonly free: number };
 	readonly stageNames: readonly Reply[];
 	readonly foreign: Reply;
 }): Verdict {
@@ -1126,6 +1136,10 @@ export function unservedHosts(observed: {
 			[
 				observed.outsideName === 'unknown',
 				`example.com inside the proxy is ${observed.outsideName}`
+			],
+			[
+				observed.failedLookups.outside > 0 && observed.failedLookups.free === 0,
+				`Docker logged ${observed.failedLookups.outside} failed lookups of example.com and ${observed.failedLookups.free} of the stage that does not run`
 			],
 			[
 				observed.stageNames.length === 3 &&
@@ -2273,6 +2287,13 @@ const holding = (stage: Stage): Holding => {
 	return { task, backend, data };
 };
 
+const dockerJournal = (since: number) =>
+	execFileSync(
+		'sudo',
+		['-n', 'journalctl', '--unit', 'docker', '--since', `@${since}`, '--quiet', '--output', 'cat'],
+		{ encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }
+	);
+
 const sharedProxy = (stage: Stage) =>
 	inspected(stage, [
 		'inspect',
@@ -2506,19 +2527,27 @@ async function shareHost(sha: string): Promise<Verdict[]> {
 		const byName = (url: string) =>
 			reply(url, { host: new URL(url).host.replace('slot-1', neighbour.stage.name) });
 		const { url, siteUrl } = checkedBackend(neighbour.stage);
+		const since = Math.floor(Date.now() / 1000);
 		const startedAt = performance.now();
 		const web = await free(origin);
 		const webMs = performance.now() - startedAt;
+		const unknown = [web, await free(url), await free(siteUrl)];
+		const outsideName = docker(neighbour.stage, [
+			'exec',
+			previewHost().proxy,
+			'sh',
+			'-c',
+			'timeout 3 getent hosts example.com || echo unknown'
+		]);
+		const journal = dockerJournal(since);
 		return unservedHosts({
-			unknown: [web, await free(url), await free(siteUrl)],
+			unknown,
 			webMs,
-			outsideName: docker(neighbour.stage, [
-				'exec',
-				previewHost().proxy,
-				'sh',
-				'-c',
-				'timeout 3 getent hosts example.com || echo unknown'
-			]),
+			outsideName,
+			failedLookups: {
+				outside: failedLookups(journal, 'example.com'),
+				free: failedLookups(journal, `${PRODUCT.name}-${FREE_SLOT}-`)
+			},
 			stageNames: [await byName(origin), await byName(url), await byName(siteUrl)],
 			foreign: await reply(origin, { host: 'foreign.example' })
 		});
