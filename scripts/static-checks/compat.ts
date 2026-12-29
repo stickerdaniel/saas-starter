@@ -3,7 +3,6 @@ import { sanitizedGitEnv } from '../../packages/tooling/src/git-context';
 import type { SanitizedCommandOptions } from '../terminal-output';
 import { CHECKOUT_LAYOUT, resolveCommand, type ResolvedCommand } from './layout';
 import { runCommand } from './process';
-import { printHeader } from './report';
 import type { CheckRun } from './run';
 
 /**
@@ -31,12 +30,10 @@ export function compatibilityInvocation(
 }
 
 export async function checkCompatibility<O extends Owner>(run: CheckRun<O>): Promise<void> {
-	printHeader(run.step, 'Convex consumer compatibility');
 	const invocation = compatibilityInvocation(
 		run.ciMode,
 		resolveCommand(run.layout, run.layout.tasks['convex compat'])
 	);
 	await runCommand(invocation.command, invocation.args, invocation.options);
 	run.ledger.ran('convex compat');
-	console.log('\n');
 }

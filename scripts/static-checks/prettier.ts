@@ -11,7 +11,7 @@ import {
 } from './paths';
 import type { Owner } from '../../.agents/skills/upstream-sync/layout/v3';
 import { argumentBatches, runCommand } from './process';
-import { fail, isBrief, note, printHeader } from './report';
+import { fail, isBrief, note, runEveryPart } from './report';
 import type { CheckRun } from './run';
 
 /**
@@ -294,20 +294,20 @@ async function runFormatter(
 	const baseArguments = prettierArguments(formatFlag, []);
 	const patterns = files.map(prettierLiteralPattern);
 	let offset = 0;
-	for (const batch of argumentBatches(patterns, baseArguments)) {
+	await runEveryPart(argumentBatches(patterns, baseArguments), async (batch) => {
 		// Prettier silently drops FIFOs, sockets and other special files when another argument
 		// matches, so the batch can exit 0 while the ledger counts a file it never checked.
 		// Revalidate immediately before each launch, after parser and ignore classification.
-		assertRegularFormatterPaths(files.slice(offset, offset + batch.length));
+		const names = files.slice(offset, offset + batch.length);
 		offset += batch.length;
+		assertRegularFormatterPaths(names);
 		await runCommand('bun', [...baseArguments, ...batch], { cwd });
-	}
+	});
 }
 
 /** `--scope format`: Prettier is the only check, so it answers for the whole run. */
 export async function checkFormatScope<O extends Owner>(run: CheckRun<O>): Promise<void> {
 	const { ledger } = run;
-	printHeader(run.step, 'Code formatting');
 	const files = ledger.filesFor('prettier');
 	if (!run.scopedMode) {
 		if (files.length === 0) {
@@ -329,13 +329,11 @@ export async function checkFormatScope<O extends Owner>(run: CheckRun<O>): Promi
 		ledger.ran('prettier', 0);
 		ledger.noWork(`Prettier formats none of the ${ledger.named} named file(s)`);
 	}
-	console.log('\n');
 }
 
 /** The formatting step of the lint group: fix mode writes, assert mode checks. */
 export async function checkFormatting<O extends Owner>(run: CheckRun<O>): Promise<void> {
 	const { ledger } = run;
-	printHeader(run.step++, 'Code formatting');
 	const formatFlag = run.assertMode ? '--check' : '--write';
 	const files = ledger.filesFor('prettier');
 	if (!run.scopedMode) {
@@ -348,5 +346,4 @@ export async function checkFormatting<O extends Owner>(run: CheckRun<O>): Promis
 		note('No files to format');
 		ledger.ran('prettier', 0);
 	}
-	note('\n');
 }

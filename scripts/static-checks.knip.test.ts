@@ -600,6 +600,47 @@ describe('indexed source overlay', () => {
 });
 
 describe('Knip static-check CLI behavior', { concurrent: false }, () => {
+	it('reports every failed step in one run and ends with the first failure', () => {
+		const checkout = createCheckerClone();
+		const eslint = { command: 'bun', args: ['eslint', LINTED_SOURCE] };
+		checkout.env.GITHUB_ACTIONS = 'false';
+		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify([
+			{ ...eslint, status: 21, stdout: 'the lint error\n' },
+			{ ...KNIP, cwd: 'packages/tooling', status: 22, stdout: 'the unused export\n' },
+			{ ...APP_TYPES, status: 23, stdout: 'the type error\n' }
+		]);
+		try {
+			writeFileSync(path.join(checkout.repository, LINTED_SOURCE), 'export const fixture = 1;\n');
+			const result = runChecker(checkout, ['--ci', LINTED_SOURCE]);
+			const output = `${result.stdout}${result.stderr}`;
+
+			expect(result.status, output).toBe(21);
+			expect(result.stdout).toMatch(
+				/the lint error[^]*Workspace graph[^]*the unused export[^]*the type error[^]*Autumn config/
+			);
+			expect(result.stderr).toMatch(/Failed: ESLint, [^,]*knip[^,]*, Type checking\n$/);
+			expect(output).not.toContain('All checks passed!');
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}, 45_000);
+
+	it('names a missing deploy stack install and still runs the other type checks', () => {
+		const checkout = createCheckerClone();
+		try {
+			writeFileSync(path.join(checkout.repository, 'infra/bun.lock'), '{}\n');
+			const result = runChecker(checkout, ['--ci', '--scope', 'types']);
+			const output = `${result.stdout}${result.stderr}`;
+
+			expect(result.status, output).toBe(1);
+			expect(result.stderr).toContain('bun install --frozen-lockfile --cwd infra');
+			expect(result.stderr).toMatch(/Failed: Deploy stack type checking\n$/);
+			expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toContainEqual(APP_TYPES);
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}, 45_000);
+
 	it('propagates local Autumn validation failures without dispatching a remote preview', () => {
 		const checkout = createCheckerClone();
 		const validation = { command: 'bun', args: ['scripts/check-autumn-config.ts'] };
