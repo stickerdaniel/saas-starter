@@ -79,22 +79,21 @@ describe('Toaster', () => {
 		expect(shown('Upload finished')).toBe(true);
 	});
 
-	it('closes a toast that slid from under a resting pointer once the pointer moves', () => {
+	it('closes a toast that slid from under a resting pointer once the pointer creeps away', () => {
 		toast('Saved', { duration: 4000 });
 		toast('Deleted', { duration: 4000 });
 		flushSync();
 		const list = document.querySelector('[data-sonner-toaster]')!;
-		const resting = { clientX: 1105, clientY: 686 };
-		list.dispatchEvent(new MouseEvent('mouseenter', resting));
-		list.dispatchEvent(new MouseEvent('mouseleave', resting));
+		const pointer = (type: string, clientX: number) =>
+			new MouseEvent(type, { clientX, clientY: 686, bubbles: type === 'mousemove' });
+		list.dispatchEvent(pointer('mouseenter', 1104));
+		list.dispatchEvent(pointer('mouseleave', 1105));
 		flushSync();
 		vi.advanceTimersByTime(60_000);
 		flushSync();
 		expect(shown('Deleted')).toBe(true);
 
-		document.body.dispatchEvent(
-			new MouseEvent('mousemove', { clientX: 0, clientY: 0, bubbles: true })
-		);
+		for (const x of [1104, 1103, 1102]) document.body.dispatchEvent(pointer('mousemove', x));
 		flushSync();
 		vi.advanceTimersByTime(4000);
 		vi.advanceTimersByTime(1000);
