@@ -627,17 +627,25 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		}
 	}, 45_000);
 
-	it('names a missing deploy stack install and still runs the other type checks', () => {
+	it('runs every type project beside a failed one and a missing deploy stack install', () => {
 		const checkout = createCheckerClone();
+		const scripts = { command: 'bun', args: ['run', 'check:scripts'] };
+		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
+			...scripts,
+			cwd: 'apps/web',
+			status: 24
+		});
 		try {
 			writeFileSync(path.join(checkout.repository, 'infra/bun.lock'), '{}\n');
 			const result = runChecker(checkout, ['--ci', '--scope', 'types']);
 			const output = `${result.stdout}${result.stderr}`;
 
-			expect(result.status, output).toBe(1);
+			expect(result.status, output).toBe(24);
 			expect(result.stderr).toContain('bun install --frozen-lockfile --cwd infra');
-			expect(result.stderr).toMatch(/Failed: Deploy stack type checking\n$/);
-			expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).toContainEqual(APP_TYPES);
+			expect(result.stderr).toMatch(/Failed: Script type checking, Deploy stack type checking\n$/);
+			expect(
+				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+			).toContainEqual({ ...scripts, cwd: '' });
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
 		}
