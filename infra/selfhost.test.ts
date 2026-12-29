@@ -24,6 +24,7 @@ import {
 	exposure,
 	failedBuild,
 	failedHandler,
+	failedLookups,
 	failedMigration,
 	firstRelease,
 	handedOver,
@@ -1588,6 +1589,7 @@ describe('shared preview host', () => {
 				unknown: Array(3).fill({ status: 503, body: '' }),
 				webMs: 2_040,
 				outsideName: 'unknown',
+				failedLookups: { outside: 4, free: 0 },
 				stageNames: Array(3).fill({ status: 404, body: '' }),
 				foreign: { status: 404, body: '' }
 			});
@@ -1599,6 +1601,7 @@ describe('shared preview host', () => {
 				unknown: [503, 404, 503].map((status) => ({ status, body: '' })),
 				webMs: 2_040,
 				outsideName: 'unknown',
+				failedLookups: { outside: 4, free: 0 },
 				stageNames: Array(3).fill({ status: 404, body: '' }),
 				foreign: { status: 404, body: '' }
 			});
@@ -1615,6 +1618,7 @@ describe('shared preview host', () => {
 						unknown: [served, served, served],
 						webMs: 12_230,
 						outsideName: '104.20.23.154  example.com',
+						failedLookups: { outside: 0, free: 392 },
 						stageNames: [served, served, served],
 						foreign: served
 					})
@@ -1623,10 +1627,25 @@ describe('shared preview host', () => {
 				'3 hosts of a stage that does not run answered 200, 200, 200',
 				'web app of a stage that does not run answered after 12230 ms',
 				'example.com inside the proxy is 104.20.23.154  example.com',
+				'Docker logged 0 failed lookups of example.com and 392 of the stage that does not run',
 				'3 hosts with the name of a running stage answered 200, 200, 200',
 				'foreign domain answered 200'
 			]);
 		});
+	});
+
+	it('counts the failed lookups of one name in the Docker log', () => {
+		const failed = (question: string) =>
+			`time="2026-12-28T00:14:36.658750101Z" level=error msg="[resolver] failed to query external DNS server" client-addr="udp:127.0.0.1:50594" dns-server="udp:127.0.0.1:53" error="read udp 127.0.0.1:50594->127.0.0.1:53: read: connection refused" question=";${question}.\\tIN\\t A"`;
+		const journal = [
+			failed('saas-starter-slot-3-web'),
+			failed('tasks.saas-starter-slot-3-web'),
+			failed('saas-starter-slot-1-web'),
+			failed('example.com'),
+			'time="2026-12-28T00:14:37.1Z" level=info msg="ignoring event" container=saas-starter-slot-3-web'
+		].join('\n');
+		expect(failedLookups(journal, 'saas-starter-slot-3-')).toBe(2);
+		expect(failedLookups(journal, 'example.com')).toBe(1);
 	});
 
 	describe('host inputs (P6)', () => {
