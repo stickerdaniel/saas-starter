@@ -45,6 +45,7 @@ import { legalDocument } from './scripts/legal-document.ts';
 import { INLINE_STYLE_THRESHOLD } from './scripts/inline-styles.ts';
 import {
 	jsdomAnimationFrameSetup,
+	kitClientStateAlias,
 	sharedTestSettings,
 	svelteDomInitAlias,
 	toolingTestSettings
@@ -496,6 +497,16 @@ export default defineConfig(async ({ command, mode }) => {
 			: [])
 	);
 
+	const buildConstants = {
+		// `$app/env/public` is a module of its own, and the bundler folds its empty
+		// PUBLIC_SENTRY_DSN only after it has split the SDK's dynamic import into a
+		// chunk. A literal here drops that import before the split.
+		__SENTRY_BUNDLED__: command !== 'build' || !!loadedEnv.PUBLIC_SENTRY_DSN
+	};
+	// Vitest takes the constants out of `define` and sets them only in its workers. Kit loads a
+	// remote module in this process to read its exports, so they have to exist here as well.
+	if (process.env.VITEST) Object.assign(globalThis, buildConstants);
+
 	return {
 		cacheDir: isolatedCacheDir,
 		...(devtoolsEnabled && {
@@ -526,10 +537,9 @@ export default defineConfig(async ({ command, mode }) => {
 		// the parent's resolved env into this process, which empties a schema-declared
 		// flag that dev-test.ts adds for its child.
 		define: {
-			// `$app/env/public` is a module of its own, and the bundler folds its empty
-			// PUBLIC_SENTRY_DSN only after it has split the SDK's dynamic import into a
-			// chunk. A literal here drops that import before the split.
-			__SENTRY_BUNDLED__: JSON.stringify(command !== 'build' || !!loadedEnv.PUBLIC_SENTRY_DSN),
+			...Object.fromEntries(
+				Object.entries(buildConstants).map(([name, value]) => [name, JSON.stringify(value)])
+			),
 			...(isTestMode && { 'import.meta.env.VITE_LOCAL_E2E_RUNTIME': JSON.stringify('1') })
 		},
 		test: {
@@ -543,7 +553,9 @@ export default defineConfig(async ({ command, mode }) => {
 				},
 				{
 					extends: true as const,
-					resolve: { alias: [svelteDomInitAlias(import.meta.url)] },
+					resolve: {
+						alias: [svelteDomInitAlias(import.meta.url), kitClientStateAlias(import.meta.url)]
+					},
 					test: {
 						name: 'app',
 						environment: 'jsdom',
