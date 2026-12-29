@@ -21,6 +21,7 @@ export interface WorkflowRun {
 	status: string;
 	conclusion: Conclusion;
 	created_at: string;
+	updated_at: string;
 	check_suite_id: number;
 }
 
@@ -29,6 +30,7 @@ export interface CheckRun {
 	name: string;
 	status: string;
 	conclusion: Conclusion;
+	completed_at: string | null;
 	app: { slug: string } | null;
 	check_suite: { id: number } | null;
 }
@@ -49,6 +51,12 @@ export interface HeadChecks {
 export interface Verdict {
 	state: 'success' | 'pending' | 'failure';
 	description: string;
+	unsettled?: true;
+}
+
+export interface Context {
+	previewTests: boolean;
+	now: number;
 }
 
 export const PREVIEW_STATUSES = ['E2E Tests', 'Lighthouse'] as const;
@@ -70,6 +78,8 @@ const PASSED: ReadonlySet<Conclusion> = new Set(['success', 'neutral', 'skipped'
 const ACTIONS = 'github-actions';
 const CODEQL_RUN = 'dynamic/github-code-scanning/codeql';
 const DESCRIPTION_LIMIT = 140;
+const REPLACEMENT_LISTED_WITHIN_MS = 60_000;
+const READ_AGAIN_AFTER_MS = 15_000;
 
 function newest<T>(items: readonly T[], key: (item: T) => string, after: (a: T, b: T) => boolean) {
 	const kept = new Map<string, T>();
@@ -90,9 +100,14 @@ function describe(label: string, names: readonly string[]): string {
 	return text.length <= DESCRIPTION_LIMIT ? text : `${text.slice(0, DESCRIPTION_LIMIT - 1)}…`;
 }
 
-export function evaluate(head: HeadChecks, { previewTests }: { previewTests: boolean }): Verdict {
+export function evaluate(head: HeadChecks, { previewTests, now }: Context): Verdict {
 	const failed: string[] = [];
 	const waiting: string[] = [];
+	const replaceable: string[] = [];
+	const mayBeReplaced = (conclusion: Conclusion, endedAt: string | null) =>
+		conclusion === 'cancelled' &&
+		endedAt !== null &&
+		now - Date.parse(endedAt) < REPLACEMENT_LISTED_WITHIN_MS;
 
 	const runs = newest(
 		head.runs.filter((run) => run.path !== OWN_WORKFLOW && run.path !== ADVISORY_WORKFLOW),
@@ -111,20 +126,21 @@ export function evaluate(head: HeadChecks, { previewTests }: { previewTests: boo
 				: `${check.app?.slug}/${check.name}`,
 		(a, b) => a.id > b.id
 	);
-	const failedSuites = new Set<number>();
+	const namedSuites = new Set<number>();
 	for (const check of checks) {
 		const actions = check.app?.slug === ACTIONS;
 		if (check.status !== 'completed') {
 			if (!actions) waiting.push(check.name);
 		} else if (!PASSED.has(check.conclusion)) {
-			failed.push(check.name);
-			if (actions) failedSuites.add(check.check_suite!.id);
+			const cancelled = actions && mayBeReplaced(check.conclusion, check.completed_at);
+			(cancelled ? replaceable : failed).push(check.name);
+			if (actions) namedSuites.add(check.check_suite!.id);
 		}
 	}
 	for (const run of runs) {
 		if (run.status !== 'completed') waiting.push(run.name);
-		else if (!PASSED.has(run.conclusion) && !failedSuites.has(run.check_suite_id))
-			failed.push(run.name);
+		else if (!PASSED.has(run.conclusion) && !namedSuites.has(run.check_suite_id))
+			(mayBeReplaced(run.conclusion, run.updated_at) ? replaceable : failed).push(run.name);
 	}
 
 	const statuses = head.statuses.filter((status) => status.context !== REQUIRED_CONTEXT);
@@ -155,6 +171,12 @@ export function evaluate(head: HeadChecks, { previewTests }: { previewTests: boo
 	for (const check of expected) if (check.applies && !check.present) waiting.push(check.name);
 
 	if (failed.length > 0) return { state: 'failure', description: describe('Failed', failed) };
+	if (replaceable.length > 0)
+		return {
+			state: 'pending',
+			description: describe('Waiting for', [...replaceable, ...waiting]),
+			unsettled: true
+		};
 	if (waiting.length > 0)
 		return { state: 'pending', description: describe('Waiting for', waiting) };
 	return { state: 'success', description: 'Every check on this commit passed' };
@@ -230,20 +252,26 @@ async function readHead(sha: string): Promise<HeadChecks & { previous?: CommitSt
 	};
 }
 
-async function report(sha: string): Promise<void> {
-	const head = await readHead(sha);
-	const verdict = evaluate(head, { previewTests: environment('PREVIEW_TESTS') === 'true' });
-	console.log(`${sha}: ${verdict.state}, ${verdict.description}`);
-	if (head.previous?.state === verdict.state && head.previous.description === verdict.description)
-		return;
-	await github(`/repos/${repository()}/statuses/${sha}`, {
-		method: 'POST',
-		body: JSON.stringify({
-			context: REQUIRED_CONTEXT,
-			...verdict,
-			target_url: `${environment('GITHUB_SERVER_URL')}/${repository()}/actions/runs/${environment('GITHUB_RUN_ID')}`
-		})
-	});
+export async function report(sha: string): Promise<void> {
+	for (;;) {
+		const head = await readHead(sha);
+		const { unsettled, ...verdict } = evaluate(head, {
+			previewTests: environment('PREVIEW_TESTS') === 'true',
+			now: Date.now()
+		});
+		console.log(`${sha}: ${verdict.state}, ${verdict.description}`);
+		if (head.previous?.state !== verdict.state || head.previous.description !== verdict.description)
+			await github(`/repos/${repository()}/statuses/${sha}`, {
+				method: 'POST',
+				body: JSON.stringify({
+					context: REQUIRED_CONTEXT,
+					...verdict,
+					target_url: `${environment('GITHUB_SERVER_URL')}/${repository()}/actions/runs/${environment('GITHUB_RUN_ID')}`
+				})
+			});
+		if (!unsettled) return;
+		await new Promise((resolve) => setTimeout(resolve, READ_AGAIN_AFTER_MS));
+	}
 }
 
 async function dispatch(sha: string): Promise<void> {

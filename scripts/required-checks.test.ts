@@ -1,17 +1,19 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import {
 	ALWAYS_REPORTED_JOBS,
 	OWN_WORKFLOW,
 	PREVIEW_STATUSES,
 	evaluate,
+	report,
 	type CheckRun,
 	type CommitStatus,
 	type HeadChecks,
 	type WorkflowRun
 } from './required-checks';
+import pullRequest2087 from './__fixtures__/required-checks/pull-request-2087.json';
 
 let nextId = 145400000000;
 
@@ -28,6 +30,7 @@ function run(
 		status: options.status ?? 'completed',
 		conclusion,
 		created_at: options.created ?? '2026-12-04T21:47:00Z',
+		updated_at: options.created ?? '2026-12-04T21:47:00Z',
 		check_suite_id: options.suite ?? (nextId += 1)
 	};
 }
@@ -43,6 +46,7 @@ function job(
 		name,
 		status,
 		conclusion,
+		completed_at: status === 'completed' ? '2026-12-04T22:12:00Z' : null,
 		app: { slug: 'github-actions' },
 		check_suite: { id: owner.check_suite_id }
 	};
@@ -59,6 +63,7 @@ function app(
 		name,
 		status,
 		conclusion,
+		completed_at: status === 'completed' ? '2026-12-04T22:12:00Z' : null,
 		app: { slug },
 		check_suite: { id: (nextId += 1) }
 	};
@@ -97,7 +102,7 @@ function greenHead(): HeadChecks {
 	};
 }
 
-const previews = { previewTests: true };
+const previews = { previewTests: true, now: Date.parse('2026-12-31T00:00:00Z') };
 
 describe('required verdict', () => {
 	it('passes when every check passed or skipped', () => {
@@ -273,12 +278,12 @@ describe('required verdict', () => {
 			state: 'pending',
 			description: 'Waiting for: E2E Tests, Lighthouse'
 		});
-		expect(evaluate(head, { previewTests: false })).toEqual({
+		expect(evaluate(head, { ...previews, previewTests: false })).toEqual({
 			state: 'success',
 			description: 'Every check on this commit passed'
 		});
 		head.statuses = [reported('E2E Tests', 'failure')];
-		expect(evaluate(head, { previewTests: false })).toEqual({
+		expect(evaluate(head, { ...previews, previewTests: false })).toEqual({
 			state: 'failure',
 			description: 'Failed: E2E Tests'
 		});
@@ -325,6 +330,126 @@ describe('required verdict', () => {
 		for (let shard = 1; shard <= 12; shard += 1)
 			head.checkRuns.push(job(staticChecks, `Unit Tests (tooling ${shard}/12)`, 'failure'));
 		expect(evaluate(head, previews).description.length).toBeLessThanOrEqual(140);
+	});
+});
+
+describe('required status of a restarted pull request', () => {
+	const recorded = pullRequest2087 as Omit<HeadChecks, 'checkRuns'> & {
+		checkRuns: Array<CheckRun & { started_at: string }>;
+	};
+	const sha = '4237efddd73469b807a682fb4de237bb6ce5885f';
+	const secondRestart = '2026-12-28T00:19:21Z';
+	const readAt = Date.parse('2026-12-28T00:19:24Z');
+	const listDelay = 5_000;
+	const past = (time: string | null) => time !== null && Date.parse(time) <= Date.now();
+
+	let answers: typeof recorded;
+	let posted: CommitStatus[];
+
+	const running = { status: 'in_progress', conclusion: null };
+
+	function answer(url: URL): unknown {
+		const page = <T>(items: T[]) => {
+			const start = (Number(url.searchParams.get('page')) - 1) * 100;
+			return items.slice(start, start + 100);
+		};
+		if (url.pathname.endsWith('/actions/runs'))
+			return {
+				workflow_runs: page(
+					answers.runs
+						.filter((each) => Date.parse(each.created_at) + listDelay <= Date.now())
+						.map((each) => (past(each.updated_at) ? each : { ...each, ...running }))
+				)
+			};
+		if (url.pathname.endsWith('/check-runs'))
+			return {
+				check_runs: page(
+					answers.checkRuns
+						.filter((each) => past(each.started_at))
+						.map((each) =>
+							past(each.completed_at) ? each : { ...each, ...running, completed_at: null }
+						)
+				)
+			};
+		if (url.pathname.endsWith('/status'))
+			return {
+				statuses: page([
+					...answers.statuses.filter((each) => past(each.updated_at)),
+					...posted.slice(-1)
+				])
+			};
+		throw new Error(`No recorded answer for ${url.pathname}`);
+	}
+
+	async function reportedStates(): Promise<string[]> {
+		const reporting = report(sha);
+		await vi.advanceTimersByTimeAsync(120_000);
+		await reporting;
+		return posted.map((status) => status.state);
+	}
+
+	beforeEach(() => {
+		answers = structuredClone(recorded);
+		posted = [];
+		vi.useFakeTimers({ now: readAt });
+		vi.spyOn(console, 'log').mockImplementation(() => undefined);
+		vi.stubEnv('GITHUB_API_URL', 'https://api.github.test');
+		vi.stubEnv('GITHUB_REPOSITORY', 'owner/project');
+		vi.stubEnv('GITHUB_SERVER_URL', 'https://github.test');
+		vi.stubEnv('GITHUB_RUN_ID', '52193949372');
+		vi.stubEnv('GH_TOKEN', 'token');
+		vi.stubEnv('PREVIEW_TESTS', 'true');
+		vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+			if (init.method === 'POST') {
+				posted.push({
+					...(JSON.parse(init.body as string) as CommitStatus),
+					updated_at: new Date().toISOString()
+				});
+				return Response.json({}, { status: 201 });
+			}
+			return Response.json(answer(new URL(input)));
+		});
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+	});
+
+	it('stays pending while GitHub lists the cancelled runs without their replacements', async () => {
+		const states = await reportedStates();
+		expect(states).not.toHaveLength(0);
+		expect(new Set(states)).toEqual(new Set(['pending']));
+	});
+
+	it('passes on the finished checks of the pull request', async () => {
+		vi.setSystemTime(Date.parse('2026-12-28T00:43:35Z'));
+		expect(await reportedStates()).toEqual(['success']);
+	});
+
+	it('fails once no replacement of a cancelled run appears', async () => {
+		answers.runs = answers.runs.filter((each) => each.created_at < secondRestart);
+		const states = await reportedStates();
+		expect(states[0]).toBe('pending');
+		expect(states.at(-1)).toBe('failure');
+		expect(posted.at(-1)?.description).toContain('PR Title');
+	});
+
+	it('fails at once when a job failed next to the cancelled runs', async () => {
+		const regressionGuard = answers.runs.find(
+			(each) => each.path.endsWith('require-regression-guard.yml') && each.id === 52193952357
+		)!;
+		regressionGuard.conclusion = 'failure';
+		for (const check of answers.checkRuns)
+			if (check.check_suite?.id === regressionGuard.check_suite_id) check.conclusion = 'failure';
+		const reporting = report(sha);
+		await vi.advanceTimersByTimeAsync(0);
+		await reporting;
+		expect(posted).toMatchObject([
+			{ state: 'failure', description: 'Failed: Regression Guard Verdict' }
+		]);
 	});
 });
 
