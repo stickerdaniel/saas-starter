@@ -33,7 +33,11 @@ const firstPage = { paginationOpts: { cursor: null, numItems: 20 } };
 async function openAppsTab(page: Page) {
 	await page.goto('/app/settings?tab=apps');
 	await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 });
-	return page.getByRole('tabpanel', { name: 'Apps' });
+	const tab = page.getByRole('tabpanel', { name: 'Apps' });
+	await expect(
+		tab.getByRole('listitem').or(tab.getByText('No connected apps')).first()
+	).toBeVisible({ timeout: 30_000 });
+	return tab;
 }
 
 const connection = (page: Page, name: string) =>

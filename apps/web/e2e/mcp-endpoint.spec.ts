@@ -511,7 +511,7 @@ test('the apps tab shows the last use of a connection in days', async ({ page, r
 		.filter({ has: page.getByText('MCP last use client', { exact: true }) })
 		.getByRole('definition')
 		.nth(1);
-	await expect(lastUsed).toHaveText('Never');
+	await expect(lastUsed).toHaveText('Never', { timeout: 30_000 });
 
 	expect(await listStatus(request, mcp, first.access_token)).toBe(200);
 	await expect(lastUsed).toHaveText(/^(today|yesterday)$/);

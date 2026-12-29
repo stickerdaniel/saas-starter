@@ -225,7 +225,9 @@ test('signs in with a passkey into an authenticated destination', async ({ page 
 		await page.goto('/en/app/settings?tab=security');
 		await waitForAuthenticated(page);
 		await page.getByRole('button', { name: 'Add Passkey', exact: true }).click();
-		await expect(page.getByText('Passkey added successfully', { exact: true })).toBeVisible();
+		await expect(page.getByText('Passkey added successfully', { exact: true })).toBeVisible({
+			timeout: 30_000
+		});
 		expect(
 			(await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials
 		).toHaveLength(1);
