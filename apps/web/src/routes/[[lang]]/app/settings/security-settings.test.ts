@@ -346,6 +346,15 @@ describe('deleting a passkey', () => {
 		expect(passkey.deletePasskey).not.toHaveBeenCalled();
 	});
 
+	it('keeps the other deleted passkey hidden when one is undone', async () => {
+		await openList('Old laptop', 'Old phone');
+		await deletePasskey('Old laptop');
+		const undo = await deletePasskey('Old phone');
+		undo.action.onClick();
+		await vi.waitFor(() => expect(shows('Old phone')).toBe(true));
+		expect(shows('Old laptop')).toBe(false);
+	});
+
 	it('lists each passkey once when the undo follows a new passkey', async () => {
 		await openList('Old laptop');
 		const undo = await deletePasskey('Old laptop');
