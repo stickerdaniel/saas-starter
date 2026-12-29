@@ -38,6 +38,10 @@ import { test } from './utils/test';
 test.use({ storageState: { cookies: [], origins: [] } });
 test.beforeAll(resetRegistrationLimit);
 
+// On the local dev server at load 80 of 32 cores, connecting a client and loading the apps tab
+// took the first 30 s.
+test.describe.configure({ timeout: 90_000 });
+
 const REVISION = '2026-07-28';
 const EARLIER_REVISION = '2025-11-25';
 const MAX_BODY_BYTES = 1_048_576;

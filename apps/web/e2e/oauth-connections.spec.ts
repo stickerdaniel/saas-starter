@@ -24,6 +24,10 @@ import { test } from './utils/test';
 test.use({ storageState: { cookies: [], origins: [] } });
 test.beforeAll(resetRegistrationLimit);
 
+// On the local dev server at load 80 of 32 cores, connecting a client and loading the apps tab
+// took the first 30 s.
+test.describe.configure({ timeout: 90_000 });
+
 const firstPage = { paginationOpts: { cursor: null, numItems: 20 } };
 
 async function openAppsTab(page: Page) {
