@@ -423,7 +423,10 @@ describe('read guard of the adapter', () => {
 		expect(await projected(openSession.token)).toEqual({ token: openSession.token });
 	});
 
-	it('keeps only live rows of a mixed findMany', async () => {
+	it.each([
+		['every field', undefined],
+		['a projection without the owner', ['token']]
+	])('keeps only live rows of a mixed findMany with %s', async (_label, select) => {
 		const t = harness();
 		const open = await createUser(t);
 		const closed = await createUser(t);
@@ -434,7 +437,8 @@ describe('read guard of the adapter', () => {
 		const rows = (await find(t, (adapter) =>
 			adapter.findMany({
 				model: 'session',
-				where: [{ field: 'expiresAt', operator: 'gt', value: date() }]
+				where: [{ field: 'expiresAt', operator: 'gt', value: date() }],
+				select
 			})
 		)) as Array<{ token: string }>;
 		expect(rows.map((row) => row.token).sort()).toEqual(['open-a', 'open-b']);
@@ -480,8 +484,19 @@ describe('read guard of the adapter', () => {
 		expect(await byToken(own.token)).toMatchObject({ token: own.token });
 	});
 
-	it('returns the unguarded adapter’s shape for a live row and nothing for a closed owner or actor', async () => {
-		const t = harness();
+	type Shape = { select?: string[]; join?: Record<string, true | { limit: number }> };
+
+	const read = async (adapter: Adapter, model: string, value: string, { select, join }: Shape) => {
+		const query = () => ({
+			model,
+			where: [{ field: 'token', value }],
+			join,
+			select: select && [...select]
+		});
+		return { one: await adapter.findOne(query()), many: await adapter.findMany(query()) };
+	};
+
+	const projections = async (t: Harness) => {
 		const target = await createUser(t);
 		const admin = await createUser(t, { role: 'admin' });
 		const closedAdmin = await createUser(t, { role: 'admin' });
@@ -502,7 +517,6 @@ describe('read guard of the adapter', () => {
 		await closeAccount(t, closedAdmin.id);
 		await closeAccount(t, closedUser.id);
 
-		type Shape = { select?: string[]; join?: Record<string, true | { limit: number }> };
 		const sessionShapes: Shape[] = [
 			{},
 			{ select: [] },
@@ -519,7 +533,7 @@ describe('read guard of the adapter', () => {
 			{ select: [], join: { oauthClient: true } },
 			{ select: ['token'], join: { user: true } }
 		];
-		const cases = [
+		return [
 			...sessionShapes.map((shape) => ({
 				model: 'session',
 				shape,
@@ -533,38 +547,42 @@ describe('read guard of the adapter', () => {
 				closed: ['closed-token']
 			}))
 		];
+	};
 
+	it('returns nothing for a closed owner or actor under any projection', async () => {
+		const t = harness();
+		const cases = await projections(t);
 		await t.run(async (ctx) => {
 			const auth = await authContext(ctx);
 			const raw = authComponent.adapter(ctx)(auth.options);
-			const read = async (
-				adapter: Adapter,
-				model: string,
-				value: string,
-				{ select, join }: Shape
-			) => {
-				const query = () => ({
-					model,
-					where: [{ field: 'token', value }],
-					join,
-					select: select && [...select]
-				});
-				return { one: await adapter.findOne(query()), many: await adapter.findMany(query()) };
-			};
-			for (const { model, shape, live, closed } of cases) {
-				const label = `${model} ${JSON.stringify(shape)}`;
-				for (const value of live) {
+			for (const { model, shape, closed } of cases) {
+				for (const value of closed) {
+					const label = `${model} ${JSON.stringify(shape)} ${value}`;
 					const unguarded = await read(raw, model, value, shape);
 					expect(unguarded.one, label).not.toBeNull();
-					expect(await read(auth.adapter, model, value, shape), `${label} ${value}`).toStrictEqual(
-						unguarded
-					);
-				}
-				for (const value of closed) {
-					expect(await read(auth.adapter, model, value, shape), `${label} ${value}`).toStrictEqual({
+					expect(unguarded.many, label).toHaveLength(1);
+					expect(await read(auth.adapter, model, value, shape), label).toStrictEqual({
 						one: null,
 						many: []
 					});
+				}
+			}
+		});
+	});
+
+	it('returns the unguarded adapter’s shape for a live row', async () => {
+		const t = harness();
+		const cases = await projections(t);
+		await t.run(async (ctx) => {
+			const auth = await authContext(ctx);
+			const raw = authComponent.adapter(ctx)(auth.options);
+			for (const { model, shape, live } of cases) {
+				for (const value of live) {
+					const label = `${model} ${JSON.stringify(shape)} ${value}`;
+					const unguarded = await read(raw, model, value, shape);
+					expect(unguarded.one, label).not.toBeNull();
+					expect(unguarded.many, label).toHaveLength(1);
+					expect(await read(auth.adapter, model, value, shape), label).toStrictEqual(unguarded);
 				}
 			}
 		});
