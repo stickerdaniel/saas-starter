@@ -213,13 +213,10 @@ export const lifecycleGuardedAdapter = (
 		return { select: [...select, ...added], added };
 	};
 
-	const project = (row: Row, added: string[], keepKeys: boolean) => {
+	const project = (row: Row, added: string[]) => {
 		if (added.length === 0) return row;
 		const copy = { ...row };
-		for (const field of added) {
-			if (keepKeys) copy[field] = undefined;
-			else delete copy[field];
-		}
+		for (const field of added) delete copy[field];
 		return copy;
 	};
 
@@ -237,7 +234,7 @@ export const lifecycleGuardedAdapter = (
 				joinsUser(input.join) ? row.user : undefined,
 				new Map()
 			);
-			return live ? (project(row, added, false) as T) : null;
+			return live ? (project(row, added) as T) : null;
 		},
 		findMany: async <T>(input: Parameters<Adapter['findMany']>[0]) => {
 			const owners = OWNER_FIELDS[input.model];
@@ -250,7 +247,7 @@ export const lifecycleGuardedAdapter = (
 					isLive(input.model, row, joinsUser(input.join) ? row.user : undefined, cache)
 				)
 			);
-			return rows.filter((_, index) => live[index]).map((row) => project(row, added, true) as T);
+			return rows.filter((_, index) => live[index]).map((row) => project(row, added) as T);
 		},
 		create: async <T extends Record<string, unknown>, R = T>(
 			input: Parameters<Adapter['create']>[0] & { data: Omit<T, 'id'> }
