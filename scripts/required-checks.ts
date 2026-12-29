@@ -15,6 +15,7 @@ type Conclusion =
 	| null;
 
 export interface WorkflowRun {
+	id: number;
 	name: string;
 	path: string;
 	status: string;
@@ -81,6 +82,9 @@ function newest<T>(items: readonly T[], key: (item: T) => string, after: (a: T, 
 
 const skipped = (run: WorkflowRun) => run.conclusion === 'skipped';
 
+const startedAfter = (a: WorkflowRun, b: WorkflowRun) =>
+	a.created_at === b.created_at ? a.id > b.id : a.created_at > b.created_at;
+
 function describe(label: string, names: readonly string[]): string {
 	const text = `${label}: ${[...new Set(names)].join(', ')}`;
 	return text.length <= DESCRIPTION_LIMIT ? text : `${text.slice(0, DESCRIPTION_LIMIT - 1)}…`;
@@ -93,7 +97,7 @@ export function evaluate(head: HeadChecks, { previewTests }: { previewTests: boo
 	const runs = newest(
 		head.runs.filter((run) => run.path !== OWN_WORKFLOW && run.path !== ADVISORY_WORKFLOW),
 		(run) => run.path,
-		(a, b) => (skipped(a) === skipped(b) ? a.created_at > b.created_at : skipped(b))
+		(a, b) => (skipped(a) === skipped(b) ? startedAfter(a, b) : skipped(b))
 	);
 	const current = new Map(runs.map((run) => [run.check_suite_id, run]));
 

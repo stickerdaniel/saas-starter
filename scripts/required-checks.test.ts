@@ -22,6 +22,7 @@ function run(
 	options: { created?: string; status?: string; suite?: number } = {}
 ): WorkflowRun {
 	return {
+		id: (nextId += 1),
 		name,
 		path: file.startsWith('dynamic/') ? file : `.github/workflows/${file}`,
 		status: options.status ?? 'completed',
@@ -165,6 +166,21 @@ describe('required verdict', () => {
 		head.runs = head.runs.filter((each) => each !== newer);
 		expect(evaluate(head, previews).state).toBe('failure');
 	});
+
+	it.each(['first', 'last'] as const)(
+		'judges two runs of the same second by the later one, with the cancelled run listed %s',
+		(place) => {
+			const head = greenHead();
+			const cancelled = run('Changelog', 'changelog.yml', 'cancelled');
+			const passed = run('Changelog', 'changelog.yml', 'success');
+			head.runs.push(...(place === 'first' ? [cancelled, passed] : [passed, cancelled]));
+			head.checkRuns.push(
+				job(cancelled, 'Changelog', 'cancelled'),
+				job(passed, 'Changelog', 'success')
+			);
+			expect(evaluate(head, previews).state).toBe('success');
+		}
+	);
 
 	it('keeps a failed run when a later sibling run of the workflow skips', () => {
 		const head = greenHead();
