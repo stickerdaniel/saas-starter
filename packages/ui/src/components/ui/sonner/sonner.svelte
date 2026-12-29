@@ -13,17 +13,24 @@
 
 	let repeating = false;
 
-	function repeatLeaveOnNextMove({ currentTarget: list }: { currentTarget: HTMLElement }) {
+	function repeatLeaveUntilMoved({
+		currentTarget: list,
+		clientX,
+		clientY
+	}: MouseEvent & { currentTarget: HTMLElement }) {
 		if (repeating) return;
+		const done = new AbortController();
 		document.addEventListener(
 			'mousemove',
-			({ target, clientX, clientY }) => {
-				if (target instanceof Node && list.contains(target)) return;
+			({ target, clientX: x, clientY: y }) => {
+				const back = target instanceof Node && list.contains(target);
+				if (back || Math.max(Math.abs(x - clientX), Math.abs(y - clientY)) > 2) done.abort();
+				if (back) return;
 				repeating = true;
-				list.dispatchEvent(new MouseEvent('mouseleave', { clientX, clientY }));
+				list.dispatchEvent(new MouseEvent('mouseleave', { clientX: x, clientY: y }));
 				repeating = false;
 			},
-			{ once: true }
+			{ signal: done.signal }
 		);
 	}
 </script>
@@ -33,7 +40,7 @@
 	class="toaster group selectable"
 	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
 	{...restProps}
-	onmouseleave={repeatLeaveOnNextMove}
+	onmouseleave={repeatLeaveUntilMoved}
 	pauseWhenPageIsHidden
 >
 	{#snippet loadingIcon()}
