@@ -339,7 +339,8 @@ describe('promotion', () => {
 			stage: 'prod',
 			environment: 'production',
 			sha: HEAD,
-			promotion: true
+			promotion: true,
+			compared: BASE
 		});
 	});
 });
@@ -453,36 +454,73 @@ describe('deployment records', () => {
 
 	it('runs no repository code and holds no secret', () => {
 		const job = required(record.jobs.record, 'record');
-		expect(job.permissions).toEqual({ deployments: 'write' });
+		expect(job.permissions).toEqual({ contents: 'read', deployments: 'write' });
+		for (const [file, id] of callers)
+			expect(workflows.get(file)?.jobs[id]?.permissions, file).toEqual(job.permissions);
 		expect((job.steps ?? []).filter((step) => step.uses !== undefined)).toEqual([]);
 		expect(environmentName(job)).toBeUndefined();
 		expect(secretsOf(job)).toEqual(new Set());
 	});
 
-	it('records the exact commit and leaves older records alone', () => {
-		const script = record.jobs.record?.steps?.[0]?.run;
-		const stub = 'gh() { echo "$2 $(jq -c .)" >&2; echo 7; }';
-		const { stderr, status } = spawnSync('bash', ['-c', `${stub}\n${script}`], {
-			env: {
-				PATH: process.env.PATH,
-				GITHUB_REPOSITORY: REPOSITORY,
-				ENVIRONMENT: 'staging',
-				SHA: HEAD,
-				SITE_URL: url,
-				STATE: 'success',
-				RUN_URL: 'https://github.com/run'
-			},
-			encoding: 'utf8'
-		});
-		expect(status).toBe(0);
+	const OLDER = '1'.repeat(40);
+	const write = (
+		given: {
+			records?: ReadonlyArray<{ id: number; sha: string; states: readonly string[]; by?: string }>;
+			orders?: Readonly<Record<string, string>>;
+		} = {}
+	) => {
+		const records = given.records ?? [];
+		const gh = `gh() {
+			case "$2" in
+			*/deployments\\?*) jq -r "$4" <<< "$RECORDS" ;;
+			*/statuses\\?*) id=\${2#*/deployments/}; jq --arg id "\${id%%/*}" '.[$id]' <<< "$STATES" | jq -r "$4" ;;
+			*/compare/*) jq -re --arg pair "\${2##*/}" '.[$pair] // error("unexpected comparison")' <<< "$ORDERS" ;;
+			*) echo "$2 $(jq -c .)" >&2; echo 7 ;;
+			esac
+		}`;
+		const { stderr, status } = spawnSync(
+			'bash',
+			['-c', `${gh}\n${record.jobs.record?.steps?.[0]?.run}`],
+			{
+				env: {
+					PATH: process.env.PATH,
+					GITHUB_REPOSITORY: REPOSITORY,
+					ENVIRONMENT: 'staging',
+					SHA: HEAD,
+					SITE_URL: url,
+					STATE: 'success',
+					RUN_URL: 'https://github.com/run',
+					RECORDS: JSON.stringify(
+						records.map(({ id, sha, by = 'github-actions[bot]' }) => ({
+							id,
+							sha,
+							creator: { login: by }
+						}))
+					),
+					STATES: JSON.stringify(
+						Object.fromEntries(
+							records.map(({ id, states }) => [id, states.map((state) => ({ state }))])
+						)
+					),
+					ORDERS: JSON.stringify(given.orders ?? {})
+				},
+				encoding: 'utf8'
+			}
+		);
 		const requests = stderr
 			.trim()
 			.split('\n')
-			.map((line) => [
-				line.slice(0, line.indexOf(' ')),
-				JSON.parse(line.slice(line.indexOf(' '))) as unknown
-			]);
-		expect(requests).toEqual([
+			.filter(Boolean)
+			.map(
+				(line) => [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)] as const
+			);
+		return { status, requests };
+	};
+
+	it('records the exact commit and leaves older records alone', () => {
+		const { status, requests } = write();
+		expect(status).toBe(0);
+		expect(requests.map(([route, body]) => [route, JSON.parse(body) as unknown])).toEqual([
 			[
 				`repos/${REPOSITORY}/deployments`,
 				{
@@ -503,6 +541,41 @@ describe('deployment records', () => {
 				}
 			]
 		]);
+	});
+
+	it('writes nothing for a commit that a newer served record contains', () => {
+		expect(
+			write({
+				records: [
+					{ id: 4, sha: OLDER, states: ['success'] },
+					{ id: 5, sha: BASE, states: ['inactive', 'success'] },
+					{ id: 6, sha: OLDER, states: ['failure'] }
+				],
+				orders: { [`${HEAD}...${BASE}`]: 'ahead' }
+			})
+		).toEqual({ status: 0, requests: [] });
+	});
+
+	it.each([
+		['an older commit', [{ id: 5, sha: BASE, states: ['success'] }], 'behind'],
+		['the same commit', [{ id: 5, sha: HEAD, states: ['success'] }], 'identical'],
+		['a newer commit that never served', [{ id: 5, sha: BASE, states: ['failure'] }], undefined],
+		[
+			'a newer commit in a deployment of another writer',
+			[{ id: 5, sha: BASE, states: ['success'], by: 'vercel[bot]' }],
+			undefined
+		]
+	] as const)('writes one after %s', (_case, records, order) => {
+		const orders = order ? { [`${HEAD}...${records[0].sha}`]: order } : {};
+		const { status, requests } = write({ records, orders });
+		expect(status).toBe(0);
+		expect(requests).toHaveLength(2);
+	});
+
+	it('fails without a record when the comparison is unreadable', () => {
+		const { status, requests } = write({ records: [{ id: 5, sha: BASE, states: ['success'] }] });
+		expect(status).not.toBe(0);
+		expect(requests.filter(([route]) => route.startsWith('repos/'))).toEqual([]);
 	});
 });
 
@@ -1236,6 +1309,14 @@ describe('production tip check', () => {
 			?.DEPLOY_PROMOTION;
 		expect([true, false].map((promotion) => interpolate(value, { inputs: { promotion } }))).toEqual(
 			['1', '']
+		);
+		expect(callers('compared').map(([caller]) => caller)).toEqual([
+			`${PROMOTE_WORKFLOW}#production`
+		]);
+		const compared = stage.jobs.deploy?.steps?.find((step) => step.id === 'stage')?.env
+			?.DEPLOY_COMPARED;
+		expect(interpolate(compared, { inputs: { compared: `${HEAD} ${BASE}` } })).toBe(
+			`${HEAD} ${BASE}`
 		);
 	});
 

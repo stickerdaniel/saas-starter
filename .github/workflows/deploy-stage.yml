@@ -30,6 +30,9 @@ on:
       promotion:
         type: boolean
         default: false
+      compared:
+        type: string
+        default: ''
     secrets:
       CLOUDFLARE_API_TOKEN:
       CLOUDFLARE_ACCOUNT_ID:
@@ -131,6 +134,7 @@ jobs:
           DEPLOY_ADOPT: ${{ vars.DEPLOY_ADOPT }}
           DEPLOY_TIP_REF: ${{ inputs.tip-ref }}
           DEPLOY_PROMOTION: ${{ inputs.promotion && '1' || '' }}
+          DEPLOY_COMPARED: ${{ inputs.compared }}
           SITE_URL: ${{ vars.SITE_URL }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           PUBLIC_SENTRY_DSN: ${{ vars.PUBLIC_SENTRY_DSN }}

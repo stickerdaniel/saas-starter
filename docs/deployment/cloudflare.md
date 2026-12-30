@@ -66,7 +66,7 @@ bun infra/deploy.ts --stage pr-123
 
 1. creates or updates the Convex deployment of the stage (`prod` uses the project's production deployment, `staging` a second deployment of type `prod`, every other stage a preview deployment named after the stage),
 2. mints a deploy key for the release gates that expires 30 minutes after the job's timeout,
-3. runs `apps/web/scripts/release/prepare.ts` (email build, Confect preflight, and on the production builds of `prod` and `shape` the production env check),
+3. runs `apps/web/scripts/release/prepare.ts` (email build, Confect preflight, and on the production builds of `prod`, `staging` and `shape` the production env check),
 4. builds `apps/web` with the stage's build map through [`infra/web-build.ts`](../../infra/web-build.ts), runs its `postbuild` checks and checks the Worker modules and assets against Cloudflare's limits,
 5. pushes the Convex functions and sets `SITE_URL` and `CAPABILITY_PROFILE` on the deployment,
 6. runs `apps/web/scripts/release/after-push.ts` (env checks, admin seed, data migrations),

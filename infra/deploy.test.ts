@@ -3,6 +3,7 @@ import { ALCHEMY_CLI } from './alchemy-cli.ts';
 import { deploy, processDeps, type EntryDeps, type PullRequestState } from './deploy.ts';
 import type { HostObject } from './preview-host.ts';
 import { PRODUCT } from './product.ts';
+import type { LiveRelease } from './promotion.ts';
 import { RUN_KEY_ACTIONS, runKeyProps } from './run-key.ts';
 
 const SHA = 'c'.repeat(40);
@@ -323,18 +324,22 @@ describe('deploy entry', () => {
 
 	describe('of a promotion', () => {
 		const [LIVE, FUNCTIONS] = ['a'.repeat(40), 'b'.repeat(40)];
-		const promotion = (...contained: string[]) => {
-			const given = entry({ DEPLOY_PROMOTION: '1' }, undefined, async () => NEWER);
+		const promotion = (
+			contained: readonly string[],
+			live: LiveRelease | undefined = { web: LIVE, functions: FUNCTIONS },
+			DEPLOY_COMPARED = `${LIVE} ${FUNCTIONS}`
+		) => {
+			const given = entry({ DEPLOY_PROMOTION: '1', DEPLOY_COMPARED }, undefined, async () => NEWER);
 			const deps: EntryDeps = {
 				...given.deps,
-				liveRelease: async () => ({ web: LIVE, functions: FUNCTIONS }),
+				liveRelease: async () => live,
 				contains: async (commit, ancestor) => commit === SHA && contained.includes(ancestor)
 			};
 			return { ...given, start: () => deploy(['--stage', 'prod'], deps, sameOrigin) };
 		};
 
 		it('starts for a commit that contains both live commits, behind the tip of main', async () => {
-			const { start, alchemy } = promotion(LIVE, FUNCTIONS);
+			const { start, alchemy } = promotion([LIVE, FUNCTIONS]);
 			expect(await start()).toBe(0);
 			expect(alchemy()?.env.DEPLOY_SHA).toBe(SHA);
 		});
@@ -343,11 +348,28 @@ describe('deploy entry', () => {
 			['web app', FUNCTIONS, LIVE],
 			['functions', LIVE, FUNCTIONS]
 		])('starts nothing and fails for one older than the live %s', async (_part, has, lacks) => {
-			const { start, runs, logs, deployAttempted } = promotion(has);
+			const { start, runs, logs, deployAttempted } = promotion([has]);
 			expect(await start()).toBe(1);
 			expect(runs).toEqual([]);
 			expect(deployAttempted()).toBe(false);
 			expect(logs.join('\n')).toContain(lacks);
+		});
+
+		it('starts nothing when another commit went live after the comparison', async () => {
+			const { start, runs, logs, deployAttempted } = promotion([LIVE, FUNCTIONS], undefined, LIVE);
+			expect(await start()).toBe(1);
+			expect(runs).toEqual([]);
+			expect(deployAttempted()).toBe(false);
+			expect(logs.join('\n')).toContain(`${FUNCTIONS} went live after`);
+			expect(logs.join('\n')).toContain('Start a new run');
+		});
+
+		it('starts again behind its own functions, and on a first deploy', async () => {
+			const stopped = { web: LIVE, functions: SHA };
+			expect(await promotion([LIVE, SHA], stopped, LIVE).start()).toBe(0);
+			const first = entry({ DEPLOY_PROMOTION: '1', DEPLOY_COMPARED: 'none' });
+			const deps = { ...first.deps, liveRelease: async () => undefined };
+			expect(await deploy(['--stage', 'prod'], deps, sameOrigin)).toBe(0);
 		});
 	});
 
@@ -362,7 +384,7 @@ describe('deploy entry', () => {
 			return Response.json({ status });
 		}) as unknown as typeof fetch);
 		try {
-			const { deps } = entry({ DEPLOY_PROMOTION: '1' });
+			const { deps } = entry({ DEPLOY_PROMOTION: '1', DEPLOY_COMPARED: 'a'.repeat(40) });
 			const { contains } = processDeps({ GITHUB_REPOSITORY: 'owner/repo', GITHUB_TOKEN: 'token' });
 			const liveRelease = async () => ({ web: 'a'.repeat(40), functions: undefined });
 			expect(

@@ -192,19 +192,26 @@ const recentRecords = async (environment: string, filter = '') =>
 
 const stagingRecords = (filter?: string) => recentRecords(STAGING, filter);
 
-export async function newestRelease(environment: string): Promise<string | undefined> {
-	for (const record of await recentRecords(environment))
+export async function lastPromotion(): Promise<string | undefined> {
+	for (const record of await recentRecords('production'))
 		if (await reached(record)) return record.sha;
 	return undefined;
 }
 
-export const firstRecorded = async (environment: string): Promise<string | undefined> =>
-	written(await pages(recordsPath(environment), (page: DeploymentRecord[]) => page)).at(-1)?.sha;
+export const firstOnStaging = async (): Promise<string | undefined> =>
+	written(await pages(recordsPath(STAGING), (page: DeploymentRecord[]) => page)).at(-1)?.sha;
 
-async function newestOnStaging(): Promise<string> {
-	const commit = await newestRelease(STAGING);
-	if (!commit) throw new Refusal('No commit is on staging yet.');
-	return commit;
+async function stagingFromTheTip(history: History): Promise<DeploymentRecord[]> {
+	const place = new Map(history.mainLine().map((sha, index) => [sha, index]));
+	return (await stagingRecords())
+		.filter(({ sha }) => place.has(sha))
+		.toSorted((a, b) => place.get(a.sha)! - place.get(b.sha)!);
+}
+
+async function newestOnStaging(history: History): Promise<string> {
+	for (const record of await stagingFromTheTip(history))
+		if (await reached(record)) return record.sha;
+	throw new Refusal('No commit is on staging yet.');
 }
 
 interface Unproved {
@@ -245,9 +252,8 @@ async function provedOnStaging(
 	const hints = [gap.reason];
 	let instead: string | undefined;
 	const tried = new Set([commit]);
-	const line = new Set(history.mainLine());
-	for (const { sha } of await stagingRecords()) {
-		if (tried.has(sha) || !line.has(sha) || !history.contains(sha, commit)) continue;
+	for (const { sha } of await stagingFromTheTip(history)) {
+		if (tried.has(sha) || !history.contains(sha, commit)) continue;
 		tried.add(sha);
 		if (await missingLiveCommit(sha, live, history.contains)) continue;
 		if (await stagingGap(sha)) continue;
@@ -302,7 +308,7 @@ export async function promotable(
 		);
 	if (typed !== '' && !TYPED_COMMIT.test(typed))
 		throw new Refusal('The commit must be a SHA of 7 to 40 lowercase hex characters.');
-	const wanted = typed || (await newestOnStaging());
+	const wanted = typed || (await newestOnStaging(history));
 	const commit = history.resolve(wanted);
 	if (!commit)
 		throw new Refusal(
@@ -373,6 +379,20 @@ export const comparisonBases = (
 	live: LiveRelease | undefined,
 	hosting: Partial<Hosting>
 ) => (hosting.backend === undefined ? [] : liveCommits(live).filter((each) => each !== commit));
+
+export function uncomparedCommit(
+	commit: string,
+	live: LiveRelease | undefined,
+	hosting: Partial<Hosting>,
+	compared: string
+): string | undefined {
+	const known = new Set(compared.split(' '));
+	const missing = comparisonBases(commit, live, hosting).find((base) => !known.has(base));
+	return (
+		missing &&
+		`${missing} went live after this run compared the Convex functions. Start a new run of Promote.`
+	);
+}
 
 export const gateOutputs = (commit: string, bases: readonly string[]) =>
 	`sha=${commit}\ncompat=${bases.join(' ') || 'none'}\n`;

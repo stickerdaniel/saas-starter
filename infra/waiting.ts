@@ -1,10 +1,10 @@
 import { github, pages, repository } from '../scripts/required-checks.ts';
 import { REPO_ROOT } from './app.ts';
 import {
-	firstRecorded,
+	firstOnStaging,
 	gitHistory,
+	lastPromotion,
 	mergedPullRequests,
-	newestRelease,
 	type History,
 	type Landed
 } from './promotion.ts';
@@ -90,8 +90,8 @@ export async function reportWaiting(
 	hours: number,
 	now: number
 ): Promise<string> {
-	const live = await newestRelease('production');
-	const first = live ? undefined : await firstRecorded('staging');
+	const live = await lastPromotion();
+	const first = live ? undefined : await firstOnStaging();
 	if (!live && !first) return 'No deploy to staging or production is recorded yet.';
 	const waiting = history.landed(live ?? `${first}^@`);
 	const reports = await openReports();

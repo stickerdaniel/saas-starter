@@ -73,6 +73,7 @@ jobs:
     needs: staging
     if: ${{ !cancelled() && needs.staging.outputs.attempted == 'true' && needs.staging.outputs.site-url != '' }}
     permissions:
+      contents: read
       deployments: write
     uses: ./.github/workflows/record-deployment.yml
     with:
