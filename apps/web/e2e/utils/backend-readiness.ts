@@ -6,7 +6,7 @@ const DEFAULT_TIMEOUT_MS = 90_000;
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 
 export interface BackendReadinessOptions {
-	/** Total budget for all attempts. Only tests override the default. */
+	/** Total budget for all attempts. The default covers a deployed backend. */
 	timeoutMs?: number;
 	/** Pause between two health checks. Only tests override the default. */
 	pollIntervalMs?: number;
