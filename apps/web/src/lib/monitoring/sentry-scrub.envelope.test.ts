@@ -244,6 +244,52 @@ describe('Sentry envelopes from the server handlers', () => {
 		expect(wire).toContain('"release":"scrub-test-release"');
 	});
 
+	it('carry no page address or element in a span sent outside a transaction', async () => {
+		const { loadSentry, loadSentryHandle } = await import('./sentry');
+		const sentry = await loadSentry();
+		const handle = await loadSentryHandle();
+		if (!sentry || !handle) throw new Error('Sentry did not initialize');
+		const page = `https://example.com/en/share/${SENTINELS.grant}`;
+		const interaction = (segment: string) =>
+			sentry
+				.startInactiveSpan({
+					name: `body > button[aria-label="${SENTINELS.content}"]`,
+					op: 'ui.interaction.click',
+					attributes: {
+						'browser.web_vital.inp.value': 184,
+						'browser.web_vital.inp.target': `button[title="${SENTINELS.content}"]`,
+						'sentry.segment.name': segment,
+						'sentry.transaction': segment,
+						'url.full': page,
+						'http.request.header.referer': [`${page}?token=${SENTINELS.referer}`]
+					},
+					experimental: { standalone: true }
+				})
+				.end();
+		const sent = envelopes.length;
+		await handle({
+			event: authEvent('/api/auth/ok', 'https://example.com/en/app'),
+			resolve: async () => {
+				sentry.getClient()!.getOptions().tracesSampleRate = 1;
+				sentry.startNewTrace(() => {
+					interaction(`/en/share/${SENTINELS.grant}`);
+					interaction('/[[lang=lang]]/(auth)/share/[token]');
+				});
+				return new Response('{}');
+			}
+		});
+		await sentry.flush(5_000);
+
+		const spans = envelopes.slice(sent).filter((envelope) => envelope.includes('"type":"span"'));
+		expect(spans).toHaveLength(2);
+		const wire = spans.join('\n');
+		for (const sentinel of [SENTINELS.grant, SENTINELS.content, SENTINELS.referer]) {
+			expect(wire, sentinel).not.toContain(sentinel);
+		}
+		expect(wire).toContain('"browser.web_vital.inp.value":{"value":184');
+		expect(wire).toContain('/[[lang=lang]]/(auth)/share/[token]');
+	});
+
 	it('keep the browser wording of a fetch the network failed', async () => {
 		const { loadSentry, loadSentryHandle } = await import('./sentry');
 		const sentry = await loadSentry();

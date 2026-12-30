@@ -44,7 +44,7 @@ export default {
 		// it as an entry keeps it available while the rest of src/lib/chat stays checked.
 		'src/lib/chat/examples/SimpleChat.svelte'
 	],
-	project: ['src/**/*.{ts,svelte}', 'src/lib/security/csp.js', 'scripts/**/*.ts', ...e2eFiles],
+	project: ['src/**/*.{ts,svelte}', 'src/lib/security/*.js', 'scripts/**/*.ts', ...e2eFiles],
 	ignore: [
 		// Email templates are loaded through vite.ssrLoadModule in scripts/build-emails.ts,
 		// never imported statically.
