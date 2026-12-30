@@ -9,7 +9,7 @@
  * GitHub PR (or git ancestry) that its content is in trunk, removes its
  * worktree, deletes the branch, prunes stale worktree metadata, and
  * fast-forwards the trunk in the main checkout when that checkout is clean and
- * has not diverged.
+ * has not diverged. A fast-forward that changes a lockfile installs its packages.
  *
  * Contribution branches are cleaned up too: `bun run worktree --push-remote <r>`
  * stamps `branch.<name>.pushRemote`, and branches carrying that marker are
@@ -24,7 +24,10 @@
  */
 
 import { spawnSync } from 'child_process';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { parseArgs } from 'util';
+import { bunPinRefusal } from './bun-pin';
 import { required } from '../packages/tooling/src/required';
 
 const colors = {
@@ -265,6 +268,54 @@ function confirmMerged(
 	return classifyMerge({ ghSucceeded, ghShaMatchedMergedPr, gitAncestor: ancestor.success });
 }
 
+const LOCKFILES = {
+	'bun.lock': ['install', '--frozen-lockfile'],
+	'infra/bun.lock': ['install', '--frozen-lockfile', '--cwd', 'infra']
+} as const;
+
+/** The installs that bring `node_modules` from the lockfiles of `from` to those of `to`. */
+function installsBetween(rootPath: string, from: string, to: string): string[][] {
+	const changed = runCommand('git', [
+		'-C',
+		rootPath,
+		'diff',
+		'--no-relative',
+		'--name-only',
+		'--diff-filter=d',
+		from,
+		to,
+		'--',
+		...Object.keys(LOCKFILES)
+	]).stdout.split('\n');
+	return Object.entries(LOCKFILES)
+		.filter(([lockfile]) => changed.includes(lockfile))
+		.map(([, args]) => [...args]);
+}
+
+/**
+ * Runs the installs in the main checkout. The first one that cannot run or fails ends them, and
+ * the exit code and the printed commands say what is left to do.
+ */
+function installPackages(rootPath: string, installs: string[][]): void {
+	const manifest: { packageManager?: unknown } = JSON.parse(
+		readFileSync(join(rootPath, 'package.json'), 'utf8')
+	);
+	const refusal = bunPinRefusal(Bun.version, manifest.packageManager);
+	if (refusal) console.error(`${colors.red}${refusal}${colors.reset}`);
+	for (const [index, args] of installs.entries()) {
+		if (!refusal) {
+			console.log(`Lockfile changed, running bun ${args.join(' ')}...`);
+			if (spawnSync('bun', args, { cwd: rootPath, stdio: 'inherit' }).status === 0) continue;
+		}
+		console.error(
+			`${colors.red}node_modules is behind the lockfile. ${refusal ? 'Upgrade Bun, then run' : 'Run'} in ${rootPath}:${colors.reset}`
+		);
+		for (const left of installs.slice(index)) console.error(`  bun ${left.join(' ')}`);
+		process.exitCode = 1;
+		return;
+	}
+}
+
 /**
  * Fast-forwards the trunk in the main checkout, best effort only. It never
  * resets, stashes, or forces: the main checkout often carries uncommitted work,
@@ -312,8 +363,10 @@ function fastForwardTrunk(rootPath: string, trunk: string, dryRun: boolean): voi
 		);
 		return;
 	}
+	const installs = installsBetween(rootPath, trunk, `origin/${trunk}`);
 	if (dryRun) {
 		console.log(`[dry-run] would fast-forward ${trunk} by ${behind.stdout} commit(s)`);
+		for (const args of installs) console.log(`[dry-run] would run bun ${args.join(' ')}`);
 		return;
 	}
 	const ff = runCommand('git', ['-C', rootPath, 'merge', '--ff-only', `origin/${trunk}`]);
@@ -321,6 +374,7 @@ function fastForwardTrunk(rootPath: string, trunk: string, dryRun: boolean): voi
 		console.log(
 			`${colors.green}Fast-forwarded ${trunk} by ${behind.stdout} commit(s).${colors.reset}`
 		);
+		if (installs.length > 0) installPackages(rootPath, installs);
 	}
 }
 

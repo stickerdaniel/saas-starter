@@ -1,4 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
+import { testExecutable } from '../packages/tooling/src/test-executable';
 import {
 	classifyMerge,
 	matchMergedPrBySha,
@@ -198,5 +212,123 @@ describe('parseWorktreePorcelain', () => {
 		const map = parseWorktreePorcelain(stdout);
 		expect(map.size).toBe(1);
 		expect(map.has('main')).toBe(true);
+	});
+});
+
+describe.skipIf(process.platform === 'win32')('installs after the trunk fast-forward', () => {
+	const ROOT_INSTALL = 'install --frozen-lockfile';
+	const INFRA_INSTALL = 'install --frozen-lockfile --cwd infra';
+	const script = path.join(import.meta.dirname, 'prune-worktrees.ts');
+	const bun = testExecutable('bun');
+	let directory = '';
+	let origin = '';
+	let checkout = '';
+
+	function git(cwd: string, ...args: string[]): void {
+		const identity = ['-c', 'user.name=Probe', '-c', 'user.email=probe@example.com'];
+		const local = ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null'];
+		const result = spawnSync('git', [...identity, ...local, ...args], {
+			cwd,
+			env: sanitizedGitEnv(),
+			encoding: 'utf8'
+		});
+		expect(result.status, `git ${args.join(' ')}: ${result.stderr}`).toBe(0);
+	}
+
+	function commit(files: Record<string, string>): void {
+		for (const [file, text] of Object.entries(files)) {
+			mkdirSync(path.dirname(path.join(origin, file)), { recursive: true });
+			writeFileSync(path.join(origin, file), text);
+		}
+		git(origin, 'add', '.');
+		git(origin, 'commit', '--quiet', '-m', 'change');
+	}
+
+	/** Prunes with a `bun` first on PATH that records each call and exits with `installStatus`. */
+	function prune(args: string[] = [], installStatus = 0) {
+		const bin = path.join(directory, 'bin');
+		const record = path.join(directory, 'calls');
+		mkdirSync(bin);
+		writeFileSync(
+			path.join(bin, 'bun'),
+			`#!/bin/sh\nprintf '%s\\n' "$(pwd -P): $*" >> "$BUN_CALLS"\nexit ${installStatus}\n`,
+			{ mode: 0o755 }
+		);
+		const result = spawnSync(bun, [script, ...args], {
+			cwd: checkout,
+			env: {
+				...sanitizedGitEnv(),
+				NO_COLOR: '1',
+				PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+				BUN_CALLS: record
+			},
+			encoding: 'utf8'
+		});
+		return {
+			status: result.status,
+			output: `${result.stdout}${result.stderr}`,
+			calls: existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n') : []
+		};
+	}
+
+	beforeEach(() => {
+		directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'prune-worktrees-')));
+		origin = path.join(directory, 'origin');
+		checkout = path.join(directory, 'checkout');
+		git(directory, 'init', '--quiet', '--initial-branch=main', origin);
+		commit({
+			'package.json': '{"packageManager":"bun@0.1.0"}',
+			'bun.lock': 'old',
+			'infra/bun.lock': 'old'
+		});
+		git(directory, 'clone', '--quiet', origin, checkout);
+	});
+
+	afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+	it.each<[string, Record<string, string>, string[]]>([
+		['no lockfile', { 'README.md': 'new' }, []],
+		['the root lockfile', { 'bun.lock': 'new' }, [ROOT_INSTALL]],
+		['the infra lockfile', { 'infra/bun.lock': 'new' }, [INFRA_INSTALL]],
+		[
+			'both lockfiles',
+			{ 'bun.lock': 'new', 'infra/bun.lock': 'new' },
+			[ROOT_INSTALL, INFRA_INSTALL]
+		]
+	])('runs the installs of a fast-forward that changes %s', (_label, files, installs) => {
+		commit(files);
+		const { status, output, calls } = prune();
+
+		expect(status, output).toBe(0);
+		expect(output).toContain('Fast-forwarded main by 1 commit(s).');
+		expect(calls).toEqual(installs.map((install) => `${checkout}: ${install}`));
+	});
+
+	it('starts no install in a dry run', () => {
+		commit({ 'bun.lock': 'new' });
+		const { status, output, calls } = prune(['--dry-run']);
+
+		expect(status, output).toBe(0);
+		expect(output).toContain(`[dry-run] would run bun ${ROOT_INSTALL}`);
+		expect(calls).toEqual([]);
+	});
+
+	it('names every install that is left when one fails', () => {
+		commit({ 'bun.lock': 'new', 'infra/bun.lock': 'new' });
+		const { status, output, calls } = prune([], 1);
+
+		expect(status, output).toBe(1);
+		expect(calls).toEqual([`${checkout}: ${ROOT_INSTALL}`]);
+		expect(output).toContain(`  bun ${ROOT_INSTALL}\n  bun ${INFRA_INSTALL}\n`);
+	});
+
+	it('leaves the install to a newer Bun when the new trunk pins one', () => {
+		commit({ 'package.json': '{"packageManager":"bun@999.0.0"}', 'bun.lock': 'new' });
+		const { status, output, calls } = prune();
+
+		expect(status, output).toBe(1);
+		expect(calls).toEqual([]);
+		expect(output).toContain('package.json pins Bun 999.0.0');
+		expect(output).toContain(`  bun ${ROOT_INSTALL}\n`);
 	});
 });
