@@ -15,6 +15,8 @@ import { signInAs } from '../sessions.fixtures';
 import { resend } from '../emails/resend';
 import { SUPPORT_ERROR_CODES } from './errors';
 
+vi.hoisted(() => vi.stubEnv('NODE_ENV', 'development'));
+
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
 );
@@ -69,6 +71,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	vi.stubEnv('SITE_URL', SITE_URL);
 	vi.stubEnv('BETTER_AUTH_SECRET', SECRET);
+	vi.stubEnv('TEST', undefined);
 });
 
 afterEach(() => {
@@ -184,11 +187,17 @@ describe('support identity', () => {
 });
 
 describe('signing in from a visitor session', () => {
-	const post = (t: Harness, path: string, body: object, cookie?: string) =>
+	const post = (
+		t: Harness,
+		path: string,
+		body: object,
+		cookie?: string,
+		origin = process.env.SITE_URL ?? ''
+	) =>
 		t.fetch(`/api/auth${path}`, {
 			method: 'POST',
 			headers: {
-				origin: SITE_URL,
+				origin,
 				'content-type': 'application/json',
 				...(cookie ? { cookie } : {})
 			},
@@ -561,6 +570,49 @@ describe('signing in from a visitor session', () => {
 		});
 		expect(await ownerOf(t, visitor.threadId)).toBe(signedUp.accountId);
 	});
+
+	async function linkAfterSignIn(t: Harness, password: string, origin?: string) {
+		const email = 'ada@e2e.example.com';
+		const { accountId } = await signUp(t, email);
+		const visitor = await visitorWithThread(t);
+		const signedIn = await post(t, '/sign-in/email', { email, password }, visitor.cookie, origin);
+		const cookie = browser(visitor.cookie, cookieOf(signedIn));
+		const verified = await verify(t, email, accountId, cookie);
+		expect(verified.status).toBe(200);
+		const { code } = (await signedIn.json()) as { code: string };
+		return {
+			code,
+			accountId,
+			visitorId: visitor.userId,
+			owner: await ownerOf(t, visitor.threadId)
+		};
+	}
+
+	it('moves the visitor threads when the browser signed in before the link opens', async () => {
+		const { code, owner, accountId } = await linkAfterSignIn(harness(), PASSWORD);
+
+		expect(code).toBe('EMAIL_NOT_VERIFIED');
+		expect(owner).toBe(accountId);
+	});
+
+	it.each([
+		['with a wrong password', 'INVALID_EMAIL_OR_PASSWORD', 'wrong password', SITE_URL],
+		['from another site', 'INVALID_ORIGIN', PASSWORD, 'https://evil.example'],
+		[
+			'from a neighbouring subdomain',
+			'INVALID_ORIGIN',
+			PASSWORD,
+			`https://preview.${new URL(SITE_URL).host}`
+		]
+	])(
+		'keeps the visitor threads when the sign-in before the link came %s',
+		async (_, refusal, password, origin) => {
+			const { code, owner, visitorId } = await linkAfterSignIn(harness(), password, origin);
+
+			expect(code).toBe(refusal);
+			expect(owner).toBe(visitorId);
+		}
+	);
 
 	it('keeps the visitor threads when the link opens in another browser', async () => {
 		const t = harness();

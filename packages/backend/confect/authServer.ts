@@ -595,14 +595,18 @@ type SignUpAfterContext = {
 	setSignedCookie: GenericEndpointContext['setSignedCookie'];
 };
 
+const rememberAccount = async (ctx: SignUpAfterContext, accountId: string) => {
+	const { name, attributes, prefix } = signUpCookie(ctx.context, accountId);
+	await ctx.setSignedCookie(name, accountId, ctx.context.secret, { ...attributes, prefix });
+};
+
 const rememberSignUp = async (ctx: SignUpAfterContext) => {
 	const returned = ctx.context.returned;
 	if (typeof returned !== 'object' || returned === null || !('user' in returned)) return;
 	const user = returned.user;
 	if (typeof user !== 'object' || user === null) return;
 	if (!('id' in user) || typeof user.id !== 'string') return;
-	const { name, attributes, prefix } = signUpCookie(ctx.context, user.id);
-	await ctx.setSignedCookie(name, user.id, ctx.context.secret, { ...attributes, prefix });
+	await rememberAccount(ctx, user.id);
 };
 
 type VisitorLink = {
@@ -660,12 +664,11 @@ const rejectRegistrationOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	}
 };
 
-type SignInAfterContext = {
+type SignInAfterContext = SignUpAfterContext & {
 	body: unknown;
 	context: {
-		returned?: unknown;
 		internalAdapter: {
-			findUserByEmail(email: string): Promise<{ user: object } | null>;
+			findUserByEmail(email: string): Promise<{ user: { id: string } } | null>;
 		};
 	};
 };
@@ -676,7 +679,7 @@ type SignInAfterContext = {
  * account with an unverified address. This answer replaces it with the closure
  * code for that account; a wrong password never reaches it.
  */
-const refuseUnverifiedClosedSignIn = async (ctx: SignInAfterContext) => {
+const answerUnverifiedSignIn = async (ctx: SignInAfterContext) => {
 	const returned = ctx.context.returned;
 	if (!(returned instanceof APIError) || returned.body?.code !== 'EMAIL_NOT_VERIFIED') return;
 	const email =
@@ -685,10 +688,12 @@ const refuseUnverifiedClosedSignIn = async (ctx: SignInAfterContext) => {
 			: undefined;
 	if (typeof email !== 'string') return;
 	const found = await ctx.context.internalAdapter.findUserByEmail(email.toLowerCase());
-	const closedAt = found && 'closedAt' in found.user ? found.user.closedAt : undefined;
+	if (!found) return;
+	const closedAt = 'closedAt' in found.user ? found.user.closedAt : undefined;
 	if (typeof closedAt === 'number') {
 		throw new APIError('FORBIDDEN', { code: 'ACCOUNT_CLOSED', message: 'This account is closed' });
 	}
+	await rememberAccount(ctx, found.user.id);
 };
 
 function isTestEmailRequest(body: unknown): boolean {
@@ -900,7 +905,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					return ctx.json({ ...returned, user: visible });
 				}
 				if (ctx.path === '/sign-up/email') return await rememberSignUp(ctx);
-				if (ctx.path === '/sign-in/email') return await refuseUnverifiedClosedSignIn(ctx);
+				if (ctx.path === '/sign-in/email') return await answerUnverifiedSignIn(ctx);
 				// The key set is identical for every caller, so consumers may use their own
 				// HTTP cache instead of reloading before every verification. The 60-second
 				// value bounds normal copy freshness and is not a revocation deadline. A newly
