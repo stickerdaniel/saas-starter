@@ -486,9 +486,6 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			expect(knipRuns(checkout).filter(({ cwd }) => cwd === failing.cwd)).toEqual(
 				knipRunsIn([failing.cwd])
 			);
-			// A GitHub Actions run starts creator knip early, so only its step stays unreached.
-			for (const header of ['create-saas-starter knip', 'root knip'])
-				expect(output).not.toContain(header);
 			expect(output).toContain('knipU+001B]0;fixtureU+0007');
 			expect(output).toContain(`Command failed: bun ${failing.args.join(' ')}`);
 			expect(output).not.toContain(escape);

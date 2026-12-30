@@ -190,7 +190,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 			expect(result.status, output).toBe(24);
 			expect(knipRunsByDirectory(checkout)).toEqual(
 				knipRunsIn([
+					'',
 					'apps/web',
+					'infra',
 					'packages/backend',
 					'packages/create-saas-starter',
 					'packages/emails',
@@ -239,9 +241,6 @@ describe('type project coverage of named files', { concurrent: false }, () => {
 					`1 named source file(s) are read by no type-checked TypeScript project: "${STANDALONE}"`
 				);
 				expect(output).not.toContain('All checks passed!');
-				expect(readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!)).not.toContainEqual(
-					APP_TYPES
-				);
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
 			}

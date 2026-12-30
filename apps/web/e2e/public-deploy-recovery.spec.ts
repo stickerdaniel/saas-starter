@@ -53,6 +53,7 @@ test.describe('deploy stale-chunk recovery', () => {
 				page.evaluate(() => (window as SentinelWindow).__reloadSentinel).catch(() => undefined)
 			)
 			.toBeFalsy();
+		await waitForBackstop(page);
 
 		// A second failure in the same tab must not reload again: the sessionStorage
 		// guard short-circuits the listener, so the freshly set sentinel survives.

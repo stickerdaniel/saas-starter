@@ -38,12 +38,58 @@ export function note(line = ''): void {
 	if (!brief) console.log(line);
 }
 
+/** A failure whose output is already printed. */
+class ReportedFailure extends Error {
+	constructor(readonly status: number) {
+		super(`A check failed with status ${status}`);
+	}
+}
+
+let stepOpen = false;
+
+/** Ends the open step after its failure is printed, or the whole run outside a step. */
+export function stop(status: number): never {
+	if (stepOpen) throw new ReportedFailure(status);
+	process.exit(status);
+}
+
+/** Runs one step to its end or its reported failure, and answers the status it ended with. */
+export async function statusOfStep(body: () => void | Promise<void>): Promise<number> {
+	stepOpen = true;
+	try {
+		await body();
+		return 0;
+	} catch (error) {
+		if (error instanceof ReportedFailure) return error.status;
+		throw error;
+	} finally {
+		stepOpen = false;
+	}
+}
+
+/** Runs every part of a step, so one run reports them all, then stops with the first failure. */
+export async function runEveryPart<T>(
+	parts: Iterable<T>,
+	runPart: (part: T) => Promise<void>
+): Promise<void> {
+	let failed = 0;
+	for (const part of parts) {
+		try {
+			await runPart(part);
+		} catch (error) {
+			if (!(error instanceof ReportedFailure)) throw error;
+			failed ||= error.status;
+		}
+	}
+	if (failed !== 0) stop(failed);
+}
+
 /** A gate that cannot see its input must never report success. */
 export function fail(message: string, hint?: string): never {
 	showTitle();
 	console.error(`${colors.red}${sanitizeTerminalField(message)}${colors.reset}`);
 	if (hint) console.error(sanitizeTerminalText(hint));
-	process.exit(1);
+	stop(1);
 }
 
 export const RULE = '======================================================';

@@ -189,6 +189,16 @@ describe('commits that wait for production', () => {
 		expect(listed()).toEqual([line.unfinished, line.merged, line.next]);
 	});
 
+	it('finds the live commit behind more than a page of failed promotions', async () => {
+		github.records = [
+			record('staging', line.root),
+			record('production', line.live),
+			...Array.from({ length: 101 }, () => record('production', line.next, ['failure']))
+		];
+		await check(1000);
+		expect(listed()).toEqual([line.unfinished, line.merged, line.next]);
+	});
+
 	it('leaves out the merge of a fix that is live', async () => {
 		github.records.push(record('production', line.fix));
 		await check(1000);

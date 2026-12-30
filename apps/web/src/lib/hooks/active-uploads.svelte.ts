@@ -67,6 +67,27 @@ export function guardLinkClicksDuringNavigation(
 }
 
 /**
+ * Makes the browser ask before the page goes away with a running upload while a
+ * navigation is under way. SvelteKit runs `beforeNavigate` for a closing tab only
+ * outside such a navigation, so the root layout's guard stays silent there.
+ */
+export function guardUnloadDuringNavigation(
+	win: Window,
+	read: {
+		navigating: () => boolean;
+		uploads: Pick<ActiveUploads, 'any' | 'consumeSuspension'>;
+	}
+): () => void {
+	const onBeforeUnload = (event: BeforeUnloadEvent) => {
+		if (!read.navigating()) return;
+		const suspended = read.uploads.consumeSuspension({ from: null, to: null });
+		if (read.uploads.any && !suspended) event.preventDefault();
+	};
+	win.addEventListener('beforeunload', onBeforeUnload);
+	return () => win.removeEventListener('beforeunload', onBeforeUnload);
+}
+
+/**
  * Where a click takes this tab and whether it loads a new document there, or
  * null for the clicks SvelteKit's router also leaves alone: another button or a
  * modifier, another tab or frame, a same-origin download, or a protocol that

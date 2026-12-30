@@ -5,7 +5,7 @@ import {
 	type SanitizedCommandOptions,
 	type SanitizedCommandResult
 } from '../terminal-output';
-import { colors, isBrief, showTitle } from './report';
+import { colors, isBrief, showTitle, stop } from './report';
 
 /** Keep structured command lines below Windows' process argument limit. */
 export function argumentBatches(
@@ -36,7 +36,7 @@ export type CommandLine = [command: string, args: string[], options: { readonly 
 
 /**
  * The one failure policy for a finished command: `null` means it could not start (or its
- * output could not be written), which exits 1; a nonzero status exits with that status.
+ * output could not be written), which stops with 1; a nonzero status stops with that status.
  */
 function reportCommandOutcome(
 	command: string,
@@ -48,14 +48,14 @@ function reportCommandOutcome(
 		console.error(
 			`${colors.red}Command could not start: ${sanitizeTerminalField(command)}${colors.reset}`
 		);
-		process.exit(1);
+		stop(1);
 	}
 
 	if (result.status !== 0) {
 		showTitle();
 		const invocation = sanitizeTerminalField(`${command} ${args.join(' ')}`);
 		console.error(`${colors.red}Command failed: ${invocation}${colors.reset}`);
-		process.exit(result.status ?? 1);
+		stop(result.status ?? 1);
 	}
 }
 
