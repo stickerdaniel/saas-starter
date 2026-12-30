@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { ALCHEMY_CLI, deploy, type EntryDeps, type PullRequestState } from './deploy.ts';
+import { ALCHEMY_CLI } from './alchemy-cli.ts';
+import { deploy, type EntryDeps, type PullRequestState } from './deploy.ts';
 import type { HostObject } from './preview-host.ts';
 import { PRODUCT } from './product.ts';
 import { RUN_KEY_ACTIONS, runKeyProps } from './run-key.ts';

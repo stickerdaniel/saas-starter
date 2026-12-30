@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './alchemy-cli.ts';
 import { appOrigin, REPO_ROOT } from './app.ts';
 import { stackEnv } from './credentials.ts';
 import {
@@ -14,12 +14,6 @@ import { stackInputEnv } from './inputs.ts';
 import { claimSlot, engineObjects, type HostObject } from './preview-host.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
-
-export const INFRA_ROOT = import.meta.dirname;
-
-export const ENTRY_ENV = { DO_NOT_TRACK: '1', CI: 'true', VERCEL: '' } as const;
-
-export const ALCHEMY_CLI = [process.execPath, path.join(INFRA_ROOT, 'node_modules/.bin/alchemy')];
 
 export const DEFAULT_JOB_TIMEOUT_MINUTES = 60;
 

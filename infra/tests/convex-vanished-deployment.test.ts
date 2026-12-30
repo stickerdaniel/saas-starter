@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
-import { ALCHEMY_CLI, ENTRY_ENV } from '../deploy.ts';
+import { ALCHEMY_CLI, ENTRY_ENV } from '../alchemy-cli.ts';
 import { type FakeConvex, fakeConvex } from './fake-convex.ts';
 import { removeTempDirs, tempDir } from './temp-dirs.ts';
 
