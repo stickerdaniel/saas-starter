@@ -51,6 +51,7 @@ export function getSnapDOMConfig() {
 		useProxy,
 		embedFonts: true,
 		cache: 'soft' as const,
-		fast: true
+		fast: true,
+		compress: false
 	};
 }
