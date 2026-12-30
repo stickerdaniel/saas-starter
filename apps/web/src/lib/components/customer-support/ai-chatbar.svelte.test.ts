@@ -5,6 +5,7 @@ import { ConvexClient } from 'convex/browser';
 import { getFunctionName } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte';
+import type { SupportErrorCode } from '@repo/backend/confect/support/errors.ts';
 import AIChatbar from './ai-chatbar.svelte';
 import { SupportContext } from './support-context.svelte.ts';
 import en from '@repo/product-config/src/i18n/en.json';
@@ -132,43 +133,47 @@ describe('AI chatbar submit', () => {
 		expect(input.value).toBe('');
 	});
 
-	it('moves a message off a warm thread that is gone and opens another for the next one', async () => {
-		const warmThreads = ['thread-gone', 'thread-new', 'thread-later'];
-		const sent: Array<[threadId: string, prompt: string]> = [];
-		vi.spyOn(client, 'mutation').mockImplementation(async (reference, args) => {
-			if (getFunctionName(reference) === 'support/threads:getOrCreateWarmThread') {
-				return { threadId: warmThreads.shift()! };
-			}
-			const { threadId, prompt } = args as { threadId: string; prompt: string };
-			if (threadId === 'thread-gone') throw new ConvexError({ code: 'SUPPORT_THREAD_NOT_FOUND' });
-			sent.push([threadId, prompt]);
-			return null;
-		});
-		vi.spyOn(client, 'onUpdate').mockReturnValue(
-			Object.assign(() => {}, { unsubscribe() {}, getCurrentValue: () => undefined })
-		);
-		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const support = new SupportContext(() => false);
-		const input = await mountChatbar(support);
-		const submit = async (prompt: string) => {
-			type(input, prompt);
-			await tick();
-			document
-				.querySelector<HTMLButtonElement>(`button[aria-label="${en.chat.aria.send}"]`)!
-				.click();
-			await vi.waitFor(() => expect(sent.at(-1)?.[1]).toBe(prompt));
-			await vi.waitFor(() => expect(support.conversation.isSending).toBe(false));
-			await tick();
-		};
+	it.each<SupportErrorCode>(['SUPPORT_THREAD_NOT_FOUND', 'SUPPORT_THREAD_FORBIDDEN'])(
+		'moves a message off an unused warm thread refused with %s',
+		async (code) => {
+			const warmThreads = ['thread-gone', 'thread-new', 'thread-later'];
+			const sent: Array<[threadId: string, prompt: string]> = [];
+			vi.spyOn(client, 'mutation').mockImplementation(async (reference, args) => {
+				if (getFunctionName(reference) === 'support/threads:getOrCreateWarmThread') {
+					return { threadId: warmThreads.shift()! };
+				}
+				const { threadId, prompt } = args as { threadId: string; prompt: string };
+				if (threadId === 'thread-gone') throw new ConvexError({ code });
+				sent.push([threadId, prompt]);
+				return null;
+			});
+			vi.spyOn(client, 'onUpdate').mockImplementation((_reference, _args, onValue) => {
+				queueMicrotask(() => onValue({ page: [] } as never));
+				return Object.assign(() => {}, { unsubscribe() {}, getCurrentValue: () => undefined });
+			});
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			const support = new SupportContext(() => false);
+			const input = await mountChatbar(support);
+			const submit = async (prompt: string) => {
+				type(input, prompt);
+				await tick();
+				document
+					.querySelector<HTMLButtonElement>(`button[aria-label="${en.chat.aria.send}"]`)!
+					.click();
+				await vi.waitFor(() => expect(sent.at(-1)?.[1]).toBe(prompt));
+				await vi.waitFor(() => expect(support.conversation.isSending).toBe(false));
+				await tick();
+			};
 
-		await submit('first question');
-		expect(support.conversation.threadId).toBe('thread-new');
-		await submit('second question');
+			await submit('first question');
+			expect(support.conversation.threadId).toBe('thread-new');
+			await submit('second question');
 
-		expect(sent).toEqual([
-			['thread-new', 'first question'],
-			['thread-later', 'second question']
-		]);
-		expect(input.value).toBe('');
-	});
+			expect(sent).toEqual([
+				['thread-new', 'first question'],
+				['thread-later', 'second question']
+			]);
+			expect(input.value).toBe('');
+		}
+	);
 });

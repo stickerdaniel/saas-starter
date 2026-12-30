@@ -22,7 +22,10 @@ import { SendOwnership, type SendClaim } from '#lib/chat/core/send-ownership.js'
 import { observeClientEffect } from '#lib/effect/client-runtime.js';
 import { StreamCacheManager } from '#lib/chat/core/stream-cache.js';
 import { createOptimisticUpdate, type ListMessagesArgs } from '#lib/chat/core/optimistic.js';
-import { CHAT_PAGE_SIZE } from '@repo/backend/shared/chat/core/types.ts';
+import {
+	CHAT_PAGE_SIZE,
+	type MessagesQueryResponse
+} from '@repo/backend/shared/chat/core/types.ts';
 import { isSupportAiEnabled } from '@repo/product-config/src/config/support.ts';
 import { normalizeSupportPageRoute } from '@repo/backend/shared/shared/support-page-route.ts';
 import type { SupportNavigationState } from './support-navigation-state.svelte.ts';
@@ -83,6 +86,12 @@ const OWNER_TIMEOUT_MS = 15_000;
 const afterOwner = <T>(wait: Promise<void> | null, run: () => Promise<T>): Promise<T> =>
 	wait ? wait.then(run) : run();
 
+const firstPageOf = (threadId: string) => ({
+	threadId,
+	paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
+	streamArgs: { kind: 'list' as const, startOrder: 0 }
+});
+
 const isRefusedWith = (error: unknown, ...codes: SupportErrorCode[]): boolean =>
 	error instanceof ConvexError && codes.includes(error.data?.code);
 
@@ -136,8 +145,8 @@ export class SupportConversation implements ChatSessionPort {
 	readonly #ownerWaiters: OwnerWaiter[] = [];
 	#requestOwner: (() => Promise<void>) | null = null;
 	#onThreadReplaced: ((gone: string, threadId: string) => void) | null = null;
-	/** Threads this tab opened and has sent nothing to. */
-	readonly #unusedThreads = new SvelteSet<string>();
+	readonly #emptyThreads = new SvelteSet<string>();
+	#stopWatching: () => void = () => {};
 	#replacement: ThreadReplacement | null = null;
 	#wait: AcquisitionWait = AcquisitionWait.None();
 
@@ -395,28 +404,53 @@ export class SupportConversation implements ChatSessionPort {
 			client.mutation(api.support.threads.getOrCreateWarmThread, {
 				pageUrl: typeof window !== 'undefined' ? window.location.href : undefined
 			});
-		const opened = (thread: WarmThread) => {
-			this.#unusedThreads.add(thread.threadId);
-			return thread;
-		};
-		return afterOwner(this.ownerWait(), open).then(opened, (error: unknown) => {
+		return afterOwner(this.ownerWait(), open).catch((error: unknown) => {
 			const owned = isRefusedWith(error, 'SUPPORT_AUTHENTICATION_REQUIRED')
 				? this.ownerWait(true)
 				: null;
 			if (!owned) throw error;
-			return owned.then(open).then(opened);
+			return owned.then(open);
 		});
+	}
+
+	/** Record what the messages query answered. A lost owner makes the query fail, so its last answer stays. */
+	noteMessages(threadId: string, { page }: Pick<MessagesQueryResponse, 'page'>): void {
+		if (page.every(({ metadata }) => metadata?.optimistic)) this.#emptyThreads.add(threadId);
+		else this.#emptyThreads.delete(threadId);
+	}
+
+	#watchUntilUsed(threadId: string): void {
+		this.#stopWatching();
+		const stop = this.client?.onUpdate(
+			api.support.messages.listMessages,
+			firstPageOf(threadId),
+			(messages) => {
+				this.noteMessages(threadId, messages);
+				if (!this.#emptyThreads.has(threadId)) this.#stopWatching();
+			},
+			() => {}
+		);
+		this.#stopWatching = () => {
+			stop?.();
+			this.#stopWatching = () => {};
+			this.#emptyThreads.delete(threadId);
+		};
+	}
+
+	dispose(): void {
+		this.client = null;
+		this.#stopWatching();
 	}
 
 	/**
 	 * Whether the server refused `threadId` for good and a new thread loses no
-	 * conversation: the thread no longer exists, or it is unused and its owner
-	 * is no longer the one this browser has.
+	 * conversation: the thread no longer exists, or this tab knows it as empty
+	 * and its owner is no longer the one this browser has.
 	 */
 	#isGone(threadId: string, error: unknown): boolean {
 		return (
 			isRefusedWith(error, 'SUPPORT_THREAD_NOT_FOUND') ||
-			(this.#unusedThreads.has(threadId) &&
+			(this.#emptyThreads.has(threadId) &&
 				isRefusedWith(error, 'SUPPORT_AUTHENTICATION_REQUIRED', 'SUPPORT_THREAD_FORBIDDEN'))
 		);
 	}
@@ -482,6 +516,7 @@ export class SupportConversation implements ChatSessionPort {
 		return this.#acquisition.acquire(scope, () =>
 			this.openWarmThread(client).then((result) => {
 				if (!this.#admits(scope)) return result.threadId;
+				this.#watchUntilUsed(result.threadId);
 				if (conversation.threadId === null) conversation.assign(result.threadId);
 				if (!this.threadId) {
 					this.threadId = result.threadId;
@@ -549,11 +584,7 @@ export class SupportConversation implements ChatSessionPort {
 				if (!this.#admits(scope)) return yield* conversationChanged();
 				this.#endWait(claim);
 				const dispatch = (sentThreadId: string) => {
-					const queryArgs: ListMessagesArgs = {
-						threadId: sentThreadId,
-						paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
-						streamArgs: { kind: 'list' as const, startOrder: 0 }
-					};
+					const queryArgs: ListMessagesArgs = firstPageOf(sentThreadId);
 					return mutate(() =>
 						client.mutation(
 							api.support.messages.sendMessage,
@@ -581,7 +612,7 @@ export class SupportConversation implements ChatSessionPort {
 								)
 							}
 						)
-					).pipe(Effect.map(() => void this.#unusedThreads.delete(sentThreadId)));
+					).pipe(Effect.asVoid);
 				};
 				const sentThreadId = threadId;
 				return yield* dispatch(sentThreadId).pipe(

@@ -11,7 +11,7 @@ function deferred<T>() {
 }
 
 function clientWith(mutation: ReturnType<typeof vi.fn>): ConvexClient {
-	return { mutation } as unknown as ConvexClient;
+	return { mutation, onUpdate: () => () => {} } as unknown as ConvexClient;
 }
 
 describe('SupportContext', () => {

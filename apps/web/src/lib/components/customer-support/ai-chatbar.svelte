@@ -223,9 +223,7 @@
 					queryUnsubscribe = client.onUpdate(
 						api.support.messages.listMessages,
 						preSubscribeArgs,
-						() => {
-							// Query cache warmed
-						}
+						(messages) => conversation.noteMessages(result.threadId, messages)
 					);
 
 					return result.threadId;

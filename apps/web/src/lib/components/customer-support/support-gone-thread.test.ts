@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConvexClient } from 'convex/browser';
+import type { ConvexClient, OptimisticLocalStore } from 'convex/browser';
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import type { SupportErrorCode } from '@repo/backend/confect/support/errors.ts';
@@ -7,31 +7,113 @@ import { clearPersistedChatState } from '#lib/chat/core/chat-persisted-state.ts'
 import { ChatUIContext } from '#lib/chat/ui/chat-context.svelte.ts';
 import { SupportContext } from './support-context.svelte.ts';
 
+vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
+
 type Message = { from: string; text: string };
 type Thread = { owner: string; messages: Message[] };
 
-const refuse = (code: SupportErrorCode) => {
+const refuse = (code: SupportErrorCode): never => {
 	throw new ConvexError({ code });
 };
+
+type Page = { page: object[] };
+type Subscription = {
+	threadId: string;
+	onValue: (value: Page) => void;
+	onError: (error: unknown) => void;
+};
+type SendArgs = { threadId: string; prompt: string; fileIds?: string[] };
 
 /** Answers in the order of `requireOwnedSupportThread`: the thread, the session, the owner. */
 class SupportServer {
 	readonly threads = new Map<string, Thread>();
+	readonly files = new Map<string, string>();
 	readonly calls: string[] = [];
-	signedIn: string | null = null;
+	readonly #subscriptions = new Set<Subscription>();
+	#signedIn: string | null = null;
+	answersQueries = true;
 	beforeAnswer: (name: string, call: number) => void | Promise<void> = () => {};
+
+	get signedIn(): string | null {
+		return this.#signedIn;
+	}
+
+	set signedIn(user: string | null) {
+		this.#signedIn = user;
+		this.#publish();
+	}
+
+	deleteThread(threadId: string) {
+		this.threads.delete(threadId);
+		this.#publish();
+	}
 
 	readonly client = {
 		mutation: async (
 			reference: FunctionReference<'mutation'>,
-			args: { threadId: string; prompt: string }
+			args: SendArgs,
+			options?: { optimisticUpdate?: (store: OptimisticLocalStore, args: SendArgs) => void }
 		) => {
 			const name = getFunctionName(reference).split(':')[1]!;
 			this.calls.push(name);
-			await this.beforeAnswer(name, this.calls.filter((call) => call === name).length);
-			return name === 'getOrCreateWarmThread' ? this.#openWarmThread() : this.#receive(args);
+			options?.optimisticUpdate?.(this.#localStore, args);
+			try {
+				await this.beforeAnswer(name, this.calls.filter((call) => call === name).length);
+				return name === 'getOrCreateWarmThread' ? this.#openWarmThread() : this.#receive(args);
+			} finally {
+				this.#publish();
+			}
+		},
+		onUpdate: (
+			_reference: FunctionReference<'query'>,
+			{ threadId }: { threadId: string },
+			onValue: Subscription['onValue'],
+			onError: Subscription['onError']
+		) => {
+			const subscription = { threadId, onValue, onError };
+			this.#subscriptions.add(subscription);
+			queueMicrotask(() => this.#answer(subscription));
+			return () => this.#subscriptions.delete(subscription);
 		}
 	} as unknown as ConvexClient;
+
+	readonly #localStore = {
+		getQuery: (_reference: unknown, { threadId }: { threadId: string }) => {
+			try {
+				return { page: [...this.#requireOwned(threadId).messages] };
+			} catch {
+				return undefined;
+			}
+		},
+		setQuery: (_reference: unknown, { threadId }: { threadId: string }, value: Page) => {
+			for (const subscription of this.#subscriptions) {
+				if (subscription.threadId === threadId) subscription.onValue(value);
+			}
+		}
+	} as unknown as OptimisticLocalStore;
+
+	#publish() {
+		for (const subscription of this.#subscriptions) this.#answer(subscription);
+	}
+
+	#answer({ threadId, onValue, onError }: Subscription) {
+		if (!this.answersQueries) return;
+		let messages: Message[];
+		try {
+			messages = this.#requireOwned(threadId).messages;
+		} catch (error) {
+			onError(error);
+			return;
+		}
+		onValue({ page: [...messages] });
+	}
+
+	#requireOwned(threadId: string): Thread {
+		const thread = this.threads.get(threadId) ?? refuse('SUPPORT_THREAD_NOT_FOUND');
+		if (!this.signedIn) return refuse('SUPPORT_AUTHENTICATION_REQUIRED');
+		if (thread.owner !== this.signedIn) return refuse('SUPPORT_THREAD_FORBIDDEN');
+		return thread;
+	}
 
 	#openWarmThread() {
 		const owner = this.signedIn ?? refuse('SUPPORT_AUTHENTICATION_REQUIRED');
@@ -40,16 +122,16 @@ class SupportServer {
 		);
 		if (unused) return { threadId: unused[0] };
 		const threadId = `thread-${this.calls.length}-of-${owner}`;
-		this.threads.set(threadId, { owner: owner!, messages: [] });
+		this.threads.set(threadId, { owner, messages: [] });
 		return { threadId };
 	}
 
-	#receive({ threadId, prompt }: { threadId: string; prompt: string }) {
-		const thread = this.threads.get(threadId);
-		if (!thread) return refuse('SUPPORT_THREAD_NOT_FOUND');
-		if (!this.signedIn) return refuse('SUPPORT_AUTHENTICATION_REQUIRED');
-		if (thread.owner !== this.signedIn) return refuse('SUPPORT_THREAD_FORBIDDEN');
-		thread.messages.push({ from: this.signedIn, text: prompt });
+	#receive({ threadId, prompt, fileIds = [] }: SendArgs) {
+		const { owner, messages } = this.#requireOwned(threadId);
+		if (fileIds.some((fileId) => this.files.get(fileId) !== owner)) {
+			refuse('SUPPORT_ATTACHMENT_UNAVAILABLE');
+		}
+		messages.push({ from: owner, text: prompt });
 		return {};
 	}
 
@@ -63,8 +145,9 @@ class SupportServer {
 const FIRST = 'visitor-1';
 const NEXT = 'visitor-2';
 
-async function tabWithOpenComposer({ isAiUsable = true } = {}) {
+async function tabWithOpenComposer({ isAiUsable = true, answersQueries = true } = {}) {
 	const server = new SupportServer();
+	server.answersQueries = answersQueries;
 	const support = new SupportContext(() => isAiUsable);
 	const { conversation, navigation, composer } = support;
 	const requestOwner = vi.fn(async () => {
@@ -90,7 +173,11 @@ async function tabWithOpenComposer({ isAiUsable = true } = {}) {
 		const snapshot = view.captureSendSnapshot();
 		view.clearInputForSend(snapshot);
 		const settle = view.beginSend(snapshot);
-		const outcome = await conversation.sendMessage(server.client, text).then(
+		const sending = conversation.sendMessage(server.client, text, {
+			fileIds: view.uploadedFileIds
+		});
+		view.clearAttachmentsForSend(snapshot);
+		const outcome = await sending.then(
 			() => 'accepted' as const,
 			() => 'refused' as const
 		);
@@ -103,7 +190,7 @@ async function tabWithOpenComposer({ isAiUsable = true } = {}) {
 
 type Tab = Awaited<ReturnType<typeof tabWithOpenComposer>>;
 
-const deleteThread = ({ server, openedThread }: Tab) => server.threads.delete(openedThread);
+const deleteThread = ({ server, openedThread }: Tab) => server.deleteThread(openedThread);
 const deleteVisitor = ({ server, conversation }: Tab) => {
 	server.signedIn = null;
 	conversation.setUserId(null);
@@ -276,5 +363,45 @@ describe('A support tab whose open thread is gone', () => {
 		expect(tab.server.calls).toEqual(['sendMessage']);
 		expect(tab.conversation.threadId).toBe(tab.openedThread);
 		expect(tab.view.inputValue).toBe('Yes, please');
+	});
+
+	it('replaces an unused thread whose owner is lost while the message is on its way', async () => {
+		const tab = await tabWithOpenComposer();
+		tab.server.beforeAnswer = (name, call) => {
+			if (name === 'sendMessage' && call === 1) deleteVisitor(tab);
+		};
+
+		await expect(tab.send('Hello')).resolves.toBe('accepted');
+
+		expect(tab.server.received).toMatchObject([{ from: NEXT, text: 'Hello' }]);
+	});
+
+	it.each([
+		['the session ended', null],
+		['someone else signed in', 'someone-else']
+	])('leaves a reply unsent in a thread another tab used when %s', async (_, signedIn) => {
+		const tab = await tabWithOpenComposer({ isAiUsable: false });
+		const otherTab = new SupportContext(() => false).conversation;
+		otherTab.setUserId(FIRST);
+		await otherTab.sendMessage(tab.server.client, 'Hello from the other tab');
+		expect(otherTab.threadId).toBe(tab.openedThread);
+		tab.server.signedIn = signedIn;
+		tab.conversation.setUserId(signedIn);
+
+		await expect(tab.send('Yes, please')).resolves.toBe('refused');
+
+		expect(tab.server.received).toMatchObject([{ text: 'Hello from the other tab' }]);
+		expect(tab.conversation.threadId).toBe(tab.openedThread);
+		expect(tab.view.inputValue).toBe('Yes, please');
+	});
+
+	it('leaves a message unsent when the owner is lost before the messages loaded', async () => {
+		const tab = await tabWithOpenComposer({ answersQueries: false });
+		deleteVisitor(tab);
+
+		await expect(tab.send('Hello')).resolves.toBe('refused');
+
+		expect(tab.server.received).toEqual([]);
+		expect(tab.view.inputValue).toBe('Hello');
 	});
 });

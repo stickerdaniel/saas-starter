@@ -155,7 +155,10 @@
 	);
 
 	// Revokes the blob preview URLs of unsent attachments
-	onDestroy(() => chatUIContext.dispose());
+	onDestroy(() => {
+		chatUIContext.dispose();
+		conversation.dispose();
+	});
 
 	conversation.setOwnerRequest(ensureSession);
 
