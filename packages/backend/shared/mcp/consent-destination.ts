@@ -6,10 +6,19 @@ const isLoopback = (hostname: string) =>
 
 const WEB_HANDLER_SCHEMES = new Set([
 	'bitcoin',
+	'cabal',
+	'dat',
+	'did',
+	'doi',
+	'dweb',
+	'ethereum',
 	'ftp',
 	'ftps',
 	'geo',
+	'hyper',
 	'im',
+	'ipfs',
+	'ipns',
 	'irc',
 	'ircs',
 	'magnet',
@@ -19,10 +28,12 @@ const WEB_HANDLER_SCHEMES = new Set([
 	'news',
 	'nntp',
 	'openpgp4fpr',
+	'payto',
 	'sftp',
 	'sip',
 	'sms',
 	'smsto',
+	'ssb',
 	'ssh',
 	'tel',
 	'urn',
@@ -32,28 +43,37 @@ const WEB_HANDLER_SCHEMES = new Set([
 ]);
 
 const BROWSER_SCHEMES = new Set([
+	'alook',
 	'brave',
 	'brave-beta',
 	'brave-nightly',
 	'ddgquicklink',
+	'dolphin',
 	'firefox',
+	'firefox-beta',
 	'firefox-focus',
+	'firefox-internal',
 	'firefox-klar',
 	'googlechrome',
+	'googlechrome-x-callback',
 	'googlechromes',
 	'intent',
 	'microsoft-edge',
-	'microsoft-edge-http',
-	'microsoft-edge-https',
-	'touch-http',
-	'touch-https',
-	'x-safari-https'
+	'microsoft-edge-holographic',
+	'onionhttp',
+	'onionhttps',
+	'ucbrowser',
+	'vivaldi',
+	'yandexbrowser-open-url'
 ]);
 
 const opensWebsite = (protocol: string) => {
 	const scheme = protocol.slice(0, -1);
 	return (
-		scheme.startsWith('web+') || WEB_HANDLER_SCHEMES.has(scheme) || BROWSER_SCHEMES.has(scheme)
+		scheme.startsWith('web+') ||
+		/-https?$/.test(scheme) ||
+		WEB_HANDLER_SCHEMES.has(scheme) ||
+		BROWSER_SCHEMES.has(scheme)
 	);
 };
 

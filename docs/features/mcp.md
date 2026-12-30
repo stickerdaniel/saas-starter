@@ -9,7 +9,7 @@ Users connect an MCP app such as Claude Code or ChatGPT to their account. The ap
 - **A server card.** `/.well-known/mcp/server-card.json` on the app's origin names the endpoint, and `/llms.txt` links the card, so an agent that only knows the site finds the server.
 - **Three demo tools.** `get_account` returns the user's id, name, email address and profile picture. `list_community_messages` returns the latest 100 messages of the community chat. `post_community_message` posts a message to the community chat as the user.
 - **Two access scopes.** `mcp:read` lets an app use the read-only tools. `mcp:write` together with `mcp:read` lets it use every tool. A client that also asks for `offline_access` gets a refresh token.
-- **Consent.** The consent page lists each tool as one sentence under View or Change. When the app asked for `mcp:write`, the user can untick the change line and give view-only access.
+- **Consent.** The consent page lists each tool as one sentence. When the app asked for `mcp:write`, the user can untick the change line and give view-only access.
 - **Settings.** The Apps tab at `/app/settings?tab=apps` shows the MCP URL with a copy button, one block per connected app with its access level, its last use in days and the date it connected, and a Revoke button.
 
 ## Clients
