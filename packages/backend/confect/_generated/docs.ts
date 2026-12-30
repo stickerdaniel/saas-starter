@@ -246,6 +246,13 @@ export type SupportThreadsDoc = Document.Document<typeof schemaDefinition, "supp
  * @category models
  */
 export type VisitorCleanupDoc = Document.Document<typeof schemaDefinition, "visitorCleanup">;
+/**
+ * Decoded document from `visitorSessionDataMigration`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type VisitorSessionDataMigrationDoc = Document.Document<typeof schemaDefinition, "visitorSessionDataMigration">;
 
 /**
  * Map from application table names to the decoded document types returned by the
@@ -289,4 +296,5 @@ export interface Docs {
   supportRateLimitAlerts: SupportRateLimitAlertsDoc;
   supportThreads: SupportThreadsDoc;
   visitorCleanup: VisitorCleanupDoc;
+  visitorSessionDataMigration: VisitorSessionDataMigrationDoc;
 }

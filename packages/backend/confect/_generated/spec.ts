@@ -65,6 +65,7 @@ import testsSpec from "../tests.spec";
 import toursSpec from "../tours.spec";
 import usersSpec from "../users.spec";
 import visitors_cleanupSpec from "../visitors/cleanup.spec";
+import visitors_sessionDataMigrationSpec from "../visitors/sessionDataMigration.spec";
 
 /**
  * Function contract for the application, assembled from its group specs. Use it
@@ -93,7 +94,7 @@ const spec: Spec.Spec<{
   readonly tests: GroupSpec_.NamedAt<typeof testsSpec, "tests">;
   readonly tours: GroupSpec_.NamedAt<typeof toursSpec, "tours">;
   readonly users: GroupSpec_.NamedAt<typeof usersSpec, "users">;
-  readonly visitors: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "visitors", never, GroupSpec_.NamedAt<typeof visitors_cleanupSpec, "cleanup">>, "visitors">;
+  readonly visitors: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "visitors", never, GroupSpec_.NamedAt<typeof visitors_cleanupSpec, "cleanup"> | GroupSpec_.NamedAt<typeof visitors_sessionDataMigrationSpec, "sessionDataMigration">>, "visitors">;
 }> = Spec.fromGroups({
   ["account"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
     ["closure"]: account_closureSpec,
@@ -194,6 +195,7 @@ const spec: Spec.Spec<{
   ["users"]: usersSpec,
   ["visitors"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
     ["cleanup"]: visitors_cleanupSpec,
+    ["sessionDataMigration"]: visitors_sessionDataMigrationSpec,
   }),
 }) as typeof spec;
 

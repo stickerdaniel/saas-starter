@@ -32,7 +32,7 @@ To recognise you across visits, the analytics library keeps a random identifier 
 
 We use essential cookies for authentication and session management, and one essential cookie (`analytics_consent`) that stores your analytics choice. We do not use advertising cookies. Product analytics uses browser storage only with your consent, as described above.
 
-If you use the support chat without an account, an essential session cookie (`__Secure-better-auth.session_token`) connects your browser to your chat. It is valid for 180 days, and the 180 days start again when you visit the Service. Until it expires, anyone who uses the same browser can open the chat. On a shared computer, delete the cookies of this site to end the access. We do not store your IP address or browser name with this session. If you create an account, a second essential cookie (its name contains `better-auth.sign_up.`) remembers for 180 days that you signed up in this browser, so that your chat moves to your account once you confirm your email address.
+If you use the support chat without an account, an essential session cookie (`__Secure-better-auth.session_token`) connects your browser to your chat. It is valid for 180 days, and the 180 days start again when you visit the Service. Until it expires, anyone who uses the same browser can open the chat. On a shared computer, delete the cookies of this site to end the access. We do not store your IP address or browser name with this session. If you create an account with an email address and password, a second essential cookie (its name contains `better-auth.sign_up.`) remembers for 180 days that you signed up in this browser, so that your chat moves to your account once you confirm your email address.
 
 ## VII. Data Retention.
 
