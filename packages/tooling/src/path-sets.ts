@@ -63,7 +63,6 @@ const flatTests = suiteRule({
 		'scripts/docs-fixture.ts',
 		'scripts/docs-fixture.vite.config.ts',
 		'scripts/e2e-ci.ts',
-		'scripts/required-checks.ts',
 		'scripts/test-executable.ts',
 		'scripts/ui-properties.ts',
 		'src/lib/analytics/testing/sdk-harness.ts',
@@ -94,8 +93,7 @@ const workspaceTests = new Map<WorkspaceRoot, (path: string) => boolean>([
 				'.github/workflows/windows-process-lifecycle.yml',
 				'eslint/without-type-information.ts',
 				'scripts/check-reduced-export.ts',
-				'scripts/deploy-workflows.ts',
-				'scripts/required-checks.ts'
+				'scripts/deploy-workflows.ts'
 			],
 			keptRoots: [DEPLOY_STACK]
 		})

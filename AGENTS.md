@@ -150,6 +150,8 @@ Check whether the development server is already running before starting another 
 
 ## Deployment and environment safety
 
+With the repository variable `DEPLOY_STAGING` set, your merge is finished when live: check staging, [promote](docs/deployment/production.md#promote-a-commit) the newest tested commit containing it, then read `/_app/version.json` on production. Start any post-release watch at the promotion.
+
 Deployment is push-driven. Never run `convex deploy`, `bun infra/deploy.ts` or `alchemy deploy` locally; CI owns deployment credentials and targets.
 
 Two Varlock schemas cover separate runtimes:

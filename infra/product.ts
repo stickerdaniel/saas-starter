@@ -63,7 +63,7 @@ export const PRODUCT = {
 		preview: { web: 'cloudflare', backend: 'cloud' }
 	},
 	preview: { maxStages: 3, expireAfterDays: 2 },
-	stages: [],
+	stages: ['staging'],
 	web: {
 		proxy: 'caddy',
 		healthcheck: '/.well-known/e2e-config.json',

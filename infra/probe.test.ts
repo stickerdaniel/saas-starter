@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, it, spyOn } from 'bun:test';
+import { stateJson } from './alchemy-cli.ts';
 import {
 	DOCKER_CHECKS,
 	probe,
 	processDeps,
-	stateJson,
 	type Check,
 	type ProbeDeps,
 	type ServiceState

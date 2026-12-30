@@ -10,7 +10,7 @@ The deploy stack in [`infra/alchemy.run.ts`](../../infra/alchemy.run.ts) deploys
 
 | Environment    | Used by                                                                                   | Protection                                      |
 | -------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `production`   | the `prod` deploy on a push to `main`                                                     | deployment branches: `main` only                |
+| `production`   | the `prod` deploy on a push to `main` or through `Promote`                                | deployment branches: `main` only                |
 | `preview`      | pull requests from this repository, the `shape` stage, and [preview cleanup](previews.md) | none                                            |
 | `fork-preview` | pull requests from forks                                                                  | required reviewers: the maintainers who approve |
 
@@ -64,9 +64,9 @@ bun infra/deploy.ts --stage pr-123
 
 `bun infra/deploy.ts --stage <stage>` deploys one stage. In order, the stack:
 
-1. creates or updates the Convex deployment of the stage (`prod` uses the project's production deployment, every other stage a preview deployment named after the stage),
+1. creates or updates the Convex deployment of the stage (`prod` uses the project's production deployment, `staging` a second deployment of type `prod`, every other stage a preview deployment named after the stage),
 2. mints a deploy key for the release gates that expires 30 minutes after the job's timeout,
-3. runs `apps/web/scripts/release/prepare.ts` (email build, Confect preflight, and on the production builds of `prod` and `shape` the production env check),
+3. runs `apps/web/scripts/release/prepare.ts` (email build, Confect preflight, and on the production builds of `prod`, `staging` and `shape` the production env check),
 4. builds `apps/web` with the stage's build map through [`infra/web-build.ts`](../../infra/web-build.ts), runs its `postbuild` checks and checks the Worker modules and assets against Cloudflare's limits,
 5. pushes the Convex functions and sets `SITE_URL` and `CAPABILITY_PROFILE` on the deployment,
 6. runs `apps/web/scripts/release/after-push.ts` (env checks, admin seed, data migrations),
@@ -74,7 +74,7 @@ bun infra/deploy.ts --stage pr-123
 
 A failed build stops the deploy before the Convex push, so functions, data and the served Worker stay unchanged. A failed `after-push.ts` stops it before the upload, so the previous Worker version keeps serving.
 
-A production run deploys only the tip of `main`. When a newer commit reached `main` before the run starts its deploy, the run logs that commit and deploys nothing. A rerun of an older production run also deploys nothing when that run's `deploy.yml` passes `tip-ref`.
+A production run deploys only the tip of `main`. When a newer commit reached `main` before the run starts its deploy, the run logs that commit and deploys nothing. A rerun of an older production run also deploys nothing when that run's `deploy.yml` passes `tip-ref`. With [staging](production.md#staging-and-promotion) turned on, this holds for the staging runs, and a promotion deploys the commit you choose.
 
 The Worker of `prod` is named after `PRODUCT.name` in [`infra/product.ts`](../../infra/product.ts); every other stage gets `<name>-<stage>`. Its `workers.dev` URL is `https://<worker>.<WORKERS_SUBDOMAIN>.workers.dev`. Alchemy keeps the stack state in a Cloudflare state store on the account (`Cloudflare.state()`), one store for all stages.
 
@@ -90,15 +90,17 @@ Set up the custom domain itself as described in [Custom domains](custom-domains.
 
 ## Rollback
 
-Push a revert commit to `main`. A rerun of an older production run is no rollback: once its `deploy.yml` passes `tip-ref`, it deploys nothing while `main` has moved on. The push deploys the reverted tree as a new release through the same steps. The backend does not roll back with the Worker: functions and migrations stay where the failed release left them, and the revert pushes the previous functions again.
+Push a revert commit to `main`, and promote it when [staging](production.md#staging-and-promotion) is on. A rerun of an older production run is no rollback: once its `deploy.yml` passes `tip-ref`, it deploys nothing while `main` has moved on. The push deploys the reverted tree as a new release through the same steps. The backend does not roll back with the Worker: functions and migrations stay where the failed release left them, and the revert pushes the previous functions again.
 
 ## Checks in CI
 
-| Job                | Workflow     | Stage         | Runs on                                                               |
-| ------------------ | ------------ | ------------- | --------------------------------------------------------------------- |
-| `Preview`          | `deploy.yml` | `pr-<number>` | pull requests from this repository, with the E2E suite and Lighthouse |
-| `Fork preview`     | `deploy.yml` | `pr-<number>` | fork pull requests, after a maintainer approves the run               |
-| `Production shape` | `deploy.yml` | `shape`       | pull requests that change the deploy path, and dispatch               |
-| `Production`       | `deploy.yml` | `prod`        | a push to `main`                                                      |
+| Job                | Workflow      | Stage         | Runs on                                                               |
+| ------------------ | ------------- | ------------- | --------------------------------------------------------------------- |
+| `Preview`          | `deploy.yml`  | `pr-<number>` | pull requests from this repository, with the E2E suite and Lighthouse |
+| `Fork preview`     | `deploy.yml`  | `pr-<number>` | fork pull requests, after a maintainer approves the run               |
+| `Production shape` | `deploy.yml`  | `shape`       | pull requests that change the deploy path, and dispatch               |
+| `Production`       | `deploy.yml`  | `prod`        | a push to `main` while `DEPLOY_STAGING` is empty                      |
+| `Staging`          | `deploy.yml`  | `staging`     | a push to `main` while `DEPLOY_STAGING` is set                        |
+| `Production`       | `promote.yml` | `prod`        | [`Promote`](production.md#promote-a-commit), started by hand          |
 
 Every deploy job runs the probe above. `Production shape` deploys a production build into the `preview` environment, then [`infra/sequence.ts`](../../infra/sequence.ts) plants a failing `postbuild` and requires that the deploy stops before the Convex push. [Preview deployments](previews.md) covers the triggers, the order of runs and the cleanup.

@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { alchemyState } from './alchemy-cli.ts';
 import { appRuntime, WEB_COMPATIBILITY, type AppStageInput } from './app.ts';
 import { DEPLOY_CREDENTIALS } from './credentials.ts';
-import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { PRODUCT, STACK_NAME, type DockerWeb } from './product.ts';
 import { dockerHost } from './infra-revision.ts';
 import { cloudflareWorker, resolveStage } from './stage.ts';
@@ -407,36 +407,6 @@ export async function probe(
 		findings.push({ check, failure });
 	}
 	return { outputs, versionId, findings };
-}
-
-export async function alchemyState(env: NodeJS.ProcessEnv, statePath: string, reveal: boolean) {
-	const child = Bun.spawn(
-		[...ALCHEMY_CLI, 'state', 'read', statePath, ...(reveal ? ['--reveal'] : [])],
-		{
-			cwd: INFRA_ROOT,
-			env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
-			stdin: 'ignore',
-			stdout: 'pipe',
-			stderr: 'inherit'
-		}
-	);
-	const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-	if (code !== 0) throw new Error(`alchemy state read ${statePath} exited with ${code}.`);
-	return stateJson(statePath, text);
-}
-
-export const STATE_READ_ENV = {
-	ALCHEMY_LOG_FORMAT: 'pretty',
-	ALCHEMY_LOG_LEVEL: 'none',
-	FORCE_COLOR: '0'
-} as const;
-
-export function stateJson(statePath: string, stdout: string): unknown {
-	try {
-		return JSON.parse(stdout) as unknown;
-	} catch {
-		throw new Error(`alchemy state read ${statePath} printed no JSON.`);
-	}
 }
 
 const docker = (endpoint: string, args: readonly string[]) =>
