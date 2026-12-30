@@ -72,6 +72,7 @@ jobs:
     name: Record staging
     needs: staging
     if: ${{ !cancelled() && needs.staging.outputs.attempted == 'true' && needs.staging.outputs.site-url != '' }}
+    cache-mode: read
     permissions:
       contents: read
       deployments: write
