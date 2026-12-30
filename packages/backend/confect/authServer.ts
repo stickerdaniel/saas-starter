@@ -564,13 +564,17 @@ const VISITOR_LIFETIME = {
 const WITHOUT_REQUEST_DATA = { ipAddress: null, userAgent: null };
 
 type SessionCookieContext = {
+	getHeader: GenericEndpointContext['getHeader'];
 	getSignedCookie: GenericEndpointContext['getSignedCookie'];
 	context: Pick<AuthContext, 'authCookies' | 'secret'> & {
 		internalAdapter: Pick<AuthContext['internalAdapter'], 'findSession'>;
 	};
 };
 
-const sentByVisitor = async ({ getSignedCookie, context }: SessionCookieContext) => {
+// A bearer token replaces the session cookie after this hook, so the cookie
+// names the session of the request only without an Authorization header.
+const sentByVisitor = async ({ getHeader, getSignedCookie, context }: SessionCookieContext) => {
+	if (getHeader('authorization')) return false;
 	const token = await getSignedCookie(context.authCookies.sessionToken.name, context.secret);
 	return !!token && isVisitor((await context.internalAdapter.findSession(token))?.user);
 };

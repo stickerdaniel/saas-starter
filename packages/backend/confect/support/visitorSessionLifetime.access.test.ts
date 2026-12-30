@@ -64,10 +64,10 @@ class Browser {
 
 	constructor(readonly t: Harness) {}
 
-	async #send(path: string, init: RequestInit = {}) {
+	async #send(path: string, init: RequestInit = {}, headers: Record<string, string> = {}) {
 		const response = await this.t.fetch(`/api/auth${path}`, {
 			...init,
-			headers: { ...REQUEST_HEADERS, cookie: this.#cookies() }
+			headers: { ...REQUEST_HEADERS, ...headers, cookie: this.#cookies() }
 		});
 		return response;
 	}
@@ -91,8 +91,8 @@ class Browser {
 		}
 	}
 
-	async get(path: string) {
-		const response = await this.#send(path);
+	async get(path: string, headers?: Record<string, string>) {
+		const response = await this.#send(path, {}, headers);
 		this.#store(response);
 		return response;
 	}
@@ -297,6 +297,23 @@ describe('account session lifetime', () => {
 
 		expect([await rowDaysLeft(t, userId), browser.cookieDaysLeft()]).toEqual([7, 7]);
 	});
+
+	it.each(['/get-session', '/convex/token'])(
+		'gives an account token 7 days when a visitor cookie comes along to %s',
+		async (path) => {
+			const t = harness();
+			const { userId, signIn } = await accountBrowser(t);
+			await signIn();
+			const { browser } = await visitorBrowser(t);
+			passDays(3);
+
+			const { token } = (await sessionOf(t, userId))!;
+			const response = await browser.get(path, { authorization: `Bearer ${token}` });
+
+			expect(response.status).toBe(200);
+			expect([await rowDaysLeft(t, userId), browser.cookieDaysLeft()]).toEqual([7, 7]);
+		}
+	);
 
 	it('keeps the sign-up cookie as long as the visitor session it links', async () => {
 		vi.stubEnv('CAPABILITY_PROFILE', 'test');
