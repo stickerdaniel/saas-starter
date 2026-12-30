@@ -1,3 +1,5 @@
+import { VERIFICATION_FAILURE_CODES } from './url';
+
 // Maps Better Auth error codes to i18n translation keys.
 // Codes verified against @better-auth/core/src/error/codes.ts
 const ERROR_CODE_MAP: Record<string, string> = {
@@ -89,21 +91,6 @@ const OAUTH_CALLBACK_ERROR_MAP: Record<string, string> = {
 	account_not_linked: 'auth.messages.account_not_linked',
 	account_closed: 'auth.messages.account_closed'
 };
-
-/**
- * The codes Better Auth appends when a verification link itself fails, rather
- * than the account behind it (`redirectOnError` in
- * better-auth/dist/api/routes/email-verification.mjs). Exported because the
- * destination splitter in #lib/utils/url needs the same list to tell a code
- * Better Auth wrote from an `error` parameter the app put in a continuation URL
- * itself.
- */
-export const VERIFICATION_FAILURE_CODES = new Set([
-	'TOKEN_EXPIRED',
-	'INVALID_TOKEN',
-	'USER_NOT_FOUND',
-	'INVALID_USER'
-]);
 
 export const DEFAULT_AUTH_ERROR_KEY = 'auth.messages.generic_error';
 
