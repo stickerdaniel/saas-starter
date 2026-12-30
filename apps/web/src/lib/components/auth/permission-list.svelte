@@ -7,7 +7,6 @@
 	type PermissionRow = {
 		id: string;
 		text: string;
-		level?: string;
 		checked: boolean;
 		lockedLabel?: string;
 	};
@@ -53,9 +52,6 @@
 					<span aria-hidden={row.lockedLabel !== undefined || undefined} class={textClass}>
 						{row.text}
 					</span>
-				{/if}
-				{#if row.level}
-					<span class="shrink-0 text-xs font-medium text-muted-foreground">{row.level}</span>
 				{/if}
 			</li>
 		{/each}

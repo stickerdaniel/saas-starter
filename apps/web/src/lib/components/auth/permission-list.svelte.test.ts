@@ -120,14 +120,14 @@ describe('PermissionList', () => {
 		render({
 			label: 'Permissions',
 			rows: [
-				{ id: 'read', text: 'Read', level: 'View', checked: true },
+				{ id: 'read', text: 'Read', checked: true },
 				{ id: 'profile', text: 'Profile', checked: true },
 				{ id: 'post', text: 'Post', checked: false, lockedLabel: 'Post (not requested)' }
 			]
 		});
 
 		expect(document.querySelector('button, input, label, [role=checkbox]')).toBeNull();
-		expect(items().map(spoken)).toEqual(['Read View', 'Profile', 'Post (not requested)']);
+		expect(items().map(spoken)).toEqual(['Read', 'Profile', 'Post (not requested)']);
 		const [read, profile, post] = items().map(mark);
 		expect(read).toBeTruthy();
 		expect(profile).toBe(read);

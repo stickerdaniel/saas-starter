@@ -11,11 +11,7 @@
 	import Logo from '#lib/components/icons/logo.svelte';
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
 	import { oauthAuthClient } from '#lib/auth-client-oauth.js';
-	import {
-		capabilitiesAt,
-		capabilityKey,
-		type CapabilityLevel
-	} from '@repo/backend/shared/mcp/capabilities.ts';
+	import { capabilitiesAt, capabilityKey } from '@repo/backend/shared/mcp/capabilities.ts';
 	import { consentDestination } from '@repo/backend/shared/mcp/consent-destination.ts';
 	import { localizedHref } from '#lib/utils/i18n.js';
 	import AuthGate from '../../AuthGate.svelte';
@@ -33,10 +29,6 @@
 	const destination = $derived(consentDestination(page.url.searchParams));
 
 	const capabilities = [...capabilitiesAt('view'), ...capabilitiesAt('change')];
-	const levelKey = {
-		view: 'mcp.consent.level.view',
-		change: 'mcp.consent.level.change'
-	} as const satisfies Record<CapabilityLevel, string>;
 
 	let change = $state(true);
 	let pending = $state(false);
@@ -51,7 +43,7 @@
 	const rows = $derived(
 		capabilities.map((capability) => {
 			const text = $t(capabilityKey(capability));
-			const row = { id: capability.tool, text, level: $t(levelKey[capability.level]) };
+			const row = { id: capability.tool, text };
 			if (capability.level === 'view') {
 				const lockedLabel = $t('mcp.consent.always_included', { capability: text });
 				return { ...row, checked: true, lockedLabel };

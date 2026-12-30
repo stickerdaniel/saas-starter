@@ -1742,10 +1742,6 @@
 			"title": "{app} veut accéder à ton compte",
 			"signed_in_as": "Connecté en tant que {email}",
 			"permissions": "Autorisations",
-			"level": {
-				"view": "Voir",
-				"change": "Modifier"
-			},
 			"always_included": "{capability} (toujours inclus)",
 			"not_requested": "{capability} (non demandé)",
 			"no_access": "{app} n'obtient aucun accès à tes données.",

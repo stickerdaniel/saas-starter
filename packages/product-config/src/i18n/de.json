@@ -1742,10 +1742,6 @@
 			"title": "{app} möchte auf dein Konto zugreifen",
 			"signed_in_as": "Angemeldet als {email}",
 			"permissions": "Berechtigungen",
-			"level": {
-				"view": "Ansehen",
-				"change": "Ändern"
-			},
 			"always_included": "{capability} (immer enthalten)",
 			"not_requested": "{capability} (nicht angefragt)",
 			"no_access": "{app} erhält keinen Zugriff auf deine Daten.",
