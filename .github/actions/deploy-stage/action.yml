@@ -38,6 +38,13 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Keep staging out of the production environment
+      if: inputs.stage == 'staging' && inputs.environment == 'production'
+      shell: bash
+      run: |
+        echo '::error::DEPLOY_STAGING names the production environment. Name the environment whose keys staging uses, such as preview.'
+        exit 1
+
     - name: Install app dependencies
       if: inputs.entry == 'deploy'
       shell: bash

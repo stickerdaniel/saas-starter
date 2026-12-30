@@ -163,9 +163,19 @@ docker run --rm --read-only --tmpfs /tmp \
   --entrypoint node starter-node /probe.ts "$(git rev-parse HEAD)" https://app.example.com
 ```
 
+## Staging on a Docker host
+
+[Staging](production.md#staging-and-promotion) runs on the targets of production:
+
+1. Create the GitHub environment `staging` and limit its deployment branches to `main`. Never name `preview`: pull request code can read the values of that environment.
+2. Give staging a Docker host of its own, or use `proxy: 'external'`. The stack's Caddy of each stage takes the ports 80 and 443.
+3. Set the [variables](#variables) in the environment with values of its own, `SITE_URL` and the backend secrets included. Take `DEPLOY_INFRA_REVISION` from `bun infra/infra-revision.ts --stage staging`.
+4. Set the variable: `gh variable set DEPLOY_STAGING --body staging`. Until it is set, a merge deploys production.
+5. Follow [First deploy](#first-deploy) for the stage `staging`.
+
 ## Rollback
 
-Push a revert commit to `main`. With `DEPLOY_WEB_IMAGE` set, delete it first or point it at an image built from the revert commit. A rerun of an older production run is no rollback: once its `deploy.yml` passes `tip-ref`, it deploys nothing while `main` has moved on. The backend does not roll back with the web app: functions and migrations stay where the failed release left them, as on Cloudflare. A backend image rollback is an infrastructure change: restore the backup taken before the upgrade, then follow the upgrade steps with the old digest.
+Push a revert commit to `main`, and promote it when [staging](production.md#staging-and-promotion) is on. With `DEPLOY_WEB_IMAGE` set, delete it first or point it at an image built from the revert commit. A rerun of an older production run is no rollback: once its `deploy.yml` passes `tip-ref`, it deploys nothing while `main` has moved on. The backend does not roll back with the web app: functions and migrations stay where the failed release left them, as on Cloudflare. A backend image rollback is an infrastructure change: restore the backup taken before the upgrade, then follow the upgrade steps with the old digest.
 
 ### Backups
 

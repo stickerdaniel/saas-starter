@@ -1,0 +1,138 @@
+name: Promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit on main to put live; empty takes the commit on staging
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  closed:
+    name: Explain a closed button
+    if: vars.DEPLOY_STAGING == '' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Name what is missing
+        run: |
+          echo '::error::Promote runs from main and needs the repository variable DEPLOY_STAGING. While that variable is empty, a merge to main goes live by itself.'
+          exit 1
+
+  gate:
+    name: Check the commit
+    if: vars.DEPLOY_STAGING != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      deployment: false
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      deployments: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      compat: ${{ steps.gate.outputs.compat }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+      - name: Check the commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          COMMIT: ${{ inputs.commit }}
+          PREVIEW_TESTS: ${{ hashFiles('apps/web/playwright.config.ts') != '' }}
+        run: bun infra/promotion.ts
+
+  compat:
+    name: Compare the Convex functions with the live release
+    needs: gate
+    if: needs.gate.outputs.compat != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    cache-mode: read
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - name: Check every live commit
+        env:
+          LIVE: ${{ needs.gate.outputs.compat }}
+        run: |
+          : "${LIVE:?The gate named no live commit.}"
+          for commit in $LIVE; do
+            echo "Comparing with $commit"
+            CONVEX_COMPAT_BASE="$commit" bun run check:convex-compat || exit 1
+          done
+
+  production:
+    name: Production
+    needs: [gate, compat]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      (needs.compat.result == 'success' || needs.compat.result == 'skipped')
+    cache-mode: read
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: prod
+      environment: production
+      sha: ${{ needs.gate.outputs.sha }}
+      promotion: true
+      compared: ${{ needs.gate.outputs.compat }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
+      AUTH_E2E_TEST_SECRET: ${{ secrets.AUTH_E2E_TEST_SECRET }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      CONVEX_SELF_HOSTED_ADMIN_KEY: ${{ secrets.CONVEX_SELF_HOSTED_ADMIN_KEY }}
+      CONVEX_INSTANCE_SECRET: ${{ secrets.CONVEX_INSTANCE_SECRET }}
+      CONVEX_POSTGRES_URL: ${{ secrets.CONVEX_POSTGRES_URL }}
+
+  record:
+    name: Record production
+    needs: [gate, production]
+    if: ${{ !cancelled() && needs.production.outputs.attempted == 'true' && needs.production.outputs.site-url != '' }}
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/record-deployment.yml
+    with:
+      environment: production
+      sha: ${{ needs.gate.outputs.sha }}
+      site-url: ${{ needs.production.outputs.site-url }}
+      state: ${{ needs.production.result == 'success' && 'success' || 'failure' }}

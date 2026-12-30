@@ -18,11 +18,11 @@ import { ConvexClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import * as Redacted from 'effect/Redacted';
 import { BACKEND_ROOT, REPO_ROOT, WEB_ROOT } from './app.ts';
-import { INFRA_ROOT } from './deploy.ts';
 import { dockerHost } from './infra-revision.ts';
 import { required } from './inputs.ts';
 import { PRODUCT, STACK_NAME } from './product.ts';
-import { alchemyState, isRecord } from './probe.ts';
+import { isRecord } from './probe.ts';
+import { alchemyState, INFRA_ROOT, stageState } from './alchemy-cli.ts';
 import { parseLogLine } from './alchemy-log.ts';
 import {
 	MIGRATION_GATE,
@@ -40,7 +40,6 @@ import {
 	PLANTED_ROOTS,
 	plantedAnswer,
 	restore,
-	stageState,
 	tee,
 	type Answer
 } from './sequence.ts';

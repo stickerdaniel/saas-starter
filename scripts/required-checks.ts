@@ -95,6 +95,15 @@ const skipped = (run: WorkflowRun) => run.conclusion === 'skipped';
 const startedAfter = (a: WorkflowRun, b: WorkflowRun) =>
 	a.created_at === b.created_at ? a.id > b.id : a.created_at > b.created_at;
 
+export const newestRuns = (runs: readonly WorkflowRun[]) =>
+	newest(
+		runs.filter((run) => run.path !== OWN_WORKFLOW && run.path !== ADVISORY_WORKFLOW),
+		(run) => run.path,
+		(a, b) => (skipped(a) === skipped(b) ? startedAfter(a, b) : skipped(b))
+	);
+
+export const passed = (run: WorkflowRun) => PASSED.has(run.conclusion);
+
 function describe(label: string, names: readonly string[]): string {
 	const text = `${label}: ${[...new Set(names)].join(', ')}`;
 	return text.length <= DESCRIPTION_LIMIT ? text : `${text.slice(0, DESCRIPTION_LIMIT - 1)}…`;
@@ -109,11 +118,7 @@ export function evaluate(head: HeadChecks, { previewTests, now }: Context): Verd
 		endedAt !== null &&
 		now - Date.parse(endedAt) < REPLACEMENT_LISTED_WITHIN_MS;
 
-	const runs = newest(
-		head.runs.filter((run) => run.path !== OWN_WORKFLOW && run.path !== ADVISORY_WORKFLOW),
-		(run) => run.path,
-		(a, b) => (skipped(a) === skipped(b) ? startedAfter(a, b) : skipped(b))
-	);
+	const runs = newestRuns(head.runs);
 	const current = new Map(runs.map((run) => [run.check_suite_id, run]));
 
 	const checks = newest(
@@ -192,9 +197,9 @@ function environment(name: string): string {
 	return value;
 }
 
-const repository = () => environment('GITHUB_REPOSITORY');
+export const repository = () => environment('GITHUB_REPOSITORY');
 
-async function github<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function github<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const response = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}${path}`, {
 		...init,
 		headers: {
@@ -208,7 +213,7 @@ async function github<T>(path: string, init: RequestInit = {}): Promise<T> {
 	return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-async function pages<Page, T>(path: string, pick: (page: Page) => T[]): Promise<T[]> {
+export async function pages<Page, T>(path: string, pick: (page: Page) => T[]): Promise<T[]> {
 	const items: T[] = [];
 	const separator = path.includes('?') ? '&' : '?';
 	for (let page = 1; ; page += 1) {
@@ -232,7 +237,7 @@ async function reportedSince(sha: string, since: string): Promise<boolean> {
 	);
 }
 
-async function readHead(sha: string): Promise<HeadChecks & { previous?: CommitStatus }> {
+export async function readHead(sha: string): Promise<HeadChecks & { previous?: CommitStatus }> {
 	const [runs, checkRuns, statuses] = await Promise.all([
 		pages(
 			`/repos/${repository()}/actions/runs?head_sha=${sha}`,
