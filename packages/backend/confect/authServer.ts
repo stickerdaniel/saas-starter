@@ -83,6 +83,8 @@ const authFunctions: AuthFunctions = internal.auth;
 // promise a window the token does not have.
 const VERIFICATION_EXPIRY_MINUTES = 60;
 
+const VISITOR_SESSION_SECONDS = 180 * 24 * 60 * 60;
+
 const LOCALE_CODES = SUPPORTED_LANGUAGES.map((language) => language.code);
 
 type SignupMethod = 'Email' | 'Google' | 'GitHub';
@@ -552,13 +554,38 @@ const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	}
 };
 
-type SignUpContext = Pick<AuthContext, 'createAuthCookie' | 'secret' | 'sessionConfig'>;
+// Other paths can start an account session, whose cookie reads the same setting.
+const VISITOR_RENEWAL_PATHS = new Set(['/get-session', '/convex/token']);
+
+const VISITOR_LIFETIME = {
+	context: { context: { sessionConfig: { expiresIn: VISITOR_SESSION_SECONDS } } }
+};
+
+const WITHOUT_REQUEST_DATA = { ipAddress: null, userAgent: null };
+
+type SessionCookieContext = {
+	getHeader: GenericEndpointContext['getHeader'];
+	getSignedCookie: GenericEndpointContext['getSignedCookie'];
+	context: Pick<AuthContext, 'authCookies' | 'secret'> & {
+		internalAdapter: Pick<AuthContext['internalAdapter'], 'findSession'>;
+	};
+};
+
+// A bearer token replaces the session cookie after this hook, so the cookie
+// names the session of the request only without an Authorization header.
+const sentByVisitor = async ({ getHeader, getSignedCookie, context }: SessionCookieContext) => {
+	if (getHeader('authorization')) return false;
+	const token = await getSignedCookie(context.authCookies.sessionToken.name, context.secret);
+	return !!token && isVisitor((await context.internalAdapter.findSession(token))?.user);
+};
+
+type SignUpContext = Pick<AuthContext, 'createAuthCookie' | 'secret'>;
 
 // The signature covers the account id only, so a neighbouring subdomain could
 // set a copy from another browser. Browsers refuse that for the host prefix.
 const signUpCookie = (context: SignUpContext, accountId: string) => {
 	const { name, attributes } = context.createAuthCookie(`sign_up.${accountId}`, {
-		maxAge: context.sessionConfig.expiresIn
+		maxAge: VISITOR_SESSION_SECONDS
 	});
 	return { name, attributes, prefix: attributes.secure ? ('host' as const) : undefined };
 };
@@ -729,9 +756,19 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 		databaseHooks: {
 			session: {
 				create: {
-					before: async (session) => {
+					before: async (session, endpoint) => {
+						if (endpoint?.path === '/sign-in/anonymous') {
+							const expiresAt = new Date(Date.now() + VISITOR_SESSION_SECONDS * 1000);
+							return { data: { ...session, ...WITHOUT_REQUEST_DATA, expiresAt } };
+						}
 						const start = await startMembership(ctx, session.userId, organizationStartPreference);
 						if (start) return { data: { ...session, activeOrganizationId: start.organizationId } };
+					}
+				},
+				update: {
+					before: async (session, endpoint) => {
+						if (!isVisitor(endpoint?.context.session?.user)) return;
+						return { data: { ...session, ...WITHOUT_REQUEST_DATA } };
 					}
 				}
 			},
@@ -842,7 +879,11 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					if (current && !isVisitor(current.user)) {
 						throw new APIError('BAD_REQUEST', { message: 'already signed in' });
 					}
-					return rejectVisitorSessionOverLimit(ctx);
+					await rejectVisitorSessionOverLimit(ctx);
+					return VISITOR_LIFETIME;
+				}
+				if (VISITOR_RENEWAL_PATHS.has(hookCtx.path)) {
+					return (await sentByVisitor(hookCtx)) ? VISITOR_LIFETIME : undefined;
 				}
 				if (!EMAIL_CAPABILITY_PREFLIGHT_PATHS.has(hookCtx.path) || isTestEmailRequest(hookCtx.body))
 					return;

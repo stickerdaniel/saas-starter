@@ -40,7 +40,8 @@
 		"support/threads:sweepEmptyThread internal mutation",
 		"support/threads:syncUserProfile internal mutation",
 		"tests:deleteAgentThread internal mutation",
-		"visitors/cleanup:deleteStaleVisitors internal mutation"
+		"visitors/cleanup:deleteStaleVisitors internal mutation",
+		"visitors/sessionDataMigration:runPage internal mutation"
 	],
 	"unresolved": []
 }

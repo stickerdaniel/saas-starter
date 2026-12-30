@@ -35,6 +35,7 @@ import supportNotificationReceiptsTable from "./tables/supportNotificationReceip
 import supportRateLimitAlertsTable from "./tables/supportRateLimitAlerts";
 import supportThreadsTable from "./tables/supportThreads";
 import visitorCleanupTable from "./tables/visitorCleanup";
+import visitorSessionDataMigrationTable from "./tables/visitorSessionDataMigration";
 
 /**
  * Registry of all application table handles. Import its type when a service or
@@ -83,6 +84,7 @@ const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   readonly supportRateLimitAlerts: typeof supportRateLimitAlertsTable;
   readonly supportThreads: typeof supportThreadsTable;
   readonly visitorCleanup: typeof visitorCleanupTable;
+  readonly visitorSessionDataMigration: typeof visitorSessionDataMigrationTable;
 }> = DatabaseSchema_.make({
   accountActivity: accountActivityTable,
   adminAuditLogs: adminAuditLogsTable,
@@ -119,6 +121,7 @@ const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   supportRateLimitAlerts: supportRateLimitAlertsTable,
   supportThreads: supportThreadsTable,
   visitorCleanup: visitorCleanupTable,
+  visitorSessionDataMigration: visitorSessionDataMigrationTable,
 });
 
 export default databaseSchema;

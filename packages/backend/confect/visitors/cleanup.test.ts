@@ -49,7 +49,7 @@ async function createUser(t: Harness, isAnonymous: boolean, ageMs: number) {
 			data: {
 				userId,
 				token: crypto.randomUUID(),
-				expiresAt: at + 7 * DAY,
+				expiresAt: at + 180 * DAY,
 				createdAt: at,
 				updatedAt: at
 			}
@@ -171,14 +171,14 @@ describe('deleteStaleVisitors', () => {
 		expect(await userIds(t)).toEqual([account]);
 	});
 
-	it('keeps a stale visitor until its refreshed session has expired', async () => {
+	it('keeps a stale visitor until 7 days after its last visit', async () => {
 		const t = harness();
 		const visitor = await createUser(t, true, 8 * DAY);
 		await t.mutation(components.betterAuth.adapter.updateOne, {
 			input: {
 				model: 'session',
 				where: [{ field: 'userId', operator: 'eq', value: visitor }],
-				update: { updatedAt: Date.now() - DAY, expiresAt: Date.now() + 6 * DAY }
+				update: { updatedAt: Date.now() - DAY, expiresAt: Date.now() + 179 * DAY }
 			}
 		});
 		await createUser(t, true, 7 * DAY + HOUR);

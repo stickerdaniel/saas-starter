@@ -27,6 +27,12 @@ const ORGANIZATIONS: Migration = {
 	done: 'Organization provisioning migration complete'
 };
 
+const VISITOR_SESSIONS: Migration = {
+	module: 'visitors/sessionDataMigration',
+	label: 'Visitor session migration',
+	done: 'Visitor session migration complete'
+};
+
 async function prepareMigration(
 	migration: Migration,
 	target: ConvexTarget,
@@ -93,3 +99,8 @@ export const prepareOrganizations = (
 	target: ConvexTarget,
 	execution = createDeploymentExecution()
 ) => prepareMigration(ORGANIZATIONS, target, execution);
+
+export const prepareVisitorSessions = (
+	target: ConvexTarget,
+	execution = createDeploymentExecution()
+) => prepareMigration(VISITOR_SESSIONS, target, execution);

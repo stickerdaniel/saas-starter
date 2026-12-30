@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commandHarness as harness, type Reply } from './__fixtures__/execution';
-import { prepareAiChatHistory, prepareOrganizations } from './migrations';
+import { prepareAiChatHistory, prepareOrganizations, prepareVisitorSessions } from './migrations';
 import { hostedTarget } from './target';
 
 const target = hostedTarget({}, { kind: 'named', name: 'curious-lark-703' });
@@ -93,6 +93,13 @@ describe('AI history migration preflight', () => {
 		await prepareOrganizations(target, h.execution);
 		expect(h.events).toEqual([
 			'bunx convex run --deployment-name curious-lark-703 organizations/provisioningMigration:start'
+		]);
+	});
+	it('gives the visitor session gate its own migration module', async () => {
+		const h = harness();
+		await prepareVisitorSessions(target, h.execution);
+		expect(h.events).toEqual([
+			'bunx convex run --deployment-name curious-lark-703 visitors/sessionDataMigration:start'
 		]);
 	});
 	it.each([
