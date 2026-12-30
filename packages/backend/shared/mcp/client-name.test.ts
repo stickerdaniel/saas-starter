@@ -8,6 +8,7 @@ describe('readableClientName', () => {
 		['\u202Eevil\u2066 app\u0007\u200B', 'evil app'],
 		['Chat\u200BGPT', 'Chat GPT'],
 		['微信\u3164', '微信'],
+		['Claude\u2800\u2800 Code\u2800', 'Claude Code'],
 		['Fox 🦊', 'Fox 🦊']
 	])('shows %j as %j', (registered, shown) => {
 		expect(readableClientName(registered)).toBe(shown);
