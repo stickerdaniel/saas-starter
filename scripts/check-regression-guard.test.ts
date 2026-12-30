@@ -17,11 +17,14 @@ describe('checkRegressionGuard', () => {
 		expect(verdict(body)).toMatchObject({ required: true, valid: true });
 	});
 
-	it('allows one issue-closing line before the verdict', () => {
-		expect(
-			verdict('Closes #832\n\nRegression guard: added scripts/source-safety.test.ts')
-		).toMatchObject({ valid: true });
-	});
+	it.each(['Closes #832', 'Closes #832\nCloses #841', 'Closes #832\n\nCloses #841'])(
+		'allows issue-closing lines before the verdict: %s',
+		(closures) => {
+			expect(
+				verdict(`${closures}\n\nRegression guard: added scripts/source-safety.test.ts`)
+			).toMatchObject({ valid: true });
+		}
+	);
 
 	it.each([
 		'',
@@ -29,7 +32,8 @@ describe('checkRegressionGuard', () => {
 		'```text\nRegression guard: added guard.test.ts\n```',
 		'<!--\nRegression guard: added guard.test.ts\n-->',
 		'<details>\nRegression guard: added guard.test.ts\n</details>',
-		'Closes #832\n\nProblem first.\nRegression guard: added guard.test.ts'
+		'Closes #832\n\nProblem first.\nRegression guard: added guard.test.ts',
+		'Closes #832\nCloses #841\n\nProblem first.\nRegression guard: added guard.test.ts'
 	])('rejects a missing or displaced verdict: %s', (body) => {
 		expect(verdict(body)).toMatchObject({ required: true, valid: false });
 	});
