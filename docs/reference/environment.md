@@ -104,6 +104,12 @@ Builds of every stage except `prod` and `shape` get empty PostHog and Sentry val
 
 The Node image of `docker/node.Dockerfile` sets `NODE_ADAPTER=1`, which marks a self-hosted build and makes `PUBLIC_SITE_URL` required. [Self-hosted](../deployment/self-hosted.md) describes the Docker and self-hosted backend rows.
 
+**GitHub Actions, staging** (repository Settings > Secrets and variables > Actions):
+
+| Variable         |                                                                                                                                                                                                                          | Required |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------: |
+| `DEPLOY_STAGING` | Variable. Name of the GitHub environment whose values stage `staging` uses. Set, a merge deploys staging and [`Promote`](../deployment/production.md#staging-and-promotion) puts a commit live. Unset, a merge goes live |    ○     |
+
 **GitHub Actions, control runner** (repository Settings > Secrets and variables > Actions):
 
 | Variable            |                                                                                                                                                                  | Required |

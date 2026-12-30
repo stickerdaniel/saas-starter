@@ -27,7 +27,7 @@ Tests and checks should name the invariant, not mirror a current file list unles
 
 ## Deployment
 
-Deployment is push-driven through `.github/workflows/deploy.yml` and the stack in `infra/`.
+Deployment is push-driven through `.github/workflows/deploy.yml` and the stack in `infra/`. With the repository variable `DEPLOY_STAGING` set, a push to `main` deploys staging, and `.github/workflows/promote.yml` puts a commit live.
 
 Of the schema items, only `RUNTIME_ITEMS` in `apps/web/scripts/release/deploy-env.ts` reach the Worker. Never embed resolved sensitive values into the Worker bundle; keep the Varlock secret-stripping guard intact.
 
