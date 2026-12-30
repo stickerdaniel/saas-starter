@@ -25,16 +25,11 @@ export function persisted<T>(key: string, initial: T, options?: PersistedOptions
 		serialize: JSON.stringify,
 		deserialize: JSON.parse
 	};
-	const held = holdRefusedWrite(
-		kind,
-		key,
-		initial === undefined ? null : serializer.serialize(initial)
-	);
 	return new PersistedState(key, initial, {
 		...options,
 		syncTabs: false,
 		serializer: {
-			serialize: (value) => serializer.serialize(value),
+			...serializer,
 			deserialize: (raw) => {
 				try {
 					return serializer.deserialize(raw);
@@ -43,6 +38,10 @@ export function persisted<T>(key: string, initial: T, options?: PersistedOptions
 				}
 			}
 		},
-		window: Object.create(window, { [`${kind}Storage`]: { value: held } })
+		window: Object.create(window, {
+			[`${kind}Storage`]: {
+				value: holdRefusedWrite(kind, key, () => serializer.serialize(initial))
+			}
+		})
 	});
 }
