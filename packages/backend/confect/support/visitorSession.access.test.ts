@@ -434,6 +434,213 @@ describe('signing in from a visitor session', () => {
 		);
 	});
 
+	const signUp = async (t: Harness, email: string, cookie?: string) => {
+		vi.stubEnv('CAPABILITY_PROFILE', 'test');
+		const response = await post(
+			t,
+			'/sign-up/email',
+			{ email, password: PASSWORD, name: 'Ada' },
+			cookie
+		);
+		expect(response.status).toBe(200);
+		const { user } = (await response.json()) as { user: { id: string } };
+		return { accountId: user.id, cookie: cookieOf(response) };
+	};
+
+	async function visitorWithThread(t: Harness) {
+		const visitor = await visitorSession(t);
+		const { threadId } = await visitor.caller.mutation(api.support.threads.createThread, {});
+		return { ...visitor, threadId };
+	}
+
+	const ownerOf = async (t: Harness, threadId: string) =>
+		(await threadRows(t)).find((row) => row.threadId === threadId)?.userId;
+
+	const browser = (...cookies: string[]) => cookies.filter(Boolean).join('; ');
+
+	it('moves the threads of a visitor session that started after the sign-up', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const signedUp = await signUp(t, email);
+		const visitor = await visitorWithThread(t);
+
+		const verified = await verify(
+			t,
+			email,
+			signedUp.accountId,
+			browser(signedUp.cookie, visitor.cookie)
+		);
+
+		expect(verified.status).toBe(200);
+		expect(await ownerOf(t, visitor.threadId)).toBe(signedUp.accountId);
+	});
+
+	it('moves the threads of a visitor session that replaced the one at the sign-up', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const before = await visitorSession(t);
+		const signedUp = await signUp(t, email, before.cookie);
+		const after = await visitorWithThread(t);
+
+		await verify(t, email, signedUp.accountId, browser(signedUp.cookie, after.cookie));
+
+		expect(await ownerOf(t, after.threadId)).toBe(signedUp.accountId);
+		expect(await pendingVisitorOf(t, signedUp.accountId)).toBeNull();
+	});
+
+	it.each(['first@e2e.example.com', 'second@e2e.example.com'])(
+		'moves the visitor threads to the account of %s after two sign-ups in one browser',
+		async (opened) => {
+			const t = harness();
+			const first = await signUp(t, 'first@e2e.example.com');
+			const second = await signUp(t, 'second@e2e.example.com', first.cookie);
+			const visitor = await visitorWithThread(t);
+			const { accountId } = opened.startsWith('first') ? first : second;
+
+			await verify(t, opened, accountId, browser(first.cookie, second.cookie, visitor.cookie));
+
+			expect(await ownerOf(t, visitor.threadId)).toBe(accountId);
+		}
+	);
+
+	it('moves the visitor threads after a repeated sign-up with the same address', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const first = await signUp(t, email);
+		const repeated = await signUp(t, email, first.cookie);
+		const visitor = await visitorWithThread(t);
+
+		await verify(t, email, first.accountId, browser(first.cookie, repeated.cookie, visitor.cookie));
+
+		expect(await ownerOf(t, visitor.threadId)).toBe(first.accountId);
+	});
+
+	it('answers a sign-up with a taken address with the same cookies as a new one', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const cookieNames = ({ accountId, cookie }: { accountId: string; cookie: string }) =>
+			cookie.split('; ').map((pair) => pair.split('=')[0]?.replace(accountId, '<id>'));
+
+		const created = await signUp(t, email);
+		const taken = await signUp(t, email);
+
+		expect(taken.accountId).not.toBe(created.accountId);
+		expect(cookieNames(created).join()).toContain('<id>');
+		expect(cookieNames(taken)).toEqual(cookieNames(created));
+	});
+
+	it('moves the visitor threads when the visitor opens a resent verification link', async () => {
+		vi.stubEnv('RESEND_API_KEY', 're_test');
+		vi.stubEnv('AUTH_EMAIL', 'sender@example.com');
+		vi.stubEnv('EMAIL_ASSET_URL', 'https://assets.example.com');
+		const t = harness();
+		const email = 'ada@example.com';
+		const sent = vi.spyOn(resend, 'sendEmail').mockResolvedValue('email-id' as EmailId);
+		const signedUp = await signUp(t, email);
+		const visitor = await visitorWithThread(t);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		sent.mockClear();
+
+		const resent = await post(
+			t,
+			'/sign-in/email',
+			{ email, password: PASSWORD },
+			browser(signedUp.cookie, visitor.cookie)
+		);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+		expect(resent.status).toBe(403);
+		const mail = JSON.stringify(sent.mock.calls.map(([, options]) => options));
+		const token = /verify-email\?token=([\w.-]+)/.exec(mail)?.[1];
+		expect(token).toBeDefined();
+		await t.fetch(`/api/auth/verify-email?token=${token}`, {
+			headers: { origin: SITE_URL, cookie: browser(signedUp.cookie, visitor.cookie) }
+		});
+		expect(await ownerOf(t, visitor.threadId)).toBe(signedUp.accountId);
+	});
+
+	it('keeps the visitor threads when the link opens in another browser', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const { accountId } = await signUp(t, email);
+		const elsewhere = await visitorWithThread(t);
+
+		const verified = await verify(t, email, accountId, elsewhere.cookie);
+
+		expect(verified.status).toBe(200);
+		expect(await ownerOf(t, elsewhere.threadId)).toBe(elsewhere.userId);
+	});
+
+	it('keeps the visitor threads when the browser signed up for another account', async () => {
+		const t = harness();
+		const own = await signUp(t, 'ada@e2e.example.com');
+		const other = await signUp(t, 'mallory@e2e.example.com');
+		const visitor = await visitorWithThread(t);
+
+		const verified = await verify(
+			t,
+			'mallory@e2e.example.com',
+			other.accountId,
+			browser(own.cookie, visitor.cookie)
+		);
+
+		expect(verified.status).toBe(200);
+		expect(await ownerOf(t, visitor.threadId)).toBe(visitor.userId);
+	});
+
+	it.each(['renamed', 'unsigned'])(
+		'keeps the visitor threads when the sign-up cookie is %s',
+		async (forgery) => {
+			const t = harness();
+			const email = 'mallory@e2e.example.com';
+			const own = await signUp(t, 'ada@e2e.example.com');
+			const other = await signUp(t, email);
+			const visitor = await visitorWithThread(t);
+			const cookieFor = ({ accountId, cookie }: { accountId: string; cookie: string }) => {
+				const pair = cookie.split('; ').find((entry) => entry.split('=')[0]?.includes(accountId));
+				const [name = '', value = ''] = pair?.split('=') ?? [];
+				expect(value).toContain(accountId);
+				return { name, value };
+			};
+			const { name } = cookieFor(other);
+			const value = forgery === 'renamed' ? cookieFor(own).value : other.accountId;
+
+			const verified = await verify(
+				t,
+				email,
+				other.accountId,
+				browser(`${name}=${value}`, visitor.cookie)
+			);
+
+			expect(verified.status).toBe(200);
+			expect(await ownerOf(t, visitor.threadId)).toBe(visitor.userId);
+		}
+	);
+
+	it('keeps the visitor threads when the account closed after the sign-up', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const signedUp = await signUp(t, email);
+		const visitor = await visitorWithThread(t);
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'user',
+				where: [{ field: '_id', operator: 'eq', value: signedUp.accountId }],
+				update: { closedAt: Date.now() }
+			}
+		});
+
+		const verified = await verify(
+			t,
+			email,
+			signedUp.accountId,
+			browser(signedUp.cookie, visitor.cookie)
+		);
+
+		expect(verified.status).toBe(403);
+		expect(await ownerOf(t, visitor.threadId)).toBe(visitor.userId);
+	});
+
 	it('refuses an admin who impersonates a visitor and lets them impersonate an account', async () => {
 		const t = harness();
 		const adminId = await account(t, 'admin@example.com');
