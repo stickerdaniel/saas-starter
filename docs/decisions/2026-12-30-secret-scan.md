@@ -8,7 +8,9 @@ status: historical
 
 ## Decision
 
-`scripts/secret-scan.ts` downloads one pinned Betterleaks release, checks its SHA-256 and pipes a patch from Git into it. The pre-commit hook passes the staged changes, the `Secret Scan` workflow passes each new commit. Renovate updates the version and the checksums.
+`scripts/secret-scan.ts` downloads one pinned Betterleaks release, checks its SHA-256 and pipes a patch from Git into it. The pre-commit hook passes the staged changes, the `Secret Scan` workflow passes each new commit and its message. Renovate updates the version and the checksums.
+
+`scripts/secret-scan.toml` adds rules for Convex deploy and admin keys and for Autumn secret keys, because the default rules miss them outside a named variable or miss them completely.
 
 The hook is a committed file in `.husky/_`, and the husky package is gone.
 
@@ -22,6 +24,8 @@ The hook is a committed file in `.husky/_`, and the husky package is gone.
 
 ## Constraints
 
+- The scanner skips some files by name and prints nothing about them: images including SVG, fonts, lock files such as `bun.lock` and `package-lock.json`, `go.mod` and `go.sum`, `node_modules`, `bower_components`, vendored Go and Ruby packages, Python environments, Gradle and Maven wrapper files, `gitleaks.toml`, and JavaScript files named like Angular, Bootstrap, jQuery, Plotly or Swagger UI. A config with its own `prefilter` did not change that. The rule for a password in a URL also skips test paths.
+- The hook reads no commit message. A credential there is found on GitHub, after the push.
 - Betterleaks can send a finding to its provider to check whether it works. The script passes no such option and removes `BETTERLEAKS_*` from the environment.
 - `git log -p` shows no changes for a merge commit. `--remerge-diff` shows what the merge itself changed, and it needs Git 2.35.
 - The [Gitleaks action](https://github.com/gitleaks/gitleaks-action#readme) requires a licence key for organizations. The workflow downloads the public release instead, so private forks and pull requests from forks need no secret.

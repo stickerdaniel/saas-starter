@@ -18,13 +18,13 @@ Each worktree gets its own isolated Convex backend, port, and auth secret via [c
 
 ## Pre-Commit Hooks
 
-Every commit is checked automatically. `scripts/secret-scan.ts` first refuses staged credentials, which it finds by pattern with [Betterleaks](https://github.com/betterleaks/betterleaks). It needs Bun but no packages, so it also runs in a worktree before `bun install`. The first commit downloads the pinned scanner into `~/.cache/betterleaks`. In a worktree without packages the hook then skips the remaining checks and says so.
+Every commit is checked automatically. `scripts/secret-scan.ts` first refuses staged credentials, which it finds by pattern with [Betterleaks](https://github.com/betterleaks/betterleaks). `scripts/secret-scan.toml` adds patterns for Convex and Autumn keys. It needs Bun but no packages, so it also runs in a worktree before `bun install`. The first commit downloads the pinned scanner into `~/.cache/betterleaks`. In a worktree without packages the hook then skips the remaining checks and says so.
 
 With packages installed, `static-checks:staged` runs spell checking, the English prose policy, banned pattern detection (catches deprecated Tailwind tokens, bare `animate-spin`, and similar issues), Prettier, ESLint, and oxlint on staged files only. `varlock scan` then looks for the values of your local env files in the staged changes.
 
 `bun install` sets `core.hooksPath` to the committed folder `.husky/_`. All worktrees of a clone share this setting, and branches from before this folder was committed install husky, which sets the same path. A worktree on such an older branch has no hook until `bun install` ran in it.
 
-The workflow `Secret Scan` repeats the scan on GitHub for each commit of a pull request and of a push to `main`, so it also finds a credential that a later commit removed. For an invented credential in a test, build the value at run time. A value that has to stay needs a human's approval: its fingerprint goes into `.betterleaksignore`, one per line, and `printf '%s' '<value>' | betterleaks fingerprint` prints it. The [decision record](decisions/2026-12-30-secret-scan.md) explains the choice of scanner.
+The workflow `Secret Scan` repeats the scan on GitHub for each commit of a pull request and of a push to `main`, including the commit messages, so it also finds a credential that a later commit removed. For an invented credential in a test, build the value at run time. A value that has to stay needs a human's approval: its fingerprint goes into `.betterleaksignore`, one per line, and `printf '%s' '<value>' | betterleaks fingerprint` prints it. The [decision record](decisions/2026-12-30-secret-scan.md) explains the choice of scanner.
 
 ## Dead Code Detection
 

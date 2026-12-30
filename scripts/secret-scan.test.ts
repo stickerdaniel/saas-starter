@@ -23,8 +23,10 @@ const COPIED = [
 	'.husky/_/pre-commit',
 	'scripts/secret-scan.ts',
 	'scripts/secret-scan.releases.json',
+	'scripts/secret-scan.toml',
 	'scripts/install-hooks.ts'
 ];
+const LETTERS_AND_DIGITS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const env = {
 	...isolatedGitEnv(),
 	GIT_AUTHOR_NAME: 'test',
@@ -47,11 +49,12 @@ function git(cwd: string, ...args: string[]): string {
 	return output.trim();
 }
 
-function credential(): string {
-	const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-	const random = crypto.getRandomValues(new Uint8Array(36));
-	return ['gh', 'p_', ...Array.from(random, (byte) => alphabet[byte % alphabet.length])].join('');
+function random(length: number, alphabet = LETTERS_AND_DIGITS): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(length));
+	return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('');
 }
+
+const credential = () => ['gh', 'p_', random(36)].join('');
 
 function stage(cwd: string, file: string, text: string): void {
 	writeFileSync(join(cwd, file), text);
@@ -106,6 +109,28 @@ describe('a commit in a second worktree without packages', () => {
 			expect(git(worktree, 'rev-parse', 'HEAD')).toBe(before);
 		}
 	);
+
+	it.each([
+		['Convex production deploy key', 'convex-key', () => `prod:happy-otter-123|${random(60)}`],
+		['Convex development deploy key', 'convex-key', () => `dev:happy-otter-123|${random(60)}`],
+		['Convex preview deploy key', 'convex-key', () => `preview:team:app|${random(60)}`],
+		['Convex project deploy key', 'convex-key', () => `project:team:app|${random(60)}`],
+		[
+			'Convex self-hosted admin key',
+			'convex-key',
+			() => `convex-self-hosted|01${random(64, '0123456789abcdef')}`
+		],
+		['Autumn live key', 'autumn-secret-key', () => `am_sk_live_${random(42)}`],
+		['Autumn test key', 'autumn-secret-key', () => `am_sk_test_${random(42)}`]
+	])('is refused with a bare %s', (_, rule, key) => {
+		install['this branch']();
+		const secret = key();
+		stage(worktree, 'connect.ts', `connect('${secret}');\n`);
+		const commit = run(worktree, 'git', ['commit', '--message', 'add']);
+		expect(commit.status, commit.output).not.toBe(0);
+		expect(commit.output).toContain(rule);
+		expect(commit.output).not.toContain(secret);
+	});
 
 	it('passes without a credential and names the command that brings the lint back', () => {
 		install['this branch']();
@@ -222,6 +247,19 @@ describe.skipIf(process.platform === 'win32')('the Secret Scan job', () => {
 		});
 		expect(status, output).toBe(1);
 		expect(output).toContain('github-pat');
+	});
+
+	it('fails for a credential in the message of a commit', () => {
+		const secret = credential();
+		const { status, output } = pullRequest(() => {
+			commitUnchecked(clone, 'config.ts', 'export const token = process.env.TOKEN;\n');
+			git(clone, 'commit', '--quiet', '--no-verify', '--amend', '--message', `use ${secret}`);
+			commitUnchecked(clone, 'more.ts', 'export const more = 1;\n');
+		});
+		expect(status, output).toBe(1);
+		expect(output).toContain('github-pat');
+		expect(output).toContain('in the commit messages');
+		expect(output).not.toContain(secret);
 	});
 
 	it('passes for a pull request without a credential', () => {

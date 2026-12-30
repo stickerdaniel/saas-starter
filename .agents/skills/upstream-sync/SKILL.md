@@ -144,6 +144,7 @@ Cherry-pick or hand-port in order; a merge commit cherry-picks with `-m 1`.
 
 - **Branding/theme/config**: re-apply the upstream _intent_ on the fork's values; never clobber fork branding or tokens.
 - **i18n JSON conflicts**: use a JSON-aware 3-way deep merge, NEVER a line-based resolver (it corrupts nested objects). See [reference/i18n-merge.md](reference/i18n-merge.md), then run the locale-parity test.
+- **Git hooks**: move the fork's own hooks to `.husky/_/<name>` and remove husky. Merge its `pre-commit` into the committed one.
 - Skip any commit that purely reverts a fork choice (rebrand, font, removed feature).
 
 ## Validate against whole-project CI

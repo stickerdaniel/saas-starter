@@ -3,8 +3,8 @@
  *
  * Usage:
  *   bun scripts/secret-scan.ts --staged        The changes of the next commit
- *   bun scripts/secret-scan.ts <base> <head>   Every commit in base..head, or the whole history of
- *                                              head when the clone has no commit <base>
+ *   bun scripts/secret-scan.ts <base> <head>   Every commit in base..head with its message, or the
+ *                                              whole history of head when the clone has no <base>
  *
  * The pre-commit hook runs this file in worktrees without node_modules, so it imports built-in
  * modules only.
@@ -21,6 +21,7 @@ const REPOSITORY = 'betterleaks/betterleaks';
 /** Renovate updates the file, see `customManagers` in renovate.json. */
 const RELEASES: Readonly<Partial<Record<string, { tag: string; sha256: string }>>> = releases;
 
+const CONFIG_FILE = join(import.meta.dirname, 'secret-scan.toml');
 const IGNORE_FILE = '.betterleaksignore';
 const DOWNLOAD_ATTEMPTS = 3;
 const FINDINGS = 1;
@@ -110,11 +111,16 @@ function commitRange(base: string, head: string): string {
 	return range;
 }
 
-async function scan(patch: readonly string[]): Promise<void> {
+async function scan(
+	place: string,
+	text: readonly string[],
+	options: readonly string[] = []
+): Promise<void> {
 	const command = [
 		await scanner(),
 		'stdin',
-		'--git-diff',
+		...options,
+		`--config=${CONFIG_FILE}`,
 		'--redact',
 		'--no-banner',
 		'--no-allow-signatures',
@@ -126,36 +132,40 @@ async function scan(patch: readonly string[]): Promise<void> {
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('BETTERLEAKS_'))
 	);
-	const source = Bun.spawn(['git', ...patch], { stdout: 'pipe', stderr: 'inherit' });
+	const source = Bun.spawn(['git', ...text], { stdout: 'pipe', stderr: 'inherit' });
 	const scanning = Bun.spawn(command, { stdin: source.stdout, stdout: 2, stderr: 'inherit', env });
 	const [read, scanned] = await Promise.all([source.exited, scanning.exited]);
 	if (scanned === FINDINGS)
 		throw new Refusal(
 			[
-				'The scanner reported the lines above, or could not finish.',
+				`The scanner reported the lines above in ${place}, or could not finish.`,
 				'  A real credential: remove it, and replace it at its provider if it was ever pushed.',
 				'  An invented value: build it at run time, for example from two joined strings.'
 			].join('\n')
 		);
 	if (scanned !== 0) throw new Refusal(`The scanner ended with exit code ${scanned}.`);
-	if (read !== 0) throw new Refusal(`git ${patch[0]} ended with exit code ${read}.`);
+	if (read !== 0) throw new Refusal(`git ${text[0]} ended with exit code ${read}.`);
 }
+
+const scanPatch = (patch: readonly string[]) => scan('the changes', patch, ['--git-diff']);
 
 async function main(args: readonly string[]): Promise<void> {
 	const [base, head] = args;
-	if (args.length === 1 && base === '--staged') return scan(['diff', '--cached', ...PATCH]);
+	if (args.length === 1 && base === '--staged') return scanPatch(['diff', '--cached', ...PATCH]);
 	if (args.length !== 2 || !base || !head)
 		throw new Refusal('Usage: bun scripts/secret-scan.ts --staged | <base> <head>');
-	return scan([
+	const range = commitRange(base, head);
+	await scanPatch([
 		'log',
 		'-p',
 		'--remerge-diff',
 		'--format=medium',
 		'--no-abbrev-commit',
 		...PATCH,
-		commitRange(base, head),
+		range,
 		'--'
 	]);
+	await scan('the commit messages', ['log', '--format=%B', range, '--']);
 }
 
 try {
