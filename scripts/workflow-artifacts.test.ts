@@ -573,6 +573,27 @@ const SUPERSEDE_CASES: Record<string, (workflow: string) => SupersedeCase> = {
 // Validation events a pull request causes.
 const PR_VALIDATION_EVENTS = new Set(Object.keys(SUPERSEDE_CASES));
 
+const callersOf = (file: string) =>
+	[...parsedWorkflows].filter(([, { jobs }]) =>
+		Object.values(jobs).some(({ uses }) => uses === `./.github/workflows/${file}`)
+	);
+
+const startsForPullRequest = ([file, workflow]: readonly [string, WorkflowFile]): boolean =>
+	Object.keys(triggers(workflow)).some((event) =>
+		event === 'workflow_call'
+			? callersOf(file).some(startsForPullRequest)
+			: event === 'pull_request_target' || PR_VALIDATION_EVENTS.has(event)
+	);
+
+/**
+ * A called workflow is part of its caller's run, and the caller is checked for its own events.
+ * Only a workflow group of the callee can cancel a run its caller keeps.
+ */
+const needsSupersession = (file: string, workflow: WorkflowFile, event: string): boolean =>
+	PR_VALIDATION_EVENTS.has(event) &&
+	(event !== 'workflow_call' ||
+		(workflow.concurrency !== undefined && callersOf(file).some(startsForPullRequest)));
+
 function resolveConcurrency(
 	concurrency: WorkflowConcurrency | string | undefined,
 	contexts: ExpressionContexts
@@ -602,13 +623,6 @@ function expectQueuedPerKey(
 	expect(c!.group, 'another identity runs independently').not.toBe(a!.group);
 }
 
-/** A called workflow runs under the group of the job that calls it. */
-function expectCallersGroup(workflow: WorkflowFile): void {
-	expect(workflow.concurrency).toBeUndefined();
-	for (const [id, job] of Object.entries(workflow.jobs))
-		expect(job.concurrency, `job ${id} runs under its caller's group`).toBeUndefined();
-}
-
 // Workflows that queue, or stay ungrouped, instead of superseding. Each
 // entry asserts the behaviour it keeps, so an exemption cannot hide a gap.
 const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
@@ -626,17 +640,11 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 			event(1280, NEWER_HEAD, '3')
 		);
 	},
-	'deploy-stage.yml': expectCallersGroup,
-	'record-deployment.yml': expectCallersGroup,
-	'release-status.yml': (workflow) => {
+	// A called workflow runs under the group of the job that calls it.
+	'deploy-stage.yml': (workflow) => {
 		expect(workflow.concurrency).toBeUndefined();
-		const [clock, promotion] = ['1', '2'].map((runId) =>
-			resolveConcurrency(workflow.jobs.waiting?.concurrency, {
-				github: { run_id: runId, run_attempt: 1 }
-			})
-		);
-		expect(clock, 'two reports at once would open two issues').toEqual(promotion);
-		expect(clock).toMatchObject({ cancel: false, queue: 'max' });
+		for (const [id, job] of Object.entries(workflow.jobs))
+			expect(job.concurrency, `job ${id} runs under its caller's group`).toBeUndefined();
 	},
 	'docker-preview.yml': (workflow) => {
 		expect(workflow.concurrency, 'no workflow group may cancel a stage writer').toBeUndefined();
@@ -700,8 +708,8 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 };
 
 describe('pull request run supersession', () => {
-	const inScope = [...parsedWorkflows].filter(([, workflow]) =>
-		Object.keys(triggers(workflow)).some((event) => PR_VALIDATION_EVENTS.has(event))
+	const inScope = [...parsedWorkflows].filter(([file, workflow]) =>
+		Object.keys(triggers(workflow)).some((event) => needsSupersession(file, workflow, event))
 	);
 
 	it('finds the pull request validation workflows (parser sanity check)', () => {
@@ -715,7 +723,9 @@ describe('pull request run supersession', () => {
 
 	const checked = inScope.flatMap(([file, workflow]) =>
 		Object.keys(triggers(workflow))
-			.filter((event) => PR_VALIDATION_EVENTS.has(event) && !(file in SUPERSEDE_EXEMPTIONS))
+			.filter(
+				(event) => needsSupersession(file, workflow, event) && !(file in SUPERSEDE_EXEMPTIONS)
+			)
 			.map((event) => [file, event] as const)
 	);
 

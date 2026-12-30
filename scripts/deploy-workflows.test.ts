@@ -379,6 +379,15 @@ describe('release status', () => {
 		expect(after({ gate: { result: 'failure' } })).toBe('skipped');
 	});
 
+	it('queues every report, because two at once would open two issues', () => {
+		for (const event of events)
+			expect(group(waiting, event), event).toEqual({
+				group: 'release-status',
+				'cancel-in-progress': false,
+				queue: 'max'
+			});
+	});
+
 	it('hands over a limit of 0 hours, and none from the clock', () => {
 		const typed = waiting.steps?.find((step) => step.env?.HOURS !== undefined)?.env?.HOURS;
 		const hours = (inputs: ExpressionValue) => interpolate(required(typed, 'HOURS'), { inputs });
