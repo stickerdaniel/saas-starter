@@ -54,7 +54,13 @@ describe('explicit English artifact checker', () => {
 		const output = `${result.stdout}${result.stderr}`;
 		expect(result.status).toBe(1);
 		expect(output).toContain('clear non-English prose');
-		expect(output).not.toContain('input could not be read or validated');
+	});
+
+	it('names the input it could not read', () => {
+		const joined = 'README.md\nAGENTS.md';
+		const result = spawnSync('bun', [SCRIPT, joined], { cwd: ROOT, encoding: 'utf8' });
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/^English policy failed: README\.md.+AGENTS\.md: ENOENT/);
 	});
 
 	it('keeps absolute repository paths tied to their policy identity', () => {

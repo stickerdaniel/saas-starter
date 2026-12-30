@@ -219,9 +219,11 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 	}
 
 	await syncSvelteKit(run);
-	if (shouldRunLint) await runLintChecks(run);
+	const checkTypes = async () => {
+		if (shouldRunTypes) await runTypeChecks(run);
+	};
+	await (shouldRunLint ? runLintChecks(run, checkTypes) : checkTypes());
 	if (shouldRunKnip) await runKnipChecks(run);
-	if (shouldRunTypes) await runTypeChecks(run);
 	if (shouldRunLint) await runStep(run, 'Knowledge placement', () => checkKnowledgePlacement(run));
 	if (staged) await runStep(run, 'Staged bytes', () => assertStagedChangeUnchanged(staged));
 

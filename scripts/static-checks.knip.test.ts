@@ -618,9 +618,9 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 			expect(result.status, output).toBe(21);
 			expect(result.stdout).toMatch(
-				/the lint error[^]*Workspace graph[^]*the unused export[^]*the type error[^]*Autumn config/
+				/the lint error[^]*the type error[^]*Autumn config[^]*Workspace graph[^]*the unused export/
 			);
-			expect(result.stderr).toMatch(/Failed: ESLint, tooling knip, Type checking\n$/);
+			expect(result.stderr).toMatch(/Failed: ESLint, Type checking, tooling knip\n$/);
 			expect(output).not.toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });

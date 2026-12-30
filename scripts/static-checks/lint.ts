@@ -79,8 +79,14 @@ async function runBriefOxlint(files: string[], atRoot: { readonly cwd: string })
 	}
 }
 
-/** Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph. */
-export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
+/**
+ * Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph.
+ * `afterFixes` runs once Prettier and ESLint have written their fixes.
+ */
+export async function runLintChecks<O extends Owner>(
+	run: CheckRun<O>,
+	afterFixes: () => Promise<void>
+): Promise<void> {
 	const { ledger, atRoot, scopedMode } = run;
 	// CI points this at a Bun build whose `bun lint` runs this ESLint config with the
 	// Svelte rules in native code: https://github.com/stickerdaniel/bun/releases
@@ -120,6 +126,8 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			ledger.ran('eslint', 0);
 		}
 	});
+
+	await afterFixes();
 
 	await runStep(run, 'oxlint', async () => {
 		if (isBrief()) await runBriefOxlint(ledger.filesFor('eslint'), atRoot);
