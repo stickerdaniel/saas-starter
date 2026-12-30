@@ -187,23 +187,21 @@ async function reached(record: DeploymentRecord): Promise<boolean> {
 	return statuses.some(({ state }) => state === 'success');
 }
 
-const recentRecords = async (environment: string, filter = '') =>
+const stagingRecords = async (filter = '') =>
 	written(
-		await github<DeploymentRecord[]>(
-			`${recordsPath(environment)}&per_page=${RECORDS_READ}${filter}`
-		)
+		await github<DeploymentRecord[]>(`${recordsPath(STAGING)}&per_page=${RECORDS_READ}${filter}`)
 	);
 
-const stagingRecords = (filter?: string) => recentRecords(STAGING, filter);
+const allRecords = async (environment: string) =>
+	written(await pages(recordsPath(environment), (page: DeploymentRecord[]) => page));
 
 export async function lastPromotion(): Promise<string | undefined> {
-	for (const record of await recentRecords('production'))
-		if (await reached(record)) return record.sha;
+	for (const record of await allRecords('production')) if (await reached(record)) return record.sha;
 	return undefined;
 }
 
 export const firstOnStaging = async (): Promise<string | undefined> =>
-	written(await pages(recordsPath(STAGING), (page: DeploymentRecord[]) => page)).at(-1)?.sha;
+	(await allRecords(STAGING)).at(-1)?.sha;
 
 async function stagingFromTheTip(history: History): Promise<DeploymentRecord[]> {
 	const place = new Map(history.mainLine().map((sha, index) => [sha, index]));
