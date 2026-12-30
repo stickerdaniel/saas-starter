@@ -25,6 +25,7 @@ const TYPED_COMMIT = /^[0-9a-f]{7,40}$/;
 const MIGRATION = /(^|\/)migrations\/|migration\.impl\.ts$/i;
 const TEST = /\.test\.ts$|(^|\/)__tests__\//;
 const RECORDS_READ = 30;
+const RECORD_WRITER = 'github-actions[bot]';
 
 export class Refusal extends Error {}
 
@@ -99,6 +100,12 @@ export interface History {
 		firstParent?: boolean
 	) => readonly string[];
 	readonly addedFiles: (from: string, to: string) => readonly string[];
+	readonly landed: (excluded: string) => readonly Landed[];
+}
+
+export interface Landed {
+	readonly sha: string;
+	readonly at: number;
 }
 
 export function gitHistory(cwd: string, main = 'HEAD'): History {
@@ -143,14 +150,30 @@ export function gitHistory(cwd: string, main = 'HEAD'): History {
 				...live.map((each) => `^${each}`)
 			),
 		addedFiles: (from, to) =>
-			lines('diff', '--no-renames', '--name-only', '--diff-filter=A', from, to)
+			lines('diff', '--no-renames', '--name-only', '--diff-filter=A', from, to),
+		landed: (excluded) =>
+			lines('log', '--first-parent', '--reverse', '--format=%H %ct %P', main, '--not', excluded)
+				.map((line) => line.split(' ') as [string, string, ...string[]])
+				.filter(
+					([sha, , before, ...merged]) =>
+						merged.length === 0 ||
+						lines('rev-list', '--no-merges', sha, '--not', before!, excluded).length > 0
+				)
+				.map(([sha, seconds]) => ({ sha, at: Number(seconds) * 1000 }))
 	};
 }
 
 interface DeploymentRecord {
 	readonly id: number;
 	readonly sha: string;
+	readonly creator: { readonly login: string } | null;
 }
+
+const recordsPath = (environment: string) =>
+	`/repos/${repository()}/deployments?environment=${environment}`;
+
+const written = (records: readonly DeploymentRecord[]) =>
+	records.filter(({ creator }) => creator?.login === RECORD_WRITER).toSorted((a, b) => b.id - a.id);
 
 async function reached(record: DeploymentRecord): Promise<boolean> {
 	const statuses = await pages(
@@ -160,16 +183,28 @@ async function reached(record: DeploymentRecord): Promise<boolean> {
 	return statuses.some(({ state }) => state === 'success');
 }
 
-const stagingRecords = async (filter = '') =>
-	(
+const recentRecords = async (environment: string, filter = '') =>
+	written(
 		await github<DeploymentRecord[]>(
-			`/repos/${repository()}/deployments?environment=${STAGING}&per_page=${RECORDS_READ}${filter}`
+			`${recordsPath(environment)}&per_page=${RECORDS_READ}${filter}`
 		)
-	).toSorted((a, b) => b.id - a.id);
+	);
+
+const stagingRecords = (filter?: string) => recentRecords(STAGING, filter);
+
+export async function newestRelease(environment: string): Promise<string | undefined> {
+	for (const record of await recentRecords(environment))
+		if (await reached(record)) return record.sha;
+	return undefined;
+}
+
+export const firstRecorded = async (environment: string): Promise<string | undefined> =>
+	written(await pages(recordsPath(environment), (page: DeploymentRecord[]) => page)).at(-1)?.sha;
 
 async function newestOnStaging(): Promise<string> {
-	for (const record of await stagingRecords()) if (await reached(record)) return record.sha;
-	throw new Refusal('No commit is on staging yet.');
+	const commit = await newestRelease(STAGING);
+	if (!commit) throw new Refusal('No commit is on staging yet.');
+	return commit;
 }
 
 interface Unproved {
@@ -287,13 +322,15 @@ interface PullRequest {
 	readonly merged_at: string | null;
 }
 
+export const mergedPullRequests = async (commit: string) =>
+	(await github<PullRequest[]>(`/repos/${repository()}/commits/${commit}/pulls`)).filter(
+		(pull) => pull.merged_at !== null
+	);
+
 async function pullRequestsOf(commits: readonly string[]): Promise<PullRequest[]> {
 	const found = new Map<number, PullRequest>();
 	for (const commit of commits)
-		for (const pull of await github<PullRequest[]>(
-			`/repos/${repository()}/commits/${commit}/pulls`
-		))
-			if (pull.merged_at !== null) found.set(pull.number, pull);
+		for (const pull of await mergedPullRequests(commit)) found.set(pull.number, pull);
 	return [...found.values()];
 }
 

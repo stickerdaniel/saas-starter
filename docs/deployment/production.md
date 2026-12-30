@@ -52,6 +52,12 @@ A change in two steps, such as an optional field that becomes required, needs tw
 
 A promotion that stops after the Convex push leaves new functions beside the old web app. Promote the same commit again or a newer one. An older one is refused.
 
+### Waiting changes
+
+The workflow [`Release Status`](../../.github/workflows/release-status.yml) runs every 6 hours and after each promotion. It compares `main` with the last promoted commit. When a commit waits longer than 24 hours, it opens the issue `Merged changes wait for production`, which lists the waiting commits with their pull requests and links `Promote`. The issue goes to the person who merged the oldest of them. A later run updates the list, and closes the issue once no commit waits longer than the limit. For another limit, run `gh workflow run release-status.yml -f hours=<number>`.
+
+Before the first promotion, the count starts at the first commit on staging. While neither staging nor production has a recorded deploy, the workflow reports nothing.
+
 ### Urgent fix
 
 When everything on `main` may go live, merge the fix and promote its commit. When something on `main` is unfinished:
@@ -67,7 +73,7 @@ This way skips staging, because the checks of the pull request count. A project 
 
 ### Turn it off
 
-Check which merged commits still wait, because the next merge puts all of them live. Then delete the variable: `gh variable delete DEPLOY_STAGING`. The staging stage keeps running with its data and its crons until you remove its web app and its backend by hand.
+Check which merged commits still wait, because the next merge puts all of them live. Then delete the variable: `gh variable delete DEPLOY_STAGING`. Close an open issue `Merged changes wait for production` by hand, because `Release Status` stops too. After turning staging on again, promote once: until then, that issue also lists the commits that went live by themselves. The staging stage keeps running with its data and its crons until you remove its web app and its backend by hand.
 
 ## First Admin
 

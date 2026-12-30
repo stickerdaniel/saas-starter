@@ -183,6 +183,7 @@ function results(
 
 const STAGING = { DEPLOY_STAGING: 'preview' };
 const PROMOTE_WORKFLOW = '.github/workflows/promote.yml';
+const STATUS_WORKFLOW = '.github/workflows/release-status.yml';
 const GATED = { gate: { outputs: { sha: HEAD, compat: BASE } } };
 
 describe('production deploy', () => {
@@ -340,6 +341,61 @@ describe('promotion', () => {
 			sha: HEAD,
 			promotion: true
 		});
+	});
+});
+
+describe('release status', () => {
+	const status = required(workflows.get(STATUS_WORKFLOW), STATUS_WORKFLOW);
+	const waiting = required(status.jobs.waiting, 'waiting');
+	const promote = required(workflows.get(PROMOTE_WORKFLOW), PROMOTE_WORKFLOW);
+	const events = ['a schedule', 'a dispatch on main'] as const;
+
+	it('starts by the clock and by hand while DEPLOY_STAGING is set', () => {
+		for (const event of events) {
+			expect(triggeredBy(status, event), event).toBe(true);
+			expect(results(status, contexts(event, STAGING)), event).toEqual({ waiting: 'success' });
+		}
+	});
+
+	it('does nothing while DEPLOY_STAGING is empty', () => {
+		for (const vars of [{}, { DEPLOY_STAGING: '' }] as ExpressionValue[]) {
+			for (const event of events)
+				expect(results(status, contexts(event, vars)), event).toEqual({ waiting: 'skipped' });
+			expect(results(promote, contexts('a dispatch on main', vars)).waiting).toBe('skipped');
+		}
+	});
+
+	it('runs after a recorded promotion alone, also with nothing to compare', () => {
+		const after = (outcomes: Readonly<Record<string, Outcome>>) =>
+			results(promote, contexts('a dispatch on main', STAGING), {
+				gate: { outputs: { sha: HEAD, compat: 'none' } },
+				production: { outputs: { attempted: 'true', 'site-url': 'https://app.example.test' } },
+				...outcomes
+			}).waiting;
+		expect(after({})).toBe('success');
+		expect(after({ record: { result: 'failure' } })).toBe('skipped');
+		expect(after({ production: { outputs: { attempted: '' } } })).toBe('skipped');
+		expect(after({ gate: { result: 'failure' } })).toBe('skipped');
+	});
+
+	it('hands over a limit of 0 hours, and none from the clock', () => {
+		const typed = waiting.steps?.find((step) => step.env?.HOURS !== undefined)?.env?.HOURS;
+		const hours = (inputs: ExpressionValue) => interpolate(required(typed, 'HOURS'), { inputs });
+		expect(hours({ hours: '0' })).toBe('0');
+		expect(hours({}) ?? '').toBe('');
+	});
+
+	it('writes issues only, without an environment or a secret, and Promote grants the same', () => {
+		expect(environmentName(waiting)).toBeUndefined();
+		expect(secretsOf(waiting)).toEqual(new Set());
+		expect(waiting.permissions).toEqual({
+			contents: 'read',
+			deployments: 'read',
+			issues: 'write',
+			'pull-requests': 'read'
+		});
+		expect(promote.jobs.waiting?.uses).toBe(`./${STATUS_WORKFLOW}`);
+		expect(promote.jobs.waiting?.permissions).toEqual(waiting.permissions);
 	});
 });
 
