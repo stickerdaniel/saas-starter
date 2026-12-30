@@ -614,6 +614,7 @@ type VisitorLink = {
 	newUser: { user: object & { id: string; pendingVisitorId?: string | null } };
 	ctx: {
 		path?: string;
+		headers?: Headers;
 		getSignedCookie: GenericEndpointContext['getSignedCookie'];
 		context: SignUpContext & {
 			internalAdapter: {
@@ -633,6 +634,8 @@ async function visitorToLink(link: VisitorLink): Promise<string | null> {
 
 const signedUpHere = async ({ ctx }: VisitorLink, accountId: string) => {
 	const { name, prefix } = signUpCookie(ctx.context, accountId);
+	const sent = ctx.headers?.get('cookie')?.split(/; ?/) ?? [];
+	if (!sent.some((pair) => pair.startsWith(`${prefix ? '__Host-' : ''}${name}=`))) return false;
 	return (await ctx.getSignedCookie(name, ctx.context.secret, prefix)) === accountId;
 };
 

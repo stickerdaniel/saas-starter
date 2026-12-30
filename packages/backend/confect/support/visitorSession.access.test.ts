@@ -487,6 +487,18 @@ describe('signing in from a visitor session', () => {
 		expect(await ownerOf(t, visitor.threadId)).toBe(signedUp.accountId);
 	});
 
+	it('reads the sign-up cookie under its exact name', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const signedUp = await signUp(t, email);
+		const visitor = await visitorWithThread(t);
+		const renamed = signedUp.cookie.replace('__Host-', ' __Host-');
+
+		await verify(t, email, signedUp.accountId, browser(visitor.cookie, renamed));
+
+		expect(await ownerOf(t, visitor.threadId)).toBe(visitor.userId);
+	});
+
 	it('moves the threads of a visitor session that replaced the one at the sign-up', async () => {
 		const t = harness();
 		const email = 'ada@e2e.example.com';
