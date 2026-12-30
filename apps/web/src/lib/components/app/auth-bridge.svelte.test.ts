@@ -401,6 +401,27 @@ describe('Convex auth bridge with Better Auth', () => {
 			]);
 		});
 
+		it('reports an account as loading or signed out while it asks again', async () => {
+			const bridge = await refusedBridge();
+			await vi.waitFor(() => expect(bridge.seen.at(-1)?.state).toBe('signed out'), signInDeadline);
+			bridge.seen.length = 0;
+			const refusals = ConvexServer.refusals;
+			await vi.advanceTimersByTimeAsync(60_000);
+			await vi.waitFor(() => {
+				expect(ConvexServer.refusals).toBeGreaterThan(refusals);
+				expect(bridge.seen.at(-1)?.state).toBe('signed out');
+			}, signInDeadline);
+			expect(new Set(bridge.seen.map(({ state }) => state))).toEqual(
+				new Set(['loading', 'signed out'])
+			);
+
+			bridge.seen.length = 0;
+			ConvexServer.refusesTokens = false;
+			await vi.advanceTimersByTimeAsync(60_000);
+			await vi.waitFor(() => expect(bridge.seen.at(-1)?.state).toBe('signed in'), signInDeadline);
+			expect(bridge.seen.map(({ state }) => state)).toEqual(['loading', 'signed in']);
+		});
+
 		it('keeps the session while the auth server is unreachable, then authenticates', async () => {
 			const bridge = await refusedBridge();
 			const checks = bridge.sessionChecks();
