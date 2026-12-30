@@ -38,6 +38,10 @@ import { test } from './utils/test';
 test.use({ storageState: { cookies: [], origins: [] } });
 test.beforeAll(resetRegistrationLimit);
 
+// On the local dev server at load 80 of 32 cores, connecting a client and loading the apps tab
+// took the first 30 s.
+test.describe.configure({ timeout: 90_000 });
+
 const REVISION = '2026-07-28';
 const EARLIER_REVISION = '2025-11-25';
 const MAX_BODY_BYTES = 1_048_576;
@@ -501,13 +505,13 @@ test('the apps tab shows the last use of a connection in days', async ({ page, r
 	const clientId = await registerClient(request, metadata, 'MCP last use client');
 	const first = await connectByRequest(page, metadata, clientId);
 	await page.goto('/app/settings?tab=apps');
-	await expect(page.locator('html[data-hydrated]')).toBeAttached();
+	await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 });
 	const lastUsed = page
 		.getByRole('listitem')
 		.filter({ has: page.getByText('MCP last use client', { exact: true }) })
 		.getByRole('definition')
 		.nth(1);
-	await expect(lastUsed).toHaveText('Never');
+	await expect(lastUsed).toHaveText('Never', { timeout: 30_000 });
 
 	expect(await listStatus(request, mcp, first.access_token)).toBe(200);
 	await expect(lastUsed).toHaveText(/^(today|yesterday)$/);

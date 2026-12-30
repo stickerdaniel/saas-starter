@@ -9,7 +9,7 @@ import {
 } from '../english-policy/content';
 import type { ProseFile, startProseWorkers } from '../english-policy/workers';
 import { isIgnoredPath, REPO_ROOT } from './paths';
-import { colors, fail, note, printHeader, showTitle } from './report';
+import { colors, fail, note, showTitle } from './report';
 import { CHECKOUT_ROUTED, ROUTES, type Routed, type Routes } from './routes';
 import type { CheckRun } from './run';
 
@@ -54,7 +54,6 @@ export function literalControlCharacterViolations(file: string, text: string): s
 export async function checkLiteralControlCharacters<O extends Owner>(
 	run: CheckRun<O>
 ): Promise<void> {
-	printHeader(run.step++, 'Literal control characters');
 	const files = run.scopedMode
 		? run.ledger.filesFor('literal-control-char')
 		: authoredTextFiles(run.fullExistingPaths, run.routed.routes);
@@ -70,7 +69,6 @@ export async function checkLiteralControlCharacters<O extends Owner>(
 	}
 	note(`Scanned ${files.length} Markdown/text files — no literal control characters found`);
 	run.ledger.ran('literal-control-char', files.length);
-	note('\n');
 }
 
 /**
@@ -84,7 +82,6 @@ export async function checkEnglishProse<O extends Owner>(
 	run: CheckRun<O>,
 	started?: ReturnType<typeof startProseWorkers>
 ): Promise<void> {
-	printHeader(run.step++, 'English prose');
 	const files = englishProseFiles(
 		run.scopedMode ? run.ledger.filesFor('english-prose') : run.fullExistingPaths,
 		run.routed.proseKind
@@ -101,5 +98,4 @@ export async function checkEnglishProse<O extends Owner>(
 	}
 	note(`Scanned ${files.length} files — no clear non-English prose found`);
 	run.ledger.ran('english-prose', files.length);
-	note('\n');
 }
