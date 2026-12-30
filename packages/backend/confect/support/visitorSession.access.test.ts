@@ -456,7 +456,10 @@ describe('signing in from a visitor session', () => {
 	const ownerOf = async (t: Harness, threadId: string) =>
 		(await threadRows(t)).find((row) => row.threadId === threadId)?.userId;
 
-	const browser = (...cookies: string[]) => cookies.filter(Boolean).join('; ');
+	const browser = (...cookies: string[]) => {
+		const pairs = cookies.flatMap((cookie) => cookie.split('; '));
+		return [...new Map(pairs.map((pair) => [pair.split('=')[0], pair])).values()].join('; ');
+	};
 
 	it('moves the threads of a visitor session that started after the sign-up', async () => {
 		const t = harness();
