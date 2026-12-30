@@ -554,8 +554,14 @@ const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
 
 type SignUpContext = Pick<AuthContext, 'createAuthCookie' | 'secret' | 'sessionConfig'>;
 
-const signUpCookie = (context: SignUpContext, accountId: string) =>
-	context.createAuthCookie(`sign_up.${accountId}`, { maxAge: context.sessionConfig.expiresIn });
+// The signature covers the account id only, so a neighbouring subdomain could
+// set a copy from another browser. Browsers refuse that for the host prefix.
+const signUpCookie = (context: SignUpContext, accountId: string) => {
+	const { name, attributes } = context.createAuthCookie(`sign_up.${accountId}`, {
+		maxAge: context.sessionConfig.expiresIn
+	});
+	return { name, attributes, prefix: attributes.secure ? ('host' as const) : undefined };
+};
 
 type SignUpAfterContext = {
 	context: SignUpContext & { returned?: unknown };
@@ -568,8 +574,8 @@ const rememberSignUp = async (ctx: SignUpAfterContext) => {
 	const user = returned.user;
 	if (typeof user !== 'object' || user === null) return;
 	if (!('id' in user) || typeof user.id !== 'string') return;
-	const { name, attributes } = signUpCookie(ctx.context, user.id);
-	await ctx.setSignedCookie(name, user.id, ctx.context.secret, attributes);
+	const { name, attributes, prefix } = signUpCookie(ctx.context, user.id);
+	await ctx.setSignedCookie(name, user.id, ctx.context.secret, { ...attributes, prefix });
 };
 
 type VisitorLink = {
@@ -594,9 +600,10 @@ async function visitorToLink(link: VisitorLink): Promise<string | null> {
 	return typeof started === 'string' ? started : null;
 }
 
-const signedUpHere = async ({ ctx }: VisitorLink, accountId: string) =>
-	(await ctx.getSignedCookie(signUpCookie(ctx.context, accountId).name, ctx.context.secret)) ===
-	accountId;
+const signedUpHere = async ({ ctx }: VisitorLink, accountId: string) => {
+	const { name, prefix } = signUpCookie(ctx.context, accountId);
+	return (await ctx.getSignedCookie(name, ctx.context.secret, prefix)) === accountId;
+};
 
 const linkVisitorSupport = async (ctx: GenericCtx<DataModel>, link: VisitorLink) => {
 	const visitorId = await visitorToLink(link);
