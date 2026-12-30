@@ -71,6 +71,7 @@ jobs:
     if: needs.gate.outputs.compat != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    cache-mode: read
     permissions:
       contents: read
     steps:
