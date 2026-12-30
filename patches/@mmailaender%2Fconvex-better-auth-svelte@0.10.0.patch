@@ -1,5 +1,5 @@
 diff --git a/dist/svelte/client.svelte.js b/dist/svelte/client.svelte.js
-index f69905e481b7a6a4cd1dac0ae2b79a1d33b7b0d0..b23a37ae9ef78f10769fe6759a75587902444205 100644
+index f69905e..fcae386 100644
 --- a/dist/svelte/client.svelte.js
 +++ b/dist/svelte/client.svelte.js
 @@ -4,8 +4,10 @@ import { beforeNavigate } from '$app/navigation';
@@ -15,10 +15,25 @@ index f69905e481b7a6a4cd1dac0ae2b79a1d33b7b0d0..b23a37ae9ef78f10769fe6759a755879
  /* -------------------------------------------------------------------------- */
  /*                          Public entrypoint                                 */
  /* -------------------------------------------------------------------------- */
-@@ -238,9 +240,16 @@ function createSvelteAuthClientBrowser({ authClient, convexUrl, convexClient: pa
+@@ -171,7 +173,9 @@ function createSvelteAuthClientBrowser({ authClient, convexUrl, convexClient: pa
+             });
+         }
+     });
++    let latestSession;
+     const unsubscribeSession = authClient.useSession().subscribe((session) => {
++        latestSession = session;
+         if (navigationPendingTimer) {
+             clearTimeout(navigationPendingTimer);
+             navigationPendingTimer = null;
+@@ -238,11 +242,50 @@ function createSvelteAuthClientBrowser({ authClient, convexUrl, convexClient: pa
      const fetchAccessToken = makeFetchAccessTokenBrowser(authClient, () => sessionData, () => authOperationPending, () => authOpSettledPromise, logVerbose);
      // 3. Delegate entire auth state machine to setupAuth
      const serverState = getServerState?.();
+-    setupAuth(() => ({
+-        isLoading: sessionPending,
+-        isAuthenticated: !!sessionData,
+-        fetchAccessToken
+-    }), serverState ? { initialState: { isAuthenticated: serverState.isAuthenticated } } : undefined);
 +    // setupAuth re-runs client.setAuth whenever a value it reads changes, so it
 +    // reads only the session id. A refetch of the same session keeps the Convex
 +    // token handshake, where a superseded handshake would resume the socket
@@ -26,10 +41,43 @@ index f69905e481b7a6a4cd1dac0ae2b79a1d33b7b0d0..b23a37ae9ef78f10769fe6759a755879
 +    // (a password change, impersonation) restart it, so the socket never keeps
 +    // a deleted session's token.
 +    const sessionId = $derived(sessionData?.session.id ?? null);
-     setupAuth(() => ({
-         isLoading: sessionPending,
--        isAuthenticated: !!sessionData,
-+        isAuthenticated: sessionId !== null,
-         fetchAccessToken
-     }), serverState ? { initialState: { isAuthenticated: serverState.isAuthenticated } } : undefined);
++    let handshake = $state(0);
++    setupAuth(() => {
++        void handshake;
++        return {
++            isLoading: sessionPending,
++            isAuthenticated: sessionId !== null,
++            fetchAccessToken
++        };
++    }, serverState ? { initialState: { isAuthenticated: serverState.isAuthenticated } } : undefined);
++    const convexAuth = getContext(_authContextKey);
++    let failures = 0;
++    $effect(() => {
++        if (sessionId === null || convexAuth.isLoading)
++            return;
++        if (convexAuth.isAuthenticated) {
++            failures = 0;
++            return;
++        }
++        let stopped = false;
++        let timer;
++        const retryLater = () => {
++            timer = setTimeout(async () => {
++                await latestSession.refetch();
++                if (stopped)
++                    return;
++                if (latestSession.error)
++                    retryLater();
++                else
++                    handshake++;
++            }, Math.min(5000 * 2 ** failures++, 60000));
++        };
++        retryLater();
++        return () => {
++            stopped = true;
++            clearTimeout(timer);
++        };
++    });
      // 4. Set additional context for our enhanced useAuth (fetchAccessToken)
+     setContext(AUTH_CONTEXT_KEY, { authClient, fetchAccessToken });
+     // 5. Handle one-time token verification
