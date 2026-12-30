@@ -1,7 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { authPageURL } from '#lib/utils/url.js';
 import {
 	authPageRedirect,
@@ -20,6 +20,17 @@ vi.mock('$app/env', async (importOriginal) => ({
 	get dev() {
 		return runtime.dev;
 	}
+}));
+
+const convexRoles = vi.hoisted(() => new Map<string | undefined, string>());
+vi.mock('#lib/server/convex-http.js', () => ({
+	createServerConvexHttpClient: ({ token }: { token?: string }) => ({
+		query: async () => {
+			const role = convexRoles.get(token);
+			if (!role) throw new Error('Could not verify the token');
+			return { role };
+		}
+	})
 }));
 
 async function runHandle(pathname: string, headers: Record<string, string>) {
@@ -96,44 +107,45 @@ describe('hooks.server', () => {
 	});
 });
 
+const jwt = (payload: Record<string, unknown>) =>
+	['{"alg":"RS256"}', JSON.stringify(payload)]
+		.map((part) => Buffer.from(part).toString('base64url'))
+		.concat('signature')
+		.join('.');
+const sessionCookies = (token: string) => ({
+	'__Secure-better-auth.session_token': 'session-token.signature',
+	'__Secure-better-auth.convex_jwt': token
+});
+
+async function request(path: string, routeId: string, cookies: Record<string, string>) {
+	const url = new URL(`https://example.com${path}`);
+	const event = {
+		url,
+		request: new Request(url),
+		route: { id: routeId },
+		params: { lang: 'en' },
+		locals: {},
+		cookies: { get: (name: string) => cookies[name], getAll: () => [], set: vi.fn() },
+		fetch: vi.fn()
+	} as unknown as RequestEvent;
+	const resolve = vi.fn(
+		async () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
+	);
+	const { with_request_store } = await vi.importActual<{
+		with_request_store: <T>(store: { event: RequestEvent; state: object }, run: () => T) => T;
+	}>('@sveltejs/kit/internal/server');
+	const outcome = await with_request_store({ event, state: {} }, async () =>
+		handle({ event, resolve })
+	).then(
+		(response) => ({ response, location: undefined }),
+		(error: { location?: string }) => ({ response: undefined, location: error.location })
+	);
+	return { ...outcome, locals: event.locals, fetch: event.fetch };
+}
+
 describe('a visitor session', () => {
-	const jwt = (payload: Record<string, unknown>) =>
-		['{"alg":"RS256"}', JSON.stringify(payload)]
-			.map((part) => Buffer.from(part).toString('base64url'))
-			.concat('signature')
-			.join('.');
 	const VISITOR_JWT = jwt({ sub: 'visitor-1', isAnonymous: true });
 	const ACCOUNT_JWT = jwt({ sub: 'account-1', isAnonymous: false });
-	const sessionCookies = (token: string) => ({
-		'__Secure-better-auth.session_token': 'session-token.signature',
-		'__Secure-better-auth.convex_jwt': token
-	});
-
-	async function request(path: string, routeId: string, cookies: Record<string, string>) {
-		const url = new URL(`https://example.com${path}`);
-		const event = {
-			url,
-			request: new Request(url),
-			route: { id: routeId },
-			params: { lang: 'en' },
-			locals: {},
-			cookies: { get: (name: string) => cookies[name], getAll: () => [], set: vi.fn() },
-			fetch: vi.fn()
-		} as unknown as RequestEvent;
-		const resolve = vi.fn(
-			async () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
-		);
-		const { with_request_store } = await vi.importActual<{
-			with_request_store: <T>(store: { event: RequestEvent; state: object }, run: () => T) => T;
-		}>('@sveltejs/kit/internal/server');
-		const outcome = await with_request_store({ event, state: {} }, async () =>
-			handle({ event, resolve })
-		).then(
-			(response) => ({ response, location: undefined }),
-			(error: { location?: string }) => ({ response: undefined, location: error.location })
-		);
-		return { ...outcome, locals: event.locals, fetch: event.fetch };
-	}
 
 	it('is sent from the app to sign-in', async () => {
 		const { location } = await request('/en/app', '/[[lang]]/app', sessionCookies(VISITOR_JWT));
@@ -173,6 +185,49 @@ describe('a visitor session', () => {
 		);
 		expect(locals).toMatchObject({ token: undefined, visitorToken: VISITOR_JWT });
 		expect(response?.headers.get('cache-control')).toBe('private, no-cache');
+	});
+});
+
+describe('admin pages', () => {
+	const TOKEN = jwt({ sub: 'user-1', role: 'admin' });
+	const paths = ['/en/admin/licenses', '/en/%61dmin/licenses', '/api/admin/licenses'];
+
+	afterEach(() => {
+		convexRoles.clear();
+		vi.restoreAllMocks();
+	});
+
+	const visit = async (path: string, cookies: Record<string, string>) => {
+		const { response, location } = await request(path, '/[[lang]]/admin/licenses', cookies);
+		return { status: response?.status, location };
+	};
+
+	it.each(paths)('open %s for an admin', async (path) => {
+		convexRoles.set(TOKEN, 'admin');
+		expect(await visit(path, sessionCookies(TOKEN))).toEqual({ status: 200, location: undefined });
+	});
+
+	it.each(paths)('keep %s closed for an account without the role', async (path) => {
+		convexRoles.set(TOKEN, 'user');
+		expect(await visit(path, sessionCookies(TOKEN))).toEqual({
+			status: undefined,
+			location: '/en/app'
+		});
+	});
+
+	it.each(paths)('keep %s closed without an answer from Convex', async (path) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(await visit(path, sessionCookies(TOKEN))).toEqual({
+			status: undefined,
+			location: '/en/app'
+		});
+	});
+
+	it.each(paths)('send a signed-out request for %s to sign-in', async (path) => {
+		expect(await visit(path, {})).toEqual({
+			status: undefined,
+			location: `/en/signin?redirectTo=${encodeURIComponent(path)}`
+		});
 	});
 });
 

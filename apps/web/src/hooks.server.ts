@@ -26,6 +26,9 @@ import { handleFontPreload } from '#lib/server/font-preload.js';
 import { decodeJwtPayload } from '#lib/server/jwt.js';
 import { isVisitor } from '@repo/backend/confect/utils/visitor.ts';
 import { resolveConvexToken } from '#lib/server/convex-jwt.js';
+import { createServerConvexHttpClient } from '#lib/server/convex-http.js';
+import { reportRecoveredFailure } from '#lib/server/recovered-failure.js';
+import { api } from '@repo/backend/convex/_generated/api.js';
 import {
 	isAdminRoute,
 	isProtectedRoute,
@@ -414,6 +417,16 @@ export function authPageRedirect(search: string, lang: string): string | null {
 	return safeAuthDestination(params.get('redirectTo') ?? '', `/${lang}/app`);
 }
 
+async function isAdmin(token: string): Promise<boolean> {
+	try {
+		const viewer = await createServerConvexHttpClient({ token }).query(api.users.viewer, {});
+		return viewer.role === 'admin';
+	} catch (error) {
+		reportRecoveredFailure('[hooks] Admin lookup failed', error);
+		return false;
+	}
+}
+
 const authFirstPattern: Handle = async function authFirstPattern({ event, resolve }) {
 	const authenticated = !!event.locals.token;
 	const pathname = event.url.pathname;
@@ -441,15 +454,12 @@ const authFirstPattern: Handle = async function authFirstPattern({ event, resolv
 		redirect(307, destination);
 	}
 
-	// Admin routes require authentication and the admin role
-	if (isAdminRoute(pathname)) {
-		if (!authenticated) {
+	if (isAdminRoute(pathname) || event.route.id?.startsWith('/[[lang]]/admin')) {
+		if (!event.locals.token) {
 			const destination = `/${lang}/signin?redirectTo=${encodeURIComponent(event.url.pathname + safeUrlSearch(event.url))}`;
 			redirect(307, destination);
 		}
-		// The JWT payload carries the role, so no Convex query is needed
-		const payload = decodeJwtPayload(event.locals.token);
-		if (payload?.role !== 'admin') {
+		if (!(await isAdmin(event.locals.token))) {
 			redirect(307, `/${lang}/app`);
 		}
 	}
