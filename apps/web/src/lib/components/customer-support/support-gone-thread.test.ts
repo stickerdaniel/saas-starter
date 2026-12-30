@@ -5,6 +5,7 @@ import { ConvexError } from 'convex/values';
 import type { SupportErrorCode } from '@repo/backend/confect/support/errors.ts';
 import { clearPersistedChatState } from '#lib/chat/core/chat-persisted-state.ts';
 import { ChatUIContext } from '#lib/chat/ui/chat-context.svelte.ts';
+import type { Attachment } from '#lib/chat/index.js';
 import { SupportContext } from './support-context.svelte.ts';
 
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
@@ -195,6 +196,16 @@ const deleteVisitor = ({ server, conversation }: Tab) => {
 	server.signedIn = null;
 	conversation.setUserId(null);
 };
+
+const uploaded = (fileId: string): Attachment => ({
+	type: 'file',
+	key: fileId,
+	name: `${fileId}.pdf`,
+	size: 1,
+	mimeType: 'application/pdf',
+	url: `https://files.example/${fileId}`,
+	uploadState: { status: 'success', progress: 100, fileId }
+});
 
 describe('A support tab whose open thread is gone', () => {
 	beforeEach(() => {
@@ -403,5 +414,55 @@ describe('A support tab whose open thread is gone', () => {
 
 		expect(tab.server.received).toEqual([]);
 		expect(tab.view.inputValue).toBe('Hello');
+	});
+
+	it('puts a refused text and its file into the thread that another message opened', async () => {
+		const tab = await tabWithOpenComposer({ isAiUsable: false });
+		tab.view.addAttachments([uploaded('expired')]);
+		deleteThread(tab);
+
+		await expect(Promise.all([tab.send('See the contract'), tab.send('Hello?')])).resolves.toEqual([
+			'refused',
+			'accepted'
+		]);
+
+		expect(tab.server.received).toMatchObject([
+			{ threadId: tab.conversation.threadId, text: 'Hello?' }
+		]);
+		expect(tab.view.inputValue).toBe('See the contract');
+		expect(tab.view.attachments).toMatchObject([{ name: 'expired.pdf' }]);
+	});
+
+	it('keeps text typed before the person looked at another chat', async () => {
+		const tab = await tabWithOpenComposer();
+		deleteThread(tab);
+		tab.server.beforeAnswer = (name) => {
+			if (name !== 'getOrCreateWarmThread') return;
+			tab.view.setInputValue('One more thing');
+			tab.support.selectThread('thread-other');
+			tab.view.activate();
+		};
+
+		await expect(tab.send('Hello')).resolves.toBe('accepted');
+		expect(tab.view.inputValue).toBe('');
+		tab.support.selectThread(tab.server.received[0]!.threadId);
+		tab.view.activate();
+
+		expect(tab.view.inputValue).toBe('One more thing');
+	});
+
+	it('leaves the composer empty after sending a text that was stored as a draft', async () => {
+		const tab = await tabWithOpenComposer();
+		tab.view.setInputValue('Hello');
+		for (const threadId of ['thread-other', tab.openedThread]) {
+			tab.support.selectThread(threadId);
+			tab.view.activate();
+		}
+		expect(tab.view.inputValue).toBe('Hello');
+		deleteThread(tab);
+
+		await expect(tab.send('Hello')).resolves.toBe('accepted');
+
+		expect(tab.view.inputValue).toBe('');
 	});
 });

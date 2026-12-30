@@ -232,7 +232,14 @@ export class ChatComposer implements PersistedChatHolder {
 
 	/** Move the unsent text and files of a thread that no longer exists to the one that takes its place. */
 	replaceThread(gone: string, threadId: string): void {
-		untrack(() => this.moveWork(gone, threadId));
+		untrack(() => {
+			const sends = [...this.liveEntries()].map((entry) => entry.send);
+			if (!this.texts.has(gone) && !this.draftCaptured(gone, sends)) {
+				this.texts.set(gone, this.drafts?.getDraft(gone) ?? '');
+			}
+			this.writeDraft(gone, '');
+			this.moveWork(gone, threadId);
+		});
 	}
 
 	/** The text of `conversation`. */

@@ -48,6 +48,10 @@ export class ChatConversation {
 		for (const listener of listeners) listener(threadId);
 	}
 
+	replace(threadId: string): void {
+		this.#threadId = threadId;
+	}
+
 	whenAssigned(listener: (threadId: string) => void): () => void {
 		this.#listeners = [...this.#listeners, listener];
 		return () => {

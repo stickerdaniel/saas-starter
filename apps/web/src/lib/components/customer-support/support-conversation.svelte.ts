@@ -211,7 +211,7 @@ export class SupportConversation implements ChatSessionPort {
 		this.#requestOwner = request;
 	}
 
-	/** Hear that the thread on screen is gone and which one takes its place, before the view shows it. */
+	/** Hear that a thread is gone and which one takes its place, before a view shows it. */
 	setOnThreadReplaced(callback: (gone: string, threadId: string) => void): void {
 		this.#onThreadReplaced = callback;
 	}
@@ -466,6 +466,7 @@ export class SupportConversation implements ChatSessionPort {
 	#sendToReplacement(
 		client: ConvexClient,
 		epoch: number,
+		conversation: ChatConversation,
 		gone: string,
 		refusal: unknown,
 		dispatch: (threadId: string) => Effect.Effect<void, unknown>
@@ -477,7 +478,7 @@ export class SupportConversation implements ChatSessionPort {
 				const thread = yield* mutate(() => replacement.thread);
 				if (!isChatSessionCurrent(epoch)) return yield* Effect.fail(refusal);
 				yield* dispatch(thread.threadId);
-				if (isChatSessionCurrent(epoch)) this.#showReplacement(gone, thread);
+				if (isChatSessionCurrent(epoch)) this.#adoptReplacement(conversation, gone, thread);
 				return { threadId: thread.threadId, threadCreated: true };
 			}).pipe(
 				Effect.tapError(() =>
@@ -489,11 +490,12 @@ export class SupportConversation implements ChatSessionPort {
 		});
 	}
 
-	/** Show the new thread once it holds the message, so a refused text returns to the view it left. */
-	#showReplacement(gone: string, thread: WarmThread): void {
-		if (this.threadId !== gone) return;
+	/** Move the conversation once its new thread holds the message, so a refused text returns to the view it left. */
+	#adoptReplacement(conversation: ChatConversation, gone: string, thread: WarmThread): void {
+		if (conversation.threadId !== gone) return;
+		conversation.replace(thread.threadId);
 		this.#onThreadReplaced?.(gone, thread.threadId);
-		this.#conversation = new ChatConversation(thread.threadId);
+		if (this.#conversation !== conversation) return;
 		this.threadId = thread.threadId;
 		this.threadAgentName = undefined;
 		this.isHandedOff = false;
@@ -619,7 +621,14 @@ export class SupportConversation implements ChatSessionPort {
 					Effect.as({ threadId: sentThreadId, threadCreated }),
 					Effect.catch((refusal) =>
 						this.#isGone(sentThreadId, refusal)
-							? this.#sendToReplacement(client, scope.epoch, sentThreadId, refusal, dispatch)
+							? this.#sendToReplacement(
+									client,
+									scope.epoch,
+									conversation,
+									sentThreadId,
+									refusal,
+									dispatch
+								)
 							: Effect.fail(refusal)
 					)
 				);
