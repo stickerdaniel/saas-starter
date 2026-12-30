@@ -14,7 +14,7 @@ import { stackInputEnv } from './inputs.ts';
 import { claimSlot, engineObjects, type HostObject } from './preview-host.ts';
 import {
 	missingLiveCommit,
-	readLiveRelease,
+	recordedRelease,
 	type Contains,
 	type LiveRelease
 } from './promotion.ts';
@@ -172,7 +172,7 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 		execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
 	pullRequest: (number) => githubPullRequest(env, number),
 	remoteTip: (ref) => githubTip(env, ref),
-	liveRelease: (stage) => readLiveRelease(env, stage),
+	liveRelease: (stage) => recordedRelease(env, stage),
 	contains: (commit, ancestor) => githubContains(env, commit, ancestor),
 	engineHas,
 	engineObjects,

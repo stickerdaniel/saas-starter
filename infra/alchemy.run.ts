@@ -32,7 +32,13 @@ interface WebHandle<Built extends { readonly artifact: Output.Output<string> }, 
 	) => Effect.Effect<Published, never, RP>;
 }
 
-export const spine = <Built extends { readonly artifact: Output.Output<string> }, Published, RF, RB, RP>(
+export const spine = <
+	Built extends { readonly artifact: Output.Output<string> },
+	Published,
+	RF,
+	RB,
+	RP
+>(
 	stage: Stage,
 	inputs: StackInputs,
 	backend: BackendHandle<RF>,

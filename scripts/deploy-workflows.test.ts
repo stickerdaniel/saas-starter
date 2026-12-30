@@ -202,7 +202,7 @@ describe('production deploy', () => {
 	const events = Object.keys(EVENTS) as EventName[];
 
 	it('starts on a push to main alone while DEPLOY_STAGING is empty', () => {
-		for (const vars of [{}, { DEPLOY_STAGING: '' }])
+		for (const vars of [{}, { DEPLOY_STAGING: '' }] as ExpressionValue[])
 			expect(
 				Object.fromEntries(
 					events.map((event) => [event, reaching(event, vars)]).filter(([, ids]) => ids?.length)
@@ -278,9 +278,9 @@ describe('promotion', () => {
 	});
 
 	it('goes on when nothing is left to compare, and stops on a failed comparison', () => {
-		expect(run({ gate: { outputs: { sha: HEAD, compat: '' } }, production: served })).toMatchObject(
-			{ compat: 'skipped', production: 'success', record: 'success' }
-		);
+		expect(
+			run({ gate: { outputs: { sha: HEAD, compat: 'none' } }, production: served })
+		).toMatchObject({ compat: 'skipped', production: 'success', record: 'success' });
 		expect(run({ ...GATED, production: served })).toMatchObject({
 			compat: 'success',
 			production: 'success',
@@ -291,6 +291,21 @@ describe('promotion', () => {
 				production: 'skipped',
 				record: 'skipped'
 			});
+	});
+
+	it('fails the comparison when the gate handed over no live commit', () => {
+		expect(run({ gate: { outputs: { sha: HEAD } } }).compat).toBe('success');
+		const script = promote.jobs.compat?.steps?.find((step) => step.env?.LIVE)?.run;
+		const compare = (LIVE: string) =>
+			spawnSync('bash', ['-c', `bun() { echo "$CONVEX_COMPAT_BASE"; }\n${script}`], {
+				env: { PATH: process.env.PATH, LIVE },
+				encoding: 'utf8'
+			});
+		expect(compare('').status).not.toBe(0);
+		expect(compare(`${HEAD} ${BASE}`)).toMatchObject({
+			status: 0,
+			stdout: [HEAD, BASE].map((sha) => `Comparing with ${sha}\n${sha}\n`).join('')
+		});
 	});
 
 	it('deploys nothing after a refusal', () => {

@@ -10,7 +10,7 @@ import {
 	repository,
 	type WorkflowRun
 } from '../scripts/required-checks.ts';
-import { recordedEntries, stageState, stateList } from './alchemy-cli.ts';
+import { recordedEntries, stageState, stateList, type StateList } from './alchemy-cli.ts';
 import { REPO_ROOT } from './app.ts';
 import { isRecord } from './probe.ts';
 import { STACK_NAME, type Hosting } from './product.ts';
@@ -27,8 +27,6 @@ const TEST = /\.test\.ts$|(^|\/)__tests__\//;
 const RECORDS_READ = 30;
 
 export class Refusal extends Error {}
-
-const short = (commit: string) => commit.slice(0, 8);
 
 export interface LiveRelease {
 	readonly web: string;
@@ -63,13 +61,17 @@ export function liveRelease(
 }
 
 export async function readLiveRelease(
-	env: NodeJS.ProcessEnv,
-	stage: string
+	stage: string,
+	list: StateList,
+	read: (stage: string) => Promise<unknown>
 ): Promise<LiveRelease | undefined> {
-	const recorded = (await recordedEntries(stateList(env))).map((name) => name.trim());
+	const recorded = (await recordedEntries(list)).map((name) => name.trim());
 	if (!recorded.includes(`${STACK_NAME}/${stage}/`)) return undefined;
-	return liveRelease(await stageState(env, stage), stage, stageHosting(stage));
+	return liveRelease(await read(stage), stage, stageHosting(stage));
 }
+
+export const recordedRelease = (env: NodeJS.ProcessEnv, stage: string) =>
+	readLiveRelease(stage, stateList(env), (name) => stageState(env, name));
 
 export const liveCommits = (live: LiveRelease | undefined): string[] =>
 	live ? [...new Set([live.web, live.functions ?? live.web])] : [];
@@ -335,9 +337,12 @@ export const comparisonBases = (
 	hosting: Partial<Hosting>
 ) => (hosting.backend === undefined ? [] : liveCommits(live).filter((each) => each !== commit));
 
+export const gateOutputs = (commit: string, bases: readonly string[]) =>
+	`sha=${commit}\ncompat=${bases.join(' ') || 'none'}\n`;
+
 async function gate(env: NodeJS.ProcessEnv): Promise<void> {
 	const history = gitHistory(REPO_ROOT);
-	const live = await readLiveRelease(env, STAGE);
+	const live = await recordedRelease(env, STAGE);
 	if (live && live.functions === undefined && stageHosting(STAGE).backend !== undefined)
 		console.log('The stack state names no commit for the live functions yet.');
 	const commit = await promotable(
@@ -350,12 +355,12 @@ async function gate(env: NodeJS.ProcessEnv): Promise<void> {
 		history
 	);
 	const text = await summary(commit, live, history);
-	console.log(text);
+	console.log(`${commit} may go live.`);
 	if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
 	if (env.GITHUB_OUTPUT)
 		appendFileSync(
 			env.GITHUB_OUTPUT,
-			`sha=${commit}\ncompat=${comparisonBases(commit, live, stageHosting(STAGE)).join(' ')}\n`
+			gateOutputs(commit, comparisonBases(commit, live, stageHosting(STAGE)))
 		);
 }
 

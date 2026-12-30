@@ -68,7 +68,7 @@ jobs:
   compat:
     name: Compare the Convex functions with the live release
     needs: gate
-    if: needs.gate.outputs.compat != ''
+    if: needs.gate.outputs.compat != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -85,6 +85,7 @@ jobs:
         env:
           LIVE: ${{ needs.gate.outputs.compat }}
         run: |
+          : "${LIVE:?The gate named no live commit.}"
           for commit in $LIVE; do
             echo "Comparing with $commit"
             CONVEX_COMPAT_BASE="$commit" bun run check:convex-compat || exit 1

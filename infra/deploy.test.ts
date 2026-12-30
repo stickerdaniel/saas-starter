@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { ALCHEMY_CLI } from './alchemy-cli.ts';
-import { deploy, type EntryDeps, type PullRequestState } from './deploy.ts';
+import { deploy, processDeps, type EntryDeps, type PullRequestState } from './deploy.ts';
 import type { HostObject } from './preview-host.ts';
 import { PRODUCT } from './product.ts';
 import { RUN_KEY_ACTIONS, runKeyProps } from './run-key.ts';
@@ -31,6 +31,12 @@ function entry(
 		engineObjects: () => [],
 		pullRequest: async () => pullRequest,
 		remoteTip,
+		liveRelease: async () => {
+			throw new Error('Only a promotion reads the live release.');
+		},
+		contains: () => {
+			throw new Error('Only a promotion compares commits.');
+		},
 		onDeployAttempt: () => {
 			attempted = true;
 		},
@@ -313,6 +319,58 @@ describe('deploy entry', () => {
 		const { deps, alchemy } = entry({}, undefined, async () => NEWER);
 		expect(await deploy(['--stage', 'prod'], deps, sameOrigin)).toBe(0);
 		expect(alchemy()?.env.DEPLOY_SHA).toBe(SHA);
+	});
+
+	describe('of a promotion', () => {
+		const [LIVE, FUNCTIONS] = ['a'.repeat(40), 'b'.repeat(40)];
+		const promotion = (...contained: string[]) => {
+			const given = entry({ DEPLOY_PROMOTION: '1' }, undefined, async () => NEWER);
+			const deps: EntryDeps = {
+				...given.deps,
+				liveRelease: async () => ({ web: LIVE, functions: FUNCTIONS }),
+				contains: async (commit, ancestor) => commit === SHA && contained.includes(ancestor)
+			};
+			return { ...given, start: () => deploy(['--stage', 'prod'], deps, sameOrigin) };
+		};
+
+		it('starts for a commit that contains both live commits, behind the tip of main', async () => {
+			const { start, alchemy } = promotion(LIVE, FUNCTIONS);
+			expect(await start()).toBe(0);
+			expect(alchemy()?.env.DEPLOY_SHA).toBe(SHA);
+		});
+
+		it.each([
+			['web app', FUNCTIONS, LIVE],
+			['functions', LIVE, FUNCTIONS]
+		])('starts nothing and fails for one older than the live %s', async (_part, has, lacks) => {
+			const { start, runs, logs, deployAttempted } = promotion(has);
+			expect(await start()).toBe(1);
+			expect(runs).toEqual([]);
+			expect(deployAttempted()).toBe(false);
+			expect(logs.join('\n')).toContain(lacks);
+		});
+	});
+
+	it.each([
+		['ahead', 0],
+		['identical', 0],
+		['behind', 1],
+		['diverged', 1]
+	])('reads the answer %s of the compare API as exit %d', async (status, exit) => {
+		const fetched = spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
+			expect(url).toEndWith(`/compare/${'a'.repeat(40)}...${SHA}`);
+			return Response.json({ status });
+		}) as unknown as typeof fetch);
+		try {
+			const { deps } = entry({ DEPLOY_PROMOTION: '1' });
+			const { contains } = processDeps({ GITHUB_REPOSITORY: 'owner/repo', GITHUB_TOKEN: 'token' });
+			const liveRelease = async () => ({ web: 'a'.repeat(40), functions: undefined });
+			expect(
+				await deploy(['--stage', 'prod'], { ...deps, contains, liveRelease }, sameOrigin)
+			).toBe(exit);
+		} finally {
+			fetched.mockRestore();
+		}
 	});
 
 	it('refuses a conflicting production origin before any child starts', async () => {
