@@ -28,6 +28,7 @@
 		ActiveUploads,
 		activeUploadsContext,
 		guardLinkClicksDuringNavigation,
+		guardUnloadDuringNavigation,
 		shouldBlockNavigation,
 		deployReloadTarget
 	} from '#lib/hooks/active-uploads.svelte.ts';
@@ -126,11 +127,17 @@
 	});
 
 	// The guard above never runs for a link clicked while another navigation is
-	// still under way; this covers that click.
+	// still under way, nor for a page that goes away then; these cover both.
 	$effect(() =>
 		guardLinkClicksDuringNavigation(document, {
 			navigating: () => navigating.to !== null,
 			currentUrl: () => new URL(page.url.href),
+			uploads: activeUploads
+		})
+	);
+	$effect(() =>
+		guardUnloadDuringNavigation(window, {
+			navigating: () => navigating.to !== null,
 			uploads: activeUploads
 		})
 	);

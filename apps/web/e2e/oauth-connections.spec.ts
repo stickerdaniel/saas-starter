@@ -24,12 +24,20 @@ import { test } from './utils/test';
 test.use({ storageState: { cookies: [], origins: [] } });
 test.beforeAll(resetRegistrationLimit);
 
+// On the local dev server at load 80 of 32 cores, connecting a client and loading the apps tab
+// took the first 30 s.
+test.describe.configure({ timeout: 90_000 });
+
 const firstPage = { paginationOpts: { cursor: null, numItems: 20 } };
 
 async function openAppsTab(page: Page) {
 	await page.goto('/app/settings?tab=apps');
-	await expect(page.locator('html[data-hydrated]')).toBeAttached();
-	return page.getByRole('tabpanel', { name: 'Apps' });
+	await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 });
+	const tab = page.getByRole('tabpanel', { name: 'Apps' });
+	await expect(
+		tab.getByRole('listitem').or(tab.getByText('No connected apps')).first()
+	).toBeVisible({ timeout: 30_000 });
+	return tab;
 }
 
 const connection = (page: Page, name: string) =>

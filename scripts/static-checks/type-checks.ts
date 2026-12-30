@@ -11,9 +11,9 @@ import {
 } from './layout';
 import { formatPathForDiagnostic, isMissingPathError, REPO_ROOT, toPosix } from './paths';
 import { runCommand } from './process';
-import { fail, note, printHeader } from './report';
+import { fail, note, runEveryPart } from './report';
 import { TYPE_CHECKS } from './routes';
-import { commandLine, type CheckRun } from './run';
+import { commandLine, runStep, type CheckRun } from './run';
 
 export function typeRuns<O extends Owner>(
 	layout: CheckLayout<O>,
@@ -33,18 +33,12 @@ export function typeRuns<O extends Owner>(
 	return [...runs.values()];
 }
 
-/**
- * The type project configs, repository-relative, in the order the type checks run. With
- * `filesFor`, only those of the projects a scoped run starts.
- */
-export function typeProjectConfigs<O extends Owner>(
-	layout: CheckLayout<O>,
-	filesFor?: (check: TypeCheck) => readonly string[]
-): string[] {
+/** The type project configs, repository-relative, in the order the type checks run. */
+export function typeProjectConfigs<O extends Owner>(layout: CheckLayout<O>): string[] {
 	return [
 		...new Set(
 			TYPE_CHECKS.flatMap((check) =>
-				typeRuns(layout, check, filesFor?.(check)).map(
+				typeRuns(layout, check).map(
 					(project) => layout.owners[project.runsIn].directory + project.config
 				)
 			)
@@ -56,19 +50,17 @@ export function typeProjectConfigs<O extends Owner>(
  * A project beside its own bun.lock, such as the deploy stack, is outside the root install.
  * Without its packages, TypeScript reports every import of them instead of the cause.
  */
-function assertTypeProjectsInstalled<O extends Owner>({ layout, ledger, ...run }: CheckRun<O>) {
-	const configs = typeProjectConfigs(
-		layout,
-		run.scopedMode ? (check) => ledger.filesFor(check) : undefined
+function assertTypeProjectInstalled<O extends Owner>(
+	{ owners }: CheckLayout<O>,
+	project: TypeProject<O>
+) {
+	const directory = path.posix.dirname(owners[project.runsIn].directory + project.config);
+	const installs = (entry: string) => existsSync(path.join(REPO_ROOT, directory, entry));
+	if (!installs('bun.lock') || installs('node_modules')) return;
+	fail(
+		`${directory}/ has its own bun.lock, but its packages are not installed.`,
+		`  Run \`bun install --frozen-lockfile --cwd ${directory}\`, then retry.`
 	);
-	for (const directory of new Set(configs.map((config) => path.posix.dirname(config)))) {
-		const installs = (entry: string) => existsSync(path.join(REPO_ROOT, directory, entry));
-		if (!installs('bun.lock') || installs('node_modules')) continue;
-		fail(
-			`${directory}/ has its own bun.lock, but its packages are not installed.`,
-			`  Run \`bun install --frozen-lockfile --cwd ${directory}\`, then retry.`
-		);
-	}
 }
 
 /**
@@ -175,13 +167,14 @@ function typeCheckRunner<O extends Owner>(run: CheckRun<O>) {
 		env?: NodeJS.ProcessEnv
 	): Promise<boolean> => {
 		const projects = typeRuns(run.layout, check, run.scopedMode ? files : undefined);
-		for (const project of projects) {
+		await runEveryPart(projects, async (project) => {
 			const key = `${project.runsIn}\0${project.args.join('\0')}`;
-			if (ranTypeProjects.has(key)) continue;
+			if (ranTypeProjects.has(key)) return;
 			ranTypeProjects.add(key);
+			assertTypeProjectInstalled(run.layout, project);
 			const [bun, args, { cwd }] = commandLine(run.layout, project);
 			await runCommand(bun, args, env ? { cwd, env } : { cwd });
-		}
+		});
 		return projects.length > 0;
 	};
 }
@@ -194,7 +187,6 @@ function typeCheckRunner<O extends Owner>(run: CheckRun<O>) {
  * note. The pre-commit hook is `--staged --scope lint` and never reaches this.
  */
 async function checkTypeCoverage<O extends Owner>(run: CheckRun<O>): Promise<void> {
-	printHeader(run.step++, 'Type project coverage');
 	const sources = run.ledger.typeSources();
 	const configs = typeProjectConfigs(run.layout);
 	const untyped = await filesOutsideTypeProjects(sources, configs);
@@ -211,7 +203,6 @@ async function checkTypeCoverage<O extends Owner>(run: CheckRun<O>): Promise<voi
 		);
 	}
 	note(`${sources.length} named source file(s) are read by a type-checked project`);
-	note('\n');
 }
 
 /** The type checks after svelte-check and create-saas-starter, in the order they run. */
@@ -238,17 +229,17 @@ const PROJECT_TYPE_STEPS = [
 export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
 	const { layout, ledger, scopedMode } = run;
 	const runTypeCheck = typeCheckRunner(run);
-	assertTypeProjectsInstalled(run);
-	if (scopedMode && run.scope === 'types') await checkTypeCoverage(run);
+	if (scopedMode && run.scope === 'types') {
+		await runStep(run, 'Type project coverage', () => checkTypeCoverage(run));
+	}
 
 	// Type checking needs the built emails
-	printHeader(run.step++, 'Build emails');
-	await runCommand(...commandLine(layout, layout.tasks['build-emails']));
-	ledger.ran('build-emails');
-	note('\n');
+	await runStep(run, 'Build emails', async () => {
+		await runCommand(...commandLine(layout, layout.tasks['build-emails']));
+		ledger.ran('build-emails');
+	});
 
-	printHeader(run.step++, 'Type checking');
-	{
+	await runStep(run, 'Type checking', async () => {
 		const files = ledger.filesFor('svelte-check');
 		// TypeScript 7 (`@typescript/native`) checks the svelte2tsx output about twice as
 		// fast. `typescript` stays 6 for tools that need its JS API (#726). Plain `--tsgo`
@@ -267,13 +258,11 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			// type-checks the whole project.
 			ledger.ran('svelte-check', 'project');
 		}
-	}
-	note('\n');
+	});
 
 	// create-saas-starter has a separate NodeNext project and also owns the shared
 	// Windows process helper. App svelte-check deliberately excludes the package.
-	printHeader(run.step++, 'create-saas-starter type checking');
-	{
+	await runStep(run, 'create-saas-starter type checking', async () => {
 		const files = ledger.filesFor('cli-types');
 		if (run.creatorState === 'absent') {
 			note('Generated project has no creator package');
@@ -284,24 +273,23 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			note('No create-saas-starter TypeScript inputs to check');
 			ledger.ran('cli-types', 0);
 		}
-	}
-	note('\n');
+	});
 
 	for (const { check, title, none } of PROJECT_TYPE_STEPS) {
-		printHeader(run.step++, title);
-		const files = ledger.filesFor(check);
-		if ((!scopedMode || files.length > 0) && (await runTypeCheck(check, files))) {
-			ledger.ran(check, 'project');
-		} else {
-			note(none);
-			ledger.ran(check, 0);
-		}
-		note('\n');
+		await runStep(run, title, async () => {
+			const files = ledger.filesFor(check);
+			if ((!scopedMode || files.length > 0) && (await runTypeCheck(check, files))) {
+				ledger.ran(check, 'project');
+			} else {
+				note(none);
+				ledger.ran(check, 0);
+			}
+		});
 	}
 
 	// Validate through the public constructor without credentials or remote operations.
-	printHeader(run.step, 'Autumn config');
-	await runCommand(...commandLine(layout, layout.tasks['Autumn config']));
-	ledger.ran('Autumn config');
-	note('\n');
+	await runStep(run, 'Autumn config', async () => {
+		await runCommand(...commandLine(layout, layout.tasks['Autumn config']));
+		ledger.ran('Autumn config');
+	});
 }

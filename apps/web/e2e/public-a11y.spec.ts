@@ -20,8 +20,12 @@ const pages = [
  */
 async function waitForHydratedDocument(page: Page) {
 	await expect(page.locator('#main-content')).toBeVisible();
-	await expect(page.locator('#svelte-announcer')).toBeAttached();
+	await expect(page.locator('#svelte-announcer')).toBeAttached({ timeout: 30_000 });
 }
+
+// On the local dev server at load 53 of 32 cores, the first landing visit took 21 s to load
+// and more than 5 s to hydrate.
+test.describe.configure({ timeout: 90_000 });
 
 for (const theme of ['light', 'dark'] as const) {
 	test.describe(`Accessibility - Public Pages (${theme})`, () => {

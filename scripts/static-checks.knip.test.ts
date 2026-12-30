@@ -600,6 +600,55 @@ describe('indexed source overlay', () => {
 });
 
 describe('Knip static-check CLI behavior', { concurrent: false }, () => {
+	it('reports every failed step in one run and ends with the first failure', () => {
+		const checkout = createCheckerClone();
+		const eslint = { command: 'bun', args: ['eslint', LINTED_SOURCE] };
+		const knip = { command: 'bun', args: ['run', 'knip', '--no-progress'] };
+		const types = { command: 'bun', args: ['run', 'check'] };
+		checkout.env.GITHUB_ACTIONS = 'false';
+		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify([
+			{ ...eslint, status: 21, stdout: 'the lint error\n' },
+			{ ...knip, status: 22, stdout: 'the unused export\n' },
+			{ ...types, status: 23, stdout: 'the type error\n' }
+		]);
+		try {
+			writeFileSync(path.join(checkout.repository, LINTED_SOURCE), 'export const fixture = 1;\n');
+			const result = runChecker(checkout, ['--ci', LINTED_SOURCE]);
+			const output = `${result.stdout}${result.stderr}`;
+
+			expect(result.status, output).toBe(21);
+			expect(result.stdout).toMatch(
+				/the lint error[^]*Workspace graph[^]*the unused export[^]*the type error[^]*Autumn config/
+			);
+			expect(result.stderr).toMatch(/Failed: ESLint, tooling knip, Type checking\n$/);
+			expect(output).not.toContain('All checks passed!');
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}, 45_000);
+
+	it('runs every type project beside a failed one and a missing deploy stack install', () => {
+		const checkout = createCheckerClone();
+		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
+			...APP_TYPES,
+			status: 24
+		});
+		try {
+			writeFileSync(path.join(checkout.repository, 'infra/bun.lock'), '{}\n');
+			const result = runChecker(checkout, ['--ci', '--scope', 'types']);
+			const output = `${result.stdout}${result.stderr}`;
+
+			expect(result.status, output).toBe(24);
+			expect(result.stderr).toContain('bun install --frozen-lockfile --cwd infra');
+			expect(result.stderr).toMatch(/Failed: Type checking, Deploy stack type checking\n$/);
+			expect(
+				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
+			).toContainEqual({ command: 'bun', args: ['run', 'check'], cwd: 'packages/ui' });
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}, 45_000);
+
 	it('propagates local Autumn validation failures without dispatching a remote preview', () => {
 		const checkout = createCheckerClone();
 		const validation = { command: 'bun', args: ['scripts/check-autumn-config.ts'] };
