@@ -179,6 +179,7 @@ async function coreReset(body: unknown) {
 			],
 			session: [],
 			account: [],
+			oauthResource: [],
 			verification: [
 				{
 					id: 'verification-1',

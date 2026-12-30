@@ -20,16 +20,23 @@ describe('consentDestination', () => {
 		});
 	});
 
-	it('names an app on this device for loopback hosts and custom schemes', () => {
-		for (const redirectUri of [
-			'http://127.0.0.1:43111/callback',
-			'http://127.8.9.10/callback',
-			'http://[::1]:43111/callback',
-			'http://localhost:3000/callback',
-			'cursor://anysphere.cursor-mcp/oauth/callback'
-		]) {
-			expect(destinationOf(redirectUri), redirectUri).toEqual({ kind: 'device' });
-		}
+	it.each([
+		'http://127.0.0.1:43111/callback',
+		'http://127.8.9.10/callback',
+		'http://[::1]:43111/callback',
+		'http://localhost:3000/callback',
+		'claude://claude.ai/mcp-auth-callback/sdk',
+		'cursor://anysphere.cursor-mcp/oauth/callback',
+		'CURSOR://anysphere.cursor-mcp/oauth/callback',
+		'vscode://publisher.extension/callback',
+		'vscode-insiders://publisher.extension/callback',
+		'vscodium://publisher.extension/callback',
+		'warp://mcp/oauth2callback',
+		'warppreview://mcp/oauth2callback',
+		'com.example.app:/oauth2redirect',
+		'com.example-company.app2:/oauth/callback'
+	])('names an app on this device for %s', (redirectUri) => {
+		expect(destinationOf(redirectUri).kind).toBe('device');
 	});
 
 	it('names the host of a name that only looks like loopback', () => {
@@ -45,18 +52,18 @@ describe('consentDestination', () => {
 		expect(destinationOf('not a url')).toEqual({ kind: 'unknown' });
 	});
 
-	it('knows no destination for a scheme that can open a website', () => {
-		for (const redirectUri of [
-			'web+app://callback.example/oauth',
-			'matrix://callback.example/oauth',
-			'googlechromes://callback.example/oauth',
-			'x-safari-https://callback.example/oauth',
-			'firefox://open-url/?url=https%3A%2F%2Fcallback.example',
-			'microsoft-edge://callback.example/oauth',
-			'intent://callback.example/oauth',
-			'ddgQuickLink://callback.example/oauth'
-		]) {
-			expect(destinationOf(redirectUri), redirectUri).toEqual({ kind: 'unknown' });
-		}
+	it.each([
+		'unlisted://oauth/callback',
+		'cursor-other://oauth/callback',
+		'my-cursor://oauth/callback',
+		'com.:/oauth/callback',
+		'com.example.app://callback.example/oauth',
+		'com.example.app:/.//callback.example/oauth',
+		'com.example.app:callback',
+		'web+com.example.app:/oauth/callback',
+		'googlechromes://callback.example/oauth',
+		'mailto:someone@callback.example'
+	])('knows no destination for %s', (redirectUri) => {
+		expect(destinationOf(redirectUri)).toEqual({ kind: 'unknown' });
 	});
 });

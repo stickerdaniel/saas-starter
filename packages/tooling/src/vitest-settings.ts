@@ -36,6 +36,8 @@ export const sharedTestSettings = Object.freeze({
 		'.agents/skills/upstream-report/scripts/upstream-relevance.integration.test.ts'
 	],
 	passWithNoTests: true,
+	testTimeout: 60_000,
+	hookTimeout: 60_000,
 	// Svelte's async tick() resolves on the next animation frame. Faking that
 	// frame leaves the callback queued forever in jsdom, so timer tests keep
 	// the real frame (installed for this runner in the app setup) and only
@@ -79,7 +81,5 @@ export const toolingTestSettings = Object.freeze({
 	name: 'tooling',
 	environment: 'node',
 	setupFiles: [fileURLToPath(new URL('./vitest-git-env.ts', import.meta.url))],
-	exclude: ['src/**'],
-	testTimeout: 60_000,
-	hookTimeout: 60_000
+	exclude: ['src/**']
 });

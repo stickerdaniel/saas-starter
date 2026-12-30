@@ -3,7 +3,6 @@ name: Required Checks
 on:
   workflow_run:
     workflows:
-      - Actionlint
       - Changelog
       - Check Attribution
       - create-saas-starter
@@ -14,6 +13,8 @@ on:
       - Preview Cleanup
       - Publish eslint-plugin-saas-starter
       - Reduced Export
+      - Release PR create-saas-starter
+      - Release PR eslint-plugin-saas-starter
       - Require English PR Metadata
       - Require Regression Guard
       - Self-hosted Rehearsal

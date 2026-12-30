@@ -33,7 +33,7 @@ Staging is a stage of its own with a production build, its own web app and its o
 
 1. Choose the environment. With the Worker target, `preview` works. A self-hosted production needs an environment `staging` of its own ([Staging on a Docker host](self-hosted.md#staging-on-a-docker-host)). `production` is refused.
 2. Keep `SITE_URL` out of the repository variables. Staging would otherwise report the address of production. Without the variable, the Worker answers on `https://<name>-staging.<WORKERS_SUBDOMAIN>.workers.dev`. Keep the PostHog and Sentry values out of them too, and out of the named environment unless they name projects of staging: its build takes the values it finds, and its events would land in the project of production.
-3. Set the variable to the environment of step 1, for example `gh variable set DEPLOY_STAGING --body preview`.
+3. Enable issues in the repository, because [`Release Status`](#waiting-changes) reports waiting commits there. Then set the variable to the environment of step 1, for example `gh variable set DEPLOY_STAGING --body preview`.
 4. Merge a change. The first deploy creates the backend and stops with `Missing required Convex environment variables: ...`. Set the listed variables on the deployment `staging`, without `AUTH_E2E_TEST_SECRET` and `PREVIEW_ADMIN_PASSWORD`, then rerun the job.
 5. Create the first admin as in [First Admin](#first-admin), on Convex Cloud with `--deployment staging` in place of `--prod`. When the environment names another Convex project than your checkout, write `--deployment <project-slug>:staging`.
 
@@ -46,7 +46,7 @@ Open Actions > Promote > Run workflow on `main`, or run `gh workflow run promote
 - It ran on staging, and every workflow of its push to `main` passed. For an [urgent fix](#urgent-fix), the green checks of its pull request count instead.
 - No Convex function that the live web app calls is missing from it.
 
-A newer push to `main` cancels the tests of the commit before it. Such a commit is refused, and the message names the newest tested commit that contains it. The summary of the run lists the pull requests that go live and new migration files. GitHub shows the commits of `staging` and `production` under Deployments.
+A newer push to `main` cancels the tests of the commit before it. Such a commit is refused, and the message names the newest tested commit that contains it. The summary of the run lists the pull requests that go live and new migration files. GitHub shows the commits of `staging` and `production` under Deployments. The first promotion creates the state store of Alchemy when the Cloudflare account of production has none.
 
 A change in two steps, such as an optional field that becomes required, needs two promotions. Merge the second step after the first one is live. When both steps already wait and the first one never ran on staging, the function comparison refuses every later commit. Put the removed function back in a new commit, promote it, then remove the function again.
 
@@ -54,14 +54,22 @@ A promotion that stops after the Convex push leaves new functions beside the old
 
 "Re-run failed jobs" keeps the function comparison of the first attempt. When another commit went live in between, the deploy stops and asks for a new run.
 
-A promotion whose probe failed is live without a record under Deployments. `/_app/version.json` on production names the commit that is served.
+A promotion whose deploy or probe failed can be live without a record under Deployments. `/_app/version.json` on production names the commit that is served. Promote the commit of that promotion again, or a newer one.
+
+After an update of Alchemy on `main`, a commit without that update can stop in the deploy with `newer than this Alchemy's`. The live site stays as it is. Promote a commit that contains the update. When previews and production share one Cloudflare account, the preview of the update can already cause this stop. Merge the update first, then promote.
+
+### Waiting changes
+
+The workflow [`Release Status`](../../.github/workflows/release-status.yml) runs every 6 hours and after each promotion. It compares `main` with the last record of `production` under Deployments, so a promotion whose probe failed still counts as waiting. When a commit waits longer than 24 hours, it opens the issue `Merged changes wait for production`, which lists the waiting commits with their pull requests and links `Promote`. The issue goes to the person who merged the oldest of them. A later run updates the list, and closes the issue once no commit waits longer than the limit. For another limit, run `gh workflow run release-status.yml -f hours=<number>`.
+
+Before the first promotion, the list starts at the first recorded staging deploy, so commits that landed before it are missing. While neither staging nor production has a recorded deploy, the workflow reports nothing.
 
 ### Urgent fix
 
 When everything on `main` may go live, merge the fix and promote its commit. When something on `main` is unfinished:
 
 1. Push a temporary branch at the live commit, which `/_app/version.json` on production names. After a promotion that stopped behind the Convex push, start at the commit of that promotion.
-2. Open the pull request of the fix against that branch. All checks run on the live version plus the fix.
+2. Open the pull request of the fix against that branch. All checks run on the live version plus the fix. When `main` has a newer `alchemy` in `infra/package.json`, take that update into the fix branch.
 3. Wait until the status `required` is green on the fix commit. Then change the base of the pull request to `main`. On a conflict, merge `main` into the fix branch and solve it there.
 4. Merge with "Create a merge commit". A squash puts another commit on `main`, and the button refuses the fix.
 5. Promote the fix commit. The head of the pull request is refused once it contains a merge of `main`.
@@ -71,7 +79,7 @@ This way skips staging, because the checks of the pull request count. A project 
 
 ### Turn it off
 
-Check which merged commits still wait, because the next merge puts all of them live. Then delete the variable: `gh variable delete DEPLOY_STAGING`. The staging stage keeps running with its data and its crons until you remove its web app and its backend by hand.
+Check which merged commits still wait, because the next merge puts all of them live. Then delete the variable: `gh variable delete DEPLOY_STAGING`. Close an open issue `Merged changes wait for production` by hand, because `Release Status` stops too. After turning staging on again, promote once: until then, that issue also lists the commits that went live by themselves. The staging stage keeps running with its data and its crons until you remove its web app and its backend by hand.
 
 ## First Admin
 

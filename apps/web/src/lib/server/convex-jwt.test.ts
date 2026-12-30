@@ -103,7 +103,10 @@ describe('resolveConvexToken', () => {
 			tokenResponse: { ok: true, token }
 		});
 		await expect(resolveConvexToken(event)).resolves.toBe(token);
-		expect(fetch).toHaveBeenCalledWith('/api/auth/convex/token', expect.anything());
+		expect(fetch).toHaveBeenCalledWith(
+			'/api/auth/convex/token?disableRefresh=true',
+			expect.anything()
+		);
 	});
 
 	it('mirrors the re-minted JWT as a cookie with maxAge from the exp claim', async () => {
@@ -332,7 +335,10 @@ describe('the token mint', () => {
 		);
 
 		await expect(resolveConvexToken(event)).resolves.toBe(token);
-		expect(fetch).toHaveBeenCalledWith('/api/auth/convex/token', expect.anything());
+		expect(fetch).toHaveBeenCalledWith(
+			'/api/auth/convex/token?disableRefresh=true',
+			expect.anything()
+		);
 		expect(globalFetch).not.toHaveBeenCalled();
 		globalFetch.mockRestore();
 	});

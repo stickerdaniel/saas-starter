@@ -37,7 +37,8 @@ export function defaultReply(spawned: SpawnRequest): Reply {
 		request.args.some(
 			(arg) =>
 				arg.startsWith('aiChat/activityMigration:') ||
-				arg.startsWith('organizations/provisioningMigration:')
+				arg.startsWith('organizations/provisioningMigration:') ||
+				arg.startsWith('visitors/sessionDataMigration:')
 		)
 	) {
 		return { stdout: JSON.stringify({ version: 1, status: 'complete', processed: 0 }) };

@@ -20,8 +20,11 @@
  * load time in `vi.hoisted`, which runs before the test file's imports.
  */
 export async function preloadModules(modules: Record<string, () => Promise<unknown>>) {
-	// Importing a test file would register its tests in the caller.
-	const entries = Object.entries(modules).filter(([path]) => !/\.test\.[jt]s$/u.test(path));
+	// Importing a test file would register its tests in the caller. `betterAuth/auth.ts` is the
+	// config of the Better Auth CLI: importing it starts an auth instance without a Convex runtime.
+	const entries = Object.entries(modules).filter(
+		([path]) => !/\.test\.[jt]s$|\/betterAuth\/auth\.ts$/u.test(path)
+	);
 	const loaded = await Promise.allSettled(entries.map(([, load]) => load()));
 	return Object.fromEntries(
 		entries.map(([path], index) => {

@@ -77,7 +77,7 @@ jobs:
       - name: Compose the release notes
         id: notes
         if: steps.version.outputs.publish == 'true'
-        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+        uses: stickerdaniel/release-captain@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
         with:
           check: release-notes
           release-version: ${{ steps.version.outputs.version }}
@@ -182,13 +182,13 @@ jobs:
           npm publish "$tarball" --access public --tag "$DIST_TAG" --ignore-scripts --registry https://registry.npmjs.org/
           echo "Published eslint-plugin-saas-starter@$VERSION with dist-tag $DIST_TAG" >> "$GITHUB_STEP_SUMMARY"
 
-  # Holds the only write token and runs no repository code. The shared job tags
+  # Holds the only contents write token and runs no repository code. The shared job tags
   # the published commit and releases the notes the pack job recorded.
   github-release:
     needs: [pack, publish]
     permissions:
       contents: write
-    uses: stickerdaniel/pr-guardrails/.github/workflows/github-release.yml@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+    uses: stickerdaniel/release-captain/.github/workflows/github-release.yml@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
     with:
       tag: eslint-plugin-saas-starter@${{ needs.pack.outputs.version }}
       commit: ${{ github.sha }}
@@ -197,3 +197,15 @@ jobs:
       notes-sha256: ${{ needs.pack.outputs.notes-sha256 }}
       latest: 'false'
       prerelease: ${{ needs.pack.outputs.dist-tag != 'latest' }}
+
+  thanks:
+    needs: [pack, github-release]
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: stickerdaniel/release-captain/.github/workflows/thanks.yml@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
+    with:
+      tag: eslint-plugin-saas-starter@${{ needs.pack.outputs.version }}
+      version: ${{ needs.pack.outputs.version }}
+      project: eslint-plugin-saas-starter
+      changelog: packages/eslint-plugin/CHANGELOG.md

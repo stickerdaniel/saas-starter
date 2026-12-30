@@ -1,7 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import type { WorkflowRun } from '../scripts/required-checks.ts';
 import { STACK_NAME } from './product.ts';
 import {
@@ -18,46 +15,20 @@ import {
 	type LiveRelease
 } from './promotion.ts';
 import answers from './tests/fixtures/promotion-answers.json';
-import { removeTempDirs, tempDir } from './tests/temp-dirs.ts';
+import {
+	answerGithub,
+	gitRepository,
+	REPOSITORY,
+	type GitRepository
+} from './tests/release-history.ts';
+import { removeTempDirs } from './tests/temp-dirs.ts';
 
 const HOSTING = { web: 'cloudflare', backend: 'cloud' } as const;
-const REPOSITORY = 'owner/repo';
-const HOUR = 3_600_000;
 
-let cwd: string;
-let clock = Date.UTC(2026, 11, 29);
-const git = (...args: string[]) =>
-	execFileSync('git', args, {
-		cwd,
-		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'pipe'],
-		env: {
-			PATH: process.env.PATH,
-			HOME: cwd,
-			GIT_CONFIG_NOSYSTEM: '1',
-			GIT_AUTHOR_NAME: 'a',
-			GIT_AUTHOR_EMAIL: 'a@example.test',
-			GIT_COMMITTER_NAME: 'a',
-			GIT_COMMITTER_EMAIL: 'a@example.test',
-			GIT_AUTHOR_DATE: new Date(clock).toISOString(),
-			GIT_COMMITTER_DATE: new Date(clock).toISOString()
-		}
-	}).trim();
-
-function commit(file: string, text = file): string {
-	clock += HOUR;
-	execFileSync('mkdir', ['-p', path.dirname(path.join(cwd, file))]);
-	writeFileSync(path.join(cwd, file), text);
-	git('add', '.');
-	git('commit', '-qm', file);
-	return git('rev-parse', 'HEAD');
-}
-
-const merge = (branch: string) => {
-	clock += HOUR;
-	git('merge', '-q', '--no-ff', '-m', `Merge ${branch}`, branch);
-	return git('rev-parse', 'HEAD');
-};
+let repo: GitRepository;
+const git = (...args: string[]) => repo.git(...args);
+const commit = (file: string) => repo.commit(file);
+const merge = (branch: string) => repo.merge(branch);
 
 /** main: older, live, unfinished, merged, next. fix leaves live, takes in main, and is merged. */
 let line: Record<
@@ -67,8 +38,7 @@ let line: Record<
 let history: History;
 
 beforeAll(async () => {
-	cwd = await tempDir('promotion-');
-	git('init', '-q', '-b', 'main');
+	repo = await gitRepository('promotion-');
 	const older = commit('older');
 	const live = commit('live');
 	git('switch', '-qc', 'fix');
@@ -84,7 +54,7 @@ beforeAll(async () => {
 	const unmerged = commit('unmerged');
 	git('switch', '-q', 'main');
 	line = { older, live, unfinished, fix, fixHead, merged, next, unmerged };
-	history = gitHistory(cwd);
+	history = gitHistory(repo.cwd);
 });
 afterAll(removeTempDirs);
 
@@ -130,34 +100,7 @@ function answer(url: URL): unknown {
 }
 
 beforeEach(() => {
-	const saved = {
-		GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY,
-		GH_TOKEN: process.env.GH_TOKEN
-	};
-	Object.assign(process.env, { GITHUB_REPOSITORY: REPOSITORY, GH_TOKEN: 'token' });
-	const fetched = spyOn(globalThis, 'fetch').mockImplementation((async (input: string) => {
-		const url = new URL(input);
-		const page = Number(url.searchParams.get('page') ?? '1');
-		const size = Number(url.searchParams.get('per_page') ?? '30');
-		const slice = (items: readonly unknown[]) => items.slice((page - 1) * size, page * size);
-		const body = answer(url);
-		return Response.json(
-			Array.isArray(body)
-				? slice(body)
-				: Object.fromEntries(
-						Object.entries(body as Record<string, unknown[]>).map(([key, items]) => [
-							key,
-							slice(items)
-						])
-					)
-		);
-	}) as unknown as typeof fetch);
-	restore = () => {
-		fetched.mockRestore();
-		for (const [name, value] of Object.entries(saved))
-			if (value === undefined) delete process.env[name];
-			else process.env[name] = value;
-	};
+	restore = answerGithub(answer);
 	const green = answers.tested.runs;
 	github = {
 		staging: [line.live, line.unfinished, line.merged, line.next].map((sha) => ({
@@ -288,6 +231,22 @@ describe('a commit of the main line', () => {
 
 describe('a commit that came in through a merge commit', () => {
 	it('is accepted on the checks of its pull request', async () => {
+		expect(await promote(line.fix)).toBe(line.fix);
+	});
+
+	it.each([
+		['still runs', { status: 'in_progress', conclusion: null }],
+		['failed', { status: 'completed', conclusion: 'failure' }]
+	])('is accepted while the cleanup of its preview %s', async (_case, change) => {
+		const { runs, checkRuns, statuses } = answers.pullRequestHead;
+		const cleanup = runs.find(({ name }) => name === 'Preview Cleanup')!;
+		github.heads.set(line.fix, {
+			runs: runs.map((run) => (run === cleanup ? { ...run, ...change } : run)) as Head['runs'],
+			checkRuns: checkRuns.map((check) =>
+				check.check_suite.id === cleanup.check_suite_id ? { ...check, ...change } : check
+			) as Head['checkRuns'],
+			statuses
+		});
 		expect(await promote(line.fix)).toBe(line.fix);
 	});
 
@@ -463,13 +422,15 @@ describe('the comparison of the Convex functions', () => {
 });
 
 describe('the summary', () => {
+	const pull = (number: number, merged = true, base = REPOSITORY) => ({
+		number,
+		title: `Change ${number}`,
+		html_url: `https://github.com/${base}/pull/${number}`,
+		merged_at: merged ? '2026-12-29T17:42:32Z' : null,
+		base: { ref: 'main', repo: { full_name: base } }
+	});
+
 	it('names both commits, the merged pull requests between them and new migration files', async () => {
-		const pull = (number: number, merged = true) => ({
-			number,
-			title: `Change ${number}`,
-			html_url: `https://github.com/${REPOSITORY}/pull/${number}`,
-			merged_at: merged ? '2026-12-29T17:42:32Z' : null
-		});
 		github.pulls.set(line.live, [pull(1)]);
 		github.pulls.set(line.unfinished, [pull(2), pull(9, false)]);
 		github.pulls.set(line.merged, [pull(3)]);
@@ -477,5 +438,13 @@ describe('the summary', () => {
 		for (const each of [line.live, line.unfinished, line.merged]) expect(text).toContain(each);
 		expect([...text.matchAll(/\[#(\d+)\]/g)].map((match) => match[1])).toEqual(['3', '2']);
 		expect(text).toContain('`packages/backend/confect/migrations/fill.ts`');
+	});
+
+	it('names pull requests of the original in a fork, also with a number the fork uses', async () => {
+		github.pulls.set(line.unfinished, [pull(2)]);
+		github.pulls.set(line.merged, [pull(2, true, 'upstream/repo')]);
+		const text = await summary(line.merged, at(line.live, line.unfinished), history);
+		expect(text).toContain(pull(2).html_url);
+		expect(text).toContain(pull(2, true, 'upstream/repo').html_url);
 	});
 });

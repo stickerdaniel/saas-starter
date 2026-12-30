@@ -7,15 +7,11 @@
 	import LaptopIcon from '@lucide/svelte/icons/laptop';
 	import SEOHead from '#lib/components/SEOHead.svelte';
 	import AuthPanel from '#lib/components/auth/auth-panel.svelte';
+	import PermissionList from '#lib/components/auth/permission-list.svelte';
 	import Logo from '#lib/components/icons/logo.svelte';
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
-	import { Checkbox } from '@repo/ui/src/components/ui/checkbox/index.ts';
 	import { oauthAuthClient } from '#lib/auth-client-oauth.js';
-	import {
-		capabilitiesAt,
-		capabilityKey,
-		type CapabilityLevel
-	} from '@repo/backend/shared/mcp/capabilities.ts';
+	import { capabilitiesAt, capabilityKey } from '@repo/backend/shared/mcp/capabilities.ts';
 	import { consentDestination } from '@repo/backend/shared/mcp/consent-destination.ts';
 	import { localizedHref } from '#lib/utils/i18n.js';
 	import AuthGate from '../../AuthGate.svelte';
@@ -23,7 +19,6 @@
 	let { data } = $props();
 
 	const { t } = getTranslate();
-	const id = $props.id();
 
 	const requested = $derived(
 		(page.url.searchParams.get('scope') ?? '').split(' ').filter((scope) => scope !== '')
@@ -34,10 +29,6 @@
 	const destination = $derived(consentDestination(page.url.searchParams));
 
 	const capabilities = [...capabilitiesAt('view'), ...capabilitiesAt('change')];
-	const levelKey = {
-		view: 'mcp.consent.level.view',
-		change: 'mcp.consent.level.change'
-	} as const satisfies Record<CapabilityLevel, string>;
 
 	let change = $state(true);
 	let pending = $state(false);
@@ -47,6 +38,28 @@
 
 	onMount(() => {
 		hydrated = true;
+	});
+
+	const rows = $derived(
+		capabilities.map((capability) => {
+			const text = $t(capabilityKey(capability));
+			const row = { id: capability.tool, text };
+			if (capability.level === 'view') {
+				const lockedLabel = $t('mcp.consent.always_included', { capability: text });
+				return { ...row, checked: true, lockedLabel };
+			}
+			if (offersChoice) return { ...row, checked: change };
+			const lockedLabel = $t('mcp.consent.not_requested', { capability: text });
+			return { ...row, checked: false, lockedLabel };
+		})
+	);
+	const notes = $derived.by(() => {
+		if (destination.kind === 'unknown') return [];
+		if (destination.kind === 'device') {
+			return [{ icon: LaptopIcon, text: $t('mcp.consent.destination.device') }];
+		}
+		const text = $t('mcp.consent.destination.hosted', { host: destination.host });
+		return [{ icon: GlobeIcon, text }];
 	});
 
 	const narrowedScope = $derived(
@@ -102,67 +115,13 @@
 							{/if}
 						</div>
 						{#if canView}
-							<div class="flex flex-col gap-4">
-								<p id="{id}-permissions" class="font-medium">
-									<T keyName="mcp.consent.permissions" />
-								</p>
-								<ul aria-labelledby="{id}-permissions" class="divide-y rounded-md border">
-									{#each capabilities as capability (capability.tool)}
-										{@const sentence = $t(capabilityKey(capability))}
-										{@const optional = capability.level === 'change'}
-										{@const granted = !optional || (offersChoice && change)}
-										<li class="flex items-start gap-3 p-3 text-sm leading-snug">
-											{#if optional && offersChoice}
-												<Checkbox
-													id="{id}-{capability.tool}"
-													bind:checked={change}
-													{disabled}
-													class="mt-px"
-												/>
-											{:else}
-												<Checkbox
-													id="{id}-{capability.tool}"
-													checked={granted}
-													disabled
-													aria-label={$t(
-														optional ? 'mcp.consent.not_requested' : 'mcp.consent.always_included',
-														{ capability: sentence }
-													)}
-													class="mt-px"
-												/>
-											{/if}
-											<label
-												for="{id}-{capability.tool}"
-												class={['flex-1', !granted && 'text-muted-foreground']}
-											>
-												{sentence}
-											</label>
-											<span class="shrink-0 text-xs font-medium text-muted-foreground">
-												<T keyName={levelKey[capability.level]} />
-											</span>
-										</li>
-									{/each}
-									<li class="flex items-start gap-3 bg-muted/50 p-3 text-sm leading-snug">
-										{#if destination.kind === 'hosted'}
-											<GlobeIcon
-												aria-hidden="true"
-												class="mt-px size-4 shrink-0 text-muted-foreground"
-											/>
-											<span class="flex-1 wrap-anywhere text-muted-foreground">
-												{$t('mcp.consent.destination.hosted', { host: destination.host })}
-											</span>
-										{:else}
-											<LaptopIcon
-												aria-hidden="true"
-												class="mt-px size-4 shrink-0 text-muted-foreground"
-											/>
-											<span class="flex-1 text-muted-foreground">
-												{$t('mcp.consent.destination.device')}
-											</span>
-										{/if}
-									</li>
-								</ul>
-							</div>
+							<PermissionList
+								label={$t('mcp.consent.permissions')}
+								{rows}
+								{notes}
+								{disabled}
+								onchange={(_, checked) => (change = checked)}
+							/>
 						{:else}
 							<p class="text-sm font-medium wrap-anywhere">
 								{$t('mcp.consent.no_access', { app })}
