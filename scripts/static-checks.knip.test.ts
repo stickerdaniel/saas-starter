@@ -147,6 +147,13 @@ const ELSEWHERE: CommandRun[] = [
 	{ command: 'bun', args: ['run', 'knip', '--no-progress'], cwd: 'packages/tooling' },
 	{ command: 'bun', args: ['scripts/build-emails.ts'], cwd: 'packages/emails' },
 	{ command: 'bun', args: ['run', 'check'], cwd: 'packages/tooling' },
+	{ ...APP_TYPES, cwd: 'apps/web' },
+	{ command: 'bun', args: ['run', 'check:scripts'], cwd: 'apps/web' },
+	{ command: 'bun', args: ['run', 'check:types'], cwd: 'packages/backend' },
+	{ ...CONVEX_TYPES, cwd: 'packages/backend' },
+	{ command: 'bun', args: ['run', 'check'], cwd: 'packages/ui' },
+	{ command: 'bun', args: ['run', 'check'], cwd: 'packages/emails' },
+	{ command: 'bun', args: ['run', 'check'], cwd: 'packages/product-config' },
 	{ command: 'bun', args: ['scripts/check-autumn-config.ts'], cwd: 'apps/web' }
 ];
 const AT_ROOT: CommandInvocation[] = [];

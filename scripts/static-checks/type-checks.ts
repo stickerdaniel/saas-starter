@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'fs';
+import { existsSync, readFileSync, realpathSync } from 'fs';
 import path from 'path';
 import type { Diagnostic } from 'typescript';
 import type { Owner, StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3';
@@ -12,9 +12,54 @@ import {
 import { formatPathForDiagnostic, isMissingPathError, REPO_ROOT, toPosix } from './paths';
 import { runCommand } from './process';
 import { fail, note, runEveryPart } from './report';
-import { TYPE_CHECKS } from './routes';
+import { routesOf, TYPE_CHECKS } from './routes';
 import { commandLine, runStep, type CheckRun } from './run';
 
+const DEPENDENCY_SECTIONS = [
+	'dependencies',
+	'devDependencies',
+	'peerDependencies',
+	'optionalDependencies'
+] as const;
+
+type PackageManifest = { readonly name?: string } & {
+	readonly [S in (typeof DEPENDENCY_SECTIONS)[number]]?: Readonly<Record<string, string>>;
+};
+
+/**
+ * The owners whose package.json names a package of `changed`, directly or through another
+ * package. The root is no package, and its manifest names only the tools it installs.
+ */
+function dependentOwners<O extends Owner>(
+	layout: CheckLayout<O>,
+	changed: ReadonlyArray<StarterWorkspace | O>
+): Set<StarterWorkspace | O> {
+	const manifests = new Map<StarterWorkspace | O, PackageManifest>();
+	for (const owner of Object.keys(layout.owners) as Array<StarterWorkspace | O>) {
+		const { directory } = layout.owners[owner];
+		const manifest = path.join(REPO_ROOT, directory, 'package.json');
+		if (directory === '' || !existsSync(manifest)) continue;
+		manifests.set(owner, JSON.parse(readFileSync(manifest, 'utf8')));
+	}
+	const dependents = new Set<StarterWorkspace | O>();
+	const reached = new Set(changed);
+	for (const owner of reached) {
+		const name = manifests.get(owner)?.name;
+		if (name === undefined) continue;
+		for (const [dependent, manifest] of manifests) {
+			if (!DEPENDENCY_SECTIONS.some((section) => manifest[section]?.[name])) continue;
+			dependents.add(dependent);
+			reached.add(dependent);
+		}
+	}
+	return dependents;
+}
+
+/**
+ * The projects `check` runs over `files`, the changed files that any type check reads: those of
+ * the owners whose files it routes, then those of every package that depends on a changed one.
+ * Without `files`, every project of the check.
+ */
 export function typeRuns<O extends Owner>(
 	layout: CheckLayout<O>,
 	check: TypeCheck,
@@ -22,10 +67,14 @@ export function typeRuns<O extends Owner>(
 ): Array<TypeProject<O>> {
 	const projects: { readonly [K in StarterWorkspace | O]?: TypeProject<O> } =
 		layout.typeProjects[check];
+	const ownersOf = (names: readonly string[]) => names.map((file) => locateOwner(layout, file)[0]);
 	const selected =
 		files === undefined
 			? Object.values<TypeProject<O> | undefined>(projects)
-			: files.map((file) => projects[locateOwner(layout, file)[0]]);
+			: [
+					...ownersOf(files.filter(routesOf(layout).routes[check])),
+					...dependentOwners(layout, ownersOf(files))
+				].map((owner) => projects[owner]);
 	const runs = new Map<string, TypeProject<O>>();
 	for (const project of selected) {
 		if (project) runs.set(`${project.runsIn}\0${project.args.join('\0')}`, project);
@@ -69,8 +118,8 @@ export function assertTypeProjectsInstalled<O extends Owner>({
 	ledger,
 	scopedMode
 }: CheckRun<O>): void {
+	const files = scopedMode ? ledger.typeFiles() : undefined;
 	for (const check of TYPE_CHECKS) {
-		const files = scopedMode ? ledger.filesFor(check) : undefined;
 		for (const project of typeRuns(layout, check, files))
 			assertTypeProjectInstalled(layout, project);
 	}
@@ -170,16 +219,13 @@ export async function filesOutsideTypeProjects(
 
 /**
  * Runs the projects of one type check that this run has not run yet, over the whole project
- * or over the owners of `files` in a scoped run, and answers whether the check has a project.
+ * or over the changed files of a scoped run, and answers whether the check has a project.
  */
 function typeCheckRunner<O extends Owner>(run: CheckRun<O>) {
 	const ranTypeProjects = new Set<string>();
-	return async (
-		check: TypeCheck,
-		files: readonly string[],
-		env?: NodeJS.ProcessEnv
-	): Promise<boolean> => {
-		const projects = typeRuns(run.layout, check, run.scopedMode ? files : undefined);
+	const files = run.scopedMode ? run.ledger.typeFiles() : undefined;
+	return async (check: TypeCheck, env?: NodeJS.ProcessEnv): Promise<boolean> => {
+		const projects = typeRuns(run.layout, check, files);
 		await runEveryPart(projects, async (project) => {
 			const key = `${project.runsIn}\0${project.args.join('\0')}`;
 			if (ranTypeProjects.has(key)) return;
@@ -252,21 +298,18 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 	});
 
 	await runStep(run, 'Type checking', async () => {
-		const files = ledger.filesFor('svelte-check');
 		// TypeScript 7 (`@typescript/native`) checks the svelte2tsx output about twice as
 		// fast. `typescript` stays 6 for tools that need its JS API (#726). Plain `--tsgo`
 		// reports a missing shadow file for `files` entries in tsconfig.json, so it stays off.
-		const ran =
-			(!scopedMode || files.length > 0) &&
-			(await runTypeCheck('svelte-check', files, {
-				...process.env,
-				NODE_OPTIONS: '--max-old-space-size=8192'
-			}));
+		const ran = await runTypeCheck('svelte-check', {
+			...process.env,
+			NODE_OPTIONS: '--max-old-space-size=8192'
+		});
 		if (!ran) {
 			note('No TypeScript/Svelte files to check');
 			ledger.ran('svelte-check', 0);
 		} else {
-			// svelte-check is tsconfig-driven: the routed files decide whether it runs, then it
+			// svelte-check is tsconfig-driven: the changed files decide whether it runs, then it
 			// type-checks the whole project.
 			ledger.ran('svelte-check', 'project');
 		}
@@ -275,11 +318,10 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 	// create-saas-starter has a separate NodeNext project and also owns the shared
 	// Windows process helper. App svelte-check deliberately excludes the package.
 	await runStep(run, 'create-saas-starter type checking', async () => {
-		const files = ledger.filesFor('cli-types');
 		if (run.creatorState === 'absent') {
 			note('Generated project has no creator package');
 			ledger.skipped('cli-types', 'creator package removed by setup');
-		} else if ((!scopedMode || files.length > 0) && (await runTypeCheck('cli-types', files))) {
+		} else if (await runTypeCheck('cli-types')) {
 			ledger.ran('cli-types', 'project');
 		} else {
 			note('No create-saas-starter TypeScript inputs to check');
@@ -289,8 +331,7 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 
 	for (const { check, title, none } of PROJECT_TYPE_STEPS) {
 		await runStep(run, title, async () => {
-			const files = ledger.filesFor(check);
-			if ((!scopedMode || files.length > 0) && (await runTypeCheck(check, files))) {
+			if (await runTypeCheck(check)) {
 				ledger.ran(check, 'project');
 			} else {
 				note(none);
