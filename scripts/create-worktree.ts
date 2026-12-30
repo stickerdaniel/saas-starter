@@ -3,7 +3,7 @@
  *
  * New worktrees branch from a freshly fetched origin/<trunk> by default, so a
  * stale local main never seeds one with old code. Pass --base to override or
- * --no-fetch to skip the fetch.
+ * --no-fetch to skip the fetch. A branch that exists locally is checked out as it is.
  *
  * Contribution mode: --push-remote <remote> targets another configured remote
  * (e.g. a template repo added as `upstream`) instead of origin. The worktree
@@ -19,7 +19,16 @@
  */
 
 import { spawnSync } from 'child_process';
-import { chmodSync, existsSync, copyFileSync, mkdirSync, readdirSync, statSync } from 'fs';
+import { randomBytes } from 'crypto';
+import {
+	chmodSync,
+	existsSync,
+	copyFileSync,
+	mkdirSync,
+	readdirSync,
+	statSync,
+	writeFileSync
+} from 'fs';
 import { join } from 'path';
 import { parseArgs } from 'util';
 import { refuseOlderBun } from './bun-pin';
@@ -188,12 +197,16 @@ function setupWorktree(
 	console.log('');
 
 	const envTestSrc = join(rootPath, '.env.test');
-	if (existsSync(envTestSrc)) {
+	if (existsSync('.env.test')) {
+		console.log(`${colors.green}.env.test kept${colors.reset}`);
+	} else if (existsSync(envTestSrc)) {
 		console.log('Copying .env.test...');
 		copyFileSync(envTestSrc, '.env.test');
 		console.log(`${colors.green}.env.test copied${colors.reset}`);
 	} else {
-		console.log(`${colors.yellow}No .env.test found in root worktree (skipping)${colors.reset}`);
+		const secret = randomBytes(32).toString('hex');
+		writeFileSync('.env.test', `AUTH_E2E_TEST_SECRET=${secret}\n`, { mode: 0o600 });
+		console.log(`${colors.green}.env.test created with a random local secret${colors.reset}`);
 	}
 	console.log('');
 
@@ -294,6 +307,51 @@ function showHelp(): void {
 	console.log('  bun scripts/create-worktree.ts feature-auth --open-editor cursor');
 }
 
+function freshBaseBranch(pushRemote: string | undefined): string {
+	// The default base is the remote trunk (origin/<trunk>, or the --push-remote's
+	// trunk in contribution mode), not the current local branch: branching off the
+	// remote keeps a new worktree independent of the local checkout's state, so a
+	// forgotten `git pull` on main cannot seed a worktree with old code. Pass
+	// --base <branch> to stack intentionally (e.g. on another feature branch).
+	const baseArgRaw = values['base'] as string | undefined;
+	const baseArg = baseArgRaw?.trim();
+	if (baseArgRaw !== undefined && !baseArg) {
+		console.error(`${colors.red}Error: --base requires a non-empty branch name${colors.reset}`);
+		process.exit(1);
+	}
+	const baseRemote = pushRemote ?? 'origin';
+	const trunk = getTrunk(baseRemote);
+	if (pushRemote && !getRemoteHead(pushRemote)) {
+		console.log(
+			`${colors.yellow}Note: ${pushRemote}/HEAD is unset; assuming trunk "${trunk}" (set it with \`git remote set-head ${pushRemote} --auto\`).${colors.reset}`
+		);
+	}
+
+	// The base is refreshed from the remote before branching (unless --no-fetch), so
+	// a forgotten pull of main is harmless: the worktree starts from the current
+	// remote trunk, not the local ref, which routinely lags.
+	const noFetch = values['no-fetch'] ?? false;
+	if (!noFetch) {
+		console.log(baseArg ? `Fetching ${baseRemote}...` : `Fetching ${baseRemote}/${trunk}...`);
+		const fetchArgs = baseArg ? ['fetch', baseRemote] : ['fetch', baseRemote, trunk];
+		const fetched = runCommand('git', fetchArgs, { silent: true });
+		if (!fetched.success) {
+			console.log(
+				`${colors.yellow}Warning: git fetch failed; branching from last-known refs.${colors.reset}`
+			);
+		}
+	}
+
+	const baseBranch = baseArg ?? `${baseRemote}/${trunk}`;
+	console.log(`Base branch: ${baseBranch}`);
+	if (baseArg && baseArg !== trunk && baseArg !== `${baseRemote}/${trunk}`) {
+		console.log(
+			`${colors.yellow}Note: stacking this worktree on "${baseArg}", not ${trunk}.${colors.reset}`
+		);
+	}
+	return baseBranch;
+}
+
 function main(): void {
 	if (values.help) {
 		showHelp();
@@ -392,70 +450,51 @@ function main(): void {
 		process.exit(1);
 	}
 
-	// The default base is the remote trunk (origin/<trunk>, or the --push-remote's
-	// trunk in contribution mode), not the current local branch: branching off the
-	// remote keeps a new worktree independent of the local checkout's state, so a
-	// forgotten `git pull` on main cannot seed a worktree with old code. Pass
-	// --base <branch> to stack intentionally (e.g. on another feature branch).
-	const baseArgRaw = values['base'] as string | undefined;
-	const baseArg = baseArgRaw?.trim();
-	if (baseArgRaw !== undefined && !baseArg) {
-		console.error(`${colors.red}Error: --base requires a non-empty branch name${colors.reset}`);
+	const branchExists = runCommand(
+		'git',
+		['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`],
+		{ silent: true }
+	).success;
+	if (branchExists && values.base !== undefined) {
+		console.error(
+			`${colors.red}Error: branch "${branchName}" already exists, so --base has no effect. Omit it to check the branch out as it is.${colors.reset}`
+		);
 		process.exit(1);
 	}
-	const baseRemote = pushRemote ?? 'origin';
-	const trunk = getTrunk(baseRemote);
-	if (pushRemote && !getRemoteHead(pushRemote)) {
-		console.log(
-			`${colors.yellow}Note: ${pushRemote}/HEAD is unset; assuming trunk "${trunk}" (set it with \`git remote set-head ${pushRemote} --auto\`).${colors.reset}`
-		);
-	}
-
-	// The base is refreshed from the remote before branching (unless --no-fetch), so
-	// a forgotten pull of main is harmless: the worktree starts from the current
-	// remote trunk, not the local ref, which routinely lags.
-	const noFetch = values['no-fetch'] ?? false;
-	if (!noFetch) {
-		console.log(baseArg ? `Fetching ${baseRemote}...` : `Fetching ${baseRemote}/${trunk}...`);
-		const fetchArgs = baseArg ? ['fetch', baseRemote] : ['fetch', baseRemote, trunk];
-		const fetched = runCommand('git', fetchArgs, { silent: true });
-		if (!fetched.success) {
-			console.log(
-				`${colors.yellow}Warning: git fetch failed; branching from last-known refs.${colors.reset}`
-			);
-		}
-	}
-
-	const baseBranch = baseArg ?? `${baseRemote}/${trunk}`;
-	console.log(`Base branch: ${baseBranch}`);
-	if (baseArg && baseArg !== trunk && baseArg !== `${baseRemote}/${trunk}`) {
-		console.log(
-			`${colors.yellow}Note: stacking this worktree on "${baseArg}", not ${trunk}.${colors.reset}`
-		);
-	}
+	const baseBranch = branchExists ? undefined : freshBaseBranch(pushRemote);
+	if (branchExists) console.log(`Existing local branch: ${branchName}`);
 
 	console.log('Creating git worktree...');
-	if (!runCommandInherit('git', ['worktree', 'add', worktreePath, '-b', branchName, baseBranch])) {
+	if (
+		!runCommandInherit('git', [
+			'worktree',
+			'add',
+			worktreePath,
+			...(baseBranch ? ['-b', branchName, baseBranch] : [branchName])
+		])
+	) {
 		console.error(`${colors.red}Failed to create worktree${colors.reset}`);
 		process.exit(1);
 	}
 	console.log(`${colors.green}Worktree created${colors.reset}`);
 
-	// Branching off a remote-tracking ref (<remote>/<trunk>) makes git set the new
-	// branch's upstream to the trunk (branch.autoSetupMerge). Unsetting it keeps
-	// `git status` from comparing against the trunk, and the first
-	// `git push -u origin HEAD` sets the correct upstream.
-	const unset = runCommand('git', ['-C', worktreePath, 'branch', '--unset-upstream'], {
-		silent: true
-	});
-	// With a <remote>/<trunk> base an upstream existed, so a failed unset (e.g. a
-	// config.lock race with a parallel create) leaves the wrong upstream set, and
-	// the warning gets it fixed before the first push. A local --base has no
-	// upstream, so the failure is an expected no-op.
-	if (!unset.success && baseBranch.startsWith(`${baseRemote}/`)) {
-		console.log(
-			`${colors.yellow}Warning: could not unset the auto-configured upstream; run \`git branch --unset-upstream\` in the worktree before pushing.${colors.reset}`
-		);
+	if (baseBranch) {
+		// Branching off a remote-tracking ref (<remote>/<trunk>) makes git set the new
+		// branch's upstream to the trunk (branch.autoSetupMerge). Unsetting it keeps
+		// `git status` from comparing against the trunk, and the first
+		// `git push -u origin HEAD` sets the correct upstream.
+		const unset = runCommand('git', ['-C', worktreePath, 'branch', '--unset-upstream'], {
+			silent: true
+		});
+		// With a <remote>/<trunk> base an upstream existed, so a failed unset (e.g. a
+		// config.lock race with a parallel create) leaves the wrong upstream set, and
+		// the warning gets it fixed before the first push. A local --base has no
+		// upstream, so the failure is an expected no-op.
+		if (!unset.success && baseBranch.startsWith(`${pushRemote ?? 'origin'}/`)) {
+			console.log(
+				`${colors.yellow}Warning: could not unset the auto-configured upstream; run \`git branch --unset-upstream\` in the worktree before pushing.${colors.reset}`
+			);
+		}
 	}
 
 	// Contribution mode stamps git's own pushRemote key. It routes a bare
