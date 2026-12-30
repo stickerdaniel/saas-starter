@@ -28,13 +28,121 @@ afterEach(async () => {
 	);
 });
 
-function gateScript(): string {
+interface WorkflowStep {
+	id?: string;
+	name?: string;
+	run?: string;
+}
+
+function stepScript(file: string, job: string, matches: (step: WorkflowStep) => boolean): string {
 	const workflow = parseYaml(
-		readFileSync(path.join(REPOSITORY_ROOT, '.github/workflows/create-saas-starter.yml'), 'utf8')
-	) as { jobs: Record<string, { steps: Array<{ id?: string; run?: string }> }> };
-	const run = workflow.jobs['release-gate']!.steps.find((step) => step.id === 'gate')?.run;
+		readFileSync(path.join(REPOSITORY_ROOT, '.github/workflows', file), 'utf8')
+	) as { jobs: Record<string, { steps: WorkflowStep[] }> };
+	const run = workflow.jobs[job]!.steps.find(matches)?.run;
 	expect(run).toBeDefined();
 	return run!;
+}
+
+const RUN_COMMIT = 'a'.repeat(40);
+const OTHER_COMMIT = 'b'.repeat(40);
+
+/** What the registry answers for the version: absent, broken, or published. */
+type Registry = 'missing' | 'unavailable' | { integrity: string; commit?: string };
+
+const integrityOf = (archive: Buffer) =>
+	`sha512-${createHash('sha512').update(archive).digest('base64')}`;
+
+function attestations(commit: string): string {
+	const statement = {
+		predicateType: 'https://slsa.dev/provenance/v1',
+		predicate: { buildDefinition: { resolvedDependencies: [{ digest: { gitCommit: commit } }] } }
+	};
+	const attestation = (predicateType: string, payload: unknown) => ({
+		predicateType,
+		bundle: {
+			dsseEnvelope: { payload: Buffer.from(JSON.stringify(payload)).toString('base64') }
+		}
+	});
+	return JSON.stringify({
+		attestations: [
+			attestation('https://github.com/npm/attestation/tree/main/specs/publish/v0.1', {}),
+			attestation(statement.predicateType, statement)
+		]
+	});
+}
+
+// npm 11 reports a missing version as E404 JSON on stdout and exits 1, and
+// refuses to publish an existing one. Every other command, such as the gate's
+// `npm root -g`, reaches the real npm, so the gate loads the same bundled tar
+// and pacote it does in CI.
+async function stubRegistry(root: string, binDir: string, version: string, registry: Registry) {
+	const realNpm = spawnSync('bash', ['-c', 'command -v npm'], { encoding: 'utf8' });
+	expect(realNpm.status, 'The release gate needs npm on PATH.').toBe(0);
+	const npmPath = realNpm.stdout.trim();
+	expect(npmPath).not.toContain("'");
+	const published = typeof registry === 'object';
+	const dist = published && {
+		integrity: registry.integrity,
+		...(registry.commit && { attestations: { url: 'https://registry.npmjs.org/-/npm/v1/' } })
+	};
+	const refusal = registry === 'missing' ? 'E404' : 'E500';
+	const answer = (value: unknown) =>
+		published
+			? `echo '${JSON.stringify(value)}'; exit 0`
+			: `echo '{"error":{"code":"${refusal}"}}'; exit 1`;
+	const publishLog = path.join(root, 'npm-publish.log');
+	const stubs = {
+		npm: [
+			'case "$*" in',
+			`  "view "*" version dist --json"*) ${answer({ version, dist })} ;;`,
+			`  "view "*" dist.integrity --json"*) ${answer(dist && dist.integrity)} ;;`,
+			`  "view "*" version --json"*) ${answer(version)} ;;`,
+			`  "publish "*) echo "$*" >> '${publishLog}'; exit ${published ? 1 : 0} ;;`,
+			'esac',
+			`exec '${npmPath}' "$@"`
+		],
+		curl: [
+			published && registry.commit
+				? `echo '${attestations(registry.commit)}'`
+				: 'echo "The requested URL returned error: 404" >&2; exit 22'
+		]
+	};
+	await writeFile(publishLog, '');
+	for (const [name, lines] of Object.entries(stubs)) {
+		await writeFile(path.join(binDir, name), ['#!/usr/bin/env bash', ...lines, ''].join('\n'));
+		await chmod(path.join(binDir, name), 0o755);
+	}
+	return publishLog;
+}
+
+async function runScript(
+	root: string,
+	script: string,
+	cwd: string,
+	environment: NodeJS.ProcessEnv
+) {
+	const scriptPath = path.join(root, 'step.sh');
+	const outputPath = path.join(root, 'github-output');
+	const summaryPath = path.join(root, 'github-step-summary');
+	await writeFile(scriptPath, script);
+	await writeFile(outputPath, '');
+	await writeFile(summaryPath, '');
+	const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', scriptPath], {
+		cwd,
+		encoding: 'utf8',
+		env: {
+			...environment,
+			RUNNER_TEMP: root,
+			GITHUB_OUTPUT: outputPath,
+			GITHUB_STEP_SUMMARY: summaryPath,
+			GITHUB_SHA: RUN_COMMIT
+		}
+	});
+	return {
+		...result,
+		output: await readFile(outputPath, 'utf8'),
+		summary: await readFile(summaryPath, 'utf8')
+	};
 }
 
 // Git and the gate run without the user's Git configuration or an outer
@@ -179,7 +287,8 @@ function packedMembers(manifest: Record<string, unknown>, templateSha: string): 
 
 async function runGate(
 	manifest: Record<string, unknown>,
-	adjust: (members: TarMember[]) => TarMember[] = (members) => members
+	adjust: (members: TarMember[]) => TarMember[] = (members) => members,
+	registry: Registry = 'missing'
 ) {
 	const root = await mkdtemp(path.join(tmpdir(), 'create-saas-starter-release-gate-'));
 	temporaryDirectories.push(root);
@@ -197,44 +306,14 @@ async function runGate(
 	const sha256 = createHash('sha256').update(archive).digest('hex');
 	await writeFile(`${tarball}.sha256`, `${sha256}  ${tarballName}\n`);
 
-	// npm 11 reports a missing version as E404 JSON on stdout and exits 1. Every
-	// other command, such as the gate's `npm root -g`, reaches the real npm, so
-	// the gate loads the same bundled tar and pacote it does in CI.
-	const realNpm = spawnSync('bash', ['-c', 'command -v npm'], { encoding: 'utf8' });
-	expect(realNpm.status, 'The release gate needs npm on PATH.').toBe(0);
-	const npmPath = realNpm.stdout.trim();
-	expect(npmPath).not.toContain("'");
-	const npm = path.join(binDir, 'npm');
-	await writeFile(
-		npm,
-		[
-			'#!/usr/bin/env bash',
-			'if [ "$1" = view ]; then',
-			'  echo \'{"error":{"code":"E404","summary":"No match found"}}\'',
-			'  exit 1',
-			'fi',
-			`exec '${npmPath}' "$@"`,
-			''
-		].join('\n')
+	await stubRegistry(root, binDir, SOURCE_MANIFEST.version, registry);
+	const result = await runScript(
+		root,
+		stepScript('create-saas-starter.yml', 'release-gate', (step) => step.id === 'gate'),
+		checkout,
+		{ ...environment, RELEASE_DIR: releaseDir }
 	);
-	await chmod(npm, 0o755);
-
-	const scriptPath = path.join(root, 'gate.sh');
-	const outputPath = path.join(root, 'github-output');
-	await writeFile(scriptPath, gateScript());
-	await writeFile(outputPath, '');
-	const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', scriptPath], {
-		cwd: checkout,
-		encoding: 'utf8',
-		env: {
-			...environment,
-			RELEASE_DIR: releaseDir,
-			RUNNER_TEMP: root,
-			GITHUB_OUTPUT: outputPath,
-			GITHUB_SHA: 'HEAD'
-		}
-	});
-	return { ...result, output: await readFile(outputPath, 'utf8'), sha256, root, tarball };
+	return { ...result, sha256, root, tarball };
 }
 
 // The gate reads tarballs with the tar and pacote bundled in the npm on PATH,
@@ -407,4 +486,111 @@ describe('release gate', () => {
 			expect(manifest.publishConfig).toEqual(JSON.parse(UNSAFE_MANIFEST).publishConfig);
 		}
 	);
+});
+
+const ESLINT_PLUGIN_VERSION = '1.2.3';
+
+async function runEslintPluginGate(registry: Registry) {
+	const root = await mkdtemp(path.join(tmpdir(), 'eslint-plugin-release-gate-'));
+	temporaryDirectories.push(root);
+	const binDir = path.join(root, 'bin');
+	await mkdir(binDir);
+	await writeFile(
+		path.join(root, 'package.json'),
+		manifestText({ name: 'eslint-plugin-saas-starter', version: ESLINT_PLUGIN_VERSION })
+	);
+	await stubRegistry(root, binDir, ESLINT_PLUGIN_VERSION, registry);
+	return runScript(
+		root,
+		stepScript('publish-eslint-plugin.yml', 'pack', (step) => step.id === 'version'),
+		root,
+		isolatedEnvironment(root, binDir)
+	);
+}
+
+const TARBALL = Buffer.from('the tested tarball');
+
+async function runPublish(file: string, name: string, registry: Registry) {
+	const root = await mkdtemp(path.join(tmpdir(), 'release-publish-'));
+	temporaryDirectories.push(root);
+	const binDir = path.join(root, 'bin');
+	await mkdir(binDir);
+	await writeFile(path.join(root, `${name}-1.2.3.tgz`), TARBALL);
+	const publishLog = await stubRegistry(root, binDir, '1.2.3', registry);
+	const result = await runScript(
+		root,
+		stepScript(file, 'publish', (step) => /\bnpm publish\b/.test(step.run ?? '')),
+		root,
+		{
+			...isolatedEnvironment(root, binDir),
+			RELEASE_DIR: root,
+			VERSION: '1.2.3',
+			DIST_TAG: 'latest',
+			SHA256: createHash('sha256').update(TARBALL).digest('hex')
+		}
+	);
+	return { ...result, uploads: await readFile(publishLog, 'utf8') };
+}
+
+describe.each([
+	{
+		file: 'create-saas-starter.yml',
+		name: 'create-saas-starter',
+		gate: (registry: Registry) => runGate(SOURCE_MANIFEST, undefined, registry)
+	},
+	{
+		file: 'publish-eslint-plugin.yml',
+		name: 'eslint-plugin-saas-starter',
+		gate: runEslintPluginGate
+	}
+])('a run of $file for a version on npm', ({ file, name, gate }) => {
+	beforeEach(({ skip }) => {
+		if (SKIP_REASON !== undefined) skip(SKIP_REASON);
+	});
+
+	it.each([
+		['finishes the release of its own commit', RUN_COMMIT, 'true'],
+		['releases nothing for the version of another commit', OTHER_COMMIT, 'false'],
+		['releases nothing for a version without provenance', undefined, 'false']
+	])('%s', async (_, commit, publish) => {
+		const result = await gate({ integrity: integrityOf(TARBALL), commit });
+
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(result.output).toContain(`publish=${publish}\n`);
+	});
+
+	it('counts the same tarball as published and uploads nothing', async () => {
+		const result = await runPublish(file, name, { integrity: integrityOf(TARBALL) });
+
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(result.uploads).toBe('');
+		expect(result.summary).toContain(`Already on npm with the same integrity: ${name}@1.2.3`);
+	});
+
+	it('stops at another tarball and names both integrities', async () => {
+		const other = integrityOf(Buffer.from('another tarball'));
+		const result = await runPublish(file, name, { integrity: other });
+
+		expect(result.status).not.toBe(0);
+		expect(result.uploads).toBe('');
+		expect(result.stdout).toContain(
+			`::error::npm has ${name}@1.2.3 with integrity ${other}, this run packed ${integrityOf(TARBALL)}.`
+		);
+	});
+
+	it('uploads a version npm does not have', async () => {
+		const result = await runPublish(file, name, 'missing');
+
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(result.uploads).toMatch(new RegExp(`^publish \\S+/${name}-1\\.2\\.3\\.tgz `));
+		expect(result.summary).toContain(`Published ${name}@1.2.3`);
+	});
+
+	it('uploads nothing while npm cannot answer', async () => {
+		const result = await runPublish(file, name, 'unavailable');
+
+		expect(result.status).not.toBe(0);
+		expect(result.uploads).toBe('');
+		expect(result.stdout).toContain('::error::npm view failed with exit 1');
+	});
 });
