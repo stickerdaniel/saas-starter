@@ -52,11 +52,19 @@ import ChatTestProvider from '#lib/chat/ui/test-fixtures/ChatTestProvider.svelte
 import EmailVerified from './+page.svelte';
 
 const DESTINATION = '/en/app?tab=work#latest';
+const CONFIRMATION_MS = 1500;
+const OFFERED_USER = {
+	userId: 'user-a',
+	sessionId: 'session-a',
+	name: 'Ada Example',
+	email: 'ada@example.com'
+};
 let component: ReturnType<typeof mount> | undefined;
 let navigations: string[] = [];
 const locationDescriptor = Object.getOwnPropertyDescriptor(window, 'location')!;
 
-beforeEach(() => {
+function openPage(): void {
+	vi.useFakeTimers();
 	navigations = [];
 	Object.defineProperty(window, 'location', {
 		configurable: true,
@@ -66,15 +74,16 @@ beforeEach(() => {
 			}
 		}
 	});
-});
+}
 
-afterEach(async () => {
+async function closePage(): Promise<void> {
 	if (component) await unmount(component);
 	component = undefined;
 	document.body.replaceChildren();
 	Object.defineProperty(window, 'location', locationDescriptor);
+	vi.useRealTimers();
 	vi.resetAllMocks();
-});
+}
 
 async function render(): Promise<void> {
 	component = mount(ChatTestProvider<Record<string, never>>, {
@@ -92,31 +101,40 @@ function heading(): string {
 	return document.querySelector('h1')?.textContent ?? '';
 }
 
-it('turns this card into the passkey offer for an account that gets one', async () => {
-	calls.claim.mockResolvedValue({
-		userId: 'user-a',
-		sessionId: 'session-a',
-		name: 'Ada Example',
-		email: 'ada@example.com'
-	});
+async function compileBothCards(): Promise<void> {
+	openPage();
+	calls.claim.mockResolvedValue(OFFERED_USER);
 	await render();
+	await vi.advanceTimersByTimeAsync(CONFIRMATION_MS);
+	await closePage();
+}
+
+await compileBothCards();
+beforeEach(openPage);
+afterEach(closePage);
+
+it('turns this card into the passkey offer for an account that gets one', async () => {
+	calls.claim.mockResolvedValue(OFFERED_USER);
+	await render();
+	await vi.advanceTimersByTimeAsync(CONFIRMATION_MS - 1);
 	expect(heading()).toContain(en.auth.verification.verified_title);
 
-	await vi.waitFor(() => expect(heading()).toContain(en.auth.passkey_nudge.title), {
-		timeout: 3000
-	});
+	await vi.advanceTimersByTimeAsync(1);
+	expect(heading()).toContain(en.auth.passkey_nudge.title);
 	expect(navigations).toEqual([]);
 
 	const notNow = [...document.querySelectorAll('button')].find(
 		(element) => element.textContent?.trim() === en.auth.passkey_nudge.not_now
 	)!;
 	notNow.click();
-	await vi.waitFor(() => expect(calls.skip).toHaveBeenCalledWith(DESTINATION));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(calls.skip).toHaveBeenCalledWith(DESTINATION);
 });
 
 it('takes every other account straight to the destination', async () => {
 	calls.claim.mockResolvedValue(null);
 	await render();
-	await vi.waitFor(() => expect(navigations).toEqual([DESTINATION]), { timeout: 3000 });
+	await vi.advanceTimersByTimeAsync(CONFIRMATION_MS);
+	expect(navigations).toEqual([DESTINATION]);
 	expect(calls.claim).toHaveBeenCalledOnce();
 });
