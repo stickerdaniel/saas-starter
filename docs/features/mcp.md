@@ -96,7 +96,7 @@ Any caller can register a client through dynamic client registration without sig
 
 The consent page shows the name the client chose at registration, or "An app" when it chose none.
 
-The page also shows the destination of the access: the host of the redirect address, or "An app on this device" for loopback addresses and app schemes. A client whose registered addresses lead to one destination gets the page once, and a loopback address may change its port. A client with several destinations gets the page on every new connection, and `prompt=none` answers `consent_required`. When the person allows fewer permissions there, earlier connections of that client that hold more cannot renew and have to connect again. An address whose scheme opens a website, such as `googlechromes://` or `intent://`, gets no consent.
+The page also shows the destination of the access: the host of the redirect address, or "An app on this device" for a loopback address, an app scheme in reverse-domain form such as `com.example.app:/`, and the scheme of a known app such as `cursor://`. Each app scheme is its own destination. A client whose registered addresses lead to one destination gets the page once, and a loopback address may change its port. A client with several destinations gets the page on every new connection, and `prompt=none` answers `consent_required`. When the person allows fewer permissions there, earlier connections of that client that hold more cannot renew and have to connect again. An address with any other scheme gets no consent. `KNOWN_APP_SCHEMES` in `packages/backend/shared/mcp/consent-destination.ts` lists the known apps.
 
 ## Long-running tools
 
