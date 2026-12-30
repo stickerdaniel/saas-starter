@@ -214,6 +214,7 @@ async function signedInBridge({ visitor = false, refused = false } = {}) {
 		requests: [] as string[],
 		unanswered: [] as string[],
 		reachable: (_path: string) => true,
+		networkError: 'fetch failed',
 		holdsSessionChecks: false
 	};
 	const sessionChecks = () =>
@@ -232,7 +233,7 @@ async function signedInBridge({ visitor = false, refused = false } = {}) {
 				}
 				if (!authServer.reachable(path)) {
 					authServer.unanswered.push(path);
-					throw new TypeError('fetch failed');
+					throw new TypeError(authServer.networkError);
 				}
 				if (String(url).includes('/convex/token')) await tokenAnswer;
 				return fixture.customFetchImpl(url, { ...init, headers });
@@ -352,6 +353,31 @@ describe('Convex auth bridge with Better Auth', () => {
 		answerToken();
 		await vi.waitFor(() => expect(bridge.seen).toHaveLength(2), signInDeadline);
 		expect(bridge.seen[1]).toEqual({ state: 'signed in', convexSession: accountSessionId });
+	});
+
+	it('keeps an account signed in when Safari is offline at a token refresh', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+		const bridge = await signedInBridge();
+		await vi.waitFor(() => expect(bridge.seen.at(-1)?.state).toBe('signed in'), signInDeadline);
+		bridge.seen.length = 0;
+		bridge.authServer.networkError = 'Load failed';
+		bridge.authServer.reachable = () => false;
+		await vi.advanceTimersByTimeAsync(900_000);
+		await vi.waitFor(
+			() => expect(bridge.authServer.unanswered).toContain('/api/auth/convex/token'),
+			signInDeadline
+		);
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		bridge.authServer.requests.length = 0;
+		bridge.authServer.reachable = () => true;
+		await vi.advanceTimersByTimeAsync(30_000);
+		await vi.waitFor(
+			() => expect(bridge.authServer.requests).toContain('/api/auth/convex/token'),
+			signInDeadline
+		);
+		await bridge.authenticated();
+		expect(bridge.seen).toEqual([]);
 	});
 
 	describe('after Convex refused every token of a living session', () => {

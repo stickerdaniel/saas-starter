@@ -82,7 +82,7 @@ index f69905e..fcae386 100644
      setContext(AUTH_CONTEXT_KEY, { authClient, fetchAccessToken });
      // 5. Handle one-time token verification
 diff --git a/dist/svelte/fetch-token.js b/dist/svelte/fetch-token.js
-index 5397e55..5a163fe 100644
+index 5397e55..6144dbc 100644
 --- a/dist/svelte/fetch-token.js
 +++ b/dist/svelte/fetch-token.js
 @@ -24,7 +24,7 @@ export const fetchTokenBrowser = async (authClient, logVerbose) => {
@@ -94,7 +94,12 @@ index 5397e55..5a163fe 100644
          const jitter = actualBackoff * (Math.random() - 0.5);
          return actualBackoff + jitter;
      };
-@@ -44,10 +44,6 @@ export const fetchTokenBrowser = async (authClient, logVerbose) => {
+@@ -40,14 +40,10 @@ export const fetchTokenBrowser = async (authClient, logVerbose) => {
+             result = await authClient.convex.token();
+         }
+         catch (e) {
+-            if (!isNetworkError(e)) {
++            if (!isNetworkError(e) && e?.message !== 'Load failed') {
                  logVerbose(`fetchToken failed with non-network error: ${e}`);
                  return null;
              }
