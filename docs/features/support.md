@@ -41,7 +41,7 @@ A visitor without an account gets a Better Auth anonymous session when they star
 
 - Anyone who uses the same browser can open the chat until the session ends.
 - The session row of a visitor holds no IP address and no user agent. Each deploy waits for the data migration `visitors/sessionDataMigration`, which clears both once from rows of an older version.
-- A visitor without a chat, a file or a note is deleted 6 to 14 days after the last visit. An open tab gets a new visitor with the next message if its composer was closed until then. A tab with an open composer keeps the chat of the deleted visitor, and its messages fail until a reload.
+- A visitor without a chat, a file or a note is deleted 6 to 14 days after the last visit. An open tab gets a new visitor and a new chat with the next message, also when its composer was open. The same send replaces an unused chat that the sweep deleted after 24 hours.
 - The lifetime is `VISITOR_SESSION_SECONDS` in [`authServer.ts`](../../packages/backend/confect/authServer.ts). When you change it, change the number of days in the [privacy policy](../../apps/web/src/lib/content/legal/privacy.md) too.
 - A server-side request to `/api/auth/get-session` or `/api/auth/convex/token` passes `?disableRefresh=true`. Without it the server renews the session row, and the browser can miss the new cookie.
 

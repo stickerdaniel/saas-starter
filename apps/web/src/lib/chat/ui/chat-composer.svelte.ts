@@ -230,6 +230,11 @@ export class ChatComposer implements PersistedChatHolder {
 		});
 	}
 
+	/** Move the unsent text and files of a thread that no longer exists to the one that takes its place. */
+	replaceThread(gone: string, threadId: string): void {
+		untrack(() => this.moveWork(gone, threadId));
+	}
+
 	/** The text of `conversation`. */
 	textOf(conversation: ChatConversation): string {
 		return this.texts.get(keyOf(conversation)) ?? '';
@@ -591,17 +596,21 @@ export class ChatComposer implements PersistedChatHolder {
 	 */
 	private assigned(conversation: ChatConversation, threadId: string): void {
 		this.refusedWithoutId.delete(conversation);
-		const moved = this.texts.get(conversation) ?? '';
-		this.texts.delete(conversation);
+		this.moveWork(conversation, threadId);
+	}
+
+	private moveWork(from: ConversationKey, threadId: string): void {
+		const moved = this.texts.get(from) ?? '';
+		this.texts.delete(from);
 		const present = this.texts.has(threadId)
 			? this.texts.get(threadId)!
 			: (this.drafts?.getDraft(threadId) ?? '');
 		const text = present === moved ? moved : joinWork([present], moved);
 		if (text.trim()) this.writeDraft(threadId, text);
 		if (this.isShown(threadId) && text) this.texts.set(threadId, text);
-		const joining = this.returning.get(conversation);
-		this.returning.delete(conversation);
-		this.files.assign(conversation, threadId);
+		const joining = this.returning.get(from);
+		this.returning.delete(from);
+		this.files.assign(from, threadId);
 		for (const view of joining ?? []) this.mayReturn(threadId, view);
 	}
 

@@ -13,7 +13,6 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import { supportContext } from './support-context.svelte.ts';
-	import { afterOwner } from './support-conversation.svelte.ts';
 	import { CHAT_PAGE_SIZE, MAX_MESSAGE_LENGTH } from '@repo/backend/shared/chat/core/types.ts';
 	import { getTranslate } from '@tolgee/svelte';
 	import {
@@ -157,8 +156,9 @@
 
 			// Send message using centralized method (handles flags + optimistic update)
 			dispatched = true;
-			await conversation.sendMessage(client, trimmedPrompt, { threadId });
-			if (!isCurrent()) return;
+			const sent = await conversation.sendMessage(client, trimmedPrompt, { threadId });
+			// A message whose warm thread was gone went to a new one, which is now on screen.
+			if (sent.threadId === threadId ? !isCurrent() : !ownsInput()) return;
 
 			warmGeneration++;
 			pendingThread = null;
@@ -204,45 +204,44 @@
 		const operation = {} as NonNullable<typeof threadCreation>;
 		operation.epoch = epoch;
 		operation.generation = generation;
-		operation.promise = afterOwner(conversation.ownerWait(), () =>
-			client.mutation(api.support.threads.getOrCreateWarmThread, {
-				pageUrl: typeof window !== 'undefined' ? window.location.href : undefined
-			})
-		)
-			.then((result) => {
-				if (!isChatSessionCurrent(epoch) || warmGeneration !== generation || destroyed) {
-					return result.threadId;
-				}
-				pendingThread = { epoch, generation, threadId: result.threadId };
-
-				// Pre-subscribe to messages query so it's cached by submit time.
-				const preSubscribeArgs = {
-					threadId: result.threadId,
-					paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
-					streamArgs: { kind: 'list' as const, startOrder: 0 }
-				};
-				releaseWarmResources();
-				queryUnsubscribe = client.onUpdate(
-					api.support.messages.listMessages,
-					preSubscribeArgs,
-					() => {
-						// Query cache warmed
+		operation.promise = conversation
+			.openWarmThread(client)
+			.then(
+				(result) => {
+					if (!isChatSessionCurrent(epoch) || warmGeneration !== generation || destroyed) {
+						return result.threadId;
 					}
-				);
+					pendingThread = { epoch, generation, threadId: result.threadId };
 
-				return result.threadId;
-			})
-			.catch((error) => {
-				if (isChatSessionCurrent(epoch) && warmGeneration === generation && !destroyed) {
-					console.error('[SupportChatbar.createThread] Failed');
-					const data =
-						error instanceof ConvexError
-							? (error.data as { retryAfter?: number } | undefined)
-							: undefined;
-					threadCreationBlockedUntil = Date.now() + (data?.retryAfter ?? 30000);
+					// Pre-subscribe to messages query so it's cached by submit time.
+					const preSubscribeArgs = {
+						threadId: result.threadId,
+						paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
+						streamArgs: { kind: 'list' as const, startOrder: 0 }
+					};
+					releaseWarmResources();
+					queryUnsubscribe = client.onUpdate(
+						api.support.messages.listMessages,
+						preSubscribeArgs,
+						() => {
+							// Query cache warmed
+						}
+					);
+
+					return result.threadId;
+				},
+				(error: unknown) => {
+					if (isChatSessionCurrent(epoch) && warmGeneration === generation && !destroyed) {
+						console.error('[SupportChatbar.createThread] Failed');
+						const data =
+							error instanceof ConvexError
+								? (error.data as { retryAfter?: number } | undefined)
+								: undefined;
+						threadCreationBlockedUntil = Date.now() + (data?.retryAfter ?? 30000);
+					}
+					throw error;
 				}
-				throw error;
-			})
+			)
 			.finally(() => {
 				if (threadCreation === operation) threadCreation = null;
 			});

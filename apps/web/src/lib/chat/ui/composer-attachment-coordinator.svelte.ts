@@ -417,14 +417,14 @@ export class ComposerAttachmentCoordinator {
 	}
 
 	/**
-	 * Move the files of a conversation that just received its id to that id,
-	 * beside what the thread already holds and stores, and take only this
-	 * composer's copies out from under the empty key.
+	 * Move the files of a conversation that just received its id, or whose
+	 * thread was replaced, to that id, beside what the thread already holds and
+	 * stores, and take only this composer's copies out from under the old key.
 	 */
-	assign(conversation: ChatConversation, threadId: string): void {
-		const moved = this.lists.get(conversation);
+	assign(from: ConversationKey, threadId: string): void {
+		const moved = this.lists.get(from);
 		if (!moved) return;
-		this.deleteList(conversation);
+		this.deleteList(from);
 		const local = this.listOf(threadId).filter((attachment) => {
 			if (!this.store || !isStoredAttachment(attachment)) return true;
 			revokeAttachmentPreview(attachment);
@@ -437,6 +437,7 @@ export class ComposerAttachmentCoordinator {
 		this.setList(threadId, moved);
 		this.adopt(threadId, [...(this.store?.readThread(threadId) ?? []), ...local]);
 		this.write([['', this.strangersUnderEmptyKey(this.listOf(threadId))]]);
+		if (typeof from === 'string') this.persist(from);
 	}
 
 	/** Drops everything held for the ended session, including unpersisted state, and empties the store. */
