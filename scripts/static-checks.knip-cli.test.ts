@@ -573,6 +573,8 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				const output = `${result.stdout}${result.stderr}`;
 				expect(result.status, output).toBe(status);
 				expect(output.includes('bun install --frozen-lockfile --cwd infra')).toBe(status === 1);
+				const commands = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);
+				expect(commands.length === 0).toBe(status === 1);
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
 			}
