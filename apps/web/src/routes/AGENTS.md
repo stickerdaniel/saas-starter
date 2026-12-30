@@ -19,7 +19,7 @@ Use this decision order:
 1. Better Auth/session-sensitive flows use the existing client `authClient` pattern.
 2. Realtime, streaming, high-frequency, and optimistic interactions use Convex client mutations/actions.
 3. One-shot server mutations with schema validation use SvelteKit remote `form()` with Valibot.
-4. Existing presigned/pre-upload flows keep file transfer client-side and submit final metadata separately.
+4. File uploads go from the browser to the Convex upload route.
 
 Keep `action` and `method` off a form whose submit runs through a handwritten client handler. They advertise a native no-JS submit that nothing here serves: the Better Auth endpoints answer with JSON rather than a redirect. Attributes that a remote `form()` spreads onto the element are the opposite case and must stay, because they are what its own no-JS path submits to.
 
