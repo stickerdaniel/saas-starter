@@ -18,14 +18,7 @@ const INVISIBLE = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
 
 function firstVerdictLine(body: string): string | undefined {
 	const lines = body.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
-	let index = lines.findIndex((line) => line.trim() !== '');
-	if (index === -1) return undefined;
-
-	if (ISSUE_CLOSURE.test(lines[index]!)) {
-		index += 1;
-		while (index < lines.length && lines[index]!.trim() === '') index += 1;
-	}
-	return lines[index];
+	return lines.find((line) => line.trim() !== '' && !ISSUE_CLOSURE.test(line));
 }
 
 export function checkRegressionGuard(input: RegressionGuardInput): RegressionGuardResult {
@@ -60,7 +53,7 @@ export function checkRegressionGuard(input: RegressionGuardInput): RegressionGua
 			required: true,
 			valid: false,
 			message:
-				'Put a plain-text `Regression guard: added <name>`, `covered by <name>`, or `not warranted, <reason>` verdict at the start of the body, immediately after an optional `Closes #N` line, and replace the placeholder.'
+				'Put a plain-text `Regression guard: added <name>`, `covered by <name>`, or `not warranted, <reason>` verdict at the start of the body, immediately after any `Closes #N` lines, and replace the placeholder.'
 		};
 	}
 
