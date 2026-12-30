@@ -1,4 +1,3 @@
-import { VERIFICATION_FAILURE_CODES } from './auth-messages';
 import { isSupportedLanguage } from '@repo/product-config/src/i18n/languages.ts';
 
 /**
@@ -143,6 +142,22 @@ export function resumeErrorCallbackURL(pagePath: string, search: string): string
  */
 export const FAILED_LINK_PARAM = 'link';
 export const FAILED_RESET_LINK = 'reset';
+
+/**
+ * The codes Better Auth appends when a verification link itself fails, rather
+ * than the account behind it (`redirectOnError` in
+ * better-auth/dist/api/routes/email-verification.mjs).
+ * {@link splitDestinationError} uses them to tell a code Better Auth wrote from
+ * an `error` parameter the app put in a continuation URL itself. The list is
+ * here because every page loads this module, and only pages that show auth
+ * errors load the messages.
+ */
+export const VERIFICATION_FAILURE_CODES = new Set([
+	'TOKEN_EXPIRED',
+	'INVALID_TOKEN',
+	'USER_NOT_FOUND',
+	'INVALID_USER'
+]);
 
 /**
  * The verification code Better Auth appended, out of every `error` value present.

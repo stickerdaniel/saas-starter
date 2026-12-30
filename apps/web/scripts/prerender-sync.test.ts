@@ -47,12 +47,12 @@ describe('locale-derived configuration', () => {
 		);
 	});
 
-	it('keeps the browser translation assets generated', () => {
+	it('keeps the browser translation assets generated', async () => {
 		const generated = fs.readFileSync(
 			path.resolve('src/lib/i18n/browser-translations.generated.ts'),
 			'utf8'
 		);
-		expect(generated).toBe(renderBrowserTranslations());
+		expect(generated).toBe(await renderBrowserTranslations());
 	});
 
 	it('keeps emergency error messages in sync without full catalogs', async () => {
@@ -75,7 +75,8 @@ describe('locale-derived configuration', () => {
 				'packages/product-config/src/i18n/static-translations.generated.ts':
 					renderStaticTranslations(),
 				'apps/web/src/lib/i18n/language-codes.generated.js': renderLanguageCodes(),
-				'apps/web/src/lib/i18n/browser-translations.generated.ts': renderBrowserTranslations(),
+				'apps/web/src/lib/i18n/browser-translations.generated.ts':
+					await renderBrowserTranslations(),
 				'apps/web/src/lib/i18n/error-translations.generated.json': await renderErrorTranslations()
 			};
 			const copies: Array<readonly [string, string]> = [

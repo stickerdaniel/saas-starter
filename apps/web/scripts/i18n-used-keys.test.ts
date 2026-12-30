@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SOURCE_FIXTURE_DIRECTORY } from './source-tree';
 import en from '@repo/product-config/src/i18n/en.json';
+import { FALLBACK_TRANSLATIONS } from '../src/lib/i18n/browser-translations.generated';
 
 // Every translation key referenced as a string literal in code must exist in
 // en.json — a missing key renders as the raw key string in production (the
@@ -161,5 +162,16 @@ describe('i18n used keys', () => {
 		const missing = refs.filter((ref) => !validKeys.has(ref.key));
 		const report = missing.map((ref) => `${ref.key} (${ref.file}:${ref.line})`).join('\n');
 		expect(missing.length, `Keys referenced in code but missing from en.json:\n${report}`).toBe(0);
+	});
+
+	it('every literal key reference outside the backend is in the browser catalogue', () => {
+		const browserKeys = flattenLeafKeys(FALLBACK_TRANSLATIONS.en, '', new Set<string>());
+		const missing = refs.filter(
+			(ref) => !inConvexRoot(path.resolve(ref.file)) && !browserKeys.has(ref.key)
+		);
+		expect(
+			missing.map((ref) => `${ref.key} (${ref.file}:${ref.line})`),
+			'Pages load no mail texts: put a text for a page outside the section "email" of en.json, then run `bun run --filter @repo/web i18n:sync`'
+		).toEqual([]);
 	});
 });

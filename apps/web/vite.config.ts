@@ -516,6 +516,13 @@ export default defineConfig(async ({ command, mode }) => {
 		worker: {
 			plugins: () => [licenses.workerPlugin()]
 		},
+		build: {
+			rolldownOptions: {
+				treeshake: {
+					moduleSideEffects: [{ test: /\/node_modules\/runed\//, sideEffects: false }]
+				}
+			}
+		},
 		resolve: {
 			alias: [
 				{ find: /^tailwind-variants$/, replacement: 'tailwind-variants/lite' },
