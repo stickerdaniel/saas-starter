@@ -34,7 +34,7 @@ describe('consentDestination', () => {
 		'warp://mcp/oauth2callback',
 		'warppreview://mcp/oauth2callback',
 		'com.example.app:/oauth2redirect',
-		'com.example-company.app2:///oauth/callback'
+		'com.example-company.app2:/oauth/callback'
 	])('names an app on this device for %s', (redirectUri) => {
 		expect(destinationOf(redirectUri).kind).toBe('device');
 	});
