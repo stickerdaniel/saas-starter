@@ -14,6 +14,7 @@ import {
 	ActiveUploads,
 	deployReloadTarget,
 	guardLinkClicksDuringNavigation,
+	guardUnloadDuringNavigation,
 	shouldBlockNavigation
 } from './active-uploads.svelte.ts';
 
@@ -475,5 +476,46 @@ describe('guardLinkClicksDuringNavigation', () => {
 		expect(click('/en/app', { metaKey: true }).followed).toBe(true);
 		expect(click('/en/app/export.csv', {}, { download: '' }).followed).toBe(true);
 		expect(uploads.blockedCount).toBe(0);
+	});
+});
+
+describe('guardUnloadDuringNavigation', () => {
+	let navigating: boolean;
+	let uploads: ActiveUploads;
+	let stop: () => void;
+
+	const asksBeforeUnload = () =>
+		!window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+	beforeEach(() => {
+		navigating = true;
+		uploads = new ActiveUploads();
+		stop = guardUnloadDuringNavigation(window, { navigating: () => navigating, uploads });
+	});
+
+	afterEach(() => stop());
+
+	it('asks while a file is transferring during a navigation', () => {
+		const file = {};
+		expect(asksBeforeUnload()).toBe(false);
+		uploads.claim(file);
+		expect(asksBeforeUnload()).toBe(true);
+		uploads.release(file);
+		expect(asksBeforeUnload()).toBe(false);
+	});
+
+	it('leaves the question to the root layout outside a navigation', () => {
+		uploads.claim({});
+		uploads.suspendOnce();
+		navigating = false;
+		expect(asksBeforeUnload()).toBe(false);
+		expect(uploads.consumeSuspension({ from: null, to: null })).toBe(true);
+	});
+
+	it('lets one page load that the app starts go without a question', () => {
+		uploads.claim({});
+		uploads.suspendOnce();
+		expect(asksBeforeUnload()).toBe(false);
+		expect(asksBeforeUnload()).toBe(true);
 	});
 });
