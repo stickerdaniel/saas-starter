@@ -143,7 +143,7 @@ export class SupportConversation implements ChatSessionPort {
 	});
 	readonly #acquisition = new KeyedAcquisition<SupportScope, string>(sameScope);
 	readonly #ownerWaiters: OwnerWaiter[] = [];
-	#requestOwner: (() => Promise<void>) | null = null;
+	#requestOwner: (() => Promise<string | null>) | null = null;
 	#onThreadReplaced: ((gone: string, threadId: string) => void) | null = null;
 	readonly #emptyThreads = new SvelteSet<string>();
 	#stopWatching: () => void = () => {};
@@ -207,7 +207,7 @@ export class SupportConversation implements ChatSessionPort {
 		for (const waiter of waiters) waiter.resolve();
 	}
 
-	setOwnerRequest(request: () => Promise<void>): void {
+	setOwnerRequest(request: () => Promise<string | null>): void {
 		this.#requestOwner = request;
 	}
 
@@ -220,10 +220,11 @@ export class SupportConversation implements ChatSessionPort {
 		return this.ownerWait() ?? Promise.resolve();
 	}
 
-	/** @param renew asks again although the page still names an owner, because the server refused it. */
-	private ownerWait(renew = false): Promise<void> | null {
+	/** @param refusal asks again although the page still names an owner, and ends the wait if the cookie names the same one. */
+	private ownerWait(refusal?: unknown): Promise<void> | null {
 		const request = this.#requestOwner;
-		if ((this.userId && !renew) || !request) return null;
+		const refused = this.userId;
+		if ((refused && !refusal) || !request) return null;
 		const owned = new Promise<void>((resolve, reject) => {
 			this.#ownerWaiters.push({ resolve, reject });
 		});
@@ -231,7 +232,11 @@ export class SupportConversation implements ChatSessionPort {
 			() => this.#rejectOwnerWaiters(new Error('Support owner not established')),
 			OWNER_TIMEOUT_MS
 		);
-		request().catch((error: unknown) => this.#rejectOwnerWaiters(error));
+		request()
+			.then((owner) => {
+				if (owner && owner === refused) throw refusal;
+			})
+			.catch((error: unknown) => this.#rejectOwnerWaiters(error));
 		return owned.finally(() => clearTimeout(timeout));
 	}
 
@@ -406,7 +411,7 @@ export class SupportConversation implements ChatSessionPort {
 			});
 		return afterOwner(this.ownerWait(), open).catch((error: unknown) => {
 			const owned = isRefusedWith(error, 'SUPPORT_AUTHENTICATION_REQUIRED')
-				? this.ownerWait(true)
+				? this.ownerWait(error)
 				: null;
 			if (!owned) throw error;
 			return owned.then(open);

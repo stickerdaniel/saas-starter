@@ -151,9 +151,10 @@ async function tabWithOpenComposer({ isAiUsable = true, answersQueries = true } 
 	server.answersQueries = answersQueries;
 	const support = new SupportContext(() => isAiUsable);
 	const { conversation, navigation, composer } = support;
-	const requestOwner = vi.fn(async () => {
+	const requestOwner = vi.fn(async (): Promise<string | null> => {
 		server.signedIn ??= NEXT;
 		conversation.setUserId(server.signedIn);
+		return null;
 	});
 	const threadInUrl = vi.fn();
 	navigation.setOnThreadChange(threadInUrl);
@@ -464,5 +465,19 @@ describe('A support tab whose open thread is gone', () => {
 		await expect(tab.send('Hello')).resolves.toBe('accepted');
 
 		expect(tab.view.inputValue).toBe('');
+	});
+
+	it('returns the text at once when the cookie still names the refused visitor', async () => {
+		const tab = await tabWithOpenComposer();
+		deleteThread(tab);
+		tab.server.signedIn = null;
+		tab.requestOwner.mockResolvedValue(FIRST);
+		vi.useFakeTimers();
+
+		void tab.send('Hello');
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		expect(tab.view.inputValue).toBe('Hello');
+		expect(tab.conversation.isSending).toBe(false);
 	});
 });
