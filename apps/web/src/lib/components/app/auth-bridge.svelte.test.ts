@@ -210,14 +210,30 @@ async function signedInBridge({ visitor = false, refused = false } = {}) {
 	expect(signup.error).toBeNull();
 	if (visitor) await internalAdapter.updateUser(signup.data!.user.id, { isAnonymous: true });
 	let tokenAnswer = Promise.resolve();
-	const authServer = { reachable: true, requests: 0 };
+	const authServer = {
+		requests: [] as string[],
+		unanswered: [] as string[],
+		reachable: (_path: string) => true,
+		holdsSessionChecks: false
+	};
+	const sessionChecks = () =>
+		authServer.requests.filter((path) => path.endsWith('/get-session')).length;
 	const authClient = createAuthClient({
 		baseURL: 'http://localhost:3000',
 		plugins: [convexAuthPlugin()],
 		fetchOptions: {
 			customFetchImpl: async (url, init) => {
-				authServer.requests++;
-				if (!authServer.reachable) throw new TypeError('fetch failed');
+				const path = new URL(String(url)).pathname;
+				authServer.requests.push(path);
+				if (authServer.holdsSessionChecks && path.endsWith('/get-session')) {
+					await new Promise((_, reject) =>
+						init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+					);
+				}
+				if (!authServer.reachable(path)) {
+					authServer.unanswered.push(path);
+					throw new TypeError('fetch failed');
+				}
 				if (String(url).includes('/convex/token')) await tokenAnswer;
 				return fixture.customFetchImpl(url, { ...init, headers });
 			}
@@ -270,6 +286,7 @@ async function signedInBridge({ visitor = false, refused = false } = {}) {
 		fixture,
 		headers,
 		authServer,
+		sessionChecks,
 		initialSessionId,
 		session,
 		authenticated,
@@ -350,6 +367,26 @@ describe('Convex auth bridge with Better Auth', () => {
 			return bridge;
 		}
 
+		type RefusedBridge = Awaited<ReturnType<typeof refusedBridge>>;
+
+		async function nextSessionCheck(bridge: RefusedBridge, checks: number) {
+			await vi.advanceTimersByTimeAsync(5_000);
+			await vi.waitFor(
+				() => expect(bridge.sessionChecks()).toBeGreaterThan(checks),
+				signInDeadline
+			);
+		}
+
+		async function authenticatesOnceReachable(bridge: RefusedBridge) {
+			bridge.authServer.reachable = () => true;
+			await vi.advanceTimersByTimeAsync(60_000);
+			await bridge.authenticated();
+			expect(await bridge.queryAndMutate()).toEqual([
+				{ udfPath: 'users:viewer', sessionId: bridge.initialSessionId },
+				{ udfPath: 'users:dismissPasskeyNudge', sessionId: bridge.initialSessionId }
+			]);
+		}
+
 		it('authenticates again once Convex accepts the tokens', async () => {
 			const bridge = await refusedBridge();
 			await vi.advanceTimersByTimeAsync(60_000);
@@ -366,14 +403,45 @@ describe('Convex auth bridge with Better Auth', () => {
 
 		it('keeps the session while the auth server is unreachable, then authenticates', async () => {
 			const bridge = await refusedBridge();
-			bridge.authServer.reachable = false;
+			const checks = bridge.sessionChecks();
+			bridge.authServer.reachable = () => bridge.sessionChecks() === checks;
+			await nextSessionCheck(bridge, checks);
 			ConvexServer.refusesTokens = false;
 			await vi.advanceTimersByTimeAsync(60_000);
 			expect(bridge.session().data?.session.id).toBe(bridge.initialSessionId);
+			expect(bridge.authServer.unanswered).not.toContain('/api/auth/convex/token');
 
-			bridge.authServer.reachable = true;
+			await authenticatesOnceReachable(bridge);
+		});
+
+		it('authenticates after the network dropped between the session check and the token', async () => {
+			const bridge = await refusedBridge();
+			const checks = bridge.sessionChecks();
+			bridge.authServer.reachable = (path) =>
+				bridge.sessionChecks() === checks || path.endsWith('/get-session');
+			await nextSessionCheck(bridge, checks);
+			ConvexServer.refusesTokens = false;
+			await vi.waitFor(
+				() => expect(bridge.authServer.unanswered).toContain('/api/auth/convex/token'),
+				signInDeadline
+			);
+			await vi.advanceTimersByTimeAsync(30_000);
+
+			await authenticatesOnceReachable(bridge);
+		});
+
+		it('authenticates after another refetch overtook the check without a network', async () => {
+			const bridge = await refusedBridge();
+			const checks = bridge.sessionChecks();
+			bridge.authServer.holdsSessionChecks = true;
+			await nextSessionCheck(bridge, checks);
+			ConvexServer.refusesTokens = false;
+			bridge.authServer.reachable = () => false;
+			void bridge.session().refetch();
 			await vi.advanceTimersByTimeAsync(60_000);
-			await bridge.authenticated();
+
+			bridge.authServer.holdsSessionChecks = false;
+			await authenticatesOnceReachable(bridge);
 		});
 
 		it('stops asking once the server no longer has the session', async () => {
@@ -382,9 +450,9 @@ describe('Convex auth bridge with Better Auth', () => {
 			await vi.advanceTimersByTimeAsync(60_000);
 			await vi.waitFor(() => expect(bridge.session().data).toBeNull(), signInDeadline);
 
-			const { requests } = bridge.authServer;
+			const requests = bridge.authServer.requests.length;
 			await vi.advanceTimersByTimeAsync(300_000);
-			expect(bridge.authServer.requests).toBe(requests);
+			expect(bridge.authServer.requests).toHaveLength(requests);
 		});
 	});
 });

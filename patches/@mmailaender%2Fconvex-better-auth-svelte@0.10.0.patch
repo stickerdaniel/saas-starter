@@ -81,3 +81,27 @@ index f69905e..fcae386 100644
      // 4. Set additional context for our enhanced useAuth (fetchAccessToken)
      setContext(AUTH_CONTEXT_KEY, { authClient, fetchAccessToken });
      // 5. Handle one-time token verification
+diff --git a/dist/svelte/fetch-token.js b/dist/svelte/fetch-token.js
+index 5397e55..5a163fe 100644
+--- a/dist/svelte/fetch-token.js
++++ b/dist/svelte/fetch-token.js
+@@ -24,7 +24,7 @@ export const fetchTokenBrowser = async (authClient, logVerbose) => {
+     const nextBackoff = () => {
+         const baseBackoff = initialBackoff * Math.pow(2, retries);
+         retries += 1;
+-        const actualBackoff = Math.min(baseBackoff, maxBackoff);
++        const actualBackoff = Math.min(baseBackoff, retries > 11 ? 10000 : maxBackoff);
+         const jitter = actualBackoff * (Math.random() - 0.5);
+         return actualBackoff + jitter;
+     };
+@@ -44,10 +44,6 @@ export const fetchTokenBrowser = async (authClient, logVerbose) => {
+                 logVerbose(`fetchToken failed with non-network error: ${e}`);
+                 return null;
+             }
+-            if (retries > 10) {
+-                logVerbose(`fetchToken failed with network error, giving up`);
+-                throw e;
+-            }
+             return retryAfterBackoff('network error');
+         }
+         const { data, error } = result;
