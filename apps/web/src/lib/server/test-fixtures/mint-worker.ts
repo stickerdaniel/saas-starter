@@ -16,8 +16,11 @@ export default {
 				get: (name: string) => (name === 'better-auth.session_token' ? 'session' : undefined),
 				set: (name: string) => written.push(name)
 			},
-			fetch: (path: string, init?: RequestInit) =>
-				env.UPSTREAM.fetch(`http://upstream${path}${url.search}`, init)
+			fetch: (path: string, init?: RequestInit) => {
+				const upstream = new URL(path, 'http://upstream');
+				for (const [name, value] of url.searchParams) upstream.searchParams.set(name, value);
+				return env.UPSTREAM.fetch(upstream.href, init);
+			}
 		} as unknown as RequestEvent;
 		const token = await resolveConvexToken(event);
 		return Response.json({ token: token ?? null, written });

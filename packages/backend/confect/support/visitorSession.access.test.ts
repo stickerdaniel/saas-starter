@@ -620,6 +620,33 @@ describe('signing in from a visitor session', () => {
 		}
 	);
 
+	it('keeps the visitor threads when a neighbouring subdomain could have set the cookie', async () => {
+		const t = harness();
+		const email = 'mallory@e2e.example.com';
+		const signedUp = await signUp(t, email);
+		const visitor = await visitorWithThread(t);
+		const planted = signedUp.cookie.replaceAll('__Host-', '');
+		expect(planted).toContain(signedUp.accountId);
+
+		const verified = await verify(t, email, signedUp.accountId, browser(planted, visitor.cookie));
+
+		expect(verified.status).toBe(200);
+		expect(await ownerOf(t, visitor.threadId)).toBe(visitor.userId);
+	});
+
+	it('moves the visitor threads on a site without HTTPS', async () => {
+		vi.stubEnv('SITE_URL', 'http://visitor-session.test');
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const signedUp = await signUp(t, email);
+		const visitor = await visitorWithThread(t);
+
+		await verify(t, email, signedUp.accountId, browser(signedUp.cookie, visitor.cookie));
+
+		expect(signedUp.cookie).not.toContain('__Host-');
+		expect(await ownerOf(t, visitor.threadId)).toBe(signedUp.accountId);
+	});
+
 	it('keeps the visitor threads when the account closed after the sign-up', async () => {
 		const t = harness();
 		const email = 'ada@e2e.example.com';
