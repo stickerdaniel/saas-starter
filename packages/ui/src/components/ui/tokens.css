@@ -4,6 +4,7 @@
 	/* Width of the styled scrollbar below. Bottom fades inset by it, so a blur
 	   never reaches the thumb. */
 	--scrollbar-w: 6px;
+	--screen-height: min(100svh, 100dvh);
 	--scrollbar-thumb: color-mix(in oklab, var(--foreground) 15%, transparent);
 	--scrollbar-thumb-hover: color-mix(in oklab, var(--foreground) 25%, transparent);
 	--radius: 0.625rem;
@@ -298,11 +299,11 @@
    below the viewport. Fixed chrome starts underneath it with
    top-(--top-notices-height,0px). */
 @utility h-svh-below-notices {
-	height: calc(100svh - var(--top-notices-height, 0px));
+	height: calc(var(--screen-height) - var(--top-notices-height, 0px));
 }
 
 @utility min-h-svh-below-notices {
-	min-height: calc(100svh - var(--top-notices-height, 0px));
+	min-height: calc(var(--screen-height) - var(--top-notices-height, 0px));
 }
 
 @utility min-h-dvh-below-notices {

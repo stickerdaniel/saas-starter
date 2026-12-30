@@ -344,7 +344,7 @@
 	<!-- Mobile (<640px): Bottom drawer -->
 	{#if threadId && !media.sm}
 		<Drawer.Root bind:open={adminSupportUI.detailsOpen} direction="bottom">
-			<Drawer.Content class="h-[85svh] p-0">
+			<Drawer.Content class="h-[calc(var(--screen-height)*0.85)] p-0">
 				<ThreadDetails {threadId} {canImpersonate} viewerId={adminUserId} />
 			</Drawer.Content>
 		</Drawer.Root>
