@@ -56,6 +56,8 @@ A promotion that stops after the Convex push leaves new functions beside the old
 
 A promotion whose deploy or probe failed can be live without a record under Deployments. `/_app/version.json` on production names the commit that is served. Continue with that commit or a newer one.
 
+After an update of Alchemy on `main`, a commit without that update can stop in the deploy with `newer than this Alchemy's`. The live site stays as it is. Promote a commit that contains the update.
+
 ### Waiting changes
 
 The workflow [`Release Status`](../../.github/workflows/release-status.yml) runs every 6 hours and after each promotion. It compares `main` with the last record of `production` under Deployments, so a promotion whose probe failed still counts as waiting. When a commit waits longer than 24 hours, it opens the issue `Merged changes wait for production`, which lists the waiting commits with their pull requests and links `Promote`. The issue goes to the person who merged the oldest of them. A later run updates the list, and closes the issue once no commit waits longer than the limit. For another limit, run `gh workflow run release-status.yml -f hours=<number>`.
@@ -67,7 +69,7 @@ Before the first promotion, the list starts at the first recorded staging deploy
 When everything on `main` may go live, merge the fix and promote its commit. When something on `main` is unfinished:
 
 1. Push a temporary branch at the live commit, which `/_app/version.json` on production names. After a promotion that stopped behind the Convex push, start at the commit of that promotion.
-2. Open the pull request of the fix against that branch. All checks run on the live version plus the fix.
+2. Open the pull request of the fix against that branch. All checks run on the live version plus the fix. When `main` has a newer `alchemy` in `infra/package.json`, take that update into the fix branch.
 3. Wait until the status `required` is green on the fix commit. Then change the base of the pull request to `main`. On a conflict, merge `main` into the fix branch and solve it there.
 4. Merge with "Create a merge commit". A squash puts another commit on `main`, and the button refuses the fix.
 5. Promote the fix commit. The head of the pull request is refused once it contains a merge of `main`.
