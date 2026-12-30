@@ -7,6 +7,7 @@
  * every surface, including ones added after it was written.
  */
 
+import { forgetRefusedWrites } from '../../storage/refused-writes.ts';
 import { listKeys, writeItem } from '../../storage/web-storage.ts';
 
 export const DRAFT_STORAGE_PREFIX = 'drafts:';
@@ -45,6 +46,7 @@ export function isChatSessionCurrent(epoch: number): boolean {
 /** Start a new local session boundary before any fallible cleanup runs. */
 function advanceSessionEpoch(): void {
 	sessionEpoch++;
+	forgetRefusedWrites();
 }
 
 /**

@@ -39,3 +39,16 @@ export function blockStorage(kind: StorageKind, failure: StorageFailure): () => 
 		else Reflect.deleteProperty(window, name);
 	};
 }
+
+export function fillStorage(kind: StorageKind): void {
+	const storage = kind === 'local' ? window.localStorage : window.sessionStorage;
+	let filler = '';
+	for (let size = 2 ** 23; size >= 1; size /= 2) {
+		try {
+			storage.setItem('filler', filler + 'x'.repeat(size));
+			filler += 'x'.repeat(size);
+		} catch {
+			continue;
+		}
+	}
+}
