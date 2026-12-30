@@ -3,7 +3,7 @@
  *
  * Decodes WITHOUT signature verification. The token comes from a cookie that
  * Better Auth already issued, and the values are only used for fast
- * first-paint decisions (admin role gate in hooks.server.ts, viewer fallback
+ * first-paint decisions (visitor check in hooks.server.ts, viewer fallback
  * in +layout.server.ts). Authoritative checks still happen in Convex
  * functions via authComponent.getAuthUser.
  */

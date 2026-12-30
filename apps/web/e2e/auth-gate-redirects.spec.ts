@@ -6,8 +6,7 @@ import { test } from './utils/test';
  * hooks.server.ts that unauthenticated-redirect.spec.ts cannot reach:
  *
  * - the admin role gate: an authenticated non-admin visiting /admin is
- *   307-redirected to /{lang}/app (role claim read from the JWT payload,
- *   re-checked authoritatively in Convex for every admin query)
+ *   307-redirected to /{lang}/app (Convex answers for the caller's role)
  * - redirectTo consumption: an authenticated user visiting signin with a
  *   redirectTo param is sent to that destination, not the /{lang}/app default
  *

@@ -16,9 +16,8 @@ import { test } from './utils/test';
  * fast first-paint decisions; the authoritative check happens in Convex (see
  * src/lib/server/jwt.ts). The /app gate is presence-only, so a forged cookie
  * renders the app shell with every Convex query rejected — there is no
- * redirect to assert. The /admin gate additionally routes on the unverified
- * role claim (tokens without role admin 307 to /{lang}/app), re-checked
- * authoritatively in Convex for every admin query.
+ * redirect to assert. The /admin gate asks Convex for the caller's role, which
+ * src/hooks.server.test.ts covers.
  */
 
 test('unauthenticated visit to /app redirects to signin', async ({ page }) => {
