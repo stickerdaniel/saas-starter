@@ -33,7 +33,7 @@ Staging is a stage of its own with a production build, its own web app and its o
 
 1. Choose the environment. With the Worker target, `preview` works. A self-hosted production needs an environment `staging` of its own ([Staging on a Docker host](self-hosted.md#staging-on-a-docker-host)). `production` is refused.
 2. Keep `SITE_URL` out of the repository variables. Staging would otherwise report the address of production. Without the variable, the Worker answers on `https://<name>-staging.<WORKERS_SUBDOMAIN>.workers.dev`. Keep the PostHog and Sentry values out of them too, and out of the named environment unless they name projects of staging: its build takes the values it finds, and its events would land in the project of production.
-3. Set the variable: `gh variable set DEPLOY_STAGING --body preview`.
+3. Set the variable to the environment of step 1, for example `gh variable set DEPLOY_STAGING --body preview`.
 4. Merge a change. The first deploy creates the backend and stops with `Missing required Convex environment variables: ...`. Set the listed variables on the deployment `staging`, without `AUTH_E2E_TEST_SECRET` and `PREVIEW_ADMIN_PASSWORD`, then rerun the job.
 5. Create the first admin as in [First Admin](#first-admin), on Convex Cloud with `--deployment staging` in place of `--prod`. When the environment names another Convex project than your checkout, write `--deployment <project-slug>:staging`.
 
