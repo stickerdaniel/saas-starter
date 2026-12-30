@@ -80,7 +80,7 @@ import { LINT_CHECKS, routesOf, TYPE_CHECKS } from './static-checks/routes';
 import { runStep, type CheckRun } from './static-checks/run';
 import { assertStagedChangeUnchanged, readStagedChange } from './static-checks/staged';
 import { syncSvelteKit } from './static-checks/sync';
-import { runTypeChecks } from './static-checks/type-checks';
+import { assertTypeProjectsInstalled, runTypeChecks } from './static-checks/type-checks';
 
 export { middleDotOrEmDashLines } from './static-checks/banned-patterns';
 export { usesAssertOnlyChecks } from './static-checks/cli';
@@ -218,10 +218,13 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		}
 	}
 
+	if (shouldRunTypes) assertTypeProjectsInstalled(run);
 	await syncSvelteKit(run);
-	if (shouldRunLint) await runLintChecks(run);
+	const checkTypes = async () => {
+		if (shouldRunTypes) await runTypeChecks(run);
+	};
+	await (shouldRunLint ? runLintChecks(run, checkTypes) : checkTypes());
 	if (shouldRunKnip) await runKnipChecks(run);
-	if (shouldRunTypes) await runTypeChecks(run);
 	if (shouldRunLint) await runStep(run, 'Knowledge placement', () => checkKnowledgePlacement(run));
 	if (staged) await runStep(run, 'Staged bytes', () => assertStagedChangeUnchanged(staged));
 
