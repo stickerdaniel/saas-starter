@@ -9,7 +9,13 @@ import { passkey } from '@better-auth/passkey';
 import { admin } from 'better-auth/plugins/admin';
 import { anonymous } from 'better-auth/plugins/anonymous';
 import { organization } from 'better-auth/plugins/organization';
-import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from 'better-auth';
+import {
+	betterAuth,
+	type AuthContext,
+	type BetterAuthOptions,
+	type BetterAuthPlugin,
+	type GenericEndpointContext
+} from 'better-auth';
 import {
 	APIError,
 	createAuthEndpoint,
@@ -546,12 +552,39 @@ const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
 	}
 };
 
+type SignUpContext = Pick<AuthContext, 'createAuthCookie' | 'secret' | 'sessionConfig'>;
+
+// The signature covers the account id only, so a neighbouring subdomain could
+// set a copy from another browser. Browsers refuse that for the host prefix.
+const signUpCookie = (context: SignUpContext, accountId: string) => {
+	const { name, attributes } = context.createAuthCookie(`sign_up.${accountId}`, {
+		maxAge: context.sessionConfig.expiresIn
+	});
+	return { name, attributes, prefix: attributes.secure ? ('host' as const) : undefined };
+};
+
+type SignUpAfterContext = {
+	context: SignUpContext & { returned?: unknown };
+	setSignedCookie: GenericEndpointContext['setSignedCookie'];
+};
+
+const rememberSignUp = async (ctx: SignUpAfterContext) => {
+	const returned = ctx.context.returned;
+	if (typeof returned !== 'object' || returned === null || !('user' in returned)) return;
+	const user = returned.user;
+	if (typeof user !== 'object' || user === null) return;
+	if (!('id' in user) || typeof user.id !== 'string') return;
+	const { name, attributes, prefix } = signUpCookie(ctx.context, user.id);
+	await ctx.setSignedCookie(name, user.id, ctx.context.secret, { ...attributes, prefix });
+};
+
 type VisitorLink = {
 	anonymousUser: { user: { id: string } };
 	newUser: { user: object & { id: string; pendingVisitorId?: string | null } };
 	ctx: {
 		path?: string;
-		context: {
+		getSignedCookie: GenericEndpointContext['getSignedCookie'];
+		context: SignUpContext & {
 			internalAdapter: {
 				updateUser(id: string, data: { pendingVisitorId: null }): Promise<unknown>;
 			};
@@ -567,12 +600,17 @@ async function visitorToLink(link: VisitorLink): Promise<string | null> {
 	return typeof started === 'string' ? started : null;
 }
 
+const signedUpHere = async ({ ctx }: VisitorLink, accountId: string) => {
+	const { name, prefix } = signUpCookie(ctx.context, accountId);
+	return (await ctx.getSignedCookie(name, ctx.context.secret, prefix)) === accountId;
+};
+
 const linkVisitorSupport = async (ctx: GenericCtx<DataModel>, link: VisitorLink) => {
 	const visitorId = await visitorToLink(link);
 	const account = link.newUser.user;
 	if (visitorId === null || isVisitor(account) || account.id === visitorId) return;
 	if (link.ctx.path === '/verify-email') {
-		if (account.pendingVisitorId !== visitorId) return;
+		if (account.pendingVisitorId !== visitorId && !(await signedUpHere(link, account.id))) return;
 		await link.ctx.context.internalAdapter.updateUser(account.id, { pendingVisitorId: null });
 	}
 	try {
@@ -820,6 +858,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					const { pendingVisitorId: _hidden, ...visible } = user;
 					return ctx.json({ ...returned, user: visible });
 				}
+				if (ctx.path === '/sign-up/email') return await rememberSignUp(ctx);
 				if (ctx.path === '/sign-in/email') return await refuseUnverifiedClosedSignIn(ctx);
 				// The key set is identical for every caller, so consumers may use their own
 				// HTTP cache instead of reloading before every verification. The 60-second
