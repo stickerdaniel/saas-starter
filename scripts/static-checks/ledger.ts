@@ -1,5 +1,5 @@
 import { isIgnoredPath } from './paths';
-import { colors, fail, isBrief, RULE } from './report';
+import { colors, fail, isBrief, RULE, stop } from './report';
 import { CHECK_IDS, TYPE_CHECKS, type CheckId, type Routes } from './routes';
 
 /** Source extensions a TypeScript program can read, plus Svelte components. */
@@ -30,6 +30,7 @@ export class Ledger {
 	private readonly formattable: Set<string>;
 	private readonly outcomes = new Map<string, Outcome>();
 	private readonly honestNoWork: string[] = [];
+	readonly failures: Array<{ readonly title: string; readonly status: number }> = [];
 
 	constructor(
 		readonly mode: Mode,
@@ -70,6 +71,10 @@ export class Ledger {
 
 	ran(id: string, files: number | 'project' = 'project'): void {
 		this.outcomes.set(id, { kind: 'ran', files });
+	}
+
+	failed(title: string, status: number): void {
+		this.failures.push({ title, status });
 	}
 
 	skipped(id: string, reason: string, suppressed = false): void {
@@ -169,8 +174,19 @@ export class Ledger {
 	}
 }
 
-/** The only path to a zero exit code. */
+/**
+ * The only path to a zero exit code. A run with failed steps ends with the status of the first
+ * and names them all; a brief run printed the title of each already.
+ */
 export function finish(ledger: Ledger, scopeLabel: string): void {
+	const [first] = ledger.failures;
+	if (first) {
+		if (!isBrief()) {
+			const titles = ledger.failures.map(({ title }) => title).join(', ');
+			console.error(`${RULE}\n${colors.red}Failed: ${titles}${colors.reset}`);
+		}
+		stop(first.status);
+	}
 	ledger.assertWorkPerformed(scopeLabel);
 	if (isBrief()) {
 		console.log(

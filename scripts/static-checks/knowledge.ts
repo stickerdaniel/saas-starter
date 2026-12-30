@@ -4,12 +4,11 @@ import { formatPolicyFinding } from '../knowledge-policy/policy';
 import { runKnowledgePolicy } from '../knowledge-policy/repository';
 import { sanitizeTerminalField } from '../terminal-output';
 import { REPO_ROOT } from './paths';
-import { note, printHeader, showTitle } from './report';
+import { note, showTitle, stop } from './report';
 import type { CheckRun } from './run';
 
 export function checkKnowledgePlacement<O extends Owner>(run: CheckRun<O>): void {
 	const { ledger, mode } = run;
-	printHeader(run.step, 'Knowledge placement');
 	const policyScope =
 		mode === 'staged'
 			? ({ kind: 'staged' } as const)
@@ -42,6 +41,5 @@ export function checkKnowledgePlacement<O extends Owner>(run: CheckRun<O>): void
 		'knowledge-placement',
 		run.scopedMode ? ledger.filesFor('knowledge-placement').length : result.filesEvaluated
 	);
-	if (errors > 0) process.exit(1);
-	note();
+	if (errors > 0) stop(1);
 }
