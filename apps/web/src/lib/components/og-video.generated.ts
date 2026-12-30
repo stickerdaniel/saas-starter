@@ -14,4 +14,4 @@ export const OG_VIDEO = {
 } as const satisfies OgVideo;
 
 // Hash of the hero headline, desk computer, theme, font and recording layout this clip shows.
-export const OG_PREVIEW_SOURCES = '4415bfb6';
+export const OG_PREVIEW_SOURCES = '1404ccc5';
