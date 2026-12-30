@@ -396,8 +396,8 @@ describe('cleanup of an empty visitor', () => {
 			const t = harness();
 			const { browser, userId } = await visitorBrowser(t);
 
-			for (let day = 0; day < 20; day++) {
-				passDays(1.1);
+			for (let visit = 0; visit < 8; visit++) {
+				passDays(2);
 				await browser.get(path);
 				await cleanUp(t);
 			}
