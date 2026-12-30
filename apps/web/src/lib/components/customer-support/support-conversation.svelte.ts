@@ -146,6 +146,7 @@ export class SupportConversation implements ChatSessionPort {
 	#requestOwner: (() => Promise<string | null>) | null = null;
 	#onThreadReplaced: ((gone: string, threadId: string) => void) | null = null;
 	readonly #emptyThreads = new SvelteSet<string>();
+	#watchedThread: string | null = null;
 	#stopWatching: () => void = () => {};
 	#replacement: ThreadReplacement | null = null;
 	#wait: AcquisitionWait = AcquisitionWait.None();
@@ -426,6 +427,8 @@ export class SupportConversation implements ChatSessionPort {
 
 	#watchUntilUsed(threadId: string): void {
 		this.#stopWatching();
+		if (this.#watchedThread) this.#emptyThreads.delete(this.#watchedThread);
+		this.#watchedThread = threadId;
 		const stop = this.client?.onUpdate(
 			api.support.messages.listMessages,
 			firstPageOf(threadId),
@@ -438,10 +441,10 @@ export class SupportConversation implements ChatSessionPort {
 		this.#stopWatching = () => {
 			stop?.();
 			this.#stopWatching = () => {};
-			this.#emptyThreads.delete(threadId);
 		};
 	}
 
+	/** Ends the subscription. A send still on its way keeps what the last answer said about its thread. */
 	dispose(): void {
 		this.client = null;
 		this.#stopWatching();

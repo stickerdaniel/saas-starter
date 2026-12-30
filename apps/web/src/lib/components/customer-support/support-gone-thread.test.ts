@@ -388,6 +388,20 @@ describe('A support tab whose open thread is gone', () => {
 		expect(tab.server.received).toMatchObject([{ from: NEXT, text: 'Hello' }]);
 	});
 
+	it('delivers a message whose page is left while another tab gets the next visitor', async () => {
+		const tab = await tabWithOpenComposer();
+		tab.server.beforeAnswer = (name, call) => {
+			if (name !== 'sendMessage' || call !== 1) return;
+			tab.view.dispose();
+			tab.conversation.dispose();
+			tab.server.signedIn = NEXT;
+		};
+
+		await expect(tab.send('Hello')).resolves.toBe('accepted');
+
+		expect(tab.server.received).toMatchObject([{ from: NEXT, text: 'Hello' }]);
+	});
+
 	it.each([
 		['the session ended', null],
 		['someone else signed in', 'someone-else']
