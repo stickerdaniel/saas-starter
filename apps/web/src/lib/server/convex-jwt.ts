@@ -18,7 +18,9 @@ import type { Cookies, RequestEvent } from '@sveltejs/kit';
 
 const JWT_COOKIE_BASE = 'better-auth.convex_jwt';
 const SESSION_COOKIE_BASE = 'better-auth.session_token';
-const TOKEN_ENDPOINT = '/api/auth/convex/token';
+// A renewal belongs to a response the browser receives: this one stays on the
+// server, and its session cookie can be lost while the row is already renewed.
+const TOKEN_ENDPOINT = '/api/auth/convex/token?disableRefresh=true';
 const MINT_TIMEOUT_MS = 5000;
 
 /** Better Auth prefixes its cookies with `__Secure-` on HTTPS origins. */
