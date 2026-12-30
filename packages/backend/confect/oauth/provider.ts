@@ -1,10 +1,15 @@
 import type { GenericCtx } from '@convex-dev/better-auth';
-import { getOAuthProviderApi, oauthProvider } from '@better-auth/oauth-provider';
+import {
+	getOAuthProviderApi,
+	getOAuthProviderState,
+	oauthProvider
+} from '@better-auth/oauth-provider';
 import type { BetterAuthPlugin } from 'better-auth';
-import { APIError, createAuthEndpoint, isAPIError } from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import * as Schema from 'effect/Schema';
 import { components, internal } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
+import { consentDestination, hasOneDestination } from '../../shared/mcp/consent-destination';
 import { currentEpoch } from './grants';
 import { CONSENT_PAGE_PATH, mcpAudiences, mcpResourceUrl, OAUTH_SCOPES } from './resource';
 
@@ -32,7 +37,25 @@ const assertCodeSessionIsOwn = async (ctx: GenericCtx<DataModel>, sessionId: str
 	}
 };
 
-export const oauthProviderOptions = (ctx: GenericCtx<DataModel>) => ({
+const CONSENT_ENDPOINT_PATH = '/oauth2/consent';
+
+const NO_GRANT = 'unconfirmed';
+
+type ConsentAnswer = { allowed: boolean };
+
+const isDestinationConfirmed = async (ctx: GenericCtx<DataModel>, answer: ConsentAnswer) => {
+	const request = new URLSearchParams((await getOAuthProviderState())?.query);
+	if (consentDestination(request).kind === 'unknown') return false;
+	if (answer.allowed) return true;
+	const client = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+		model: 'oauthClient',
+		where: [{ field: 'clientId', operator: 'eq', value: request.get('client_id') }],
+		select: ['redirectUris']
+	});
+	return hasOneDestination(client?.redirectUris ?? []);
+};
+
+const oauthProviderOptions = (ctx: GenericCtx<DataModel>, answer: ConsentAnswer) => ({
 	loginPage: '/signin',
 	consentPage: CONSENT_PAGE_PATH,
 	disableJwtPlugin: true,
@@ -54,6 +77,7 @@ export const oauthProviderOptions = (ctx: GenericCtx<DataModel>) => ({
 			session: Record<string, unknown>;
 		}) => {
 			if (session.impersonatedBy) throw new APIError('FORBIDDEN', IMPERSONATION_GRANT_REFUSED);
+			if (!(await isDestinationConfirmed(ctx, answer))) return NO_GRANT;
 			return String(await readEpoch(ctx, user.id));
 		}
 	},
@@ -69,8 +93,25 @@ export const oauthProviderOptions = (ctx: GenericCtx<DataModel>) => ({
 	}
 });
 
-export const createOAuthProvider = (ctx: GenericCtx<DataModel>) =>
-	oauthProvider(oauthProviderOptions(ctx));
+export const createOAuthProvider = (ctx: GenericCtx<DataModel>) => {
+	const answer: ConsentAnswer = { allowed: false };
+	const provider = oauthProvider(oauthProviderOptions(ctx, answer));
+	return {
+		...provider,
+		hooks: {
+			...provider.hooks,
+			before: [
+				...provider.hooks.before,
+				{
+					matcher: ({ path }: { path?: string }) => path === CONSENT_ENDPOINT_PATH,
+					handler: createAuthMiddleware(async ({ body }) => {
+						answer.allowed = body?.accept === true;
+					})
+				}
+			]
+		}
+	};
+};
 
 export const mcpAccess = (provider: ReturnType<typeof createOAuthProvider>) =>
 	({

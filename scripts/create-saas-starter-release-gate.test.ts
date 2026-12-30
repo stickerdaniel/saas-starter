@@ -92,9 +92,13 @@ interface Pacote {
 	manifest(spec: string, options: Record<string, unknown>): Promise<{ publishConfig?: unknown }>;
 }
 
-// Loads a module from the npm installation on PATH, as the gate does.
+// Loads a module from the npm installation on PATH, as the gate does. A prefix
+// in the developer's npm config points `npm root -g` at a folder without npm.
 function npmBundled<T>(name: string): T {
-	const root = spawnSync('npm', ['root', '-g'], { encoding: 'utf8' });
+	const root = spawnSync('npm', ['root', '-g'], {
+		encoding: 'utf8',
+		env: { ...process.env, NPM_CONFIG_USERCONFIG: devNull }
+	});
 	expect(root.status, root.stderr).toBe(0);
 	return createRequire(import.meta.url)(
 		path.join(root.stdout.trim(), 'npm/node_modules', name)

@@ -134,7 +134,7 @@ function expectCredentialIsolatedRelease({ permissions, jobs }: ReleaseWorkflow)
 	const release = jobs['github-release']!;
 	expect(release.steps).toBeUndefined();
 	expect(release.uses).toMatch(
-		/^stickerdaniel\/pr-guardrails\/\.github\/workflows\/github-release\.yml@[0-9a-f]{40}$/u
+		/^stickerdaniel\/release-captain\/\.github\/workflows\/github-release\.yml@[0-9a-f]{40}$/u
 	);
 	const writers = Object.entries(jobs).filter(([, job]) => job.permissions?.contents === 'write');
 	expect(writers.map(([id]) => id)).toEqual(['github-release']);
@@ -857,7 +857,8 @@ describe('release-due reminder', () => {
 			'generated-project',
 			'github-release',
 			'publish',
-			'release-gate'
+			'release-gate',
+			'thanks'
 		]);
 		for (const id of downstream) expect(jobs[id]!.if ?? '', id).not.toMatch(/always\(\)/);
 	});

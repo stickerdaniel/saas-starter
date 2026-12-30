@@ -14,6 +14,7 @@ export const SHAPE_PATHS = [
 	'infra/bun.lock',
 	'infra/patches/',
 	'infra/alchemy.run.ts',
+	'infra/alchemy-cli.ts',
 	'infra/app.ts',
 	'infra/sequence.ts',
 	'infra/web-build.ts',

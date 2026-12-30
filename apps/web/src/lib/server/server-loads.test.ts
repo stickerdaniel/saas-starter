@@ -36,6 +36,8 @@ const { load: adminUsersLoad } = await import('../../routes/[[lang]]/admin/users
 const { load: aiChatLoad } = await import('../../routes/[[lang]]/app/ai-chat/+page.server');
 const { load: communityChatLoad } =
 	await import('../../routes/[[lang]]/app/community-chat/+page.server');
+const { load: consentLoad } =
+	await import('../../routes/[[lang]]/(auth)/oauth/consent/+page.server');
 const { load: settingsLoad } = await import('../../routes/[[lang]]/app/settings/+page.server');
 const { load: rootLayoutLoad } = await import('../../routes/+layout.server');
 const { addEmailForm } = await import('../../routes/[[lang]]/admin/settings/data.remote');
@@ -413,5 +415,19 @@ describe('the add email form', () => {
 		refuse('admin/notificationPreferences/mutations:addCustomEmail', failure);
 
 		await expect(submit()).rejects.toBe(failure);
+	});
+});
+
+describe('the OAuth consent page', () => {
+	it.each([
+		['Chat\u200BGPT\u202E', 'Chat GPT'],
+		['\u200B\u3164', null]
+	])('gets the registered name %j as %j', async (registered, shown) => {
+		const event = {
+			...fakeEvent<Parameters<typeof consentLoad>[0]>(),
+			url: new URL('https://example.com/en/oauth/consent?client_id=client&sig=signature'),
+			fetch: async () => Response.json({ client_name: registered })
+		};
+		expect(await consentLoad(event)).toEqual({ client: { name: shown } });
 	});
 });

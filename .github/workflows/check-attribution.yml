@@ -20,3 +20,4 @@ jobs:
         uses: stickerdaniel/post-no-bills@d6c310f1b2c1f30a7f790b82f4a6d670461e17d9 # v4.1.3
         with:
           model-attribution: host
+          additional-attribution-exemptions: github-actions[bot]

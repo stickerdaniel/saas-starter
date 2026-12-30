@@ -602,6 +602,13 @@ function expectQueuedPerKey(
 	expect(c!.group, 'another identity runs independently').not.toBe(a!.group);
 }
 
+/** A called workflow runs under the group of the job that calls it. */
+function expectCallersGroup(workflow: WorkflowFile): void {
+	expect(workflow.concurrency).toBeUndefined();
+	for (const [id, job] of Object.entries(workflow.jobs))
+		expect(job.concurrency, `job ${id} runs under its caller's group`).toBeUndefined();
+}
+
 // Workflows that queue, or stay ungrouped, instead of superseding. Each
 // entry asserts the behaviour it keeps, so an exemption cannot hide a gap.
 const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
@@ -619,11 +626,17 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 			event(1280, NEWER_HEAD, '3')
 		);
 	},
-	// A called workflow runs under the group of the job that calls it.
-	'deploy-stage.yml': (workflow) => {
+	'deploy-stage.yml': expectCallersGroup,
+	'record-deployment.yml': expectCallersGroup,
+	'release-status.yml': (workflow) => {
 		expect(workflow.concurrency).toBeUndefined();
-		for (const [id, job] of Object.entries(workflow.jobs))
-			expect(job.concurrency, `job ${id} runs under its caller's group`).toBeUndefined();
+		const [clock, promotion] = ['1', '2'].map((runId) =>
+			resolveConcurrency(workflow.jobs.waiting?.concurrency, {
+				github: { run_id: runId, run_attempt: 1 }
+			})
+		);
+		expect(clock, 'two reports at once would open two issues').toEqual(promotion);
+		expect(clock).toMatchObject({ cancel: false, queue: 'max' });
 	},
 	'docker-preview.yml': (workflow) => {
 		expect(workflow.concurrency, 'no workflow group may cancel a stage writer').toBeUndefined();

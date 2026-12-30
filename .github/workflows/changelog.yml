@@ -24,42 +24,8 @@ jobs:
         package: [create-saas-starter, eslint-plugin]
     steps:
       - name: Check the changelog fragment
-        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+        uses: stickerdaniel/release-captain@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
         with:
           check: fragment
           fragment-paths: packages/${{ matrix.package }}
           fragment-directory: packages/${{ matrix.package }}/changelog.d
-
-  # Folds a throwaway fragment into each package changelog and runs the
-  # release gate on it, so a broken towncrier setup fails here, not at release.
-  release-notes:
-    name: release-notes (${{ matrix.package }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [create-saas-starter, eslint-plugin]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Fold a test fragment
-        if: hashFiles(format('packages/{0}/package.json', matrix.package)) != ''
-        working-directory: packages/${{ matrix.package }}
-        run: |
-          printf '%s\n' 'A throwaway entry proves that the release notes of this branch pass the gate.' > changelog.d/0.fix.md
-          uvx --from towncrier==26.9.0 towncrier build --version 0.0.0 --yes
-
-      - name: Check the folded release notes
-        if: hashFiles(format('packages/{0}/package.json', matrix.package)) != ''
-        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
-        with:
-          check: release-notes
-          release-version: 0.0.0
-          changelog: packages/${{ matrix.package }}/CHANGELOG.md
-          fragment-directory: packages/${{ matrix.package }}/changelog.d
-          notes-file: ${{ runner.temp }}/notes.md

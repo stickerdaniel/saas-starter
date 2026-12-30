@@ -36,5 +36,7 @@
 	"support/promptStore:setActive",
 	"support/threads:backfillThreadMetadata",
 	"support/threads:createThread",
-	"support/threads:updateThreadMetadata"
+	"support/threads:updateThreadMetadata",
+	"visitors/sessionDataMigration:start",
+	"visitors/sessionDataMigration:status"
 ]

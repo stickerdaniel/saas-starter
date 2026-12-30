@@ -7,6 +7,7 @@ import * as Schema from 'effect/Schema';
 import type { GenericDatabaseReader } from 'convex/server';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
+import { readableClientName } from '../../shared/mcp/client-name';
 import { isClosed } from '../account/lifecycle';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import RequireUserImpl from '../middleware/RequireUser.impl';
@@ -52,7 +53,9 @@ const clientNames = (clientIds: readonly string[]) =>
 		const clients: ReadonlyArray<typeof ClientRow.Type> = result.page.flatMap((row: unknown) =>
 			Option.toArray(decodeClient(row))
 		);
-		return new Map(clients.map((client) => [client.clientId, client.name ?? null] as const));
+		return new Map(
+			clients.map((client) => [client.clientId, readableClientName(client.name)] as const)
+		);
 	});
 
 export default GroupImpl.make(connections).pipe(

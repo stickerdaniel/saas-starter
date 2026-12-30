@@ -36,6 +36,7 @@ import supportNotificationReceiptsTable from "./tables/supportNotificationReceip
 import supportRateLimitAlertsTable from "./tables/supportRateLimitAlerts";
 import supportThreadsTable from "./tables/supportThreads";
 import visitorCleanupTable from "./tables/visitorCleanup";
+import visitorSessionDataMigrationTable from "./tables/visitorSessionDataMigration";
 
 /**
  * Convex schema containing the validators and indexes for every application table.
@@ -84,4 +85,5 @@ export default defineSchema_({
   supportRateLimitAlerts: Table_.tableDefinition(supportRateLimitAlertsTable),
   supportThreads: Table_.tableDefinition(supportThreadsTable),
   visitorCleanup: Table_.tableDefinition(visitorCleanupTable),
+  visitorSessionDataMigration: Table_.tableDefinition(visitorSessionDataMigrationTable),
 });

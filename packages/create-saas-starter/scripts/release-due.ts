@@ -72,7 +72,7 @@ export function issueBody(reasons: readonly string[]): string {
 		'',
 		...reasons.map((reason) => `- ${reason}`),
 		'',
-		'A release PR promotes `DEFAULT_TEMPLATE_SHA`, sets the version and folds `packages/create-saas-starter/changelog.d`. The create-saas-starter workflow closes this issue once none of these reasons holds.'
+		'A PR with a fragment in `packages/create-saas-starter/changelog.d` promotes `DEFAULT_TEMPLATE_SHA`. Merging the release PR from `release/create-saas-starter` then publishes it. The create-saas-starter workflow closes this issue once none of these reasons holds.'
 	].join('\n');
 }
 

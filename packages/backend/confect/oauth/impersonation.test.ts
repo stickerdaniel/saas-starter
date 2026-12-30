@@ -18,7 +18,6 @@ const REDIRECT_URI = 'http://127.0.0.1:43111/callback';
 
 beforeEach(() => {
 	stubAuthEnv();
-	vi.spyOn(console, 'error').mockImplementation(() => {});
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 });

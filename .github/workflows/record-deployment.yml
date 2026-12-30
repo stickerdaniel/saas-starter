@@ -1,0 +1,57 @@
+name: Record deployment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
+      site-url:
+        required: true
+        type: string
+      state:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  record:
+    name: Record ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Write the deployment and its status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          SHA: ${{ inputs.sha }}
+          SITE_URL: ${{ inputs.site-url }}
+          STATE: ${{ inputs.state }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          records=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$ENVIRONMENT&per_page=30" --jq '
+            map(select(.creator.login == "github-actions[bot]")) | sort_by(-.id)[] | "\(.id) \(.sha)"')
+          while read -r record recorded; do
+            [ -n "$record" ] || break
+            reached=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$record/statuses?per_page=100" --jq 'any(.[]; .state == "success")')
+            [ "$reached" = true ] || continue
+            order=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...$recorded" --jq .status)
+            if [ "$order" = ahead ]; then
+              echo "$ENVIRONMENT already has $recorded, which contains $SHA. No record written."
+              exit 0
+            fi
+            break
+          done <<< "$records"
+          id=$(jq -n '{ref: env.SHA, environment: env.ENVIRONMENT, auto_merge: false, required_contexts: [],
+              production_environment: (env.ENVIRONMENT == "production")}' |
+            gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          jq -n '{state: env.STATE, environment_url: env.SITE_URL, log_url: env.RUN_URL, auto_inactive: false}' |
+            gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --input - --jq .state

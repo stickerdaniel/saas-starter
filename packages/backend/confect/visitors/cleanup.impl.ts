@@ -14,8 +14,8 @@ import cleanup from './cleanup.spec';
 
 /**
  * A visitor without support history is deleted once its row is this old and
- * none of its sessions is still valid. A visitor who returns later gets a fresh
- * visitor and loses nothing, because the old one owned nothing.
+ * none of its sessions was renewed within this time. A visitor who returns later
+ * gets a fresh visitor and loses nothing, because the old one owned nothing.
  */
 export const VISITOR_RETENTION = Duration.days(7);
 
@@ -48,24 +48,27 @@ async function ownsSupportHistory(ctx: ConvexMutationCtx, userId: string): Promi
 	return note !== null;
 }
 
-const Session = Schema.Struct({ expiresAt: Schema.Number });
+const Session = Schema.Struct({ updatedAt: Schema.Number });
 
 const decodeSession = Schema.decodeUnknownOption(Session);
 
-async function hasValidSession(ctx: ConvexMutationCtx, userId: string): Promise<boolean> {
+async function visitedSince(
+	ctx: ConvexMutationCtx,
+	userId: string,
+	since: number
+): Promise<boolean> {
 	const sessions = await ctx.runQuery(components.betterAuth.adapter.findMany, {
 		model: 'session',
 		where: [{ field: 'userId', operator: 'eq', value: userId }],
-		select: ['expiresAt'],
+		select: ['updatedAt'],
 		paginationOpts: { cursor: null, numItems: PAGE_SIZE }
 	});
-	const now = Date.now();
 	return (
 		!sessions.isDone ||
 		sessions.page.some((row: unknown) =>
 			Option.match(decodeSession(row), {
 				onNone: () => true,
-				onSome: (session) => session.expiresAt >= now
+				onSome: (session) => session.updatedAt >= since
 			})
 		)
 	);
@@ -122,7 +125,7 @@ export default GroupImpl.make(cleanup).pipe(
 				let deleted = 0;
 				for (const visitor of visitors) {
 					if (yield* Effect.promise(() => ownsSupportHistory(ctx, visitor._id))) continue;
-					if (yield* Effect.promise(() => hasValidSession(ctx, visitor._id))) {
+					if (yield* Effect.promise(() => visitedSince(ctx, visitor._id, cutoff))) {
 						yield* Effect.promise(() => requeueVisitor(ctx, visitor._id));
 						continue;
 					}
