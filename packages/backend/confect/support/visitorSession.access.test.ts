@@ -15,8 +15,6 @@ import { signInAs } from '../sessions.fixtures';
 import { resend } from '../emails/resend';
 import { SUPPORT_ERROR_CODES } from './errors';
 
-vi.hoisted(() => vi.stubEnv('NODE_ENV', 'development'));
-
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
 );
@@ -71,7 +69,6 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	vi.stubEnv('SITE_URL', SITE_URL);
 	vi.stubEnv('BETTER_AUTH_SECRET', SECRET);
-	vi.stubEnv('TEST', undefined);
 });
 
 afterEach(() => {
