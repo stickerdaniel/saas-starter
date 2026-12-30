@@ -79,8 +79,14 @@ async function runBriefOxlint(files: string[], atRoot: { readonly cwd: string })
 	}
 }
 
-/** Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph. */
-export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
+/**
+ * Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph, actionlint.
+ * `afterFixes` runs once Prettier and ESLint have written their fixes.
+ */
+export async function runLintChecks<O extends Owner>(
+	run: CheckRun<O>,
+	afterFixes: () => Promise<void>
+): Promise<void> {
 	const { ledger, atRoot, scopedMode } = run;
 	// CI points this at a Bun build whose `bun lint` runs this ESLint config with the
 	// Svelte rules in native code: https://github.com/stickerdaniel/bun/releases
@@ -121,6 +127,8 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 		}
 	});
 
+	await afterFixes();
+
 	await runStep(run, 'oxlint', async () => {
 		if (isBrief()) await runBriefOxlint(ledger.filesFor('eslint'), atRoot);
 		else await (early?.oxlint.finish() ?? runCommand(...oxlint));
@@ -134,6 +142,16 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			atRoot
 		);
 		ledger.ran('workspace graph');
+	});
+
+	await runStep(run, 'Workflows', async () => {
+		if (scopedMode && ledger.filesFor('actionlint').length === 0) {
+			note('No workflow files to lint');
+			ledger.ran('actionlint', 0);
+			return;
+		}
+		await runCommand('bun', ['actionlint'], atRoot);
+		ledger.ran('actionlint');
 	});
 }
 

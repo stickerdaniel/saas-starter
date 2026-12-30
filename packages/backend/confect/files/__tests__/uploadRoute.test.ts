@@ -415,6 +415,32 @@ describe.each(Object.keys(PURPOSES) as UploadPurpose[])('POST /uploads/%s', (pur
 		expect(await stored(t)).toEqual(nothingStored);
 	});
 
+	it('answers 400 and stores nothing when the sender breaks off the body', async () => {
+		const t = harness();
+		const { caller, headers } = await asCaller(t, purpose);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		let sent = false;
+		const interrupted = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (sent) return controller.error(new Error('error reading a body from connection'));
+				sent = true;
+				controller.enqueue(new Uint8Array(CHUNK_BYTES));
+			}
+		});
+
+		const response = await caller.fetch(`/uploads/${purpose}`, {
+			method: 'POST',
+			body: interrupted,
+			headers: { ...headers, 'Content-Type': profile.accepted().type },
+			duplex: 'half'
+		} as RequestInit);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({ code: 'UPLOAD_INTERRUPTED' });
+		expect(logged).not.toHaveBeenCalled();
+		expect(await stored(t)).toEqual(nothingStored);
+	});
+
 	it('answers 408 and stores nothing when the body stalls past the deadline', async () => {
 		const t = harness();
 		const { caller, headers } = await asCaller(t, purpose);

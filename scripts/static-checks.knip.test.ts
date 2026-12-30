@@ -618,29 +618,27 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 			expect(result.status, output).toBe(21);
 			expect(result.stdout).toMatch(
-				/the lint error[^]*Workspace graph[^]*the unused export[^]*the type error[^]*Autumn config/
+				/the lint error[^]*the type error[^]*Autumn config[^]*Workspace graph[^]*the unused export/
 			);
-			expect(result.stderr).toMatch(/Failed: ESLint, tooling knip, Type checking\n$/);
+			expect(result.stderr).toMatch(/Failed: ESLint, Type checking, tooling knip\n$/);
 			expect(output).not.toContain('All checks passed!');
 		} finally {
 			rmSync(checkout.directory, { recursive: true, force: true });
 		}
 	}, 45_000);
 
-	it('runs every type project beside a failed one and a missing deploy stack install', () => {
+	it('runs every type project beside a failed one', () => {
 		const checkout = createCheckerClone();
 		checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({
 			...APP_TYPES,
 			status: 24
 		});
 		try {
-			writeFileSync(path.join(checkout.repository, 'infra/bun.lock'), '{}\n');
 			const result = runChecker(checkout, ['--ci', '--scope', 'types']);
 			const output = `${result.stdout}${result.stderr}`;
 
 			expect(result.status, output).toBe(24);
-			expect(result.stderr).toContain('bun install --frozen-lockfile --cwd infra');
-			expect(result.stderr).toMatch(/Failed: Type checking, Deploy stack type checking\n$/);
+			expect(result.stderr).toMatch(/Failed: Type checking\n$/);
 			expect(
 				readCommandRuns(checkout.env.STATIC_CHECKS_COMMAND_LOG!, checkout.repository)
 			).toContainEqual({ command: 'bun', args: ['run', 'check'], cwd: 'packages/ui' });

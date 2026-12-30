@@ -84,6 +84,32 @@ beforeAll(() => {
 afterAll(() => suite.tearDown());
 
 describe('Knip static-check CLI behavior', { concurrent: false }, () => {
+	it.each([
+		['.github/workflows/called.yml', true],
+		['.github/actions/setup/action.yml', true],
+		['README.md', false]
+	])(
+		'lints every workflow when %s is named: %s',
+		(file, lints) => {
+			const checkout = createCheckerClone();
+			try {
+				const named = path.join(checkout.repository, file);
+				mkdirSync(path.dirname(named), { recursive: true });
+				writeFileSync(named, 'name: Fixture\n');
+				const result = runChecker(checkout, ['--scope', 'lint', file]);
+
+				expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
+				const actionlint = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!).filter(
+					({ args }) => args[0] === 'actionlint'
+				);
+				expect(actionlint).toEqual(lints ? [{ command: 'bun', args: ['actionlint'] }] : []);
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		45_000
+	);
+
 	it('reports an honest no-op for a staged deletion that no type check covers', () => {
 		const checkout = createCheckerClone();
 		try {
@@ -573,6 +599,8 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 				const output = `${result.stdout}${result.stderr}`;
 				expect(result.status, output).toBe(status);
 				expect(output.includes('bun install --frozen-lockfile --cwd infra')).toBe(status === 1);
+				const commands = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);
+				expect(commands.length === 0).toBe(status === 1);
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
 			}

@@ -59,6 +59,7 @@ export function readBoundedStdin(readInput: ReadInput = readSync): string {
 }
 
 function main(): number {
+	let input = 'arguments';
 	try {
 		const parsed = parseArgs({
 			args: Bun.argv,
@@ -78,6 +79,7 @@ function main(): number {
 		const findings: EnglishFinding[] = [];
 		for (const file of files) {
 			const diagnosticLabel = path.normalize(file);
+			input = diagnosticLabel;
 			const policyIdentity = policyIdentityForFile(file);
 			findings.push(
 				...checkEnglishText(
@@ -88,6 +90,7 @@ function main(): number {
 			);
 		}
 		if (stdinLabel !== undefined) {
+			input = stdinLabel;
 			findings.push(...checkEnglishText(stdinLabel, readBoundedStdin(), 'text'));
 		}
 
@@ -105,8 +108,9 @@ function main(): number {
 			`English policy passed for ${files.length + (stdinLabel === undefined ? 0 : 1)} input(s).`
 		);
 		return 0;
-	} catch {
-		console.error('English policy failed: input could not be read or validated.');
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		console.error(sanitizeTerminalField(`English policy failed: ${input}: ${reason}`));
 		return 1;
 	}
 }

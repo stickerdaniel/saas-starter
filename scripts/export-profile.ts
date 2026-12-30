@@ -214,3 +214,10 @@ export function reduceManifest(
 	}
 	return reduced ? `${JSON.stringify(manifest, null, '\t')}\n` : text;
 }
+
+if (import.meta.main) {
+	console.error(
+		'export-profile.ts only exports functions. Run "bun run check:reduced-export" to build and check a tree without the tests.'
+	);
+	process.exit(1);
+}

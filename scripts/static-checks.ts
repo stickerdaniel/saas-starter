@@ -22,8 +22,8 @@
  *                Prints a step only when its tools report something. Oxlint warnings cover the
  *                staged files, its errors the whole project.
  *   --scope      Run a subset of checks: "lint" (misspell, literal controls, English prose,
- *                banned patterns, prettier, eslint, oxlint, workspace graph), "knip" (each
- *                project's knip), "types" (build-emails, svelte-check, CLI typecheck),
+ *                banned patterns, prettier, eslint, oxlint, workspace graph, actionlint),
+ *                "knip" (each project's knip), "types" (build-emails, svelte-check, CLI typecheck),
  *                assert-only "format" (prettier), or full-project-only "compat" (Convex
  *                consumer compatibility). Lint, knip and types run svelte-kit sync first.
  *                Omit to run lint, knip and types. A file-scoped or staged types run rejects a
@@ -80,7 +80,7 @@ import { LINT_CHECKS, routesOf, TYPE_CHECKS } from './static-checks/routes';
 import { runStep, type CheckRun } from './static-checks/run';
 import { assertStagedChangeUnchanged, readStagedChange } from './static-checks/staged';
 import { syncSvelteKit } from './static-checks/sync';
-import { runTypeChecks } from './static-checks/type-checks';
+import { assertTypeProjectsInstalled, runTypeChecks } from './static-checks/type-checks';
 
 export { middleDotOrEmDashLines } from './static-checks/banned-patterns';
 export { usesAssertOnlyChecks } from './static-checks/cli';
@@ -218,10 +218,13 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 		}
 	}
 
+	if (shouldRunTypes) assertTypeProjectsInstalled(run);
 	await syncSvelteKit(run);
-	if (shouldRunLint) await runLintChecks(run);
+	const checkTypes = async () => {
+		if (shouldRunTypes) await runTypeChecks(run);
+	};
+	await (shouldRunLint ? runLintChecks(run, checkTypes) : checkTypes());
 	if (shouldRunKnip) await runKnipChecks(run);
-	if (shouldRunTypes) await runTypeChecks(run);
 	if (shouldRunLint) await runStep(run, 'Knowledge placement', () => checkKnowledgePlacement(run));
 	if (staged) await runStep(run, 'Staged bytes', () => assertStagedChangeUnchanged(staged));
 
