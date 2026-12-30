@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { browser } from '$app/env';
 	import { T } from '@tolgee/svelte';
 	import { persisted } from '#lib/storage/persisted.svelte.ts';
 	import { clockSkewContext } from '#lib/hooks/clock-skew.svelte.ts';
@@ -15,14 +14,12 @@
 		storage: 'session'
 	});
 
-	const visible = $derived(browser && skew.isSkewed && !dismissed.current);
-
 	function reload() {
 		location.reload();
 	}
 </script>
 
-{#if visible}
+{#if !dismissed.current}
 	<div
 		role="alert"
 		data-testid="clock-skew-banner"

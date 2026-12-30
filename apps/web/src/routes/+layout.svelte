@@ -19,9 +19,7 @@
 		AnalyticsPreferences,
 		analyticsPreferencesContext
 	} from '#lib/analytics/preferences.svelte.ts';
-	import ClockSkewBanner from '#lib/components/clock-skew-banner.svelte';
 	import { ClockSkewState, clockSkewContext } from '#lib/hooks/clock-skew.svelte.ts';
-	import InvestigationBar from '#lib/components/authenticated/investigation-bar.svelte';
 	import { ImpersonationState, impersonationContext } from '#lib/hooks/use-impersonation.svelte.ts';
 	import { fadePageNavigation } from '#lib/hooks/page-transition.js';
 	import {
@@ -259,8 +257,16 @@
 			<!-- Above the marketing header, which is fixed at z-40; the focused skip link
 			     above sits higher still. -->
 			<div class="sticky top-0 z-60" {@attach measureTopNotices}>
-				<ClockSkewBanner />
-				<InvestigationBar />
+				{#if clockSkew.isSkewed}
+					{#await import('#lib/components/clock-skew-banner.svelte') then { default: ClockSkewBanner }}
+						<ClockSkewBanner />
+					{/await}
+				{/if}
+				{#if impersonation.isImpersonating || impersonation.exit !== 'idle'}
+					{#await import('#lib/components/authenticated/investigation-bar.svelte') then { default: InvestigationBar }}
+						<InvestigationBar />
+					{/await}
+				{/if}
 			</div>
 			<UploadGuardNotice />
 			<DeployVersionWatch />
