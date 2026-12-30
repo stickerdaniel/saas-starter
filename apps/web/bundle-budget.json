@@ -13,125 +13,125 @@
 	},
 	"routes": {
 		"/[[lang]]/(auth)/accept-invitation/[id]": {
-			"initial": 210213,
-			"lazy": 102754
+			"initial": 206952,
+			"lazy": 108576
 		},
 		"/[[lang]]/(auth)/email-verified": {
-			"initial": 239083,
-			"lazy": 108982
+			"initial": 237743,
+			"lazy": 114884
 		},
 		"/[[lang]]/(auth)/forgot-password": {
-			"initial": 232268,
-			"lazy": 103818
+			"initial": 230937,
+			"lazy": 109722
 		},
 		"/[[lang]]/(auth)/oauth/consent": {
-			"initial": 215954,
-			"lazy": 102125
+			"initial": 215086,
+			"lazy": 107965
 		},
 		"/[[lang]]/(auth)/passkey-setup": {
-			"initial": 231532,
-			"lazy": 108982
+			"initial": 230195,
+			"lazy": 114884
 		},
 		"/[[lang]]/(auth)/reset-password": {
-			"initial": 242583,
-			"lazy": 963371
+			"initial": 241284,
+			"lazy": 969271
 		},
 		"/[[lang]]/(auth)/signin": {
-			"initial": 257187,
-			"lazy": 968535
+			"initial": 255898,
+			"lazy": 974433
 		},
 		"/[[lang]]/(auth)/signup": {
-			"initial": 251603,
-			"lazy": 963371
+			"initial": 250325,
+			"lazy": 969271
 		},
 		"/[[lang]]/(docs)/docs/[...slug]": {
-			"initial": 283772,
-			"lazy": 126326
+			"initial": 284965,
+			"lazy": 131267
 		},
 		"/[[lang]]/(marketing)": {
-			"initial": 237199,
-			"lazy": 136756
+			"initial": 233337,
+			"lazy": 142370
 		},
 		"/[[lang]]/(marketing)/about": {
-			"initial": 205846,
-			"lazy": 134723
+			"initial": 202690,
+			"lazy": 140337
 		},
 		"/[[lang]]/(marketing)/contact": {
-			"initial": 206188,
-			"lazy": 134723
+			"initial": 203027,
+			"lazy": 140337
 		},
 		"/[[lang]]/(marketing)/impressum": {
-			"initial": 206184,
-			"lazy": 134723
+			"initial": 203027,
+			"lazy": 140337
 		},
 		"/[[lang]]/(marketing)/pricing": {
-			"initial": 212978,
-			"lazy": 134484
+			"initial": 209838,
+			"lazy": 140096
 		},
 		"/[[lang]]/(marketing)/privacy": {
-			"initial": 208840,
-			"lazy": 134723
+			"initial": 205673,
+			"lazy": 140337
 		},
 		"/[[lang]]/(marketing)/terms": {
-			"initial": 209090,
-			"lazy": 134723
+			"initial": 205946,
+			"lazy": 140337
 		},
 		"/[[lang]]/[...path]": {
-			"initial": 187262,
-			"lazy": 108145
+			"initial": 185884,
+			"lazy": 114041
 		},
 		"/[[lang]]/admin": {
-			"initial": 292397,
-			"lazy": 93922
+			"initial": 294670,
+			"lazy": 96930
 		},
 		"/[[lang]]/admin/audit-log": {
-			"initial": 345093,
-			"lazy": 93464
+			"initial": 347555,
+			"lazy": 96467
 		},
 		"/[[lang]]/admin/dashboard": {
-			"initial": 297323,
-			"lazy": 93922
+			"initial": 299590,
+			"lazy": 96930
 		},
 		"/[[lang]]/admin/licenses": {
-			"initial": 298679,
-			"lazy": 93922
+			"initial": 300950,
+			"lazy": 96930
 		},
 		"/[[lang]]/admin/settings": {
-			"initial": 383180,
-			"lazy": 86349
+			"initial": 385670,
+			"lazy": 89321
 		},
 		"/[[lang]]/admin/support": {
-			"initial": 520531,
-			"lazy": 197581
+			"initial": 491408,
+			"lazy": 200263
 		},
 		"/[[lang]]/admin/users": {
-			"initial": 358146,
-			"lazy": 90201
+			"initial": 360799,
+			"lazy": 93170
 		},
 		"/[[lang]]/app": {
-			"initial": 299215,
-			"lazy": 93922
+			"initial": 301472,
+			"lazy": 96930
 		},
 		"/[[lang]]/app/ai-chat": {
-			"initial": 464118,
-			"lazy": 198039
+			"initial": 434852,
+			"lazy": 200726
 		},
 		"/[[lang]]/app/community-chat": {
-			"initial": 310115,
-			"lazy": 93321
+			"initial": 312332,
+			"lazy": 96326
 		},
 		"/[[lang]]/app/settings": {
-			"initial": 355136,
-			"lazy": 965449
+			"initial": 355053,
+			"lazy": 968418
 		},
 		"/[[lang]]/shadcn-demo": {
-			"initial": 301819,
-			"lazy": 101120
+			"initial": 300555,
+			"lazy": 106959
 		}
 	},
 	"lazyChunks": {
 		"support-widget": {
-			"lazy": 563707
+			"lazy": 532930
 		}
 	}
 }
