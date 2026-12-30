@@ -12,7 +12,7 @@ Do this once per host. The stack keeps none of it in its state.
 4. Point the DNS records of `SITE_URL`, and for a managed backend of `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_SITE_URL`, at the host. Open ports 80 and 443.
 5. Create an SSH key for the deploy user, and read the host key with `ssh-keyscan app.example.com`.
 
-The stack state stays in Cloudflare (`Cloudflare.state()`), so the `production` environment also holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+The stack state stays in Cloudflare (`Cloudflare.state()`), so the `production` environment also holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The state store is a Worker with two secrets: the account needs a `workers.dev` subdomain, and the token the permissions `Workers Scripts: Edit` and `Secrets Store: Edit`.
 
 ## Configuration
 

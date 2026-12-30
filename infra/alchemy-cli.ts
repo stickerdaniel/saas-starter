@@ -45,6 +45,8 @@ export async function stageState(env: NodeJS.ProcessEnv, stage: string): Promise
 	return stateJson(statePath, await alchemy(env, ['state', 'read', '--recursive', statePath]));
 }
 
+export const ensureStateStore = (env: NodeJS.ProcessEnv) => alchemy(env, ['state', 'bootstrap']);
+
 export type StateList = (path: string) => Promise<readonly string[]>;
 
 export const stateList =
