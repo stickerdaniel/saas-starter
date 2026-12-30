@@ -1,0 +1,45 @@
+name: Release PR eslint-plugin-saas-starter
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - packages/eslint-plugin/changelog.d/**
+      - packages/eslint-plugin/CHANGELOG.md
+      - packages/eslint-plugin/package.json
+      - .github/workflows/release-pr-eslint-plugin.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Replaces the computed version
+      dry-run:
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  release-pr:
+    if: github.repository == 'stickerdaniel/saas-starter'
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: stickerdaniel/release-captain/.github/workflows/release-pr.yml@d4332e6d5fb7ca3fa7e703ac4e4f4ad5a33d007d # v1.1.0
+    with:
+      branch: release/eslint-plugin
+      tag-prefix: eslint-plugin-saas-starter@
+      changelog: packages/eslint-plugin/CHANGELOG.md
+      fragment-directory: packages/eslint-plugin/changelog.d
+      release-files: |
+        packages/eslint-plugin/package.json
+        bun.lock
+      prepare: |
+        perl -0pi -e 's/("name": "eslint-plugin-saas-starter",\s+"version": ")[^"]+/$1$ENV{VERSION}/ or die "$ARGV has no version of eslint-plugin-saas-starter\n"' packages/eslint-plugin/package.json bun.lock
+      version: ${{ inputs.version }}
+      dry-run: ${{ github.event_name == 'pull_request' || inputs.dry-run == true }}

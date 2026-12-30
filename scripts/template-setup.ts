@@ -387,6 +387,7 @@ export interface SetupLayout {
 	};
 	readonly creator: {
 		readonly workflow: string;
+		readonly releaseWorkflow: string;
 		readonly package: string;
 		readonly rootTests: readonly string[];
 	};
@@ -408,6 +409,7 @@ const ROOT_FILES = {
 
 const CREATOR = {
 	workflow: '.github/workflows/create-saas-starter.yml',
+	releaseWorkflow: '.github/workflows/release-pr-create-saas-starter.yml',
 	package: 'packages/create-saas-starter',
 	rootTests: [
 		'scripts/create-saas-starter-layout.test.ts',
@@ -696,7 +698,7 @@ export function removeMaintainerCliScripts(
 }
 
 function removeMaintainerCliFiles({ creator }: SetupLayout): void {
-	for (const file of [creator.workflow, ...creator.rootTests]) {
+	for (const file of [creator.workflow, creator.releaseWorkflow, ...creator.rootTests]) {
 		if (inspectRemovalTarget(file, 'file')) unlinkSync(join(ROOT, file));
 	}
 	if (inspectRemovalTarget(creator.package, 'directory')) {
@@ -2508,7 +2510,8 @@ async function main() {
 		webManifestFile = inspectCanonicalFile(files.webManifest);
 		appHtmlFile = inspectCanonicalFile(files.appHtml);
 		docsCatalogFile = inspectCanonicalFile(files.docsCatalog);
-		for (const file of [creator.workflow, ...creator.rootTests]) inspectRemovalTarget(file, 'file');
+		for (const file of [creator.workflow, creator.releaseWorkflow, ...creator.rootTests])
+			inspectRemovalTarget(file, 'file');
 		inspectRemovalTarget(creator.package, 'directory');
 	} catch (error) {
 		fail(errorMessage(error));

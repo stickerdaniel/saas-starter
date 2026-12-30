@@ -1,5 +1,5 @@
 # Changelog
 
-Entries start after 0.1.1. Earlier versions are on [npm](https://www.npmjs.com/package/eslint-plugin-saas-starter?activeTab=versions).
+## 0.1.1 (2026-12-10)
 
-<!-- towncrier release notes start -->
+Changes up to this version have no entries here. The versions are on [npm](https://www.npmjs.com/package/eslint-plugin-saas-starter?activeTab=versions).

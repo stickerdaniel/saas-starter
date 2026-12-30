@@ -214,6 +214,10 @@ function createFixture(layout: FixtureLayout): string {
 	writeFileSync(join(dir, 'packages/neighbor/keep.txt'), 'neighbor');
 	mkdirSync(join(dir, '.github/workflows'), { recursive: true });
 	writeFileSync(join(dir, '.github/workflows/create-saas-starter.yml'), 'name: creator\n');
+	writeFileSync(
+		join(dir, '.github/workflows/release-pr-create-saas-starter.yml'),
+		'name: release\n'
+	);
 	writeFileSync(join(dir, '.github/workflows/neighbor.yml'), 'name: neighbor\n');
 	if (layout.name === 'workspace') moveToWorkspaceTree(dir, layout.manifest);
 	fixtureLayouts.set(dir, layout);
@@ -649,6 +653,7 @@ describe.each(LAYOUTS)(
 
 describe.each(LAYOUTS)('template setup removes maintainer files in the $name tree', (layout) => {
 	const workflow = '.github/workflows/create-saas-starter.yml';
+	const releaseWorkflow = '.github/workflows/release-pr-create-saas-starter.yml';
 	const child = 'packages/create-saas-starter';
 
 	it('removes populated creator targets and keeps their siblings on public setup and retry', () => {
@@ -661,6 +666,7 @@ describe.each(LAYOUTS)('template setup removes maintainer files in the $name tre
 		const first = runSetup(dir, [...REQUIRED, ...IDENTITY]);
 		expect(first.code, first.stderr).toBe(0);
 		expect(existsSync(at(dir, workflow))).toBe(false);
+		expect(existsSync(at(dir, releaseWorkflow))).toBe(false);
 		expect(existsSync(at(dir, child))).toBe(false);
 		expect(readFileSync(at(dir, 'packages/neighbor/keep.txt'), 'utf8')).toBe('neighbor');
 		expect(readFileSync(at(dir, '.github/workflows/neighbor.yml'), 'utf8')).toBe(
