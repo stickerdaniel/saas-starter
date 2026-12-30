@@ -123,7 +123,13 @@ describe('password reset admission', () => {
 
 		const coreResponse = await betterAuth({
 			...createAuthOptions(admissionCtx() as never),
-			database: memoryAdapter({ user: [], session: [], account: [], verification: [] })
+			database: memoryAdapter({
+				user: [],
+				session: [],
+				account: [],
+				verification: [],
+				oauthResource: []
+			})
 		}).api.requestPasswordReset({ body: { email: UNKNOWN } });
 
 		expect(knownResponse).toEqual(unknownResponse);
