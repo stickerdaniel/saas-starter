@@ -42,6 +42,10 @@
  *                status before invoking, or set `pipefail`.
  *                Measured: pipeline_status=0 git_status=128 checker_status=0.
  *
+ * A failed step does not end the run: every later step still reports, the last lines name
+ * the failed ones, and the exit status is that of the first. Only bad input, a failed
+ * svelte-kit sync, which the later steps read the output of, and a crash end it early.
+ *
  * Paths are validated and normalized at intake (see resolveInputs). An empty
  * argument, a newline-joined blob, a missing path, or a path outside the repo is a
  * hard error, never a run that checks nothing and reports success.
@@ -73,7 +77,7 @@ import {
 } from './static-checks/prettier';
 import { colors, note, reportBriefly, RULE } from './static-checks/report';
 import { LINT_CHECKS, routesOf, TYPE_CHECKS } from './static-checks/routes';
-import type { CheckRun } from './static-checks/run';
+import { runStep, type CheckRun } from './static-checks/run';
 import { assertStagedChangeUnchanged, readStagedChange } from './static-checks/staged';
 import { syncSvelteKit } from './static-checks/sync';
 import { runTypeChecks } from './static-checks/type-checks';
@@ -196,7 +200,9 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 	};
 
 	if (scope === 'compat' || scope === 'format') {
-		await (scope === 'compat' ? checkCompatibility(run) : checkFormatScope(run));
+		await (scope === 'compat'
+			? runStep(run, 'Convex consumer compatibility', () => checkCompatibility(run))
+			: runStep(run, 'Code formatting', () => checkFormatScope(run)));
 		finish(ledger, scopeLabel);
 		return;
 	}
@@ -216,8 +222,8 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 	if (shouldRunLint) await runLintChecks(run);
 	if (shouldRunKnip) await runKnipChecks(run);
 	if (shouldRunTypes) await runTypeChecks(run);
-	if (shouldRunLint) checkKnowledgePlacement(run);
-	if (staged) assertStagedChangeUnchanged(staged);
+	if (shouldRunLint) await runStep(run, 'Knowledge placement', () => checkKnowledgePlacement(run));
+	if (staged) await runStep(run, 'Staged bytes', () => assertStagedChangeUnchanged(staged));
 
 	finish(ledger, scopeLabel);
 }

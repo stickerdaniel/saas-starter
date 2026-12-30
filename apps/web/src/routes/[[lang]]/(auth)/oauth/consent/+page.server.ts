@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
+import { readableClientName } from '@repo/backend/shared/mcp/client-name.ts';
 import type { PageServerLoad } from './$types';
 import { fromPromise, runRequestEffect, ServerRequest } from '#lib/server/effect-runtime.js';
 import { recoverWith } from '#lib/server/recovered-failure.js';
@@ -24,7 +25,7 @@ export const load = ((event) =>
 			return {
 				client: Option.match(decodePublicClient(body), {
 					onNone: () => null,
-					onSome: ({ client_name }) => ({ name: client_name ?? null })
+					onSome: ({ client_name }) => ({ name: readableClientName(client_name) })
 				})
 			};
 		}).pipe(recoverWith('[consent] client lookup failed', { client: null }))

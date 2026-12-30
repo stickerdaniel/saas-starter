@@ -5,7 +5,7 @@ import { sanitizeTerminalField } from '../terminal-output';
 import { CONFIG } from './config';
 import type { CheckLayout, OwnerChecks } from './layout';
 import { REPO_ROOT, toPosix } from './paths';
-import { colors, note, printHeader, showTitle } from './report';
+import { colors, note, showTitle, stop } from './report';
 import type { CheckRun } from './run';
 
 /**
@@ -104,7 +104,6 @@ export function codePatternViolations(location: string, line: string): string[] 
 
 export async function checkBannedPatterns<O extends Owner>(run: CheckRun<O>): Promise<void> {
 	const { routes, isShippedText } = run.routed;
-	printHeader(run.step++, 'Banned patterns');
 	const filesToScan = run.scopedMode
 		? run.ledger.filesFor('banned-patterns')
 		: bannedPatternScanSet(run.layout).filter(routes['banned-patterns']);
@@ -133,9 +132,8 @@ export async function checkBannedPatterns<O extends Owner>(run: CheckRun<O>): Pr
 		for (const violation of violations) {
 			console.error(`  ${sanitizeTerminalField(violation)}`);
 		}
-		process.exit(1);
+		stop(1);
 	}
 	note(`Scanned ${filesToScan.length} files — no banned patterns found`);
 	run.ledger.ran('banned-patterns', filesToScan.length);
-	note('\n');
 }

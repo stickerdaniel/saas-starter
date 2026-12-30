@@ -5,8 +5,8 @@ import type { LintProject } from './layout';
 import { checkFormatting } from './prettier';
 import { checkEnglishProse, checkLiteralControlCharacters, englishProseFiles } from './prose';
 import { argumentBatches, runCommand, startCommand, type CommandLine } from './process';
-import { isBrief, note, printHeader } from './report';
-import { commandLine, type CheckRun } from './run';
+import { isBrief, note } from './report';
+import { commandLine, runStep, type CheckRun } from './run';
 import { checkSpelling } from './spelling';
 
 type LintProjectState = 'no named file' | 'no creator package' | 'starts';
@@ -36,8 +36,8 @@ function lintProjectsOf<O extends Owner>(run: CheckRun<O>) {
  * A full CI run only asserts, so no check in it writes a file another one reads. The
  * project-wide linters and the English prose workers start before their steps and run beside
  * the checks before them; each still reports, and earns ledger credit, at its own step. Other
- * runs stay sequential: a fix run rewrites files that knip and oxlint read. An early exit kills
- * the started process groups, which Windows lacks, and a cancelled run leaves them to the
+ * runs stay sequential: a fix run rewrites files that knip and oxlint read. A crash kills the
+ * started process groups, which Windows lacks, and a cancelled run leaves them to the
  * disposable GitHub Actions job, so a local `--ci` run stays sequential too.
  */
 function startsEarly<O extends Owner>(run: CheckRun<O>): boolean {
@@ -101,14 +101,13 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 	const oxlint: CommandLine = ['bun', ['oxlint'], atRoot];
 	const early = startEarly(run, projectEslint, oxlint);
 
-	await checkSpelling(run);
-	await checkBannedPatterns(run);
-	await checkLiteralControlCharacters(run);
-	await checkEnglishProse(run, early?.prose);
-	await checkFormatting(run);
+	await runStep(run, 'Spell checking', () => checkSpelling(run));
+	await runStep(run, 'Banned patterns', () => checkBannedPatterns(run));
+	await runStep(run, 'Literal control characters', () => checkLiteralControlCharacters(run));
+	await runStep(run, 'English prose', () => checkEnglishProse(run, early?.prose));
+	await runStep(run, 'Code formatting', () => checkFormatting(run));
 
-	printHeader(run.step++, 'ESLint');
-	{
+	await runStep(run, 'ESLint', async () => {
 		const files = ledger.filesFor('eslint');
 		if (!scopedMode) {
 			await (early?.eslint.finish() ?? runCommand(...projectEslint));
@@ -120,23 +119,22 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			note('No JS/TS/Svelte files to lint');
 			ledger.ran('eslint', 0);
 		}
-	}
-	note('\n');
+	});
 
-	printHeader(run.step++, 'oxlint');
-	if (isBrief()) await runBriefOxlint(ledger.filesFor('eslint'), atRoot);
-	else await (early?.oxlint.finish() ?? runCommand(...oxlint));
-	ledger.ran('oxlint');
-	note('\n');
+	await runStep(run, 'oxlint', async () => {
+		if (isBrief()) await runBriefOxlint(ledger.filesFor('eslint'), atRoot);
+		else await (early?.oxlint.finish() ?? runCommand(...oxlint));
+		ledger.ran('oxlint');
+	});
 
-	printHeader(run.step++, 'Workspace graph');
-	await runCommand(
-		'bun',
-		['scripts/check-workspace-graph.ts', ...(isBrief() ? ['--quiet'] : [])],
-		atRoot
-	);
-	ledger.ran('workspace graph');
-	note('\n');
+	await runStep(run, 'Workspace graph', async () => {
+		await runCommand(
+			'bun',
+			['scripts/check-workspace-graph.ts', ...(isBrief() ? ['--quiet'] : [])],
+			atRoot
+		);
+		ledger.ran('workspace graph');
+	});
 }
 
 /** Knip group: each whole-project knip run of the layout. */
@@ -158,17 +156,17 @@ export async function runKnipChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			)
 		: undefined;
 	for (const { name, project, line, state } of lintProjects) {
-		printHeader(run.step++, project.title);
-		if (state === 'no named file') {
-			console.log(`No named file of ${project.startedBy.join(', ')}`);
-			ledger.skipped(name, 'no named file of its owners');
-		} else if (state === 'no creator package') {
-			console.log('Generated project has no creator package');
-			ledger.skipped(name, 'creator package removed by setup');
-		} else {
-			await (early?.get(name)?.finish() ?? runCommand(...line));
-			ledger.ran(name);
-		}
-		console.log('\n');
+		await runStep(run, project.title, async () => {
+			if (state === 'no named file') {
+				note(`No named file of ${project.startedBy.join(', ')}`);
+				ledger.skipped(name, 'no named file of its owners');
+			} else if (state === 'no creator package') {
+				note('Generated project has no creator package');
+				ledger.skipped(name, 'creator package removed by setup');
+			} else {
+				await (early?.get(name)?.finish() ?? runCommand(...line));
+				ledger.ran(name);
+			}
+		});
 	}
 }

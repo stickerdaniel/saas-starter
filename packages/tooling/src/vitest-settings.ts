@@ -63,6 +63,18 @@ export function svelteDomInitAlias(configUrl: string) {
 	};
 }
 
+/**
+ * The client half of a remote function reads this module of Kit. Without the browser condition
+ * Kit resolves the import to a module that throws `invalid import`.
+ */
+export function kitClientStateAlias(configUrl: string) {
+	const kitRoot = dirname(createRequire(configUrl).resolve('@sveltejs/kit/package.json'));
+	return {
+		find: /^#app\/state\/client$/,
+		replacement: join(kitRoot, 'src/runtime/app/state/client.svelte.js')
+	};
+}
+
 export const toolingTestSettings = Object.freeze({
 	name: 'tooling',
 	environment: 'node',

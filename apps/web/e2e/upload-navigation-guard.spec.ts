@@ -122,6 +122,28 @@ test.describe('Upload navigation guard', () => {
 		expect(await wouldPromptOnUnload(page)).toBe(true);
 	});
 
+	// Cheaper layers rejected because: SvelteKit leaves `beforeNavigate` out of the
+	// browser's leave check during a navigation, which only its real client shows.
+	test('leaving the page is announced while another page is still loading', async ({
+		page,
+		workerAccounts
+	}) => {
+		const nextPage = /\/app\/community-chat\/__data\.json/;
+		await page.route(nextPage, () => {});
+		const loading = page.waitForRequest(nextPage);
+		await page.getByTestId('sidebar-nav-community-chat').click();
+		await loading;
+
+		const storagePost = page.waitForRequest(STORAGE_UPLOAD);
+		await stallUpload(page);
+		await attachNotes(page, workerAccounts.user, 'in-flight.txt');
+		await storagePost;
+		await expect(uploadInFlight(page)).toBeVisible({ timeout: 15000 });
+		await page.waitForTimeout(CONVEX_UNLOAD_WARNING_SETTLE_MS);
+
+		expect(await wouldPromptOnUnload(page)).toBe(true);
+	});
+
 	test('leaving is not announced when nothing is transferring', async ({ page }) => {
 		// The guard that matters. One that prompts on every departure would be
 		// worse than none: users learn to click through it.
