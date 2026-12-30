@@ -27,6 +27,9 @@ on:
       tip-ref:
         type: string
         default: ''
+      promotion:
+        type: boolean
+        default: false
     secrets:
       CLOUDFLARE_API_TOKEN:
       CLOUDFLARE_ACCOUNT_ID:
@@ -41,6 +44,8 @@ on:
       CONVEX_INSTANCE_SECRET:
       CONVEX_POSTGRES_URL:
     outputs:
+      attempted:
+        value: ${{ jobs.deploy.outputs.attempted }}
       site-url:
         value: ${{ jobs.deploy.outputs.site-url }}
       e2e:
@@ -125,6 +130,7 @@ jobs:
           DEPLOY_JOB_TIMEOUT_MINUTES: *job-timeout
           DEPLOY_ADOPT: ${{ vars.DEPLOY_ADOPT }}
           DEPLOY_TIP_REF: ${{ inputs.tip-ref }}
+          DEPLOY_PROMOTION: ${{ inputs.promotion && '1' || '' }}
           SITE_URL: ${{ vars.SITE_URL }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           PUBLIC_SENTRY_DSN: ${{ vars.PUBLIC_SENTRY_DSN }}

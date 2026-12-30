@@ -79,6 +79,7 @@ type EventName = keyof typeof EVENTS;
 
 const contexts = (event: EventName, vars: ExpressionValue = {}): ExpressionContexts => ({
 	vars,
+	needs: {},
 	github: {
 		event_name: EVENTS[event].name,
 		ref: EVENTS[event].ref,
@@ -106,21 +107,21 @@ const calledWorkflow = (job: Job): Workflow | undefined =>
 const environmentName = (job: Job) =>
 	typeof job.environment === 'string' ? job.environment : job.environment?.name;
 
-const withInputs = (job: Job, event: EventName) =>
+const withInputs = (job: Job, event: EventName, vars?: ExpressionValue) =>
 	Object.fromEntries(
 		Object.entries(job.with ?? {}).map(([name, value]) => [
 			name,
-			interpolate(value, contexts(event))
+			interpolate(value, contexts(event, vars))
 		])
 	);
 
-function environments(job: Job, event: EventName): string[] {
+function environments(job: Job, event: EventName, vars?: ExpressionValue): string[] {
 	const called = calledWorkflow(job);
 	if (!called) {
 		const name = environmentName(job);
-		return name === undefined ? [] : [String(interpolate(name, contexts(event)))];
+		return name === undefined ? [] : [String(interpolate(name, contexts(event, vars)))];
 	}
-	const inputs: ExpressionValue = withInputs(job, event);
+	const inputs: ExpressionValue = withInputs(job, event, vars);
 	return Object.values(called.jobs).flatMap((inner) => {
 		const name = environmentName(inner);
 		return name === undefined ? [] : [String(interpolate(name, { inputs }))];
@@ -138,28 +139,300 @@ const runs = (job: Job, event: EventName, vars?: ExpressionValue) =>
 
 const triggeredBy = (workflow: Workflow, event: EventName) => EVENTS[event].name in workflow.on;
 
-describe('production deploy', () => {
-	const production = jobs.filter(({ job, workflow }) =>
-		(Object.keys(EVENTS) as EventName[]).some(
-			(event) => triggeredBy(workflow, event) && environments(job, event).includes('production')
-		)
-	);
+interface Outcome {
+	readonly result?: 'success' | 'failure' | 'cancelled';
+	readonly outputs?: Readonly<Record<string, string>>;
+}
 
-	it('finds the production deploy (parser sanity check)', () => {
-		expect(production.map(({ file, id }) => `${file}#${id}`)).toEqual([
-			'.github/workflows/deploy.yml#production'
-		]);
+const needsOf = (job: Job) => (typeof job.needs === 'string' ? [job.needs] : (job.needs ?? []));
+
+/** The result of every job of a run, where a skipped or failed need stops a job as GitHub does it. */
+function results(
+	workflow: Workflow,
+	given: ExpressionContexts,
+	outcomes: Readonly<Record<string, Outcome>> = {}
+): Record<string, string> {
+	const done: Record<string, string> = {};
+	const ancestors = (id: string): string[] =>
+		needsOf(required(workflow.jobs[id], id)).flatMap((need) => [need, ...ancestors(need)]);
+	const settle = (id: string): string => {
+		if (done[id] !== undefined) return done[id];
+		const job = required(workflow.jobs[id], id);
+		const before = ancestors(id).map(settle);
+		const needs = Object.fromEntries(
+			needsOf(job).map((need) => [
+				need,
+				{
+					result: settle(need),
+					outputs: settle(need) === 'skipped' ? {} : { ...outcomes[need]?.outputs }
+				}
+			])
+		);
+		const status = {
+			success: before.every((result) => result === 'success'),
+			failure: before.includes('failure'),
+			cancelled: false
+		};
+		return (done[id] = runsWhen(job.if, { ...given, needs }, status)
+			? (outcomes[id]?.result ?? 'success')
+			: 'skipped');
+	};
+	for (const id of Object.keys(workflow.jobs)) settle(id);
+	return done;
+}
+
+const STAGING = { DEPLOY_STAGING: 'preview' };
+const PROMOTE_WORKFLOW = '.github/workflows/promote.yml';
+const GATED = { gate: { outputs: { sha: HEAD, compat: BASE } } };
+
+describe('production deploy', () => {
+	const reaching = (event: EventName, vars: ExpressionValue, ref?: string) =>
+		[...workflows].flatMap(([file, workflow]) => {
+			if (!triggeredBy(workflow, event)) return [];
+			const given = contexts(event, vars);
+			const on = ref ? { ...given, github: { ...(given.github as object), ref } } : given;
+			const ended = results(workflow, on, GATED);
+			return Object.entries(workflow.jobs)
+				.filter(
+					([id, job]) =>
+						ended[id] !== 'skipped' && environments(job, event, vars).includes('production')
+				)
+				.map(([id]) => `${file}#${id}`);
+		});
+	const events = Object.keys(EVENTS) as EventName[];
+
+	it('starts on a push to main alone while DEPLOY_STAGING is empty', () => {
+		for (const vars of [{}, { DEPLOY_STAGING: '' }])
+			expect(
+				Object.fromEntries(
+					events.map((event) => [event, reaching(event, vars)]).filter(([, ids]) => ids?.length)
+				)
+			).toEqual({ 'a push to main': ['.github/workflows/deploy.yml#production'] });
 	});
 
-	it.each(Object.keys(EVENTS) as EventName[])(
-		'starts the production environment on %s only when it is a push to main',
-		(event) => {
-			for (const { file, id, job, workflow } of production)
-				expect(triggeredBy(workflow, event) && runs(job, event), `${file}#${id}`).toBe(
-					event === 'a push to main'
-				);
+	it('starts by hand on main alone while DEPLOY_STAGING is set', () => {
+		expect(
+			Object.fromEntries(
+				events.map((event) => [event, reaching(event, STAGING)]).filter(([, ids]) => ids?.length)
+			)
+		).toEqual({
+			'a dispatch on main': [`${PROMOTE_WORKFLOW}#gate`, `${PROMOTE_WORKFLOW}#production`]
+		});
+		expect(reaching('a dispatch on main', STAGING, 'refs/heads/feature')).toEqual([]);
+	});
+
+	it('hands production the same secrets on both ways', () => {
+		expect(workflows.get(PROMOTE_WORKFLOW)?.jobs.production?.secrets).toEqual(
+			workflows.get('.github/workflows/deploy.yml')?.jobs.production?.secrets
+		);
+	});
+
+	it('holds one queue for both ways', () => {
+		const queue = { group: 'deploy-prod', 'cancel-in-progress': false, queue: 'max' };
+		expect(workflows.get(PROMOTE_WORKFLOW)?.concurrency).toEqual(queue);
+		expect(workflows.get('.github/workflows/deploy.yml')?.jobs.production?.concurrency).toEqual(
+			queue
+		);
+	});
+});
+
+describe('staging deploy', () => {
+	const deploy = required(workflows.get('.github/workflows/deploy.yml'), 'deploy.yml');
+	const staging = required(deploy.jobs.staging, 'staging');
+
+	it('deploys the tip of main with the keys of the environment the variable names', () => {
+		expect(runs(staging, 'a push to main', STAGING)).toBe(true);
+		expect(withInputs(staging, 'a push to main', STAGING)).toMatchObject({
+			stage: 'staging',
+			environment: 'preview',
+			sha: BASE,
+			'tip-ref': 'refs/heads/main',
+			audit: 'enforce'
+		});
+		expect(group(staging, 'a push to main')).toEqual({
+			group: 'deploy-staging',
+			'cancel-in-progress': false,
+			queue: 'max'
+		});
+	});
+
+	it('starts nothing while the variable is empty', () => {
+		for (const event of Object.keys(EVENTS) as EventName[]) {
+			const ended = results(deploy, contexts(event));
+			expect([ended.staging, ended['staging-record']], event).toEqual(['skipped', 'skipped']);
 		}
-	);
+	});
+});
+
+describe('promotion', () => {
+	const promote = required(workflows.get(PROMOTE_WORKFLOW), PROMOTE_WORKFLOW);
+	const run = (outcomes: Readonly<Record<string, Outcome>>) =>
+		results(promote, contexts('a dispatch on main', STAGING), outcomes);
+	const served = { outputs: { attempted: 'true', 'site-url': 'https://app.example.test' } };
+
+	it('compares the functions in a job without an environment and without a secret', () => {
+		const compat = required(promote.jobs.compat, 'compat');
+		expect(environmentName(compat)).toBeUndefined();
+		expect(secretsOf(compat)).toEqual(new Set());
+		expect(compat.permissions).toEqual({ contents: 'read' });
+	});
+
+	it('goes on when nothing is left to compare, and stops on a failed comparison', () => {
+		expect(run({ gate: { outputs: { sha: HEAD, compat: '' } }, production: served })).toMatchObject(
+			{ compat: 'skipped', production: 'success', record: 'success' }
+		);
+		expect(run({ ...GATED, production: served })).toMatchObject({
+			compat: 'success',
+			production: 'success',
+			record: 'success'
+		});
+		for (const result of ['failure', 'cancelled'] as const)
+			expect(run({ ...GATED, compat: { result }, production: served })).toMatchObject({
+				production: 'skipped',
+				record: 'skipped'
+			});
+	});
+
+	it('deploys nothing after a refusal', () => {
+		expect(run({ gate: { result: 'failure' } })).toMatchObject({
+			compat: 'skipped',
+			production: 'skipped',
+			record: 'skipped'
+		});
+	});
+
+	it('fails with a reason while the variable is empty', () => {
+		expect(results(promote, contexts('a dispatch on main'))).toMatchObject({
+			closed: 'success',
+			gate: 'skipped',
+			production: 'skipped'
+		});
+		expect(run({}).closed).toBe('skipped');
+	});
+
+	it('hands the approved commit to the deploy, with the second check on', () => {
+		const production = required(promote.jobs.production, 'production');
+		const given = { ...contexts('a dispatch on main', STAGING), needs: GATED };
+		const inputs = Object.fromEntries(
+			Object.entries(production.with ?? {}).map(([name, value]) => [
+				name,
+				interpolate(value, given)
+			])
+		);
+		expect(inputs).toEqual({
+			stage: 'prod',
+			environment: 'production',
+			sha: HEAD,
+			promotion: true
+		});
+	});
+});
+
+describe('deployment records', () => {
+	const record = required(workflows.get('.github/workflows/record-deployment.yml'), 'the record');
+	const callers = [
+		['.github/workflows/deploy.yml', 'staging-record', 'staging', 'a push to main'],
+		[PROMOTE_WORKFLOW, 'record', 'production', 'a dispatch on main']
+	] as const;
+	const url = 'https://app.example.test';
+
+	it.each(callers)('%s#%s writes one only for a release that passed its probe', (...names) => {
+		const [file, id, deployed, event] = names;
+		const workflow = required(workflows.get(file), file);
+		const ended = (outputs: Record<string, string>, result: Outcome['result'] = 'success') =>
+			results(workflow, contexts(event, STAGING), { ...GATED, [deployed]: { result, outputs } })[
+				id
+			];
+		expect(ended({ attempted: 'true', 'site-url': url })).toBe('success');
+		expect(ended({ attempted: '', 'site-url': url })).toBe('skipped');
+		expect(ended({ attempted: 'true', 'site-url': '' }, 'failure')).toBe('skipped');
+		expect(ended({ attempted: 'true', 'site-url': url }, 'failure')).toBe('success');
+	});
+
+	it.each(callers)('%s#%s names the deployed commit and a red audit', (...names) => {
+		const [file, id, deployed, event] = names;
+		const job = required(workflows.get(file)?.jobs[id], id);
+		const inputs = (result: string) => {
+			const needs = { ...GATED, [deployed]: { result, outputs: { 'site-url': url } } };
+			return Object.fromEntries(
+				Object.entries(job.with ?? {}).map(([name, value]) => [
+					name,
+					interpolate(value, { ...contexts(event, STAGING), needs })
+				])
+			);
+		};
+		expect(inputs('success')).toEqual({
+			environment: deployed,
+			sha: deployed === 'staging' ? BASE : HEAD,
+			'site-url': url,
+			state: 'success'
+		});
+		expect(inputs('failure').state).toBe('failure');
+	});
+
+	it('takes the attempt from the deploy job', () => {
+		const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
+		const { outputs } = stage.on.workflow_call as { outputs: Record<string, { value: string }> };
+		expect(
+			interpolate(outputs.attempted?.value, {
+				jobs: { deploy: { outputs: { attempted: 'true' } } }
+			})
+		).toBe('true');
+	});
+
+	it('runs no repository code and holds no secret', () => {
+		const job = required(record.jobs.record, 'record');
+		expect(job.permissions).toEqual({ deployments: 'write' });
+		expect((job.steps ?? []).filter((step) => step.uses !== undefined)).toEqual([]);
+		expect(environmentName(job)).toBeUndefined();
+		expect(secretsOf(job)).toEqual(new Set());
+	});
+
+	it('records the exact commit and leaves older records alone', () => {
+		const script = record.jobs.record?.steps?.[0]?.run;
+		const stub = 'gh() { echo "$2 $(jq -c .)" >&2; echo 7; }';
+		const { stderr, status } = spawnSync('bash', ['-c', `${stub}\n${script}`], {
+			env: {
+				PATH: process.env.PATH,
+				GITHUB_REPOSITORY: REPOSITORY,
+				ENVIRONMENT: 'staging',
+				SHA: HEAD,
+				SITE_URL: url,
+				STATE: 'success',
+				RUN_URL: 'https://github.com/run'
+			},
+			encoding: 'utf8'
+		});
+		expect(status).toBe(0);
+		const requests = stderr
+			.trim()
+			.split('\n')
+			.map((line) => [
+				line.slice(0, line.indexOf(' ')),
+				JSON.parse(line.slice(line.indexOf(' '))) as unknown
+			]);
+		expect(requests).toEqual([
+			[
+				`repos/${REPOSITORY}/deployments`,
+				{
+					ref: HEAD,
+					environment: 'staging',
+					auto_merge: false,
+					required_contexts: [],
+					production_environment: false
+				}
+			],
+			[
+				`repos/${REPOSITORY}/deployments/7/statuses`,
+				{
+					state: 'success',
+					environment_url: url,
+					log_url: 'https://github.com/run',
+					auto_inactive: false
+				}
+			]
+		]);
+	});
 });
 
 const PULL_REQUEST_CODE = /pull_request\.head\.sha|inputs\.sha/;
@@ -303,11 +576,11 @@ describe('landing page audit', () => {
 	);
 
 	/** Every audit an event starts, with whether a failed one leaves its job green. */
-	const audits = (event: EventName) =>
+	const audits = (event: EventName, vars?: ExpressionValue) =>
 		jobs.flatMap(({ job, workflow }) => {
-			if (calledWorkflow(job) !== stage || !triggeredBy(workflow, event) || !runs(job, event))
+			if (calledWorkflow(job) !== stage || !triggeredBy(workflow, event) || !runs(job, event, vars))
 				return [];
-			const { audit = '' } = withInputs(job, event) as { audit?: string };
+			const { audit = '' } = withInputs(job, event, vars) as { audit?: string };
 			const needs = { deploy: { result: 'success', outputs: { audit, attempted: 'true' } } };
 			return runsWhen(lighthouse.if, { needs }, SUCCESS)
 				? [{ audit, tolerated: interpolate(step['continue-on-error'], { needs }) }]
@@ -321,8 +594,11 @@ describe('landing page audit', () => {
 		}
 	);
 
-	it('fails the production run on a failed audit', () => {
-		expect(audits('a push to main')).toEqual([{ audit: 'enforce', tolerated: false }]);
+	it.each([
+		['production', {}],
+		['staging', STAGING]
+	])('fails the %s run of a push on a failed audit', (_stage, vars) => {
+		expect(audits('a push to main', vars)).toEqual([{ audit: 'enforce', tolerated: false }]);
 	});
 
 	it('starts none after a production run that deployed nothing', () => {
@@ -869,13 +1145,27 @@ describe('production tip check', () => {
 	const stage = required(workflows.get(STAGE_WORKFLOW), STAGE_WORKFLOW);
 	const action = readAction();
 
-	it('takes a tip ref only from the production deploy', () => {
-		const callers = jobs.flatMap(({ file, id, job }) =>
-			calledWorkflow(job) === stage && job.with?.['tip-ref'] !== undefined
-				? [[`${file}#${id}`, job.with['tip-ref']]]
+	const callers = (input: string) =>
+		jobs.flatMap(({ file, id, job }) =>
+			calledWorkflow(job) === stage && job.with?.[input] !== undefined
+				? [[`${file}#${id}`, job.with[input]]]
 				: []
 		);
-		expect(callers).toEqual([['.github/workflows/deploy.yml#production', 'refs/heads/main']]);
+
+	it('takes a tip ref only from the deploys of a push to main', () => {
+		expect(callers('tip-ref')).toEqual([
+			['.github/workflows/deploy.yml#production', 'refs/heads/main'],
+			['.github/workflows/deploy.yml#staging', 'refs/heads/main']
+		]);
+	});
+
+	it('compares with the live commits only for a promotion', () => {
+		expect(callers('promotion')).toEqual([[`${PROMOTE_WORKFLOW}#production`, true]]);
+		const value = stage.jobs.deploy?.steps?.find((step) => step.id === 'stage')?.env
+			?.DEPLOY_PROMOTION;
+		expect([true, false].map((promotion) => interpolate(value, { inputs: { promotion } }))).toEqual(
+			['1', '']
+		);
 	});
 
 	it('passes the tip ref to the deploy entry only from that input', () => {

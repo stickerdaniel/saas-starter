@@ -12,6 +12,12 @@ import {
 } from './infra-revision.ts';
 import { stackInputEnv } from './inputs.ts';
 import { claimSlot, engineObjects, type HostObject } from './preview-host.ts';
+import {
+	missingLiveCommit,
+	readLiveRelease,
+	type Contains,
+	type LiveRelease
+} from './promotion.ts';
 import { runKey } from './run-key.ts';
 import { resolveStage, type ResolveOrigin } from './stage.ts';
 
@@ -28,6 +34,8 @@ export interface EntryDeps {
 	readonly checkedOutSha: () => string;
 	readonly pullRequest: (number: number) => Promise<PullRequestState>;
 	readonly remoteTip: (ref: string) => Promise<string>;
+	readonly liveRelease: (stage: string) => Promise<LiveRelease | undefined>;
+	readonly contains: Contains;
 	readonly engineHas: EngineHas;
 	readonly engineObjects: (endpoint: string) => readonly HostObject[];
 	readonly onDeployAttempt?: (slot: string | undefined) => void;
@@ -88,6 +96,13 @@ export async function deploy(
 			return 0;
 		}
 	}
+	if (deps.env.DEPLOY_PROMOTION) {
+		const refusal = await missingLiveCommit(sha, await deps.liveRelease(stage.name), deps.contains);
+		if (refusal) {
+			deps.log(`::error::${refusal}`);
+			return 1;
+		}
+	}
 	guardInfrastructure(stage, deps.env, deps.engineHas);
 	requirePreviewHost(stage, deps.engineHas);
 	const claim = claimSlot(stage, deps.engineObjects);
@@ -141,6 +156,15 @@ async function githubTip(env: NodeJS.ProcessEnv, ref: string) {
 	return body.object.sha;
 }
 
+async function githubContains(env: NodeJS.ProcessEnv, commit: string, ancestor: string) {
+	const body = (await githubGet(
+		env,
+		`compare/${ancestor}...${commit}`,
+		`the comparison of ${ancestor} with ${commit}`
+	)) as { status: string };
+	return body.status === 'ahead' || body.status === 'identical';
+}
+
 export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 	env,
 	now: Date.now,
@@ -148,6 +172,8 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 		execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
 	pullRequest: (number) => githubPullRequest(env, number),
 	remoteTip: (ref) => githubTip(env, ref),
+	liveRelease: (stage) => readLiveRelease(env, stage),
+	contains: (commit, ancestor) => githubContains(env, commit, ancestor),
 	engineHas,
 	engineObjects,
 	onDeployAttempt: (slot) => {

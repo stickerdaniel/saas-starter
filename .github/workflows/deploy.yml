@@ -14,7 +14,9 @@ permissions: {}
 jobs:
   production:
     name: Production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      vars.DEPLOY_STAGING == '' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: deploy-prod
       cancel-in-progress: false
@@ -30,7 +32,7 @@ jobs:
       sha: ${{ github.sha }}
       tip-ref: refs/heads/main
       audit: enforce
-    secrets:
+    secrets: &production
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
@@ -43,6 +45,41 @@ jobs:
       CONVEX_SELF_HOSTED_ADMIN_KEY: ${{ secrets.CONVEX_SELF_HOSTED_ADMIN_KEY }}
       CONVEX_INSTANCE_SECRET: ${{ secrets.CONVEX_INSTANCE_SECRET }}
       CONVEX_POSTGRES_URL: ${{ secrets.CONVEX_POSTGRES_URL }}
+
+  staging:
+    name: Staging
+    if: >-
+      vars.DEPLOY_STAGING != '' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+      queue: max
+    cache-mode: read
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: staging
+      environment: ${{ vars.DEPLOY_STAGING }}
+      sha: ${{ github.sha }}
+      tip-ref: refs/heads/main
+      audit: enforce
+    secrets: *production
+
+  staging-record:
+    name: Record staging
+    needs: staging
+    if: ${{ !cancelled() && needs.staging.outputs.attempted == 'true' && needs.staging.outputs.site-url != '' }}
+    permissions:
+      deployments: write
+    uses: ./.github/workflows/record-deployment.yml
+    with:
+      environment: staging
+      sha: ${{ github.sha }}
+      site-url: ${{ needs.staging.outputs.site-url }}
+      state: ${{ needs.staging.result == 'success' && 'success' || 'failure' }}
 
   pull-request:
     name: Preview

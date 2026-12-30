@@ -32,7 +32,7 @@ interface WebHandle<Built extends { readonly artifact: Output.Output<string> }, 
 	) => Effect.Effect<Published, never, RP>;
 }
 
-const spine = <Built extends { readonly artifact: Output.Output<string> }, Published, RF, RB, RP>(
+export const spine = <Built extends { readonly artifact: Output.Output<string> }, Published, RF, RB, RP>(
 	stage: Stage,
 	inputs: StackInputs,
 	backend: BackendHandle<RF>,
@@ -71,7 +71,11 @@ const spine = <Built extends { readonly artifact: Output.Output<string> }, Publi
 			command: gates.afterPush,
 			cwd: REPO_ROOT,
 			memo: false,
-			env: { ...backend.gateEnv, RELEASE_FUNCTIONS_HASH: functions.hash }
+			env: {
+				...backend.gateEnv,
+				RELEASE_FUNCTIONS_HASH: functions.hash,
+				RELEASE_COMMIT: inputs.sha
+			}
 		});
 
 		const published = yield* web.publish(built, afterPush.hash.input, {
