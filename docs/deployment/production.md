@@ -54,9 +54,9 @@ A promotion that stops after the Convex push leaves new functions beside the old
 
 "Re-run failed jobs" keeps the function comparison of the first attempt. When another commit went live in between, the deploy stops and asks for a new run.
 
-A promotion whose deploy or probe failed can be live without a record under Deployments. `/_app/version.json` on production names the commit that is served. Continue with that commit or a newer one.
+A promotion whose deploy or probe failed can be live without a record under Deployments. `/_app/version.json` on production names the commit that is served. Promote the commit of that promotion again, or a newer one.
 
-After an update of Alchemy on `main`, a commit without that update can stop in the deploy with `newer than this Alchemy's`. The live site stays as it is. Promote a commit that contains the update.
+After an update of Alchemy on `main`, a commit without that update can stop in the deploy with `newer than this Alchemy's`. The live site stays as it is. Promote a commit that contains the update. When previews and production share one Cloudflare account, the preview of the update can already cause this stop. Merge the update first, then promote.
 
 ### Waiting changes
 
