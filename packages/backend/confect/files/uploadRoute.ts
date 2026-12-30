@@ -19,6 +19,7 @@ const PROFILES: Record<UploadPurpose, UploadProfile> = {
 const REFUSAL_STATUS = {
 	Unauthenticated: 401,
 	[SUPPORT_ERROR_CODES.authenticationRequired]: 401,
+	UPLOAD_INTERRUPTED: 400,
 	UPLOAD_ORIGIN_FORBIDDEN: 403,
 	UPLOAD_TIMED_OUT: 408,
 	[FILE_ERROR_CODES.tooLarge]: 413,
@@ -101,7 +102,7 @@ export const UPLOAD_BODY_DEADLINE_MS = 120_000;
 
 type BodyRead =
 	| { chunks: Array<Uint8Array<ArrayBuffer>> }
-	| { refusal: typeof FILE_ERROR_CODES.tooLarge | 'UPLOAD_TIMED_OUT' };
+	| { refusal: typeof FILE_ERROR_CODES.tooLarge | 'UPLOAD_INTERRUPTED' | 'UPLOAD_TIMED_OUT' };
 
 async function drain(
 	reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>,
@@ -110,11 +111,12 @@ async function drain(
 	const chunks: Array<Uint8Array<ArrayBuffer>> = [];
 	let received = 0;
 	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) return { chunks };
-		received += value.byteLength;
+		const next = await reader.read().catch(() => undefined);
+		if (next === undefined) return { refusal: 'UPLOAD_INTERRUPTED' };
+		if (next.done) return { chunks };
+		received += next.value.byteLength;
 		if (received > maxBytes) return { refusal: FILE_ERROR_CODES.tooLarge };
-		chunks.push(value);
+		chunks.push(next.value);
 	}
 }
 
