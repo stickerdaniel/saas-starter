@@ -32,10 +32,10 @@ Staging is a stage of its own with a production build, its own web app and its o
 ### Turn it on
 
 1. Choose the environment. With the Worker target, `preview` works. A self-hosted production needs an environment `staging` of its own ([Staging on a Docker host](self-hosted.md#staging-on-a-docker-host)). `production` is refused.
-2. Keep `SITE_URL` out of the repository variables. Staging would otherwise report the address of production. Without the variable, the Worker answers on `https://<name>-staging.<WORKERS_SUBDOMAIN>.workers.dev`.
+2. Keep `SITE_URL` out of the repository variables. Staging would otherwise report the address of production. Without the variable, the Worker answers on `https://<name>-staging.<WORKERS_SUBDOMAIN>.workers.dev`. Keep the PostHog and Sentry values out of them too, and out of the named environment unless they name projects of staging: its build takes the values it finds, and its events would land in the project of production.
 3. Set the variable: `gh variable set DEPLOY_STAGING --body preview`.
 4. Merge a change. The first deploy creates the backend and stops with `Missing required Convex environment variables: ...`. Set the listed variables on the deployment `staging`, without `AUTH_E2E_TEST_SECRET` and `PREVIEW_ADMIN_PASSWORD`, then rerun the job.
-5. Create the first admin as in [First Admin](#first-admin), on Convex Cloud with `--deployment staging` in place of `--prod`.
+5. Create the first admin as in [First Admin](#first-admin), on Convex Cloud with `--deployment staging` in place of `--prod`. When the environment names another Convex project than your checkout, write `--deployment <project-slug>:staging`.
 
 ### Promote a commit
 
@@ -52,11 +52,15 @@ A change in two steps, such as an optional field that becomes required, needs tw
 
 A promotion that stops after the Convex push leaves new functions beside the old web app. Promote the same commit again or a newer one. An older one is refused.
 
+"Re-run failed jobs" keeps the function comparison of the first attempt. When another commit went live in between, the deploy stops and asks for a new run.
+
+A promotion whose probe failed is live without a record under Deployments. `/_app/version.json` on production names the commit that is served.
+
 ### Urgent fix
 
 When everything on `main` may go live, merge the fix and promote its commit. When something on `main` is unfinished:
 
-1. Push a temporary branch at the live commit, which `/_app/version.json` on production names.
+1. Push a temporary branch at the live commit, which `/_app/version.json` on production names. After a promotion that stopped behind the Convex push, start at the commit of that promotion.
 2. Open the pull request of the fix against that branch. All checks run on the live version plus the fix.
 3. Wait until the status `required` is green on the fix commit. Then change the base of the pull request to `main`. On a conflict, merge `main` into the fix branch and solve it there.
 4. Merge with "Create a merge commit". A squash puts another commit on `main`, and the button refuses the fix.
