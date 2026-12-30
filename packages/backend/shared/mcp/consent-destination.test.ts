@@ -32,6 +32,12 @@ describe('consentDestination', () => {
 		}
 	});
 
+	it('names the host of a name that only looks like loopback', () => {
+		for (const host of ['localhost.example', '127.0.0.1.example']) {
+			expect(destinationOf(`https://${host}/callback`), host).toEqual({ kind: 'hosted', host });
+		}
+	});
+
 	it('knows no destination without a parsable redirect URI', () => {
 		expect(consentDestination(new URLSearchParams({ client_id: 'client' }))).toEqual({
 			kind: 'unknown'
@@ -39,10 +45,16 @@ describe('consentDestination', () => {
 		expect(destinationOf('not a url')).toEqual({ kind: 'unknown' });
 	});
 
-	it('knows no destination for a scheme that a website can register a handler for', () => {
+	it('knows no destination for a scheme that can open a website', () => {
 		for (const redirectUri of [
 			'web+app://callback.example/oauth',
-			'matrix://callback.example/oauth'
+			'matrix://callback.example/oauth',
+			'googlechromes://callback.example/oauth',
+			'x-safari-https://callback.example/oauth',
+			'firefox://open-url/?url=https%3A%2F%2Fcallback.example',
+			'microsoft-edge://callback.example/oauth',
+			'intent://callback.example/oauth',
+			'ddgQuickLink://callback.example/oauth'
 		]) {
 			expect(destinationOf(redirectUri), redirectUri).toEqual({ kind: 'unknown' });
 		}

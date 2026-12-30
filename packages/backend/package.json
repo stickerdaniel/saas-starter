@@ -48,6 +48,7 @@
 		"./shared/dev/notice.ts": "./shared/dev/notice.ts",
 		"./shared/effect/console-logging.ts": "./shared/effect/console-logging.ts",
 		"./shared/mcp/capabilities.ts": "./shared/mcp/capabilities.ts",
+		"./shared/mcp/consent-destination.ts": "./shared/mcp/consent-destination.ts",
 		"./shared/mcp/server.ts": "./shared/mcp/server.ts",
 		"./shared/schemas/password.ts": "./shared/schemas/password.ts",
 		"./shared/shared/support-page-route.ts": "./shared/shared/support-page-route.ts",
