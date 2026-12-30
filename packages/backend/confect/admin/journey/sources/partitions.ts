@@ -87,7 +87,7 @@ export async function readPartitioned<Row extends { _creationTime: number }>(
 	const { page, isDone } = await scan(request.window);
 	// Oldest first, so a cut-short page has read all of a partition that ends
 	// before its last row.
-	const lastRead = page[page.length - 1]?._creationTime ?? Number.NEGATIVE_INFINITY;
+	const lastRead = page.at(-1)?._creationTime ?? Number.NEGATIVE_INFINITY;
 	const partition = (range: PartitionRange | null): PartitionCount | null => {
 		if (!range) return null;
 		const inRange = (at: number) =>
@@ -115,7 +115,7 @@ function countPage(
 	return {
 		count: counted.length,
 		firstAt: counted[0]?._creationTime ?? null,
-		lastAt: counted[counted.length - 1]?._creationTime ?? null,
+		lastAt: counted.at(-1)?._creationTime ?? null,
 		truncated: !complete
 	};
 }
