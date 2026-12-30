@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import 'varlock/auto-load';
 import { beginOwnedTestData } from './utils/owned-test-data';
 import { usesLocalTestBackend, waitForConvexUrl } from './utils/convex-url';
+import { localConvexStartupBudget } from '@repo/backend/scripts/local-convex-env.ts';
 import { watchTestBackendExit } from '@repo/backend/scripts/test-backend-exit.ts';
 import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
@@ -103,7 +104,11 @@ async function globalSetup() {
 	}
 
 	// Gate the first worker's sign-up on real backend readiness (not just the vite port being open).
-	await waitForBackendReady(convexUrl, testSecret);
+	await waitForBackendReady(
+		convexUrl,
+		testSecret,
+		usesLocalTestBackend() ? { timeoutMs: localConvexStartupBudget(process.env) } : {}
+	);
 
 	await provisionSessionSigningKey();
 	const runId = beginOwnedTestData();
