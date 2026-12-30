@@ -14,6 +14,10 @@ import { completeAppTour } from './utils/tour';
 // origin. A request-only check cannot perform the authenticator ceremony.
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// On the local dev server at load 80 of 32 cores, the passkey sign-in ran past 30 s. With a
+// client entry 6.5 s late, it passed after 53 s.
+test.describe.configure({ timeout: 90_000 });
+
 const password = 'PasskeyTestPassword123!';
 // The query holds a double slash and the hash a nested path, which route resolution would rewrite.
 const destination = '/en/app/community-chat?source=https://example.com/invite#latest//replies';
@@ -221,7 +225,9 @@ test('signs in with a passkey into an authenticated destination', async ({ page 
 		await page.goto('/en/app/settings?tab=security');
 		await waitForAuthenticated(page);
 		await page.getByRole('button', { name: 'Add Passkey', exact: true }).click();
-		await expect(page.getByText('Passkey added successfully', { exact: true })).toBeVisible();
+		await expect(page.getByText('Passkey added successfully', { exact: true })).toBeVisible({
+			timeout: 30_000
+		});
 		expect(
 			(await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials
 		).toHaveLength(1);
@@ -234,7 +240,9 @@ test('signs in with a passkey into an authenticated destination', async ({ page 
 		const signedIn = documentAt(page, home);
 		await page.getByRole('button', { name: 'Sign in with Passkey', exact: true }).click();
 		await signedIn;
-		await expect(page.locator('html[data-hydrated] #user-menu-trigger')).toBeVisible();
+		await expect(page.locator('html[data-hydrated] #user-menu-trigger')).toBeVisible({
+			timeout: 30_000
+		});
 		await expect(page.locator('#user-menu-trigger')).toContainText(email);
 		await expect
 			.poll(() =>
