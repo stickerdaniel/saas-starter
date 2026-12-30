@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock esm-env so runed's PersistedState uses the window/localStorage
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
@@ -17,7 +17,12 @@ const localStorageMock: Storage = {
 };
 
 import { ChatDraftManager } from './chat-draft-manager.svelte.ts';
-import { DRAFT_STORAGE_PREFIX } from './chat-persisted-state.js';
+import { clearPersistedChatState, DRAFT_STORAGE_PREFIX } from './chat-persisted-state.js';
+import {
+	blockStorage,
+	fillStorage,
+	storageFailures
+} from '../../storage/testing/blocked-storage.ts';
 
 describe('ChatDraftManager', () => {
 	let manager: ChatDraftManager;
@@ -133,5 +138,75 @@ describe('ChatDraftManager with malformed storage', () => {
 		expect(manager.getDraft('thread-1')).toBe('');
 		expect(logged(errors)).not.toContain(secret);
 		errors.mockRestore();
+	});
+});
+
+describe('ChatDraftManager on a full storage', () => {
+	beforeEach(() => {
+		localStorage.clear();
+		new ChatDraftManager('support').setDraft('thread-1', 'unsent question');
+		fillStorage('local');
+	});
+
+	afterAll(() => localStorage.clear());
+
+	it('shows a stored draft', () => {
+		expect(new ChatDraftManager('support').getDraft('thread-1')).toBe('unsent question');
+	});
+
+	it('forgets a sent draft for the next page load', () => {
+		new ChatDraftManager('support').clearDraft('thread-1');
+
+		expect(new ChatDraftManager('support').getDraft('thread-1')).toBe('');
+	});
+
+	it('drops drafts when the session ends', () => {
+		const manager = new ChatDraftManager('support');
+		manager.setDraft('thread-1', 'unsent question, now longer');
+
+		clearPersistedChatState();
+
+		expect(manager.getDraft('thread-1')).toBe('');
+	});
+});
+
+describe('ChatDraftManager when a session ends', () => {
+	let restore: (() => void) | undefined;
+
+	beforeEach(() => localStorage.clear());
+
+	afterEach(() => {
+		restore?.();
+		restore = undefined;
+		localStorage.clear();
+	});
+
+	function expectNoDraftAfterEachSession(): void {
+		const manager = new ChatDraftManager('support');
+		for (const draft of ['first unsent question', 'second unsent question']) {
+			manager.setDraft('thread-1', draft);
+			expect(manager.getDraft('thread-1')).toBe(draft);
+
+			clearPersistedChatState();
+
+			expect(manager.getDraft('thread-1')).toBe('');
+		}
+	}
+
+	it.each([
+		['no stored drafts', null],
+		['an emptied draft store', '{}']
+	])('drops drafts a full storage refused beside %s', (_, stored) => {
+		if (stored !== null) localStorage.setItem(`${DRAFT_STORAGE_PREFIX}support`, stored);
+		fillStorage('local');
+
+		expectNoDraftAfterEachSession();
+	});
+
+	it.each(storageFailures)('drops drafts held through a %s', (failure) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		restore = blockStorage('local', failure);
+
+		expectNoDraftAfterEachSession();
 	});
 });

@@ -3,7 +3,6 @@ import { getFunctionName } from 'convex/server';
 import type { ConvexClient } from 'convex/browser';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type * as Svelte from 'svelte';
-import type * as WebStorage from '#lib/storage/web-storage.ts';
 
 const VISITOR = vi.hoisted(() => ({ id: 'visitor_1', isAnonymous: true }));
 
@@ -11,13 +10,9 @@ vi.mock('svelte', () =>
 	vi.importActual<typeof Svelte>('../../../../node_modules/svelte/src/index-client.js')
 );
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
-// Vitest resolves the server createSubscriber, so runed's PersistedState never
-// tells an effect that the stored id changed. Without usable storage, the
-// support id lives in reactive memory.
-vi.mock('#lib/storage/web-storage.ts', async (importOriginal) => ({
-	...(await importOriginal<typeof WebStorage>()),
-	usable: () => false
-}));
+vi.mock('svelte/reactivity', () =>
+	vi.importActual('../../../../node_modules/svelte/src/reactivity/index-client.js')
+);
 // A support send reports the build its tab runs.
 vi.mock('$app/env', () => ({ browser: true, version: 'test-build' }));
 
