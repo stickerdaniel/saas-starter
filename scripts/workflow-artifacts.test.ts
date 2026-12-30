@@ -628,6 +628,16 @@ const SUPERSEDE_EXEMPTIONS: Record<string, (workflow: WorkflowFile) => void> = {
 	},
 	'deploy-stage.yml': expectCallersGroup,
 	'record-deployment.yml': expectCallersGroup,
+	'release-status.yml': (workflow) => {
+		expect(workflow.concurrency).toBeUndefined();
+		const [clock, promotion] = ['1', '2'].map((runId) =>
+			resolveConcurrency(workflow.jobs.waiting?.concurrency, {
+				github: { run_id: runId, run_attempt: 1 }
+			})
+		);
+		expect(clock, 'two reports at once would open two issues').toEqual(promotion);
+		expect(clock).toMatchObject({ cancel: false, queue: 'max' });
+	},
 	'docker-preview.yml': (workflow) => {
 		expect(workflow.concurrency, 'no workflow group may cancel a stage writer').toBeUndefined();
 		const [first, other] = [1276, 1280].map((pr) =>

@@ -136,3 +136,14 @@ jobs:
       sha: ${{ needs.gate.outputs.sha }}
       site-url: ${{ needs.production.outputs.site-url }}
       state: ${{ needs.production.result == 'success' && 'success' || 'failure' }}
+
+  waiting:
+    name: Update the issue about waiting changes
+    needs: record
+    if: ${{ !cancelled() && needs.record.result == 'success' }}
+    permissions:
+      contents: read
+      deployments: read
+      issues: write
+      pull-requests: read
+    uses: ./.github/workflows/release-status.yml
