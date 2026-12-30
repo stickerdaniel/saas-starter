@@ -197,8 +197,7 @@ export async function updateFromUIMessageChunks(
 		stream: partsStream,
 		onError: () => {
 			failed = true;
-		},
-		terminateOnError: true
+		}
 	});
 
 	let message = uiMessage;
