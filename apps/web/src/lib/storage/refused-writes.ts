@@ -12,7 +12,9 @@ export function holdRefusedWrite(kind: StorageKind, key: string, initial: () => 
 		getItem() {
 			const stored = readItem(kind, key);
 			const refused = refusedWrites.get(id);
-			return refused && refused.stored === stored ? refused.value : (stored ?? initial());
+			if (refused && refused.stored === stored) return refused.value;
+			refusedWrites.delete(id);
+			return stored ?? initial();
 		},
 		setItem(_key: string, value: string): void {
 			if (writeItem(kind, key, value)) refusedWrites.delete(id);

@@ -122,5 +122,18 @@ describe.each(['local', 'session'] as const)('persisted in %sStorage', (storage)
 
 			expect(state.current).toEqual({});
 		});
+
+		it('keeps a held value gone when the stored one changes and returns', () => {
+			store().setItem(KEY, '{}');
+			fillStorage(storage);
+			const state = persisted<Record<string, string>>(KEY, {}, { storage });
+			state.current = { thread: 'a longer draft' };
+
+			store().removeItem(KEY);
+			expect(state.current).toEqual({});
+			store().setItem(KEY, '{}');
+
+			expect(state.current).toEqual({});
+		});
 	});
 });
