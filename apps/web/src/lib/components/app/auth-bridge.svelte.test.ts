@@ -73,6 +73,9 @@ const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 	document.body.replaceChildren();
+	vi.useRealTimers();
+	ConvexServer.refusesTokens = false;
+	ConvexServer.refusals = 0;
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
 });
@@ -116,6 +119,8 @@ function tokenSessionId(token: string) {
 
 class ConvexServer {
 	static current: ConvexServer;
+	static refusesTokens = false;
+	static refusals = 0;
 	sessionId: string | undefined;
 	authentications = 0;
 	requests: Array<{ udfPath: string; sessionId: string | undefined }> = [];
@@ -145,6 +150,16 @@ class ConvexServer {
 				logLines: []
 			});
 		}
+		if (frame.type === 'Authenticate' && frame.tokenType === 'User' && ConvexServer.refusesTokens) {
+			ConvexServer.refusals++;
+			this.reply({
+				type: 'AuthError',
+				error: 'Could not verify token signature',
+				baseVersion: frame.baseVersion,
+				authUpdateAttempted: true
+			});
+			return;
+		}
 		if (frame.type === 'Authenticate' && frame.tokenType === 'User' && frame.value) {
 			this.sessionId = tokenSessionId(frame.value);
 			this.authentications++;
@@ -167,7 +182,8 @@ class ConvexServer {
 	}
 }
 
-async function signedInBridge({ visitor = false } = {}) {
+async function signedInBridge({ visitor = false, refused = false } = {}) {
+	ConvexServer.refusesTokens = refused;
 	vi.stubEnv('CONVEX_SITE_URL', 'http://localhost:3000');
 	vi.stubGlobal('Uint8Array', new TextEncoder().encode('').constructor);
 	const fixture = await getTestInstance(
@@ -194,11 +210,31 @@ async function signedInBridge({ visitor = false } = {}) {
 	expect(signup.error).toBeNull();
 	if (visitor) await internalAdapter.updateUser(signup.data!.user.id, { isAnonymous: true });
 	let tokenAnswer = Promise.resolve();
+	const authServer = {
+		requests: [] as string[],
+		unanswered: [] as string[],
+		reachable: (_path: string) => true,
+		networkError: 'fetch failed',
+		holdsSessionChecks: false
+	};
+	const sessionChecks = () =>
+		authServer.requests.filter((path) => path.endsWith('/get-session')).length;
 	const authClient = createAuthClient({
 		baseURL: 'http://localhost:3000',
 		plugins: [convexAuthPlugin()],
 		fetchOptions: {
 			customFetchImpl: async (url, init) => {
+				const path = new URL(String(url)).pathname;
+				authServer.requests.push(path);
+				if (authServer.holdsSessionChecks && path.endsWith('/get-session')) {
+					await new Promise((_, reject) =>
+						init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+					);
+				}
+				if (!authServer.reachable(path)) {
+					authServer.unanswered.push(path);
+					throw new TypeError(authServer.networkError);
+				}
 				if (String(url).includes('/convex/token')) await tokenAnswer;
 				return fixture.customFetchImpl(url, { ...init, headers });
 			}
@@ -226,10 +262,9 @@ async function signedInBridge({ visitor = false } = {}) {
 	const session = () => authClient.useSession().get();
 	await vi.waitFor(() => expect(session().data?.session.id).toBeDefined(), signInDeadline);
 	const initialSessionId = session().data!.session.id;
-	await vi.waitFor(
-		() => expect(ConvexServer.current.sessionId).toBe(initialSessionId),
-		signInDeadline
-	);
+	const authenticated = () =>
+		vi.waitFor(() => expect(ConvexServer.current.sessionId).toBe(initialSessionId), signInDeadline);
+	if (!refused) await authenticated();
 	const refetchSession = async () => {
 		await session().refetch();
 		flushSync();
@@ -248,7 +283,19 @@ async function signedInBridge({ visitor = false } = {}) {
 		tokenAnswer = promise;
 		return resolve;
 	};
-	return { fixture, headers, initialSessionId, refetchSession, queryAndMutate, seen, holdToken };
+	return {
+		fixture,
+		headers,
+		authServer,
+		sessionChecks,
+		initialSessionId,
+		session,
+		authenticated,
+		refetchSession,
+		queryAndMutate,
+		seen,
+		holdToken
+	};
 }
 
 describe('Convex auth bridge with Better Auth', () => {
@@ -306,5 +353,153 @@ describe('Convex auth bridge with Better Auth', () => {
 		answerToken();
 		await vi.waitFor(() => expect(bridge.seen).toHaveLength(2), signInDeadline);
 		expect(bridge.seen[1]).toEqual({ state: 'signed in', convexSession: accountSessionId });
+	});
+
+	it('keeps an account signed in when Safari is offline at a token refresh', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+		const bridge = await signedInBridge();
+		await vi.waitFor(() => expect(bridge.seen.at(-1)?.state).toBe('signed in'), signInDeadline);
+		bridge.seen.length = 0;
+		bridge.authServer.networkError = 'Load failed';
+		bridge.authServer.reachable = () => false;
+		await vi.advanceTimersByTimeAsync(900_000);
+		await vi.waitFor(
+			() => expect(bridge.authServer.unanswered).toContain('/api/auth/convex/token'),
+			signInDeadline
+		);
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		bridge.authServer.requests.length = 0;
+		bridge.authServer.reachable = () => true;
+		await vi.advanceTimersByTimeAsync(30_000);
+		await vi.waitFor(
+			() => expect(bridge.authServer.requests).toContain('/api/auth/convex/token'),
+			signInDeadline
+		);
+		await bridge.authenticated();
+		expect(bridge.seen).toEqual([]);
+	});
+
+	describe('after Convex refused every token of a living session', () => {
+		async function refusedBridge() {
+			vi.useFakeTimers({
+				toFake: ['setTimeout', 'clearTimeout'],
+				shouldAdvanceTime: true
+			});
+			const bridge = await signedInBridge({ refused: true });
+			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			onTestFinished(() => error.mockRestore());
+			await vi.waitFor(() => expect(ConvexServer.refusals).toBeGreaterThan(0), signInDeadline);
+			return bridge;
+		}
+
+		type RefusedBridge = Awaited<ReturnType<typeof refusedBridge>>;
+
+		async function nextSessionCheck(bridge: RefusedBridge, checks: number) {
+			await vi.advanceTimersByTimeAsync(5_000);
+			await vi.waitFor(
+				() => expect(bridge.sessionChecks()).toBeGreaterThan(checks),
+				signInDeadline
+			);
+		}
+
+		async function authenticatesOnceReachable(bridge: RefusedBridge) {
+			bridge.authServer.reachable = () => true;
+			await vi.advanceTimersByTimeAsync(60_000);
+			await bridge.authenticated();
+			expect(await bridge.queryAndMutate()).toEqual([
+				{ udfPath: 'users:viewer', sessionId: bridge.initialSessionId },
+				{ udfPath: 'users:dismissPasskeyNudge', sessionId: bridge.initialSessionId }
+			]);
+		}
+
+		it('authenticates again once Convex accepts the tokens', async () => {
+			const bridge = await refusedBridge();
+			await vi.advanceTimersByTimeAsync(60_000);
+			ConvexServer.refusesTokens = false;
+
+			await vi.advanceTimersByTimeAsync(60_000);
+			await bridge.authenticated();
+
+			expect(await bridge.queryAndMutate()).toEqual([
+				{ udfPath: 'users:viewer', sessionId: bridge.initialSessionId },
+				{ udfPath: 'users:dismissPasskeyNudge', sessionId: bridge.initialSessionId }
+			]);
+		});
+
+		it('reports an account as loading or signed out while it asks again', async () => {
+			const bridge = await refusedBridge();
+			await vi.waitFor(() => expect(bridge.seen.at(-1)?.state).toBe('signed out'), signInDeadline);
+			bridge.seen.length = 0;
+			const refusals = ConvexServer.refusals;
+			await vi.advanceTimersByTimeAsync(60_000);
+			await vi.waitFor(() => {
+				expect(ConvexServer.refusals).toBeGreaterThan(refusals);
+				expect(bridge.seen.at(-1)?.state).toBe('signed out');
+			}, signInDeadline);
+			expect(new Set(bridge.seen.map(({ state }) => state))).toEqual(
+				new Set(['loading', 'signed out'])
+			);
+
+			bridge.seen.length = 0;
+			ConvexServer.refusesTokens = false;
+			await vi.advanceTimersByTimeAsync(60_000);
+			await vi.waitFor(() => expect(bridge.seen.at(-1)?.state).toBe('signed in'), signInDeadline);
+			expect(bridge.seen.map(({ state }) => state)).toEqual(['loading', 'signed in']);
+		});
+
+		it('keeps the session while the auth server is unreachable, then authenticates', async () => {
+			const bridge = await refusedBridge();
+			const checks = bridge.sessionChecks();
+			bridge.authServer.reachable = () => bridge.sessionChecks() === checks;
+			await nextSessionCheck(bridge, checks);
+			ConvexServer.refusesTokens = false;
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(bridge.session().data?.session.id).toBe(bridge.initialSessionId);
+			expect(bridge.authServer.unanswered).not.toContain('/api/auth/convex/token');
+
+			await authenticatesOnceReachable(bridge);
+		});
+
+		it('authenticates after the network dropped between the session check and the token', async () => {
+			const bridge = await refusedBridge();
+			const checks = bridge.sessionChecks();
+			bridge.authServer.reachable = (path) =>
+				bridge.sessionChecks() === checks || path.endsWith('/get-session');
+			await nextSessionCheck(bridge, checks);
+			ConvexServer.refusesTokens = false;
+			await vi.waitFor(
+				() => expect(bridge.authServer.unanswered).toContain('/api/auth/convex/token'),
+				signInDeadline
+			);
+			await vi.advanceTimersByTimeAsync(30_000);
+
+			await authenticatesOnceReachable(bridge);
+		});
+
+		it('authenticates after another refetch overtook the check without a network', async () => {
+			const bridge = await refusedBridge();
+			const checks = bridge.sessionChecks();
+			bridge.authServer.holdsSessionChecks = true;
+			await nextSessionCheck(bridge, checks);
+			ConvexServer.refusesTokens = false;
+			bridge.authServer.reachable = () => false;
+			void bridge.session().refetch();
+			await vi.advanceTimersByTimeAsync(60_000);
+
+			bridge.authServer.holdsSessionChecks = false;
+			await authenticatesOnceReachable(bridge);
+		});
+
+		it('stops asking once the server no longer has the session', async () => {
+			const bridge = await refusedBridge();
+			bridge.headers.delete('cookie');
+			await vi.advanceTimersByTimeAsync(60_000);
+			await vi.waitFor(() => expect(bridge.session().data).toBeNull(), signInDeadline);
+
+			const requests = bridge.authServer.requests.length;
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(bridge.authServer.requests).toHaveLength(requests);
+		});
 	});
 });
