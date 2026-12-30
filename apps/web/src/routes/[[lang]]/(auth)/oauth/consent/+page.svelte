@@ -16,7 +16,7 @@
 		capabilityKey,
 		type CapabilityLevel
 	} from '@repo/backend/shared/mcp/capabilities.ts';
-	import { consentDestination } from '#lib/mcp/consent-destination.js';
+	import { consentDestination } from '@repo/backend/shared/mcp/consent-destination.ts';
 	import { localizedHref } from '#lib/utils/i18n.js';
 	import AuthGate from '../../AuthGate.svelte';
 
