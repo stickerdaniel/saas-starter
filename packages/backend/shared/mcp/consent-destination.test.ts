@@ -51,6 +51,8 @@ describe('consentDestination', () => {
 			'matrix://callback.example/oauth',
 			'googlechromes://callback.example/oauth',
 			'x-safari-https://callback.example/oauth',
+			'opera-http://callback.example/oauth',
+			'opera-https://callback.example/oauth',
 			'firefox://open-url/?url=https%3A%2F%2Fcallback.example',
 			'microsoft-edge://callback.example/oauth',
 			'intent://callback.example/oauth',

@@ -42,18 +42,16 @@ const BROWSER_SCHEMES = new Set([
 	'googlechrome',
 	'googlechromes',
 	'intent',
-	'microsoft-edge',
-	'microsoft-edge-http',
-	'microsoft-edge-https',
-	'touch-http',
-	'touch-https',
-	'x-safari-https'
+	'microsoft-edge'
 ]);
 
 const opensWebsite = (protocol: string) => {
 	const scheme = protocol.slice(0, -1);
 	return (
-		scheme.startsWith('web+') || WEB_HANDLER_SCHEMES.has(scheme) || BROWSER_SCHEMES.has(scheme)
+		scheme.startsWith('web+') ||
+		/-https?$/.test(scheme) ||
+		WEB_HANDLER_SCHEMES.has(scheme) ||
+		BROWSER_SCHEMES.has(scheme)
 	);
 };
 
