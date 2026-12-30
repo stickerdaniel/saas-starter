@@ -3,7 +3,6 @@ name: Required Checks
 on:
   workflow_run:
     workflows:
-      - Actionlint
       - Changelog
       - Check Attribution
       - create-saas-starter

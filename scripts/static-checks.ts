@@ -22,8 +22,8 @@
  *                Prints a step only when its tools report something. Oxlint warnings cover the
  *                staged files, its errors the whole project.
  *   --scope      Run a subset of checks: "lint" (misspell, literal controls, English prose,
- *                banned patterns, prettier, eslint, oxlint, workspace graph), "knip" (each
- *                project's knip), "types" (build-emails, svelte-check, CLI typecheck),
+ *                banned patterns, prettier, eslint, oxlint, workspace graph, actionlint),
+ *                "knip" (each project's knip), "types" (build-emails, svelte-check, CLI typecheck),
  *                assert-only "format" (prettier), or full-project-only "compat" (Convex
  *                consumer compatibility). Lint, knip and types run svelte-kit sync first.
  *                Omit to run lint, knip and types. A file-scoped or staged types run rejects a

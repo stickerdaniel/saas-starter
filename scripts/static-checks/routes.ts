@@ -18,6 +18,7 @@ import {
 } from './layout';
 
 const BANNED_PATTERN_SOURCE = /\.(?:svelte|ts)$/;
+const ACTIONLINT_SOURCE = /^\.github\/(?:actionlint|(?:workflows|actions)\/.+)\.ya?ml$/;
 
 /**
  * Which checks are responsible for a repo-relative path. The only place a file set is
@@ -63,6 +64,7 @@ export function routesOf<O extends Owner>(layout: CheckLayout<O>) {
 			'banned-patterns': (f: string) => inSources(f, BANNED_PATTERN_SOURCE) || shippedText(f),
 			'literal-control-char': (f: string) => /\.(md|txt)$/.test(f) && !f.startsWith('scratch/'),
 			'english-prose': (f: string) => proseKind(f) !== null,
+			actionlint: (f: string) => ACTIONLINT_SOURCE.test(f),
 			'knowledge-placement': (f: string) => matchesKnowledgeCandidate(knowledgePolicy, f),
 			eslint: (f: string) => isJavaScriptSourceFile(f) && routed('eslint')(f),
 			// svelteFiles is a subset of jsTsSvelteFiles, so this one predicate covers both
@@ -90,6 +92,7 @@ export const LINT_CHECKS: CheckId[] = [
 	'literal-control-char',
 	'english-prose',
 	'knowledge-placement',
+	'actionlint',
 	'prettier',
 	'eslint'
 ];
