@@ -49,6 +49,7 @@ describe('consentDestination', () => {
 		for (const redirectUri of [
 			'web+app://callback.example/oauth',
 			'matrix://callback.example/oauth',
+			'ipfs://callback.example/oauth',
 			'googlechromes://callback.example/oauth',
 			'x-safari-https://callback.example/oauth',
 			'opera-http://callback.example/oauth',
