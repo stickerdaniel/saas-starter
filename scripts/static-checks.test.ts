@@ -53,6 +53,7 @@ import {
 	SVELTE_KIT_SYNC_WAIT_MESSAGE,
 	usesAssertOnlyChecks,
 	type CheckLayout,
+	type TypeCheck,
 	type TypeProject,
 	type ExceptRule,
 	type PathRule,
@@ -786,16 +787,26 @@ describe('CheckLayout', () => {
 		};
 	}
 
+	const projectOwners = (check: TypeCheck, files: string[]) =>
+		typeRuns(WORKSPACE_CHECK_LAYOUT, check, files).map(({ runsIn }) => runsIn);
+
 	it('runs the type project of each owner a named file belongs to, once per command', () => {
-		const owners = (layout: CheckLayout, files: string[]) =>
-			typeRuns(layout, 'svelte-check', files).map(({ runsIn }) => runsIn);
 		expect(
-			owners(WORKSPACE_CHECK_LAYOUT, [
-				'apps/web/src/a.ts',
-				'packages/ui/src/b.ts',
-				'apps/web/src/c.ts'
-			])
-		).toEqual(['web', 'ui']);
+			projectOwners('svelte-check', ['apps/web/src/a.ts', 'scripts/b.ts', 'apps/web/src/c.ts'])
+		).toEqual(['web', 'root']);
+	});
+
+	it.each([
+		['svelte-check', ['product-config', 'web', 'backend', 'emails']],
+		['script-types', ['web', 'backend', 'emails']],
+		['convex', ['backend']],
+		['infra-types', []]
+	] as const)('runs %s of every package that depends on a changed one', (check, owners) => {
+		expect(projectOwners(check, ['packages/product-config/src/a.ts'])).toEqual(owners);
+	});
+
+	it('runs the type project of a package that depends on a changed one through another', () => {
+		expect(projectOwners('convex', ['packages/ui/src/a.ts'])).toEqual(['backend']);
 	});
 
 	it('names each type project config once across the type checks', () => {
