@@ -58,8 +58,7 @@ export const CONFECT_PLAIN_SPECS = [
 ];
 
 export const CONFECT_LIBRARY_FUNCTIONS = {
-	'authComponent.triggersApi()': ['auth:onCreate', 'auth:onUpdate', 'auth:onDelete'],
-	'autumn.api()': ['autumn:createCustomer']
+	'authComponent.triggersApi()': ['auth:onCreate', 'auth:onUpdate', 'auth:onDelete']
 };
 
 export const PLAIN_HTTP_ROUTES = {

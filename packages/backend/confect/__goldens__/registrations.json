@@ -959,9 +959,9 @@
 			"createCustomer": [
 				"public",
 				"action",
-				"c8e09f23e7d414b7",
-				"74234e98afe7498f",
-				{ "errorOnNotFound": "optional", "expand": "optional" }
+				"a32e4ddeacc8b3df",
+				"dabda80231d61ddf",
+				{ "errorOnNotFound": "optional" }
 			]
 		},
 		"capabilities": {

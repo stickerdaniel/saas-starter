@@ -3,10 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { PUBLISHED_ACTION_NAMES, autumnSdkConstruction } = vi.hoisted(() => ({
-	PUBLISHED_ACTION_NAMES: ['createCustomer'] as const,
-	autumnSdkConstruction: vi.fn()
-}));
+const { autumnSdkConstruction } = vi.hoisted(() => ({ autumnSdkConstruction: vi.fn() }));
 
 vi.mock('../authServer', () => ({
 	authComponent: {
@@ -39,24 +36,23 @@ vi.mock('@useautumn/convex', () => ({
 			return { autumn: {}, identifierOpts: {} };
 		}
 
-		api() {
-			return Object.fromEntries(
-				PUBLISHED_ACTION_NAMES.map((name) => [
-					name,
-					{
-						_handler: async (ctx: unknown) => {
-							await this.getAuthParams({ ctx });
-							return null;
-						}
-					}
-				])
-			);
-		}
+		customers = {
+			create: async (ctx: unknown) => {
+				await this.getAuthParams({ ctx });
+				return { data: null, error: null };
+			}
+		};
 	}
 }));
 
-import * as autumnModule from '../autumn';
-import { checkAndCountUsage, checkUsage, refundUsage, type UsageCheckOutcome } from '../autumn';
+import type { ActionCtx } from '../../convex/_generated/server';
+import {
+	checkAndCountUsage,
+	checkUsage,
+	readCustomer,
+	refundUsage,
+	type UsageCheckOutcome
+} from '../autumn';
 
 const SECRET = 'configured-autumn-key';
 const TIMEOUT_MS = 8000;
@@ -102,10 +98,6 @@ function captureLogs() {
 
 const count = () => checkAndCountUsage({ customerId: 'user_1', featureId: 'messages' });
 
-function registeredAction(value: unknown) {
-	return value as { _handler: (ctx: unknown, args: unknown) => Promise<unknown> };
-}
-
 beforeEach(() => {
 	vi.clearAllMocks();
 	vi.stubEnv('AUTUMN_SECRET_KEY', SECRET);
@@ -118,19 +110,19 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe('published Autumn actions', () => {
-	it('keeps the library-created action guarded', async () => {
+describe('readCustomer', () => {
+	const ctx = {} as ActionCtx;
+
+	it('needs a billing configuration', async () => {
 		vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_local_e2e_dummy');
 
-		await expect(registeredAction(autumnModule.createCustomer)._handler({}, {})).rejects.toThrow(
-			'[capability] billing is misconfigured'
-		);
+		await expect(readCustomer(ctx, {})).rejects.toThrow('[capability] billing is misconfigured');
 
 		expect(autumnSdkConstruction).not.toHaveBeenCalled();
 	});
 
-	it('constructs autumn-js only after a ready action reaches getAuthParams', async () => {
-		await registeredAction(autumnModule.createCustomer)._handler({}, {});
+	it('constructs autumn-js only after billing is ready', async () => {
+		await readCustomer(ctx, {});
 
 		expect(autumnSdkConstruction).toHaveBeenCalledTimes(1);
 		expect(autumnSdkConstruction).toHaveBeenCalledWith(SECRET);

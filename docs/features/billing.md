@@ -8,6 +8,8 @@ Define your own plans in `packages/backend/autumn.config.ts`, or generate a star
 
 The pricing page and its Markdown take the price, billing interval and community-message allowance of the active `free` and `pro` plans from the default export of `packages/backend/autumn.config.ts`, the catalog the Autumn CLI pushes and pulls. The plan names stay in the translations, which the billing emails share. A list-price change edits the config alone. Autumn charges a base price in the organisation's default currency, and a plan states no currency, so `BASE_CURRENCY` in [`apps/web/src/lib/server/pricing.ts`](../../apps/web/src/lib/server/pricing.ts) names it for display. Set it to the default currency of your Autumn organisation.
 
+`useCustomer()` gives the browser the ID and status of each plan and the `balance`, `usage` and `included_usage` of each feature. To show another field, add it to `browserCustomer` in `packages/backend/confect/autumn.ts` and to the return schema in `packages/backend/confect/autumn.spec.ts`.
+
 ## Emails about customers
 
 With the Autumn webhook connected, admins get one email with the customer's journey each time a paid plan starts, ends or starts again:

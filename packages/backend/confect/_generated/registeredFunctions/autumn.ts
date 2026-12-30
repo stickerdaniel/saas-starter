@@ -18,5 +18,5 @@ export default {
 ["attach"]: RegisteredConvexFunction.register({ ...definitions["attach"], handler: forward(definitions["attach"].handler) }),
 ["billingPortal"]: RegisteredConvexFunction.register({ ...definitions["billingPortal"], handler: forward(definitions["billingPortal"].handler) }),
 ["checkout"]: RegisteredConvexFunction.register({ ...definitions["checkout"], handler: forward(definitions["checkout"].handler) }),
-["createCustomer"]: definitions["createCustomer"].handler,
+["createCustomer"]: RegisteredConvexFunction.register({ ...definitions["createCustomer"], handler: forward(definitions["createCustomer"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../autumn.spec")["default"]>;

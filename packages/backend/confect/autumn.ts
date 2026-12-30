@@ -1,7 +1,9 @@
 import { Autumn } from '@useautumn/convex';
+import type { Customer } from 'autumn-js';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { components } from '../convex/_generated/api';
+import type { ActionCtx } from '../convex/_generated/server';
 import { authComponent } from './authServer';
 import { isVisitor } from './utils/visitor';
 import { postAutumn, readJson, type AutumnResult } from './autumnHttp';
@@ -14,29 +16,54 @@ class GuardedAutumn extends Autumn {
 	}
 }
 
-export const autumn = new GuardedAutumn(components.autumn, {
-	// The wrapper does not construct autumn-js until guarded getAuthParams runs.
-	secretKey: '',
-	identify: async (ctx: Parameters<typeof authComponent.getAuthUser>[0]) => {
-		// Get the authenticated user from Better Auth
-		const user = await authComponent.getAuthUser(ctx);
-		if (!user || isVisitor(user)) return null;
+async function billingCustomer(ctx: Parameters<typeof authComponent.getAuthUser>[0]) {
+	const user = await authComponent.getAuthUser(ctx);
+	if (!user || isVisitor(user)) return null;
 
-		return {
-			customerId: user._id,
-			customerData: {
-				name: user.name,
-				email: user.email
-			}
-		};
-	}
+	return {
+		customerId: user._id,
+		customerData: {
+			name: user.name,
+			email: user.email
+		}
+	};
+}
+
+const guardedAutumn = (identify: typeof billingCustomer) =>
+	new GuardedAutumn(components.autumn, {
+		// The wrapper does not construct autumn-js until guarded getAuthParams runs.
+		secretKey: '',
+		identify
+	});
+
+export const autumn = guardedAutumn(billingCustomer);
+
+const browserCustomer = ({ products, features }: Customer) => ({
+	products: products.map(({ id, status }) => ({ id, status })),
+	features: Object.fromEntries(
+		Object.entries(features).map(([featureId, { balance, usage, included_usage }]) => [
+			featureId,
+			{ balance, usage, included_usage }
+		])
+	)
 });
 
-// Explicit indexed types keep vendor-internal declaration paths out of our exports.
-type AutumnApi = ReturnType<Autumn['api']>;
-const autumnApi: AutumnApi = autumn.api();
-
-export const createCustomer: AutumnApi['createCustomer'] = autumnApi.createCustomer;
+export async function readCustomer(
+	ctx: ActionCtx,
+	{ errorOnNotFound }: { readonly errorOnNotFound?: boolean | undefined }
+) {
+	requireBillingConfiguration();
+	const customer = await billingCustomer(ctx);
+	if (!customer) {
+		if (errorOnNotFound === false) return { data: null, error: null, statusCode: 202 };
+		throw new Error('No customer identifier found for Autumn.identify()');
+	}
+	const answer = await guardedAutumn(async () => customer).customers.create(ctx, {
+		id: customer.customerId,
+		...customer.customerData
+	});
+	return { ...answer, data: answer.data && browserCustomer(answer.data) };
+}
 
 const decodeCheck = Schema.decodeUnknownOption(Schema.Struct({ allowed: Schema.Boolean }));
 

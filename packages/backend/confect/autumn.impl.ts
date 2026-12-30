@@ -2,7 +2,7 @@ import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { ActionCtx } from './_generated/services';
-import { createCustomer } from './autumn';
+import { readCustomer } from './autumn';
 import {
 	attachPurchase,
 	checkoutPurchase,
@@ -31,7 +31,12 @@ export default GroupImpl.make(autumn).pipe(
 				return yield* Effect.promise(() => checkoutPurchase(ctx, args, purchaseCatalog));
 			})
 		),
-		FunctionImpl.make(autumn, 'createCustomer', createCustomer)
+		FunctionImpl.make(autumn, 'createCustomer', (args) =>
+			Effect.gen(function* () {
+				const ctx = yield* ActionCtx;
+				return yield* Effect.promise(() => readCustomer(ctx, args));
+			})
+		)
 	]),
 	GroupImpl.finalize
 );

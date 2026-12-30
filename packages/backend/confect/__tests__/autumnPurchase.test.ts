@@ -324,6 +324,114 @@ describe('billingPortal', () => {
 	});
 });
 
+const PROVIDER_CUSTOMER = {
+	id: 'customer_1',
+	created_at: 1,
+	name: 'Ada',
+	email: 'ada@example.test',
+	fingerprint: null,
+	stripe_id: 'cus_1',
+	env: 'live',
+	metadata: { note: 'internal' },
+	send_email_receipts: true,
+	billing_controls: {},
+	products: [
+		{
+			id: 'pro',
+			name: 'Pro',
+			group: null,
+			status: 'active',
+			started_at: 1,
+			canceled_at: null,
+			version: 1,
+			subscription_ids: ['sub_1'],
+			is_add_on: false,
+			is_default: false,
+			items: [{ type: 'price', price: 10 }]
+		}
+	],
+	features: {
+		ai_chat_messages: {
+			id: 'ai_chat_messages',
+			name: 'AI chat messages',
+			type: 'single_use',
+			unlimited: false,
+			next_reset_at: 2,
+			balance: 7,
+			usage: 23,
+			included_usage: 30
+		},
+		messages: {
+			id: 'messages',
+			name: 'Messages',
+			type: 'single_use',
+			unlimited: true,
+			balance: null,
+			included_usage: 'inf'
+		}
+	}
+};
+
+describe('the customer the browser reads', () => {
+	it.each([
+		['the server', {}],
+		['the browser', { errorOnNotFound: false }]
+	])('has plans and balances for the arguments of %s', async (_label, args) => {
+		provider.mockImplementation(async () => Response.json(PROVIDER_CUSTOMER));
+		const { userId, caller } = await signIn(harness());
+
+		await expect(caller.action(api.autumn.createCustomer, args)).resolves.toEqual({
+			data: {
+				products: [{ id: 'pro', status: 'active' }],
+				features: {
+					ai_chat_messages: { balance: 7, usage: 23, included_usage: 30 },
+					messages: { balance: null, included_usage: 'inf' }
+				}
+			},
+			error: null,
+			statusCode: 200
+		});
+		expect(providerRequests()).toEqual([
+			{
+				url: 'https://api.useautumn.com/v1/customers?',
+				body: { id: userId, name: 'Ada', email: 'ada@example.test' }
+			}
+		]);
+	});
+
+	it('takes no expand argument', async () => {
+		const { caller } = await signIn(harness());
+		const args = { errorOnNotFound: false, expand: ['invoices'] };
+
+		await expect(caller.action(api.autumn.createCustomer, args)).rejects.toThrow(
+			'Unexpected field `expand`'
+		);
+		expect(provider).not.toHaveBeenCalled();
+	});
+
+	it('is empty for a visitor on the pricing page', async () => {
+		const { caller } = await signInAs(harness(), 'visitor');
+
+		await expect(
+			caller.action(api.autumn.createCustomer, { errorOnNotFound: false })
+		).resolves.toEqual({ data: null, error: null, statusCode: 202 });
+		expect(provider).not.toHaveBeenCalled();
+	});
+
+	it('answers a provider failure with its message and code', async () => {
+		provider.mockImplementation(async () =>
+			Response.json({ message: 'Try later', code: 'rate_limited' }, { status: 429 })
+		);
+		const { caller } = await signIn(harness());
+
+		await expect(caller.action(api.autumn.createCustomer, {})).resolves.toEqual({
+			data: null,
+			error: { message: 'Try later', code: 'rate_limited' },
+			statusCode: 429
+		});
+	});
+});
+
 describe('without a session', () => {
 	it.each([
 		['checkout', (t: Harness) => t.action(api.autumn.checkout, { productId: 'pro' })],
@@ -331,6 +439,10 @@ describe('without a session', () => {
 		[
 			'billingPortal',
 			(t: Harness) => t.action(api.autumn.billingPortal, { returnUrl: 'https://evil.test/' })
+		],
+		[
+			'createCustomer',
+			(t: Harness) => t.action(api.autumn.createCustomer, { errorOnNotFound: false })
 		]
 	])('%s throws Unauthenticated before a provider request', async (_name, send) => {
 		const call = send(harness());
@@ -355,7 +467,8 @@ describe('without a session', () => {
 		[
 			'billingPortal',
 			(caller: Caller) => caller.action(api.autumn.billingPortal, { returnUrl: `${SITE}/app` })
-		]
+		],
+		['createCustomer', (caller: Caller) => caller.action(api.autumn.createCustomer, {})]
 	])('%s refuses a visitor session before a provider request', async (_name, send) => {
 		const { caller } = await signInAs(harness(), 'visitor');
 
