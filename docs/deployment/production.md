@@ -46,7 +46,7 @@ Open Actions > Promote > Run workflow on `main`, or run `gh workflow run promote
 - It ran on staging, and every workflow of its push to `main` passed. For an [urgent fix](#urgent-fix), the green checks of its pull request count instead.
 - No Convex function that the live web app calls is missing from it.
 
-A newer push to `main` cancels the tests of the commit before it. Such a commit is refused, and the message names the newest tested commit that contains it. The summary of the run lists the pull requests that go live and new migration files. GitHub shows the commits of `staging` and `production` under Deployments.
+A newer push to `main` cancels the tests of the commit before it. Such a commit is refused, and the message names the newest tested commit that contains it. The summary of the run lists the pull requests that go live and new migration files. GitHub shows the commits of `staging` and `production` under Deployments. The first promotion creates the state store of Alchemy when the Cloudflare account of production has none.
 
 A change in two steps, such as an optional field that becomes required, needs two promotions. Merge the second step after the first one is live. When both steps already wait and the first one never ran on staging, the function comparison refuses every later commit. Put the removed function back in a new commit, promote it, then remove the function again.
 
@@ -54,7 +54,7 @@ A promotion that stops after the Convex push leaves new functions beside the old
 
 "Re-run failed jobs" keeps the function comparison of the first attempt. When another commit went live in between, the deploy stops and asks for a new run.
 
-A promotion whose probe failed is live without a record under Deployments. `/_app/version.json` on production names the commit that is served.
+A promotion whose deploy or probe failed can be live without a record under Deployments. `/_app/version.json` on production names the commit that is served. Continue with that commit or a newer one.
 
 ### Waiting changes
 

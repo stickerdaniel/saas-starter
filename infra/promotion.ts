@@ -10,7 +10,13 @@ import {
 	repository,
 	type WorkflowRun
 } from '../scripts/required-checks.ts';
-import { recordedEntries, stageState, stateList, type StateList } from './alchemy-cli.ts';
+import {
+	ensureStateStore,
+	recordedEntries,
+	stageState,
+	stateList,
+	type StateList
+} from './alchemy-cli.ts';
 import { REPO_ROOT } from './app.ts';
 import { isRecord } from './probe.ts';
 import { STACK_NAME, type Hosting } from './product.ts';
@@ -20,6 +26,7 @@ import { stageHosting } from './stage.ts';
 const STAGE = 'prod';
 const STAGING = 'staging';
 const DEPLOY_WORKFLOW = '.github/workflows/deploy.yml';
+const CLEANUP_WORKFLOW = '.github/workflows/preview-cleanup.yml';
 const COMMIT = /^[0-9a-f]{40}$/;
 const TYPED_COMMIT = /^[0-9a-f]{7,40}$/;
 const MIGRATION = /(^|\/)migrations\/|migration\.impl\.ts$/i;
@@ -285,10 +292,9 @@ async function provedByPullRequest(
 		throw new Refusal(
 			`${commit} brings ${unfinished.length} commit(s) of main that are not live, such as ${unfinished[0]}, and never ran on staging itself. Promote the commit of the fix below the merge of main, or a commit of main.`
 		);
-	const { state, description } = evaluate(await readHead(commit), {
-		previewTests,
-		now: Date.now()
-	});
+	const head = await readHead(commit);
+	const runs = head.runs.filter(({ path }) => path !== CLEANUP_WORKFLOW);
+	const { state, description } = evaluate({ ...head, runs }, { previewTests, now: Date.now() });
 	if (state !== 'success')
 		throw new Refusal(`${commit} came in through a merge commit. ${description}.`);
 }
@@ -402,6 +408,7 @@ export const gateOutputs = (commit: string, bases: readonly string[]) =>
 
 async function gate(env: NodeJS.ProcessEnv): Promise<void> {
 	const history = gitHistory(REPO_ROOT);
+	await ensureStateStore(env);
 	const live = await recordedRelease(env, STAGE);
 	if (live && live.functions === undefined && stageHosting(STAGE).backend !== undefined)
 		console.log('The stack state names no commit for the live functions yet.');
