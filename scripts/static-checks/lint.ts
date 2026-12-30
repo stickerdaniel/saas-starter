@@ -79,7 +79,7 @@ async function runBriefOxlint(files: string[], atRoot: { readonly cwd: string })
 	}
 }
 
-/** Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph. */
+/** Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph, actionlint. */
 export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<void> {
 	const { ledger, atRoot, scopedMode } = run;
 	// CI points this at a Bun build whose `bun lint` runs this ESLint config with the
@@ -134,6 +134,16 @@ export async function runLintChecks<O extends Owner>(run: CheckRun<O>): Promise<
 			atRoot
 		);
 		ledger.ran('workspace graph');
+	});
+
+	await runStep(run, 'Workflows', async () => {
+		if (scopedMode && ledger.filesFor('actionlint').length === 0) {
+			note('No workflow files to lint');
+			ledger.ran('actionlint', 0);
+			return;
+		}
+		await runCommand('bun', ['actionlint'], atRoot);
+		ledger.ran('actionlint');
 	});
 }
 

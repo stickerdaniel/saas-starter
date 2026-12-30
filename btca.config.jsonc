@@ -54,6 +54,12 @@
 		},
 		{
 			"type": "git",
+			"name": "actionlint",
+			"url": "https://github.com/kjanat/actionlint",
+			"branch": "master"
+		},
+		{
+			"type": "git",
 			"name": "misspell",
 			"url": "https://github.com/client9/misspell",
 			"branch": "master"
