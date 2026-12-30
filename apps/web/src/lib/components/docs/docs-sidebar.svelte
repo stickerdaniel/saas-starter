@@ -45,7 +45,7 @@
 <style>
 	.rail {
 		top: calc(var(--docs-header-bottom) + 0.6rem);
-		height: calc(100svh - var(--docs-header-bottom) - 6rem);
+		height: calc(var(--screen-height) - var(--docs-header-bottom) - 6rem);
 	}
 	.list {
 		scroll-padding-block: 2.75rem;

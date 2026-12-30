@@ -105,6 +105,6 @@
 	}
 	.toc {
 		top: calc(var(--docs-header-bottom) + 1px);
-		height: 90svh;
+		height: calc(var(--screen-height) * 0.9);
 	}
 </style>
