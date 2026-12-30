@@ -1,11 +1,12 @@
 name: create-saas-starter
 
 # A run on main whose tested tarball has a version npm does not have publishes
-# it. When only the GitHub release fails, rerun the failed jobs: a new run or a
-# rerun of all jobs skips the published version and creates no release. The
-# release job publishes the notes artifact of its own run, kept 90 days; the
-# release gate's step summary records its id and sha256. Once that run cannot
-# be rerun, no release comes from a later commit.
+# it. When that run stops during or after npm publish, rerun its failed jobs or
+# all jobs: the same tarball published from the same commit counts as published,
+# another one fails, and the later jobs create the missing tag, GitHub release
+# and comments. The release job publishes the notes artifact of its own run,
+# kept 90 days; the release gate's step summary records its id and sha256. Once
+# that run cannot be rerun, no release comes from a later commit.
 on:
   push:
     branches: [main]
@@ -68,6 +69,7 @@ on:
       - .github/workflows/windows-process-lifecycle.yml
       - .github/workflows/template-setup-windows.yml
       - .github/workflows/create-saas-starter.yml
+      - .github/workflows/publish-eslint-plugin.yml
   pull_request:
     paths:
       - package.json
@@ -128,6 +130,7 @@ on:
       - .github/workflows/windows-process-lifecycle.yml
       - .github/workflows/template-setup-windows.yml
       - .github/workflows/create-saas-starter.yml
+      - .github/workflows/publish-eslint-plugin.yml
   workflow_dispatch:
   # A scheduled run only reconciles the release-due issue.
   schedule:
@@ -471,12 +474,25 @@ jobs:
 
           # npm view exits non-zero for a missing version; only E404 means
           # unpublished, anything else (network, auth, registry) fails the gate.
+          # A version whose npm provenance names this commit comes from an earlier
+          # attempt of this release, so the release jobs run again.
           status=0
-          view="$(npm view "create-saas-starter@$version" version --json 2>/dev/null)" || status=$?
+          view="$(npm view "create-saas-starter@$version" version dist --json 2>/dev/null)" || status=$?
           if [ "$status" -eq 0 ] && [ -n "$view" ]; then
-            [ "$(jq -r . <<<"$view")" = "$version" ] || fail "npm view returned an unexpected answer: $view"
-            publish=false
-            echo "create-saas-starter@$version is already published."
+            [ "$(jq -r .version <<<"$view")" = "$version" ] || fail "npm view returned an unexpected answer: $view"
+            published_commit=
+            if jq -e .dist.attestations <<<"$view" >/dev/null; then
+              published_commit="$(curl -fsSL --retry 3 --max-time 30 "https://registry.npmjs.org/-/npm/v1/attestations/create-saas-starter@$version" |
+                jq -er '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit')" ||
+                fail "Reading the npm provenance of create-saas-starter@$version failed."
+            fi
+            if [ "$published_commit" = "$GITHUB_SHA" ]; then
+              publish=true
+              echo "create-saas-starter@$version was published from this commit. This run finishes its release."
+            else
+              publish=false
+              echo "create-saas-starter@$version is already published from ${published_commit:-an unknown commit}."
+            fi
           elif [ "$status" -eq 0 ] || [ "$(jq -r '.error.code? // empty' <<<"$view" 2>/dev/null)" = E404 ]; then
             publish=true
             echo "create-saas-starter@$version is not published yet."
@@ -559,9 +575,34 @@ jobs:
             echo "::error::$tarball is not the tarball the release gate checked."
             exit 1
           }
-          npm publish "$tarball" --access public --ignore-scripts --registry https://registry.npmjs.org/
+          packed="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          status=0
+          view="$(npm view "create-saas-starter@$VERSION" dist.integrity --json --registry https://registry.npmjs.org/ 2>/dev/null)" || status=$?
+          if [ "$status" -eq 0 ] && [ -n "$view" ]; then
+            published="$(jq -r . <<<"$view")"
+            [ "$published" = "$packed" ] || {
+              echo "::error::npm has create-saas-starter@$VERSION with integrity $published, this run packed $packed. Release the change as a new version."
+              exit 1
+            }
+            published_commit="$(curl -fsSL --retry 3 --max-time 30 "https://registry.npmjs.org/-/npm/v1/attestations/create-saas-starter@$VERSION" |
+              jq -er '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit')" || {
+              echo "::error::Reading the npm provenance of create-saas-starter@$VERSION failed."
+              exit 1
+            }
+            [ "$published_commit" = "$GITHUB_SHA" ] || {
+              echo "::error::create-saas-starter@$VERSION was published from $published_commit, this run is $GITHUB_SHA. Rerun the run of that commit."
+              exit 1
+            }
+            outcome="Already on npm with the same integrity:"
+          elif [ "$status" -eq 0 ] || [ "$(jq -r '.error.code? // empty' <<<"$view" 2>/dev/null)" = E404 ]; then
+            npm publish "$tarball" --access public --ignore-scripts --registry https://registry.npmjs.org/
+            outcome=Published
+          else
+            echo "::error::npm view failed with exit $status: $view"
+            exit 1
+          fi
           {
-            echo "Published create-saas-starter@$VERSION"
+            echo "$outcome create-saas-starter@$VERSION"
             echo
             echo "Tarball sha256: \`$SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"

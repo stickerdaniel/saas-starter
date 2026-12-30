@@ -1,10 +1,11 @@
 name: Publish eslint-plugin-saas-starter
 
 # A merge to main that sets a version npm does not have in
-# packages/eslint-plugin/package.json publishes it. A dispatch on main reruns
-# a publish that failed; a published version only reports itself. When only
-# the GitHub release fails, rerun the failed jobs: a new run or a rerun of all
-# jobs skips the published version and creates no release. The release job
+# packages/eslint-plugin/package.json publishes it. A dispatch on main retries
+# a version that never reached npm. When a run stops during or after npm
+# publish, rerun its failed jobs or all jobs: the same tarball published from the
+# same commit counts as published, another one fails, and the later jobs create
+# the missing tag, GitHub release and comments. The release job
 # publishes the notes artifact of its own run, kept 90 days; the pack job's step
 # summary records its id and sha256. Once that run cannot be rerun, no release
 # comes from a later commit.
@@ -45,6 +46,8 @@ jobs:
           package-manager-cache: false
       # npm view exits non-zero for a missing version; only E404 means
       # unpublished, anything else (network, auth, registry) fails the job.
+      # A version whose npm provenance names this commit comes from an earlier
+      # attempt of this release, so the release jobs run again.
       - name: Check the version against npm
         id: version
         run: |
@@ -55,11 +58,22 @@ jobs:
           [ "$(jq -r .private package.json)" != true ] || fail "package.json is private."
           if [[ "$version" == *-* ]]; then dist_tag=next; else dist_tag=latest; fi
           status=0
-          view="$(npm view "eslint-plugin-saas-starter@$version" version --json 2>/dev/null)" || status=$?
+          view="$(npm view "eslint-plugin-saas-starter@$version" version dist --json 2>/dev/null)" || status=$?
           if [ "$status" -eq 0 ] && [ -n "$view" ]; then
-            [ "$(jq -r . <<<"$view")" = "$version" ] || fail "npm view returned an unexpected answer: $view"
-            publish=false
-            echo "eslint-plugin-saas-starter@$version is already published."
+            [ "$(jq -r .version <<<"$view")" = "$version" ] || fail "npm view returned an unexpected answer: $view"
+            published_commit=
+            if jq -e .dist.attestations <<<"$view" >/dev/null; then
+              published_commit="$(curl -fsSL --retry 3 --max-time 30 "https://registry.npmjs.org/-/npm/v1/attestations/eslint-plugin-saas-starter@$version" |
+                jq -er '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit')" ||
+                fail "Reading the npm provenance of eslint-plugin-saas-starter@$version failed."
+            fi
+            if [ "$published_commit" = "$GITHUB_SHA" ]; then
+              publish=true
+              echo "eslint-plugin-saas-starter@$version was published from this commit. This run finishes its release."
+            else
+              publish=false
+              echo "eslint-plugin-saas-starter@$version is already published from ${published_commit:-an unknown commit}."
+            fi
           elif [ "$status" -eq 0 ] || [ "$(jq -r '.error.code? // empty' <<<"$view" 2>/dev/null)" = E404 ]; then
             publish=true
             echo "eslint-plugin-saas-starter@$version is not published yet."
@@ -179,8 +193,33 @@ jobs:
             echo "::error::$tarball is not the tarball the pack job checked."
             exit 1
           }
-          npm publish "$tarball" --access public --tag "$DIST_TAG" --ignore-scripts --registry https://registry.npmjs.org/
-          echo "Published eslint-plugin-saas-starter@$VERSION with dist-tag $DIST_TAG" >> "$GITHUB_STEP_SUMMARY"
+          packed="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          status=0
+          view="$(npm view "eslint-plugin-saas-starter@$VERSION" dist.integrity --json --registry https://registry.npmjs.org/ 2>/dev/null)" || status=$?
+          if [ "$status" -eq 0 ] && [ -n "$view" ]; then
+            published="$(jq -r . <<<"$view")"
+            [ "$published" = "$packed" ] || {
+              echo "::error::npm has eslint-plugin-saas-starter@$VERSION with integrity $published, this run packed $packed. Release the change as a new version."
+              exit 1
+            }
+            published_commit="$(curl -fsSL --retry 3 --max-time 30 "https://registry.npmjs.org/-/npm/v1/attestations/eslint-plugin-saas-starter@$VERSION" |
+              jq -er '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit')" || {
+              echo "::error::Reading the npm provenance of eslint-plugin-saas-starter@$VERSION failed."
+              exit 1
+            }
+            [ "$published_commit" = "$GITHUB_SHA" ] || {
+              echo "::error::eslint-plugin-saas-starter@$VERSION was published from $published_commit, this run is $GITHUB_SHA. Rerun the run of that commit."
+              exit 1
+            }
+            outcome="Already on npm with the same integrity:"
+          elif [ "$status" -eq 0 ] || [ "$(jq -r '.error.code? // empty' <<<"$view" 2>/dev/null)" = E404 ]; then
+            npm publish "$tarball" --access public --tag "$DIST_TAG" --ignore-scripts --registry https://registry.npmjs.org/
+            outcome=Published
+          else
+            echo "::error::npm view failed with exit $status: $view"
+            exit 1
+          fi
+          echo "$outcome eslint-plugin-saas-starter@$VERSION with dist-tag $DIST_TAG" >> "$GITHUB_STEP_SUMMARY"
 
   # Holds the only contents write token and runs no repository code. The shared job tags
   # the published commit and releases the notes the pack job recorded.
