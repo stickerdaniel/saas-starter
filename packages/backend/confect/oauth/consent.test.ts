@@ -19,6 +19,8 @@ import { CONSENT_PAGE_PATH } from './resource';
 const HOSTED = 'https://app.example.test/callback';
 const OTHER_HOST = 'https://other.example.test/callback';
 const LOOPBACK = 'http://127.0.0.1:43111/callback';
+const KNOWN_APP = 'cursor://anysphere.cursor-mcp/oauth/callback';
+const OTHER_APP = 'com.example.app:/callback';
 
 beforeEach(() => {
 	stubAuthEnv();
@@ -185,7 +187,9 @@ describe('the consent page', () => {
 	it.each([
 		['another host', HOSTED, OTHER_HOST],
 		['a host after an app on this device', LOOPBACK, OTHER_HOST],
-		['an app on this device after a host', HOSTED, LOOPBACK]
+		['an app on this device after a host', HOSTED, LOOPBACK],
+		['another app on this device', KNOWN_APP, OTHER_APP],
+		['an app with its own scheme after a loopback address', LOOPBACK, KNOWN_APP]
 	])('appears for %s', async (_, first, second) => {
 		const { authorize, allow } = await setup([first, second]);
 		await allow(first);
@@ -258,8 +262,21 @@ describe('the consent page', () => {
 		expect(answer(await authorize(next, { prompt: 'none' }))).toEqual(codeTo(to));
 	});
 
-	it('grants nothing to an address that opens a website in a browser', async () => {
-		const redirectUri = 'googlechromes://app.example.test/callback';
+	it.each([
+		['a known app', [KNOWN_APP]],
+		['two addresses of a known app', [KNOWN_APP, 'cursor://anysphere.cursor-mcp/second']],
+		['an app with a reverse-domain scheme', [OTHER_APP]]
+	])('stays away after the first time for %s', async (_, registered) => {
+		const { authorize, allow } = await setup(registered);
+		await allow(registered[0]!);
+
+		const next = await authorize(registered.at(-1)!, { prompt: 'none' });
+		expect(next.href.split('?')[0]).toBe(registered.at(-1));
+		expect(next.searchParams.has('code')).toBe(true);
+	});
+
+	it('grants nothing to an address with an unlisted app scheme', async () => {
+		const redirectUri = 'unlisted://app.example.test/callback';
 		const { t, user, authorize, accept } = await setup([redirectUri]);
 
 		expect((await accept(await authorize(redirectUri))).status).toBe(400);
