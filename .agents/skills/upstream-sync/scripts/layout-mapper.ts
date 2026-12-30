@@ -143,9 +143,13 @@ export function extensionRefusals(extension: LayoutExtension): string[] {
 	const owners = new Set<Owner>(workspaces.map(({ owner }) => owner));
 	const base = BASE_RULES.flatMap((rule) => ruleProblem(rule, workspaces) ?? []);
 	const rules = extension.rules.flatMap((rule, index) => {
-		const collision = [...BASE_RULES, ...extension.rules.slice(0, index)].find((other) =>
-			overlaps(other.from, rule.from)
-		);
+		const isFileUnder = (directory: MoveRule) =>
+			!rule.from.endsWith('/') &&
+			directory.from.endsWith('/') &&
+			rule.from.startsWith(directory.from);
+		const collision =
+			BASE_RULES.find((other) => overlaps(other.from, rule.from) && !isFileUnder(other)) ??
+			extension.rules.slice(0, index).find((other) => overlaps(other.from, rule.from));
 		const problem = collision
 			? `${rule.from} collides with the rule for ${collision.from}`
 			: !isStarterWorkspace(rule.owner) && !owners.has(rule.owner)
