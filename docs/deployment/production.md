@@ -46,7 +46,7 @@ Open Actions > Promote > Run workflow on `main`, or run `gh workflow run promote
 - It ran on staging, and every workflow of its push to `main` passed. For an [urgent fix](#urgent-fix), the green checks of its pull request count instead.
 - No Convex function that the live web app calls is missing from it.
 
-A newer push to `main` cancels the tests of the commit before it. Such a commit is refused, and the message names the newest tested commit that contains it. The summary of the run lists the pull requests that go live and new migration files. GitHub shows the commits of `staging` and `production` under Deployments.
+A newer push to `main` cancels the tests of the commit before it. Such a commit is refused, and the message names the newest tested commit that contains it. The summary of the run lists the pull requests that go live and new migration files. GitHub shows the commits of `staging` and `production` under Deployments. The first promotion creates the state store of Alchemy when the Cloudflare account of production has none.
 
 A change in two steps, such as an optional field that becomes required, needs two promotions. Merge the second step after the first one is live. When both steps already wait and the first one never ran on staging, the function comparison refuses every later commit. Put the removed function back in a new commit, promote it, then remove the function again.
 
@@ -54,7 +54,9 @@ A promotion that stops after the Convex push leaves new functions beside the old
 
 "Re-run failed jobs" keeps the function comparison of the first attempt. When another commit went live in between, the deploy stops and asks for a new run.
 
-A promotion whose probe failed is live without a record under Deployments. `/_app/version.json` on production names the commit that is served.
+A promotion whose deploy or probe failed can be live without a record under Deployments. `/_app/version.json` on production names the commit that is served. Promote the commit of that promotion again, or a newer one.
+
+After an update of Alchemy on `main`, a commit without that update can stop in the deploy with `newer than this Alchemy's`. The live site stays as it is. Promote a commit that contains the update. When previews and production share one Cloudflare account, the preview of the update can already cause this stop. Merge the update first, then promote.
 
 ### Waiting changes
 
@@ -67,7 +69,7 @@ Before the first promotion, the list starts at the first recorded staging deploy
 When everything on `main` may go live, merge the fix and promote its commit. When something on `main` is unfinished:
 
 1. Push a temporary branch at the live commit, which `/_app/version.json` on production names. After a promotion that stopped behind the Convex push, start at the commit of that promotion.
-2. Open the pull request of the fix against that branch. All checks run on the live version plus the fix.
+2. Open the pull request of the fix against that branch. All checks run on the live version plus the fix. When `main` has a newer `alchemy` in `infra/package.json`, take that update into the fix branch.
 3. Wait until the status `required` is green on the fix commit. Then change the base of the pull request to `main`. On a conflict, merge `main` into the fix branch and solve it there.
 4. Merge with "Create a merge commit". A squash puts another commit on `main`, and the button refuses the fix.
 5. Promote the fix commit. The head of the pull request is refused once it contains a merge of `main`.

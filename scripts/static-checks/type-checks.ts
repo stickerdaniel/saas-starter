@@ -63,6 +63,19 @@ function assertTypeProjectInstalled<O extends Owner>(
 	);
 }
 
+/** Refuses the run before its first command when a type project it will check lacks its packages. */
+export function assertTypeProjectsInstalled<O extends Owner>({
+	layout,
+	ledger,
+	scopedMode
+}: CheckRun<O>): void {
+	for (const check of TYPE_CHECKS) {
+		const files = scopedMode ? ledger.filesFor(check) : undefined;
+		for (const project of typeRuns(layout, check, files))
+			assertTypeProjectInstalled(layout, project);
+	}
+}
+
 /**
  * The named source files that no type-checked project reads, answered by TypeScript.
  *
@@ -171,7 +184,6 @@ function typeCheckRunner<O extends Owner>(run: CheckRun<O>) {
 			const key = `${project.runsIn}\0${project.args.join('\0')}`;
 			if (ranTypeProjects.has(key)) return;
 			ranTypeProjects.add(key);
-			assertTypeProjectInstalled(run.layout, project);
 			const [bun, args, { cwd }] = commandLine(run.layout, project);
 			await runCommand(bun, args, env ? { cwd, env } : { cwd });
 		});

@@ -234,6 +234,22 @@ describe('a commit that came in through a merge commit', () => {
 		expect(await promote(line.fix)).toBe(line.fix);
 	});
 
+	it.each([
+		['still runs', { status: 'in_progress', conclusion: null }],
+		['failed', { status: 'completed', conclusion: 'failure' }]
+	])('is accepted while the cleanup of its preview %s', async (_case, change) => {
+		const { runs, checkRuns, statuses } = answers.pullRequestHead;
+		const cleanup = runs.find(({ name }) => name === 'Preview Cleanup')!;
+		github.heads.set(line.fix, {
+			runs: runs.map((run) => (run === cleanup ? { ...run, ...change } : run)) as Head['runs'],
+			checkRuns: checkRuns.map((check) =>
+				check.check_suite.id === cleanup.check_suite_id ? { ...check, ...change } : check
+			) as Head['checkRuns'],
+			statuses
+		});
+		expect(await promote(line.fix)).toBe(line.fix);
+	});
+
 	it('is refused when it has taken in main', async () => {
 		expect(await refusal(line.fixHead)).toContain(line.unfinished);
 	});

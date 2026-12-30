@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
 	existsSync,
 	mkdirSync,
@@ -46,6 +47,13 @@ const miniflareBack = (full: Manifest, workspace?: WorkspaceRoot): Manifest => {
 	const reduced: Manifest = JSON.parse(reduceManifest(JSON.stringify(full), ['tests'], workspace));
 	return { ...reduced, devDependencies: { ...reduced.devDependencies, miniflare: '^4.0.0' } };
 };
+
+it('names the command to run when it is started as a script', () => {
+	const script = join(import.meta.dirname, 'export-profile.ts');
+	const result = spawnSync('bun', [script, '--without', 'tests'], { encoding: 'utf8' });
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain('bun run check:reduced-export');
+});
 
 describe('reduceManifest', () => {
 	it('returns the text unchanged when no set is removed, whatever its formatting', () => {
