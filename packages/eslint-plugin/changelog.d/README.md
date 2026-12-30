@@ -2,4 +2,6 @@
 
 A `feat`, `fix` or breaking (`type!:`) pull request that changes `packages/eslint-plugin` adds one file here named `<PR number>.<type>.md`, where `<type>` is `feat`, `fix` or `breaking`. It holds one user-facing sentence of at most 90 characters, ending in a newline, without a PR link.
 
-A release PR sets the version in `package.json` and folds every fragment into [CHANGELOG.md](../CHANGELOG.md) from the package directory with `uvx --from towncrier==26.9.0 towncrier build --version <x.y.z> --yes`. Merging it runs `.github/workflows/publish-eslint-plugin.yml`, which stops before the npm publish when a fragment is left or the version has no section.
+The workflow [release-pr-eslint-plugin.yml](../../../.github/workflows/release-pr-eslint-plugin.yml) keeps one release PR open that sets the version in `package.json` and `bun.lock` and folds every fragment into [CHANGELOG.md](../CHANGELOG.md). Its required checks start when a person closes and reopens it. Merging it runs [publish-eslint-plugin.yml](../../../.github/workflows/publish-eslint-plugin.yml), which publishes to npm and creates the GitHub release.
+
+That run stops before npm when a fragment is left here. Move the sentence of the fragment into the section of the unpublished version in [CHANGELOG.md](../CHANGELOG.md), delete the fragment and merge that first. The next release PR would skip the version.

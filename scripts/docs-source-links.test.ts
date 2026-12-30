@@ -26,6 +26,7 @@ describe('the starter pages', () => {
 		const removed = (file: string) =>
 			inPathSets(tree, file, ['tests']) ||
 			file === creator.workflow ||
+			file === creator.releaseWorkflow ||
 			file.startsWith(`${creator.package}/`);
 		const filesBelow = (directory: string) =>
 			readdirSync(path.join(checkout, directory), { recursive: true, withFileTypes: true })

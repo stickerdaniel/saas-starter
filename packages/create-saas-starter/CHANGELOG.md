@@ -2,8 +2,6 @@
 
 Sections after 0.3.2 come from the fragments in [changelog.d](changelog.d).
 
-<!-- towncrier release notes start -->
-
 ## 0.4.1 (2026-12-23)
 
 ### Bug Fixes
