@@ -277,7 +277,7 @@ describe('signing in from a visitor session', () => {
 		);
 		expect(signedUp.status).toBe(200);
 		const { user } = (await signedUp.json()) as { user: { id: string } };
-		return { visitor, threadId, accountId: user.id };
+		return { visitor, threadId, accountId: user.id, cookie: cookieOf(signedUp) };
 	}
 
 	const verify = async (t: Harness, email: string, accountId: string, cookie: string) =>
@@ -286,34 +286,40 @@ describe('signing in from a visitor session', () => {
 			{ headers: { origin: SITE_URL, cookie } }
 		);
 
-	const pendingVisitorOf = async (t: Harness, accountId: string) =>
-		(
-			(await t.query(components.betterAuth.adapter.findOne, {
+	const accountRow = (t: Harness, accountId: string) =>
+		t.query(components.betterAuth.adapter.findOne, {
+			model: 'user',
+			where: [{ field: '_id', value: accountId }]
+		});
+
+	const storeVisitor = (t: Harness, accountId: string, visitorId: string) =>
+		t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
 				model: 'user',
-				where: [{ field: '_id', value: accountId }]
-			})) as { pendingVisitorId?: string | null }
-		).pendingVisitorId ?? null;
+				where: [{ field: '_id', operator: 'eq', value: accountId }],
+				update: { emailVerified: true, pendingVisitorId: visitorId }
+			}
+		});
+
+	it('leaves the visitor out of a new account', async () => {
+		const t = harness();
+		const { accountId } = await signUpFromVisitor(t, 'ada@e2e.example.com');
+
+		const row = await accountRow(t, accountId);
+
+		expect(row).toMatchObject({ email: 'ada@e2e.example.com' });
+		expect(row).not.toHaveProperty('pendingVisitorId');
+	});
 
 	it('moves the visitor threads when the visitor verifies their own sign-up', async () => {
 		const t = harness();
 		const email = 'ada@e2e.example.com';
-		const { visitor, threadId, accountId } = await signUpFromVisitor(t, email);
+		const { visitor, threadId, accountId, cookie } = await signUpFromVisitor(t, email);
 
-		const verified = await verify(t, email, accountId, visitor.cookie);
+		const verified = await verify(t, email, accountId, browser(visitor.cookie, cookie));
 
 		expect(verified.status).toBe(200);
 		expect((await threadRows(t)).find((row) => row.threadId === threadId)?.userId).toBe(accountId);
-	});
-
-	it('uses the sign-up link of a visitor once', async () => {
-		const t = harness();
-		const email = 'ada@e2e.example.com';
-		const { visitor, accountId } = await signUpFromVisitor(t, email);
-		expect(await pendingVisitorOf(t, accountId)).toBe(visitor.userId);
-
-		await verify(t, email, accountId, visitor.cookie);
-
-		expect(await pendingVisitorOf(t, accountId)).toBeNull();
 	});
 
 	const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
@@ -403,17 +409,10 @@ describe('signing in from a visitor session', () => {
 		);
 	}
 
-	it('keeps the pending visitor of an account out of a passkey sign-in', async () => {
+	it('keeps the stored visitor of an account out of a passkey sign-in', async () => {
 		const t = harness();
-		const email = 'ada@e2e.example.com';
-		const { visitor, accountId } = await signUpFromVisitor(t, email);
-		await t.mutation(components.betterAuth.adapter.updateOne, {
-			input: {
-				model: 'user',
-				where: [{ field: '_id', operator: 'eq', value: accountId }],
-				update: { emailVerified: true }
-			}
-		});
+		const { visitor, accountId } = await signUpFromVisitor(t, 'ada@e2e.example.com');
+		await storeVisitor(t, accountId, visitor.userId);
 
 		const signedIn = await signInWithPasskey(t, accountId);
 
@@ -421,7 +420,30 @@ describe('signing in from a visitor session', () => {
 		const { user } = (await signedIn.json()) as { user: Record<string, unknown> };
 		expect(user.id).toBe(accountId);
 		expect(user).not.toHaveProperty('pendingVisitorId');
-		expect(await pendingVisitorOf(t, accountId)).toBe(visitor.userId);
+		expect(await accountRow(t, accountId)).toMatchObject({ pendingVisitorId: visitor.userId });
+	});
+
+	it('keeps the stored visitor of an account out of its session and user data', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const { visitor, accountId } = await signUpFromVisitor(t, email);
+		await storeVisitor(t, accountId, visitor.userId);
+
+		const signedIn = await post(t, '/sign-in/email', { email, password: PASSWORD });
+		const current = await t.fetch('/api/auth/get-session', {
+			headers: { origin: SITE_URL, cookie: cookieOf(signedIn) }
+		});
+		const active = (await current.json()) as { user: { id: string }; session: { id: string } };
+		const viewer = await t
+			.withIdentity({ subject: accountId, sessionId: active.session.id })
+			.query(api.users.viewer, {});
+
+		const answers = [((await signedIn.json()) as { user: object }).user, active.user, viewer];
+		for (const answer of answers) {
+			expect(answer).toMatchObject({ email });
+			expect(answer).not.toHaveProperty('pendingVisitorId');
+		}
+		expect(await accountRow(t, accountId)).toMatchObject({ pendingVisitorId: visitor.userId });
 	});
 
 	it('keeps the visitor threads when the visitor opens a verification link for another account', async () => {
@@ -484,6 +506,26 @@ describe('signing in from a visitor session', () => {
 		expect(await ownerOf(t, visitor.threadId)).toBe(signedUp.accountId);
 	});
 
+	it('gives the account a chat that starts after the link', async () => {
+		const t = harness();
+		const email = 'ada@e2e.example.com';
+		const signedUp = await signUp(t, email);
+
+		const verified = await verify(t, email, signedUp.accountId, signedUp.cookie);
+
+		const current = await t.fetch('/api/auth/get-session', {
+			headers: { origin: SITE_URL, cookie: browser(signedUp.cookie, cookieOf(verified)) }
+		});
+		const { user, session: active } = (await current.json()) as {
+			user: { id: string };
+			session: { id: string };
+		};
+		const { threadId } = await t
+			.withIdentity({ subject: user.id, sessionId: active.id })
+			.mutation(api.support.threads.createThread, {});
+		expect(await ownerOf(t, threadId)).toBe(signedUp.accountId);
+	});
+
 	it('reads the sign-up cookie under its exact name', async () => {
 		const t = harness();
 		const email = 'ada@e2e.example.com';
@@ -506,7 +548,6 @@ describe('signing in from a visitor session', () => {
 		await verify(t, email, signedUp.accountId, browser(signedUp.cookie, after.cookie));
 
 		expect(await ownerOf(t, after.threadId)).toBe(signedUp.accountId);
-		expect(await pendingVisitorOf(t, signedUp.accountId)).toBeNull();
 	});
 
 	it.each(['first@e2e.example.com', 'second@e2e.example.com'])(
@@ -633,6 +674,27 @@ describe('signing in from a visitor session', () => {
 
 		expect(verified.status).toBe(200);
 		expect(await ownerOf(t, elsewhere.threadId)).toBe(elsewhere.userId);
+	});
+
+	it.each([
+		['a sign-up in another browser', false],
+		['its own sign-up and one in another browser', true]
+	])('keeps the threads of a visitor who chatted before %s', async (_, signsUpHere) => {
+		const t = harness();
+		const email = 'mallory@e2e.example.com';
+		const visitor = await visitorWithThread(t);
+		const own = signsUpHere ? await signUp(t, 'ada@e2e.example.com', visitor.cookie) : undefined;
+		const other = await signUp(t, email);
+
+		const verified = await verify(
+			t,
+			email,
+			other.accountId,
+			own ? browser(visitor.cookie, own.cookie) : visitor.cookie
+		);
+
+		expect(verified.status).toBe(200);
+		expect(await ownerOf(t, visitor.threadId)).toBe(visitor.userId);
 	});
 
 	it('keeps the visitor threads when the browser signed up for another account', async () => {
