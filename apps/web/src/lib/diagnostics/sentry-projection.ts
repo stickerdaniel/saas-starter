@@ -204,12 +204,31 @@ function pick(source: Attributes, fields: readonly string[]): Attributes {
 	);
 }
 
-// Span attributes the SDK names itself (`sentry.op`, `sentry.origin`); every
-// other attribute can hold a URL, a header or a query.
+const PAGE_NAME_ATTRIBUTES = new Set(['sentry.transaction', 'sentry.segment.name']);
+
+function namesRoute(value: unknown): boolean {
+	const named = typeof value === 'string' ? parseLocation(value) : undefined;
+	return (
+		named?.path !== undefined &&
+		!named.origin &&
+		ROUTE_ID.test(named.path) &&
+		ROUTE_ID_PART.test(named.path)
+	);
+}
+
+// Span attributes the SDK names itself (`sentry.op`, `sentry.origin`) and the
+// measured interaction delay; every other attribute can hold a URL, a header,
+// a query or an element of the page.
+function isReportableAttribute(key: string, value: unknown): boolean {
+	if (PAGE_NAME_ATTRIBUTES.has(key)) return namesRoute(value);
+	if (key === 'browser.web_vital.inp.value') return typeof value === 'number';
+	return key.startsWith('sentry.') && isPrimitive(value);
+}
+
 function sdkAttributes(data: unknown): Attributes {
 	if (typeof data !== 'object' || data === null) return {};
 	return Object.fromEntries(
-		Object.entries(data).filter(([key, value]) => key.startsWith('sentry.') && isPrimitive(value))
+		Object.entries(data).filter(([key, value]) => isReportableAttribute(key, value))
 	);
 }
 
@@ -371,4 +390,28 @@ export function projectEnvelopeTrace(
 		...(rate && SAMPLE_NUMBER.test(rate) ? { sample_rate: rate } : {}),
 		...(rand && SAMPLE_NUMBER.test(rand) ? { sample_rand: rand } : {})
 	};
+}
+
+type StreamedSpan = {
+	name?: string;
+	attributes?: { [key: string]: { value?: unknown } | undefined };
+};
+
+function projectStreamedSpan(span: StreamedSpan): void {
+	span.name = reportedLocation(span.name ?? '') ?? REDACTED;
+	span.attributes = Object.fromEntries(
+		Object.entries(span.attributes ?? {}).filter(([key, attribute]) =>
+			isReportableAttribute(key, attribute?.value)
+		)
+	);
+}
+
+export function projectEnvelopeSpans(
+	items: Iterable<readonly [header: { type?: string }, payload: unknown]>
+): void {
+	for (const [{ type }, payload] of items) {
+		if (type !== 'span' || typeof payload !== 'object' || payload === null) continue;
+		const spans: unknown = Reflect.get(payload, 'items');
+		if (Array.isArray(spans)) spans.forEach(projectStreamedSpan);
+	}
 }

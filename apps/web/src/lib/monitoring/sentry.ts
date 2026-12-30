@@ -16,24 +16,27 @@ type SentryIntegration = Parameters<SentryModule['addIntegration']>[0];
  * so a build without a DSN ships neither in its first paint.
  */
 async function loadSentryOptions() {
-	const [{ scrubBreadcrumb, scrubEvent }, { projectEnvelopeTrace }] = await Promise.all([
-		import('#lib/monitoring/sentry-scrub.js'),
-		import('#lib/diagnostics/sentry-projection.js')
-	]);
+	const [{ scrubBreadcrumb, scrubEvent }, { projectEnvelopeSpans, projectEnvelopeTrace }] =
+		await Promise.all([
+			import('#lib/monitoring/sentry-scrub.js'),
+			import('#lib/diagnostics/sentry-projection.js')
+		]);
 
 	/**
 	 * Projects each envelope header's trace context, which the SDK builds after
-	 * the event hooks, from an inbound request's baggage when there is one. An
+	 * the event hooks, from an inbound request's baggage when there is one, and
+	 * the spans it sends outside a transaction, which reach no event hook. An
 	 * integration's `setup` runs once for every client the SDK creates: the
 	 * browser client, the Node server client, and the Cloudflare client, which
 	 * the SDK keeps across requests.
 	 */
-	const envelopeTraceIntegration: SentryIntegration = {
-		name: 'EnvelopeTraceProjection',
+	const envelopeIntegration: SentryIntegration = {
+		name: 'EnvelopeProjection',
 		setup(sentryClient) {
-			sentryClient.on('beforeEnvelope', ([header]) =>
-				projectEnvelopeTrace(header, sentryClient.getDsn()?.publicKey)
-			);
+			sentryClient.on('beforeEnvelope', ([header, items]) => {
+				projectEnvelopeTrace(header, sentryClient.getDsn()?.publicKey);
+				projectEnvelopeSpans(items);
+			});
 		}
 	};
 
@@ -75,7 +78,7 @@ async function loadSentryOptions() {
 		beforeBreadcrumb: scrubBreadcrumb
 	} satisfies Parameters<SentryModule['initCloudflareSentryHandle']>[0];
 
-	return { options, envelopeTraceIntegration };
+	return { options, envelopeIntegration };
 }
 
 let initPromise: Promise<SentryModule | null> | null = null;
@@ -121,7 +124,7 @@ export async function loadSentry(): Promise<SentryModule | null> {
 					...shared.options,
 					integrations: [
 						sentry.browserSessionIntegration({ lifecycle: 'route' }),
-						shared.envelopeTraceIntegration
+						shared.envelopeIntegration
 					]
 				});
 			}
@@ -169,7 +172,7 @@ export async function loadSentryHandle(): Promise<Handle | null> {
 		// both hooks get the hook type here instead of an inferred `any`.
 		const initHandle: Handle = sentry.initCloudflareSentryHandle({
 			...sentrySetup.options,
-			integrations: [sentrySetup.envelopeTraceIntegration]
+			integrations: [sentrySetup.envelopeIntegration]
 		});
 		const reportHandle: Handle = sentry.sentryHandle();
 		// The init hook calls `resolve(event)` without options, so nesting loses
