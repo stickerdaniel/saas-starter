@@ -107,6 +107,7 @@ jobs:
       environment: production
       sha: ${{ needs.gate.outputs.sha }}
       promotion: true
+      compared: ${{ needs.gate.outputs.compat }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -126,6 +127,7 @@ jobs:
     needs: [gate, production]
     if: ${{ !cancelled() && needs.production.outputs.attempted == 'true' && needs.production.outputs.site-url != '' }}
     permissions:
+      contents: read
       deployments: write
     uses: ./.github/workflows/record-deployment.yml
     with:

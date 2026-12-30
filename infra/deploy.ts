@@ -15,11 +15,12 @@ import { claimSlot, engineObjects, type HostObject } from './preview-host.ts';
 import {
 	missingLiveCommit,
 	recordedRelease,
+	uncomparedCommit,
 	type Contains,
 	type LiveRelease
 } from './promotion.ts';
 import { runKey } from './run-key.ts';
-import { resolveStage, type ResolveOrigin } from './stage.ts';
+import { resolveStage, stageHosting, type ResolveOrigin } from './stage.ts';
 
 export const DEFAULT_JOB_TIMEOUT_MINUTES = 60;
 
@@ -97,7 +98,10 @@ export async function deploy(
 		}
 	}
 	if (deps.env.DEPLOY_PROMOTION) {
-		const refusal = await missingLiveCommit(sha, await deps.liveRelease(stage.name), deps.contains);
+		const live = await deps.liveRelease(stage.name);
+		const refusal =
+			(await missingLiveCommit(sha, live, deps.contains)) ??
+			uncomparedCommit(sha, live, stageHosting(stage.name), deps.env.DEPLOY_COMPARED ?? '');
 		if (refusal) {
 			deps.log(`::error::${refusal}`);
 			return 1;

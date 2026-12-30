@@ -25,6 +25,7 @@ const TYPED_COMMIT = /^[0-9a-f]{7,40}$/;
 const MIGRATION = /(^|\/)migrations\/|migration\.impl\.ts$/i;
 const TEST = /\.test\.ts$|(^|\/)__tests__\//;
 const RECORDS_READ = 30;
+const RECORD_WRITER = 'github-actions[bot]';
 
 export class Refusal extends Error {}
 
@@ -150,6 +151,7 @@ export function gitHistory(cwd: string, main = 'HEAD'): History {
 interface DeploymentRecord {
 	readonly id: number;
 	readonly sha: string;
+	readonly creator: { readonly login: string } | null;
 }
 
 async function reached(record: DeploymentRecord): Promise<boolean> {
@@ -160,15 +162,26 @@ async function reached(record: DeploymentRecord): Promise<boolean> {
 	return statuses.some(({ state }) => state === 'success');
 }
 
+const written = (records: readonly DeploymentRecord[]) =>
+	records.filter(({ creator }) => creator?.login === RECORD_WRITER);
+
 const stagingRecords = async (filter = '') =>
-	(
+	written(
 		await github<DeploymentRecord[]>(
 			`/repos/${repository()}/deployments?environment=${STAGING}&per_page=${RECORDS_READ}${filter}`
 		)
-	).toSorted((a, b) => b.id - a.id);
+	);
 
-async function newestOnStaging(): Promise<string> {
-	for (const record of await stagingRecords()) if (await reached(record)) return record.sha;
+async function stagingFromTheTip(history: History): Promise<DeploymentRecord[]> {
+	const place = new Map(history.mainLine().map((sha, index) => [sha, index]));
+	return (await stagingRecords())
+		.filter(({ sha }) => place.has(sha))
+		.toSorted((a, b) => place.get(a.sha)! - place.get(b.sha)!);
+}
+
+async function newestOnStaging(history: History): Promise<string> {
+	for (const record of await stagingFromTheTip(history))
+		if (await reached(record)) return record.sha;
 	throw new Refusal('No commit is on staging yet.');
 }
 
@@ -210,9 +223,8 @@ async function provedOnStaging(
 	const hints = [gap.reason];
 	let instead: string | undefined;
 	const tried = new Set([commit]);
-	const line = new Set(history.mainLine());
-	for (const { sha } of await stagingRecords()) {
-		if (tried.has(sha) || !line.has(sha) || !history.contains(sha, commit)) continue;
+	for (const { sha } of await stagingFromTheTip(history)) {
+		if (tried.has(sha) || !history.contains(sha, commit)) continue;
 		tried.add(sha);
 		if (await missingLiveCommit(sha, live, history.contains)) continue;
 		if (await stagingGap(sha)) continue;
@@ -267,7 +279,7 @@ export async function promotable(
 		);
 	if (typed !== '' && !TYPED_COMMIT.test(typed))
 		throw new Refusal('The commit must be a SHA of 7 to 40 lowercase hex characters.');
-	const wanted = typed || (await newestOnStaging());
+	const wanted = typed || (await newestOnStaging(history));
 	const commit = history.resolve(wanted);
 	if (!commit)
 		throw new Refusal(
@@ -336,6 +348,20 @@ export const comparisonBases = (
 	live: LiveRelease | undefined,
 	hosting: Partial<Hosting>
 ) => (hosting.backend === undefined ? [] : liveCommits(live).filter((each) => each !== commit));
+
+export function uncomparedCommit(
+	commit: string,
+	live: LiveRelease | undefined,
+	hosting: Partial<Hosting>,
+	compared: string
+): string | undefined {
+	const known = new Set(compared.split(' '));
+	const missing = comparisonBases(commit, live, hosting).find((base) => !known.has(base));
+	return (
+		missing &&
+		`${missing} went live after this run compared the Convex functions. Start a new run of Promote.`
+	);
+}
 
 export const gateOutputs = (commit: string, bases: readonly string[]) =>
 	`sha=${commit}\ncompat=${bases.join(' ') || 'none'}\n`;

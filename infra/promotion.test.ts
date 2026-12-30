@@ -13,6 +13,7 @@ import {
 	readLiveRelease,
 	Refusal,
 	summary,
+	uncomparedCommit,
 	type History,
 	type LiveRelease
 } from './promotion.ts';
@@ -94,7 +95,7 @@ interface Head {
 }
 
 let github: {
-	staging: Array<{ sha: string; statuses: string[] }>;
+	staging: Array<{ sha: string; statuses: string[]; by?: string }>;
 	pushRuns: Map<string, readonly object[]>;
 	heads: Map<string, Head>;
 	pulls: Map<string, readonly object[]>;
@@ -107,7 +108,7 @@ function answer(url: URL): unknown {
 	if (route === 'deployments') {
 		if (query.get('environment') !== 'staging') throw new Error(`Unexpected ${url.href}`);
 		return github.staging
-			.map(({ sha }, id) => ({ id, sha }))
+			.map(({ sha, by = 'github-actions[bot]' }, id) => ({ id, sha, creator: { login: by } }))
 			.filter(({ sha }) => query.get('sha') === null || sha === query.get('sha'));
 	}
 	const record = /^deployments\/(\d+)\/statuses$/.exec(route)?.[1];
@@ -260,9 +261,20 @@ describe('a commit of the main line', () => {
 		expect(await refusal(line.next)).toContain('did not pass: Deploy');
 	});
 
+	it('is refused with a deployment that another writer recorded', async () => {
+		github.staging = [{ sha: line.next, statuses: ['success'], by: 'octocat' }];
+		expect(await refusal(line.next)).toContain('never reached staging');
+	});
+
 	it('is refused with a record of a failed audit alone', async () => {
 		github.staging = [{ sha: line.next, statuses: ['failure'] }];
 		expect(await refusal(line.next)).toContain('never reached staging');
+	});
+
+	it('names the newest tested commit also after a late record of an older one', async () => {
+		github.pushRuns.set(line.unfinished, answers.superseded.runs);
+		github.staging.push({ sha: line.merged, statuses: ['success'] });
+		expect(await refusal(line.unfinished)).toContain(`Promote ${line.next}`);
 	});
 
 	it('names the newest tested commit that contains it, and the rerun', async () => {
@@ -315,6 +327,14 @@ describe('an empty field', () => {
 			{ sha: line.next, statuses: ['failure'] }
 		];
 		expect(await promote('')).toBe(line.merged);
+	});
+
+	it('takes the commit furthest along main, also after a late record of an older one', async () => {
+		github.staging = [
+			{ sha: line.next, statuses: ['success'] },
+			{ sha: line.merged, statuses: ['success'] }
+		];
+		expect(await promote('')).toBe(line.next);
 	});
 
 	it('is refused on a rerun, where a typed commit stays allowed', async () => {
@@ -421,6 +441,19 @@ describe('the comparison of the Convex functions', () => {
 		expect(comparisonBases(C, at(C), HOSTING)).toEqual([]);
 		expect(comparisonBases(C, undefined, HOSTING)).toEqual([]);
 		expect(comparisonBases(C, at(A), { web: 'docker' })).toEqual([]);
+	});
+
+	it('names a commit that went live after the comparison', () => {
+		const later = (live: LiveRelease | undefined, compared: string, hosting = HOSTING) =>
+			uncomparedCommit(C, live, hosting, compared);
+		expect(later(at(A), A)).toBeUndefined();
+		expect(later(at(A, C), A)).toBeUndefined();
+		expect(later(at(C), A)).toBeUndefined();
+		expect(later(at(B), A)).toContain(B);
+		expect(later(at(A, B), A)).toContain(B);
+		expect(later(at(A), '')).toContain(A);
+		expect(later(undefined, 'none')).toBeUndefined();
+		expect(uncomparedCommit(C, at(B), { web: 'docker' }, 'none')).toBeUndefined();
 	});
 
 	it('says so when nothing is left to compare', () => {
