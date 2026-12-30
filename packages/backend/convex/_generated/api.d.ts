@@ -76,6 +76,7 @@ import type * as tests from "../tests.js";
 import type * as tours from "../tours.js";
 import type * as users from "../users.js";
 import type * as visitors_cleanup from "../visitors/cleanup.js";
+import type * as visitors_sessionDataMigration from "../visitors/sessionDataMigration.js";
 
 import type {
   ApiFromModules,
@@ -152,6 +153,7 @@ declare const fullApi: ApiFromModules<{
   tours: typeof tours;
   users: typeof users;
   "visitors/cleanup": typeof visitors_cleanup;
+  "visitors/sessionDataMigration": typeof visitors_sessionDataMigration;
 }>;
 
 /**

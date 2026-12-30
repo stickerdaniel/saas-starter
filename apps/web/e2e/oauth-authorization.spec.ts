@@ -212,25 +212,26 @@ test('the chosen level and the requested scopes decide the scopes of the token',
 	await expect(page.getByRole('list')).toHaveCount(0);
 });
 
-test('the consent page names every capability under its level and where the access goes', async ({
+test('the consent page names every capability and where the access goes', async ({
 	page,
 	request
 }) => {
 	const metadata = await fetchMetadata(request);
 	await signedInPage(page, 'capabilities');
 	const rows = page.getByRole('list', { name: 'Permissions' }).getByRole('listitem');
-	const row = (sentence: string, level: string) => new RegExp(`^\\s*${sentence}\\s+${level}\\s*$`);
-	const levels = [
-		...VIEW_CAPABILITIES.map((sentence) => row(sentence, 'View')),
-		row(CHANGE_CAPABILITY, 'Change')
-	];
+	const capabilities = [...VIEW_CAPABILITIES, CHANGE_CAPABILITY].map(
+		(sentence) => new RegExp(`^\\s*${sentence}\\s*$`)
+	);
 
 	for (const scope of [BOTH_SCOPES, 'mcp:read']) {
 		await openConsent(
 			page,
 			authorization(metadata, await registerClient(request, metadata, 'Listed client'), scope)
 		);
-		await expect(rows).toHaveText([...levels, /^\s*An app on this device gets this access\s*$/]);
+		await expect(rows).toHaveText([
+			...capabilities,
+			/^\s*An app on this device gets this access\s*$/
+		]);
 	}
 
 	const hosted = await registerClient(request, metadata, 'Listed client', HOSTED_REDIRECT_URI);
@@ -238,7 +239,10 @@ test('the consent page names every capability under its level and where the acce
 		page,
 		authorization(metadata, hosted, BOTH_SCOPES, { redirectUri: HOSTED_REDIRECT_URI })
 	);
-	await expect(rows).toHaveText([...levels, /^\s*mcp-client\.example\.com gets this access\s*$/]);
+	await expect(rows).toHaveText([
+		...capabilities,
+		/^\s*mcp-client\.example\.com gets this access\s*$/
+	]);
 });
 
 test('every authorization server metadata URL serves the rewritten document', async ({

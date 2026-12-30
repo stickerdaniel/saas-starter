@@ -24,12 +24,7 @@ A table change goes into the table's file in `packages/backend/confect/tables/`.
 
 ## Required verification
 
-Run both after Convex or Convex-imported shared-code changes:
-
-```bash
-bun scripts/static-checks.ts <changed files...>
-bun run --filter @repo/backend check:convex
-```
+After a change in these directories, run `bun scripts/static-checks.ts <changed files...>`; it includes `check:convex`.
 
 Generated Convex bindings may change as a local backend side effect. Revert `_generated/**` churn unless regeneration is the intended change.
 
@@ -63,6 +58,7 @@ A hand-written provider payload, context double, or auth session is a claim abou
 - `@useautumn/convex` returns `{ data: null, error }` for non-2xx and transport failures. Usage checks go through `autumnHttp.ts`: a definitive denial and a provider rejection (401, 403, 429, another 4xx, a success without a boolean `allowed`) refuse; an outage (timeout, transport failure, 202, 408, 5xx) admits a turn only within the account's outage allowance (an AI reply also within the deployment budget) and is never refunded.
 - Publish an Autumn action only when a first-party caller uses it, from the browser or through the SvelteKit server's Convex client. Usage is written from server code only (`checkAndCountUsage`, `refundUsage`).
 - Convex components own isolated storage namespaces. Access component files through component APIs, not application `ctx.storage`.
+- Keep a migration script until production has run it. Merge the second step of a two-step change only after the first is live.
 - A Convex storage URL is a bearer capability: return it only to callers who may read the file, and delete the blob to revoke it.
 
 When an intentional bounded `.collect()`, sequential mutation, or other normally flagged pattern is correct, add a short inline reason at the call site.

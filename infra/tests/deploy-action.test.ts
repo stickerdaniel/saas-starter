@@ -66,12 +66,19 @@ function evaluate(expression: string, context: Readonly<Record<string, string>>)
 	return truthy(or());
 }
 
-function runs(stage: string, entry: 'deploy' | 'destroy', attach = '', product: Product = PRODUCT) {
+function runs(
+	stage: string,
+	entry: 'deploy' | 'destroy',
+	attach = '',
+	product: Product = PRODUCT,
+	environment = ''
+) {
 	const { web, backend } = stageHosting(stage, product);
 	const context = {
 		'inputs.stage': stage,
 		'inputs.entry': entry,
 		'inputs.attach': attach,
+		'inputs.environment': environment,
 		'steps.info.outputs.web': web,
 		'steps.info.outputs.backend': backend,
 		'steps.deploy.outputs.attempted': 'true',
@@ -143,6 +150,16 @@ describe('deploy-stage action', () => {
 			expect(runs('prod', 'deploy', '', production(web))).toEqual([...deploy, ...steps]);
 		}
 	);
+
+	it('refuses staging in the production environment before any other step', () => {
+		const first = (stage: string, environment: string) =>
+			runs(stage, 'deploy', '', PRODUCT, environment)[0];
+		expect(first('staging', 'production')).toBe('Keep staging out of the production environment');
+		expect([first('staging', 'preview'), first('prod', 'production')]).toEqual([
+			deploy[0],
+			deploy[0]
+		]);
+	});
 
 	it('attaches the external proxy before it probes selfhost-external', () => {
 		expect(runs('selfhost-external', 'deploy', 'selfhost-caddy')).toEqual([

@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readable } from 'svelte/store';
 
-const browser = vi.hoisted(() => ({ cookie: null as string | null, signIns: 0, notified: 0 }));
+const browser = vi.hoisted(() => ({
+	cookie: null as string | null,
+	pageLoadSession: null as string | null,
+	signIns: 0,
+	notified: 0
+}));
 
 vi.mock('#lib/auth-client.js', () => {
-	const pageLoadSession = browser.cookie;
 	return {
 		authClient: {
-			useSession: () => readable({ isPending: false, data: pageLoadSession }),
+			useSession: () => readable({ isPending: false, data: browser.pageLoadSession }),
 			getSession: async () => ({ data: browser.cookie }),
 			signIn: {
 				anonymous: async () => {
@@ -38,12 +42,13 @@ function webLocks() {
 
 async function openTab() {
 	vi.resetModules();
+	browser.pageLoadSession = browser.cookie;
 	return import('./visitor-session.ts');
 }
 
 afterEach(() => {
 	vi.unstubAllGlobals();
-	Object.assign(browser, { cookie: null, signIns: 0, notified: 0 });
+	Object.assign(browser, { cookie: null, pageLoadSession: null, signIns: 0, notified: 0 });
 });
 
 describe('ensureSession', () => {
@@ -57,5 +62,15 @@ describe('ensureSession', () => {
 		expect(browser.signIns).toBe(1);
 		expect(browser.cookie).toBe('visitor_1');
 		expect(browser.notified).toBe(1);
+	});
+
+	it('issues a new visitor session for an open tab whose visitor is gone', async () => {
+		browser.cookie = 'visitor_before';
+		const tab = await openTab();
+		browser.cookie = null;
+
+		await tab.ensureSession();
+
+		expect(browser.cookie).toBe('visitor_1');
 	});
 });

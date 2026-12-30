@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { INFRA_ROOT, stageState } from './alchemy-cli.ts';
 import { parseLogLine } from './alchemy-log.ts';
 import { BACKEND_ROOT, REPO_ROOT, WEB_ROOT } from './app.ts';
-import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
 import { required } from './inputs.ts';
-import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts';
+import { CLOUDFLARE_API, isRecord } from './probe.ts';
 import { STACK_NAME } from './product.ts';
 import { cloudflareWorker, resolveStage, type Stage } from './stage.ts';
 import { isHostLocal } from './inputs.ts';
@@ -190,20 +190,6 @@ export function restore(saved: ReadonlyMap<string, Buffer>, roots = PLANTED_ROOT
 	for (const [file, bytes] of saved) if (!now.get(file)?.equals(bytes)) writeFileSync(file, bytes);
 }
 
-export async function stageState(env: NodeJS.ProcessEnv, stage = STAGE): Promise<unknown> {
-	const statePath = `${STACK_NAME}/${stage}`;
-	const child = Bun.spawn([...ALCHEMY_CLI, 'state', 'read', '--recursive', statePath], {
-		cwd: INFRA_ROOT,
-		env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
-		stdin: 'ignore',
-		stdout: 'pipe',
-		stderr: 'inherit'
-	});
-	const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-	if (code !== 0) throw new Error(`alchemy state read ${statePath} exited with ${code}.`);
-	return stateJson(statePath, text);
-}
-
 export const entry = (state: unknown, fqn: string, stage = STAGE) =>
 	field(state, `${STACK_NAME}/${stage}/${fqn}`);
 
@@ -258,7 +244,7 @@ async function read(
 	env: NodeJS.ProcessEnv,
 	stage: Stage
 ): Promise<Reading & { readonly convexUrl: unknown }> {
-	const state = await stageState(env);
+	const state = await stageState(env, STAGE);
 	const worker = cloudflareWorker(stage);
 	const row = (fqn: Row) => {
 		const value = entry(state, fqn);

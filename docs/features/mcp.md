@@ -9,7 +9,7 @@ Users connect an MCP app such as Claude Code or ChatGPT to their account. The ap
 - **A server card.** `/.well-known/mcp/server-card.json` on the app's origin names the endpoint, and `/llms.txt` links the card, so an agent that only knows the site finds the server.
 - **Three demo tools.** `get_account` returns the user's id, name, email address and profile picture. `list_community_messages` returns the latest 100 messages of the community chat. `post_community_message` posts a message to the community chat as the user.
 - **Two access scopes.** `mcp:read` lets an app use the read-only tools. `mcp:write` together with `mcp:read` lets it use every tool. A client that also asks for `offline_access` gets a refresh token.
-- **Consent.** The consent page lists each tool as one sentence under View or Change. When the app asked for `mcp:write`, the user can untick the change line and give view-only access.
+- **Consent.** The consent page lists each tool as one sentence. When the app asked for `mcp:write`, the user can untick the change line and give view-only access.
 - **Settings.** The Apps tab at `/app/settings?tab=apps` shows the MCP URL with a copy button, one block per connected app with its access level, its last use in days and the date it connected, and a Revoke button.
 
 ## Clients
@@ -95,6 +95,8 @@ The rule is the `McpAccess` service in [`access.ts`](../../packages/backend/conf
 Any caller can register a client through dynamic client registration without signing in. One deployment-wide limit of 60 registrations per clock hour applies. When it is used up, registration answers HTTP 429 with `too_many_requests` until the next hour starts. Existing connections and their tokens keep working, because the limit applies only to the registration endpoint.
 
 The consent page shows the name the client chose at registration, or "An app" when it chose none.
+
+The page also shows the destination of the access: the host of the redirect address, or "An app on this device" for a loopback address, an address without a host whose scheme has reverse-domain form, such as `com.example.app:/callback`, and the scheme of a known app such as `cursor://`. Each app scheme is its own destination. A client whose registered addresses lead to one destination gets the page once, and a loopback address may change its port. A client with several destinations gets the page on every new connection, and `prompt=none` answers `consent_required`. When the person allows fewer permissions there, earlier connections of that client that hold more cannot renew and have to connect again. Any other address gets no consent, including one with a reverse-domain scheme and a host, such as `com.example.app://host/callback`. `KNOWN_APP_SCHEMES` in `packages/backend/shared/mcp/consent-destination.ts` lists the known apps.
 
 ## Long-running tools
 

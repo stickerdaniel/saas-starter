@@ -496,7 +496,7 @@ jobs:
       - name: Compose the release notes
         id: notes
         if: steps.gate.outputs.publish == 'true'
-        uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+        uses: stickerdaniel/release-captain@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
         with:
           check: release-notes
           release-version: ${{ steps.gate.outputs.version }}
@@ -572,7 +572,7 @@ jobs:
     needs: [release-gate, publish]
     permissions:
       contents: write
-    uses: stickerdaniel/pr-guardrails/.github/workflows/github-release.yml@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+    uses: stickerdaniel/release-captain/.github/workflows/github-release.yml@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
     with:
       tag: create-saas-starter@${{ needs.release-gate.outputs.version }}
       commit: ${{ github.sha }}
@@ -580,6 +580,18 @@ jobs:
       notes-artifact-id: ${{ needs.release-gate.outputs.notes-artifact-id }}
       notes-sha256: ${{ needs.release-gate.outputs.notes-sha256 }}
       latest: 'false'
+
+  thanks:
+    needs: [release-gate, github-release]
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: stickerdaniel/release-captain/.github/workflows/thanks.yml@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
+    with:
+      tag: create-saas-starter@${{ needs.release-gate.outputs.version }}
+      version: ${{ needs.release-gate.outputs.version }}
+      project: create-saas-starter
+      changelog: packages/create-saas-starter/CHANGELOG.md
 
   # Runs after every publication attempt on main and once a day, and keeps one
   # issue open while main has a create-saas-starter release outstanding.

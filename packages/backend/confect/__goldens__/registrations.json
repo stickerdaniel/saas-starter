@@ -1978,6 +1978,17 @@
 		},
 		"visitors/cleanup": {
 			"deleteStaleVisitors": ["internal", "mutation", "5151b7eb8536aa97", "b838ecd4cd3da1c7", {}]
+		},
+		"visitors/sessionDataMigration": {
+			"runPage": [
+				"internal",
+				"mutation",
+				"cb49d0e072928450",
+				"bcde375ebd4cbacf",
+				{ "cursor": "required", "id": "required" }
+			],
+			"start": ["internal", "mutation", "5151b7eb8536aa97", "016db72088fb47ff", {}],
+			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338", {}]
 		}
 	}
 }

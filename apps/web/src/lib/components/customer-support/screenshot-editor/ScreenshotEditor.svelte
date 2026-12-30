@@ -64,14 +64,16 @@
 				excludeMode: 'remove'
 			});
 
-			// Convert to PNG image
-			const fullPageImage = await result.toPng();
-
-			// Load the full page image
-			const img = new Image();
-			img.src = fullPageImage.src;
-			await new Promise((resolve) => {
-				img.onload = resolve;
+			// Crop page to viewport at current scroll position
+			const { contentX, contentY } = result.meta;
+			const pageCanvas = await result.toCanvas({
+				dpr,
+				crop: {
+					x: contentX + window.scrollX,
+					y: contentY + window.scrollY,
+					width: window.innerWidth,
+					height: window.innerHeight
+				}
 			});
 
 			// Create viewport-sized canvas (scaled for DPR)
@@ -84,18 +86,7 @@
 				throw new Error('Failed to get canvas context');
 			}
 
-			// Crop page to viewport at current scroll position (scale all coordinates by DPR)
-			ctx.drawImage(
-				img,
-				window.scrollX * dpr, // Source x (scroll position scaled)
-				window.scrollY * dpr, // Source y (scroll position scaled)
-				window.innerWidth * dpr, // Source width (viewport size scaled)
-				window.innerHeight * dpr, // Source height (viewport size scaled)
-				0, // Destination x
-				0, // Destination y
-				window.innerWidth * dpr, // Destination width (maintain high-res)
-				window.innerHeight * dpr // Destination height (maintain high-res)
-			);
+			ctx.drawImage(pageCanvas, 0, 0);
 
 			// Export Konva annotations
 			if (!editorContext.stageRef) {

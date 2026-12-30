@@ -80,7 +80,7 @@ async function runBriefOxlint(files: string[], atRoot: { readonly cwd: string })
 }
 
 /**
- * Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph.
+ * Lint group: misspell, banned patterns, prettier, eslint, oxlint, workspace graph, actionlint.
  * `afterFixes` runs once Prettier and ESLint have written their fixes.
  */
 export async function runLintChecks<O extends Owner>(
@@ -142,6 +142,16 @@ export async function runLintChecks<O extends Owner>(
 			atRoot
 		);
 		ledger.ran('workspace graph');
+	});
+
+	await runStep(run, 'Workflows', async () => {
+		if (scopedMode && ledger.filesFor('actionlint').length === 0) {
+			note('No workflow files to lint');
+			ledger.ran('actionlint', 0);
+			return;
+		}
+		await runCommand('bun', ['actionlint'], atRoot);
+		ledger.ran('actionlint');
 	});
 }
 

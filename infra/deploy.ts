@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './alchemy-cli.ts';
 import { appOrigin, REPO_ROOT } from './app.ts';
 import { stackEnv } from './credentials.ts';
 import {
@@ -12,14 +12,15 @@ import {
 } from './infra-revision.ts';
 import { stackInputEnv } from './inputs.ts';
 import { claimSlot, engineObjects, type HostObject } from './preview-host.ts';
+import {
+	missingLiveCommit,
+	recordedRelease,
+	uncomparedCommit,
+	type Contains,
+	type LiveRelease
+} from './promotion.ts';
 import { runKey } from './run-key.ts';
-import { resolveStage, type ResolveOrigin } from './stage.ts';
-
-export const INFRA_ROOT = import.meta.dirname;
-
-export const ENTRY_ENV = { DO_NOT_TRACK: '1', CI: 'true', VERCEL: '' } as const;
-
-export const ALCHEMY_CLI = [process.execPath, path.join(INFRA_ROOT, 'node_modules/.bin/alchemy')];
+import { resolveStage, stageHosting, type ResolveOrigin } from './stage.ts';
 
 export const DEFAULT_JOB_TIMEOUT_MINUTES = 60;
 
@@ -34,6 +35,8 @@ export interface EntryDeps {
 	readonly checkedOutSha: () => string;
 	readonly pullRequest: (number: number) => Promise<PullRequestState>;
 	readonly remoteTip: (ref: string) => Promise<string>;
+	readonly liveRelease: (stage: string) => Promise<LiveRelease | undefined>;
+	readonly contains: Contains;
 	readonly engineHas: EngineHas;
 	readonly engineObjects: (endpoint: string) => readonly HostObject[];
 	readonly onDeployAttempt?: (slot: string | undefined) => void;
@@ -94,6 +97,16 @@ export async function deploy(
 			return 0;
 		}
 	}
+	if (deps.env.DEPLOY_PROMOTION) {
+		const live = await deps.liveRelease(stage.name);
+		const refusal =
+			(await missingLiveCommit(sha, live, deps.contains)) ??
+			uncomparedCommit(sha, live, stageHosting(stage.name), deps.env.DEPLOY_COMPARED ?? '');
+		if (refusal) {
+			deps.log(`::error::${refusal}`);
+			return 1;
+		}
+	}
 	guardInfrastructure(stage, deps.env, deps.engineHas);
 	requirePreviewHost(stage, deps.engineHas);
 	const claim = claimSlot(stage, deps.engineObjects);
@@ -147,6 +160,15 @@ async function githubTip(env: NodeJS.ProcessEnv, ref: string) {
 	return body.object.sha;
 }
 
+async function githubContains(env: NodeJS.ProcessEnv, commit: string, ancestor: string) {
+	const body = (await githubGet(
+		env,
+		`compare/${ancestor}...${commit}`,
+		`the comparison of ${ancestor} with ${commit}`
+	)) as { status: string };
+	return body.status === 'ahead' || body.status === 'identical';
+}
+
 export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 	env,
 	now: Date.now,
@@ -154,6 +176,8 @@ export const processDeps = (env: NodeJS.ProcessEnv): EntryDeps => ({
 		execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
 	pullRequest: (number) => githubPullRequest(env, number),
 	remoteTip: (ref) => githubTip(env, ref),
+	liveRelease: (stage) => recordedRelease(env, stage),
+	contains: (commit, ancestor) => githubContains(env, commit, ancestor),
 	engineHas,
 	engineObjects,
 	onDeployAttempt: (slot) => {
