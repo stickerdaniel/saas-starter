@@ -13,8 +13,35 @@ const decodeMinted = Schema.decodeUnknownSync(
 	Schema.Struct({ token: Schema.NullOr(Schema.String), written: Schema.Array(Schema.String) })
 );
 
+const DEADLINE_MS = 5_000;
+
+const createExchange = () => ({
+	reachedUpstream: Promise.withResolvers<void>(),
+	upstreamAnswer: Promise.withResolvers<void>(),
+	deadlineStarted: Promise.withResolvers<number>(),
+	deadline: Promise.withResolvers<void>()
+});
+const exchanges = new Map<string, ReturnType<typeof createExchange>>();
+
+function exchange(id: string) {
+	const known = exchanges.get(id) ?? createExchange();
+	exchanges.set(id, known);
+	return known;
+}
+
+async function clock(request: Request): Promise<Response> {
+	const { searchParams } = new URL(request.url);
+	const { deadlineStarted, deadline } = exchange(searchParams.get('id') ?? '');
+	deadlineStarted.resolve(Number(searchParams.get('ms')));
+	await deadline.promise;
+	return new Response();
+}
+
 async function upstream(request: Request): Promise<Response> {
-	const mode = new URL(request.url).searchParams.get('mode');
+	const { searchParams } = new URL(request.url);
+	const mode = searchParams.get('mode');
+	const { reachedUpstream, upstreamAnswer } = exchange(searchParams.get('id') ?? '');
+	reachedUpstream.resolve();
 	if (mode === 'stall-headers') return new Promise<Response>(() => {});
 	if (mode === 'stall-body') {
 		const body = new ReadableStream<Uint8Array>({
@@ -24,22 +51,20 @@ async function upstream(request: Request): Promise<Response> {
 		});
 		return new Response(body, { headers: { 'content-type': 'application/json' } });
 	}
-	if (mode === 'slow') await new Promise((resolve) => setTimeout(resolve, 1_000));
+	if (mode === 'slow') await upstreamAnswer.promise;
 	return Response.json({ token: TOKEN });
 }
 
 let worker: Miniflare;
 
-async function mint(mode: string, init: { signal?: AbortSignal } = {}) {
-	const startedAt = performance.now();
-	const response = await worker.dispatchFetch(`http://app.test/en/app?mode=${mode}`, init);
+async function mint(mode: string, id: string, init: { signal?: AbortSignal } = {}) {
+	const response = await worker.dispatchFetch(`http://app.test/en/app?mode=${mode}&id=${id}`, init);
 	const body = await response.text();
 	expect({ status: response.status, body: response.status === 200 ? '' : body }).toEqual({
 		status: 200,
 		body: ''
 	});
-	const minted = decodeMinted(JSON.parse(body));
-	return { ...minted, elapsed: performance.now() - startedAt };
+	return decodeMinted(JSON.parse(body));
 }
 
 beforeAll(async () => {
@@ -50,7 +75,8 @@ beforeAll(async () => {
 		platform: 'browser',
 		conditions: ['workerd', 'worker'],
 		target: 'es2022',
-		write: false
+		write: false,
+		external: ['node:*']
 	});
 	const [script] = bundle.outputFiles;
 	if (!script) throw new Error('esbuild produced no Worker script');
@@ -60,7 +86,7 @@ beforeAll(async () => {
 			script: script.text,
 			compatibilityDate: '2026-03-31',
 			compatibilityFlags: ['nodejs_compat'],
-			serviceBindings: { UPSTREAM: upstream }
+			serviceBindings: { UPSTREAM: upstream, CLOCK: clock }
 		})
 	);
 	await worker.ready;
@@ -72,36 +98,47 @@ afterAll(async () => {
 
 describe('the token mint on Workers', () => {
 	it('answers 20 concurrent mints, each stalled one at its own deadline', async () => {
-		const modes = [
-			...Array.from({ length: 10 }, () => 'healthy'),
-			...Array.from({ length: 5 }, () => 'stall-headers'),
-			...Array.from({ length: 5 }, () => 'stall-body')
-		];
-		const startedAt = performance.now();
+		const stalled = Array.from({ length: 10 }, (_, index) => `stalled-${index}`);
+		const healthy = Array.from({ length: 10 }, (_, index) => `healthy-${index}`);
+		const ended: string[] = [];
+		const stalledAnswers = new Map(
+			stalled.map((id, index) => [
+				id,
+				mint(index % 2 === 0 ? 'stall-headers' : 'stall-body', id).finally(() => ended.push(id))
+			])
+		);
+		await Promise.all(stalled.map((id) => exchange(id).reachedUpstream.promise));
 
-		const results = await Promise.all(modes.map((mode) => mint(mode)));
+		const healthyAnswers = await Promise.all(healthy.map((id) => mint('healthy', id)));
 
-		expect(performance.now() - startedAt).toBeLessThan(7_500);
-		for (const [index, mode] of modes.entries()) {
-			const result = results[index];
-			if (mode === 'healthy') {
-				expect(result).toMatchObject({ token: TOKEN, written: ['better-auth.convex_jwt'] });
-				expect(result?.elapsed).toBeLessThan(2_000);
-			} else {
-				expect(result).toMatchObject({ token: null, written: [] });
-				expect(result?.elapsed).toBeGreaterThanOrEqual(4_900);
-			}
+		expect(healthyAnswers).toEqual(
+			healthy.map(() => ({ token: TOKEN, written: ['better-auth.convex_jwt'] }))
+		);
+		expect(ended).toEqual([]);
+		await expect(
+			Promise.all(stalled.map((id) => exchange(id).deadlineStarted.promise))
+		).resolves.toEqual(stalled.map(() => DEADLINE_MS));
+
+		const lastToFirst = stalled.toReversed();
+		for (const [index, id] of lastToFirst.entries()) {
+			exchange(id).deadline.resolve();
+			await expect(stalledAnswers.get(id)).resolves.toEqual({ token: null, written: [] });
+			expect(ended).toEqual(lastToFirst.slice(0, index + 1));
 		}
 	}, 30_000);
 
 	it('keeps answering after a client cancels a mint', async () => {
-		await expect(mint('slow', { signal: AbortSignal.timeout(100) })).rejects.toThrow();
+		const client = new AbortController();
+		const cancelled = expect(
+			mint('slow', 'cancelled', { signal: client.signal })
+		).rejects.toThrow();
+		await exchange('cancelled').reachedUpstream.promise;
+		client.abort();
+		await cancelled;
 
-		const followUp = await mint('healthy');
-		expect(followUp).toMatchObject({ token: TOKEN });
-		expect(followUp.elapsed).toBeLessThan(1_000);
+		await expect(mint('healthy', 'before-late-answer')).resolves.toMatchObject({ token: TOKEN });
 
-		await new Promise((resolve) => setTimeout(resolve, 1_200));
-		await expect(mint('healthy')).resolves.toMatchObject({ token: TOKEN });
+		exchange('cancelled').upstreamAnswer.resolve();
+		await expect(mint('healthy', 'after-late-answer')).resolves.toMatchObject({ token: TOKEN });
 	}, 30_000);
 });
