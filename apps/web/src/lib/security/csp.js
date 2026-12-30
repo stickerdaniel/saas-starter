@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { defaultTreeAdapter as tree, parse } from 'parse5';
+import { CSP_REPORT_PATH, deriveSentryReportUri } from './csp-report-uri.js';
 
 /**
  * Content-Security-Policy building blocks shared between the SvelteKit config
@@ -167,27 +168,6 @@ export function appTemplateScriptHashes(appTemplate) {
 }
 
 /**
- * Derive a Sentry CSP report endpoint from a Sentry DSN.
- *   DSN:      https://<publicKey>@<host>/<projectId>
- *   Endpoint: https://<host>/api/<projectId>/security/?sentry_key=<publicKey>
- * Returns null for an empty or malformed DSN.
- * @param {string | undefined | null} dsn
- * @returns {string | null}
- */
-export function deriveSentryReportUri(dsn) {
-	if (!dsn) return null;
-	try {
-		const url = new URL(dsn);
-		const publicKey = url.username;
-		const projectId = url.pathname.replace(/^\/+/, '');
-		if (!publicKey || !projectId) return null;
-		return `${url.protocol}//${url.host}/api/${projectId}/security/?sentry_key=${publicKey}`;
-	} catch {
-		return null;
-	}
-}
-
-/**
  * Svelte's server output writes `onload` and `onerror` with this body on every
  * load/error element (img, iframe, link, ...) that carries spread props or a `use:`
  * action, bits-ui's Avatar.Image included, so hydration can replay a load that
@@ -230,8 +210,7 @@ export function buildContentSecurityPolicy({ sentryDsn, appTemplate }) {
 		}
 	};
 
-	const reportUri = deriveSentryReportUri(sentryDsn);
-	if (reportUri) {
+	if (deriveSentryReportUri(sentryDsn)) {
 		csp.reportOnly = {
 			// strict-dynamic trusts scripts loaded by an already-trusted script
 			// (kit's nonce/hash-tagged bootstrap); the template hashes cover the
@@ -240,7 +219,7 @@ export function buildContentSecurityPolicy({ sentryDsn, appTemplate }) {
 			'script-src-attr': ['unsafe-hashes', SVELTE_EVENT_REPLAY_HASH],
 			'object-src': ['none'],
 			'base-uri': ['self'],
-			'report-uri': [reportUri]
+			'report-uri': [CSP_REPORT_PATH]
 		};
 	}
 

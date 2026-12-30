@@ -7,11 +7,8 @@ import { createHash } from 'node:crypto';
 import { defaultTreeAdapter as tree, parse, type DefaultTreeAdapterTypes } from 'parse5';
 import { compile } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
-import {
-	appTemplateScriptHashes,
-	buildContentSecurityPolicy,
-	deriveSentryReportUri
-} from './csp.js';
+import { appTemplateScriptHashes, buildContentSecurityPolicy } from './csp.js';
+import { deriveSentryReportUri } from './csp-report-uri.js';
 
 // Only the theme initializer check below runs script, and only the template's own
 // initializer on a blank document.
@@ -227,14 +224,12 @@ describe('buildContentSecurityPolicy', () => {
 		expect(csp.reportOnly).toBeUndefined();
 	});
 
-	it('adds a report-only script-src with the template hashes and the report-uri when Sentry is set', () => {
+	it('adds a report-only script-src with the template hashes and an own report-uri when Sentry is set', () => {
 		const csp = buildContentSecurityPolicy({ sentryDsn: SENTRY_DSN, appTemplate });
 		const scriptSrc = csp.reportOnly?.['script-src'] ?? [];
 		expect(scriptSrc).toEqual(expect.arrayContaining(appTemplateScriptHashes(appTemplate)));
 		expect(scriptSrc).toContain('strict-dynamic');
-		expect(csp.reportOnly?.['report-uri']).toEqual([
-			'https://o123456.ingest.sentry.io/api/7890/security/?sentry_key=abc123'
-		]);
+		expect(csp.reportOnly?.['report-uri']).toEqual(['/api/csp-report']);
 	});
 
 	it('report-only script-src-attr allows the load and error handlers Svelte writes on the server', () => {
