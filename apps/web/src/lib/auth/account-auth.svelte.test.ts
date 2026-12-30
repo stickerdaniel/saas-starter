@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushSync } from 'svelte';
 import type * as Svelte from 'svelte';
 import { writable } from 'svelte/store';
 
@@ -19,11 +20,23 @@ vi.mock('@mmailaender/convex-better-auth-svelte/svelte', () => ({
 		fetchAccessToken: async () => null
 	})
 }));
+const convex = vi.hoisted(() => ({ tokenOf: {}, answer: () => {} }));
+vi.mock('convex-svelte', () => ({
+	useConvexClient: () => ({
+		getAuth: () => ({ token: '', decoded: convex.tokenOf }),
+		client: {
+			addOnTransitionHandler(handler: () => void) {
+				convex.answer = handler;
+				return () => true;
+			}
+		}
+	})
+}));
 vi.mock('#lib/auth-client.js', () => ({ authClient: { useSession: () => session } }));
 
 const context = vi.hoisted(() => new Map<unknown, unknown>());
-vi.mock('svelte', async (original) => ({
-	...(await original<typeof Svelte>()),
+vi.mock('svelte', async () => ({
+	...(await vi.importActual<typeof Svelte>('../../../node_modules/svelte/src/index-client.js')),
 	onDestroy: vi.fn(),
 	setContext: (key: unknown, value: unknown) => context.set(key, value),
 	getContext: (key: unknown) => context.get(key)
@@ -36,11 +49,34 @@ const visitor = { id: 'v', isAnonymous: true };
 const settled = (user: SessionUser | null) =>
 	session.set({ data: user && { user }, isPending: false });
 
+let unmount = () => {};
+afterEach(() => {
+	unmount();
+	vi.useRealTimers();
+});
+
 function provided(bridgeAuthenticated: boolean, user: SessionUser | null) {
 	context.clear();
 	state.bridgeAuthenticated = bridgeAuthenticated;
 	settled(user);
-	trackSessionKind();
+	unmount = $effect.root(() => trackSessionKind());
+	flushSync();
+}
+
+function convexAnswers(user: SessionUser) {
+	convex.tokenOf = user;
+	convex.answer();
+	flushSync();
+}
+
+function signedInFromVisitor() {
+	provided(true, visitor);
+	convexAnswers(visitor);
+	const auth = useAuth();
+	expect(auth).toMatchObject({ isLoading: false, isAuthenticated: false, isVisitor: true });
+	settled(account);
+	flushSync();
+	return auth;
 }
 
 describe('useAuth', () => {
@@ -77,15 +113,55 @@ describe('useAuth', () => {
 		expect(useAuth().isAuthenticated).toBe(false);
 	});
 
-	it('follows a visitor that signs in to an account, and an account through a refetch', () => {
-		provided(true, visitor);
+	it('keeps an account signed in through a refetch', () => {
+		provided(true, account);
 		const mountedBefore = useAuth();
 
-		settled(account);
-		expect(mountedBefore.isAuthenticated).toBe(true);
 		session.set({ data: null, isPending: true });
 		expect(mountedBefore.isAuthenticated).toBe(true);
 		expect(useAuth().isAuthenticated).toBe(true);
+	});
+
+	it('signs a server-confirmed account in before the first answer of Convex', () => {
+		provided(true, account);
+		expect(useAuth()).toMatchObject({ isLoading: false, isAuthenticated: true });
+	});
+
+	it('runs an effect once for an account', () => {
+		provided(true, account);
+		const auth = useAuth();
+		const runs: boolean[][] = [];
+		const stop = $effect.root(() => {
+			$effect(() => {
+				runs.push([auth.isLoading, auth.isAuthenticated]);
+			});
+		});
+		flushSync();
+		convexAnswers(account);
+		stop();
+
+		expect(runs).toEqual([[false, true]]);
+	});
+
+	it('loads after a visitor signs in until Convex has the token of the account', () => {
+		const auth = signedInFromVisitor();
+
+		convexAnswers(visitor);
+		expect(auth).toMatchObject({ isLoading: true, isAuthenticated: false });
+		convexAnswers(account);
+		expect(auth).toMatchObject({ isLoading: false, isAuthenticated: true });
+	});
+
+	it('stops loading after 20 seconds, and signs in when the token still arrives', () => {
+		vi.useFakeTimers();
+		const auth = signedInFromVisitor();
+
+		vi.advanceTimersByTime(19_999);
+		expect(auth).toMatchObject({ isLoading: true, isAuthenticated: false });
+		vi.advanceTimersByTime(1);
+		expect(auth).toMatchObject({ isLoading: false, isAuthenticated: false });
+		convexAnswers(account);
+		expect(auth).toMatchObject({ isLoading: false, isAuthenticated: true });
 	});
 
 	it('follows an account that becomes a visitor', () => {

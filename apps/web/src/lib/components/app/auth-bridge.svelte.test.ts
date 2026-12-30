@@ -16,6 +16,12 @@ vi.mock('svelte', () =>
 );
 vi.mock('esm-env', () => ({ BROWSER: true, DEV: true }));
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn() }));
+const browser = vi.hoisted(() => ({ authClient: undefined as unknown }));
+vi.mock('#lib/auth-client.js', () => ({
+	get authClient() {
+		return browser.authClient;
+	}
+}));
 
 type SessionState = { data: unknown; isPending: boolean; isRefetching?: boolean };
 
@@ -161,14 +167,20 @@ class ConvexServer {
 	}
 }
 
-async function signedInBridge() {
+async function signedInBridge({ visitor = false } = {}) {
 	vi.stubEnv('CONVEX_SITE_URL', 'http://localhost:3000');
 	vi.stubGlobal('Uint8Array', new TextEncoder().encode('').constructor);
 	const fixture = await getTestInstance(
-		{ plugins: [convex({ authConfig: { providers: [getAuthConfigProvider()] } })] },
+		{
+			user: {
+				additionalFields: { isAnonymous: { type: 'boolean', required: false, input: false } }
+			},
+			plugins: [convex({ authConfig: { providers: [getAuthConfigProvider()] } })]
+		},
 		{ disableTestUser: true }
 	);
-	const { options } = (await fixture.auth.$context).adapter;
+	const { adapter, internalAdapter } = await fixture.auth.$context;
+	const { options } = adapter;
 	if (!options) throw new Error('The Better Auth test adapter has no options');
 	options.isRunMutationCtx = true;
 	const headers = new Headers();
@@ -180,22 +192,30 @@ async function signedInBridge() {
 		fetchOptions: { onSuccess: fixture.sessionSetter(headers) }
 	});
 	expect(signup.error).toBeNull();
+	if (visitor) await internalAdapter.updateUser(signup.data!.user.id, { isAnonymous: true });
+	let tokenAnswer = Promise.resolve();
 	const authClient = createAuthClient({
 		baseURL: 'http://localhost:3000',
 		plugins: [convexAuthPlugin()],
 		fetchOptions: {
-			customFetchImpl: (url, init) => fixture.customFetchImpl(url, { ...init, headers })
+			customFetchImpl: async (url, init) => {
+				if (String(url).includes('/convex/token')) await tokenAnswer;
+				return fixture.customFetchImpl(url, { ...init, headers });
+			}
 		}
 	});
+	browser.authClient = authClient;
 	onTestFinished(() => cleanStores(authClient.useSession()));
 	const convexClient = new ConvexClient('http://localhost:3000', {
 		webSocketConstructor: ConvexServer as unknown as typeof WebSocket,
 		unsavedChangesWarning: false
 	});
+	const seen: Array<{ state: string; convexSession: string | undefined }> = [];
 	const bridge = mount(AuthBridgeHarness, {
 		target: document.body,
 		props: {
-			options: { authClient, convexClient, getServerState: () => ({ isAuthenticated: true }) }
+			options: { authClient, convexClient, getServerState: () => ({ isAuthenticated: !visitor }) },
+			seen: (state) => seen.push({ state, convexSession: ConvexServer.current.sessionId })
 		}
 	});
 	cleanups.push(
@@ -223,7 +243,12 @@ async function signedInBridge() {
 		);
 		return ConvexServer.current.requests.slice(-2);
 	};
-	return { fixture, headers, initialSessionId, refetchSession, queryAndMutate };
+	const holdToken = () => {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		tokenAnswer = promise;
+		return resolve;
+	};
+	return { fixture, headers, initialSessionId, refetchSession, queryAndMutate, seen, holdToken };
 }
 
 describe('Convex auth bridge with Better Auth', () => {
@@ -261,5 +286,25 @@ describe('Convex auth bridge with Better Auth', () => {
 			{ udfPath: 'users:viewer', sessionId: replacementSessionId },
 			{ udfPath: 'users:dismissPasskeyNudge', sessionId: replacementSessionId }
 		]);
+	});
+
+	it('reports the account of a visitor only once Convex has its token', async () => {
+		const bridge = await signedInBridge({ visitor: true });
+		const credentials = { email: 'account@people.test', password: 'password-1234' };
+		await bridge.fixture.client.signUp.email({ ...credentials, name: 'Account' });
+		await vi.waitFor(() => expect(bridge.seen.at(-1)?.state).toBe('visitor'), signInDeadline);
+		bridge.seen.length = 0;
+		const answerToken = bridge.holdToken();
+
+		await bridge.fixture.client.signIn.email({
+			...credentials,
+			fetchOptions: { onSuccess: bridge.fixture.sessionSetter(bridge.headers) }
+		});
+		const accountSessionId = await bridge.refetchSession();
+		expect(bridge.seen).toEqual([{ state: 'loading', convexSession: bridge.initialSessionId }]);
+
+		answerToken();
+		await vi.waitFor(() => expect(bridge.seen).toHaveLength(2), signInDeadline);
+		expect(bridge.seen[1]).toEqual({ state: 'signed in', convexSession: accountSessionId });
 	});
 });
