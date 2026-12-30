@@ -611,16 +611,12 @@ const rememberSignUp = async (ctx: SignUpAfterContext) => {
 
 type VisitorLink = {
 	anonymousUser: { user: { id: string } };
-	newUser: { user: object & { id: string; pendingVisitorId?: string | null } };
+	newUser: { user: object & { id: string } };
 	ctx: {
 		path?: string;
 		headers?: Headers;
 		getSignedCookie: GenericEndpointContext['getSignedCookie'];
-		context: SignUpContext & {
-			internalAdapter: {
-				updateUser(id: string, data: { pendingVisitorId: null }): Promise<unknown>;
-			};
-		};
+		context: SignUpContext;
 	};
 };
 
@@ -643,10 +639,7 @@ const linkVisitorSupport = async (ctx: GenericCtx<DataModel>, link: VisitorLink)
 	const visitorId = await visitorToLink(link);
 	const account = link.newUser.user;
 	if (visitorId === null || isVisitor(account) || account.id === visitorId) return;
-	if (link.ctx.path === '/verify-email') {
-		if (account.pendingVisitorId !== visitorId && !(await signedUpHere(link, account.id))) return;
-		await link.ctx.context.internalAdapter.updateUser(account.id, { pendingVisitorId: null });
-	}
+	if (link.ctx.path === '/verify-email' && !(await signedUpHere(link, account.id))) return;
 	try {
 		await requireRunMutationCtx(ctx).runMutation(internal.support.migration.linkVisitor, {
 			visitorId,
@@ -777,16 +770,6 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 					before: async (session, endpoint) => {
 						if (!isVisitor(endpoint?.context.session?.user)) return;
 						return { data: { ...session, ...WITHOUT_REQUEST_DATA } };
-					}
-				}
-			},
-			user: {
-				create: {
-					before: async (user, endpoint) => {
-						if (endpoint?.path !== '/sign-up/email') return;
-						const current = await getSessionFromCtx(endpoint, { disableRefresh: true });
-						if (!current || !isVisitor(current.user)) return;
-						return { data: { ...user, pendingVisitorId: current.user.id } };
 					}
 				}
 			}
