@@ -12,7 +12,7 @@ vi.mock('#lib/auth-client.js', () => {
 	return {
 		authClient: {
 			useSession: () => readable({ isPending: false, data: browser.pageLoadSession }),
-			getSession: async () => ({ data: browser.cookie }),
+			getSession: async () => ({ data: browser.cookie && { user: { id: browser.cookie } } }),
 			signIn: {
 				anonymous: async () => {
 					browser.signIns++;
@@ -57,7 +57,10 @@ describe('ensureSession', () => {
 		const first = await openTab();
 		const second = await openTab();
 
-		await Promise.all([first.ensureSession(), second.ensureSession()]);
+		await expect(Promise.all([first.ensureSession(), second.ensureSession()])).resolves.toEqual([
+			null,
+			'visitor_1'
+		]);
 
 		expect(browser.signIns).toBe(1);
 		expect(browser.cookie).toBe('visitor_1');

@@ -34,6 +34,9 @@ export class SupportContext {
 		this.composer =
 			composer ??
 			new ChatComposer({ surface: 'support', saveDrafts: 'on-switch', storeFiles: true });
+		this.conversation.setOnThreadReplaced((gone, threadId) =>
+			this.composer.replaceThread(gone, threadId)
+		);
 	}
 
 	requestWidgetOpen(): void {

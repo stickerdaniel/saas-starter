@@ -1,10 +1,13 @@
 import type { ConvexClient } from 'convex/browser';
 import type { FunctionReturnType } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import type * as Exit from 'effect/Exit';
+import { SvelteSet } from 'svelte/reactivity';
 import { version } from '$app/env';
 import { api } from '@repo/backend/convex/_generated/api.js';
+import type { SupportErrorCode } from '@repo/backend/confect/support/errors.ts';
 import type { Attachment } from '#lib/chat/index.js';
 import {
 	ChatConversation,
@@ -19,7 +22,10 @@ import { SendOwnership, type SendClaim } from '#lib/chat/core/send-ownership.js'
 import { observeClientEffect } from '#lib/effect/client-runtime.js';
 import { StreamCacheManager } from '#lib/chat/core/stream-cache.js';
 import { createOptimisticUpdate, type ListMessagesArgs } from '#lib/chat/core/optimistic.js';
-import { CHAT_PAGE_SIZE } from '@repo/backend/shared/chat/core/types.ts';
+import {
+	CHAT_PAGE_SIZE,
+	type MessagesQueryResponse
+} from '@repo/backend/shared/chat/core/types.ts';
 import { isSupportAiEnabled } from '@repo/product-config/src/config/support.ts';
 import { normalizeSupportPageRoute } from '@repo/backend/shared/shared/support-page-route.ts';
 import type { SupportNavigationState } from './support-navigation-state.svelte.ts';
@@ -47,6 +53,10 @@ type Empty = Record<never, never>;
 
 type SupportSendResult = { threadId: string; threadCreated: boolean };
 
+type WarmThread = FunctionReturnType<typeof api.support.threads.getOrCreateWarmThread>;
+
+type ThreadReplacement = { readonly gone: string; readonly thread: Promise<WarmThread> };
+
 type AcquisitionWait = Data.TaggedEnum<{
 	None: Empty;
 	Waiting: { readonly claim: SendClaim };
@@ -73,8 +83,17 @@ type OwnerWaiter = { resolve: () => void; reject: (error: unknown) => void };
 
 const OWNER_TIMEOUT_MS = 15_000;
 
-export const afterOwner = <T>(wait: Promise<void> | null, run: () => Promise<T>): Promise<T> =>
+const afterOwner = <T>(wait: Promise<void> | null, run: () => Promise<T>): Promise<T> =>
 	wait ? wait.then(run) : run();
+
+const firstPageOf = (threadId: string) => ({
+	threadId,
+	paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
+	streamArgs: { kind: 'list' as const, startOrder: 0 }
+});
+
+const isRefusedWith = (error: unknown, ...codes: SupportErrorCode[]): boolean =>
+	error instanceof ConvexError && codes.includes(error.data?.code);
 
 const conversationChanged = () => Effect.fail(new Error('Support conversation changed'));
 
@@ -124,7 +143,12 @@ export class SupportConversation implements ChatSessionPort {
 	});
 	readonly #acquisition = new KeyedAcquisition<SupportScope, string>(sameScope);
 	readonly #ownerWaiters: OwnerWaiter[] = [];
-	#requestOwner: (() => Promise<void>) | null = null;
+	#requestOwner: (() => Promise<string | null>) | null = null;
+	#onThreadReplaced: ((gone: string, threadId: string) => void) | null = null;
+	readonly #emptyThreads = new SvelteSet<string>();
+	#watchedThread: string | null = null;
+	#stopWatching: () => void = () => {};
+	#replacement: ThreadReplacement | null = null;
 	#wait: AcquisitionWait = AcquisitionWait.None();
 
 	constructor(
@@ -184,17 +208,24 @@ export class SupportConversation implements ChatSessionPort {
 		for (const waiter of waiters) waiter.resolve();
 	}
 
-	setOwnerRequest(request: () => Promise<void>): void {
+	setOwnerRequest(request: () => Promise<string | null>): void {
 		this.#requestOwner = request;
+	}
+
+	/** Hear that a thread is gone and which one takes its place, before a view shows it. */
+	setOnThreadReplaced(callback: (gone: string, threadId: string) => void): void {
+		this.#onThreadReplaced = callback;
 	}
 
 	whenOwned(): Promise<void> {
 		return this.ownerWait() ?? Promise.resolve();
 	}
 
-	ownerWait(): Promise<void> | null {
+	/** @param refusal asks again although the page still names an owner, and ends the wait if the cookie names the same one. */
+	private ownerWait(refusal?: unknown): Promise<void> | null {
 		const request = this.#requestOwner;
-		if (this.userId || !request) return null;
+		const refused = this.userId;
+		if ((refused && !refusal) || !request) return null;
 		const owned = new Promise<void>((resolve, reject) => {
 			this.#ownerWaiters.push({ resolve, reject });
 		});
@@ -202,7 +233,11 @@ export class SupportConversation implements ChatSessionPort {
 			() => this.#rejectOwnerWaiters(new Error('Support owner not established')),
 			OWNER_TIMEOUT_MS
 		);
-		request().catch((error: unknown) => this.#rejectOwnerWaiters(error));
+		request()
+			.then((owner) => {
+				if (owner && owner === refused) throw refusal;
+			})
+			.catch((error: unknown) => this.#rejectOwnerWaiters(error));
 		return owned.finally(() => clearTimeout(timeout));
 	}
 
@@ -369,6 +404,116 @@ export class SupportConversation implements ChatSessionPort {
 		this.threadGeneration++;
 	}
 
+	/** Open the unused thread of the current owner, or of the next one when the session is gone. */
+	openWarmThread(client: ConvexClient): Promise<WarmThread> {
+		const open = () =>
+			client.mutation(api.support.threads.getOrCreateWarmThread, {
+				pageUrl: typeof window !== 'undefined' ? window.location.href : undefined
+			});
+		return afterOwner(this.ownerWait(), open).catch((error: unknown) => {
+			const owned = isRefusedWith(error, 'SUPPORT_AUTHENTICATION_REQUIRED')
+				? this.ownerWait(error)
+				: null;
+			if (!owned) throw error;
+			return owned.then(open);
+		});
+	}
+
+	/** Record what the messages query answered. A lost owner makes the query fail, so its last answer stays. */
+	noteMessages(threadId: string, { page }: Pick<MessagesQueryResponse, 'page'>): void {
+		if (page.every(({ metadata }) => metadata?.optimistic)) this.#emptyThreads.add(threadId);
+		else this.#emptyThreads.delete(threadId);
+	}
+
+	#watchUntilUsed(threadId: string): void {
+		this.#stopWatching();
+		if (this.#watchedThread) this.#emptyThreads.delete(this.#watchedThread);
+		this.#watchedThread = threadId;
+		const stop = this.client?.onUpdate(
+			api.support.messages.listMessages,
+			firstPageOf(threadId),
+			(messages) => {
+				this.noteMessages(threadId, messages);
+				if (!this.#emptyThreads.has(threadId)) this.#stopWatching();
+			},
+			() => {}
+		);
+		this.#stopWatching = () => {
+			stop?.();
+			this.#stopWatching = () => {};
+		};
+	}
+
+	/** Ends the subscription. A send still on its way keeps what the last answer said about its thread. */
+	dispose(): void {
+		this.client = null;
+		this.#stopWatching();
+	}
+
+	/**
+	 * Whether the server refused `threadId` for good and a new thread loses no
+	 * conversation: the thread no longer exists, or this tab knows it as empty
+	 * and its owner is no longer the one this browser has.
+	 */
+	#isGone(threadId: string, error: unknown): boolean {
+		return (
+			isRefusedWith(error, 'SUPPORT_THREAD_NOT_FOUND') ||
+			(this.#emptyThreads.has(threadId) &&
+				isRefusedWith(error, 'SUPPORT_AUTHENTICATION_REQUIRED', 'SUPPORT_THREAD_FORBIDDEN'))
+		);
+	}
+
+	/** Every message refused by the same gone thread goes to the same new one. */
+	#replacementFor(client: ConvexClient, gone: string): ThreadReplacement {
+		if (this.#replacement?.gone !== gone) {
+			this.#replacement = { gone, thread: this.openWarmThread(client) };
+		}
+		return this.#replacement;
+	}
+
+	#sendToReplacement(
+		client: ConvexClient,
+		epoch: number,
+		conversation: ChatConversation,
+		gone: string,
+		refusal: unknown,
+		dispatch: (threadId: string) => Effect.Effect<void, unknown>
+	): Effect.Effect<SupportSendResult, unknown> {
+		return Effect.gen({ self: this }, function* () {
+			if (!isChatSessionCurrent(epoch)) return yield* Effect.fail(refusal);
+			const replacement = this.#replacementFor(client, gone);
+			return yield* Effect.gen({ self: this }, function* () {
+				const thread = yield* mutate(() => replacement.thread);
+				if (!isChatSessionCurrent(epoch)) return yield* Effect.fail(refusal);
+				yield* dispatch(thread.threadId);
+				if (isChatSessionCurrent(epoch)) this.#adoptReplacement(conversation, gone, thread);
+				return { threadId: thread.threadId, threadCreated: true };
+			}).pipe(
+				Effect.tapError(() =>
+					Effect.sync(() => {
+						if (this.#replacement === replacement) this.#replacement = null;
+					})
+				)
+			);
+		});
+	}
+
+	/** Move the conversation once its new thread holds the message, so a refused text returns to the view it left. */
+	#adoptReplacement(conversation: ChatConversation, gone: string, thread: WarmThread): void {
+		if (conversation.threadId !== gone) return;
+		conversation.replace(thread.threadId);
+		this.#onThreadReplaced?.(gone, thread.threadId);
+		if (this.#conversation !== conversation) return;
+		this.threadId = thread.threadId;
+		this.threadAgentName = undefined;
+		this.isHandedOff = false;
+		this.assignedAdmin = undefined;
+		this.notificationEmail = thread.notificationEmail ?? null;
+		if (this.navigation.currentView !== 'overview') {
+			this.navigation.emitThreadChange(thread.threadId);
+		}
+	}
+
 	/**
 	 * Return the active thread or acquire one with a single in-flight mutation.
 	 * A completion is adopted only by the session/view that requested it.
@@ -379,12 +524,9 @@ export class SupportConversation implements ChatSessionPort {
 		const scope = this.#scope();
 		const conversation = this.#conversation;
 		return this.#acquisition.acquire(scope, () =>
-			afterOwner(this.ownerWait(), () =>
-				client.mutation(api.support.threads.getOrCreateWarmThread, {
-					pageUrl: typeof window !== 'undefined' ? window.location.href : undefined
-				})
-			).then((result) => {
+			this.openWarmThread(client).then((result) => {
 				if (!this.#admits(scope)) return result.threadId;
+				this.#watchUntilUsed(result.threadId);
 				if (conversation.threadId === null) conversation.assign(result.threadId);
 				if (!this.threadId) {
 					this.threadId = result.threadId;
@@ -449,44 +591,55 @@ export class SupportConversation implements ChatSessionPort {
 					this.navigation.showChat();
 				}
 
-				const queryArgs: ListMessagesArgs = {
-					threadId,
-					paginationOpts: { numItems: CHAT_PAGE_SIZE, cursor: null },
-					streamArgs: { kind: 'list' as const, startOrder: 0 }
-				};
-
 				if (!this.#admits(scope)) return yield* conversationChanged();
 				this.#endWait(claim);
+				const dispatch = (sentThreadId: string) => {
+					const queryArgs: ListMessagesArgs = firstPageOf(sentThreadId);
+					return mutate(() =>
+						client.mutation(
+							api.support.messages.sendMessage,
+							{
+								threadId: sentThreadId,
+								prompt: trimmedPrompt,
+								fileIds: options?.fileIds?.length ? options.fileIds : undefined,
+								// Read per message because the thread keeps only the route
+								// captured before its first message.
+								pageUrl: normalizeSupportPageRoute(
+									typeof window !== 'undefined' ? window.location.pathname : undefined
+								),
+								// The bundle this tab runs, which a stale tab keeps after a deploy.
+								appVersion: version
+							},
+							{
+								optimisticUpdate: createOptimisticUpdate(
+									api.support.messages.listMessages,
+									queryArgs,
+									'user',
+									trimmedPrompt,
+									{
+										attachments: options?.attachments?.length ? options.attachments : undefined
+									}
+								)
+							}
+						)
+					).pipe(Effect.asVoid);
+				};
 				const sentThreadId = threadId;
-				yield* mutate(() =>
-					client.mutation(
-						api.support.messages.sendMessage,
-						{
-							threadId: sentThreadId,
-							prompt: trimmedPrompt,
-							fileIds: options?.fileIds?.length ? options.fileIds : undefined,
-							// Read per message because the thread keeps only the route
-							// captured before its first message.
-							pageUrl: normalizeSupportPageRoute(
-								typeof window !== 'undefined' ? window.location.pathname : undefined
-							),
-							// The bundle this tab runs, which a stale tab keeps after a deploy.
-							appVersion: version
-						},
-						{
-							optimisticUpdate: createOptimisticUpdate(
-								api.support.messages.listMessages,
-								queryArgs,
-								'user',
-								trimmedPrompt,
-								{
-									attachments: options?.attachments?.length ? options.attachments : undefined
-								}
-							)
-						}
+				return yield* dispatch(sentThreadId).pipe(
+					Effect.as({ threadId: sentThreadId, threadCreated }),
+					Effect.catch((refusal) =>
+						this.#isGone(sentThreadId, refusal)
+							? this.#sendToReplacement(
+									client,
+									scope.epoch,
+									conversation,
+									sentThreadId,
+									refusal,
+									dispatch
+								)
+							: Effect.fail(refusal)
 					)
 				);
-				return { threadId: sentThreadId, threadCreated };
 			});
 
 			const settle = (exit: Exit.Exit<SupportSendResult, unknown>) => {
@@ -515,6 +668,7 @@ export class SupportConversation implements ChatSessionPort {
 	forgetChatSession(): void {
 		this.#ownership.supersede();
 		this.operationRevision++;
+		this.#replacement = null;
 		this.#acquisition.invalidate();
 		this.#wait = AcquisitionWait.None();
 		this.isSending = false;
