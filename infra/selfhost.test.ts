@@ -12,7 +12,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WEB_ROOT } from './app.ts';
-import { INFRA_ROOT } from './deploy.ts';
+import { INFRA_ROOT } from './alchemy-cli.ts';
 import { PRODUCT } from './product.ts';
 import { PLANTED_FAILURE, START_NOT_RUNNING } from './planted-migration.ts';
 import { NOTE_DASH } from './tests/alchemy-lines.ts';

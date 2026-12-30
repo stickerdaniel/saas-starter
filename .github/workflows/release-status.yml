@@ -1,0 +1,45 @@
+name: Release Status
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Report commits on main that wait for production longer than this many hours; empty means 24
+        type: string
+        default: ''
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  waiting:
+    name: Report waiting changes
+    if: vars.DEPLOY_STAGING != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: release-status
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      deployments: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Install deploy tool dependencies
+        working-directory: infra
+        run: bun install --frozen-lockfile
+      - name: Compare main with the last promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOURS: ${{ inputs.hours }}
+        run: bun infra/waiting.ts

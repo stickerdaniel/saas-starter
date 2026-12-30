@@ -84,6 +84,8 @@ async function entryRuns(): Promise<{ alchemy: Run }> {
 		engineHas: () => true,
 		pullRequest: async () => ({ open: true, headSha: SHA }),
 		remoteTip: async () => SHA,
+		liveRelease: async () => undefined,
+		contains: () => true,
 		run: async (command, options) => {
 			runs.push({ command, ...options });
 			return 0;

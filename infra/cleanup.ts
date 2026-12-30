@@ -1,8 +1,16 @@
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ALCHEMY_CLI, ENTRY_ENV, INFRA_ROOT } from './deploy.ts';
+import {
+	ALCHEMY_CLI,
+	alchemyState,
+	ENTRY_ENV,
+	INFRA_ROOT,
+	recordedEntries,
+	stateList,
+	type StateList
+} from './alchemy-cli.ts';
 import { convexProjectId, required } from './inputs.ts';
-import { CLOUDFLARE_API, isRecord, STATE_READ_ENV, stateJson } from './probe.ts';
+import { CLOUDFLARE_API, isRecord } from './probe.ts';
 import {
 	connectEngine,
 	engineObjects,
@@ -30,7 +38,7 @@ const SWEEP_INTERVAL_MS = 2_000;
 export interface CleanupDeps {
 	readonly env: NodeJS.ProcessEnv;
 	readonly pullRequestOpen: (number: number) => Promise<boolean>;
-	readonly stateList: (path: string) => Promise<readonly string[]>;
+	readonly stateList: StateList;
 	readonly readState: (path: string) => Promise<unknown>;
 	readonly destroy: (stage: string) => Promise<number>;
 	readonly workerStatus: (name: string) => Promise<number>;
@@ -69,16 +77,11 @@ function expiryDays(value: string | undefined): number {
 	return Number(value);
 }
 
-async function recordedEntries(deps: CleanupDeps): Promise<readonly string[]> {
-	const roots = await deps.stateList('');
-	return roots.some((entry) => entry.trim() === `${STACK_NAME}/`) ? deps.stateList(STACK_NAME) : [];
-}
-
 const recordedStages = async (deps: CleanupDeps) =>
-	recordedPullRequests(await recordedEntries(deps));
+	recordedPullRequests(await recordedEntries(deps.stateList));
 
 const recordedNames = async (deps: CleanupDeps) =>
-	(await recordedEntries(deps)).map((entry) =>
+	(await recordedEntries(deps.stateList)).map((entry) =>
 		entry.trim().replace(/\/$/, '').replace(`${STACK_NAME}/`, '')
 	);
 
@@ -235,19 +238,6 @@ export async function cleanup(args: readonly string[], deps: CleanupDeps): Promi
 	throw new Error('Pass stages, destroy or host.');
 }
 
-async function alchemy(env: NodeJS.ProcessEnv, args: readonly string[]) {
-	const child = Bun.spawn([...ALCHEMY_CLI, ...args], {
-		cwd: INFRA_ROOT,
-		env: { ...env, ...ENTRY_ENV, ...STATE_READ_ENV },
-		stdin: 'ignore',
-		stdout: 'pipe',
-		stderr: 'inherit'
-	});
-	const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-	if (code !== 0) throw new Error(`alchemy ${args.slice(0, 2).join(' ')} exited with ${code}.`);
-	return stdout;
-}
-
 async function getJson(url: string, token: string, service: string): Promise<unknown> {
 	const response = await fetch(url, {
 		headers: { accept: 'application/json', authorization: `Bearer ${token}` },
@@ -270,11 +260,8 @@ export const processDeps = (env: NodeJS.ProcessEnv): CleanupDeps => ({
 			throw new Error(`GitHub named no state for pull request ${number}.`);
 		return state === 'open';
 	},
-	stateList: async (path) =>
-		(await alchemy(env, ['state', 'ls', ...(path ? [path] : [])]))
-			.split('\n')
-			.filter((line) => line.trim() !== ''),
-	readState: async (path) => stateJson(path, await alchemy(env, ['state', 'read', path])),
+	stateList: stateList(env),
+	readState: (path) => alchemyState(env, path, false),
 	destroy: async (stage) =>
 		Bun.spawn([...ALCHEMY_CLI, 'destroy', '--stage', stage, '--yes'], {
 			cwd: INFRA_ROOT,

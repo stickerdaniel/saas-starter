@@ -96,6 +96,8 @@ Any caller can register a client through dynamic client registration without sig
 
 The consent page shows the name the client chose at registration, or "An app" when it chose none.
 
+The page also shows the destination of the access: the host of the redirect address, or "An app on this device" for loopback addresses and app schemes. A client whose registered addresses lead to one destination gets the page once, and a loopback address may change its port. A client with several destinations gets the page on every new connection, and `prompt=none` answers `consent_required`. When the person allows fewer permissions there, earlier connections of that client that hold more cannot renew and have to connect again. An address whose scheme opens a website, such as `googlechromes://` or `intent://`, gets no consent.
+
 ## Long-running tools
 
 Convex cloud sends no response header before the first byte of the body, so a client's header timeout covers the whole run of a tool. A slow tool can meet that timeout. Put a long operation into one tool that starts it and one tool that reads its state.
