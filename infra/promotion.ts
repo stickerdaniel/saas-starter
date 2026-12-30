@@ -100,7 +100,8 @@ export interface History {
 		firstParent?: boolean
 	) => readonly string[];
 	readonly addedFiles: (from: string, to: string) => readonly string[];
-	readonly landed: (excluded: string) => readonly Landed[];
+	readonly firstParent: (commit: string) => string | undefined;
+	readonly landed: (excluded: string | undefined) => readonly Landed[];
 }
 
 export interface Landed {
@@ -151,15 +152,18 @@ export function gitHistory(cwd: string, main = 'HEAD'): History {
 			),
 		addedFiles: (from, to) =>
 			lines('diff', '--no-renames', '--name-only', '--diff-filter=A', from, to),
-		landed: (excluded) =>
-			lines('log', '--first-parent', '--reverse', '--format=%H %ct %P', main, '--not', excluded)
+		firstParent: (commit) => lines('log', '-1', '--format=%P', commit)[0]?.split(' ')[0],
+		landed: (excluded) => {
+			const known = excluded ? [`^${excluded}`] : [];
+			return lines('log', '--first-parent', '--reverse', '--format=%H %ct %P', main, ...known)
 				.map((line) => line.split(' ') as [string, string, ...string[]])
 				.filter(
 					([sha, , before, ...merged]) =>
 						merged.length === 0 ||
-						lines('rev-list', '--no-merges', sha, '--not', before!, excluded).length > 0
+						lines('rev-list', '--no-merges', sha, `^${before}`, ...known).length > 0
 				)
-				.map(([sha, seconds]) => ({ sha, at: Number(seconds) * 1000 }))
+				.map(([sha, seconds]) => ({ sha, at: Number(seconds) * 1000 }));
+		}
 	};
 }
 
@@ -326,11 +330,12 @@ interface PullRequest {
 	readonly title: string;
 	readonly html_url: string;
 	readonly merged_at: string | null;
+	readonly base: { readonly repo: { readonly full_name: string } };
 }
 
 export const mergedPullRequests = async (commit: string) =>
 	(await github<PullRequest[]>(`/repos/${repository()}/commits/${commit}/pulls`)).filter(
-		(pull) => pull.merged_at !== null
+		(pull) => pull.merged_at !== null && pull.base.repo.full_name === repository()
 	);
 
 async function pullRequestsOf(commits: readonly string[]): Promise<PullRequest[]> {

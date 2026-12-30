@@ -52,6 +52,7 @@ let github: {
 	records: Deployment[];
 	issues: Issue[];
 	pulls: Map<string, number>;
+	original: string | undefined;
 	mergers: Map<number, { login: string; type: string }>;
 	broken: RegExp | undefined;
 };
@@ -100,9 +101,20 @@ function answer(url: URL, init: RequestInit): unknown {
 		expect(url.searchParams.get('creator')).toBe(BOT);
 		return github.issues.filter(({ state }) => state === url.searchParams.get('state'));
 	}
-	if (route.startsWith('pulls/')) return { merged_by: github.mergers.get(id) ?? null };
+	if (route.startsWith('pulls/'))
+		return github.original
+			? Response.json({ message: 'Not Found' }, { status: 404 })
+			: { merged_by: github.mergers.get(id) ?? null };
 	const pull = github.pulls.get(/^commits\/(\w+)\/pulls$/.exec(route)?.[1] ?? '');
-	return pull === undefined ? [] : [{ number: pull, merged_at: '2026-12-29T17:42:32Z' }];
+	return pull === undefined
+		? []
+		: [
+				{
+					number: pull,
+					merged_at: '2026-12-29T17:42:32Z',
+					base: { ref: 'main', repo: { full_name: github.original ?? REPOSITORY } }
+				}
+			];
 }
 
 const PERSON = { login: 'octocat', type: 'User' };
@@ -117,6 +129,7 @@ beforeEach(() => {
 			[line.merged, 3],
 			[line.next, 4]
 		]),
+		original: undefined,
 		mergers: new Map([2, 3, 4].map((number) => [number, PERSON])),
 		broken: undefined
 	};
@@ -190,6 +203,16 @@ describe('commits that wait for production', () => {
 	});
 });
 
+describe('a fork on GitHub', () => {
+	it('lists commits of the original without its pull requests', async () => {
+		github.original = 'upstream/repo';
+		await check(1000);
+		expect(listed()).toEqual([line.unfinished, line.merged, line.next]);
+		expect(github.issues[0]?.body).not.toContain('#');
+		expect(github.issues[0]?.assignees).toEqual([]);
+	});
+});
+
 describe('the live commit', () => {
 	it('is the newest production record that succeeded', async () => {
 		github.records.push(
@@ -213,6 +236,12 @@ describe('before the first promotion', () => {
 		await check(1000);
 		expect(listed()).toEqual([line.unfinished, line.merged, line.next]);
 		expect(github.issues[0]?.body).toContain('No promotion is recorded yet');
+	});
+
+	it('counts a merge commit that is the first on staging', async () => {
+		github.records = [record('staging', line.merged)];
+		await check(1000);
+		expect(listed()).toEqual([line.merged, line.next]);
 	});
 
 	it('counts the root commit of a new project', async () => {

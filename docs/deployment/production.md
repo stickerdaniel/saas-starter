@@ -33,7 +33,7 @@ Staging is a stage of its own with a production build, its own web app and its o
 
 1. Choose the environment. With the Worker target, `preview` works. A self-hosted production needs an environment `staging` of its own ([Staging on a Docker host](self-hosted.md#staging-on-a-docker-host)). `production` is refused.
 2. Keep `SITE_URL` out of the repository variables. Staging would otherwise report the address of production. Without the variable, the Worker answers on `https://<name>-staging.<WORKERS_SUBDOMAIN>.workers.dev`. Keep the PostHog and Sentry values out of them too, and out of the named environment unless they name projects of staging: its build takes the values it finds, and its events would land in the project of production.
-3. Set the variable: `gh variable set DEPLOY_STAGING --body preview`.
+3. Enable issues in the repository, because [`Release Status`](#waiting-changes) reports waiting commits there. Then set the variable: `gh variable set DEPLOY_STAGING --body preview`.
 4. Merge a change. The first deploy creates the backend and stops with `Missing required Convex environment variables: ...`. Set the listed variables on the deployment `staging`, without `AUTH_E2E_TEST_SECRET` and `PREVIEW_ADMIN_PASSWORD`, then rerun the job.
 5. Create the first admin as in [First Admin](#first-admin), on Convex Cloud with `--deployment staging` in place of `--prod`. When the environment names another Convex project than your checkout, write `--deployment <project-slug>:staging`.
 
@@ -60,7 +60,7 @@ A promotion whose probe failed is live without a record under Deployments. `/_ap
 
 The workflow [`Release Status`](../../.github/workflows/release-status.yml) runs every 6 hours and after each promotion. It compares `main` with the last record of `production` under Deployments, so a promotion whose probe failed still counts as waiting. When a commit waits longer than 24 hours, it opens the issue `Merged changes wait for production`, which lists the waiting commits with their pull requests and links `Promote`. The issue goes to the person who merged the oldest of them. A later run updates the list, and closes the issue once no commit waits longer than the limit. For another limit, run `gh workflow run release-status.yml -f hours=<number>`.
 
-Before the first promotion, the count starts at the first commit on staging. While neither staging nor production has a recorded deploy, the workflow reports nothing.
+Before the first promotion, the list starts at the first recorded staging deploy, so commits that landed before it are missing. While neither staging nor production has a recorded deploy, the workflow reports nothing.
 
 ### Urgent fix
 

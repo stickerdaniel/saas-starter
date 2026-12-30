@@ -86,14 +86,14 @@ function describe(
 }
 
 export async function reportWaiting(
-	history: Pick<History, 'landed'>,
+	history: Pick<History, 'firstParent' | 'landed'>,
 	hours: number,
 	now: number
 ): Promise<string> {
 	const live = await lastPromotion();
-	const first = live ? undefined : await firstOnStaging();
-	if (!live && !first) return 'No deploy to staging or production is recorded yet.';
-	const waiting = history.landed(live ?? `${first}^@`);
+	const start = live ?? (await firstOnStaging());
+	if (!start) return 'No deploy to staging or production is recorded yet.';
+	const waiting = history.landed(live ?? history.firstParent(start));
 	const reports = await openReports();
 	const oldest = waiting[0];
 	if (!oldest || now - oldest.at <= hours * HOUR) {

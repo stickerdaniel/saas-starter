@@ -411,7 +411,8 @@ describe('the summary', () => {
 			number,
 			title: `Change ${number}`,
 			html_url: `https://github.com/${REPOSITORY}/pull/${number}`,
-			merged_at: merged ? '2026-12-29T17:42:32Z' : null
+			merged_at: merged ? '2026-12-29T17:42:32Z' : null,
+			base: { ref: 'main', repo: { full_name: REPOSITORY } }
 		});
 		github.pulls.set(line.live, [pull(1)]);
 		github.pulls.set(line.unfinished, [pull(2), pull(9, false)]);
