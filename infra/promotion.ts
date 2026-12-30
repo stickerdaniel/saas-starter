@@ -335,13 +335,13 @@ interface PullRequest {
 
 export const mergedPullRequests = async (commit: string) =>
 	(await github<PullRequest[]>(`/repos/${repository()}/commits/${commit}/pulls`)).filter(
-		(pull) => pull.merged_at !== null && pull.base.repo.full_name === repository()
+		(pull) => pull.merged_at !== null
 	);
 
 async function pullRequestsOf(commits: readonly string[]): Promise<PullRequest[]> {
-	const found = new Map<number, PullRequest>();
+	const found = new Map<string, PullRequest>();
 	for (const commit of commits)
-		for (const pull of await mergedPullRequests(commit)) found.set(pull.number, pull);
+		for (const pull of await mergedPullRequests(commit)) found.set(pull.html_url, pull);
 	return [...found.values()];
 }
 

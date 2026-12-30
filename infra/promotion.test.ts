@@ -406,14 +406,15 @@ describe('the comparison of the Convex functions', () => {
 });
 
 describe('the summary', () => {
+	const pull = (number: number, merged = true, base = REPOSITORY) => ({
+		number,
+		title: `Change ${number}`,
+		html_url: `https://github.com/${base}/pull/${number}`,
+		merged_at: merged ? '2026-12-29T17:42:32Z' : null,
+		base: { ref: 'main', repo: { full_name: base } }
+	});
+
 	it('names both commits, the merged pull requests between them and new migration files', async () => {
-		const pull = (number: number, merged = true) => ({
-			number,
-			title: `Change ${number}`,
-			html_url: `https://github.com/${REPOSITORY}/pull/${number}`,
-			merged_at: merged ? '2026-12-29T17:42:32Z' : null,
-			base: { ref: 'main', repo: { full_name: REPOSITORY } }
-		});
 		github.pulls.set(line.live, [pull(1)]);
 		github.pulls.set(line.unfinished, [pull(2), pull(9, false)]);
 		github.pulls.set(line.merged, [pull(3)]);
@@ -421,5 +422,13 @@ describe('the summary', () => {
 		for (const each of [line.live, line.unfinished, line.merged]) expect(text).toContain(each);
 		expect([...text.matchAll(/\[#(\d+)\]/g)].map((match) => match[1])).toEqual(['3', '2']);
 		expect(text).toContain('`packages/backend/confect/migrations/fill.ts`');
+	});
+
+	it('names pull requests of the original in a fork, also with a number the fork uses', async () => {
+		github.pulls.set(line.unfinished, [pull(2)]);
+		github.pulls.set(line.merged, [pull(2, true, 'upstream/repo')]);
+		const text = await summary(line.merged, at(line.live, line.unfinished), history);
+		expect(text).toContain(pull(2).html_url);
+		expect(text).toContain(pull(2, true, 'upstream/repo').html_url);
 	});
 });

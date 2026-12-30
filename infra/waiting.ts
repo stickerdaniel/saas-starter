@@ -48,7 +48,9 @@ async function withPullRequests(commits: readonly Landed[]): Promise<WaitingComm
 	for (const commit of commits)
 		found.push({
 			...commit,
-			pulls: (await mergedPullRequests(commit.sha)).map(({ number }) => number)
+			pulls: (await mergedPullRequests(commit.sha))
+				.filter(({ base }) => base.repo.full_name === repository())
+				.map(({ number }) => number)
 		});
 	return found;
 }
