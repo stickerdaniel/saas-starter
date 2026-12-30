@@ -560,11 +560,27 @@ describe.each([
 	});
 
 	it('counts the same tarball as published and uploads nothing', async () => {
-		const result = await runPublish(file, name, { integrity: integrityOf(TARBALL) });
+		const result = await runPublish(file, name, {
+			integrity: integrityOf(TARBALL),
+			commit: RUN_COMMIT
+		});
 
 		expect(result.status, result.stdout + result.stderr).toBe(0);
 		expect(result.uploads).toBe('');
 		expect(result.summary).toContain(`Already on npm with the same integrity: ${name}@1.2.3`);
+	});
+
+	it('stops at the same tarball from another commit', async () => {
+		const result = await runPublish(file, name, {
+			integrity: integrityOf(TARBALL),
+			commit: OTHER_COMMIT
+		});
+
+		expect(result.status).not.toBe(0);
+		expect(result.uploads).toBe('');
+		expect(result.stdout).toContain(
+			`::error::${name}@1.2.3 was published from ${OTHER_COMMIT}, this run is ${RUN_COMMIT}.`
+		);
 	});
 
 	it('stops at another tarball and names both integrities', async () => {

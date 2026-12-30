@@ -3,9 +3,9 @@ name: Publish eslint-plugin-saas-starter
 # A merge to main that sets a version npm does not have in
 # packages/eslint-plugin/package.json publishes it. A dispatch on main retries
 # a version that never reached npm. When a run stops during or after npm
-# publish, rerun its failed jobs or all jobs: the same tarball on npm counts as
-# published, another one fails, and the later jobs create the missing tag,
-# GitHub release and comments. The release job
+# publish, rerun its failed jobs or all jobs: the same tarball published from the
+# same commit counts as published, another one fails, and the later jobs create
+# the missing tag, GitHub release and comments. The release job
 # publishes the notes artifact of its own run, kept 90 days; the pack job's step
 # summary records its id and sha256. Once that run cannot be rerun, no release
 # comes from a later commit.
@@ -200,6 +200,15 @@ jobs:
             published="$(jq -r . <<<"$view")"
             [ "$published" = "$packed" ] || {
               echo "::error::npm has eslint-plugin-saas-starter@$VERSION with integrity $published, this run packed $packed. Release the change as a new version."
+              exit 1
+            }
+            published_commit="$(curl -fsSL --retry 3 --max-time 30 "https://registry.npmjs.org/-/npm/v1/attestations/eslint-plugin-saas-starter@$VERSION" |
+              jq -er '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit')" || {
+              echo "::error::Reading the npm provenance of eslint-plugin-saas-starter@$VERSION failed."
+              exit 1
+            }
+            [ "$published_commit" = "$GITHUB_SHA" ] || {
+              echo "::error::eslint-plugin-saas-starter@$VERSION was published from $published_commit, this run is $GITHUB_SHA. Rerun the run of that commit."
               exit 1
             }
             outcome="Already on npm with the same integrity:"
