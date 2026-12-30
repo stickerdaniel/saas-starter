@@ -53,6 +53,8 @@ describe('consentDestination', () => {
 			'x-safari-https://callback.example/oauth',
 			'opera-http://callback.example/oauth',
 			'opera-https://callback.example/oauth',
+			'onionhttps://callback.example/oauth',
+			'yandexbrowser-open-url://https%3A%2F%2Fcallback.example',
 			'firefox://open-url/?url=https%3A%2F%2Fcallback.example',
 			'microsoft-edge://callback.example/oauth',
 			'intent://callback.example/oauth',

@@ -32,17 +32,28 @@ const WEB_HANDLER_SCHEMES = new Set([
 ]);
 
 const BROWSER_SCHEMES = new Set([
+	'alook',
 	'brave',
 	'brave-beta',
 	'brave-nightly',
 	'ddgquicklink',
+	'dolphin',
 	'firefox',
+	'firefox-beta',
 	'firefox-focus',
+	'firefox-internal',
 	'firefox-klar',
 	'googlechrome',
+	'googlechrome-x-callback',
 	'googlechromes',
 	'intent',
-	'microsoft-edge'
+	'microsoft-edge',
+	'microsoft-edge-holographic',
+	'onionhttp',
+	'onionhttps',
+	'ucbrowser',
+	'vivaldi',
+	'yandexbrowser-open-url'
 ]);
 
 const opensWebsite = (protocol: string) => {
