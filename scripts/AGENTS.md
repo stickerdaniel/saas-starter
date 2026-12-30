@@ -41,7 +41,7 @@ Of the schema items, only `RUNTIME_ITEMS` in `apps/web/scripts/release/deploy-en
 
 ## Secret scan
 
-`scripts/secret-scan.ts` skips some files by name; the [decision record](../docs/decisions/2026-12-30-secret-scan.md#constraints) names the kinds. An entry in `.betterleaksignore` needs a human's approval.
+`scripts/secret-scan.ts` skips some files by name; `docs/decisions/2026-12-30-secret-scan.md` names the kinds. An entry in `.betterleaksignore` needs a human's approval.
 
 ## Generated assets
 

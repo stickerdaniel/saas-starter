@@ -1,5 +1,7 @@
 /**
- * Points Git at the committed hooks in `.husky/_`. `bun install` runs this file; `HUSKY=0` skips it.
+ * Points Git at the committed hooks in `.husky/_`. `bun install` and `bun run dev`
+ * run this file; `HUSKY=0` skips it. A project that the CLI created gets its repository after the
+ * install, so the install alone leaves it without hooks.
  *
  * All worktrees of a clone share `core.hooksPath`, and `bun install` on a branch that still has
  * husky sets it to `.husky/_`. The hooks stay at that path, so both kinds of branch agree on it.

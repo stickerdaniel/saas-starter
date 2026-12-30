@@ -38,6 +38,7 @@
 		"upstream:fork-point": "bun .agents/skills/upstream-sync/scripts/find-fork-point.ts",
 		"upstream:changes": "bun .agents/skills/upstream-sync/scripts/list-upstream-changes.ts",
 		"postinstall": "bun run --filter @repo/backend codegen && bun run --filter @repo/web codegen && bun run --filter @repo/emails build:emails",
+		"predev": "bun scripts/install-hooks.ts",
 		"dev": "bun run --cwd apps/web dev",
 		"check": "bun run check:scripts && bun run check:skills && bun run --filter './apps/*' --filter './packages/*' check",
 		"check:scripts": "tsc -p scripts/tsconfig.json && tsc -p tsconfig.json",

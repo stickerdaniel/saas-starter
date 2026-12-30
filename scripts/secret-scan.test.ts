@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isolatedGitEnv } from '../packages/tooling/src/git-context';
 import { readWorkflow } from './deploy-workflows';
+import manifest from '../package.json';
 import renovate from '../renovate.json';
 import { interpolate, type ExpressionValue } from './github-expression';
 import releases from './secret-scan.releases.json';
@@ -29,6 +30,7 @@ const COPIED = [
 const LETTERS_AND_DIGITS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const env = {
 	...isolatedGitEnv(),
+	HUSKY: undefined,
 	GIT_AUTHOR_NAME: 'test',
 	GIT_AUTHOR_EMAIL: 'test@localhost',
 	GIT_COMMITTER_NAME: 'test',
@@ -40,13 +42,14 @@ let clone: string;
 
 function run(cwd: string, command: string, args: readonly string[], extra: NodeJS.ProcessEnv = {}) {
 	const result = spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...env, ...extra } });
-	return { status: result.status, output: `${result.stdout}${result.stderr}` };
+	const { status, stdout, stderr } = result;
+	return { status, stdout, output: `${stdout}${stderr}` };
 }
 
 function git(cwd: string, ...args: string[]): string {
-	const { status, output } = run(cwd, 'git', args);
+	const { status, stdout, output } = run(cwd, 'git', args);
 	if (status !== 0) throw new Error(`git ${args.join(' ')} exited with ${status}: ${output}`);
-	return output.trim();
+	return stdout.trim();
 }
 
 function random(length: number, alphabet = LETTERS_AND_DIGITS): string {
@@ -193,6 +196,23 @@ describe('a commit in a second worktree without packages', () => {
 		expect(scan.output).toContain('SHA-256');
 	});
 });
+
+it.each(['dev', 'prepare'])(
+	'refuses a credential in a project whose repository is younger than its install, after bun run %s',
+	(script) => {
+		const { predev, prepare } = manifest.scripts;
+		writeFileSync(
+			join(clone, 'package.json'),
+			JSON.stringify({ scripts: { predev, prepare, dev: 'echo started' } })
+		);
+		const started = run(clone, 'bun', ['run', script]);
+		expect(started.status, started.output).toBe(0);
+		stage(clone, 'config.ts', `export const token = '${credential()}';\n`);
+		const commit = run(clone, 'git', ['commit', '--message', 'add']);
+		expect(commit.status, commit.output).not.toBe(0);
+		expect(commit.output).toContain('github-pat');
+	}
+);
 
 describe.skipIf(process.platform === 'win32')('the Secret Scan job', () => {
 	const steps = readWorkflow(ROOT, '.github/workflows/secret-scan.yml').jobs.scan?.steps ?? [];
