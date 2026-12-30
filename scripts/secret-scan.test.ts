@@ -205,7 +205,9 @@ describe.skipIf(process.platform === 'win32')('the Secret Scan job', () => {
 				String(interpolate(value, { github }))
 			])
 		);
-		return run(clone, 'bash', ['-e', '-c', step?.run ?? 'exit 99'], variables);
+		const script = join(directory, 'step.sh');
+		writeFileSync(script, step?.run ?? 'exit 99');
+		return run(clone, 'bash', ['-e', script], variables);
 	}
 
 	function pullRequest(commits: () => void) {
