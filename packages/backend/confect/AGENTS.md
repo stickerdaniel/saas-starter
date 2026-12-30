@@ -24,12 +24,7 @@ A table change goes into the table's file in `packages/backend/confect/tables/`.
 
 ## Required verification
 
-Run both after Convex or Convex-imported shared-code changes:
-
-```bash
-bun scripts/static-checks.ts <changed files...>
-bun run --filter @repo/backend check:convex
-```
+After a change in these directories, run `bun scripts/static-checks.ts <changed files...>`; it includes `check:convex`.
 
 Generated Convex bindings may change as a local backend side effect. Revert `_generated/**` churn unless regeneration is the intended change.
 

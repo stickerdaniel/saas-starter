@@ -144,7 +144,7 @@ A finished mechanical guard fails on the buggy revision for the same causal reas
 - `bun run --filter @repo/web check:agent`: one conversation of the app's chat agent with a scripted model on a throwaway local backend; required after an update of `@convex-dev/agent`, `ai` or `convex`
 - `bun run --filter @repo/web test:properties`: Bombadil property exploration of the local test stack; on demand and advisory
 - `bun run test` — complete test suite
-- `bun run --filter @repo/backend check:convex` — required after Convex or Convex-imported shared-code changes
+- `bun run --filter @repo/backend check:convex` — quick check while writing; required only when Convex code imports a changed file and no changed file is in `packages/backend/{convex,confect,convex-components}/`
 
 Check whether the development server is already running before starting another one.
 
