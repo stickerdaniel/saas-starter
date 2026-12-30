@@ -52,6 +52,38 @@ const harness = () => {
 	return { t, consent, recordUse, uses };
 };
 
+const signedIn = async (t: ReturnType<typeof harness>['t']) => {
+	const now = Date.now();
+	const user = (await t.mutation(components.betterAuth.adapter.create, {
+		input: {
+			model: 'user',
+			data: {
+				name: 'Ada',
+				email: 'ada@example.test',
+				emailVerified: true,
+				createdAt: now,
+				updatedAt: now
+			}
+		}
+	})) as { _id: string };
+	const session = (await t.mutation(components.betterAuth.adapter.create, {
+		input: {
+			model: 'session',
+			data: {
+				userId: user._id,
+				token: crypto.randomUUID(),
+				expiresAt: now + 60_000,
+				createdAt: now,
+				updatedAt: now
+			}
+		}
+	})) as { _id: string };
+	return {
+		userId: user._id,
+		caller: t.withIdentity({ subject: user._id, sessionId: session._id })
+	};
+};
+
 const row = (grant: string, lastUsedAt: number) => ({
 	userId: USER,
 	clientId: CLIENT,
@@ -118,6 +150,39 @@ describe('eraseUserGrants', () => {
 	});
 });
 
+describe('list', () => {
+	it.each([
+		['Chat\u200BGPT\u202E', 'Chat GPT'],
+		['\u200B\u3164', null]
+	])('returns the registered name %j as %j', async (registered, shown) => {
+		const { t } = harness();
+		const { userId, caller } = await signedIn(t);
+		await t.mutation(components.betterAuth.adapter.create, {
+			input: {
+				model: 'oauthClient',
+				data: { clientId: CLIENT, name: registered, redirectUris: ['https://app.example.test/cb'] }
+			}
+		});
+		await t.mutation(components.betterAuth.adapter.create, {
+			input: {
+				model: 'oauthConsent',
+				data: {
+					clientId: CLIENT,
+					userId,
+					referenceId: '0',
+					scopes: ['mcp:read'],
+					createdAt: START,
+					updatedAt: START
+				}
+			}
+		});
+		const { page } = await caller.query(api.oauth.connections.list, {
+			paginationOpts: { cursor: null, numItems: 10 }
+		});
+		expect(page.map(({ clientName }) => clientName)).toEqual([shown]);
+	});
+});
+
 describe('endpoint', () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();
@@ -127,32 +192,7 @@ describe('endpoint', () => {
 		vi.stubEnv('CONVEX_SITE_URL', 'https://deployment.example.test');
 		vi.stubEnv('MCP_PUBLIC_ORIGIN', 'https://mcp.example.test');
 		const { t } = harness();
-		const now = Date.now();
-		const user = (await t.mutation(components.betterAuth.adapter.create, {
-			input: {
-				model: 'user',
-				data: {
-					name: 'Ada',
-					email: 'ada@example.test',
-					emailVerified: true,
-					createdAt: now,
-					updatedAt: now
-				}
-			}
-		})) as { _id: string };
-		const session = (await t.mutation(components.betterAuth.adapter.create, {
-			input: {
-				model: 'session',
-				data: {
-					userId: user._id,
-					token: crypto.randomUUID(),
-					expiresAt: now + 60_000,
-					createdAt: now,
-					updatedAt: now
-				}
-			}
-		})) as { _id: string };
-		const caller = t.withIdentity({ subject: user._id, sessionId: session._id });
+		const { caller } = await signedIn(t);
 
 		const metadata = await t.fetch('/.well-known/oauth-protected-resource/mcp');
 		const { resource } = (await metadata.json()) as { resource: string };
