@@ -34,7 +34,7 @@ describe('consentDestination', () => {
 		'warp://mcp/oauth2callback',
 		'warppreview://mcp/oauth2callback',
 		'com.example.app:/oauth2redirect',
-		'com.example-company.app2://oauth/callback'
+		'com.example-company.app2:///oauth/callback'
 	])('names an app on this device for %s', (redirectUri) => {
 		expect(destinationOf(redirectUri).kind).toBe('device');
 	});
@@ -56,8 +56,11 @@ describe('consentDestination', () => {
 		'unlisted://oauth/callback',
 		'cursor-other://oauth/callback',
 		'my-cursor://oauth/callback',
-		'com.://oauth/callback',
-		'web+com.example.app://oauth/callback',
+		'com.:/oauth/callback',
+		'com.example.app://callback.example/oauth',
+		'com.example.app:/.//callback.example/oauth',
+		'com.example.app:callback',
+		'web+com.example.app:/oauth/callback',
 		'googlechromes://callback.example/oauth',
 		'mailto:someone@callback.example'
 	])('knows no destination for %s', (redirectUri) => {

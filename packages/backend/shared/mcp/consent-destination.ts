@@ -14,7 +14,8 @@ const KNOWN_APP_SCHEMES = new Set([
 	'warppreview'
 ]);
 
-const isReverseDomain = (scheme: string) => /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/.test(scheme);
+const isPrivateUse = ({ protocol, host, pathname }: URL) =>
+	/^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+:$/.test(protocol) && host === '' && /^\/(?!\/)/.test(pathname);
 
 function parseUrl(value: string): URL | null {
 	try {
@@ -33,7 +34,7 @@ function destinationOf(redirectUri: string): ConsentDestination {
 			? { kind: 'device', app: 'loopback' }
 			: { kind: 'hosted', host: url.host };
 	}
-	return KNOWN_APP_SCHEMES.has(scheme) || isReverseDomain(scheme)
+	return KNOWN_APP_SCHEMES.has(scheme) || isPrivateUse(url)
 		? { kind: 'device', app: scheme }
 		: { kind: 'unknown' };
 }
