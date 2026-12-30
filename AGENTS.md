@@ -75,7 +75,7 @@ bun run worktree <type/short-description>
 
 The command fetches and branches from remote trunk by default. Worktrees live beside the main checkout under `<repo>.worktrees/`; branch slashes are flattened only in the directory name. Use `--base` for intentional stacks, `--no-fetch` offline, and `--push-remote upstream` when contributing to another configured remote.
 
-Never use `EnterWorktree`. Prefix every later action with the absolute worktree path because command working directories do not persist. Before committing, run `git branch` and confirm the worktree branch. After a merge, run `bun run worktree:prune`; it safely removes confirmed-merged worktrees and branches and fast-forwards a clean local trunk.
+Never use `EnterWorktree`. Prefix every later action with the absolute worktree path because command working directories do not persist. Before committing, run `git branch` and confirm the worktree branch. After a merge, run `bun run worktree:prune`; it safely removes confirmed-merged worktrees and branches, fast-forwards a clean local trunk, and installs packages if a lockfile changed.
 
 The pre-commit hook intentionally runs only fast staged lint and the staged secret scan, so commit freely while iterating. Immediately before every push, including after a rebase or CI fix, run `bun scripts/static-checks.ts <all changed files...>` and do not push unless the full lint-and-types check passes.
 
