@@ -24,7 +24,7 @@ jobs:
         package: [create-saas-starter, eslint-plugin]
     steps:
       - name: Check the changelog fragment
-        uses: stickerdaniel/release-captain@d4332e6d5fb7ca3fa7e703ac4e4f4ad5a33d007d # v1.1.0
+        uses: stickerdaniel/release-captain@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
         with:
           check: fragment
           fragment-paths: packages/${{ matrix.package }}
