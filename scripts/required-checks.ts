@@ -65,6 +65,7 @@ export const ALWAYS_REPORTED_JOBS = [
 	'Lint & Format',
 	'Knip',
 	'Type Check',
+	'Secret Scan',
 	'Unit Tests',
 	'Upstream Report Tests',
 	'Regression Guard Verdict',

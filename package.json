@@ -16,7 +16,7 @@
 		"packages/*"
 	],
 	"scripts": {
-		"prepare": "husky",
+		"prepare": "bun scripts/install-hooks.ts",
 		"check:convex-compat": "bun scripts/static-checks.ts --scope compat",
 		"check:english": "bun scripts/check-english.ts",
 		"check:reduced-export": "bun scripts/check-reduced-export.ts",
@@ -76,7 +76,6 @@
 		"eslint-plugin-saas-starter": "workspace:*",
 		"eslint-plugin-svelte": "3.24.1",
 		"globals": "17.15.0",
-		"husky": "9.1.7",
 		"knip": "6.42.1",
 		"marked": "18.4.1",
 		"oxlint": "1.98.0",

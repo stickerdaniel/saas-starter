@@ -37,7 +37,15 @@ Of the schema items, only `RUNTIME_ITEMS` in `apps/web/scripts/release/deploy-en
 - `varlock run -- <cmd>` executes with validation and redaction.
 - `varlock codegen` regenerates SvelteKit environment types.
 - `varlock codegen --path .env-convex.schema` regenerates Convex environment types.
-- `varlock scan` checks for leaked values.
+- `varlock scan` checks for leaked values of the local env files. It finds nothing when no env file holds a value.
+
+## Secret scan
+
+`scripts/secret-scan.ts` finds credentials by pattern, for the pre-commit hook and the `Secret Scan` workflow. The hook runs it before `bun install`, so it imports built-in modules only. Every way to end without a finished scan exits non-zero.
+
+A test builds an invented credential at run time. An entry in `.betterleaksignore` is a suppression and needs a human's approval.
+
+Keep the hook at `.husky/_/pre-commit`: older branches install husky, which points the shared `core.hooksPath` there.
 
 ## Generated assets
 
