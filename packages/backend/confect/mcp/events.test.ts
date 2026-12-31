@@ -3,6 +3,7 @@
 import { MutationRunner, QueryRunner } from '@confect/server';
 import { convexTest } from 'convex-test';
 import { getFunctionName, type FunctionReference } from 'convex/server';
+import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
@@ -16,7 +17,7 @@ import refs from '../_generated/refs';
 import { convexModules, preloadModules } from '../convexTest.modules';
 import { McpAccess, type AccessDecision } from './access';
 import { mcpRoutes, type McpRoutesOptions } from './endpoint';
-import { defineEvent, MAX_ANSWER_BYTES } from './events';
+import { defineEvent, MAX_ANSWER_BYTES, MAX_EVENTS, POLL_INTERVAL } from './events';
 import { ListCommunityMessages } from './tools/community';
 
 const betterAuthModules = await preloadModules(
@@ -153,7 +154,9 @@ const setup = async ({
 		let page = await poll({ ...params, cursor });
 		batches.push(page.events.map(({ eventId }) => eventId));
 		while (page.hasMore) {
-			page = await poll({ ...params, cursor: page.cursor });
+			const { cursor: reached } = page;
+			page = await poll({ ...params, cursor: reached });
+			expect(page.cursor).not.toBe(reached);
 			batches.push(page.events.map(({ eventId }) => eventId));
 		}
 		return { batches, cursor: page.cursor };
@@ -210,7 +213,8 @@ describe('discovery', () => {
 							required: ['messageId', 'userId', 'preview']
 						})
 					})
-				]
+				],
+				_meta: discovered.body.result._meta
 			}
 		});
 	});
@@ -299,7 +303,7 @@ describe('poll', () => {
 		await publish(START + 10 * SECOND);
 		const recent = await publish(START + 90 * SECOND);
 		at(120);
-		const bounded = await poll({ cursor, maxAgeMs: 60 * SECOND });
+		const bounded = await poll({ cursor, maxAgeMs: 40 * SECOND });
 		expect(bounded.events.map(({ eventId }) => eventId)).toEqual([recent]);
 		expect(bounded.truncated).toBe(true);
 		const wide = await poll({ cursor, maxAgeMs: 120 * SECOND });
@@ -309,6 +313,67 @@ describe('poll', () => {
 			events: [],
 			truncated: false
 		});
+	});
+
+	it('returns every message to a client that always sends a maxAgeMs of one interval', async () => {
+		const { poll, publish } = await setup();
+		const interval = Duration.toSeconds(POLL_INTERVAL);
+		let { cursor } = await poll();
+		const published: string[] = [];
+		const received: string[] = [];
+		for (let second = 1; second <= 8 * interval; second += 1) {
+			at(second);
+			if (second <= 5 * interval) published.push(await publish(START + second * SECOND));
+			if (second % interval !== 0) continue;
+			const page = await poll({ cursor, maxAgeMs: interval * SECOND });
+			received.push(...page.events.map(({ eventId }) => eventId));
+			cursor = page.cursor;
+		}
+		expect(received).toEqual(published);
+	});
+
+	it('replays no message older than a day, whatever the cursor says', async () => {
+		const { poll, publish } = await setup();
+		const day = 24 * 60 * 60;
+		await publish(START - 2 * day * SECOND);
+		const recent = await publish(START - day * SECOND + 60 * SECOND);
+		const page = await poll({ cursor: JSON.stringify({ at: 0 }) });
+		expect(page.events.map(({ eventId }) => eventId)).toEqual([recent]);
+		expect(page.truncated).toBe(true);
+	});
+
+	it('reaches a match behind pages without one', async () => {
+		const rows = Array.from({ length: 2 * MAX_EVENTS + 1 }, (_, index) => index);
+		const match = rows.at(-1);
+		const filtered = defineEvent({
+			name: 'filtered.event',
+			title: 'Filtered',
+			description: 'Filtered',
+			reads: ListCommunityMessages,
+			arguments: { row: Schema.Finite },
+			payload: { row: Schema.Finite },
+			poll: (_functions, args, { after, limit }) => {
+				const rest = rows.filter((row) => after.row === undefined || row > Number(after.row[0]));
+				const read = rest.slice(0, limit);
+				const last = read.at(-1);
+				return Effect.succeed({
+					events: read
+						.filter((row) => row === args.row)
+						.map((row) => ({
+							position: { at: START, row: [row] },
+							eventId: String(row),
+							data: { row }
+						})),
+					next:
+						last === undefined || read.length === rest.length ? null : { at: START, row: [last] }
+				});
+			}
+		});
+		const { poll, drain } = await setup({ events: [filtered] });
+		const params = { name: 'filtered.event', arguments: { row: match } };
+		const { cursor } = await poll(params);
+		at(60);
+		expect((await drain(cursor, params)).batches).toEqual([[], [], [String(match)]]);
 	});
 
 	it('restarts from now with truncated for a cursor it cannot read', async () => {
@@ -338,7 +403,7 @@ describe('poll', () => {
 							eventId: String(row),
 							data: { blob }
 						})),
-					hasMore: false
+					next: null
 				})
 		});
 		const { send, poll, drain } = await setup({ events: [large] });

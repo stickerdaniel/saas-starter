@@ -10,6 +10,7 @@ import * as Tool from 'effect/ai/Tool';
 import type * as HttpServerRequest from 'effect/http/HttpServerRequest';
 import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import type { Unauthenticated } from '../../shared/effect/errors';
+import { MCP_SERVER } from '../../shared/mcp/server';
 import type refs from '../_generated/refs';
 import type { QueryRunner } from '../_generated/services';
 import { McpAccess, type McpPrincipal } from './access';
@@ -24,6 +25,7 @@ export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events';
  */
 export const SETTLE_TIME = Duration.seconds(20);
 export const POLL_INTERVAL = Duration.seconds(15);
+export const MAX_REPLAY = Duration.hours(24);
 export const MAX_EVENTS = 50;
 export const MAX_ANSWER_BYTES = 65_536;
 export const MAX_INTENT_LENGTH = 500;
@@ -34,13 +36,14 @@ export type EventWindow = {
 	readonly limit: number;
 };
 
+/** `next` is where the following page starts, `null` once the window is read to its end. */
 type EventPage<Payload> = {
 	readonly events: ReadonlyArray<{
 		readonly position: EventPosition;
 		readonly eventId: string;
 		readonly data: Payload;
 	}>;
-	readonly hasMore: boolean;
+	readonly next: EventPosition | null;
 };
 
 class InvalidArguments extends Data.TaggedError('InvalidArguments')<{ readonly message: string }> {}
@@ -117,7 +120,7 @@ export const defineEvent = <const Arguments extends Fields, const Payload extend
 			Effect.gen(function* () {
 				const intent = yield* decodeIntent(args).pipe(Effect.mapError(invalidArguments));
 				const decoded = yield* decodeArguments(args).pipe(Effect.mapError(invalidArguments));
-				if (window === undefined) return { events: [], hasMore: false };
+				if (window === undefined) return { events: [], next: null };
 				const page = yield* event.poll(functions, decoded, window);
 				const events = yield* Effect.forEach(page.events, (occurrence) =>
 					encodePayload(occurrence.data).pipe(
@@ -125,7 +128,7 @@ export const defineEvent = <const Arguments extends Fields, const Payload extend
 						Effect.map((data) => ({ ...occurrence, data: { ...data, ...intent } }))
 					)
 				);
-				return { events, hasMore: page.hasMore };
+				return { events, next: page.next };
 			})
 	};
 };
@@ -139,6 +142,11 @@ const EventsRequest = Schema.fromJsonString(
 		params: Schema.Record(Schema.String, Schema.Unknown)
 	})
 );
+
+const SERVER_META = {
+	'io.modelcontextprotocol/serverInfo': { name: MCP_SERVER.name, version: MCP_SERVER.version }
+};
+
 const decodeRequest = Schema.decodeUnknownOption(EventsRequest);
 
 const PollParams = Schema.Struct({
@@ -177,12 +185,13 @@ const poll = (functions: Functions, event: McpEvent, params: unknown) =>
 		const now = yield* Clock.currentTimeMillis;
 		const cursor = request.cursor ?? null;
 		const stored = cursor === null ? Option.none() : decodeCursor(cursor);
-		const floor = request.maxAgeMs === undefined ? -Infinity : now - request.maxAgeMs;
+		const before = now - Duration.toMillis(SETTLE_TIME);
+		const maxReplay = Duration.toMillis(MAX_REPLAY);
+		const floor = before - Math.min(request.maxAgeMs ?? maxReplay, maxReplay);
 		const resumed = Option.filter(stored, ({ at }) => at >= floor);
 		const after = Option.getOrElse(resumed, (): EventPosition => ({
 			at: Option.isSome(stored) ? floor : now
 		}));
-		const before = now - Duration.toMillis(SETTLE_TIME);
 		const page = yield* event
 			.poll(
 				functions,
@@ -199,26 +208,29 @@ const poll = (functions: Functions, event: McpEvent, params: unknown) =>
 			);
 
 		const events = [];
-		let position: EventPosition = after;
+		let next = page.next;
 		let bytes = 0;
-		for (const { position: reached, eventId, data } of page.events) {
+		let reached = after;
+		for (const { position, eventId, data } of page.events) {
 			const occurrence = {
 				eventId,
 				name: event.name,
-				timestamp: new Date(reached.at).toISOString(),
+				timestamp: new Date(position.at).toISOString(),
 				data
 			};
 			bytes += byteLength(occurrence);
-			if (events.length > 0 && bytes > MAX_ANSWER_BYTES) break;
+			if (events.length > 0 && bytes > MAX_ANSWER_BYTES) {
+				next = reached;
+				break;
+			}
 			events.push(occurrence);
-			position = reached;
+			reached = position;
 		}
-		const hasMore = page.hasMore || events.length < page.events.length;
 		return {
 			events,
-			cursor: encodeCursor(hasMore || after.at >= before ? position : { at: before }),
+			cursor: encodeCursor(next ?? (after.at < before ? { at: before } : after)),
 			truncated: cursor !== null && Option.isNone(resumed),
-			hasMore,
+			hasMore: next !== null,
 			nextPollMs: Duration.toMillis(POLL_INTERVAL)
 		};
 	});
@@ -295,7 +307,7 @@ export const answerEvents = (
 						HttpServerResponse.jsonUnsafe({
 							jsonrpc: '2.0',
 							id: rpc.id,
-							result: { resultType: 'complete', ...result }
+							result: { resultType: 'complete', ...result, _meta: SERVER_META }
 						})
 				})
 			)

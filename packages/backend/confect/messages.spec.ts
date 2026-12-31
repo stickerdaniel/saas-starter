@@ -22,7 +22,7 @@ const PublishedMessages = Schema.Struct({
 	messages: Schema.Array(
 		Schema.Struct({ position: EventPosition, messageId: Id('messages'), ...MessageFields })
 	),
-	hasMore: Schema.Boolean
+	next: Schema.NullOr(EventPosition)
 });
 
 const SentMessage = Schema.Struct({ messageId: Id('messages') });

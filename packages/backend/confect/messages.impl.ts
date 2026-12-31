@@ -199,17 +199,18 @@ export default GroupImpl.make(messages).pipe(
 						absoluteMaxRows: limit
 					})
 				);
+				const published = page.map((message) => ({
+					position: {
+						at: message.quotaSettledAt ?? after.at,
+						row: [message._creationTime, message._id]
+					},
+					messageId: message._id,
+					userId: message.userId,
+					body: message.body
+				}));
 				return {
-					messages: page.map((message) => ({
-						position: {
-							at: message.quotaSettledAt ?? after.at,
-							row: [message._creationTime, message._id]
-						},
-						messageId: message._id,
-						userId: message.userId,
-						body: message.body
-					})),
-					hasMore
+					messages: published,
+					next: hasMore ? (published.at(-1)?.position ?? null) : null
 				};
 			})
 		),

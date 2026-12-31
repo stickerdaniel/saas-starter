@@ -90,7 +90,7 @@ export const CommunityMessagePosted = defineEvent({
 		Effect.gen(function* () {
 			const { userId } = yield* McpPrincipal;
 			const queries = yield* QueryRunner;
-			const { messages, hasMore } = yield* queries
+			const { messages, next } = yield* queries
 				.runQuery(functions.internal.messages.publishedAs, { userId, ...window })
 				.pipe(Effect.catchTag('SchemaError', Effect.die));
 			return {
@@ -103,7 +103,7 @@ export const CommunityMessagePosted = defineEvent({
 						preview: Array.from(message.body).slice(0, PREVIEW_LENGTH).join('')
 					}
 				})),
-				hasMore
+				next
 			};
 		})
 });
