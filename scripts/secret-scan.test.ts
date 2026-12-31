@@ -124,7 +124,8 @@ describe('a commit in a second worktree without packages', () => {
 			() => `convex-self-hosted|01${random(64, '0123456789abcdef')}`
 		],
 		['Autumn live key', 'autumn-secret-key', () => `am_sk_live_${random(42)}`],
-		['Autumn test key', 'autumn-secret-key', () => `am_sk_test_${random(42)}`]
+		['Autumn test key', 'autumn-secret-key', () => `am_sk_test_${random(42)}`],
+		['Microsoft Entra client secret', 'entra-client-secret', () => `~${random(2)}8Q~${random(34)}`]
 	])('is refused with a bare %s', (_, rule, key) => {
 		install['this branch']();
 		const secret = key();
@@ -152,6 +153,24 @@ describe('a commit in a second worktree without packages', () => {
 		const commit = run(worktree, 'git', ['commit', '--message', 'add']);
 		expect(commit.status, commit.output).not.toBe(0);
 		expect(commit.output).toContain('github-pat');
+	});
+
+	it.each([
+		['passes', 'with a credential only the merged branch has', () => 'export const value = 3;\n'],
+		[
+			'is refused',
+			'with a credential in the resolved conflict',
+			() => `export const value = '${credential()}';\n`
+		]
+	])('%s as a merge %s', (verdict, _, resolution) => {
+		install['this branch']();
+		commitUnchecked(clone, 'merged.ts', `export const token = '${credential()}';\n`);
+		commitUnchecked(clone, 'config.ts', 'export const value = 1;\n');
+		commitUnchecked(worktree, 'config.ts', 'export const value = 2;\n');
+		expect(run(worktree, 'git', ['merge', 'main']).status).not.toBe(0);
+		stage(worktree, 'config.ts', resolution());
+		const commit = run(worktree, 'git', ['commit', '--no-edit']);
+		expect(commit.status === 0, commit.output).toBe(verdict === 'passes');
 	});
 
 	it('passes with a value whose fingerprint a human listed, and with no other', () => {
@@ -271,10 +290,10 @@ describe.skipIf(process.platform === 'win32')('the Secret Scan job', () => {
 		expect(output).toContain('github-pat');
 	});
 
-	it('fails for a credential in the message of a commit', () => {
+	it('fails for a credential in the message of a commit whose changes have another', () => {
 		const secret = credential();
 		const { status, output } = pullRequest(() => {
-			commitUnchecked(clone, 'config.ts', 'export const token = process.env.TOKEN;\n');
+			commitUnchecked(clone, 'config.ts', `export const token = '${credential()}';\n`);
 			git(clone, 'commit', '--quiet', '--no-verify', '--amend', '--message', `use ${secret}`);
 			commitUnchecked(clone, 'more.ts', 'export const more = 1;\n');
 		});
