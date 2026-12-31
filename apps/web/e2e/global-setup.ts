@@ -9,7 +9,8 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import 'varlock/auto-load';
-import { beginOwnedTestData } from './utils/owned-test-data';
+import { deleteOwnedRun } from './global-teardown';
+import { beginOwnedTestData, unfinishedLocalRuns } from './utils/owned-test-data';
 import { usesLocalTestBackend, waitForConvexUrl } from './utils/convex-url';
 import { localConvexStartupBudget } from '@repo/backend/scripts/local-convex-env.ts';
 import {
@@ -86,6 +87,21 @@ async function provisionSessionSigningKey(): Promise<void> {
 	console.log('[Setup] Session signing key ready');
 }
 
+async function deleteDataOfKilledRuns(convexUrl: string): Promise<void> {
+	for (const runId of unfinishedLocalRuns()) {
+		console.log(`[Setup] Deleting the data of the unfinished run ${runId}`);
+		try {
+			await deleteOwnedRun(runId, convexUrl);
+		} catch (cause) {
+			throw new Error(
+				`${cause instanceof Error ? cause.message : String(cause)}\n` +
+					'Start with an empty local test backend: RESET_LOCAL_BACKEND=true bun run test:e2e',
+				{ cause }
+			);
+		}
+	}
+}
+
 async function prepareRun(): Promise<void> {
 	const testSecret = process.env.AUTH_E2E_TEST_SECRET;
 
@@ -114,9 +130,11 @@ async function prepareRun(): Promise<void> {
 			? { timeoutMs: localConvexStartupBudget(process.env), secretArrivesLate: true }
 			: {}
 	);
+	const local = usesLocalTestBackend();
+	if (local) await deleteDataOfKilledRuns(convexUrl);
 
 	await provisionSessionSigningKey();
-	const runId = beginOwnedTestData();
+	const runId = beginOwnedTestData({ url: convexUrl, local });
 	console.log(`[Setup] Ownership ledger e2e/.auth/owned/${runId} ready`);
 }
 

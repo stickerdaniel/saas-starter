@@ -13,7 +13,9 @@ creates the `AUTH_E2E_TEST_SECRET` of that backend in
 `.convex/<state dir>.auth-e2e-test-secret`, and later runs read it there. A value in the
 shell or in `apps/web/.env.test` replaces it. The output of the server is in
 `.convex/.test-server.log`. When the server exits during a run, the run stops and shows the
-last lines. See
+last lines. A run that you kill leaves its list of created data in `e2e/.auth/owned/`, and the
+next local run deletes that data first. After a killed run against a deployed backend, the next
+run stops and prints the command that deletes its data. See
 `AGENTS.md` → Testing Guidelines → "Local e2e isolation".
 
 ## Targeting a developer-managed deployment

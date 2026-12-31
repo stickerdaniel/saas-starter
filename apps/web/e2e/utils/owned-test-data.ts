@@ -8,6 +8,10 @@
 // Global teardown reads every attempt file of the run, deletes exactly what they
 // list, and removes the directory only after a read-back finds nothing left.
 //
+// A killed run leaves its directory. The ID of a run on the local test backend
+// starts with `local-`, and the next local run deletes its data first. Any other
+// directory stops the next run, because it may list accounts of a deployed backend.
+//
 //   ownTestEmail(email, 'userEmails');          // before the sign-up request
 //   ownAnonymousSupportOwner(anonymousUserId);  // before the first support thread
 //   ownSupportThreads(created.threadIds);       // as soon as the IDs return
@@ -29,6 +33,7 @@ import * as Schema from 'effect/Schema';
 import { isAnonymousUser } from '@repo/backend/confect/utils/anonymousUser.ts';
 
 const RUN_ID_ENV = 'E2E_OWNERSHIP_RUN_ID';
+const LOCAL_RUN_PREFIX = 'local-';
 const root = join(process.cwd(), 'e2e', '.auth', 'owned');
 // The single-file ledger of earlier checkouts; a leftover one lists data no run cleaned.
 const legacyLedger = join(process.cwd(), 'e2e', '.auth', 'owned-test-data.json');
@@ -77,27 +82,49 @@ export function ownedRunId(): string | undefined {
 	return process.env[RUN_ID_ENV];
 }
 
-/**
- * Opens the run directory before any test writes. Fails while an earlier run's
- * directory remains: that run's cleanup did not finish, and its ledger is the
- * only record of what it left on the backend.
- */
-export function beginOwnedTestData(): string {
-	if (existsSync(legacyLedger))
-		throw new Error(
-			'Unfinished E2E cleanup: recover e2e/.auth/owned-test-data.json from an earlier checkout before starting another run'
-		);
-	const unfinished = existsSync(root)
+const backendUrlFile = (runId: string) => join(runDirectory(runId), 'backend-url');
+
+function unfinishedRuns(): string[] {
+	return existsSync(root)
 		? readdirSync(root, { withFileTypes: true })
 				.filter((entry) => entry.isDirectory())
 				.map((entry) => entry.name)
 		: [];
+}
+
+/** Runs on the local test backend of this checkout whose cleanup did not finish. */
+export function unfinishedLocalRuns(): string[] {
+	return unfinishedRuns().filter((runId) => runId.startsWith(LOCAL_RUN_PREFIX));
+}
+
+function recoveryCommand(runId: string): string {
+	const file = backendUrlFile(runId);
+	const url = existsSync(file) ? readFileSync(file, 'utf8') : '<PUBLIC_CONVEX_URL of that run>';
+	return `VARLOCK_ENV=test bun e2e/recover-owned-run.ts ${runId} ${url}`;
+}
+
+/**
+ * Opens the run directory before any test writes. Fails while the directory of an
+ * earlier run on a deployed backend remains: that run's cleanup did not finish, and
+ * its ledger is the only record of what it left there.
+ */
+export function beginOwnedTestData(backend: { url: string; local: boolean }): string {
+	if (existsSync(legacyLedger))
+		throw new Error(
+			'Unfinished E2E cleanup: recover e2e/.auth/owned-test-data.json from an earlier checkout before starting another run'
+		);
+	const unfinished = unfinishedRuns().filter((runId) => !runId.startsWith(LOCAL_RUN_PREFIX));
 	if (unfinished.length)
 		throw new Error(
-			`Unfinished E2E cleanup: recover e2e/.auth/owned/${unfinished.join(', ')} before starting another run`
+			[
+				'Unfinished E2E cleanup: a deployed backend may still hold the accounts of an earlier run.',
+				'Delete them with the AUTH_E2E_TEST_SECRET of that backend, in apps/web:',
+				...unfinished.map((runId) => `  ${recoveryCommand(runId)}`)
+			].join('\n')
 		);
-	const runId = randomUUID();
+	const runId = `${backend.local ? LOCAL_RUN_PREFIX : ''}${randomUUID()}`;
 	mkdirSync(runDirectory(runId), { recursive: true });
+	if (!backend.local) writeFileSync(backendUrlFile(runId), backend.url);
 	// Playwright starts workers after global setup, so they inherit this variable.
 	process.env[RUN_ID_ENV] = runId;
 	return runId;

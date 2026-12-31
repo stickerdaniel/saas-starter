@@ -266,10 +266,17 @@ export const createTestAdminUser = async (
 // sets across calls.
 const SUPPORT_THREAD_FIXTURE_BATCH = 25;
 
-// `count` creates several threads for pagination tests
+// `count` creates several threads for pagination tests. The admin list shows a thread only
+// with `isHandedOff: true`.
 export const createAnonymousSupportThread = async (
 	ctx: MutationCtx,
-	{ anonymousUserId, title, pageUrl, count = 1 }: typeof CreateAnonymousSupportThreadArgs.Type
+	{
+		anonymousUserId,
+		title,
+		pageUrl,
+		count = 1,
+		isHandedOff = false
+	}: typeof CreateAnonymousSupportThreadArgs.Type
 ) => {
 	if (!isAnonymousUser(anonymousUserId)) {
 		throw new Error('Invalid anonymous user ID');
@@ -296,7 +303,7 @@ export const createAnonymousSupportThread = async (
 			threadId,
 			userId: anonymousUserId,
 			status: 'open',
-			isHandedOff: false,
+			isHandedOff,
 			awaitingAdminResponse: true,
 			assignedTo: undefined,
 			priority: undefined,

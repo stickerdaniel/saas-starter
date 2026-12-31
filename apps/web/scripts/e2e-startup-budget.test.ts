@@ -14,7 +14,10 @@ vi.mock('../e2e/utils/convex-url', () => ({
 }));
 vi.mock('../e2e/utils/backend-readiness', () => ({ waitForBackendReady: vi.fn() }));
 vi.mock('../e2e/utils/preview-bypass', () => ({ getPreviewBypass: () => ({ headers: {} }) }));
-vi.mock('../e2e/utils/owned-test-data', () => ({ beginOwnedTestData: () => 'test-run' }));
+vi.mock('../e2e/utils/owned-test-data', () => ({
+	beginOwnedTestData: () => 'test-run',
+	unfinishedLocalRuns: () => []
+}));
 vi.mock('@repo/backend/scripts/test-backend-exit.ts', () => ({
 	testServerLogFile: () => '.convex/.test-server.log',
 	watchTestBackendExit: (onExit: (error: string) => void) => {
