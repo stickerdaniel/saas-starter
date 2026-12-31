@@ -264,11 +264,11 @@ describe('poll', () => {
 	it('holds a message back until every older stamp has committed', async () => {
 		const { poll, drain, publish } = await setup();
 		const { cursor } = await poll();
-		const early = await publish(START + 2 * SECOND);
-		at(17);
+		const early = await publish(START + 12 * SECOND);
+		at(30);
 		const pending = await poll({ cursor });
 		expect(pending.events).toEqual([]);
-		const late = await publish(START + SECOND);
+		const late = await publish(START + 10 * SECOND);
 		at(60);
 		expect((await drain(pending.cursor)).batches).toEqual([[late, early]]);
 	});
@@ -392,8 +392,8 @@ describe('errors', () => {
 		['another revision header', { 'mcp-protocol-version': '2025-11-25' }, -32020]
 	])('refuses %s with HTTP 400', async (_label, headers, code) => {
 		const { send, reads } = await setup();
-		const { status, body } = await send('events/poll', { name: EVENT }, headers);
-		expect({ status, code: body.error.code }).toEqual({ status: 400, code });
+		const answered = await send('events/poll', { name: EVENT }, headers);
+		expect(answered).toMatchObject({ status: 400, body: { error: { code } } });
 		expect(reads).toEqual([]);
 	});
 
