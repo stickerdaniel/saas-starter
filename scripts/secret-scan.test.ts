@@ -83,6 +83,36 @@ beforeEach(() => {
 
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
+describe('the first commit of a project', () => {
+	let project: string;
+
+	beforeEach(() => {
+		project = join(directory, 'project');
+		for (const file of COPIED) {
+			mkdirSync(dirname(join(project, file)), { recursive: true });
+			copyFileSync(join(ROOT, file), join(project, file));
+		}
+		git(project, 'init', '--quiet', '--initial-branch=main');
+		expect(run(project, 'bun', ['scripts/install-hooks.ts']).status).toBe(0);
+	});
+
+	it('is refused for a credential in any staged file', () => {
+		const files = ['.first.ts', 'middle.ts', 'z-last.ts'];
+		for (const file of files) stage(project, file, `export const token = '${credential()}';\n`);
+		const commit = run(project, 'git', ['commit', '--message', 'first']);
+		expect(commit.status, commit.output).not.toBe(0);
+		for (const file of files) expect(commit.output).toContain(file);
+		expect(run(project, 'git', ['rev-parse', '--verify', '--quiet', 'HEAD']).status).toBe(1);
+	});
+
+	it('passes without a credential and without a Git error', () => {
+		stage(project, 'index.ts', 'export const ready = true;\n');
+		const commit = run(project, 'git', ['commit', '--message', 'first']);
+		expect(commit.status, commit.output).toBe(0);
+		expect(commit.output).not.toContain('fatal');
+	});
+});
+
 describe('a commit in a second worktree without packages', () => {
 	let worktree: string;
 
