@@ -20,15 +20,7 @@
 
 import { spawnSync } from 'child_process';
 import { randomBytes } from 'crypto';
-import {
-	chmodSync,
-	existsSync,
-	copyFileSync,
-	mkdirSync,
-	readdirSync,
-	statSync,
-	writeFileSync
-} from 'fs';
+import { existsSync, copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { parseArgs } from 'util';
 import { refuseOlderBun } from './bun-pin';
@@ -237,19 +229,6 @@ function setupWorktree(
 	}
 	console.log(`${colors.green}Dependencies installed${colors.reset}`);
 	console.log('');
-
-	// Husky hooks must stay executable; bun install or husky can reset the bit
-	const huskyDir = join(process.cwd(), '.husky');
-	if (existsSync(huskyDir)) {
-		for (const entry of readdirSync(huskyDir)) {
-			const hookPath = join(huskyDir, entry);
-			if (statSync(hookPath).isFile() && !entry.startsWith('_')) {
-				chmodSync(hookPath, 0o755);
-			}
-		}
-		console.log(`${colors.green}Husky hooks set as executable${colors.reset}`);
-		console.log('');
-	}
 
 	console.log('======================================================');
 	console.log(`${colors.green}Worktree setup complete!${colors.reset}`);

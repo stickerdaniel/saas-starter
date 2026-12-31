@@ -44,6 +44,7 @@ export const UNPUBLISHED_DOCS: readonly DocsSourcePath[] = [
 	'docs/decisions/2026-10-04-third-party-license-notices.md',
 	'docs/decisions/2026-10-15-licenses-page-in-admin.md',
 	'docs/decisions/2026-11-27-remote-mcp-on-the-oauth-provider.md',
+	'docs/decisions/2026-12-30-secret-scan.md',
 	'docs/recipes/optimize-support-prompt.md',
 	'docs/setup/admin-notifications/customer-emails.md',
 	'docs/setup/analytics/posthog.md',

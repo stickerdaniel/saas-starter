@@ -9,7 +9,7 @@ Bun loads no default dotenv file: `env = false` heads the `bunfig.toml` of the r
 - the Convex CLI
 - a parser that a script names, such as `.env.local` in `packages/backend/scripts/generate-convex.ts` or `.env.convex.local` in `apps/web/scripts/model-eval/openrouter.ts`
 
-A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http://myapp.localhost bun run dev`. The launcher flags are `DEV_VITE_PORT`, `TEST_VITE_PORT`, `PORTLESS_SITE_URL`, `E2E_OVERRIDE_SITE_URL`, `CI`, `HUSKY`, `RESET_LOCAL_BACKEND` and `ANALYZE`.
+A launcher flag comes from the shell or the host, as in `PORTLESS_SITE_URL=http://myapp.localhost bun run dev`. `HUSKY=0` keeps `bun install` from setting the Git hooks path. The launcher flags are `DEV_VITE_PORT`, `TEST_VITE_PORT`, `PORTLESS_SITE_URL`, `E2E_OVERRIDE_SITE_URL`, `CI`, `HUSKY`, `RESET_LOCAL_BACKEND` and `ANALYZE`.
 
 `✓` required | `○` optional | `·` auto-set by tooling
 

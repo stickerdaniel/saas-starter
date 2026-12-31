@@ -7,7 +7,7 @@ const JWT =
 	'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzeW50aGV0aWMtdXNlciJ9.c2lnbmF0dXJlLXNlbnRpbmVs';
 const BEARER = 'bearer-sentinel-41f0';
 const COOKIE = 'cookie-sentinel-77c2';
-const CONVEX_KEY = 'dev:synthetic-deployment|0123456789abcdef0123456789abcdef';
+const CONVEX_KEY = `dev:synthetic-deployment|${'0123456789abcdef'.repeat(2)}`;
 const STORAGE_ID = '8c1f6c0e-2b7a-4d4e-9f6a-6b2f2b9e1c11';
 const OPENAI_KEY = 'sk-proj-SyntheticKeySentinel1234567890';
 
