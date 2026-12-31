@@ -3,7 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadBuildEnvironment, resolveBuildSiteOrigin, viteBuildMode } from './build';
+import {
+	loadBuildEnvironment,
+	missingBackendWarning,
+	resolveBuildSiteOrigin,
+	viteBuildMode
+} from './build';
 
 describe('resolveBuildSiteOrigin', () => {
 	it('uses the local preview origin for a direct build', () => {
@@ -78,6 +83,29 @@ describe('resolveBuildSiteOrigin', () => {
 			fs.rmSync(directory, { recursive: true, force: true });
 		}
 	});
+});
+
+describe('missingBackendWarning', () => {
+	const PUBLIC_CONVEX_URL = 'https://example.convex.cloud';
+	const PUBLIC_CONVEX_SITE_URL = 'https://example.convex.site';
+
+	it.each([
+		{ env: {}, names: 'PUBLIC_CONVEX_URL, PUBLIC_CONVEX_SITE_URL' },
+		{ env: { PUBLIC_CONVEX_SITE_URL }, names: 'PUBLIC_CONVEX_URL' },
+		{ env: { PUBLIC_CONVEX_URL }, names: 'PUBLIC_CONVEX_SITE_URL' }
+	])('names $names and the recipe for a local build', ({ env, names }) => {
+		const warning = missingBackendWarning(env);
+		expect(warning).toContain(`Not set: ${names}.`);
+		expect(warning).toContain('apps/web/.env.local');
+		expect(warning).toContain('docs/development.md, "Local Production Build"');
+	});
+
+	it.each([{ PUBLIC_CONVEX_URL, PUBLIC_CONVEX_SITE_URL }, { CI: 'true' }])(
+		'stays silent for %o',
+		(env) => {
+			expect(missingBackendWarning(env)).toBeUndefined();
+		}
+	);
 });
 
 describe('container app revision', () => {

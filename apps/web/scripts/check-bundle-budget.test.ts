@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	checkBudget,
 	measureRoutes,
+	skippedSizesMessage,
 	SUPPORT_WIDGET,
 	type BundleBudget,
 	type MeasuredBuild,
@@ -247,6 +248,16 @@ describe('checkBudget', () => {
 
 		expect(checkBudget(measure(graph), tight)).toEqual({ failures: [], compareSizes: false });
 		expect(checkBudget(measure(baseGraph()), tight).failures).toHaveLength(3);
+	});
+
+	it('names the variables to set and to unset before the sizes compare', () => {
+		const message = skippedSizesMessage(
+			['PUBLIC_CONVEX_SITE_URL', 'PUBLIC_SENTRY_DSN'],
+			['PUBLIC_POSTHOG_API_KEY', 'PUBLIC_SENTRY_DSN']
+		);
+
+		expect(message).toContain('set PUBLIC_CONVEX_SITE_URL and unset PUBLIC_POSTHOG_API_KEY in');
+		expect(message).toContain('docs/development.md, "Local Production Build"');
 	});
 
 	describe('legal pages', () => {
