@@ -4,12 +4,16 @@ import path from 'node:path';
 const POLL_INTERVAL_MS = 2_000;
 
 /**
- * The `dev:test` server writes this file when its Convex backend exits on its
- * own, and Playwright's global setup reads it. Playwright stops watching a
- * webServer once it answered, so this file is the only report of a crash.
+ * Says that the test server or its Convex backend exited on its own. Playwright
+ * stops watching a webServer once it answered, so this file is the only report
+ * of a later crash. Every start of the server clears it.
  */
 export function testBackendExitFile(cwd = process.cwd()): string {
 	return path.join(cwd, '.convex', '.test-backend-exit');
+}
+
+export function testServerLogFile(cwd = process.cwd()): string {
+	return path.join(cwd, '.convex', '.test-server.log');
 }
 
 export function clearTestBackendExit(cwd = process.cwd()): void {
