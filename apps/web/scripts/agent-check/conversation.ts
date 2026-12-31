@@ -14,6 +14,7 @@ import {
 import type { Conversation } from '@repo/backend/testing/confect/aiChat/__tests__/agentCheck.fixtures.ts';
 import { required } from '@repo/tooling/src/required.ts';
 
+const DEPLOY_LIMIT_MS = 6 * 60_000;
 const STEP_LIMIT_MS = 45_000;
 const CALL_LIMIT_MS = 120_000;
 const HEAD = 'I checked the system. ';
@@ -62,6 +63,7 @@ async function startBackend(projectDir: string, directory: string): Promise<Call
 				projectDir,
 				stateDir,
 				readyTimeoutMs: LOCAL_CONVEX_READY_TIMEOUT_MS,
+				deployTimeoutMs: DEPLOY_LIMIT_MS,
 				watch: false,
 				env: () => ({
 					BETTER_AUTH_SECRET: crypto.randomUUID(),
