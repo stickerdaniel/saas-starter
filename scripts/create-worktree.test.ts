@@ -130,14 +130,9 @@ describe('worktree <branch>', () => {
 		const root = repository();
 		const fetched = publish(root, 'origin', 'feat/shared');
 		git(root, 'fetch', '--quiet', 'origin');
-		const newer = git(root, 'commit-tree', '-p', fetched, '-m', 'Newer', 'main^{tree}');
-		git(
-			root,
-			'push',
-			'--quiet',
-			path.join(path.dirname(root), 'origin.git'),
-			`${newer}:refs/heads/feat/shared`
-		);
+		const origin = path.join(path.dirname(root), 'origin.git');
+		const newer = git(origin, 'commit-tree', '-p', fetched, '-m', 'Newer', 'main^{tree}');
+		git(origin, 'update-ref', 'refs/heads/feat/shared', newer);
 
 		expect(createWorktree(root, 'feat/shared', '--no-fetch')).toMatchObject({ status: 0 });
 
