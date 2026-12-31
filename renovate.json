@@ -241,11 +241,6 @@
 			"allowedVersions": "<=6.42.1"
 		},
 		{
-			"description": "Hold convex below 1.52.0: with it, a stopped agent reply ends its action without an error, and `bun run --filter @repo/web check:agent` fails with \"Missing expected rejection\". Remove once that check passes on a newer release.",
-			"matchPackageNames": ["convex"],
-			"allowedVersions": "<1.52.0"
-		},
-		{
 			"description": "Hold jsdom below 31.3.0: Vitest 5.1.2 cannot read the bytes of its Blob, so URL.createObjectURL throws in every upload test. Remove once a stable Vitest contains the fix of vitest-dev/vitest#12288.",
 			"matchPackageNames": ["jsdom"],
 			"allowedVersions": "<31.3.0"
