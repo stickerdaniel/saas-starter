@@ -63,8 +63,12 @@ export default defineConfig<object, WorkerAccountOptions>({
 	testDir: 'e2e',
 	/* Wait for the backend and open the run's ownership ledger */
 	globalSetup: lane === 'public' ? undefined : './e2e/global-setup.ts',
-	/* Clean up test data after all tests complete */
-	globalTeardown: lane === 'public' ? undefined : './e2e/global-teardown.ts',
+	/* Clean up test data after all tests complete. A job that destroys its backend
+	 * after the run sets E2E_DISPOSABLE_BACKEND. */
+	globalTeardown:
+		lane === 'public' || process.env.E2E_DISPOSABLE_BACKEND === 'true'
+			? undefined
+			: './e2e/global-teardown.ts',
 	/* Run tests in files in parallel */
 	fullyParallel: true,
 	/* Fail the build on CI if you accidentally left test.only in the source code */

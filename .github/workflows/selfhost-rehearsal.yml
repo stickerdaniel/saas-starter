@@ -127,6 +127,7 @@ jobs:
           PUBLIC_CONVEX_SITE_URL: ${{ steps.stage.outputs.convex-site-url }}
           E2E_EXPECTED_SHA: ${{ env.STAGE_SHA }}
           E2E_AUTUMN: offline
+          E2E_DISPOSABLE_BACKEND: 'true'
 
       - name: Reconcile the suite against its inventory
         if: matrix.stage == 'selfhost-suite' && steps.stage.outputs.attempted == 'true' && hashFiles('apps/web/playwright.config.ts') != ''
