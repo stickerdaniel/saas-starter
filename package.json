@@ -16,7 +16,7 @@
 		"packages/*"
 	],
 	"scripts": {
-		"prepare": "husky",
+		"prepare": "bun scripts/install-hooks.ts",
 		"check:convex-compat": "bun scripts/static-checks.ts --scope compat",
 		"check:english": "bun scripts/check-english.ts",
 		"check:reduced-export": "bun scripts/check-reduced-export.ts",
@@ -38,6 +38,7 @@
 		"upstream:fork-point": "bun .agents/skills/upstream-sync/scripts/find-fork-point.ts",
 		"upstream:changes": "bun .agents/skills/upstream-sync/scripts/list-upstream-changes.ts",
 		"postinstall": "bun run --filter @repo/backend codegen && bun run --filter @repo/web codegen && bun run --filter @repo/emails build:emails",
+		"predev": "bun scripts/install-hooks.ts",
 		"dev": "bun run --cwd apps/web dev",
 		"check": "bun run check:scripts && bun run check:skills && bun run --filter './apps/*' --filter './packages/*' check",
 		"check:scripts": "tsc -p scripts/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typescript/scripts.tsbuildinfo && tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typescript/root.tsbuildinfo",
@@ -76,7 +77,6 @@
 		"eslint-plugin-saas-starter": "workspace:*",
 		"eslint-plugin-svelte": "3.24.1",
 		"globals": "17.15.0",
-		"husky": "9.1.7",
 		"knip": "6.42.1",
 		"marked": "18.4.1",
 		"oxlint": "1.98.0",

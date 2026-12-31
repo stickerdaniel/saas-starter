@@ -31,6 +31,16 @@
 			"datasourceTemplate": "github-releases",
 			"versioningTemplate": "node",
 			"extractVersionTemplate": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$"
+		},
+		{
+			"customType": "regex",
+			"description": "The secret scan downloads one release archive per platform and refuses other bytes. This datasource looks up the SHA-256 of the same archive in the new release.",
+			"managerFilePatterns": ["/^scripts/secret-scan\\.releases\\.json$/"],
+			"matchStrings": [
+				"\"tag\": \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\",\\s+\"sha256\": \"(?<currentDigest>[a-f0-9]{64})\""
+			],
+			"depNameTemplate": "betterleaks/betterleaks",
+			"datasourceTemplate": "github-release-attachments"
 		}
 	],
 	"packageRules": [
@@ -260,8 +270,8 @@
 			"groupSlug": "confect"
 		},
 		{
-			"description": "Suppress abandonment warnings for packages we keep intentionally. clsx and husky are stable/feature-complete, date-fns still ships fixes, vaul-svelte is stuck on 1.0.0-next.7 but has no viable Svelte 5 alternative.",
-			"matchPackageNames": ["clsx", "date-fns", "husky", "vaul-svelte"],
+			"description": "Suppress abandonment warnings for packages we keep intentionally. clsx is stable/feature-complete, date-fns still ships fixes, vaul-svelte is stuck on 1.0.0-next.7 but has no viable Svelte 5 alternative.",
+			"matchPackageNames": ["clsx", "date-fns", "vaul-svelte"],
 			"abandonmentThreshold": "10 years"
 		},
 		{

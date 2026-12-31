@@ -390,6 +390,12 @@ describe('required status of a restarted pull request', () => {
 
 	beforeEach(() => {
 		answers = structuredClone(recorded);
+		// The recording is older than the Secret Scan job, which ends beside the Knip job.
+		answers.checkRuns.push(
+			...answers.checkRuns
+				.filter((check) => check.name === 'Knip')
+				.map((check) => ({ ...check, name: 'Secret Scan' }))
+		);
 		posted = [];
 		vi.useFakeTimers({ now: readAt });
 		vi.spyOn(console, 'log').mockImplementation(() => undefined);

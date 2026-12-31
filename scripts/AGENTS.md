@@ -39,6 +39,10 @@ Of the schema items, only `RUNTIME_ITEMS` in `apps/web/scripts/release/deploy-en
 - `varlock codegen --path .env-convex.schema` regenerates Convex environment types.
 - `varlock scan` checks for leaked values.
 
+## Secret scan
+
+`scripts/secret-scan.ts` skips some files by name; `docs/decisions/2026-12-30-secret-scan.md` names the kinds. An entry in `.betterleaksignore` needs a human's approval.
+
 ## Generated assets
 
 `bun run --filter @repo/web generate:logos` derives raster/email icons from `apps/web/static/logo.svg`. After changing the logo, run it and commit the result; `apps/web/scripts/generate-logos.test.ts` fails while they differ. Do not edit generated logo files independently.

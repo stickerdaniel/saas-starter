@@ -1,0 +1,12 @@
+#!/bin/sh
+PATH="$PATH:$HOME/.bun/bin"
+if ! command -v bun >/dev/null; then
+	echo 'Commit refused: the secret scan needs Bun. Install it from https://bun.sh, then commit again.' >&2
+	exit 1
+fi
+bun scripts/secret-scan.ts --staged || exit 1
+if [ ! -d node_modules ]; then
+	echo 'Lint skipped: this worktree has no packages. Run "bun install" to lint each commit.' >&2
+	exit 0
+fi
+exec bun run check:precommit

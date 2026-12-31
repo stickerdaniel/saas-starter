@@ -51,9 +51,7 @@ describe('the documented command surface', () => {
 
 	it('invokes no tool by its binary name outside a package.json script', () => {
 		const workflows = tracked.filter((file) => /^\.github\/.*\.ya?ml$/.test(file));
-		const hooks = tracked.filter(
-			(file) => file.startsWith('.husky/') && !file.startsWith('.husky/_/')
-		);
+		const hooks = tracked.filter((file) => file.startsWith('.husky/'));
 		expect([
 			...guides.flatMap((file) => toolProblems(file, codeLines(read(file)))),
 			...workflows.flatMap((file) => toolProblems(file, runLines(parseYaml(read(file))))),
