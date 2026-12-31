@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'fs';
 import path from 'path';
 import type { Diagnostic } from 'typescript';
 import type { Owner, StarterWorkspace } from '../../.agents/skills/upstream-sync/layout/v3';
+import { assertInstalled } from './installed';
 import {
 	CHECKOUT_LAYOUT,
 	locateOwner,
@@ -95,23 +96,6 @@ export function typeProjectConfigs<O extends Owner>(layout: CheckLayout<O>): str
 	];
 }
 
-/**
- * A project beside its own bun.lock, such as the deploy stack, is outside the root install.
- * Without its packages, TypeScript reports every import of them instead of the cause.
- */
-function assertTypeProjectInstalled<O extends Owner>(
-	{ owners }: CheckLayout<O>,
-	project: TypeProject<O>
-) {
-	const directory = path.posix.dirname(owners[project.runsIn].directory + project.config);
-	const installs = (entry: string) => existsSync(path.join(REPO_ROOT, directory, entry));
-	if (!installs('bun.lock') || installs('node_modules')) return;
-	fail(
-		`${directory}/ has its own bun.lock, but its packages are not installed.`,
-		`  Run \`bun install --frozen-lockfile --cwd ${directory}\`, then retry.`
-	);
-}
-
 /** Refuses the run before its first command when a type project it will check lacks its packages. */
 export function assertTypeProjectsInstalled<O extends Owner>({
 	layout,
@@ -121,7 +105,7 @@ export function assertTypeProjectsInstalled<O extends Owner>({
 	const files = scopedMode ? ledger.typeFiles() : undefined;
 	for (const check of TYPE_CHECKS) {
 		for (const project of typeRuns(layout, check, files))
-			assertTypeProjectInstalled(layout, project);
+			assertInstalled(path.posix.dirname(layout.owners[project.runsIn].directory + project.config));
 	}
 }
 
@@ -331,7 +315,10 @@ export async function runTypeChecks<O extends Owner>(run: CheckRun<O>): Promise<
 
 	for (const { check, title, none } of PROJECT_TYPE_STEPS) {
 		await runStep(run, title, async () => {
-			if (await runTypeCheck(check)) {
+			if (Object.keys(layout.typeProjects[check]).length === 0) {
+				note(none);
+				ledger.skipped(check, 'the project has none');
+			} else if (await runTypeCheck(check)) {
 				ledger.ran(check, 'project');
 			} else {
 				note(none);

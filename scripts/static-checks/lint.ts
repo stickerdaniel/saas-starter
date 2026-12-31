@@ -1,6 +1,7 @@
 import type { Owner } from '../../.agents/skills/upstream-sync/layout/v3';
 import { startProseWorkers } from '../english-policy/workers';
 import { checkBannedPatterns } from './banned-patterns';
+import { assertInstalled } from './installed';
 import type { LintProject } from './layout';
 import { checkFormatting } from './prettier';
 import { checkEnglishProse, checkLiteralControlCharacters, englishProseFiles } from './prose';
@@ -153,6 +154,15 @@ export async function runLintChecks<O extends Owner>(
 		await runCommand('bun', ['actionlint'], atRoot);
 		ledger.ran('actionlint');
 	});
+}
+
+/** Refuses the run before its first command when a project knip will read lacks its packages. */
+export function assertKnipProjectsInstalled<O extends Owner>(run: CheckRun<O>): void {
+	if (run.mode === 'staged') return;
+	for (const { project, state } of lintProjectsOf(run)) {
+		if (state !== 'starts') continue;
+		assertInstalled(project.startedUnder ?? run.layout.owners[project.runsIn].directory);
+	}
 }
 
 /** Knip group: each whole-project knip run of the layout. */

@@ -587,14 +587,16 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 	it.each([
 		['refuses the types scope', ['--ci', '--scope', 'types'], 1],
+		['refuses the knip scope', ['--ci', '--scope', 'knip'], 1],
 		['refuses a named file of it', ['--scope', 'types', 'infra/stage.ts'], 1],
 		['checks a named file outside it', ['--scope', 'types', 'scripts/terminal-output.ts'], 0]
 	])(
-		'%s while infra/ has a lockfile and no packages',
+		'%s while infra/ has a lockfile and only the build info of tsc in node_modules',
 		(_case, args, status) => {
 			const checkout = createCheckerClone();
 			try {
 				writeFileSync(path.join(checkout.repository, 'infra', 'bun.lock'), '');
+				mkdirSync(path.join(checkout.repository, 'infra/node_modules/.cache'), { recursive: true });
 				const result = runChecker(checkout, args);
 				const output = `${result.stdout}${result.stderr}`;
 				expect(result.status, output).toBe(status);
@@ -607,6 +609,20 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 		},
 		45_000
 	);
+
+	it('checks a project that dropped infra/', () => {
+		const checkout = createCheckerClone();
+		try {
+			stageRemoval(checkout, 'infra/package.json');
+			stageRemoval(checkout, 'infra/stage.ts');
+			const result = runChecker(checkout, ['--ci']);
+			expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
+			const commands = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!);
+			expect(commands.filter(({ args }) => args.includes('--cwd'))).toEqual([]);
+		} finally {
+			rmSync(checkout.directory, { recursive: true, force: true });
+		}
+	}, 45_000);
 
 	it('refuses a varlock install that bun.lock does not resolve before sync', () => {
 		const { status, output, log } = runWithLockedVarlock(`${INSTALLED_VARLOCK}-locked`);

@@ -62,7 +62,7 @@ import { namedInputs } from './static-checks/inputs';
 import { checkKnowledgePlacement } from './static-checks/knowledge';
 import { CHECKOUT_LAYOUT, type CheckLayout } from './static-checks/layout';
 import { finish, Ledger } from './static-checks/ledger';
-import { runKnipChecks, runLintChecks } from './static-checks/lint';
+import { assertKnipProjectsInstalled, runKnipChecks, runLintChecks } from './static-checks/lint';
 import {
 	assertSafePaths,
 	existingRepositoryPaths,
@@ -219,6 +219,7 @@ export async function runStaticChecks<O extends Owner>(layout: CheckLayout<O>): 
 	}
 
 	if (shouldRunTypes) assertTypeProjectsInstalled(run);
+	if (shouldRunKnip) assertKnipProjectsInstalled(run);
 	await syncSvelteKit(run);
 	const checkTypes = async () => {
 		if (shouldRunTypes) await runTypeChecks(run);
