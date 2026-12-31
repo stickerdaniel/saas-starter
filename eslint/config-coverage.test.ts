@@ -129,6 +129,28 @@ async function controlCharacterMessages(file: string) {
 	return result.messages.filter((message) => message.ruleId === 'local/no-literal-control-char');
 }
 
+describe('require-json-import-attribute coverage', () => {
+	it.each([
+		'packages/backend/confect/autumn.ts',
+		'packages/backend/shared/dev/features.ts',
+		'packages/emails/src/journey-theme.ts',
+		'packages/product-config/src/i18n/languages.ts'
+	])(
+		'reaches %s, which the Convex bundle can load',
+		async (filePath) => {
+			expect(existsSync(filePath)).toBe(true);
+			const [result] = await eslint.lintText(
+				"import en from '@repo/product-config/src/i18n/en.json';\n",
+				{ filePath }
+			);
+			expect(result.messages.map((message) => message.ruleId)).toContain(
+				'local/require-json-import-attribute'
+			);
+		},
+		60_000
+	);
+});
+
 describe('no-literal-control-char coverage', () => {
 	it.each([
 		['a source module', 'packages/ui/src/utils.ts'],
