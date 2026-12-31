@@ -126,6 +126,12 @@ export function getAuthErrorKey(
 	return fallbackKey;
 }
 
+export function getPasswordSignInErrorKey(error: unknown): string {
+	const limited =
+		typeof error === 'object' && error !== null && 'status' in error && error.status === 429;
+	return getAuthErrorKey(error, limited ? 'auth.messages.rate_limited' : DEFAULT_AUTH_ERROR_KEY);
+}
+
 /**
  * Translate a verification-link failure into a message key.
  *
