@@ -4,6 +4,7 @@
  * New worktrees branch from a freshly fetched origin/<trunk> by default, so a
  * stale local main never seeds one with old code. Pass --base to override or
  * --no-fetch to skip the fetch. A branch that exists locally is checked out as it is.
+ * A branch that only the remote has is checked out at its remote commit and tracks it.
  *
  * Contribution mode: --push-remote <remote> targets another configured remote
  * (e.g. a template repo added as `upstream`) instead of origin. The worktree
@@ -20,7 +21,7 @@
 
 import { spawnSync } from 'child_process';
 import { existsSync, copyFileSync, mkdirSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { parseArgs } from 'util';
 import { refuseOlderBun } from './bun-pin';
 import { parseRemoteSlug } from './prune-worktrees';
@@ -33,6 +34,14 @@ const colors = {
 	yellow: '\x1b[33m',
 	red: '\x1b[31m'
 };
+
+/** Ignored files a new worktree needs, each in the folder whose tools read it. */
+const LOCAL_FILES = [
+	'apps/web/.env.local',
+	'apps/web/.env.convex.local',
+	'packages/backend/.env.local',
+	'.claude/settings.local.json'
+];
 
 // Strict mode rejects mistyped flags (e.g. --bse main) instead of silently
 // swallowing them.
@@ -79,7 +88,7 @@ function runCommand(
 	command: string,
 	args: string[],
 	options?: { silent?: boolean; cwd?: string }
-): { success: boolean; stdout: string; stderr: string } {
+): { success: boolean; status: number | null; stdout: string; stderr: string } {
 	const result = spawnSync(command, args, {
 		encoding: 'utf-8',
 		cwd: options?.cwd
@@ -92,6 +101,7 @@ function runCommand(
 
 	return {
 		success: result.status === 0,
+		status: result.status,
 		stdout: result.stdout?.trim() ?? '',
 		stderr: result.stderr?.trim() ?? ''
 	};
@@ -165,38 +175,15 @@ function setupWorktree(
 	console.log('======================================================');
 	console.log('');
 
-	const envLocalSrc = join(rootPath, '.env.local');
-	if (existsSync(envLocalSrc)) {
-		console.log('Copying .env.local...');
-		copyFileSync(envLocalSrc, '.env.local');
-		console.log(`${colors.green}.env.local copied${colors.reset}`);
-	} else {
-		console.log(`${colors.yellow}No .env.local found in root worktree (skipping)${colors.reset}`);
-	}
-	console.log('');
-
-	const envConvexLocalSrc = join(rootPath, '.env.convex.local');
-	if (existsSync(envConvexLocalSrc)) {
-		console.log('Copying .env.convex.local...');
-		copyFileSync(envConvexLocalSrc, '.env.convex.local');
-		console.log(`${colors.green}.env.convex.local copied${colors.reset}`);
-	} else {
-		console.log(
-			`${colors.yellow}No .env.convex.local found in root worktree (skipping)${colors.reset}`
-		);
-	}
-	console.log('');
-
-	const claudeSettingsSrc = join(rootPath, '.claude', 'settings.local.json');
-	if (existsSync(claudeSettingsSrc)) {
-		console.log('Copying .claude/settings.local.json...');
-		mkdirSync('.claude', { recursive: true });
-		copyFileSync(claudeSettingsSrc, join('.claude', 'settings.local.json'));
-		console.log(`${colors.green}.claude/settings.local.json copied${colors.reset}`);
-	} else {
-		console.log(
-			`${colors.yellow}No .claude/settings.local.json found in root worktree (skipping)${colors.reset}`
-		);
+	for (const file of LOCAL_FILES) {
+		const source = join(rootPath, file);
+		if (existsSync(source)) {
+			mkdirSync(dirname(file), { recursive: true });
+			copyFileSync(source, file);
+			console.log(`${colors.green}${file} copied${colors.reset}`);
+		} else {
+			console.log(`${colors.yellow}No ${file} found in root worktree (skipping)${colors.reset}`);
+		}
 	}
 	console.log('');
 
@@ -269,6 +256,30 @@ function showHelp(): void {
 	console.log('Example:');
 	console.log('  bun scripts/create-worktree.ts feature-auth');
 	console.log('  bun scripts/create-worktree.ts feature-auth --open-editor cursor');
+}
+
+/**
+ * The remote-tracking ref of a branch the remote has, or undefined. The remote itself
+ * answers, because a tracking ref outlives the deletion of its branch. With --no-fetch,
+ * or when the remote does not answer, the last fetched state decides.
+ */
+function remoteBranch(remote: string, branch: string): string | undefined {
+	const tracking = `refs/remotes/${remote}/${branch}`;
+	if (!values['no-fetch']) {
+		const head = `refs/heads/${branch}`;
+		const listed = runCommand('git', ['ls-remote', '--exit-code', remote, head], { silent: true });
+		if (listed.status === 2) return undefined;
+		if (
+			!listed.success ||
+			!runCommand('git', ['fetch', remote, `+${head}:${tracking}`], { silent: true }).success
+		) {
+			console.log(
+				`${colors.yellow}Warning: could not read ${branch} from ${remote}; using last-known refs.${colors.reset}`
+			);
+		}
+	}
+	const known = runCommand('git', ['show-ref', '--verify', '--quiet', tracking], { silent: true });
+	return known.success ? `${remote}/${branch}` : undefined;
 }
 
 function freshBaseBranch(pushRemote: string | undefined): string {
@@ -419,24 +430,23 @@ function main(): void {
 		['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`],
 		{ silent: true }
 	).success;
-	if (branchExists && values.base !== undefined) {
+	const remoteRef = branchExists ? undefined : remoteBranch(pushRemote ?? 'origin', branchName);
+	const existing = branchExists ? branchName : remoteRef;
+	if (existing && values.base !== undefined) {
 		console.error(
-			`${colors.red}Error: branch "${branchName}" already exists, so --base has no effect. Omit it to check the branch out as it is.${colors.reset}`
+			`${colors.red}Error: branch "${existing}" already exists, so --base has no effect. Omit it to check the branch out as it is.${colors.reset}`
 		);
 		process.exit(1);
 	}
-	const baseBranch = branchExists ? undefined : freshBaseBranch(pushRemote);
-	if (branchExists) console.log(`Existing local branch: ${branchName}`);
+	const baseBranch = existing ? undefined : freshBaseBranch(pushRemote);
+	if (existing) console.log(`Existing ${remoteRef ? 'remote' : 'local'} branch: ${existing}`);
+
+	let checkout = [branchName];
+	if (remoteRef) checkout = ['--track', '-b', branchName, remoteRef];
+	else if (baseBranch) checkout = ['-b', branchName, baseBranch];
 
 	console.log('Creating git worktree...');
-	if (
-		!runCommandInherit('git', [
-			'worktree',
-			'add',
-			worktreePath,
-			...(baseBranch ? ['-b', branchName, baseBranch] : [branchName])
-		])
-	) {
+	if (!runCommandInherit('git', ['worktree', 'add', worktreePath, ...checkout])) {
 		console.error(`${colors.red}Failed to create worktree${colors.reset}`);
 		process.exit(1);
 	}
