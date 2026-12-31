@@ -152,6 +152,40 @@ describe('apply-layout --check', () => {
 		expect(result.stderr).toContain('src/lib/voice/ collides with the rule for src/');
 		expect(result.status).toBe(1);
 	});
+
+	it('lets an extension move one file, with its test, out of a base directory', () => {
+		const root = repository({
+			'src/lib/voice/shared.ts': '',
+			'src/lib/voice/shared.test.ts': '',
+			'src/lib/voice/page.ts': '',
+			'.upstream-sync.layout.ts': extensionOf([
+				{
+					from: 'src/lib/voice/shared.ts',
+					to: 'packages/backend/shared/voice/shared.ts',
+					owner: 'backend'
+				}
+			])
+		});
+		const result = layout(root, '--renames');
+		expect(result.stdout.trim().split('\n')).toEqual([
+			'src/lib/voice/page.ts\tapps/web/src/lib/voice/page.ts',
+			'src/lib/voice/shared.test.ts\tpackages/backend/shared/voice/shared.test.ts',
+			'src/lib/voice/shared.ts\tpackages/backend/shared/voice/shared.ts'
+		]);
+		expect(result.status).toBe(0);
+	});
+
+	it('refuses an extension rule for a file that a base rule names', () => {
+		const root = repository({
+			'src/lib/utils.ts': '',
+			'.upstream-sync.layout.ts': extensionOf([
+				{ from: 'src/lib/utils.ts', to: 'apps/web/src/lib/utils.ts', owner: 'web' }
+			])
+		});
+		const result = layout(root, '--check');
+		expect(result.stderr).toContain('src/lib/utils.ts collides with the rule for src/lib/utils.ts');
+		expect(result.status).toBe(1);
+	});
 });
 
 const product = (rules: readonly MoveRule[]) => ({
