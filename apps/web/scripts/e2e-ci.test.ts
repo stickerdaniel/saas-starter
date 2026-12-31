@@ -336,6 +336,18 @@ describe('identity check command', () => {
 		expect(state).toBe('sampling');
 	}, 30_000);
 
+	it('starts at the first matching sample on a host without Worker versions', async () => {
+		const site = await serve((request, response) =>
+			json(response, request.url === '/_app/version.json' ? { version: sha } : backends)
+		);
+		const result = await runCli(['check', '--wait-for-revision'], {
+			...env(site.origin),
+			E2E_VERSION_ID: ''
+		});
+		expect(result.code, result.output).toBe(0);
+		expect(site.paths).toHaveLength(2);
+	}, 30_000);
+
 	it('fails an older Worker version of the same commit after execution', async () => {
 		const site = await serve((request, response) =>
 			json(

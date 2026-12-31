@@ -101,7 +101,12 @@ export interface ProbeDeps {
 	readonly routeWait: {
 		readonly deadlineMs: number;
 		readonly intervalMs: number;
-		readonly stableMs: number;
+		/**
+		 * How long every read must match. For about a minute after a deploy, Cloudflare still sends
+		 * some requests to the previous version. A Docker update completes only after the previous
+		 * task stopped, so its first matching read proves the release.
+		 */
+		readonly stableMs: Readonly<Record<StackOutputs['kind'], number>>;
 	};
 	readonly sleep: (ms: number) => Promise<void>;
 	readonly now: () => number;
@@ -370,7 +375,8 @@ export async function probe(
 		outputs.kind === 'cloudflare' ? CLOUDFLARE_CHECKS : DOCKER_CHECKS;
 	const routeChecks = ROUTE_CHECKS.filter((check) => targetChecks.includes(check));
 
-	const { deadlineMs, intervalMs, stableMs } = deps.routeWait;
+	const { deadlineMs, intervalMs } = deps.routeWait;
+	const stableMs = deps.routeWait.stableMs[outputs.kind];
 	const deadline = deps.now() + deadlineMs;
 	let routeFailures: ReadonlyMap<Check, string | undefined> = new Map([
 		[
@@ -448,7 +454,11 @@ export const processDeps = (env: NodeJS.ProcessEnv): ProbeDeps => ({
 	},
 	service: dockerService,
 	cloudflareApi: CLOUDFLARE_API,
-	routeWait: { deadlineMs: 180_000, intervalMs: 3_000, stableMs: 60_000 },
+	routeWait: {
+		deadlineMs: 180_000,
+		intervalMs: 3_000,
+		stableMs: { cloudflare: 60_000, docker: 0 }
+	},
 	sleep: (ms) => Bun.sleep(ms),
 	now: Date.now
 });
