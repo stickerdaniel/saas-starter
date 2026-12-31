@@ -25,12 +25,15 @@ beforeAll(() => {
 
 afterAll(() => rmSync(project, { recursive: true, force: true }));
 
-function runInAgentShell(...args: string[]): string {
-	const result = spawnSync(testExecutable('bun'), ['x', 'vitest', '--run', ...args], {
+const vitest = (...args: string[]) =>
+	spawnSync(testExecutable('bun'), ['x', 'vitest', '--run', ...args], {
 		cwd: project,
 		env: { ...process.env, AI_AGENT: 'test-agent', GITHUB_ACTIONS: '' },
 		encoding: 'utf8'
 	});
+
+function runInAgentShell(...args: string[]): string {
+	const result = vitest(...args);
 	expect(result.status, result.stderr).toBe(0);
 	return result.stdout;
 }
@@ -42,5 +45,17 @@ describe('console output of a green test in a coding agent shell', () => {
 
 	it.each([[[]], [['log.test.ts', '--silent']]])('stays hidden for %j', (args) => {
 		expect(runInAgentShell(...args)).not.toContain('value under test');
+	});
+});
+
+describe('a run whose filter matches no test file', () => {
+	it('fails', () => {
+		const result = vitest('misspelled.test.ts');
+		expect(result.status, result.stdout).toBe(1);
+		expect(result.stderr).toContain('No test files found');
+	});
+
+	it('passes with --passWithNoTests', () => {
+		expect(vitest('misspelled.test.ts', '--passWithNoTests').status).toBe(0);
 	});
 });
