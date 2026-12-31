@@ -99,7 +99,7 @@
 		"@mmailaender/convex-better-auth-svelte@0.10.0": "patches/@mmailaender%2Fconvex-better-auth-svelte@0.10.0.patch",
 		"svelte-streamdown@5.1.1": "patches/svelte-streamdown@5.1.1.patch",
 		"convex-svelte@0.15.1": "patches/convex-svelte@0.15.1.patch",
-		"@sveltejs/kit@3.4.1": "patches/@sveltejs%2Fkit@3.4.1.patch"
+		"@sveltejs/kit@3.7.0": "patches/@sveltejs%2Fkit@3.7.0.patch"
 	},
 	"overrides": {
 		"zod": "4.6.7",

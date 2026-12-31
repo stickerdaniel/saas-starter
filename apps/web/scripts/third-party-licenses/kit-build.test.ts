@@ -411,8 +411,10 @@ describe('third-party notices in a SvelteKit build', () => {
 			const { code, output } = await build(root);
 			expect(code).not.toBe(0);
 			expect(output).toContain('Third-party notices incomplete for 2 packages.');
-			expect(output).toContain('bare-marker@1.0.0 [client]\n  Missing: license text');
-			expect(output).toContain('primaryless-marker@1.0.0 [client]\n  Missing: license text');
+			expect(output).toMatch(/^\s*bare-marker@1\.0\.0 \[client\]\n\s+Missing: license text/m);
+			expect(output).toMatch(
+				/^\s*primaryless-marker@1\.0\.0 \[client\]\n\s+Missing: license text/m
+			);
 			expect(existsSync(path.join(root, 'deployed/client/third-party-licenses.json'))).toBe(false);
 		},
 		TEST_TIMEOUT_MS
