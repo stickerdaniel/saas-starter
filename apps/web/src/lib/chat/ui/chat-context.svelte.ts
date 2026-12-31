@@ -7,6 +7,7 @@ import type { ChatConversation, ChatSessionPort } from '../core/chat-session-por
 import { MAX_MESSAGE_LENGTH } from '@repo/backend/shared/chat/core/types.ts';
 import type {
 	Attachment,
+	ChatMessage,
 	DisplayMessage,
 	MessageRole
 } from '@repo/backend/shared/chat/core/types.ts';
@@ -299,6 +300,11 @@ export class ChatUIContext implements ComposerView {
 		if (untrack(() => this.sessionEnded)) return () => {};
 		const sendId = this.composer.begin(snapshot);
 		return (outcome) => this.composer.settle(sendId, outcome);
+	}
+
+	/** The messages this conversation is sending. A retired context shows none. */
+	get sendingMessages(): ChatMessage[] {
+		return this.retired ? [] : this.composer.sendingMessages(this.core.conversation);
 	}
 
 	/** Rendered attachments of the conversation this context shows. A retired context shows none. */

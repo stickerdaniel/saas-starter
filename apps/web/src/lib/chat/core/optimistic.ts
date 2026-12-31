@@ -31,7 +31,7 @@ export interface OptimisticMessageOptions {
  * Blob fields are dropped. In .svelte and .svelte.ts files, `$state.snapshot()`
  * at the call site is the better tool.
  */
-function sanitizeAttachmentsForClone(attachments?: Attachment[]): Attachment[] | undefined {
+export function sanitizeAttachmentsForClone(attachments?: Attachment[]): Attachment[] | undefined {
 	if (!attachments?.length) return undefined;
 
 	const serializableAttachments = attachments.map((att) => {

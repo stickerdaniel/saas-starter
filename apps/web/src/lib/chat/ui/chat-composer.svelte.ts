@@ -9,7 +9,8 @@ import {
 	type PersistedChatHolder
 } from '../core/chat-persisted-state.js';
 import type { ChatConversation, ChatSessionPort } from '../core/chat-session-port.svelte.ts';
-import type { Attachment } from '@repo/backend/shared/chat/core/types.ts';
+import { createOptimisticMessage, sanitizeAttachmentsForClone } from '../core/optimistic.js';
+import type { Attachment, ChatMessage } from '@repo/backend/shared/chat/core/types.ts';
 import type { ChatSendSnapshot } from './chat-context.svelte.ts';
 import {
 	ComposerAttachmentCoordinator,
@@ -62,6 +63,8 @@ type PendingSend = {
 	readonly sessionEpoch: number;
 	readonly snapshot: ChatSendSnapshot;
 	readonly draft: DraftMark;
+	/** What the thread shows for this send while its message list has not loaded. */
+	readonly message: ChatMessage;
 };
 
 type SendEntry = Data.TaggedEnum<{
@@ -373,12 +376,31 @@ export class ChatComposer implements PersistedChatHolder {
 							threadId,
 							writes: threadId === null ? 0 : (this.draftWrites.get(threadId) ?? 0),
 							stored: this.drafts?.getDraft(threadId) ?? ''
-						}
+						},
+						message: createOptimisticMessage(
+							threadId ?? '',
+							'user',
+							snapshot.inputValue.trim(),
+							0,
+							{ attachments: sanitizeAttachmentsForClone(snapshot.attachments.attachments) }
+						)
 					}
 				})
 			);
 		});
 		return id;
+	}
+
+	/** The messages `conversation` is sending, in send order and without refused ones. */
+	sendingMessages(conversation: ChatConversation): ChatMessage[] {
+		return [...this.liveEntries()]
+			.filter(
+				(entry) =>
+					(entry._tag === 'Open' || entry.outcome === 'accepted') &&
+					isChatSessionCurrent(entry.send.sessionEpoch) &&
+					sameConversation(entry.send.snapshot.conversation, conversation)
+			)
+			.map((entry) => entry.send.message);
 	}
 
 	/** Record a transport outcome. Only the first outcome of a send counts. */
