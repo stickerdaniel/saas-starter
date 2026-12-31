@@ -548,6 +548,27 @@ describe('ChatUIContext persisted attachments', () => {
 		expect(otherSurface.ctx.attachments).toHaveLength(0);
 	});
 
+	it('keeps a refused file when a later upload of its thread finishes off screen', async () => {
+		const page = chatAt('thread-1');
+		const stopKeeping = page.composer.keepFiles();
+		page.ctx.activate();
+		await uploadInto(page.ctx, 'sent.png', 'file-sent');
+		const settle = sendFrom(page.ctx);
+		uploadFileWithProgress.mockClear();
+		const later = pendingTransfer();
+		const upload = page.ctx.uploadScreenshot(shot(), 'later.png');
+		await vi.waitFor(() => expect(uploadFileWithProgress).toHaveBeenCalled());
+
+		page.switchTo('thread-2');
+		settle('refused');
+		later.succeed('file-later');
+		await upload;
+		page.switchTo('thread-1');
+
+		expect(names(page.ctx)).toEqual(['sent.png', 'later.png']);
+		stopKeeping();
+	});
+
 	it('puts a refused file back into a replacement view when storage fails, and permits removal', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const first = chatAt('thread-a');

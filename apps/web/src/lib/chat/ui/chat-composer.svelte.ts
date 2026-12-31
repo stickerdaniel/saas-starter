@@ -257,7 +257,7 @@ export class ChatComposer implements PersistedChatHolder {
 			if ((this.texts.get(key) ?? '') === text) return;
 			this.texts.set(key, text);
 			if (typeof key !== 'string') this.watchAssignment(conversation);
-			else if (this.saveWhileTyping && (text.trim() || !this.sendCarriesDraft(key))) {
+			else if (text.trim() ? this.saveWhileTyping : !this.sendCarriesDraft(key)) {
 				this.writeDraft(key, text);
 			}
 		});
