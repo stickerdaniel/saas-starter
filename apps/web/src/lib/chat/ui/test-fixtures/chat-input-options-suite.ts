@@ -925,14 +925,14 @@ function optionsCase(state: ChatInputOptions, { props, compact }: (typeof cases)
 				button.focus();
 			}
 			await settle();
-			if (hint === undefined) expect(tooltip()).toBeNull();
-			else await vi.waitFor(() => expect(tooltip()?.textContent?.trim()).toBe(hint));
+			expect(tooltip()?.textContent?.trim()).toBe(hint);
 			if (via === 'hover') {
 				button.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
 			} else {
 				button.blur();
 			}
-			await vi.waitFor(() => expect(tooltip()).toBeNull());
+			for (let turn = 0; tooltip() && turn < 10; turn++) await settle();
+			expect(tooltip()).toBeNull();
 		}
 
 		/** Every file entry point looks disabled, names the limit, and does nothing. */
