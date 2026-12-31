@@ -409,7 +409,7 @@ export default defineConfig(async ({ command, mode }) => {
 					? { ssrInjectMode: 'resolved-env', ssrEntryCode: [] }
 					: { ssrEntryCode: [] }
 		),
-		tailwindcss(),
+		...(mode === 'test' ? [] : [tailwindcss()]),
 		...(devtoolsEnabled ? [svelteDevtools()] : []),
 		sveltekit({
 			...(!cloudflareBuild && { adapter: node() }),
