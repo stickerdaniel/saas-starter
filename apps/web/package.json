@@ -47,7 +47,7 @@
 		"_tolgee:pull": "tolgee --config ../../.tolgeerc pull",
 		"_tolgee:push": "tolgee --config ../../.tolgeerc push",
 		"_tolgee:cleanup": "tolgee --config ../../.tolgeerc tag --filter-not-extracted --filter-tag production --tag deprecated --untag production",
-		"check:scripts": "tsc -p scripts/tsconfig.json",
+		"check:scripts": "tsc -p scripts/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typescript/scripts.tsbuildinfo",
 		"codegen": "bun svelte-kit sync && varlock codegen",
 		"kit:sync": "svelte-kit sync",
 		"lint": "bun run --cwd ../.. eslint:workspace apps/web --cache-location apps/web/.eslintcache && bun run --cwd ../.. oxlint:workspace apps/web",

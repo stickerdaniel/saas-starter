@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"check": "tsc -p tsconfig.json",
+		"check": "tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typescript/types.tsbuildinfo",
 		"test": "bun test --timeout 30000",
 		"destroy": "alchemy destroy --yes",
 		"knip": "knip --directory .. --workspace infra"
