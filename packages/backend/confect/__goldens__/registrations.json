@@ -1263,6 +1263,13 @@
 				"bcde375ebd4cbacf",
 				{ "messageId": "required" }
 			],
+			"publishedAs": [
+				"internal",
+				"query",
+				"6e7ffe58f5d4a06b",
+				"3ba4133827632fc9",
+				{ "after": "required", "before": "required", "limit": "required", "userId": "required" }
+			],
 			"removeMessage": [
 				"internal",
 				"mutation",

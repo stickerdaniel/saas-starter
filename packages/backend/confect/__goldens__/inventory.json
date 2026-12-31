@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "b59e76811d83a992",
+	"digest": "c1555289120e0e94",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -226,6 +226,7 @@
 			"list": ["public", "query", "Convex", "Confect"],
 			"listAs": ["internal", "query", "Convex", "Confect"],
 			"markMessageSettled": ["internal", "mutation", "Convex", "Confect"],
+			"publishedAs": ["internal", "query", "Convex", "Confect"],
 			"removeMessage": ["internal", "mutation", "Convex", "Confect"],
 			"send": ["public", "mutation", "Convex", "Confect"],
 			"sendAs": ["internal", "mutation", "Convex", "Confect"]
