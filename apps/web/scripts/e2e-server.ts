@@ -53,6 +53,8 @@ export async function runTestServer(
 	}>((resolve) => server.once('exit', (code, signal) => resolve({ code, signal })));
 	// A process the server left behind can hold its output open.
 	await Promise.race([closed, sleep(LAST_OUTPUT_MS)]);
+	// When both arrive at once, the exit of the server can come before the signal that caused it.
+	await sleep(0);
 	if (stopping) return code ?? 0;
 
 	const exit = `The test server exited with ${signal ? `signal ${signal}` : `code ${code}`}`;

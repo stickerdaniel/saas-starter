@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testBackendExitFile, testServerLogFile } from '@repo/backend/scripts/test-backend-exit.ts';
 
@@ -56,7 +57,16 @@ function start(server: string) {
 			existsSync(testBackendExitFile(cwd))
 				? readFileSync(testBackendExitFile(cwd), 'utf8')
 				: undefined,
-		signalGroup: () => process.kill(-child.pid!, 'SIGINT')
+		/** Signals the process group as Playwright does, while the starter gets no CPU time. */
+		stopWhileStalled: async () => {
+			child.kill('SIGSTOP');
+			process.kill(-child.pid!, 'SIGINT');
+			await vi.waitFor(() => expect(existsSync(path.join(cwd, 'stopped'))).toBe(true), {
+				timeout: 30_000
+			});
+			await sleep(100);
+			child.kill('SIGCONT');
+		}
 	};
 }
 
@@ -92,11 +102,14 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 		'stays silent when Playwright stops the server',
 		async () => {
 			const server = start(`
-			process.on('SIGINT', () => process.exit(0));
+			process.on('SIGINT', () => {
+				require('node:fs').writeFileSync('stopped', '');
+				process.exit(0);
+			});
 			setInterval(() => {}, 1_000);
 			console.log(${JSON.stringify(READY)});`);
 			await vi.waitFor(() => expect(server.log()).toContain(READY), { timeout: 30_000 });
-			server.signalGroup();
+			await server.stopWhileStalled();
 			const { code, stdout, stderr } = await server.ended;
 
 			expect(code).toBe(0);
