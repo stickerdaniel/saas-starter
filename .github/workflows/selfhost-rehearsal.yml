@@ -54,12 +54,15 @@ jobs:
       - &bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
+      - name: Run the full suite on every change
+        if: matrix.stage == 'selfhost-suite' && vars.E2E_FULL_SUITE == 'selfhost'
+        run: echo "FULL_SUITE=true" >> "$GITHUB_ENV"
+
       - &trigger
         name: Select the change
         id: trigger
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          FULL_SUITE: ${{ github.job == 'selfhost-preview' && vars.E2E_FULL_SUITE == 'selfhost' }}
         run: |
           if [ "$FULL_SUITE" = true ]; then echo deploy=true
           else bun infra/shape-trigger.ts --jobs selfhost --base "$BASE_SHA" --head "$STAGE_SHA"; fi >> "$GITHUB_OUTPUT"
