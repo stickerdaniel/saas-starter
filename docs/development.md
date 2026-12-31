@@ -30,6 +30,24 @@ The workflow `Secret Scan` repeats the scan on GitHub for each commit of a pull 
 
 [Knip](https://knip.dev/) is configured for SvelteKit file-system routing and Convex backend entry points. It catches unused exports, stale dependencies, and orphaned files so the codebase stays clean. When the project includes the test suite, the unit test `scripts/convex-usage.test.ts` fails when a function in the Confect spec has no `api`, `internal` or Confect `refs` reference outside tests and e2e specs, unless `packages/backend/confect/__goldens__/unused-functions.json` lists it. Knip runs after the lint group of `bun scripts/static-checks.ts`, and `--scope knip` runs it alone, so the pre-push file run and CI's Knip job fail on an orphaned file, an unlisted import, or a dependency nothing uses. Unused exports and exported types stay warnings because barrel re-exports and schema types are API surface. The pre-commit hook skips Knip because it reads the whole working tree.
 
+## Local Production Build
+
+A production build contains the address of its Convex backend, so support chat and sign-in work only when that backend runs. In a project that includes the test suite, start the backend of the test stack first. `PORTLESS_SITE_URL` makes it accept sign-ins from the address of the finished build:
+
+```bash
+PORTLESS_SITE_URL=http://localhost:4173 bun run --filter @repo/web dev:test
+```
+
+Once it prints `Backend ready`, build and serve in a second terminal. The backend has written its two addresses to `apps/web/.convex`:
+
+```bash
+cd apps/web
+PUBLIC_CONVEX_URL=$(cat .convex/.test-backend-url) PUBLIC_CONVEX_SITE_URL=$(cat .convex/.test-site-url) bun run build
+bun run preview
+```
+
+Open `http://localhost:4173` and keep the first terminal running. You can sign in with the seeded admin from [Getting started](getting-started.md). Each start of the backend picks new ports, so build again after a restart.
+
 ## Bundle Analysis
 
 Run `ANALYZE=true bun run --filter @repo/web build` to generate a treemap with gzip and brotli sizes. Helps you spot bloat before it reaches production.
