@@ -283,14 +283,9 @@
 <svelte:document onvisibilitychange={markVisibleReplyRead} />
 <svelte:body use:lockscroll={isMobile.current} />
 
-<!-- Background bleed - extends below screen to cover iOS 26 Liquid Glass toolbar gaps -->
-<div
-	class="pointer-events-none fixed top-full left-0 z-0 h-[50vh] w-full bg-secondary md:hidden"
-	aria-hidden="true"
-></div>
-
 <!-- Feedback widget container -->
 <div
+	data-support-window
 	class="fixed top-(--top-notices-height,0px) right-0 bottom-0 z-1 flex w-full origin-bottom flex-col overflow-hidden bg-secondary shadow-xl ease-out motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:slide-in-from-bottom-4 md:relative md:top-auto md:h-175 md:max-h-[calc(var(--screen-height)-3rem-0.75rem-1.25rem-1.25rem)] md:w-102.5 md:origin-bottom-right md:rounded-3xl"
 >
 	<!-- Animated header with sliding icon and title -->
@@ -418,3 +413,26 @@
 		</SlidingPanel>
 	</div>
 </div>
+
+<style>
+	@media (width < 48rem) {
+		:global(body:has([data-support-window])) {
+			position: relative;
+			background-color: var(--secondary);
+		}
+
+		:global(body:has([data-support-window])::after) {
+			position: absolute;
+			inset: 0;
+			z-index: 30;
+			background-color: inherit;
+			content: '';
+		}
+	}
+
+	@media (width < 48rem) and (prefers-reduced-motion: no-preference) {
+		:global(body:has([data-support-window])::after) {
+			animation: fade-in 200ms ease-out;
+		}
+	}
+</style>
