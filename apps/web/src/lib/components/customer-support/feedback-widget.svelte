@@ -415,6 +415,8 @@
 </div>
 
 <style>
+	/* iOS Safari cuts fixed elements at the bottom of the layout viewport. Only the document itself
+	   shows in the strip between that edge and the open keyboard. */
 	@media (width < 48rem) {
 		:global(body:has([data-support-window])) {
 			position: relative;
