@@ -8,6 +8,7 @@ Users connect an MCP app such as Claude Code or ChatGPT to their account. The ap
 - **Two metadata documents.** The protected resource metadata at `/.well-known/oauth-protected-resource/mcp` (also at `/.well-known/oauth-protected-resource`) names the resource URL, the authorization server and the scopes `mcp:read`, `mcp:write` and `offline_access`. The authorization server metadata at `/.well-known/oauth-authorization-server/api/auth` on the app's origin names the authorization, token and registration endpoints. Clients find both on their own from the 401 challenge.
 - **A server card.** `/.well-known/mcp/server-card.json` on the app's origin names the endpoint, and `/llms.txt` links the card, so an agent that only knows the site finds the server.
 - **Three demo tools.** `get_account` returns the user's id, name, email address and profile picture. `list_community_messages` returns the latest 100 messages of the community chat. `post_community_message` posts a message to the community chat as the user.
+- **One demo event type.** `community_message.posted` tells a subscribed client that a message appeared in the community chat, see [Events](#events).
 - **Two access scopes.** `mcp:read` lets an app use the read-only tools. `mcp:write` together with `mcp:read` lets it use every tool. A client that also asks for `offline_access` gets a refresh token.
 - **Consent.** The consent page lists each tool as one sentence. When the app asked for `mcp:write`, the user can untick the change line and give view-only access.
 - **Settings.** The Apps tab at `/app/settings?tab=apps` shows the MCP URL with a copy button, one block per connected app with its access level, its last use in days and the date it connected, and a Revoke button.
@@ -76,6 +77,28 @@ A handler runs on Effect's synchronous scheduler, which does not yield to the ev
 - A declared failure returns `isError: true` with one text block: the failure's `message` when it has a non-empty one, else its encoded fields as JSON. Both reach the model, so a tool declares only failures whose fields and message the model may read. Give a failure a `message` to send prose instead of its fields.
 - A defect or an undeclared failure returns `isError: true` with the text `Tool execution failed due to an internal server error.` The cause goes to the deployment log at level ERROR and never to the client.
 
+## Events
+
+The endpoint offers the [MCP Events extension](https://modelcontextprotocol.io/extensions/events/overview) `io.modelcontextprotocol/events`. A client lists the event types with `events/list` and asks for new events with `events/poll`. A person can then tell the agent to subscribe to new community messages, and the agent starts working when one arrives.
+
+- **Delivery is poll.** `events/stream` and `events/subscribe` answer `-32026`. A poll holds no connection open and leaves no state on the server: the client keeps the cursor.
+- **An event arrives 20 to 35 seconds after it happened.** The endpoint asks for a poll every 15 seconds and returns events that are at least 20 seconds old. Convex stamps a row when its mutation starts and shows it when the mutation commits, so a newer stamp can become visible first. After 20 seconds every older stamp has committed, and the cursor passes no event that is still on its way. `maxAgeMs` counts from the moment an event is 20 seconds old, so give it more than the 15 seconds between two polls.
+- **A cursor reaches back one day at most.** A client that was away longer gets the events of the last 24 hours with `truncated: true`. The tool returns the current state.
+- **A subscription costs function calls while nothing happens.** An empty poll runs one HTTP action and two queries, about 17,000 runs per day and subscription at one poll every 15 seconds. `POLL_INTERVAL` in [`events.ts`](../../packages/backend/confect/mcp/events.ts) sets the pace.
+- **One answer holds at most 50 events and about 64 KiB.** `hasMore` tells the client to ask for the rest at once.
+- **Every event type takes an `intent`.** The client can say in up to 500 characters why it subscribes, and each event returns that text in its data.
+- **Polls pass the same checks as tool calls.** Each one checks the origin, the token, the consent, the body limit and the [access rule](#access-rule). An event type names the tool that reads the same data. A client that may not call that tool does not see the event type, and its poll gets HTTP 403 with the `insufficient_scope` challenge, or `-32024` when a rule other than a scope refuses it. After Revoke, a poll gets HTTP 401.
+
+Claude Code subscribes to events in a [public beta](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server) that needs `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`.
+
+### Adding an event type
+
+1. Give the table an index that starts with the time the event became visible to readers, and set that field with `Date.now()` in the mutation that publishes the row. `_creationTime` alone fits only rows that are visible from their insert on.
+2. Write an internal query that takes `userId`, `after`, `before` and `limit`, loads the user with `actingUser(userId)` and reads one page of that index with `getPage`. `publishedAs` in [`messages.impl.ts`](../../packages/backend/confect/messages.impl.ts) is the example. An index that starts with an equality field, such as `organizationId`, puts its value in front of both index keys. Return as `next` the position of the last row the query read when more rows remain, else `null`. With an argument that filters rows this position can lie behind the last event, and the next poll goes on from there.
+3. Declare the event with `defineEvent` next to its tools, as `CommunityMessagePosted` in [`tools/community.ts`](../../packages/backend/confect/mcp/tools/community.ts) does, and add it to `AppEvents` in [`toolkit.ts`](../../packages/backend/confect/mcp/toolkit.ts). `reads` names the tool whose access the event follows. Keep the payload to what an agent needs to decide whether to look closer.
+
+A published event type changes only by new optional fields, because clients keep subscriptions across a deploy. Give a breaking change a new name.
+
 ## Access rule
 
 A tool annotated `Tool.Readonly` needs `mcp:read`. Every other tool needs `mcp:read` and `mcp:write`. A tool without the annotation counts as a write. A token lists only the tools its scopes allow. A `tools/call` for any other tool, sent with the literal tool name in the `Mcp-Name` header, gets HTTP 403 with an `insufficient_scope` challenge before the tool runs. Any other call of a hidden tool gets the JSON-RPC error `-32602` in an HTTP 200, and its handler does not run either. The scopes a token carries are capped by the user's current consent, so narrowing the consent also narrows tokens issued before.
@@ -116,7 +139,8 @@ A `POST` that passes the origin check and the bearer check with a body over 1,04
 ## Where to start in the code
 
 - [`packages/backend/confect/mcp/endpoint.ts`](../../packages/backend/confect/mcp/endpoint.ts): the MCP layer, the guard in front of it (origin, bearer check, last use, body limit, scope check) and the protected resource metadata
-- [`packages/backend/confect/mcp/toolkit.ts`](../../packages/backend/confect/mcp/toolkit.ts) and [`tools/`](../../packages/backend/confect/mcp/tools/): the tools
+- [`packages/backend/confect/mcp/toolkit.ts`](../../packages/backend/confect/mcp/toolkit.ts) and [`tools/`](../../packages/backend/confect/mcp/tools/): the tools and event types
+- [`packages/backend/confect/mcp/events.ts`](../../packages/backend/confect/mcp/events.ts): `defineEvent` and the answers to `events/list` and `events/poll`
 - [`packages/backend/confect/oauth/`](../../packages/backend/confect/oauth/): the authorization server options, the token check and the connections
 - [Consent page](../../apps/web/src/routes/%5B%5Blang%5D%5D/%28auth%29/oauth/consent/) and [Apps tab](../../apps/web/src/routes/%5B%5Blang%5D%5D/app/settings/connected-apps-settings.svelte)
 - [Decision record](../decisions/2026-11-27-remote-mcp-on-the-oauth-provider.md): why the endpoint is built this way

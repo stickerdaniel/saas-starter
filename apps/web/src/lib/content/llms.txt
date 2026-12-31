@@ -27,7 +27,7 @@ The page links above point at Markdown. Each file names its HTML page in its `ca
 
 ## MCP server
 
-Users connect an MCP client to their {{BRAND_NAME}} account through the remote MCP server that the [server card]({{MCP_SERVER_CARD_URL}}) names. The server speaks MCP revision {{MCP_PROTOCOL_VERSION}} over Streamable HTTP. The client signs the user in through OAuth 2.1 with dynamic client registration, and the user grants `mcp:read` for the read-only tools or `mcp:read mcp:write` for every tool. A request without a token gets HTTP 401 with a challenge that names the protected resource metadata.
+Users connect an MCP client to their {{BRAND_NAME}} account through the remote MCP server that the [server card]({{MCP_SERVER_CARD_URL}}) names. The server speaks MCP revision {{MCP_PROTOCOL_VERSION}} over Streamable HTTP. The client signs the user in through OAuth 2.1 with dynamic client registration, and the user grants `mcp:read` for the read-only tools or `mcp:read mcp:write` for every tool. The server also offers event types that a client polls through the MCP Events extension. A request without a token gets HTTP 401 with a challenge that names the protected resource metadata.
 
 ## Access limits
 

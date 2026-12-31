@@ -1,6 +1,6 @@
 {
 	"counts": {
-		"indexes": 61,
+		"indexes": 62,
 		"searchIndexes": 1,
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
@@ -128,6 +128,7 @@
 			"documentType": "1ad1ee6c198a966b",
 			"indexes": {
 				"by_quotaPending": { "fields": ["quotaPending"] },
+				"by_quotaSettledAt": { "fields": ["quotaSettledAt"] },
 				"by_user": { "fields": ["userId"] },
 				"by_userId_and_quotaPending": { "fields": ["userId", "quotaPending"] },
 				"by_user_and_settled": { "fields": ["userId", "quotaSettledAt"] }

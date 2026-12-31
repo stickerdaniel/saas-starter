@@ -12,4 +12,5 @@ export default Table.make(() =>
 	.index('by_user', ['userId'])
 	.index('by_user_and_settled', ['userId', 'quotaSettledAt'])
 	.index('by_quotaPending', ['quotaPending'])
+	.index('by_quotaSettledAt', ['quotaSettledAt'])
 	.index('by_userId_and_quotaPending', ['userId', 'quotaPending']);

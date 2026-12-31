@@ -21,6 +21,7 @@ export default {
 ["listAs"]: RegisteredConvexFunction.register({ ...definitions["listAs"], handler: forward(definitions["listAs"].handler) }),
 ["admitOutageMessage"]: RegisteredConvexFunction.register({ ...definitions["admitOutageMessage"], handler: forward(definitions["admitOutageMessage"].handler) }),
 ["markMessageSettled"]: RegisteredConvexFunction.register({ ...definitions["markMessageSettled"], handler: forward(definitions["markMessageSettled"].handler) }),
+["publishedAs"]: RegisteredConvexFunction.register({ ...definitions["publishedAs"], handler: forward(definitions["publishedAs"].handler) }),
 ["removeMessage"]: RegisteredConvexFunction.register({ ...definitions["removeMessage"], handler: forward(definitions["removeMessage"].handler) }),
 ["send"]: RegisteredConvexFunction.register({ ...definitions["send"], handler: forward(definitions["send"].handler) }),
 ["sendAs"]: RegisteredConvexFunction.register({ ...definitions["sendAs"], handler: forward(definitions["sendAs"].handler) }),
