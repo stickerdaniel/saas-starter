@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check agent attribution and hidden Unicode
-        uses: stickerdaniel/post-no-bills@d6c310f1b2c1f30a7f790b82f4a6d670461e17d9 # v4.1.3
+        uses: stickerdaniel/post-no-bills@2e7a133b472b5cdf9d26e117681041b5d3a2c97b # v4.2.0
         with:
           model-attribution: host
           additional-attribution-exemptions: github-actions[bot]

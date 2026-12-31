@@ -50,7 +50,7 @@
 		"oxlint:workspace": "oxlint",
 		"validate": "bun run static-checks && bun run test"
 	},
-	"packageManager": "bun@1.4.5",
+	"packageManager": "bun@1.5.0",
 	"engines": {
 		"bun": ">=1.4.0"
 	},
@@ -70,7 +70,7 @@
 		"@tailwindcss/oxide": "4.3.5",
 		"@types/node": "26.6.12",
 		"@typescript-eslint/parser": "8.76.0",
-		"bun-types": "1.4.5",
+		"bun-types": "1.5.0",
 		"eld": "2.1.1",
 		"eslint": "10.17.0",
 		"eslint-config-prettier": "10.2.0",
@@ -78,9 +78,9 @@
 		"eslint-plugin-svelte": "3.24.1",
 		"globals": "17.15.0",
 		"knip": "6.42.1",
-		"marked": "18.4.1",
+		"marked": "18.4.4",
 		"oxlint": "1.98.0",
-		"postcss": "8.5.34",
+		"postcss": "8.5.35",
 		"postcss-value-parser": "4.2.0",
 		"prettier": "3.9.10",
 		"prettier-plugin-svelte": "4.1.1",
@@ -104,9 +104,9 @@
 	"overrides": {
 		"zod": "4.6.7",
 		"@peculiar/asn1-schema": "2.11.1",
-		"acorn": "8.19.0",
+		"acorn": "8.19.2",
 		"vite": "8.4.6",
-		"convex-helpers": "0.1.139",
+		"convex-helpers": "0.1.140",
 		"domutils": "4.1.2"
 	}
 }
