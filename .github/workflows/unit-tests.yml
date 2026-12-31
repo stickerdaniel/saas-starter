@@ -24,110 +24,45 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # One Vitest run executes its projects one after another, so each project gets its own
-      # jobs. Every project in vite.config.ts needs one complete 1..count set here, which
-      # scripts/workflow-artifacts.test.ts checks. An app shard spends most of its time on
-      # jsdom setup, imports and transforms, which shrink with fewer files per shard. Vitest
-      # places files by a hash of their path; scripts/vitest-sequencer.ts deals the heavy
-      # tooling suites in snake order instead.
+      # Checkout and install take about 18 s of every job, and an account runs a limited number of
+      # jobs at once, so a project gets only the shards that keep each job near the slowest suite.
+      # Every project of a Vitest config needs one complete 1..count set here or a place in
+      # package-tests, which scripts/workflow-artifacts.test.ts checks. Vitest places files by a
+      # hash of their path; the sequencers in scripts/heavy-suites.ts and
+      # apps/web/scripts/vitest-sequencer.ts deal the heavy tooling suites in snake order instead.
       matrix:
         include:
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 1, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 2, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 3, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 4, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 5, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 6, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 7, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: app, shard: 8, count: 8 }
-          - { workspace: apps/web, script: 'test:files', project: tooling, shard: 1, count: 2 }
-          - { workspace: apps/web, script: 'test:files', project: tooling, shard: 2, count: 2 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 1, count: 4 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 2, count: 4 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 3, count: 4 }
+          - { workspace: apps/web, script: 'test:files', project: app, shard: 4, count: 4 }
+          - { workspace: apps/web, script: 'test:files', project: tooling, shard: 1, count: 1 }
           - {
               workspace: packages/backend,
               script: 'test:files',
               project: backend,
               shard: 1,
-              count: 5
+              count: 3
             }
           - {
               workspace: packages/backend,
               script: 'test:files',
               project: backend,
               shard: 2,
-              count: 5
+              count: 3
             }
           - {
               workspace: packages/backend,
               script: 'test:files',
               project: backend,
               shard: 3,
-              count: 5
+              count: 3
             }
-          - {
-              workspace: packages/backend,
-              script: 'test:files',
-              project: backend,
-              shard: 4,
-              count: 5
-            }
-          - {
-              workspace: packages/backend,
-              script: 'test:files',
-              project: backend,
-              shard: 5,
-              count: 5
-            }
-          - {
-              workspace: packages/backend,
-              script: 'test:files',
-              project: tooling,
-              shard: 1,
-              count: 1
-            }
-          - { workspace: packages/ui, script: 'test:files', project: ui, shard: 1, count: 1 }
-          - {
-              workspace: packages/emails,
-              script: 'test:files',
-              project: emails,
-              shard: 1,
-              count: 1
-            }
-          - {
-              workspace: packages/emails,
-              script: 'test:files',
-              project: tooling,
-              shard: 1,
-              count: 1
-            }
-          - {
-              workspace: packages/tooling,
-              script: 'test:files',
-              project: tooling,
-              shard: 1,
-              count: 1
-            }
-          - {
-              workspace: packages/tooling,
-              script: 'test:files',
-              project: tooling-jsdom,
-              shard: 1,
-              count: 1
-            }
-          - {
-              workspace: packages/eslint-plugin,
-              script: 'test:files',
-              project: tooling,
-              shard: 1,
-              count: 1
-            }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 1, count: 8 }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 2, count: 8 }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 3, count: 8 }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 4, count: 8 }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 5, count: 8 }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 6, count: 8 }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 7, count: 8 }
-          - { workspace: ., script: 'test:root', project: tooling, shard: 8, count: 8 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 1, count: 5 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 2, count: 5 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 3, count: 5 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 4, count: 5 }
+          - { workspace: ., script: 'test:root', project: tooling, shard: 5, count: 5 }
     env:
       PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
       PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
@@ -137,22 +72,35 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run --cwd ${{ matrix.workspace }} ${{ matrix.script }} --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.count }}
 
+  package-tests:
+    name: Unit Tests (packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      # Bun skips a filter that matches no workspace without an error.
+      - run: bun run --filter ./packages/ui --filter ./packages/emails --filter ./packages/tooling --filter ./packages/eslint-plugin test:files
+      - run: bun run --cwd packages/backend test:files --project=tooling
+
   unit-tests:
     name: Unit Tests
-    needs: unit-test-shards
+    needs: [unit-test-shards, package-tests]
     if: always()
     runs-on: ${{ vars.CI_CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       # A cancelled run keeps this always() job alive but skips steps that rely on
       # the implicit success(), so the shard check must run in every outcome.
-      - name: Require every unit test shard to pass
+      - name: Require every unit test job to pass
         if: always()
         env:
           SHARD_RESULT: ${{ needs.unit-test-shards.result }}
+          PACKAGE_RESULT: ${{ needs.package-tests.result }}
         run: |
-          if [ "$SHARD_RESULT" != 'success' ]; then
-            echo "::error::Every unit test shard must pass; result was $SHARD_RESULT."
+          if [ "$SHARD_RESULT" != 'success' ] || [ "$PACKAGE_RESULT" != 'success' ]; then
+            echo "::error::Every unit test job must pass; shards: $SHARD_RESULT, packages: $PACKAGE_RESULT."
             exit 1
           fi
 

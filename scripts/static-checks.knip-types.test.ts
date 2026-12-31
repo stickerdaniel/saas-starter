@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -7,6 +7,7 @@ import {
 	BUN,
 	CLI_KNIP,
 	CLI_TYPES,
+	CONVEX_TYPES,
 	knipRunsByDirectory,
 	knipRunsIn,
 	knipSuite,
@@ -212,6 +213,34 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 // Every recorded type check below exits 0, which is what the real svelte-check does for a
 // standalone module: its tsconfig never reads the file, so it cannot report the error in it.
+describe('type checks of the packages that import a named file', { concurrent: false }, () => {
+	it.each([
+		['the app', { ...APP_TYPES, cwd: 'apps/web' }],
+		['a Convex function', { ...CONVEX_TYPES, cwd: 'packages/backend' }]
+	] as const)(
+		'fails a run over a shared package file that breaks %s',
+		(_label, typecheck) => {
+			const checkout = createCheckerClone();
+			checkout.env.STATIC_CHECKS_COMMAND_RESPONSE = JSON.stringify({ ...typecheck, status: 1 });
+			const shared = 'packages/product-config/src/probe.ts';
+			try {
+				const file = path.join(checkout.repository, shared);
+				mkdirSync(path.dirname(file), { recursive: true });
+				writeFileSync(file, 'export const probe = 1;\n');
+				const result = runChecker(checkout, ['--ci', '--scope', 'types', shared]);
+				const output = `${result.stdout}${result.stderr}`;
+
+				expect(result.status, output).toBe(1);
+				expect(output).toContain(`Command failed: bun ${typecheck.args.join(' ')}`);
+				expect(output).not.toContain('All checks passed!');
+			} finally {
+				rmSync(checkout.directory, { recursive: true, force: true });
+			}
+		},
+		45_000
+	);
+});
+
 // Only the checker's own question to TypeScript can tell the named file was not checked (#929).
 describe('type project coverage of named files', { concurrent: false }, () => {
 	const STANDALONE = 'apps/web/type-coverage-probe.ts';

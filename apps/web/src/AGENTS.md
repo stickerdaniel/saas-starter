@@ -41,7 +41,7 @@ General animation craft lives in the `emil-design-eng` skill. Prefer CSS for sim
 - Edit the committed `packages/product-config/src/i18n/*.json` files directly; live Tolgee is an explicit opt-in (see the root `AGENTS.md`).
 - Add every new key to all supported locale files with idiomatic translations.
 - Key names use nested objects, never literal dots in leaf names.
-- The locale registry in `packages/product-config/src/i18n/languages.ts` is canonical; run `bun run --filter @repo/web i18n:sync` after adding or removing a locale.
+- The locale registry in `packages/product-config/src/i18n/languages.ts` is canonical; run `bun run --filter @repo/web i18n:sync` after adding or removing a locale or a top-level section.
 
 ## Environment access
 

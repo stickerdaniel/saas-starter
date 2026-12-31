@@ -94,8 +94,8 @@ and every tracked `package.json`. Declare each package the fork keeps in `worksp
 `{ owner, root, name, reaches, reachedBy }`, with the `name` of its manifest; its rules land
 under its `root`. Owner `root` is for checkout-level tooling that runs before any install; record
 why. A directory that holds a declared package beside other files gets disjoint rules: one for
-the package, one per other file or subdirectory. A test follows a tracked subject that a file
-rule moves. `--check` names a qualified test that follows into another owner, and fails on a test
+the package, one per other file or subdirectory. A rule may also name one file under a directory
+that a base rule moves. A test follows a tracked subject that a file rule moves. `--check` names a qualified test that follows into another owner, and fails on a test
 that outlives its deleted subject; resolve that in the flat source before the move.
 
 ## Detect this fork's divergences

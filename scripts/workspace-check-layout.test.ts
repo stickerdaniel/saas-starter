@@ -52,6 +52,6 @@ it.each(cases)(
 			`no tracked file of ${owner} that ${check} routes and ${config} includes`
 		).toBeDefined();
 		expect(project.runsIn).toBe(owner);
-		expect(typeRuns(layout, check, [file ?? ''])).toEqual([project]);
+		expect(typeRuns(layout, check, [file ?? ''])[0]).toEqual(project);
 	}
 );

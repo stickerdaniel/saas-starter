@@ -38,6 +38,7 @@ import convexModulePathRule from './eslint/rules/convex-module-path.js';
 import noSourceTextReadRule from './eslint/rules/no-source-text-read.js';
 import requireSessionStoreCleanupRule from './eslint/rules/require-session-store-cleanup.js';
 import stateFieldInitialValueRule from './eslint/rules/state-field-initial-value.js';
+import requireJsonImportAttributeRule from './eslint/rules/require-json-import-attribute.js';
 import { enforcedShadcnConfig } from './eslint/shadcn-policy.js';
 import { WORKSPACE_ALIASES, workspaceOf } from './eslint/workspace-aliases.js';
 import {
@@ -246,7 +247,8 @@ const localPlugin = {
 		'convex-module-path': convexModulePathRule,
 		'no-source-text-read': noSourceTextReadRule,
 		'require-session-store-cleanup': requireSessionStoreCleanupRule,
-		'state-field-initial-value': stateFieldInitialValueRule
+		'state-field-initial-value': stateFieldInitialValueRule,
+		'require-json-import-attribute': requireJsonImportAttributeRule
 	}
 };
 
@@ -1506,6 +1508,19 @@ export default defineConfig(
 		},
 		rules: {
 			'local/convex-module-path': 'error'
+		}
+	},
+	{
+		files: [
+			'packages/backend/{confect,convex,convex-components,shared}/**/*.{ts,js}',
+			'packages/{emails,product-config}/src/**/*.{ts,js}'
+		],
+		ignores: ['**/*.test.ts', '**/__tests__/**'],
+		plugins: {
+			local: localPlugin
+		},
+		rules: {
+			'local/require-json-import-attribute': 'error'
 		}
 	},
 	{

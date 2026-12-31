@@ -121,9 +121,10 @@ export type BuildWait = { waitMs: number; stableMs: number };
  * Before execution. Right after a deploy returns, the Worker still answers some
  * requests from the previous version, so a single matching sample does not prove
  * the switch. Each sample opens new connections, so one reused connection cannot
- * hide another edge's answer.
+ * hide another edge's answer. Only a Worker has a version ID; any other host has
+ * stopped the previous release when its deploy returns, so one sample suffices.
  */
-const REVISION_SETTLE: BuildWait = { waitMs: 240_000, stableMs: 60_000 };
+const REVISION_SETTLE = { waitMs: 240_000, workerStableMs: 60_000 };
 
 /** `E2E_REVISION_WAIT_MS` and `E2E_REVISION_STABLE_MS` replace the defaults, for tests of the action steps. */
 function revisionSettle(env: NodeJS.ProcessEnv): BuildWait {
@@ -135,7 +136,10 @@ function revisionSettle(env: NodeJS.ProcessEnv): BuildWait {
 	};
 	return {
 		waitMs: read('E2E_REVISION_WAIT_MS', REVISION_SETTLE.waitMs),
-		stableMs: read('E2E_REVISION_STABLE_MS', REVISION_SETTLE.stableMs)
+		stableMs: read(
+			'E2E_REVISION_STABLE_MS',
+			env.E2E_VERSION_ID ? REVISION_SETTLE.workerStableMs : 0
+		)
 	};
 }
 

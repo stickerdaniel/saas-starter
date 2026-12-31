@@ -228,16 +228,36 @@ function snapshot(dir: string): Record<string, string> {
 	return Object.fromEntries(FIXTURE_FILES.map((rel) => [rel, readFileSync(at(dir, rel), 'utf-8')]));
 }
 
+const SETUP_DATE = '2026-01-15';
+let clockPreload: string | undefined;
+
+/** Setup stamps the current day, so all runs of one test share a fixed clock, also at midnight. */
+function pinnedClock(): string {
+	if (clockPreload) return clockPreload;
+	const dir = mkdtempSync(join(tmpdir(), 'template-setup-clock-'));
+	fixtures.push(dir);
+	clockPreload = join(dir, 'clock.mjs');
+	writeFileSync(
+		clockPreload,
+		`import { setSystemTime } from 'bun:test';\nsetSystemTime(new Date('${SETUP_DATE}T12:00:00Z'));\n`
+	);
+	return clockPreload;
+}
+
 function runSetup(dir: string, args: string[], preload?: string, env = CHILD_ENV) {
 	// Use the public manifest dispatch so preload faults exercise the same process path as users.
 	const command = preload
 		? [`--preload=${preload}`, 'run', 'setup', ...args]
 		: ['run', 'setup', ...args];
+	const preloads = preload ? [pinnedClock(), preload] : [pinnedClock()];
 	const result = spawnSync(BUN, command, {
 		cwd: dir,
 		encoding: 'utf-8',
 		// The manifest script starts a nested Bun runtime; propagate the same CLI preload to it.
-		env: preload ? { ...env, BUN_OPTIONS: `--preload=${preload.replaceAll('\\', '/')}` } : env,
+		env: {
+			...env,
+			BUN_OPTIONS: preloads.map((path) => `--preload=${path.replaceAll('\\', '/')}`).join(' ')
+		},
 		// Keep stdin detached from a TTY, matching CI and non-interactive CLI use.
 		stdio: ['ignore', 'pipe', 'pipe'],
 		timeout: 60_000,
@@ -1220,11 +1240,8 @@ describe.each(LAYOUTS)('template setup legal dates module in the $name tree', (l
 
 		const run = runSetup(dir, [...REQUIRED, ...IDENTITY]);
 		expect(run.code, run.stderr).toBe(0);
-		const dates = legalDates(dir);
-		expect(dates).toHaveLength(3);
-		expect(new Set(dates).size).toBe(1);
-		expect(dates[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-		expect(run.stdout).toContain(`updated legal-content-dates.ts (Last Updated: ${dates[0]})`);
+		expect(legalDates(dir)).toEqual([SETUP_DATE, SETUP_DATE, SETUP_DATE]);
+		expect(run.stdout).toContain(`updated legal-content-dates.ts (Last Updated: ${SETUP_DATE})`);
 	});
 });
 

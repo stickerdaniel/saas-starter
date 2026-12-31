@@ -292,6 +292,56 @@ describe('listMessagesForThread', () => {
 		expect(JSON.stringify(result)).not.toContain('PRIVATE_ABORT_DIAGNOSTIC');
 	});
 
+	it('returns the messages while a stream ends with an error', async () => {
+		vi.mocked(listMessages).mockResolvedValue({
+			page: [
+				rawMessage({
+					_id: 'reply',
+					stepOrder: 1,
+					status: 'pending',
+					message: { role: 'assistant', content: [] }
+				}),
+				rawMessage({ _id: 'prompt', message: { role: 'user', content: 'Who is Alice?' } })
+			],
+			isDone: true,
+			continueCursor: ''
+		});
+		vi.mocked(syncStreams).mockResolvedValue({
+			kind: 'list',
+			messages: [
+				{
+					streamId: 'stream-1',
+					status: 'streaming',
+					format: 'UIMessageChunk',
+					order: 1,
+					stepOrder: 1
+				}
+			]
+		});
+		const parts = [
+			{ type: 'start' },
+			{ type: 'start-step' },
+			{ type: 'text-start', id: 'text-1' },
+			{ type: 'text-delta', id: 'text-1', delta: 'Alice is ' },
+			{ type: 'error', errorText: 'PRIVATE_PROVIDER_DIAGNOSTIC' }
+		];
+		const runQuery = vi
+			.fn()
+			.mockResolvedValue([{ streamId: 'stream-1', start: 0, end: parts.length, parts }]);
+
+		const result = await listMessagesForThread({ runQuery } as never, {
+			threadId: 'thread-1',
+			paginationOpts: { numItems: 50, cursor: null },
+			streamArgs: { kind: 'list' }
+		});
+
+		expect(result.page.map(({ role, status, text }) => ({ role, status, text }))).toEqual([
+			{ role: 'user', status: 'success', text: 'Who is Alice?' },
+			{ role: 'assistant', status: 'failed', text: 'Alice is ' }
+		]);
+		expect(JSON.stringify(result)).not.toContain('PRIVATE_PROVIDER_DIAGNOSTIC');
+	});
+
 	it('redacts directly loaded materialization deltas before decoding', async () => {
 		vi.mocked(listMessages).mockResolvedValue({
 			page: [rawMessage({ order: 1 })],

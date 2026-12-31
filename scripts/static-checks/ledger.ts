@@ -60,6 +60,11 @@ export class Ledger {
 		return (typeCheck ? this.touched : this.files).filter(this.routes[id]);
 	}
 
+	/** The files, removed ones included, that a type check reads. They select its projects. */
+	typeFiles(): string[] {
+		return this.touched.filter((file) => TYPE_CHECKS.some((check) => this.routes[check](file)));
+	}
+
 	/**
 	 * Surviving named source files, whether or not a type route claims them. A route decides
 	 * only whether a project check starts, so asking it first would let `src/probe.mts` beside

@@ -71,9 +71,9 @@ const arbitraryValueExceptions = [
 	'max-h-[70vh]',
 	'max-h-[80vh]',
 	'h-[50vh]',
-	'h-[85svh]',
-	'max-h-[calc(100svh-18rem)]',
-	'max-h-[calc(100svh-3rem-0.75rem-1.25rem-1.25rem)]',
+	'h-[calc(var(--screen-height)*0.85)]',
+	'max-h-[calc(var(--screen-height)-18rem)]',
+	'max-h-[calc(var(--screen-height)-3rem-0.75rem-1.25rem-1.25rem)]',
 	'max-h-[calc(100dvh-2rem)]',
 	// Sidebar, Tabs, SlidingPanel, prompt attachments, the support launcher and chat
 	// bar, and the marketing header: exact transition lanes, and the panel's curve,

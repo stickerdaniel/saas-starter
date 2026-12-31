@@ -185,7 +185,7 @@ async function run(
 			throw new Error('A Cloudflare stage has no Docker service.');
 		},
 		cloudflareApi: `${origin}/client/v4`,
-		routeWait: { deadlineMs: 200_000, intervalMs: 20_000, stableMs: 60_000 },
+		routeWait: { ...processDeps({}).routeWait, deadlineMs: 200_000, intervalMs: 20_000 },
 		sleep: async (ms) => {
 			now += ms;
 		},
@@ -491,7 +491,7 @@ describe('Docker stage probe', () => {
 				return service;
 			},
 			cloudflareApi: `${origin}/client/v4`,
-			routeWait: { deadlineMs: 200_000, intervalMs: 20_000, stableMs: 60_000 },
+			routeWait: { ...processDeps({}).routeWait, deadlineMs: 200_000, intervalMs: 20_000 },
 			sleep: async (ms) => {
 				now += ms;
 			},
@@ -499,7 +499,8 @@ describe('Docker stage probe', () => {
 		});
 		return {
 			checks: result.findings.map((finding) => finding.check),
-			failed: result.findings.filter((finding) => finding.failure !== undefined)
+			failed: result.findings.filter((finding) => finding.failure !== undefined),
+			elapsedMs: now
 		};
 	}
 
@@ -510,9 +511,18 @@ describe('Docker stage probe', () => {
 	});
 
 	it('passes a healthy release with the shared and the Docker checks', async () => {
-		const { checks, failed } = await runDocker(healthyStage(), healthyService());
+		const { checks, failed, elapsedMs } = await runDocker(healthyStage(), healthyService());
 		expect(failed).toEqual([]);
 		expect(checks).toEqual([...DOCKER_CHECKS]);
+		expect(elapsedMs).toBe(0);
+	});
+
+	it('waits until the proxy reaches the release', async () => {
+		const stage = healthyStage();
+		stallFirst(stage, '/en', 2);
+		const { failed, elapsedMs } = await runDocker(stage, healthyService());
+		expect(failed).toEqual([]);
+		expect(elapsedMs).toBe(40_000);
 	});
 
 	it('passes a first deploy, which has no update status', async () => {

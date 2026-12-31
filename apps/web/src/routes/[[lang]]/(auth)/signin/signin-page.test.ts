@@ -402,6 +402,42 @@ describe('sign-in page destination', () => {
 		expect(navigations).toEqual([]);
 	});
 
+	describe.each([
+		['a password sign-in', ''],
+		['a password sign-in that resumes an authorization', '?client_id=client-a&sig=signed']
+	])('%s', (_, search) => {
+		it.each([
+			['a server error', () => new Response(null, { status: 500 }), 'generic_error'],
+			[
+				'too many requests',
+				() =>
+					Response.json(
+						{ message: 'Too many requests. Please try again later.' },
+						{ status: 429, headers: { 'X-Retry-After': '10' } }
+					),
+				'rate_limited'
+			],
+			[
+				'a rejected password',
+				() =>
+					Response.json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid' }, { status: 401 }),
+				'invalid_credentials'
+			]
+		] as const)('names %s', async (_, answer, message) => {
+			passwordSignInAnswers(answer);
+			await renderSignIn(search);
+
+			await submitPassword();
+
+			await vi.waitFor(() =>
+				expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+					en.auth.messages[message]
+				)
+			);
+			expect(navigations).toEqual([]);
+		});
+	});
+
 	it('brings a Google sign-in back to the same destination', async () => {
 		await renderSignIn(withDestination(DESTINATION));
 

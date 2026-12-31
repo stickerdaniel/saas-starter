@@ -30,6 +30,7 @@
 	import {
 		getAuthErrorKey,
 		getOAuthCallbackErrorKey,
+		getPasswordSignInErrorKey,
 		getVerificationErrorKey
 	} from '#lib/utils/auth-messages.js';
 	import {
@@ -300,7 +301,7 @@
 							}
 						}
 					),
-				'auth.messages.invalid_credentials',
+				getPasswordSignInErrorKey,
 				null
 			);
 			return;
@@ -333,7 +334,7 @@
 						failed = true;
 						lastValidSignInSubmission = null;
 						haptic.trigger('error');
-						formError = getAuthErrorKey(ctx.error, 'auth.messages.invalid_credentials');
+						formError = getPasswordSignInErrorKey(ctx.error);
 					}
 				}
 			);
@@ -357,7 +358,7 @@
 
 	async function resumeAuthorization(
 		signIn: (client: typeof oauthAuthClient) => Promise<{ data: unknown; error: unknown }>,
-		fallbackKey: string,
+		errorKey: (error: unknown) => string,
 		method: LastAuthMethod | null
 	) {
 		let failure = 'auth.messages.generic_error';
@@ -366,7 +367,7 @@
 			const { oauthAuthClient } = await import('#lib/auth-client-oauth.js');
 			if (left) return;
 			const { data, error } = await signIn(oauthAuthClient);
-			if (error) failure = getAuthErrorKey(error, fallbackKey);
+			if (error) failure = errorKey(error);
 			else {
 				const redirect = v.safeParse(authorizationRedirect, data);
 				if (redirect.success) url = redirect.output.url;
@@ -485,7 +486,7 @@
 							ctx.data.redirect = false;
 						}
 					}),
-				'auth.messages.passkey_failed',
+				(error) => getAuthErrorKey(error, 'auth.messages.passkey_failed'),
 				'passkey'
 			);
 			return;

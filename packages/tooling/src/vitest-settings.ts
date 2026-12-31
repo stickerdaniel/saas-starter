@@ -35,7 +35,6 @@ export const sharedTestSettings = Object.freeze({
 		// Repository-spawning detector tests run in their own CI job.
 		'.agents/skills/upstream-report/scripts/upstream-relevance.integration.test.ts'
 	],
-	passWithNoTests: true,
 	testTimeout: 60_000,
 	hookTimeout: 60_000,
 	// Svelte's async tick() resolves on the next animation frame. Faking that

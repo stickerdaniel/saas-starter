@@ -50,7 +50,7 @@
 		<Sidebar.MenuSub
 			bind:ref={listRef}
 			data-tolgee-restricted
-			class="no-scrollbar max-h-[calc(100svh-18rem)] overflow-y-auto"
+			class="no-scrollbar max-h-[calc(var(--screen-height)-18rem)] overflow-y-auto"
 		>
 			{#each items as sub (sub.id)}
 				<Sidebar.MenuSubItem>

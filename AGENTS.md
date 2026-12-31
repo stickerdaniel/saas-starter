@@ -75,7 +75,7 @@ bun run worktree <type/short-description>
 
 The command fetches and branches from remote trunk by default. Worktrees live beside the main checkout under `<repo>.worktrees/`; branch slashes are flattened only in the directory name. Use `--base` for intentional stacks, `--no-fetch` offline, and `--push-remote upstream` when contributing to another configured remote.
 
-Never use `EnterWorktree`. Prefix every later action with the absolute worktree path because command working directories do not persist. Before committing, run `git branch` and confirm the worktree branch. After a merge, run `bun run worktree:prune`; it safely removes confirmed-merged worktrees and branches and fast-forwards a clean local trunk.
+Never use `EnterWorktree`. Prefix every later action with the absolute worktree path because command working directories do not persist. Before committing, run `git branch` and confirm the worktree branch. After a merge, run `bun run worktree:prune`; it safely removes confirmed-merged worktrees and branches, fast-forwards a clean local trunk, and installs packages if a lockfile changed.
 
 The pre-commit hook intentionally runs only fast staged lint and the staged secret scan, so commit freely while iterating. Immediately before every push, including after a rebase or CI fix, run `bun scripts/static-checks.ts <all changed files...>` and do not push unless the full lint-and-types check passes.
 
@@ -144,7 +144,7 @@ A finished mechanical guard fails on the buggy revision for the same causal reas
 - `bun run --filter @repo/web check:agent`: one conversation of the app's chat agent with a scripted model on a throwaway local backend; required after an update of `@convex-dev/agent`, `ai` or `convex`
 - `bun run --filter @repo/web test:properties`: Bombadil property exploration of the local test stack; on demand and advisory
 - `bun run test` — complete test suite
-- `bun run --filter @repo/backend check:convex` — quick check while writing; required only when Convex code imports a changed file and no changed file is in `packages/backend/{convex,confect,convex-components}/`
+- `bun run --filter @repo/backend check:convex` — quick check while writing; required only when Convex code imports a changed `packages/backend/` file and none changed in its `{convex,confect,convex-components}/`
 
 Check whether the development server is already running before starting another one.
 

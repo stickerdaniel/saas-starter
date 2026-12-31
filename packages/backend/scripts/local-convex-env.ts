@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { LOCAL_CONVEX_READY_TIMEOUT_MS } from './local-convex-binary.ts';
 
 export const LOCAL_SEEDED_ADMIN = {
 	email: 'admin@local.dev',
@@ -65,9 +66,12 @@ export function localConvexMode(env: NodeJS.ProcessEnv): LocalConvexMode | undef
 	return (lifecycle === 'dev' || lifecycle === 'dev:test') && !env.CI ? lifecycle : undefined;
 }
 
-export function parseDeployTimeout(env: NodeJS.ProcessEnv): number | undefined {
+const DEFAULT_DEPLOY_TIMEOUT_MS = 180_000;
+const STARTUP_MARGIN_MS = 60_000;
+
+export function parseDeployTimeout(env: NodeJS.ProcessEnv): number {
 	const raw = env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS;
-	if (raw === undefined || raw.trim() === '') return undefined;
+	if (raw === undefined || raw.trim() === '') return DEFAULT_DEPLOY_TIMEOUT_MS;
 	const timeout = Number(raw);
 	if (!Number.isSafeInteger(timeout) || timeout < 1) {
 		throw new Error(
@@ -75,4 +79,8 @@ export function parseDeployTimeout(env: NodeJS.ProcessEnv): number | undefined {
 		);
 	}
 	return timeout;
+}
+
+export function localConvexStartupBudget(env: NodeJS.ProcessEnv): number {
+	return LOCAL_CONVEX_READY_TIMEOUT_MS + parseDeployTimeout(env) + STARTUP_MARGIN_MS;
 }

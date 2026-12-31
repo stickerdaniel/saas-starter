@@ -409,7 +409,7 @@ export default defineConfig(async ({ command, mode }) => {
 					? { ssrInjectMode: 'resolved-env', ssrEntryCode: [] }
 					: { ssrEntryCode: [] }
 		),
-		tailwindcss(),
+		...(mode === 'test' ? [] : [tailwindcss()]),
 		...(devtoolsEnabled ? [svelteDevtools()] : []),
 		sveltekit({
 			...(!cloudflareBuild && { adapter: node() }),
@@ -515,6 +515,13 @@ export default defineConfig(async ({ command, mode }) => {
 		plugins,
 		worker: {
 			plugins: () => [licenses.workerPlugin()]
+		},
+		build: {
+			rolldownOptions: {
+				treeshake: {
+					moduleSideEffects: [{ test: /\/node_modules\/runed\//, sideEffects: false }]
+				}
+			}
 		},
 		resolve: {
 			alias: [
