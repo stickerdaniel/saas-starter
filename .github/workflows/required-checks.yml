@@ -17,6 +17,7 @@ on:
       - Release PR eslint-plugin-saas-starter
       - Require English PR Metadata
       - Require Regression Guard
+      - Secret Scan
       - Self-hosted Rehearsal
       - Static Checks
       - Template Setup Windows

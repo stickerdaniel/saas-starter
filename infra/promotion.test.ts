@@ -14,7 +14,7 @@ import {
 	type History,
 	type LiveRelease
 } from './promotion.ts';
-import answers from './tests/fixtures/promotion-answers.json';
+import recorded from './tests/fixtures/promotion-answers.json';
 import {
 	answerGithub,
 	gitRepository,
@@ -22,6 +22,14 @@ import {
 	type GitRepository
 } from './tests/release-history.ts';
 import { removeTempDirs } from './tests/temp-dirs.ts';
+
+// The recording is older than the Secret Scan job, which ends beside the Knip job.
+const answers = structuredClone(recorded);
+answers.pullRequestHead.checkRuns.push(
+	...recorded.pullRequestHead.checkRuns
+		.filter((check) => check.name === 'Knip')
+		.map((check) => ({ ...check, name: 'Secret Scan' }))
+);
 
 const HOSTING = { web: 'cloudflare', backend: 'cloud' } as const;
 

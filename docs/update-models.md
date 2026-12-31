@@ -1,6 +1,6 @@
 # Receive starter updates
 
-Create your project with the CLI ([Quick Start](getting-started.md#quick-start)). The project is a content copy with its own history and visibility. The CLI creates a directory without a Git repository, so initialize, commit, and publish it yourself first. The copy shares no Git ancestor with this repository, so an ordinary merge or rebase has no common base to work from. The CLI records the template commit it started from as `forkPoint` in `.upstream-sync.json`, and the first upstream sync lists the starter commits after it.
+Create your project with the CLI ([Quick Start](getting-started.md#quick-start)). The project is a content copy with its own history and visibility. The CLI creates a directory without a Git repository, so initialize, commit, and publish it yourself first. Run `bun run prepare` between `git init` and the first commit, it turns on the [pre-commit hook](development.md#pre-commit-hooks). The copy shares no Git ancestor with this repository, so an ordinary merge or rebase has no common base to work from. The CLI records the template commit it started from as `forkPoint` in `.upstream-sync.json`, and the first upstream sync lists the starter commits after it.
 
 A project that already exists as a shared-history clone or a GitHub fork keeps its model:
 
