@@ -163,6 +163,7 @@ async function streamReply(
 	);
 	await result.consumeStream();
 	if (failure) throw failure.error;
+	await result.text;
 }
 
 const ShownSchema = Schema.Struct({
