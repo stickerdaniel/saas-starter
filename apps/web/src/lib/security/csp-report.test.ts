@@ -75,6 +75,21 @@ describe('forwardCspReport', () => {
 	);
 
 	it.each([
+		'http://127.0.0.1:4871/en',
+		'https://example.com.proxy.example/en',
+		'https://preview.example.com/en',
+		'about',
+		undefined
+	])('sends nothing for a report of the page %s', async (page) => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		await forwardCspReport(reportRequest(browserReport({ 'document-uri': page })), {
+			dsn: DSN,
+			fetch
+		});
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it.each([
 		['text that is no JSON', `token=${TOKEN}`, 400],
 		['JSON that is no report', JSON.stringify([TOKEN]), 400],
 		[

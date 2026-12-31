@@ -22,6 +22,7 @@ function projectReport(body: string, origin: string) {
 	}
 	if (typeof report !== 'object' || report === null) return undefined;
 	const field = (name: string): unknown => Reflect.get(report, name);
+	if (source(field('document-uri')) !== origin) return undefined;
 	const directive = keyword(field('effective-directive')) ?? keyword(field('violated-directive'));
 	if (!directive) return undefined;
 	return {
