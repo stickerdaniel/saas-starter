@@ -306,12 +306,6 @@ export default defineConfig(async ({ command, mode }) => {
 	// not matter for prerendered pages: they render unauthenticated and never use the
 	// Convex client. CI provides the real URL as a build secret.
 	if (mode === 'production' && !process.env.PUBLIC_CONVEX_URL) {
-		if (!process.env.CI) {
-			console.warn(
-				'[vite] PUBLIC_CONVEX_URL is not set. Using placeholder for prerendering. ' +
-					'Set PUBLIC_CONVEX_URL in .env.local for production builds.'
-			);
-		}
 		process.env.PUBLIC_CONVEX_URL = 'https://prerender-placeholder.convex.cloud';
 	}
 

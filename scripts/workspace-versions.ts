@@ -1,13 +1,18 @@
 /** Exact pins and one version per dependency across the workspace manifests. */
 type Pins = Readonly<Record<string, string>>;
 
+/** An object holds the overrides inside one package; its `.` entry is that package itself. */
+interface Overrides {
+	readonly [name: string]: string | Overrides;
+}
+
 export interface Manifest {
 	readonly workspaces?: readonly string[];
 	readonly dependencies?: Pins;
 	readonly devDependencies?: Pins;
 	readonly optionalDependencies?: Pins;
 	readonly peerDependencies?: Pins;
-	readonly overrides?: Pins;
+	readonly overrides?: Overrides;
 	readonly patchedDependencies?: Pins;
 }
 
@@ -31,15 +36,20 @@ export function versionProblems(manifests: ReadonlyMap<string, Manifest>): strin
 		versions.set(version, [...(versions.get(version) ?? []), where]);
 		pins.set(name, versions);
 	};
+	const pinOverrides = (overrides: Overrides, where: string, parent?: string) => {
+		for (const [key, value] of Object.entries(overrides)) {
+			const name = key === '.' && parent !== undefined ? parent : key;
+			if (typeof value === 'string') pin(name, value, where);
+			else pinOverrides(value, `${where}[${JSON.stringify(key)}]`, name);
+		}
+	};
 	for (const [path, manifest] of manifests) {
 		for (const section of SECTIONS) {
 			for (const [name, version] of Object.entries(manifest[section] ?? {})) {
 				pin(name, version, `${path} ${section}`);
 			}
 		}
-		for (const [name, version] of Object.entries(manifest.overrides ?? {})) {
-			pin(name, version, `${path} overrides`);
-		}
+		pinOverrides(manifest.overrides ?? {}, `${path} overrides`);
 		for (const entry of Object.keys(manifest.patchedDependencies ?? {})) {
 			inexact.push(
 				...exactProblem(

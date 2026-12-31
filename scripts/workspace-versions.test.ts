@@ -38,4 +38,18 @@ describe('versionProblems', () => {
 			'vite: 8.3.8 in package.json overrides; 8.3.9 in apps/web/package.json devDependencies'
 		]);
 	});
+
+	it('names the package and the place of a nested override', () => {
+		const manifests = new Map<string, Manifest>([
+			[
+				'package.json',
+				{ overrides: { 'is-odd': { '.': '^3.0.1', 'is-number': '7.0.0' }, vite: '8.3.9' } }
+			],
+			['apps/web/package.json', { dependencies: { 'is-number': '6.0.0' } }]
+		]);
+		expect(versionProblems(manifests)).toEqual([
+			'package.json overrides["is-odd"] is-odd holds ^3.0.1, which is not an exact version',
+			'is-number: 7.0.0 in package.json overrides["is-odd"]; 6.0.0 in apps/web/package.json dependencies'
+		]);
+	});
 });
