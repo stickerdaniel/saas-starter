@@ -22,6 +22,7 @@ import {
 	bombadilHeading,
 	browserEnv,
 	classifyRun,
+	localStack,
 	missingBrowser,
 	parseTraceLine,
 	PLANTS,
@@ -789,6 +790,19 @@ async function earlyFailure(testPort: string, args: readonly string[] = []) {
 		rmSync(runDir, { recursive: true });
 	}
 }
+
+describe('the wait for the stack of a run', () => {
+	it('outlasts the start and the deploy of the local backend', () => {
+		const { env, readyDeadlineMs } = localStack({}, 4173);
+		expect(readyDeadlineMs).toBeGreaterThan(60_000 + Number(env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS));
+	});
+
+	it('grows with the deploy time a developer allows', () => {
+		const { env, readyDeadlineMs } = localStack({ LOCAL_CONVEX_DEPLOY_TIMEOUT_MS: '900000' }, 4173);
+		expect(env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS).toBe('900000');
+		expect(readyDeadlineMs).toBeGreaterThan(60_000 + 900_000);
+	});
+});
 
 describe('the browser of a run', () => {
 	const suffix = process.platform === 'win32' ? '.exe' : '';
