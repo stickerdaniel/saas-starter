@@ -425,12 +425,16 @@
 			position: absolute;
 			inset: 0;
 			z-index: 30;
-			background-color: inherit;
+			background-color: var(--secondary);
 			content: '';
 		}
 	}
 
 	@media (width < 48rem) and (prefers-reduced-motion: no-preference) {
+		:global(body:has([data-support-window])) {
+			transition: background-color 0s 200ms;
+		}
+
 		:global(body:has([data-support-window])::after) {
 			animation: fade-in 200ms ease-out;
 		}
