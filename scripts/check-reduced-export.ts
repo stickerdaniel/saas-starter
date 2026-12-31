@@ -114,6 +114,21 @@ function step(cwd: string, label: string, ...command: [string, ...string[]]): vo
 	console.log(`== ${label} passed in ${seconds} s`);
 }
 
+/** Runs every check, also after a failed one, so that one run names all failures. */
+function independently(...checks: ReadonlyArray<() => void>): void {
+	const failures = checks.flatMap((check) => {
+		try {
+			check();
+			return [];
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			console.error(`== ${message}`);
+			return [message];
+		}
+	});
+	if (failures.length > 0) fail(failures.join('\n'));
+}
+
 function records(output: string): string[] {
 	return output.split('\0').filter(Boolean);
 }
@@ -228,10 +243,12 @@ function checkReducedExport(root: string, copy: string, tracked: readonly string
 		...codegenRoots
 	);
 	if (codegen) fail(`Confect codegen changed its committed output:\n${codegen}`);
-	step(copy, 'Lint scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'lint');
-	step(copy, 'Knip scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'knip');
-	step(copy, 'Types scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'types');
-	step(copy, 'Build', 'bun', 'run', '--filter', '@repo/web', 'build');
+	independently(
+		() => step(copy, 'Lint scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'lint'),
+		() => step(copy, 'Knip scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'knip'),
+		() => step(copy, 'Types scope', 'bun', 'scripts/static-checks.ts', '--ci', '--scope', 'types'),
+		() => step(copy, 'Build', 'bun', 'run', '--filter', '@repo/web', 'build')
+	);
 
 	const violations = contractViolations(copy, full, omitted, contractFiles);
 	if (violations.length > 0) {
@@ -267,31 +284,35 @@ function checkCreatedProject(root: string, copy: string, tracked: readonly strin
 	for (const [index, args] of CREATED_PROJECT_INSTALLS[manifest.templateSetupVersion].entries()) {
 		step(copy, `Install ${index + 1}`, 'bun', ...args);
 	}
-	step(
-		copy,
-		'Tooling tests',
-		'bunx',
-		'--no-install',
-		'vitest',
-		'run',
-		'--config',
-		'vitest.tooling.config.ts',
-		'--maxWorkers=4',
-		'--passWithNoTests=false'
+	independently(
+		() =>
+			step(
+				copy,
+				'Tooling tests',
+				'bunx',
+				'--no-install',
+				'vitest',
+				'run',
+				'--config',
+				'vitest.tooling.config.ts',
+				'--maxWorkers=4',
+				'--passWithNoTests=false'
+			),
+		() =>
+			step(
+				copy,
+				'Web tests of the setup values',
+				'bun',
+				'run',
+				'--cwd',
+				'apps/web',
+				'test:files',
+				'--maxWorkers=4',
+				'--passWithNoTests=false',
+				...SETUP_VALUE_TESTS
+			),
+		() => step(copy, 'Deploy stack tests', 'bun', 'run', '--cwd', 'infra', 'test')
 	);
-	step(
-		copy,
-		'Web tests of the setup values',
-		'bun',
-		'run',
-		'--cwd',
-		'apps/web',
-		'test:files',
-		'--maxWorkers=4',
-		'--passWithNoTests=false',
-		...SETUP_VALUE_TESTS
-	);
-	step(copy, 'Deploy stack tests', 'bun', 'run', '--cwd', 'infra', 'test');
 	console.log('\nThe created project passed its checks.');
 }
 
