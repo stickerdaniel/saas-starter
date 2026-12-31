@@ -10,6 +10,7 @@ import {
 	getTableQueryParam
 } from './utils/convex-table-url-assertions';
 import { resolveConvexUrl } from './utils/convex-url';
+import { testSecret } from './utils/test-secret';
 import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
 import { confirmUntilVisible } from './utils/confirm-dialog';
@@ -119,7 +120,6 @@ function expectSortedEmails(emails: string[], direction: 'asc' | 'desc') {
 test.describe('Admin Users Table', () => {
 	test.describe.configure({ mode: 'serial', timeout: 180000 });
 
-	const testSecret = process.env.AUTH_E2E_TEST_SECRET;
 	const convexUrl = resolveConvexUrl();
 
 	let client: ConvexHttpClient;
@@ -132,9 +132,6 @@ test.describe('Admin Users Table', () => {
 	test.beforeAll(async () => {
 		test.setTimeout(180000);
 
-		if (!testSecret) {
-			throw new Error('AUTH_E2E_TEST_SECRET is required in .env.test');
-		}
 		if (!convexUrl) {
 			throw new Error(
 				'Convex URL not configured (set PUBLIC_CONVEX_URL or start local dev server)'
@@ -169,7 +166,7 @@ test.describe('Admin Users Table', () => {
 				ownTestEmail(user.email);
 				await client.mutation(api.tests.createTestAdminUser, {
 					email: user.email,
-					secret: testSecret
+					secret: testSecret()
 				});
 				continue;
 			}
@@ -177,20 +174,20 @@ test.describe('Admin Users Table', () => {
 			if (user.verification === 'verified') {
 				await client.mutation(api.tests.verifyTestUserEmail, {
 					email: user.email,
-					secret: testSecret
+					secret: testSecret()
 				});
 			}
 		}
 	});
 
 	test.afterAll(async () => {
-		if (!testSecret || !client) return;
+		if (!client) return;
 
 		for (const email of createdSeedEmails) {
 			try {
 				await client.action(api.tests.deleteTestUser, {
 					email,
-					secret: testSecret
+					secret: testSecret()
 				});
 			} catch (error) {
 				console.warn(`[admin-users-table] cleanup failed for ${email}:`, error);
@@ -480,7 +477,7 @@ test.describe('Admin Users Table', () => {
 		createdSeedEmails.push(writeTargetEmail);
 		await client.mutation(api.tests.verifyTestUserEmail, {
 			email: writeTargetEmail,
-			secret: testSecret!
+			secret: testSecret()
 		});
 
 		await page.getByTestId('admin-users-search').fill(writeTargetEmail);

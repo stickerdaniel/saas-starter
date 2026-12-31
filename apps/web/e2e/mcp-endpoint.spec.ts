@@ -24,9 +24,9 @@ import {
 	resourceOf,
 	signInByRequest,
 	siteUrl,
-	testSecret,
 	type Metadata
 } from './utils/oauth';
+import { testSecret } from './utils/test-secret';
 import { test } from './utils/test';
 
 // Cheaper layers rejected because: the bearer check runs the provider's token
