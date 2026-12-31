@@ -5,6 +5,7 @@ import { watchAuthoredContent } from '@repo/backend/scripts/generate-authored-co
 import { portlessOwnsPort, preflightOrExit, resolveTestPort } from './dev-ports';
 import { devRestartFiles } from './dev-restart-files';
 import { localConvexMode } from '@repo/backend/scripts/local-convex-env.ts';
+import { provideLocalTestSecret } from './local-test-secret';
 import { invalidateLocalTestBackendUrl } from './test-backend-url';
 
 export interface TestServerLaunchOptions<T> {
@@ -59,8 +60,8 @@ async function main(): Promise<void> {
 	// as SITE_URL into the Convex backend (vite.config.ts envVars callback) and becomes the
 	// trustedOrigin for BetterAuth. Test setup sends the same origin, so the
 	// hostnames must match. Forcing --host 127.0.0.1 here breaks BetterAuth's origin check.
-	const testEnv = { ...process.env, npm_lifecycle_event: 'dev:test' };
-	if (localConvexMode(testEnv)) {
+	if (localConvexMode({ ...process.env, npm_lifecycle_event: 'dev:test' })) {
+		provideLocalTestSecret();
 		process.exit(
 			await launchTestServer({
 				testPort,
@@ -74,7 +75,7 @@ async function main(): Promise<void> {
 							fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
 							...devRestartFiles()
 						],
-						env: testEnv
+						env: { ...process.env, npm_lifecycle_event: 'dev:test' }
 					})
 			})
 		);

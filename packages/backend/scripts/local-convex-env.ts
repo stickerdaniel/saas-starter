@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { LOCAL_CONVEX_READY_TIMEOUT_MS } from './local-convex-binary.ts';
 
 export const LOCAL_SEEDED_ADMIN = {
@@ -57,6 +59,32 @@ export function computeLocalConvexStateId(projectDir: string, suffix?: string): 
 	const sanitizedBranch = gitBranch.replace(/[^a-zA-Z0-9-]/g, '-');
 	const sanitizedSuffix = suffix ? `-${suffix.replace(/[^a-zA-Z0-9-]/g, '-')}` : '';
 	return `${sanitizedBranch}${sanitizedSuffix}-${hash}`;
+}
+
+/** Separates the state of the `dev:test` stack from the one of `dev`. */
+export const TEST_STATE_SUFFIX = 'e2e';
+
+function persistentSecret(file: string): string {
+	const existing = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+	if (existing) return existing;
+	const secret = randomBytes(32).toString('hex');
+	mkdirSync(path.dirname(file), { recursive: true });
+	writeFileSync(file, `${secret}\n`, { mode: 0o600 });
+	return secret;
+}
+
+export function localBetterAuthSecret(projectDir: string, suffix?: string): string {
+	const stateId = computeLocalConvexStateId(projectDir, suffix);
+	return persistentSecret(path.join(projectDir, '.convex', stateId, 'better-auth-secret'));
+}
+
+/**
+ * The generated `AUTH_E2E_TEST_SECRET` of the local test backend. Its file lies beside the
+ * state folder, because `RESET_LOCAL_BACKEND` deletes the folder after Playwright read the value.
+ */
+export function localTestSecret(projectDir: string): string {
+	const stateId = computeLocalConvexStateId(projectDir, TEST_STATE_SUFFIX);
+	return persistentSecret(path.join(projectDir, '.convex', `${stateId}.auth-e2e-test-secret`));
 }
 
 export type LocalConvexMode = 'dev' | 'dev:test';

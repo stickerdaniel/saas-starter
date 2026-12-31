@@ -1,4 +1,3 @@
-import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
@@ -20,10 +19,12 @@ import {
 import {
 	computeLocalConvexStateId,
 	getManagedProviderUpdates,
+	localBetterAuthSecret,
 	LOCAL_SEEDED_ADMIN,
 	localConvexMode,
 	logSafeOrigin,
-	parseDeployTimeout
+	parseDeployTimeout,
+	TEST_STATE_SUFFIX
 } from '#repo/backend/scripts/local-convex-env.ts';
 import { startupReporter } from '#repo/backend/scripts/local-convex-startup.ts';
 import { sentrySvelteKitOptions } from './scripts/sentry-options.ts';
@@ -70,22 +71,6 @@ const featureCatalog = normalizePath(
 const stylesheet = path.join(import.meta.dirname, 'src/routes/layout.css');
 const missingCssSources = emptyCssSources(stylesheet, fs.readFileSync(stylesheet, 'utf8'));
 if (missingCssSources.length > 0) throw new Error(missingCssSources.join('\n'));
-
-function getPersistentBetterAuthSecret(projectDir: string, suffix?: string): string {
-	const stateId = computeLocalConvexStateId(projectDir, suffix);
-	const stateDir = path.join(projectDir, '.convex', stateId);
-	const secretPath = path.join(stateDir, 'better-auth-secret');
-
-	const existing = fs.existsSync(secretPath) ? fs.readFileSync(secretPath, 'utf-8').trim() : '';
-	if (existing) {
-		return existing;
-	}
-
-	const secret = crypto.randomBytes(32).toString('hex');
-	fs.mkdirSync(stateDir, { recursive: true });
-	fs.writeFileSync(secretPath, `${secret}\n`);
-	return secret;
-}
 
 /** Skips blank lines and comments. Does not expand variables. */
 function parseEnvFile(filePath: string): Record<string, string> {
@@ -181,7 +166,7 @@ export default defineConfig(async ({ command, mode }) => {
 	const useLocalConvex = localConvexMode(process.env) !== undefined;
 	const isTestMode = lifecycle === 'dev:test';
 	const devtoolsEnabled = command === 'serve' && !isTestMode && mode !== 'test';
-	const stateIdSuffix = isTestMode ? 'e2e' : undefined;
+	const stateIdSuffix = isTestMode ? TEST_STATE_SUFFIX : undefined;
 	const plugins: PluginOption[] = [];
 
 	if (useLocalConvex) {
@@ -191,7 +176,7 @@ export default defineConfig(async ({ command, mode }) => {
 		const siteProxyUrl = `http://127.0.0.1:${siteProxyPort}`;
 		const resetLocalBackend = process.env.RESET_LOCAL_BACKEND === 'true';
 
-		// The state dir is wiped before getPersistentBetterAuthSecret below writes the fresh
+		// The state dir is wiped before localBetterAuthSecret below writes the fresh
 		// secret file into it. A secret that outlives the database's JWKS rows makes
 		// /api/auth/convex/token answer 500 with "Failed to decrypt private key".
 		const stateDir = path.join('.convex', computeLocalConvexStateId(cwd, stateIdSuffix));
@@ -214,7 +199,7 @@ export default defineConfig(async ({ command, mode }) => {
 			clearTestBackendExit(cwd);
 		}
 		const betterAuthSecret =
-			loadedEnv.BETTER_AUTH_SECRET?.trim() || getPersistentBetterAuthSecret(cwd, stateIdSuffix);
+			loadedEnv.BETTER_AUTH_SECRET?.trim() || localBetterAuthSecret(cwd, stateIdSuffix);
 
 		// Convex backend env vars come from .env.convex.local. SITE_URL is stripped: locally
 		// it must track the running dev server (or PORTLESS_SITE_URL), and a static value

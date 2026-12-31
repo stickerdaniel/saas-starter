@@ -11,10 +11,14 @@ import {
  * VARLOCK_ENV=test is set by the test:e2e script to load .env.test
  */
 import 'varlock/auto-load';
+import { usesLocalTestBackend } from './e2e/utils/convex-url';
 import { getPreviewBypass } from './e2e/utils/preview-bypass';
 import { resolveSiteUrl, TEST_VITE_PORT } from './e2e/utils/site-url';
 import type { WorkerAccountOptions } from './e2e/utils/test';
 import { portlessOwnsPort } from './scripts/dev-ports';
+import { provideLocalTestSecret } from './scripts/local-test-secret';
+
+if (usesLocalTestBackend()) provideLocalTestSecret();
 
 // CI: tests run against actual preview deployment (PUBLIC_SITE_URL set by workflow).
 // Local default: forced to the test vite port spawned by `bun run dev:test`.

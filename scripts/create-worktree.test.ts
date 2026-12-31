@@ -1,12 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sanitizedGitEnv } from '../packages/tooling/src/git-context';
 
 const SCRIPT = path.join(import.meta.dirname, 'create-worktree.ts');
-const SECRET = /^AUTH_E2E_TEST_SECRET=[0-9a-f]{64}\n$/;
 
 const fixtures: string[] = [];
 afterEach(() => {
@@ -45,35 +44,6 @@ function createWorktree(root: string, ...args: string[]) {
 		timeout: 60_000
 	});
 }
-
-const envTest = (root: string) => readFileSync(path.join(root, '.env.test'), 'utf8');
-
-describe('worktree:setup', () => {
-	it('creates .env.test with a random secret and keeps it on the next run', () => {
-		const first = repository();
-		const second = repository();
-		for (const root of [first, second]) {
-			expect(createWorktree(root, '--setup-only')).toMatchObject({ status: 0 });
-			expect(envTest(root)).toMatch(SECRET);
-		}
-		const created = envTest(first);
-		expect(envTest(second)).not.toBe(created);
-
-		expect(createWorktree(first, '--setup-only')).toMatchObject({ status: 0 });
-		expect(envTest(first)).toBe(created);
-	}, 120_000);
-
-	it('keeps the .env.test of a worktree when the main checkout has another one', () => {
-		const root = repository();
-		const worktree = `${root}-side`;
-		git(root, 'worktree', 'add', '--quiet', worktree, '-b', 'side');
-		writeFileSync(path.join(root, '.env.test'), 'AUTH_E2E_TEST_SECRET=main\n');
-		writeFileSync(path.join(worktree, '.env.test'), 'AUTH_E2E_TEST_SECRET=side\n');
-
-		expect(createWorktree(worktree, '--setup-only')).toMatchObject({ status: 0 });
-		expect(envTest(worktree)).toBe('AUTH_E2E_TEST_SECRET=side\n');
-	}, 120_000);
-});
 
 describe('worktree <branch>', () => {
 	it('checks out a branch that exists locally at its own commit', () => {
