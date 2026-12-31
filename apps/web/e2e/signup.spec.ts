@@ -4,6 +4,7 @@ import 'varlock/auto-load';
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '@repo/backend/convex/_generated/api.js';
 import { resolveConvexUrl } from './utils/convex-url';
+import { testSecret } from './utils/test-secret';
 import { waitForAuthenticated } from './utils/auth';
 import { ownTestEmail } from './utils/owned-test-data';
 
@@ -13,16 +14,12 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const TEST_PASSWORD = 'TestPassword123!';
 
 test.describe('Signup form', () => {
-	const testSecret = process.env.AUTH_E2E_TEST_SECRET;
 	const convexUrl = resolveConvexUrl();
 	const signupEmail = `signup-form-${Date.now()}@e2e.example.com`;
 
 	let client: ConvexHttpClient;
 
 	test.beforeAll(() => {
-		if (!testSecret) {
-			throw new Error('AUTH_E2E_TEST_SECRET is required in .env.test');
-		}
 		if (!convexUrl) {
 			throw new Error(
 				'Convex URL not configured (set PUBLIC_CONVEX_URL or start local dev server)'
@@ -33,12 +30,12 @@ test.describe('Signup form', () => {
 	});
 
 	test.afterAll(async () => {
-		if (!testSecret || !client) return;
+		if (!client) return;
 
 		try {
 			await client.action(api.tests.deleteTestUser, {
 				email: signupEmail,
-				secret: testSecret
+				secret: testSecret()
 			});
 		} catch (error) {
 			console.warn(`[signup] cleanup failed for ${signupEmail}:`, error);
@@ -85,7 +82,7 @@ test.describe('Signup form', () => {
 		// Verify the email out of band (the real flow clicks a link in the verification email)
 		const result = await client.mutation(api.tests.verifyTestUserEmail, {
 			email: signupEmail,
-			secret: testSecret!
+			secret: testSecret()
 		});
 		expect(result.success).toBe(true);
 

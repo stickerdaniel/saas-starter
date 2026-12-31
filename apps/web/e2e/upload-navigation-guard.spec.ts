@@ -5,6 +5,7 @@ import { api } from '@repo/backend/convex/_generated/api.js';
 import { waitForAuthenticated } from './utils/auth';
 import { servedByDevServer } from './utils/dev-server';
 import { resolveConvexUrl } from './utils/convex-url';
+import { testSecret } from './utils/test-secret';
 import type { TestAccount } from './utils/types';
 
 /**
@@ -36,10 +37,11 @@ function uploadInFlight(page: Page) {
 
 async function attachNotes(page: Page, user: TestAccount, name: string): Promise<void> {
 	// Each upload case owns its budget instead of depending on earlier activity of the worker's user.
-	const secret = process.env.AUTH_E2E_TEST_SECRET;
-	if (!secret) throw new Error('AUTH_E2E_TEST_SECRET is required in .env.test');
 	const convex = new ConvexHttpClient(resolveConvexUrl()!);
-	await convex.mutation(api.tests.resetAiChatFileUploadLimit, { secret, email: user.email });
+	await convex.mutation(api.tests.resetAiChatFileUploadLimit, {
+		secret: testSecret(),
+		email: user.email
+	});
 	await page
 		.locator('input[type="file"]')
 		.first()
