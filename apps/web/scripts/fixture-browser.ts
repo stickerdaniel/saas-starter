@@ -145,7 +145,7 @@ export async function runFixtureCheck({
 									if (new URL(request.url ?? '/', 'http://fixture').pathname !== '/') return next();
 									response.setHeader('Content-Type', 'text/html');
 									response.end(
-										`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title></head><body><div id="app"></div><script type="module" onerror="reportError(new Error('The fixture script failed to load'))">import {mount} from '/node_modules/svelte/src/index-client.js';import App from '/${fixture}';import '/src/routes/layout.css';mount(App,{target:document.getElementById('app'),props:Object.fromEntries(new URLSearchParams(location.search))});</script></body></html>`
+										`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title></head><body><div id="app"></div><script type="module" onerror="reportError(new Error('The fixture script failed to load'))">import {mount} from '/node_modules/svelte/src/index-client.js';import App from '/${fixture}';import '/scripts/fixture-browser.css';mount(App,{target:document.getElementById('app'),props:Object.fromEntries(new URLSearchParams(location.search))});</script></body></html>`
 									);
 								});
 							}

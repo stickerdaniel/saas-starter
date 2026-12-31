@@ -1,5 +1,6 @@
 import {
 	copyFileSync,
+	globSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -127,5 +128,18 @@ describe('test sources of the app stylesheet', { timeout: 30_000 }, () => {
 		);
 		expect(reproducesCssWithoutExclusions).toBe(true);
 		expect({ cssEqual, changeCss }).toEqual({ cssEqual: true, changeCss: [] });
+	});
+});
+
+describe('stylesheet of the fixture browser', { timeout: 30_000 }, () => {
+	it('scans every Svelte fixture of the app', async () => {
+		const source = join(import.meta.dirname, '..');
+		const appFixtures = globSync('**/test-fixtures/**/*.svelte', { cwd: source }).map((file) =>
+			realpathSync(join(source, file))
+		);
+		expect(appFixtures).not.toEqual([]);
+
+		const { files } = await scanStylesheet(join(source, '../scripts/fixture-browser.css'));
+		expect(appFixtures.filter((file) => !files.has(file))).toEqual([]);
 	});
 });
