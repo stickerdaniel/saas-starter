@@ -11,7 +11,9 @@ state dir (`.convex/<branch>...e2e-<hash>/`) and a deterministic per-project vit
 port (see `scripts/dev-ports.ts`). Safe to run alongside `bun run dev`. The first run
 creates the `AUTH_E2E_TEST_SECRET` of that backend in
 `.convex/<state dir>.auth-e2e-test-secret`, and later runs read it there. A value in the
-shell or in `apps/web/.env.test` replaces it. See
+shell or in `apps/web/.env.test` replaces it. The output of the server is in
+`.convex/.test-server.log`. When the server exits during a run, the run stops and shows the
+last lines. See
 `AGENTS.md` → Testing Guidelines → "Local e2e isolation".
 
 ## Targeting a developer-managed deployment

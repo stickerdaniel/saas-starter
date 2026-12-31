@@ -171,7 +171,7 @@ export default defineConfig<object, WorkerAccountOptions>({
 		isCI || hasOverrideUrl
 			? undefined
 			: {
-					command: 'bun run dev:test',
+					command: 'bun scripts/e2e-server.ts',
 					// When portless fronts vite, poll the named URL (vite sits behind portless
 					// on an internal port); otherwise poll the computed per-project test port.
 					...(portlessOwnsPort() ? { url: baseURL } : { port: TEST_VITE_PORT }),

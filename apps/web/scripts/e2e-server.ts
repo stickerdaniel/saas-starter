@@ -1,0 +1,67 @@
+import 'varlock/auto-load';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { redactSensitiveConfig } from 'varlock/env';
+import {
+	clearTestBackendExit,
+	recordTestBackendExit,
+	testServerLogFile
+} from '@repo/backend/scripts/test-backend-exit.ts';
+
+const SHOWN_LINES = 40;
+const LAST_OUTPUT_MS = 500;
+
+/**
+ * Runs the server of a local Playwright run. Playwright prints its stderr as it comes. Its stdout
+ * goes only to a log file, until the server exits on its own: then the last lines follow on
+ * stderr, and the run learns of the exit.
+ */
+export async function runTestServer(
+	[file, ...args]: readonly [string, ...string[]],
+	cwd = process.cwd()
+): Promise<number> {
+	const logFile = testServerLogFile(cwd);
+	mkdirSync(path.dirname(logFile), { recursive: true });
+	writeFileSync(logFile, '');
+	clearTestBackendExit(cwd);
+
+	// Playwright signals the whole process group, so the server has the signal already.
+	let stopping = false;
+	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => (stopping = true));
+
+	const lastLines: string[] = [];
+	const server = spawn(file, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+	const keep = (line: string): string => {
+		const safe: string = redactSensitiveConfig(line);
+		appendFileSync(logFile, `${safe}\n`);
+		return safe;
+	};
+	createInterface({ input: server.stdout }).on('line', (line) => {
+		lastLines.push(keep(line));
+		if (lastLines.length > SHOWN_LINES) lastLines.shift();
+	});
+	createInterface({ input: server.stderr }).on('line', (line) => console.error(keep(line)));
+
+	const closed = once(server, 'close');
+	const { code, signal } = await new Promise<{
+		code: number | null;
+		signal: NodeJS.Signals | null;
+	}>((resolve) => server.once('exit', (code, signal) => resolve({ code, signal })));
+	// A process the server left behind can hold its output open.
+	await Promise.race([closed, sleep(LAST_OUTPUT_MS)]);
+	// When both arrive at once, the exit of the server can come before the signal that caused it.
+	await sleep(0);
+	if (stopping) return code ?? 0;
+
+	const exit = `The test server exited with ${signal ? `signal ${signal}` : `code ${code}`}`;
+	const log = path.relative(cwd, logFile);
+	console.error([`${exit}. Full log: ${log}. Its last lines on stdout:`, ...lastLines].join('\n'));
+	recordTestBackendExit(new Error(exit), cwd);
+	return code || 1;
+}
+
+if (import.meta.main) process.exit(await runTestServer([process.execPath, 'run', 'dev:test']));

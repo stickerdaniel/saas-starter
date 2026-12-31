@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const backend = vi.hoisted(() => ({ local: true }));
+const backend = vi.hoisted(() => ({
+	local: true,
+	reportExit: undefined as ((error: string) => void) | undefined
+}));
 
 vi.mock('varlock/auto-load', () => ({}));
 vi.mock('../e2e/utils/site-url', () => ({ resolveSiteUrl: () => 'https://preview.example.com' }));
@@ -13,7 +16,11 @@ vi.mock('../e2e/utils/backend-readiness', () => ({ waitForBackendReady: vi.fn() 
 vi.mock('../e2e/utils/preview-bypass', () => ({ getPreviewBypass: () => ({ headers: {} }) }));
 vi.mock('../e2e/utils/owned-test-data', () => ({ beginOwnedTestData: () => 'test-run' }));
 vi.mock('@repo/backend/scripts/test-backend-exit.ts', () => ({
-	watchTestBackendExit: () => () => {}
+	testServerLogFile: () => '.convex/.test-server.log',
+	watchTestBackendExit: (onExit: (error: string) => void) => {
+		backend.reportExit = onExit;
+		return () => {};
+	}
 }));
 
 import globalSetup from '../e2e/global-setup';
@@ -51,4 +58,12 @@ it('keeps the default wait for a deployed backend', async () => {
 	vi.stubEnv('LOCAL_CONVEX_DEPLOY_TIMEOUT_MS', '900000');
 	await globalSetup();
 	expect(waitedMs()).toBeUndefined();
+});
+
+it('ends the wait for the backend once the server exited', async () => {
+	vi.mocked(waitForBackendReady).mockImplementationOnce(() => new Promise(() => {}));
+	const setup = globalSetup();
+	backend.reportExit?.('The test server exited with code 1');
+
+	await expect(setup).rejects.toThrow(/exited with code 1\n.*\.test-server\.log/);
 });

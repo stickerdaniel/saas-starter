@@ -12,7 +12,10 @@ import 'varlock/auto-load';
 import { beginOwnedTestData } from './utils/owned-test-data';
 import { usesLocalTestBackend, waitForConvexUrl } from './utils/convex-url';
 import { localConvexStartupBudget } from '@repo/backend/scripts/local-convex-env.ts';
-import { watchTestBackendExit } from '@repo/backend/scripts/test-backend-exit.ts';
+import {
+	testServerLogFile,
+	watchTestBackendExit
+} from '@repo/backend/scripts/test-backend-exit.ts';
 import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
 import { waitForBackendReady } from './utils/backend-readiness';
@@ -83,7 +86,7 @@ async function provisionSessionSigningKey(): Promise<void> {
 	console.log('[Setup] Session signing key ready');
 }
 
-async function globalSetup() {
+async function prepareRun(): Promise<void> {
 	const testSecret = process.env.AUTH_E2E_TEST_SECRET;
 
 	if (!testSecret) {
@@ -115,16 +118,27 @@ async function globalSetup() {
 	await provisionSessionSigningKey();
 	const runId = beginOwnedTestData();
 	console.log(`[Setup] Ownership ledger e2e/.auth/owned/${runId} ready`);
+}
 
-	if (!usesLocalTestBackend()) return;
+async function globalSetup() {
+	if (!usesLocalTestBackend()) return prepareRun();
+
+	const exited = Promise.withResolvers<never>();
+	let onExit = (error: string) =>
+		exited.reject(new Error(`${error}\nServer log: ${testServerLogFile()}`));
+	const stopWatching = watchTestBackendExit((error) => onExit(error));
+	await Promise.race([prepareRun(), exited.promise]);
+
 	// SIGINT is Playwright's graceful stop: the run ends as interrupted, with its
 	// reports written and both teardowns run. Emitting it reaches Playwright's
 	// handler on every platform; a self-sent signal terminates Windows processes.
-	return watchTestBackendExit((error) => {
+	onExit = (error) => {
 		console.error(`[E2E] ${error.split('\n', 1)[0]}`);
 		console.error('[E2E] Stopping the run, because every later test would fail against it.');
+		console.error(`[E2E] Server log: ${testServerLogFile()}`);
 		process.emit('SIGINT');
-	});
+	};
+	return stopWatching;
 }
 
 export default globalSetup;
