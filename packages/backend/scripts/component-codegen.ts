@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { LOCAL_CONVEX_PATIENT_LIMITS } from './local-convex-binary.ts';
 
 const BACKEND_DIR = path.resolve(import.meta.dirname, '..');
 const ENV_LOCAL = path.join(BACKEND_DIR, '.env.local');
@@ -50,7 +51,8 @@ function isolatedEnvironment(home: string): NodeJS.ProcessEnv {
 		TMPDIR: home,
 		TEMP: home,
 		TMP: home,
-		CONVEX_AGENT_MODE: 'anonymous'
+		CONVEX_AGENT_MODE: 'anonymous',
+		...LOCAL_CONVEX_PATIENT_LIMITS
 	};
 }
 

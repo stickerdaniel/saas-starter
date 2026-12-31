@@ -12,6 +12,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { LOCAL_CONVEX_PATIENT_LIMITS } from '@repo/backend/scripts/local-convex-binary.ts';
 import {
 	createPrivateCheckout,
 	removePrivateCheckout
@@ -65,7 +66,8 @@ async function main(): Promise<number> {
 				DISABLE_BEACON: 'true',
 				TMPDIR: checkout.directory,
 				TEMP: checkout.directory,
-				TMP: checkout.directory
+				TMP: checkout.directory,
+				...LOCAL_CONVEX_PATIENT_LIMITS
 			},
 			output: 'inherit',
 			timeoutMs: RUN_LIMIT_MS,

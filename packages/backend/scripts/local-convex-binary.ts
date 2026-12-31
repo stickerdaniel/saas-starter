@@ -30,3 +30,12 @@ export const LOCAL_CONVEX_BINARY_ASSETS = {
 >;
 
 export const LOCAL_CONVEX_READY_TIMEOUT_MS = 60_000;
+
+/**
+ * Environment of a throwaway backend whose run proves no speed. By default the backend allows 4 s
+ * to load the pushed modules and 1 s to run a query or mutation, which a busy machine exceeds.
+ */
+export const LOCAL_CONVEX_PATIENT_LIMITS = {
+	ISOLATE_ANALYZE_USER_TIMEOUT_SECONDS: '60',
+	DATABASE_UDF_USER_TIMEOUT_SECONDS: '30'
+};
