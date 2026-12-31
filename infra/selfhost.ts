@@ -76,7 +76,7 @@ const HANDLER_PATH = '/.well-known/e2e-config.json';
 const BACKEND_VERSION_PATH = '/version';
 const MARKER_PATH = '/selfhost-marker.txt';
 const DOCKERFILE = path.join(REPO_ROOT, 'docker/node.Dockerfile');
-const BUILT_APP = 'COPY --from=builder /app/apps/web/build ./build\n';
+const SERVER_PRELOAD_ANCHOR = 'COPY docker/exit-status.mjs ./exit-status.mjs\n';
 const HOOK_FILE = path.join(WEB_ROOT, 'src', 'hooks.server.ts');
 const HOOK_ANCHOR = 'export const handle = sequence(';
 const PRODUCT_FILE = path.join(INFRA_ROOT, 'product.ts');
@@ -1569,18 +1569,22 @@ const probe = ({ stage, sha, env }: Run): number =>
 
 const unchanged = () => () => undefined;
 
-/** Adds the marker behind the built app, so the image build keeps the layers of the app. */
+/**
+ * Lets the web server answer `MARKER_PATH` itself, from the module that the image preloads.
+ * That module comes after the built app, so the image build keeps the layers of the app, and
+ * adapter-node serves no static file that it did not list during the build.
+ */
+export const plantMarker = (dockerfile: string, marker: string): string =>
+	plantAfter(
+		DOCKERFILE,
+		dockerfile,
+		SERVER_PRELOAD_ANCHOR,
+		`RUN echo "import { Server } from 'node:http'; const emit = Server.prototype.emit; Server.prototype.emit = function (name, request, response) { return name === 'request' && request.url === '${MARKER_PATH}' ? response.end('${marker}') : emit.apply(this, arguments); };" >> exit-status.mjs\n`
+	);
+
 const writeMarker = (marker: string) => () => {
 	const dockerfile = readFileSync(DOCKERFILE, 'utf8');
-	writeFileSync(
-		DOCKERFILE,
-		plantAfter(
-			DOCKERFILE,
-			dockerfile,
-			BUILT_APP,
-			`RUN echo ${marker} > build/client${MARKER_PATH}\n`
-		)
-	);
+	writeFileSync(DOCKERFILE, plantMarker(dockerfile, marker));
 	return () => writeFileSync(DOCKERFILE, dockerfile);
 };
 
