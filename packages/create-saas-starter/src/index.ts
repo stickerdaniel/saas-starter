@@ -302,6 +302,9 @@ export async function runCli(
 		}
 		io.stdout('Run bun run dev and open the URL it prints.');
 		io.stdout(
+			'To use Git, run git init and make the first commit. Then run bun run prepare to turn on the commit hooks.'
+		);
+		io.stdout(
 			'The generated README lists the seeded local test account. Use it only for local development.'
 		);
 		if (links === 'refused') {
