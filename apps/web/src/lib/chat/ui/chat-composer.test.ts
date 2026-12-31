@@ -580,6 +580,33 @@ describe('text of a thread across views', () => {
 		expect(composer.text()).toBe('typed in another tab');
 	});
 
+	it('leaves a draft the user emptied empty after a switch to another thread', async () => {
+		const chat = chatSurface();
+		chat.drafts!.setDraft('thread-a', 'stored earlier');
+		const core = new ChatCore({ threadId: 'thread-a' });
+		const composer = await chat.open('thread-a', core);
+		await composer.type('');
+		core.setThread('thread-b');
+		await tick();
+		core.setThread('thread-a');
+		await tick();
+
+		expect(composer.text()).toBe('');
+	});
+
+	it('leaves the draft of another tab in place when a view with no text moves on', async () => {
+		const chat = chatSurface();
+		const core = new ChatCore({ threadId: 'thread-a' });
+		const composer = await chat.open('thread-a', core);
+		chat.drafts!.setDraft('thread-a', 'typed in another tab');
+		core.setThread('thread-b');
+		await tick();
+		core.setThread('thread-a');
+		await tick();
+
+		expect(composer.text()).toBe('typed in another tab');
+	});
+
 	describe.each([
 		{ opened: 'on the thread', start: 'thread-a' },
 		{ opened: 'on another thread and moved to it', start: 'thread-b' }

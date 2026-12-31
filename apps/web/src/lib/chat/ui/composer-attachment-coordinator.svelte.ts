@@ -374,9 +374,11 @@ export class ComposerAttachmentCoordinator {
 		if (persist) this.persist(key);
 	}
 
-	/** Merge refused files into the stored files of a thread no view shows. */
+	/** Merge refused files into what is stored and held for a thread no view shows. */
 	storeRefused(threadId: string, attachments: Attachment[]): void {
 		this.store?.restoreThreadAttachments(threadId, attachments);
+		if (!this.holds(threadId)) return;
+		this.setList(threadId, this.merge(attachments, this.listOf(threadId)));
 	}
 
 	/** Hand sent or dropped results back to their transports once nothing here holds them. */
