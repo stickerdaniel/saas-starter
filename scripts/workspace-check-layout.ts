@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import {
 	WORKSPACES,
 	workspaceAt,
@@ -13,6 +15,8 @@ const SKILL_TYPES = '.agents/skills/tsconfig.json';
 const INFRA_PACKAGE = 'infra';
 const INFRA = `${INFRA_PACKAGE}/`;
 const INFRA_TYPES = `${INFRA}tsconfig.json`;
+/** A project can drop the deploy stack. */
+const HAS_INFRA = existsSync(path.join(import.meta.dirname, '..', INFRA, 'package.json'));
 
 const ownCheck = (
 	runsIn: StarterWorkspace,
@@ -159,9 +163,9 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 		},
 		'cli-types': { 'create-saas-starter': CREATOR_TYPES, tooling: ownCheck('tooling') },
 		'skill-types': { root: { runsIn: 'root', config: SKILL_TYPES, args: ['run', 'check:skills'] } },
-		'infra-types': {
-			root: { runsIn: 'root', config: INFRA_TYPES, args: ['run', '--cwd', INFRA, 'check'] }
-		},
+		'infra-types': HAS_INFRA
+			? { root: { runsIn: 'root', config: INFRA_TYPES, args: ['run', '--cwd', INFRA, 'check'] } }
+			: {},
 		'script-types': {
 			web: { runsIn: 'web', config: 'scripts/tsconfig.json', args: ['run', 'check:scripts'] },
 			backend: ownCheck('backend', ['run', 'check:types']),
@@ -184,16 +188,20 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 			};
 			return [`${workspace} knip`, project] as const;
 		}),
-		[
-			'infra knip',
-			{
-				title: 'infra knip',
-				runsIn: 'root',
-				startedBy: ['root'],
-				startedUnder: INFRA,
-				args: ['run', '--cwd', INFRA_PACKAGE, 'knip', '--no-progress']
-			}
-		] as const
+		...(HAS_INFRA
+			? [
+					[
+						'infra knip',
+						{
+							title: 'infra knip',
+							runsIn: 'root',
+							startedBy: ['root'],
+							startedUnder: INFRA,
+							args: ['run', '--cwd', INFRA_PACKAGE, 'knip', '--no-progress']
+						}
+					] as const
+				]
+			: [])
 	]),
 	tasks: {
 		'svelte-kit sync': { runsIn: 'web', args: ['svelte-kit', 'sync'] },
