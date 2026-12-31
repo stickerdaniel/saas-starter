@@ -83,7 +83,7 @@ The endpoint offers the [MCP Events extension](https://modelcontextprotocol.io/e
 
 - **Delivery is poll.** `events/stream` and `events/subscribe` answer `-32026`. A poll holds no connection open and leaves no state on the server: the client keeps the cursor.
 - **An event arrives 20 to 35 seconds after it happened.** The endpoint asks for a poll every 15 seconds and returns events that are at least 20 seconds old. Convex stamps a row when its mutation starts and shows it when the mutation commits, so a newer stamp can become visible first. After 20 seconds every older stamp has committed, and the cursor passes no event that is still on its way. `maxAgeMs` counts from the moment an event is 20 seconds old, so give it more than the 15 seconds between two polls.
-- **A cursor reaches back one day at most.** A client that was away longer gets the events of the last 24 hours with `truncated: true` and reads the rest through the tool.
+- **A cursor reaches back one day at most.** A client that was away longer gets the events of the last 24 hours with `truncated: true`. The tool returns the current state.
 - **A subscription costs function calls while nothing happens.** An empty poll runs one HTTP action and two queries, about 17,000 runs per day and subscription at one poll every 15 seconds. `POLL_INTERVAL` in [`events.ts`](../../packages/backend/confect/mcp/events.ts) sets the pace.
 - **One answer holds at most 50 events and about 64 KiB.** `hasMore` tells the client to ask for the rest at once.
 - **Every event type takes an `intent`.** The client can say in up to 500 characters why it subscribes, and each event returns that text in its data.
