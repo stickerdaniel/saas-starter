@@ -6,6 +6,7 @@ import type refs from '../../_generated/refs';
 import { MutationRunner, QueryRunner } from '../../_generated/services';
 import { CommunityRefusalCodec, RateLimitedCodec, UnauthenticatedCodec } from '../../errorCodecs';
 import { McpPrincipal } from '../access';
+import { defineEvent } from '../events';
 
 export const ListCommunityMessages = Tool.make('list_community_messages', {
 	description: 'Lists the latest 100 messages of the community chat, oldest first.',
@@ -70,3 +71,39 @@ export const CommunityToolsLive = (functions: typeof refs) =>
 					.pipe(Effect.catchTag('SchemaError', Effect.die));
 			})
 	});
+
+const PREVIEW_LENGTH = 200;
+
+export const CommunityMessagePosted = defineEvent({
+	name: 'community_message.posted',
+	title: 'Community message posted',
+	description:
+		'Fires when a message appears in the community chat, messages of the subscribing account included. The preview holds the first 200 characters, list_community_messages returns the full text.',
+	reads: ListCommunityMessages,
+	arguments: {},
+	payload: {
+		messageId: Schema.String,
+		userId: Schema.String,
+		preview: Schema.String
+	},
+	poll: (functions, _args, window) =>
+		Effect.gen(function* () {
+			const { userId } = yield* McpPrincipal;
+			const queries = yield* QueryRunner;
+			const { messages, hasMore } = yield* queries
+				.runQuery(functions.internal.messages.publishedAs, { userId, ...window })
+				.pipe(Effect.catchTag('SchemaError', Effect.die));
+			return {
+				events: messages.map((message) => ({
+					position: message.position,
+					eventId: message.messageId,
+					data: {
+						messageId: message.messageId,
+						userId: message.userId,
+						preview: Array.from(message.body).slice(0, PREVIEW_LENGTH).join('')
+					}
+				})),
+				hasMore
+			};
+		})
+});

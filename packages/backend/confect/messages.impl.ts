@@ -1,4 +1,5 @@
 import { FunctionImpl, GroupImpl } from './_generated/server';
+import { getPage } from 'convex-helpers/server/pagination';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -7,6 +8,7 @@ import * as Schema from 'effect/Schema';
 import { components } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import type { MutationCtx as ConvexMutationCtx } from '../convex/_generated/server';
+import schema from '../convex/schema';
 import refs from './_generated/refs';
 import { MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
 import { ensureCaptureStart } from './admin/journey/capture';
@@ -179,6 +181,36 @@ export default GroupImpl.make(messages).pipe(
 					yield* settleMessage(ctx, messageId);
 				}
 				return null;
+			})
+		),
+		FunctionImpl.make(messages, 'publishedAs', ({ userId, after, before, limit }) =>
+			Effect.gen(function* () {
+				const ctx = yield* QueryCtx;
+				yield* actingUser(userId)(ctx);
+				const { page, hasMore } = yield* Effect.promise(() =>
+					getPage(ctx, {
+						table: 'messages',
+						index: 'by_quotaSettledAt',
+						schema,
+						startIndexKey: [after.at, ...(after.row ?? [])],
+						startInclusive: after.row === undefined,
+						endIndexKey: [before],
+						endInclusive: false,
+						absoluteMaxRows: limit
+					})
+				);
+				return {
+					messages: page.map((message) => ({
+						position: {
+							at: message.quotaSettledAt ?? after.at,
+							row: [message._creationTime, message._id]
+						},
+						messageId: message._id,
+						userId: message.userId,
+						body: message.body
+					})),
+					hasMore
+				};
 			})
 		),
 		FunctionImpl.make(messages, 'removeMessage', ({ messageId }) =>

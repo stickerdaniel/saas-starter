@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Id } from './_generated/id';
 import { CommunityRefusalCodec, RateLimitedCodec, UnauthenticatedCodec } from './errorCodecs';
 import RequireUser from './middleware/RequireUser.spec';
+import { EventPosition } from './mcp/position';
 import { MessageFields } from './schemas/messages';
 
 const MessageIdArgs = () => ({ messageId: Id('messages') });
@@ -16,6 +17,13 @@ const CommunityMessages = Schema.Array(
 		authorImage: Schema.optional(Schema.String)
 	})
 );
+
+const PublishedMessages = Schema.Struct({
+	messages: Schema.Array(
+		Schema.Struct({ position: EventPosition, messageId: Id('messages'), ...MessageFields })
+	),
+	hasMore: Schema.Boolean
+});
 
 const SentMessage = Schema.Struct({ messageId: Id('messages') });
 
@@ -54,6 +62,19 @@ export default GroupSpec.make()
 			name: 'markMessageSettled',
 			args: MessageIdArgs,
 			returns: () => Schema.Null
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalQuery({
+			name: 'publishedAs',
+			args: () => ({
+				userId: Schema.String,
+				after: EventPosition,
+				before: Schema.Number,
+				limit: Schema.Number
+			}),
+			returns: () => PublishedMessages,
+			error: () => UnauthenticatedCodec
 		})
 	)
 	.addFunction(

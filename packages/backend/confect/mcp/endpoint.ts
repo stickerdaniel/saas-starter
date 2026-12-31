@@ -28,8 +28,9 @@ import {
 	USE_RECORD_INTERVAL
 } from '../oauth/resource';
 import { McpAccess, McpPrincipal, scopeAccess } from './access';
+import { answerEvents, EVENTS_EXTENSION, type McpEvent } from './events';
 import { MCP_SERVER } from '../../shared/mcp/server';
-import { AppToolkit, AppToolkitLive } from './toolkit';
+import { AppEvents, AppToolkit, AppToolkitLive } from './toolkit';
 
 export const MCP_PATH = '/mcp';
 
@@ -64,6 +65,7 @@ const appTools: Readonly<Record<string, Tool.Any>> = AppToolkit.tools;
 export type McpRoutesOptions = {
 	readonly handlers?: Layer.Layer<Tool.HandlersFor<AppTools>>;
 	readonly access?: Layer.Layer<McpAccess, never, McpPrincipal>;
+	readonly events?: readonly McpEvent[];
 };
 
 type OriginVerdict =
@@ -181,25 +183,39 @@ const readBody = (request: HttpServerRequest.HttpServerRequest) =>
 		)
 	);
 
-const ToolCall = Schema.fromJsonString(
+const NamedCall = Schema.fromJsonString(
 	Schema.Struct({
-		method: Schema.Literal('tools/call'),
+		method: Schema.Literals(['tools/call', 'events/poll']),
 		params: Schema.Struct({ name: Schema.String })
 	})
 );
 
-const decodeToolCall = Schema.decodeUnknownOption(ToolCall);
+const decodeNamedCall = Schema.decodeUnknownOption(NamedCall);
 
-const calledTool = (request: HttpServerRequest.HttpServerRequest, body: Body) =>
-	body._tag === 'Read' && request.headers['mcp-method'] === 'tools/call'
-		? decodeToolCall(body.text).pipe(
-				Option.map(({ params }) => params.name),
-				Option.filter((name) => request.headers['mcp-name'] === name),
-				Option.flatMap((name) => Record.get(appTools, name))
+const governingTool = (
+	request: HttpServerRequest.HttpServerRequest,
+	body: Body,
+	events: readonly McpEvent[]
+) =>
+	body._tag === 'Read'
+		? decodeNamedCall(body.text).pipe(
+				Option.filter(
+					({ method, params }) =>
+						request.headers['mcp-method'] === method && request.headers['mcp-name'] === params.name
+				),
+				Option.flatMap(({ method, params }) =>
+					method === 'tools/call'
+						? Record.get(appTools, params.name)
+						: Option.fromUndefinedOr(events.find(({ name }) => name === params.name)?.reads)
+				)
 			)
 		: Option.none();
 
-const guard = (functions: Functions, access: Layer.Layer<McpAccess, never, McpPrincipal>) =>
+const guard = (
+	functions: Functions,
+	access: Layer.Layer<McpAccess, never, McpPrincipal>,
+	events: readonly McpEvent[]
+) =>
 	HttpRouter.middleware<{ provides: McpPrincipal | McpAccess }>()(
 		(httpEffect) =>
 			Effect.gen(function* () {
@@ -235,7 +251,7 @@ const guard = (functions: Functions, access: Layer.Layer<McpAccess, never, McpPr
 					Effect.provideService(McpPrincipal, principal)
 				);
 
-				const tool = body === undefined ? Option.none() : calledTool(request, body);
+				const tool = body === undefined ? Option.none() : governingTool(request, body, events);
 				const decision = Option.map(tool, rule.decide);
 				if (Option.isSome(decision) && decision.value._tag === 'InsufficientScope') {
 					return yield* refuse(
@@ -248,6 +264,11 @@ const guard = (functions: Functions, access: Layer.Layer<McpAccess, never, McpPr
 				}
 
 				return yield* httpEffect.pipe(
+					Effect.flatMap((response) =>
+						response.status === 404 && body?._tag === 'Read'
+							? answerEvents(functions, events, request, body.text, response)
+							: Effect.succeed(response)
+					),
 					Effect.provideService(McpPrincipal, principal),
 					Effect.provideService(McpAccess, rule)
 				);
@@ -272,6 +293,7 @@ export const mcpRoutes = (functions: Functions, options: McpRoutesOptions = {}) 
 				version: MCP_SERVER.version,
 				path: MCP_PATH,
 				protocols: [PROTOCOL],
+				extensions: { [EVENTS_EXTENSION]: {} },
 				allowedOrigins: [...allowedBrowserOrigins()],
 				registrations: McpServer.toolkit(AppToolkit).pipe(
 					Layer.provide(accessVisibility.layer),
@@ -282,7 +304,7 @@ export const mcpRoutes = (functions: Functions, options: McpRoutesOptions = {}) 
 	).pipe(
 		Layer.orDie,
 		Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler())),
-		Layer.provide(guard(functions, options.access ?? scopeAccess))
+		Layer.provide(guard(functions, options.access ?? scopeAccess, options.events ?? AppEvents))
 	);
 
 const metadataDocument = Effect.sync(() =>
