@@ -16,3 +16,5 @@ scratch
 .worktree-ready
 Library
 .eslintcache
+infra/.alchemy
+docker/node.Dockerfile
