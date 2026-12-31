@@ -940,7 +940,7 @@ function vitestProjects(configPath: string): string[] {
 	});
 }
 
-/** Every workspace whose tests run in the unit shards, with its Vitest config and test script. */
+/** Every workspace whose tests run in the unit test jobs, with its Vitest config and test script. */
 const UNIT_WORKSPACES = [
 	['.', 'vitest.tooling.config.ts', 'test:root'],
 	['apps/web', 'apps/web/vite.config.ts', 'test:files'],
@@ -976,34 +976,51 @@ describe.skipIf(process.platform === 'win32')('required Unit Tests check', () =>
 	};
 	const check = Object.values(workflow.jobs).find((job) => job.name === 'Unit Tests');
 
-	it.each(['success', 'failure', 'cancelled', 'skipped', ''])(
-		'reports the shard result %j without accepting missing tests',
-		(result) => {
+	const incomplete = ['failure', 'cancelled', 'skipped', ''];
+	it.each([
+		['success', 'success'],
+		...incomplete.map((result) => [result, 'success']),
+		...incomplete.map((result) => ['success', result])
+	])(
+		'reports the shard result %j and the package result %j without accepting missing tests',
+		(shards, packages) => {
 			const script = check?.steps.find((step) => step.run)?.run;
 			expect(script).toBeDefined();
 			const execution = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script!], {
-				env: { ...sanitizedGitEnv(), SHARD_RESULT: result },
+				env: { ...sanitizedGitEnv(), SHARD_RESULT: shards, PACKAGE_RESULT: packages },
 				encoding: 'utf8',
 				timeout: 5_000
 			});
-			expect(execution.status, `${execution.stdout}${execution.stderr}`).toBe(
-				result === 'success' ? 0 : 1
-			);
-			if (result !== 'success') {
-				expect(execution.stdout).toContain('Every unit test shard must pass');
-			}
+			const complete = shards === 'success' && packages === 'success';
+			expect(execution.status, `${execution.stdout}${execution.stderr}`).toBe(complete ? 0 : 1);
+			if (!complete) expect(execution.stdout).toContain('Every unit test job must pass');
 		}
 	);
 
-	// A shard job that runs nothing still succeeds under --passWithNoTests, so a project or a
-	// shard missing from the matrix would drop its tests from the required check unnoticed.
+	// A shard job that runs nothing still succeeds under --passWithNoTests, and Bun skips a filter
+	// without a match, so a project or a shard missing here would drop its tests unnoticed.
 	// Type Check runs this test as well, so removing every tooling row cannot skip it.
-	it('runs every Vitest project as one complete set of shards', () => {
+	it('runs every Vitest project once, as one complete set of shards or beside other packages', () => {
 		const root = path.resolve(import.meta.dirname, '..');
-		const projects = UNIT_WORKSPACES.flatMap(([workspace, config, script]) => {
+		const projectsOf = ([workspace, config, script]: (typeof UNIT_WORKSPACES)[number]) => {
 			const names = vitestProjects(path.join(root, config));
 			expect(names.length, `no Vitest project found in ${config}`).toBeGreaterThan(0);
 			return names.map((project) => `${workspace} ${script} ${project}`);
+		};
+		const projects = UNIT_WORKSPACES.flatMap(projectsOf);
+		const packageRuns = (workflow.jobs['package-tests']?.steps ?? []).flatMap(({ run }) =>
+			run?.startsWith('bun run ') ? [run] : []
+		);
+		const packaged = packageRuns.flatMap((run) => {
+			const single = /^bun run --cwd (\S+) (\S+) --project=(\S+)$/.exec(run);
+			if (single) return [single.slice(1).join(' ')];
+			const several = /^bun run((?: --filter \.\/\S+)+) test:files$/.exec(run);
+			expect(several, `unreadable package test command: ${run}`).not.toBeNull();
+			return [...several![1]!.matchAll(/ --filter \.\/(\S+)/g)].flatMap(([, filter]) => {
+				const workspace = UNIT_WORKSPACES.find(([name]) => name === filter);
+				if (!workspace) throw new Error(`${filter} is no workspace with unit tests`);
+				return projectsOf(workspace);
+			});
 		});
 
 		const shards = workflow.jobs['unit-test-shards'];
@@ -1012,7 +1029,7 @@ describe.skipIf(process.platform === 'win32')('required Unit Tests check', () =>
 			const key = `${row.workspace} ${row.script} ${row.project}`;
 			byProject.set(key, [...(byProject.get(key) ?? []), row]);
 		}
-		expect([...byProject.keys()].sort()).toEqual([...projects].sort());
+		expect([...byProject.keys(), ...packaged].sort()).toEqual([...projects].sort());
 		for (const [project, rows] of byProject) {
 			const count = rows[0]!.count;
 			expect(
