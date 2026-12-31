@@ -75,7 +75,8 @@ const VERSION_PATH = '/_app/version.json';
 const HANDLER_PATH = '/.well-known/e2e-config.json';
 const BACKEND_VERSION_PATH = '/version';
 const MARKER_PATH = '/selfhost-marker.txt';
-const MARKER_FILE = path.join(WEB_ROOT, 'static', MARKER_PATH);
+const DOCKERFILE = path.join(REPO_ROOT, 'docker/node.Dockerfile');
+const BUILT_APP = 'COPY --from=builder /app/apps/web/build ./build\n';
 const HOOK_FILE = path.join(WEB_ROOT, 'src', 'hooks.server.ts');
 const HOOK_ANCHOR = 'export const handle = sequence(';
 const PRODUCT_FILE = path.join(INFRA_ROOT, 'product.ts');
@@ -1568,9 +1569,19 @@ const probe = ({ stage, sha, env }: Run): number =>
 
 const unchanged = () => () => undefined;
 
+/** Adds the marker behind the built app, so the image build keeps the layers of the app. */
 const writeMarker = (marker: string) => () => {
-	writeFileSync(MARKER_FILE, `${marker}\n`);
-	return () => rmSync(MARKER_FILE, { force: true });
+	const dockerfile = readFileSync(DOCKERFILE, 'utf8');
+	writeFileSync(
+		DOCKERFILE,
+		plantAfter(
+			DOCKERFILE,
+			dockerfile,
+			BUILT_APP,
+			`RUN echo ${marker} > build/client${MARKER_PATH}\n`
+		)
+	);
+	return () => writeFileSync(DOCKERFILE, dockerfile);
 };
 
 const crashAtStart = (marker: string) => () => {
