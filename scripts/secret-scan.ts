@@ -147,14 +147,28 @@ async function scan(
 	if (read !== 0) throw new Refusal(`git ${text[0]} ended with exit code ${read}.`);
 }
 
+/**
+ * Everything the merged branch added is staged too, and its own commits were scanned already.
+ * Like --remerge-diff, this compares a merge with the one Git makes on its own.
+ */
+function stagedPatch(): string[] {
+	const patch = ['diff', '--cached', ...PATCH];
+	if (git('rev-parse', '--verify', '--quiet', 'MERGE_HEAD').status !== 0) return patch;
+	const merge = git('merge-tree', '--write-tree', 'HEAD', 'MERGE_HEAD');
+	const [tree] = merge.stdout.split('\n');
+	return tree && (merge.status === 0 || merge.status === 1) ? [...patch, tree] : patch;
+}
+
 const scanPatch = (patch: readonly string[]) => scan('the changes', patch, ['--git-diff']);
 
 async function main(args: readonly string[]): Promise<void> {
 	const [base, head] = args;
-	if (args.length === 1 && base === '--staged') return scanPatch(['diff', '--cached', ...PATCH]);
+	if (args.length === 1 && base === '--staged') return scanPatch(stagedPatch());
 	if (args.length !== 2 || !base || !head)
 		throw new Refusal('Usage: bun scripts/secret-scan.ts --staged | <base> <head>');
 	const range = commitRange(base, head);
+	// The patch scan prints the subject of a commit, so a credential there has to stop the run first.
+	await scan('the commit messages', ['log', '--format=%B', range, '--']);
 	await scanPatch([
 		'log',
 		'-p',
@@ -165,7 +179,6 @@ async function main(args: readonly string[]): Promise<void> {
 		range,
 		'--'
 	]);
-	await scan('the commit messages', ['log', '--format=%B', range, '--']);
 }
 
 try {
