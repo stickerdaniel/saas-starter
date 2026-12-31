@@ -31,9 +31,7 @@ export class SupportContext {
 		this.conversation = new SupportConversation(this.navigation, isAiUsable);
 		this.handoff = new SupportHandoffCommands(this.conversation);
 		this.notifications = new SupportNotificationCommands(this.conversation);
-		this.composer =
-			composer ??
-			new ChatComposer({ surface: 'support', saveDrafts: 'on-switch', storeFiles: true });
+		this.composer = composer ?? new ChatComposer({ surface: 'support', storeFiles: true });
 		this.conversation.setOnThreadReplaced((gone, threadId) =>
 			this.composer.replaceThread(gone, threadId)
 		);
