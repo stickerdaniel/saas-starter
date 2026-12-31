@@ -36,6 +36,7 @@
 		externalUIContext,
 		listMessagesArgs,
 		pageSize = CHAT_PAGE_SIZE,
+		perspective = 'customer',
 		children
 	}: {
 		/** Thread ID (required for loading messages) */
@@ -52,6 +53,8 @@
 		listMessagesArgs?: Record<string, unknown>;
 		/** Number of messages per page */
 		pageSize?: number;
+		/** Who writes here; a 'staff' reply shows once the thread it answers has loaded */
+		perspective?: 'customer' | 'staff';
 		/** Child components */
 		children: Snippet;
 	} = $props();
@@ -137,9 +140,12 @@
 
 	// Get messages from query - optimistic updates are handled by Convex's store.setQuery
 	// When a mutation calls createOptimisticUpdate(), the query cache is updated immediately
-	// and automatically reverts if the mutation fails
+	// and automatically reverts if the mutation fails. Convex has nothing to update while the
+	// thread or its first page is missing, so the composer's own sends stand in until then.
 	const allMessages = $derived.by(() => {
-		return getNormalizedMessages(messagesQuery.data as MessagesQueryResponse | undefined);
+		const data = messagesQuery.data as MessagesQueryResponse | undefined;
+		if (data) return getNormalizedMessages(data);
+		return perspective === 'customer' ? uiContext.sendingMessages : [];
 	});
 
 	const streamMessages = $derived.by(() => {

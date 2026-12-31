@@ -325,6 +325,7 @@
 
 	<!-- Chat Messages -->
 	<ChatRoot
+		perspective="staff"
 		{threadId}
 		externalCore={chatCore}
 		externalUIContext={chatUIContext}
