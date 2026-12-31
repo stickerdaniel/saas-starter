@@ -326,7 +326,7 @@ describe('ThreadList loading', () => {
 		expect(source.loadMore).toHaveBeenCalledTimes(2);
 	});
 
-	it('settles an attempt that waited for a changed query to load its first page', async () => {
+	it('loads the next page once a changed query has its first page and the end is in view', async () => {
 		const source = createQuery({});
 		renderList(source);
 		await settle();
@@ -339,7 +339,6 @@ describe('ThreadList loading', () => {
 
 		expect(source.loadMore).not.toHaveBeenCalled();
 		expect(renderedRows()).toBe(25);
-		expect(loadingMore()).toBe(true);
 
 		source.query.threads = rows(25);
 		source.query.status = 'CanLoadMore';
@@ -533,7 +532,6 @@ describe('ThreadList query changes', () => {
 
 describe('ThreadList loop guard', () => {
 	it('loads again by itself once the loader has cooled down', async () => {
-		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const source = createQuery({});
 		// Every page is available at once, as on a tall screen with a warm cache.
 		source.loadMore.mockImplementation(() => {
@@ -544,8 +542,7 @@ describe('ThreadList loop guard', () => {
 		renderList(source);
 		await settle();
 
-		// Five loads in a row trip the guard; the re-observation that follows the
-		// fifth arrives while it cools down and is dropped.
+		// Five loads in a row trip the guard, which observes nothing while it cools down.
 		expect(source.loadMore).toHaveBeenCalledTimes(5);
 		const observations = viewport.sentinelObservations;
 
@@ -553,13 +550,42 @@ describe('ThreadList loop guard', () => {
 		await vi.advanceTimersByTimeAsync(2500);
 		await settle();
 		expect(source.loadMore).toHaveBeenCalledTimes(5);
+		expect(document.body.textContent).not.toContain('Potential loop detected');
 		expect(viewport.sentinelObservations).toBe(observations);
 
 		await vi.advanceTimersByTimeAsync(500);
 		await settle();
 		expect(viewport.sentinelObservations).toBe(observations + 1);
 		expect(source.loadMore).toHaveBeenCalledTimes(6);
-		expect(document.body.textContent).not.toContain('Potential loop detected');
+	});
+
+	it('loads a changed query at once while the previous one cools down', async () => {
+		const source = createQuery({});
+		source.loadMore.mockImplementation(() => {
+			source.deliverPage(1);
+			return true;
+		});
+		viewport.sentinelVisible = true;
+		renderList(source);
+		await settle();
+		expect(source.loadMore).toHaveBeenCalledTimes(5);
+
+		source.query.queryIdentity = '{"filter":"unassigned","status":"open"}';
+		source.query.isLoading = true;
+		await settle();
+		expect(source.loadMore).toHaveBeenCalledTimes(5);
+
+		source.loadMore.mockImplementation(() => {
+			source.query.status = 'LoadingMore';
+			source.query.isLoading = true;
+			return true;
+		});
+		source.query.threads = rows(25);
+		source.query.isLoading = false;
+		await settle();
+
+		expect(renderedRows()).toBe(25);
+		expect(source.loadMore).toHaveBeenCalledTimes(6);
 	});
 });
 

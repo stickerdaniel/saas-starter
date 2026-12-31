@@ -86,7 +86,7 @@
 		"paneforge": "1.0.2",
 		"posthog-js": "1.456.5",
 		"runed": "0.38.0",
-		"svelte-infinite": "0.6.0",
+		"svelte-infinite": "1.0.1",
 		"svelte-konva": "1.0.1",
 		"svelte-streamdown": "5.1.1",
 		"valibot": "1.6.0",

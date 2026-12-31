@@ -14,18 +14,18 @@
 	import IconSwap from '@repo/ui/src/components/ui/icon-swap/icon-swap.svelte';
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
 	import { formatDistanceToNow } from 'date-fns';
-	import { untrack } from 'svelte';
-	import { watch } from 'runed';
 	import type { PaginationStatus } from 'convex/browser';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
 	import { T, getTranslate } from '@tolgee/svelte';
-	import { InfiniteLoader, LoaderState } from 'svelte-infinite';
+	import { InfiniteLoader } from 'svelte-infinite';
 	import { page } from '$app/state';
 	import { getDateFnsLocale } from '#lib/utils/date-fns-locale.js';
 
 	const dateFnsLocale = $derived(getDateFnsLocale(page.data.lang));
 
 	const { t } = getTranslate();
+
+	const LOAD_MORE_COUNT = 25;
 
 	type FilterMode = 'all' | 'unassigned' | 'my-inbox';
 
@@ -220,6 +220,7 @@
 	const isBusy = $derived(isLoading || status === 'LoadingFirstPage' || status === 'LoadingMore');
 	const isExhausted = $derived(!isLoading && status === 'Exhausted');
 	const canRequest = $derived(!error && !isLoading && status === 'CanLoadMore');
+	const isLoadingMore = $derived(!error && status === 'LoadingMore');
 
 	// What the list shows, read from the query alone so that a failure appears
 	// whether or not a load attempt is waiting for it. Rows stay on screen while
@@ -231,155 +232,6 @@
 		if (isBusy) return 'waiting';
 		if (isExhausted) return 'empty';
 		return 'list';
-	});
-
-	// The bridge between svelte-infinite and the paginated query.
-	//
-	// InfiniteLoader marks the loader LOADING, awaits triggerLoad, then returns a
-	// still-LOADING loader to READY in its own continuation. Each attempt
-	// therefore resolves only once the query has answered it, and every write to
-	// the loader waits until that continuation has run, so an attempt from an
-	// earlier query can never return a newer attempt to READY.
-	//
-	// The loader only observes its sentinel when it mounts or its observer
-	// options change, and reset() or READY alone do not make a still-visible
-	// sentinel load. Whenever loading becomes possible again, a new options
-	// object makes it observe once more without remounting the rows.
-	const LOAD_MORE_COUNT = 25;
-	const ROOT_MARGIN = '0px 0px 200px 0px';
-	// The library's own defaults, stated because the cooling wake-up below
-	// depends on them.
-	const LOOP_MAX_CALLS = 5;
-	const LOOP_DETECTION_TIMEOUT = 2000;
-	const LOOP_TIMEOUT = 3000;
-
-	const loaderState = new LoaderState();
-	let intersectionOptions = $state<IntersectionObserverInit>({ rootMargin: ROOT_MARGIN });
-
-	// Loader writes held until no attempt is in flight.
-	let pendingReset = $state(false);
-	let pendingComplete = $state(false);
-	let pendingRearm = $state(false);
-
-	interface Attempt {
-		identity: string;
-		/** The rows and status before this attempt asked for a page; null when it only waits. */
-		before: { threads: Thread[]; status: PaginationStatus } | null;
-		resolve: () => void;
-	}
-
-	let attempt: Attempt | null = null;
-	// The last re-observation has not produced a trigger yet, which is what
-	// happens when it arrives while the loader is cooling down.
-	let rearmUnanswered = false;
-	let destroyed = false;
-
-	function releaseAttempt() {
-		const current = attempt;
-		attempt = null;
-		current?.resolve();
-	}
-
-	function settleAttempt() {
-		if (!attempt) return;
-		if (attempt.identity !== queryIdentity) {
-			releaseAttempt();
-			return;
-		}
-		if (error) {
-			pendingRearm = true;
-			releaseAttempt();
-			return;
-		}
-		if (isBusy) return;
-		const { before } = attempt;
-		if (before && threads === before.threads && status === before.status) return;
-		if (isExhausted) pendingComplete = true;
-		else pendingRearm = true;
-		releaseAttempt();
-	}
-
-	function triggerLoad(): Promise<void> {
-		rearmUnanswered = false;
-		if (error) {
-			pendingRearm = true;
-			return Promise.resolve();
-		}
-		if (isExhausted) {
-			pendingComplete = true;
-			return Promise.resolve();
-		}
-		let before: Attempt['before'] = null;
-		if (canRequest) {
-			before = { threads, status };
-			// false means a page is already on its way, which this attempt waits for.
-			onLoadMore(LOAD_MORE_COUNT);
-		}
-		return new Promise((resolve) => {
-			attempt = { identity: queryIdentity, before, resolve };
-			// A page that was already available has arrived by now.
-			settleAttempt();
-		});
-	}
-
-	// Every change of the query can be the outcome an attempt waits for.
-	$effect(() => {
-		void [threads, status, isLoading, error, queryIdentity];
-		untrack(settleAttempt);
-	});
-
-	// A changed query starts a new generation: the old attempt is released and
-	// the loader is reset and re-armed once that attempt has fully finished.
-	watch(
-		() => queryIdentity,
-		() => {
-			releaseAttempt();
-			rearmUnanswered = false;
-			pendingComplete = false;
-			pendingReset = true;
-			pendingRearm = true;
-		},
-		{ lazy: true }
-	);
-
-	// Applies the held writes once InfiniteLoader's continuation has run. A
-	// re-observation also waits until the current query can take a request.
-	$effect(() => {
-		if (loaderState.status === 'LOADING') return;
-		if (pendingReset) {
-			pendingReset = false;
-			loaderState.reset();
-		}
-		if (pendingComplete) {
-			pendingComplete = false;
-			loaderState.complete();
-		}
-		// Convex restarts the pagination of unchanged arguments after an invalid
-		// cursor, so a list that had ended can load again without a new query.
-		if (canRequest && loaderState.status === 'COMPLETE') {
-			loaderState.reset();
-			pendingRearm = true;
-		}
-		if (pendingRearm && canRequest && loaderState.status === 'READY') {
-			pendingRearm = false;
-			rearmUnanswered = true;
-			intersectionOptions = { rootMargin: ROOT_MARGIN };
-		}
-	});
-
-	// InfiniteLoader drops observations while it cools down after too many loads
-	// in a row, and does not observe again when the cooldown ends. Its cooling
-	// snippet is the only signal of that end: when it goes away and the last
-	// re-observation was dropped, observe once more.
-	function wakeAfterCooling() {
-		return () => {
-			if (!destroyed && rearmUnanswered) pendingRearm = true;
-		};
-	}
-
-	$effect(() => () => {
-		destroyed = true;
-		releaseAttempt();
 	});
 </script>
 
@@ -541,87 +393,86 @@
 		{:else if view === 'list'}
 			<!-- data-tolgee-restricted: thread previews may contain ZWNJ/ZWJ (tolgee/tolgee-js#3475) -->
 			<div data-tolgee-restricted class="absolute inset-0 overflow-x-hidden overflow-y-auto">
-				<InfiniteLoader
-					{loaderState}
-					{triggerLoad}
-					{intersectionOptions}
-					loopMaxCalls={LOOP_MAX_CALLS}
-					loopDetectionTimeout={LOOP_DETECTION_TIMEOUT}
-					loopTimeout={LOOP_TIMEOUT}
-				>
-					{#each threads as thread (thread._id)}
-						<AdminThreadRow
-							type="button"
-							selected={thread._id === selectedThreadId}
-							onclick={() => {
-								if (thread._id !== selectedThreadId) {
-									haptic.trigger('light');
-									onThreadSelect(thread._id);
-								}
-							}}
-						>
-							<!-- Bounded to the row, so a long message ends in an ellipsis instead of under the pane edge -->
-							<div class="flex w-full min-w-0 flex-col gap-2">
-								<AvatarHeading
-									image={thread.userImage}
-									title={thread.lastMessage || $t('admin.support.thread.no_messages')}
-									subtitle={`${thread.userName || thread.userEmail || $t('admin.support.anonymous')}, ${formatDistanceToNow(new Date(thread.lastMessageAt || thread._creationTime), { locale: dateFnsLocale, addSuffix: true })}`}
-									fallbackText={thread.userName}
-									bold={false}
-								/>
+				{#each threads as thread (thread._id)}
+					<AdminThreadRow
+						type="button"
+						selected={thread._id === selectedThreadId}
+						onclick={() => {
+							if (thread._id !== selectedThreadId) {
+								haptic.trigger('light');
+								onThreadSelect(thread._id);
+							}
+						}}
+					>
+						<!-- Bounded to the row, so a long message ends in an ellipsis instead of under the pane edge -->
+						<div class="flex w-full min-w-0 flex-col gap-2">
+							<AvatarHeading
+								image={thread.userImage}
+								title={thread.lastMessage || $t('admin.support.thread.no_messages')}
+								subtitle={`${thread.userName || thread.userEmail || $t('admin.support.anonymous')}, ${formatDistanceToNow(new Date(thread.lastMessageAt || thread._creationTime), { locale: dateFnsLocale, addSuffix: true })}`}
+								fallbackText={thread.userName}
+								bold={false}
+							/>
 
-								<!-- Badges -->
-								<div class="flex flex-wrap items-center gap-1.5 pl-10">
-									{#if thread.supportMetadata.status === 'open' && thread.supportMetadata.awaitingAdminResponse}
-										<Badge variant="default"><T keyName="admin.support.thread.badge.new" /></Badge>
-									{/if}
-									{#if thread.supportMetadata.priority}
-										<Badge variant={PRIORITY_VARIANTS[thread.supportMetadata.priority]}>
-											{$t(PRIORITY_LABEL_KEYS[thread.supportMetadata.priority])}
-										</Badge>
-									{/if}
-									{#if thread.supportMetadata.status}
-										<Badge variant="secondary">
-											{$t(STATUS_LABEL_KEYS[thread.supportMetadata.status])}
-										</Badge>
-									{/if}
-								</div>
+							<!-- Badges -->
+							<div class="flex flex-wrap items-center gap-1.5 pl-10">
+								{#if thread.supportMetadata.status === 'open' && thread.supportMetadata.awaitingAdminResponse}
+									<Badge variant="default"><T keyName="admin.support.thread.badge.new" /></Badge>
+								{/if}
+								{#if thread.supportMetadata.priority}
+									<Badge variant={PRIORITY_VARIANTS[thread.supportMetadata.priority]}>
+										{$t(PRIORITY_LABEL_KEYS[thread.supportMetadata.priority])}
+									</Badge>
+								{/if}
+								{#if thread.supportMetadata.status}
+									<Badge variant="secondary">
+										{$t(STATUS_LABEL_KEYS[thread.supportMetadata.status])}
+									</Badge>
+								{/if}
 							</div>
-						</AdminThreadRow>
-					{/each}
+						</div>
+					</AdminThreadRow>
+				{/each}
 
-					<!-- The region outlives every message it carries: a status container
-					     that appears already holding its text is not reliably read out, and
-					     the failure can arrive in any pagination status, including after the
-					     last page. It stays empty, and so invisible, while nothing failed.
-					     It offers no retry, because the query has none; the list loads on
-					     by itself once the subscription recovers. -->
-					<div role="status">
-						{#if error}
-							<p class="p-4 text-center text-sm text-balance text-destructive">
-								{$t('admin.support.thread.load_failed')}
-							</p>
-						{/if}
-					</div>
+				<!-- The region outlives every message it carries: a status container
+				     that appears already holding its text is not reliably read out, and
+				     the failure can arrive in any pagination status, including after the
+				     last page. It stays empty, and so invisible, while nothing failed.
+				     It offers no retry, because the query has none; the list loads on
+				     by itself once the subscription recovers. -->
+				<div role="status">
+					{#if error}
+						<p class="p-4 text-center text-sm text-balance text-destructive">
+							{$t('admin.support.thread.load_failed')}
+						</p>
+					{/if}
+				</div>
 
-					{#snippet loading()}
+				<InfiniteLoader
+					unstyled
+					disabled={!canRequest}
+					resetKey={queryIdentity}
+					triggerLoad={() => void onLoadMore(LOAD_MORE_COUNT)}
+				>
+					<!-- The library's fallbacks for these states render English copy. -->
+					{#snippet loading()}{/snippet}
+					{#snippet coolingOff()}{/snippet}
+				</InfiniteLoader>
+
+				<div
+					class="flex flex-col items-center justify-center py-8"
+					aria-busy={isLoadingMore}
+					aria-live="polite"
+				>
+					{#if isLoadingMore}
 						<div class="flex items-center justify-center border-b p-4">
 							<Loader2Icon class="size-5 text-muted-foreground motion-safe:animate-spin" />
 							<span class="ml-2 text-sm text-muted-foreground"
 								><T keyName="admin.support.thread.loading" /></span
 							>
 						</div>
-					{/snippet}
-
-					<!-- Every other loader state has a snippet: the library's fallbacks render
-					     English copy and a retry button that would bypass the bridge. -->
-					{#snippet error()}{/snippet}
-					{#snippet noResults()}{/snippet}
-					{#snippet noData()}{/snippet}
-					{#snippet coolingOff()}
-						<span hidden {@attach wakeAfterCooling}></span>
-					{/snippet}
-				</InfiniteLoader>
+					{/if}
+				</div>
 			</div>
 		{:else}
 			<div
