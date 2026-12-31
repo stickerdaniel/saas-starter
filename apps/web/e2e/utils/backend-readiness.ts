@@ -10,6 +10,11 @@ export interface BackendReadinessOptions {
 	timeoutMs?: number;
 	/** Pause between two health checks. Only tests override the default. */
 	pollIntervalMs?: number;
+	/**
+	 * Keep asking after a rejected secret. A restarted local backend answers with the secret of
+	 * its last run until convex-vite has set the current one.
+	 */
+	secretArrivesLate?: boolean;
 }
 
 /**
@@ -24,7 +29,7 @@ export interface BackendReadinessOptions {
  *
  * The probe also doubles as a propagation check: if AUTH_E2E_TEST_SECRET didn't
  * reach the backend (vite.config.ts envVars wiring), the call returns
- * Unauthorized and we fail fast with a clear error.
+ * Unauthorized and we fail with a clear error, at once for a deployed backend.
  *
  * The time budget is binding: ConvexHttpClient.query has no deadline of its
  * own, so everything here relies on an AbortController triggered by a single
@@ -76,17 +81,18 @@ export async function waitForBackendReady(
 				if (pastDeadline()) break;
 
 				// Distinguish auth failure (config bug, fail fast) from cold-boot/network errors (retry).
-				// A backend that returns "Unauthorized" is already serving — polling won't fix it.
+				// A deployed backend that returns "Unauthorized" keeps doing so.
 				const message = err instanceof Error ? err.message : String(err);
 				if (message.includes('Unauthorized: Invalid test secret')) {
-					throw new Error(
-						'Test backend rejected AUTH_E2E_TEST_SECRET. The secret in .env.test does not ' +
-							'match what the backend received from vite.config.ts envVars. Check that ' +
-							'`bun run dev:test` is running and that AUTH_E2E_TEST_SECRET is set in .env.test.',
+					lastError = new Error(
+						'Test backend rejected AUTH_E2E_TEST_SECRET. The value in the environment or in ' +
+							'apps/web/.env.test differs from the one set on the backend.',
 						{ cause: err }
 					);
+					if (!options.secretArrivesLate) throw lastError;
+				} else {
+					lastError = err;
 				}
-				lastError = err;
 			}
 
 			try {

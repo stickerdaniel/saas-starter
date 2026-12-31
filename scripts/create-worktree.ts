@@ -19,8 +19,7 @@
  */
 
 import { spawnSync } from 'child_process';
-import { randomBytes } from 'crypto';
-import { existsSync, copyFileSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, copyFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { parseArgs } from 'util';
 import { refuseOlderBun } from './bun-pin';
@@ -185,20 +184,6 @@ function setupWorktree(
 		console.log(
 			`${colors.yellow}No .env.convex.local found in root worktree (skipping)${colors.reset}`
 		);
-	}
-	console.log('');
-
-	const envTestSrc = join(rootPath, '.env.test');
-	if (existsSync('.env.test')) {
-		console.log(`${colors.green}.env.test kept${colors.reset}`);
-	} else if (existsSync(envTestSrc)) {
-		console.log('Copying .env.test...');
-		copyFileSync(envTestSrc, '.env.test');
-		console.log(`${colors.green}.env.test copied${colors.reset}`);
-	} else {
-		const secret = randomBytes(32).toString('hex');
-		writeFileSync('.env.test', `AUTH_E2E_TEST_SECRET=${secret}\n`, { mode: 0o600 });
-		console.log(`${colors.green}.env.test created with a random local secret${colors.reset}`);
 	}
 	console.log('');
 

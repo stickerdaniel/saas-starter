@@ -164,6 +164,23 @@ describe('waitForBackendReady deadline', { timeout: 20_000 }, () => {
 		expect(backend.requestCount()).toBe(2);
 	});
 
+	it('waits for a local backend that still holds the secret of its last run', async () => {
+		let attempts = 0;
+		const backend = await startBackend((_request, response) => {
+			attempts += 1;
+			respondJson(response, attempts === 1 ? UNAUTHORIZED_ENVELOPE : HEALTH_READY_ENVELOPE);
+		});
+
+		await expect(
+			waitForBackendReady(backend.url, SECRET, {
+				timeoutMs: 5000,
+				pollIntervalMs: 50,
+				secretArrivesLate: true
+			})
+		).resolves.toBeUndefined();
+		expect(backend.requestCount()).toBe(2);
+	});
+
 	it('fails fast when the backend rejects the test secret', async () => {
 		const backend = await startBackend((_request, response) =>
 			respondJson(response, UNAUTHORIZED_ENVELOPE)

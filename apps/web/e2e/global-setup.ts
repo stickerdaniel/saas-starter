@@ -87,10 +87,10 @@ async function globalSetup() {
 	const testSecret = process.env.AUTH_E2E_TEST_SECRET;
 
 	if (!testSecret) {
-		console.error('[Setup] Error: AUTH_E2E_TEST_SECRET missing from .env.test');
+		console.error('[Setup] Error: a deployed backend needs its AUTH_E2E_TEST_SECRET');
 		console.error('[Setup] 1. Generate a secret: openssl rand -base64 32');
 		console.error('[Setup] 2. Set in Convex: bunx convex env set AUTH_E2E_TEST_SECRET <value>');
-		console.error('[Setup] 3. Add to .env.test: AUTH_E2E_TEST_SECRET=<value>');
+		console.error('[Setup] 3. Add to apps/web/.env.test: AUTH_E2E_TEST_SECRET=<value>');
 		throw new Error('AUTH_E2E_TEST_SECRET not configured');
 	}
 
@@ -107,7 +107,9 @@ async function globalSetup() {
 	await waitForBackendReady(
 		convexUrl,
 		testSecret,
-		usesLocalTestBackend() ? { timeoutMs: localConvexStartupBudget(process.env) } : {}
+		usesLocalTestBackend()
+			? { timeoutMs: localConvexStartupBudget(process.env), secretArrivesLate: true }
+			: {}
 	);
 
 	await provisionSessionSigningKey();

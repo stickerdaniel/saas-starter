@@ -22,7 +22,11 @@ import {
 	type Codegen,
 	type Push
 } from './confect-codegen';
-import { computeLocalConvexStateId, type LocalConvexMode } from './local-convex-env';
+import {
+	computeLocalConvexStateId,
+	TEST_STATE_SUFFIX,
+	type LocalConvexMode
+} from './local-convex-env';
 
 const BACKEND_ROOT = path.resolve(import.meta.dirname, '..');
 const SOURCE_DIRECTORIES: readonly string[] = ['confect', 'convex', 'convex-components', 'shared'];
@@ -50,7 +54,7 @@ const LOCAL_FILES = {
 	'dev:test': {
 		status: 'startup-dev-test.json',
 		backendUrl: '.test-backend-url',
-		stateIdSuffix: 'e2e'
+		stateIdSuffix: TEST_STATE_SUFFIX
 	}
 } as const satisfies Record<
 	LocalConvexMode,
