@@ -1203,6 +1203,7 @@ describe('self-hosted rehearsals', () => {
 			strategy.matrix.include.map((matrix) =>
 				tasks(job.steps ?? [], {
 					matrix,
+					vars: {},
 					steps: {
 						trigger: { outputs: { deploy: 'true' } },
 						stage: { outputs: { attempted: 'true' } }
@@ -1214,6 +1215,28 @@ describe('self-hosted rehearsals', () => {
 			['plant', 'verdicts', 'backend', 'cleanup']
 		]);
 		expect(strategy['fail-fast'], 'a red suite cancels no verdict, and the reverse').toBe(false);
+	});
+
+	it('lets E2E_FULL_SUITE start the suite on every pull request and no other rehearsal', () => {
+		const started = rehearsals.flatMap((id) => {
+			const job = required(rehearsal.jobs[id], id);
+			const matrix = (job.strategy as { matrix?: { include: Array<{ name: string }> } } | undefined)
+				?.matrix;
+			return (matrix?.include ?? [{ name: id }])
+				.filter((entry) =>
+					job.steps?.some(
+						(step) =>
+							step.run?.includes('FULL_SUITE=true') &&
+							runsWhen(
+								step.if,
+								{ matrix: entry, github: { job: id }, vars: { E2E_FULL_SUITE: 'selfhost' } },
+								SUCCESS
+							)
+					)
+				)
+				.map(({ name }) => name);
+		});
+		expect(started).toEqual(['Self-hosted preview']);
 	});
 
 	it('rehearses the self-hosted web against Convex Cloud only on dispatch', () => {
