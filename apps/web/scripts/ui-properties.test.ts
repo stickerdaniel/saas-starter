@@ -165,8 +165,18 @@ const violation = (state: number, property: string, text = '"none"') => ({
 
 describe('summarizeTrace', () => {
 	it('reads a recorded trace line', () => {
-		const summary = summarize([parseTraceLine(RECORDED_LINE)]);
+		const summary = summarize([parseTraceLine(RECORDED_LINE)!]);
 		expect(summary).toMatchObject({ states: 1, onSurfaceShare: 1, missingCells: [] });
+	});
+
+	it('reads no state from the action that the time limit cut off', () => {
+		const cutOff = {
+			action: { SetFileInputFiles: { selector: 'input[type="file"]', files: ['/tmp/file.txt'] } },
+			action_template_key: 'f5a386f64f66a39f',
+			error: { kind: 'time_limit' }
+		};
+		expect(parseTraceLine(JSON.stringify(cutOff))).toBeNull();
+		expect(() => parseTraceLine(JSON.stringify({ ...cutOff, error: { kind: 'other' } }))).toThrow();
 	});
 
 	it('counts actions on the surface, launcher toggles and typed texts', () => {

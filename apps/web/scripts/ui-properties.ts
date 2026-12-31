@@ -72,6 +72,9 @@ const TraceStateSchema = v.object({
 
 export type TraceState = v.InferOutput<typeof TraceStateSchema>;
 
+/** The last line of a trace whose time limit ended an action before its state. */
+const CutOffActionSchema = v.object({ error: v.object({ kind: v.literal('time_limit') }) });
+
 const CELLS = {
 	reportedClientErrors: v.array(v.string()),
 	place: v.object({ path: v.string(), open: v.boolean(), document: v.number() }),
@@ -83,8 +86,9 @@ const CELLS = {
 	viewport: v.number()
 };
 
-export function parseTraceLine(line: string): TraceState {
-	return v.parse(TraceStateSchema, JSON.parse(line));
+export function parseTraceLine(line: string): TraceState | null {
+	const record: unknown = JSON.parse(line);
+	return v.is(CutOffActionSchema, record) ? null : v.parse(TraceStateSchema, record);
 }
 
 export type RecordedViolation = { state: number; second: number; property: string; text: string };
@@ -811,7 +815,8 @@ async function readStates(file: string): Promise<TraceState[]> {
 	if (!existsSync(file)) return [];
 	const states: TraceState[] = [];
 	for await (const line of createInterface({ input: createReadStream(file) })) {
-		if (line.trim() !== '') states.push(parseTraceLine(line));
+		const state = line.trim() === '' ? null : parseTraceLine(line);
+		if (state) states.push(state);
 	}
 	return states;
 }
