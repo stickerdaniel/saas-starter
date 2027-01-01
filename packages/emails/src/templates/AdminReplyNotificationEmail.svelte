@@ -46,10 +46,7 @@
 
 				<Card.Content>
 					<Alert.Root class="mb-4">
-						<Alert.Description>
-							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							{@html repliesHtml}
-						</Alert.Description>
+						<Alert.Description>{repliesHtml}</Alert.Description>
 					</Alert.Root>
 
 					<Button class="mb-4" href={deepLink}>{buttonText}</Button>
