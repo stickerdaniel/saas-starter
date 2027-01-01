@@ -35,21 +35,6 @@ type RequiredKeys = {
 	[K in keyof typeof env]-?: undefined extends (typeof env)[K] ? never : K;
 }[keyof typeof env];
 
-/**
- * Placeholders for vars read while a module loads without a deployment.
- *
- * The Better Auth CLI builds the auth configuration from
- * `convex-components/betterAuth/auth.cli.ts` to generate the schema, and
- * `env` is just `process.env`, so an unset var reads as `undefined` there.
- * Convex analyzes modules the same way, before env vars are available.
- * Placeholders are never used at runtime -- the declared `env` block makes
- * Convex reject a deploy that is missing the real values.
- */
-const ANALYSIS_PLACEHOLDERS: Partial<Record<string, string>> = {
-	BETTER_AUTH_SECRET: 'placeholder-secret-for-analysis',
-	SITE_URL: 'https://placeholder.invalid'
-};
-
 export type RequireEnvOptions = {
 	/** Human-readable feature name this env var gates (e.g., "billing & checkout"). */
 	feature?: string;
@@ -61,8 +46,8 @@ export type RequireEnvOptions = {
  * Get a required env var or throw with a helpful message.
  * Only accepts keys marked `@required` in `.env-convex.schema`.
  *
- * Falls back to analysis placeholders for vars that are read at module load
- * time (before Convex sets env vars). All other missing vars throw immediately.
+ * Convex analyzes a module before its env vars are set, so call this in a
+ * handler, never while a module loads.
  *
  * Pass `opts.feature` to make the error message name the gated feature, which
  * surfaces a useful breadcrumb in Convex logs when an end-user flow trips it.
@@ -70,9 +55,6 @@ export type RequireEnvOptions = {
 export function requireEnv<K extends RequiredKeys>(name: K, opts?: RequireEnvOptions): string {
 	const value = env[name];
 	if (value) return value;
-
-	const placeholder = ANALYSIS_PLACEHOLDERS[name as string];
-	if (placeholder) return placeholder;
 
 	const feature = opts?.feature ? ` (needed for: ${opts.feature})` : '';
 	const docs = opts?.docs ?? '.env-convex.schema';

@@ -1,9 +1,7 @@
-import type { BetterAuthOptions } from 'better-auth';
 import { createFunctionHandle } from 'convex/server';
 import { components, internal } from '../../convex/_generated/api';
 import type { MutationCtx } from '../../convex/_generated/server';
 import { deactivateAdminPreferencesHelper } from '../admin/notificationPreferences/helpers';
-import { createAuthOptions } from '../authServer';
 import { raiseEpoch } from '../oauth/grants';
 import type { AccountClosureHook } from './closureHooks';
 import { isClosed } from './lifecycle';
@@ -28,9 +26,6 @@ const ADMIN_PAGES = 10;
 
 type Reader = Pick<MutationCtx, 'runQuery'>;
 
-/** Better Auth's `freshAge` in seconds when the options leave it unset. */
-const DEFAULT_FRESH_AGE = 86_400;
-
 type CallerSession = {
 	userId: string;
 	createdAt: number;
@@ -51,22 +46,6 @@ export const callerSession = async (ctx: Reader & Pick<MutationCtx, 'auth'>) => 
 				where: [{ field: '_id', operator: 'eq', value: sessionId }]
 			})) as CallerSession | null)
 		: null;
-};
-
-/** Refuses a missing, expired, impersonation or stale session of the caller. */
-export const sessionRefusal = async (ctx: MutationCtx, userId: string) => {
-	const session = await callerSession(ctx);
-	const now = Date.now();
-	if (!session || session.userId !== userId || session.expiresAt <= now) {
-		return 'SESSION_NOT_FRESH' as const;
-	}
-	if (session.impersonatedBy) return 'IMPERSONATION_NOT_ALLOWED' as const;
-	const options: BetterAuthOptions = createAuthOptions(ctx);
-	const freshAge = options.session?.freshAge ?? DEFAULT_FRESH_AGE;
-	if (freshAge !== 0 && now - session.createdAt >= freshAge * 1000) {
-		return 'SESSION_NOT_FRESH' as const;
-	}
-	return null;
 };
 
 type AdminPage = {

@@ -23,7 +23,7 @@ import authSchema from '../../../convex-components/betterAuth/schema';
 import { allowedMimeTypes, UPLOAD_PROFILES } from '../../../shared/uploads/profiles';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../../convexTest.modules';
-import { authComponent } from '../../authServer';
+import { authComponent } from '../../authComponent';
 import { UPLOAD_BODY_DEADLINE_MS, type UploadPurpose } from '../uploadRoute';
 
 type Staged = { size: number; contentType: string | null };

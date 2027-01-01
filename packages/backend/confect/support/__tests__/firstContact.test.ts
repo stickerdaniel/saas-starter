@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
 	threads: 0
 }));
 
-vi.mock('../../authServer', () => ({
+vi.mock('../../authComponent', () => ({
 	authComponent: {
 		getAuthUser: vi.fn(async () => {
 			if (!state.user) throw new Error('Unauthenticated');

@@ -198,7 +198,7 @@ const CONVEX_RESTRICTED_IMPORT_PATHS = [
 const SCHEMA_LIBRARY_EXCEPTIONS = {
 	'packages/backend/confect/admin/types.ts':
 		'The admin users page imports it, so its valibot schemas ship to the browser.',
-	'packages/backend/confect/users.impl.ts':
+	'packages/backend/confect/password.impl.ts':
 		'It parses with passwordValidation from src/lib/schemas/password.ts, which the password forms share.',
 	'packages/backend/confect/authServer.ts':
 		"Better Auth returns the locale validator's issue message to API callers, and that message is valibot's."

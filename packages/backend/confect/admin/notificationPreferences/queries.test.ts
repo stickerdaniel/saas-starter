@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../authServer', () => ({
+vi.mock('../../authComponent', () => ({
 	authComponent: {
 		getAuthUser: vi.fn(async () => ({ _id: 'admin_1', role: 'admin' })),
 		safeGetAuthUser: vi.fn(async () => ({ _id: 'admin_1', role: 'admin' }))

@@ -4,7 +4,6 @@ import { convex } from '@convex-dev/better-auth/plugins';
 import { components, internal } from '../convex/_generated/api';
 import type { DataModel } from '../convex/_generated/dataModel';
 import type { GenericActionCtx, GenericMutationCtx } from 'convex/server';
-import { ConvexError } from 'convex/values';
 import { passkey } from '@better-auth/passkey';
 import { admin } from 'better-auth/plugins/admin';
 import { anonymous } from 'better-auth/plugins/anonymous';
@@ -25,16 +24,16 @@ import {
 	requestPasswordReset
 } from 'better-auth/api';
 import * as val from 'valibot';
-import { asOAuthError, assertConsentIsCurrent, assertRefreshHasGrant } from './oauth/grants';
+import { asOAuthError } from './oauth/grantErrors';
+import { assertConsentIsCurrent, assertRefreshHasGrant } from './oauth/grants';
 import {
 	admitOwnedRow,
 	admitSession,
 	assertIdentityUnchangedWhileClosed,
-	isClosed,
-	lifecycleGuardedAdapter,
-	resolveCaller
+	isClosed
 } from './account/lifecycle';
-import { createOAuthProvider, mcpAccess } from './oauth/provider';
+import { lifecycleGuardedAdapter } from './account/lifecycleAdapter';
+import { createOAuthProvider } from './oauth/provider';
 import { DISABLED_ORGANIZATION_PATHS } from './organizations/httpPaths';
 import { startMembership } from './organizations/activeOrganization';
 import { organizationOptions } from './organizations/options';
@@ -44,6 +43,7 @@ import { eraseOrganizationMemberships } from './organizations/userDeletion';
 import { hashPassword, verifyPassword } from './passwordHash';
 import { appRateLimiter } from './rateLimit';
 import { supportRateLimiter } from './support/rateLimit';
+import { buildTrustedOrigins } from './trustedOrigins';
 import authSchema from '../convex-components/betterAuth/schema';
 import authConfig from './auth';
 import { requireEmailConfiguration, requireEnv, googleOAuth, githubOAuth } from './env';
@@ -496,32 +496,13 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 	}
 });
 
-/**
- * The component client with its caller resolvers replaced by `resolveCaller`,
- * which refuses a session that is not live (`account/lifecycle.ts`).
- */
-export const authComponent = {
-	...authClient,
-	safeGetAuthUser: resolveCaller,
-	getAuthUser: async (ctx: GenericCtx<DataModel>) => {
-		const user = await resolveCaller(ctx);
-		if (!user) throw new ConvexError('Unauthenticated');
-		return user;
-	}
-};
+type CallerReads = 'safeGetAuthUser' | 'getAuthUser' | 'getAnyUserById' | 'clientApi';
+
+/** Without the reads of a user: `authComponent.ts` has them and loads no Better Auth. */
+export const authComponent: Omit<typeof authClient, CallerReads> = authClient;
 
 // Triggers register only through these exports
 export const { onCreate, onUpdate, onDelete } = authComponent.triggersApi();
-
-export function buildTrustedOrigins(): string[] {
-	const siteUrl = process.env.SITE_URL;
-	if (!siteUrl) return [];
-	try {
-		return [new URL(siteUrl).origin];
-	} catch {
-		throw new Error(`Invalid SITE_URL: "${siteUrl}". Expected a valid URL.`);
-	}
-}
 
 // The Convex plugin serves the public key set at this exact path. Only that
 // response receives the short cache policy; every other auth endpoint keeps
@@ -720,7 +701,6 @@ function isTestEmailRequest(body: unknown): boolean {
 // admin/mutations.impl.ts calls plugin endpoints such as auth.api.banUser in-process,
 // which a plain BetterAuthOptions erases.
 export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
-	const oauthProviderPlugin = createOAuthProvider(ctx);
 	return {
 		baseURL: requireEnv('SITE_URL', { feature: 'Better Auth base URL' }),
 		trustedOrigins: buildTrustedOrigins(),
@@ -935,8 +915,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 				defaultRole: 'user',
 				adminRoles: ['admin']
 			}),
-			oauthProviderPlugin,
-			mcpAccess(oauthProviderPlugin),
+			createOAuthProvider(ctx),
 			organization(organizationOptions(ctx))
 		]
 	} satisfies BetterAuthOptions;

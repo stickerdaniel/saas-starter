@@ -1,7 +1,7 @@
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../authServer', () => ({
+vi.mock('../../authComponent', () => ({
 	authComponent: {
 		safeGetAuthUser: vi.fn(),
 		getAnyUserById: vi.fn()
@@ -38,7 +38,7 @@ vi.mock('../../../convex/_generated/api', () => ({
 	}
 }));
 
-import { authComponent } from '../../authServer';
+import { authComponent } from '../../authComponent';
 import { backfillThreadMetadata, syncUserProfile } from '../../../convex/support/threads';
 
 const getAnyUserByIdMock = authComponent.getAnyUserById as unknown as ReturnType<typeof vi.fn>;

@@ -63,6 +63,7 @@ import type * as oauth_metadata from "../oauth/metadata.js";
 import type * as organizations_mutations from "../organizations/mutations.js";
 import type * as organizations_provisioningMigration from "../organizations/provisioningMigration.js";
 import type * as organizations_queries from "../organizations/queries.js";
+import type * as password from "../password.js";
 import type * as previewDev from "../previewDev.js";
 import type * as storage from "../storage.js";
 import type * as support_files from "../support/files.js";
@@ -142,6 +143,7 @@ declare const fullApi: ApiFromModules<{
   "organizations/mutations": typeof organizations_mutations;
   "organizations/provisioningMigration": typeof organizations_provisioningMigration;
   "organizations/queries": typeof organizations_queries;
+  password: typeof password;
   previewDev: typeof previewDev;
   storage: typeof storage;
   "support/files": typeof support_files;

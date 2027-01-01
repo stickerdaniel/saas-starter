@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import config from '../autumn.config';
 import type { ActionCtx } from '../convex/_generated/server';
-import { buildTrustedOrigins } from './authServer';
+import { buildTrustedOrigins } from './trustedOrigins';
 import { autumn } from './autumn';
 
 const WireCatalog = Schema.Struct({

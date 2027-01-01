@@ -14,7 +14,7 @@ const { generateText, orModel } = vi.hoisted(() => ({
 	orModel: vi.fn(() => 'model')
 }));
 
-vi.mock('../authServer', () => ({ authComponent: {} }));
+vi.mock('../authComponent', () => ({ authComponent: {} }));
 
 vi.mock('ai', () => ({ generateText }));
 

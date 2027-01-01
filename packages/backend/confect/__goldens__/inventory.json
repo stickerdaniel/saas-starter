@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "6586ff2715eab71e",
+	"digest": "ec32eacbef5307b2",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -279,6 +279,7 @@
 			"invitation": ["public", "query", "Convex", "Confect"],
 			"overview": ["public", "query", "Convex", "Confect"]
 		},
+		"password": { "setFirst": ["internal", "mutation", "Convex", "Confect"] },
 		"previewDev": { "ensurePreviewAdmin": ["internal", "mutation", "Convex", "Confect"] },
 		"storage": {
 			"authorizeUpload": ["internal", "mutation", "Convex", "Confect"],

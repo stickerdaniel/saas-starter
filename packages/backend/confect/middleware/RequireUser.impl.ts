@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import type { DataModel } from '../../convex/_generated/dataModel';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { isClosed } from '../account/lifecycle';
-import { authComponent } from '../authServer';
+import { authComponent } from '../authComponent';
 import { Unauthenticated } from '../../shared/effect/errors';
 import { isVisitor } from '../utils/visitor';
 import RequireUser, { CurrentUser } from './RequireUser.spec';

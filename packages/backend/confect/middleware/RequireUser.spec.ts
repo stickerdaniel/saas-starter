@@ -1,6 +1,6 @@
 import { MiddlewareSpec } from '@confect/core';
 import * as Context from 'effect/Context';
-import type { authComponent } from '../authServer';
+import type { authComponent } from '../authComponent';
 import { UnauthenticatedCodec } from '../errorCodecs';
 
 type SignedInUser = NonNullable<Awaited<ReturnType<typeof authComponent.safeGetAuthUser>>>;

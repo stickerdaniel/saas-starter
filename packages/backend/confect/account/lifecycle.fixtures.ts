@@ -130,6 +130,8 @@ type RawModel =
 	| 'oauthConsent'
 	| 'oauthAccessToken'
 	| 'oauthRefreshToken'
+	| 'oauthClient'
+	| 'oauthResource'
 	| 'user'
 	| 'verification';
 
