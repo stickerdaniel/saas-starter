@@ -15,7 +15,7 @@ import { openOwnedTestData } from './utils/owned-test-data';
 import { usesLocalTestBackend, waitForConvexUrl } from './utils/convex-url';
 import { localConvexStartupBudget } from '@repo/backend/scripts/local-convex-env.ts';
 import {
-	testServerLogFile,
+	describeTestServerLog,
 	watchTestBackendExit
 } from '@repo/backend/scripts/test-backend-exit.ts';
 import { resolveSiteUrl } from './utils/site-url';
@@ -142,10 +142,12 @@ async function globalSetup() {
 	if (!usesLocalTestBackend()) return prepareRun();
 
 	const exited = Promise.withResolvers<never>();
-	let onExit = (error: string) =>
-		exited.reject(new Error(`${error}\nServer log: ${testServerLogFile()}`));
+	let onExit = (error: string) => exited.reject(new Error(error));
 	const stopWatching = watchTestBackendExit((error) => onExit(error));
-	await Promise.race([prepareRun(), exited.promise]);
+	await Promise.race([prepareRun(), exited.promise]).catch((cause) => {
+		const message = cause instanceof Error ? cause.message : String(cause);
+		throw new Error(`${message}\n${describeTestServerLog()}`, { cause });
+	});
 
 	// SIGINT is Playwright's graceful stop: the run ends as interrupted, with its
 	// reports written and both teardowns run. Emitting it reaches Playwright's
@@ -153,7 +155,7 @@ async function globalSetup() {
 	onExit = (error) => {
 		console.error(`[E2E] ${error.split('\n', 1)[0]}`);
 		console.error('[E2E] Stopping the run, because every later test would fail against it.');
-		console.error(`[E2E] Server log: ${testServerLogFile()}`);
+		console.error(`[E2E] ${describeTestServerLog()}`);
 		process.emit('SIGINT');
 	};
 	return stopWatching;

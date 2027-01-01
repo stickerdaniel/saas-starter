@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const POLL_INTERVAL_MS = 2_000;
+const SHOWN_LINES = 40;
 
 /**
  * Says that the test server or its Convex backend exited on its own. Playwright
@@ -14,6 +15,13 @@ export function testBackendExitFile(cwd = process.cwd()): string {
 
 export function testServerLogFile(cwd = process.cwd()): string {
 	return path.join(cwd, '.convex', '.test-server.log');
+}
+
+/** Names the log and quotes its end. The log holds no secrets, because e2e-server.ts redacts them. */
+export function describeTestServerLog(cwd = process.cwd()): string {
+	const file = testServerLogFile(cwd);
+	const lines = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trimEnd().split('\n') : [];
+	return [`Server log: ${file}. Its last lines:`, ...lines.slice(-SHOWN_LINES)].join('\n');
 }
 
 export function clearTestBackendExit(cwd = process.cwd()): void {

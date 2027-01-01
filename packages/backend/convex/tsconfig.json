@@ -2,6 +2,9 @@
 	/* This TypeScript project config describes the environment that
 	 * Convex functions run in and is used to typecheck them.
 	 * You can modify it, but some settings required to use Convex.
+	 *
+	 * Each push runs this check and stops on an error, so it covers the deployed code only.
+	 * `check:convex` adds the tests over ../tsconfig.convex.json.
 	 */
 	"compilerOptions": {
 		/* These settings are not required by Convex and can be modified. */
@@ -29,6 +32,6 @@
 		"incremental": true,
 		"tsBuildInfoFile": "../node_modules/.cache/convex/deploy.tsbuildinfo"
 	},
-	"include": ["./**/*", "../confect/**/*", "../convex-components/**/*"],
+	"include": ["./**/*", "../confect/convex-env.d.ts"],
 	"exclude": ["./_generated"]
 }
