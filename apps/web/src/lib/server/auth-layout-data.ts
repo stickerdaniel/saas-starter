@@ -1,4 +1,4 @@
-import type { ServerLoadEvent } from '@sveltejs/kit';
+import { redirect, type ServerLoadEvent } from '@sveltejs/kit';
 import * as Effect from 'effect/Effect';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@repo/backend/convex/_generated/api.js';
@@ -6,13 +6,14 @@ import { toAutumnClientApi } from '#lib/billing/autumn-api-adapter.js';
 import { createAutumnHandlers } from '@stickerdaniel/convex-autumn-svelte/sveltekit/server';
 import { createServerConvexHttpClient } from '#lib/server/convex-http.js';
 import { decodeJwtPayload } from '#lib/server/jwt.js';
-import { hasBetterAuthSessionCookie } from '#lib/server/convex-jwt.js';
+import { isProtectedRoute, signInPath } from '#lib/server/auth-route.js';
+import { hasBetterAuthSessionCookie, replaceRefusedToken } from '#lib/server/convex-jwt.js';
 import {
 	UNAVAILABLE_CAPABILITY_USABILITY,
 	type PublicCapabilityUsability
 } from '@repo/backend/shared/dev/features.ts';
 import { fromPromise, runRequestEffect, ServerRequest } from '#lib/server/effect-runtime.js';
-import { recoverWith } from '#lib/server/recovered-failure.js';
+import { recoverWith, refusalCode } from '#lib/server/recovered-failure.js';
 
 type JwtViewer = {
 	_id: string;
@@ -131,14 +132,25 @@ export async function resolveAuthLayoutData(event: ServerLoadEvent) {
 	// invalidate('app:auth') to re-run this load with fresh cookies.
 	event.depends('app:auth');
 
-	const memoized = authDataPerRequest.get(event.locals);
-	if (memoized) return memoized;
-
 	// Store the promise (not the awaited value) so concurrent loads in the same
 	// request share one in-flight resolution instead of racing to create two.
-	const pending = resolveAuthLayoutDataUncached(event);
-	authDataPerRequest.set(event.locals, pending);
-	return pending;
+	let pending = authDataPerRequest.get(event.locals);
+	if (!pending) {
+		pending = resolveAuthLayoutDataUncached(event);
+		authDataPerRequest.set(event.locals, pending);
+	}
+
+	const data = await pending;
+	if (data.authState.isAuthenticated || !event.locals.token) return data;
+	// The JWT outlives the session it was minted from. The guard of /app lets a
+	// request in on the JWT alone, so a session that has ended is turned away here.
+	// The guard of /admin reads the viewer and sends such a request to /app.
+	const { pathname, search } = event.untrack(() => ({
+		pathname: event.url.pathname,
+		search: event.url.search
+	}));
+	if (isProtectedRoute(pathname)) redirect(307, signInPath(pathname, search));
+	return data;
 }
 
 function resolveAuthLayoutDataUncached(event: ServerLoadEvent) {
@@ -152,6 +164,7 @@ const authLayoutData = Effect.gen(function* () {
 	const authState = { isAuthenticated, hasSession: hasBetterAuthSessionCookie(event) };
 	const fallbackViewer = getViewerFromJwt(event.locals.token);
 	const localE2E = isLocalE2E();
+	let refused = false;
 
 	// Public marketing routes never reach this block. Other routes read the public
 	// projection even before sign-in so billing and AI controls have truthful state.
@@ -159,6 +172,11 @@ const authLayoutData = Effect.gen(function* () {
 		const client = createServerConvexHttpClient({ token: event.locals.token });
 		const viewerLookup: Effect.Effect<LayoutViewer | null> = isAuthenticated
 			? fromPromise(() => client.query(api.users.viewer, {})).pipe(
+					Effect.tapError((error) =>
+						Effect.sync(() => {
+							refused = refusalCode(error) === 'UNAUTHENTICATED';
+						})
+					),
 					recoverWith(
 						'[auth-layout-data] Viewer lookup failed, using the JWT payload',
 						fallbackViewer
@@ -199,13 +217,15 @@ const authLayoutData = Effect.gen(function* () {
 		})
 	);
 
+	const sessionEnded = refused && (yield* replaceRefusedToken) === undefined;
+
 	return {
-		authState,
+		authState: sessionEnded ? { isAuthenticated: false, hasSession: false } : authState,
 		autumnState: {
-			customer,
+			customer: sessionEnded ? null : customer,
 			_timeFetched: Date.now()
 		},
-		viewer,
+		viewer: sessionEnded ? null : viewer,
 		...capabilityLookup,
 		localE2E: localE2E ? E2E_UI : undefined
 	};

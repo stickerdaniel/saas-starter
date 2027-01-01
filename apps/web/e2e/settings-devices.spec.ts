@@ -44,11 +44,13 @@ const test = base.extend<{ phone: Page; computer: Page }>({
 test.use({ storageState: { cookies: [], origins: [] } });
 
 // Cheaper layers rejected because: only the running app shows that the browser's
-// name reaches the session and that the other browser's own cookie stops working.
+// name reaches the session and that the page open in the other browser leads to sign-in when
+// somebody returns to it.
 test('a member signs out a phone from the computer', async ({ computer, phone }) => {
 	const session = async (page: Page) =>
 		(await page.request.get('/api/auth/get-session')).json() as Promise<object | null>;
-	expect(await session(phone)).not.toBeNull();
+	await phone.goto('/en/app/settings');
+	await waitForAuthenticated(phone);
 
 	await computer.goto('/en/app/settings?tab=security');
 	await waitForAuthenticated(computer);
@@ -57,6 +59,8 @@ test('a member signs out a phone from the computer', async ({ computer, phone })
 	await row.getByRole('button', { name: 'Sign out Safari on iPhone' }).click();
 	await expect(row).toContainText('Signed out just now');
 
+	await phone.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+	await expect(phone).toHaveURL('/en/signin?redirectTo=%2Fen%2Fapp%2Fsettings');
 	expect(await session(phone)).toBeNull();
 	expect(await session(computer)).not.toBeNull();
 });
