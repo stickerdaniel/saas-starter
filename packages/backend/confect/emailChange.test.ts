@@ -14,7 +14,7 @@ import {
 	stubAuthEnv,
 	type Harness
 } from './account/lifecycle.fixtures';
-import { api, components } from '../convex/_generated/api';
+import { api, components, internal } from '../convex/_generated/api';
 import { resend } from './emails/resend';
 
 const NEW_EMAIL = 'ada.new@change.test';
@@ -348,6 +348,26 @@ describe('a new password during a change', () => {
 });
 
 describe('what moves with the address', () => {
+	it('mails no password reset to the address the account has left', async () => {
+		const t = harness();
+		const user = await approvedChange(t);
+		const sendReset = (email: string) =>
+			t.mutation(internal.emails.send.sendResetPasswordEmail, {
+				email,
+				resetUrl: 'https://app.example.com/reset',
+				userId: user.id
+			});
+		await sendReset(user.email);
+		expect(sent.at(-1)?.to).toBe(user.email);
+		expect(await press(t, sent[1])).toEqual(CHANGED);
+		sent = [];
+
+		await sendReset(user.email);
+		expect(sent).toEqual([]);
+		await sendReset(NEW_EMAIL);
+		expect(sent).toMatchObject([{ to: NEW_EMAIL }]);
+	});
+
 	it('deletes open password reset links of the account only', async () => {
 		const t = harness();
 		const user = await approvedChange(t);

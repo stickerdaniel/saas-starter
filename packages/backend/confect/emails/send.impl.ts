@@ -363,7 +363,8 @@ export default GroupImpl.make(send).pipe(
 				yield* Effect.sync(() => assertResendApiKey());
 
 				const ctx = yield* MutationCtx;
-				if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
+				const holder = yield* Effect.promise(() => readAuthUser(ctx, userId));
+				if (!holder || isClosed(holder) || holder.email !== email) return null;
 				const hasPassword = yield* Effect.promise(() => hasUsablePassword(ctx, userId));
 				const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 				const link = withPasswordLinkPurpose(resetUrl, hasPassword ? 'reset' : 'set');
