@@ -226,7 +226,13 @@ describe('support maintenance helpers', () => {
 				userEmail: 'old@example.com',
 				notificationEmail: 'old@example.com'
 			},
-			{ _id: 'support_doc_3' }
+			{ _id: 'support_doc_3' },
+			{
+				_id: 'support_doc_4',
+				userName: 'Ada Old',
+				userEmail: 'typed@example.com',
+				notificationEmail: 'typed@example.com'
+			}
 		]);
 		const withIndex = vi.fn(() => ({ paginate }));
 		const patch = vi.fn().mockResolvedValue(undefined);
@@ -242,7 +248,8 @@ describe('support maintenance helpers', () => {
 		const result = await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com'
+			userEmail: 'new@example.com',
+			previousEmail: 'old@example.com'
 		});
 
 		expect(result).toBeNull();
@@ -265,6 +272,12 @@ describe('support maintenance helpers', () => {
 			userEmail: 'new@example.com',
 			notificationEmail: undefined,
 			searchText: 'ada new | new@example.com'
+		});
+		expect(patch).toHaveBeenNthCalledWith(4, 'supportThreads', 'support_doc_4', {
+			userName: 'Ada New',
+			userEmail: 'new@example.com',
+			notificationEmail: 'typed@example.com',
+			searchText: 'ada new | new@example.com | typed@example.com'
 		});
 		expect(runAfter).not.toHaveBeenCalled();
 	});
@@ -289,7 +302,8 @@ describe('support maintenance helpers', () => {
 		await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com'
+			userEmail: 'new@example.com',
+			previousEmail: 'old@example.com'
 		});
 		// The trigger's own transaction stops after one page
 		expect(patch).toHaveBeenCalledTimes(100);

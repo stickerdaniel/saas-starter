@@ -1810,11 +1810,12 @@
 			"syncUserProfile": [
 				"internal",
 				"mutation",
-				"5b0226b5fd507590",
+				"ef1c1a9cb322edaf",
 				"bcde375ebd4cbacf",
 				{
 					"cursor": "optional",
 					"endCursor": "optional",
+					"previousEmail": "optional",
 					"userEmail": "optional",
 					"userId": "required",
 					"userName": "optional"
