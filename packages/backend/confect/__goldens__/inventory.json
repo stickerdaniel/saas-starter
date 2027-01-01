@@ -1,12 +1,17 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "bd686ea2d17ab461",
+	"digest": "5711f640b527f42f",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
 			"closeAccount": ["public", "action", "Convex", "Confect"],
 			"commit": ["internal", "mutation", "Convex", "Confect"],
 			"continueCleanup": ["internal", "mutation", "Convex", "Confect"]
+		},
+		"account/devices": {
+			"list": ["public", "query", "Convex", "Confect"],
+			"signOut": ["public", "mutation", "Convex", "Confect"],
+			"signOutOthers": ["public", "mutation", "Convex", "Confect"]
 		},
 		"admin/auditLog/queries": {
 			"getAuditLogCount": ["public", "query", "Convex", "Confect"],

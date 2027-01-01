@@ -31,6 +31,17 @@
 				{ "userId": "required" }
 			]
 		},
+		"account/devices": {
+			"list": ["public", "query", "5151b7eb8536aa97", "2e9e82565f3511d4", {}],
+			"signOut": [
+				"public",
+				"mutation",
+				"4218da486dff337f",
+				"d82731ff126fe9c6",
+				{ "sessionId": "required" }
+			],
+			"signOutOthers": ["public", "mutation", "5151b7eb8536aa97", "d82731ff126fe9c6", {}]
+		},
 		"admin/auditLog/queries": {
 			"getAuditLogCount": [
 				"public",

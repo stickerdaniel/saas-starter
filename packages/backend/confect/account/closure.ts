@@ -1,6 +1,6 @@
 import { createFunctionHandle } from 'convex/server';
 import { components, internal } from '../../convex/_generated/api';
-import type { MutationCtx } from '../../convex/_generated/server';
+import type { MutationCtx, QueryCtx } from '../../convex/_generated/server';
 import { deactivateAdminPreferencesHelper } from '../admin/notificationPreferences/helpers';
 import { raiseEpoch } from '../oauth/grants';
 import type { AccountClosureHook } from './closureHooks';
@@ -27,6 +27,8 @@ const ADMIN_PAGES = 10;
 type Reader = Pick<MutationCtx, 'runQuery'>;
 
 type CallerSession = {
+	_id: string;
+	token: string;
 	userId: string;
 	createdAt: number;
 	expiresAt: number;
@@ -38,7 +40,7 @@ type CallerSession = {
  * endpoint signs a Convex JWT in an after hook and can create a signing key,
  * a write a mutation check must not make.
  */
-export const callerSession = async (ctx: Reader & Pick<MutationCtx, 'auth'>) => {
+export const callerSession = async (ctx: Reader & Pick<QueryCtx, 'auth'>) => {
 	const sessionId = (await ctx.auth.getUserIdentity())?.sessionId;
 	return typeof sessionId === 'string'
 		? ((await ctx.runQuery(components.betterAuth.adapter.findOne, {
