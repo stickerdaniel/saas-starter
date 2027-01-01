@@ -4,6 +4,7 @@ type Token = { type: string; raw: string; text?: string; tokens?: Token[] };
 
 const TEXT_TYPES = new Set(['code', 'codespan', 'escape', 'image', 'text']);
 const BLOCK_PARENTS = new Set([
+	'alert',
 	'blockquote',
 	'list',
 	'list_item',
@@ -16,6 +17,8 @@ const BLOCK_PARENTS = new Set([
 
 function textOf(token: Token): string {
 	if (token.type === 'br') return ' ';
+	// A message that starts with an emoji code such as `:wave:` parses as one.
+	if (token.type === 'descriptionList') return token.raw;
 	if (token.tokens?.length) {
 		return token.tokens.map(textOf).join(BLOCK_PARENTS.has(token.type) ? ' ' : '');
 	}

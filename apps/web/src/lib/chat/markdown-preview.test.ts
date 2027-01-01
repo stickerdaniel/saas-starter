@@ -22,6 +22,7 @@ describe('markdownPreview', () => {
 		['| Plan | Price |\n| --- | --- |\n| **Pro** | 10 |', 'Plan Price Pro 10'],
 		['1. First\n   - Nested\n2. Second', 'First Nested Second'],
 		['First line<br>second line', 'First line second line'],
+		['> [!NOTE]\n> First\n>\n> Second', 'First Second'],
 		['First line\\\nsecond line', 'First line second line']
 	])('reads %j as plain text', (markdown, text) => {
 		expect(markdownPreview(markdown)).toBe(text);
@@ -37,7 +38,9 @@ describe('markdownPreview', () => {
 		'it costs $5 or $6 per seat',
 		'press <Enter> & wait',
 		'use [1] or [^2] here',
-		'https://example.com/a_b_c'
+		'https://example.com/a_b_c',
+		':wave: Hi there',
+		'$$x + y$$'
 	])('keeps %j as written', (text) => {
 		expect(markdownPreview(text)).toBe(text);
 	});
