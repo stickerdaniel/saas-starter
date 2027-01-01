@@ -165,6 +165,23 @@ describe('capability-aware SSR', () => {
 	});
 });
 
+describe('capability lookup', () => {
+	it.each([
+		['answered', async () => ({ billing: { usable: false }, ai: { usable: false } }), true],
+		['failed', async () => Promise.reject(new Error('backend restarting')), false]
+	] as const)('tells the page that the lookup %s', async (_state, lookup, capabilitiesResolved) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		query.mockImplementation((reference: string) =>
+			reference === 'capabilities:getUsability' ? lookup() : Promise.resolve(null)
+		);
+
+		await expect(resolveAuthLayoutData(fakeEvent({} as App.Locals))).resolves.toMatchObject({
+			capabilities: { billing: { usable: false }, ai: { usable: false } },
+			capabilitiesResolved
+		});
+	});
+});
+
 describe('public auth snapshot', () => {
 	it.each([
 		'/[[lang]]/(marketing)',

@@ -27,6 +27,16 @@ type JwtViewer = {
 	locale?: string;
 };
 
+type CapabilityLookup = {
+	capabilities: PublicCapabilityUsability;
+	capabilitiesResolved: boolean;
+};
+
+const FAILED_CAPABILITY_LOOKUP: CapabilityLookup = {
+	capabilities: UNAVAILABLE_CAPABILITY_USABILITY,
+	capabilitiesResolved: false
+};
+
 type LayoutViewer = FunctionReturnType<typeof api.users.viewer> | JwtViewer;
 
 const E2E_UI = { aiChat: true, billing: true } as const;
@@ -75,8 +85,7 @@ export function resolvePublicAuthLayoutData(event: ServerLoadEvent) {
 			_timeFetched: Date.now()
 		},
 		viewer: getViewerFromJwt(event.locals.token),
-		capabilities: UNAVAILABLE_CAPABILITY_USABILITY,
-		capabilitiesResolved: false
+		...FAILED_CAPABILITY_LOOKUP
 	};
 }
 
@@ -146,7 +155,7 @@ const authLayoutData = Effect.gen(function* () {
 
 	// Public marketing routes never reach this block. Other routes read the public
 	// projection even before sign-in so billing and AI controls have truthful state.
-	const { customer, viewer, capabilities } = yield* Effect.gen(function* () {
+	const { customer, viewer, ...capabilityLookup } = yield* Effect.gen(function* () {
 		const client = createServerConvexHttpClient({ token: event.locals.token });
 		const viewerLookup: Effect.Effect<LayoutViewer | null> = isAuthenticated
 			? fromPromise(() => client.query(api.users.viewer, {})).pipe(
@@ -157,14 +166,15 @@ const authLayoutData = Effect.gen(function* () {
 				)
 			: Effect.succeed(null);
 		const billingLookup = Effect.gen(function* () {
-			const capabilities: PublicCapabilityUsability = yield* fromPromise(() =>
+			const lookup: CapabilityLookup = yield* fromPromise(() =>
 				client.query(api.capabilities.getUsability, {})
 			).pipe(
-				recoverWith('[auth-layout-data] Capability lookup failed', UNAVAILABLE_CAPABILITY_USABILITY)
+				Effect.map((capabilities) => ({ capabilities, capabilitiesResolved: true })),
+				recoverWith('[auth-layout-data] Capability lookup failed', FAILED_CAPABILITY_LOOKUP)
 			);
 			const customer = localE2E
 				? E2E_CUSTOMER
-				: isAuthenticated && capabilities.billing.usable
+				: isAuthenticated && lookup.capabilities.billing.usable
 					? yield* fromPromise(() =>
 							createAutumnHandlers({
 								convexApi: toAutumnClientApi(api.autumn),
@@ -172,7 +182,7 @@ const authLayoutData = Effect.gen(function* () {
 							}).getCustomer(event)
 						).pipe(recoverWith('[auth-layout-data] Autumn getCustomer failed', null))
 					: null;
-			return { capabilities, customer };
+			return { ...lookup, customer };
 		});
 
 		// Viewer loading is already in flight while capability state resolves. Autumn
@@ -185,7 +195,7 @@ const authLayoutData = Effect.gen(function* () {
 		recoverWith('[auth-layout-data] Convex client unavailable, using the JWT payload', {
 			customer: null,
 			viewer: fallbackViewer,
-			capabilities: UNAVAILABLE_CAPABILITY_USABILITY
+			...FAILED_CAPABILITY_LOOKUP
 		})
 	);
 
@@ -196,7 +206,7 @@ const authLayoutData = Effect.gen(function* () {
 			_timeFetched: Date.now()
 		},
 		viewer,
-		capabilities,
+		...capabilityLookup,
 		localE2E: localE2E ? E2E_UI : undefined
 	};
 });
