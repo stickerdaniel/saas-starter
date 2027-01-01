@@ -152,13 +152,20 @@ export async function listMessagesForThread(
  * until the stop, which the Agent component fills shortly after it, and the
  * notice. The page shows them as one message with the notice's metadata. A
  * reply without a row of its own shows as the notice, emptied of its text.
+ * A tool that was still running adds its result after the notice; it stays out.
  */
 function stoppedReplies(rows: MessageDoc[]) {
 	const noticeRows = rows.filter((row) => noticeOf(row) === AI_CHAT_STOPPED_NOTICE);
 	const noticeIds = new Set(noticeRows.map((row) => row._id));
 	const notices = new Map(noticeRows.map((row) => [row.order, row]));
+	const isLate = ({ order, stepOrder }: MessageDoc) =>
+		stepOrder > (notices.get(order)?.stepOrder ?? Infinity);
 	const replies = rows.filter(
-		(row) => notices.has(row.order) && row.message?.role === 'assistant' && !noticeIds.has(row._id)
+		(row) =>
+			notices.has(row.order) &&
+			row.message?.role === 'assistant' &&
+			!noticeIds.has(row._id) &&
+			!isLate(row)
 	);
 	const replied = new Set(replies.map((row) => row.order));
 	const unfilled = new Set(
@@ -166,7 +173,7 @@ function stoppedReplies(rows: MessageDoc[]) {
 	);
 	return {
 		isNotice: (id: string) => noticeIds.has(id),
-		hides: (row: MessageDoc) => noticeIds.has(row._id) && replied.has(row.order),
+		hides: (row: MessageDoc) => isLate(row) || (noticeIds.has(row._id) && replied.has(row.order)),
 		metadataOf: ({ role, order }: Pick<ChatMessage, 'role' | 'order'>) => {
 			const notice = role === 'assistant' ? notices.get(order) : undefined;
 			return notice && { provider: notice.provider, providerMetadata: notice.providerMetadata };

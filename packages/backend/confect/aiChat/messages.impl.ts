@@ -38,7 +38,7 @@ import messages from './messages.spec';
 import { startReply } from './openReplies';
 import { ownedAiChatThread } from './ownership';
 import { aiChatRateLimiter } from './rateLimit';
-import { findRetryablePrompt, moveToNewTurn, stopOpenReplies } from './replyControls';
+import { findRetryablePrompt, moveToNewTurn, stopRunningReply } from './replyControls';
 import type { SendMessageArgsSchema } from './schemas';
 import { streamReply, wasReplyStopped, type ReplyArgs } from './streamReply';
 import { saveTerminalNotice } from './terminalNotice';
@@ -129,14 +129,22 @@ async function admitOutageTurn(ctx: ConvexMutationCtx, userId: string) {
 	return true;
 }
 
+async function settleTurn(
+	ctx: ConvexActionCtx,
+	args: ReplyArgs,
+	notice: Parameters<typeof saveTerminalNotice>[2]
+) {
+	if (!(await wasReplyStopped(ctx, args))) await saveTerminalNotice(ctx, args, notice);
+	return 'settled' as const;
+}
+
 async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<'settled' | 'generate'> {
 	const ready = aiReady(() => {
 		requireBillingConfiguration();
 		requireAiConfiguration();
 	});
 	if (!ready) {
-		await saveTerminalNotice(ctx, args, UNAVAILABLE_REPLY);
-		return 'settled';
+		return settleTurn(ctx, args, UNAVAILABLE_REPLY);
 	}
 
 	let usageCounted = false;
@@ -145,27 +153,24 @@ async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<'settle
 		const outcome = await checkAndCountUsage({ customerId: userId, featureId: 'ai_chat_messages' });
 		if (outcome === 'denied') {
 			console.warn(`[createAIResponse] AI chat limit reached for user ${userId}`);
-			await saveTerminalNotice(ctx, args, {
+			return settleTurn(ctx, args, {
 				content: "You've reached your message limit, so this reply couldn't be generated.",
 				notice: AI_CHAT_LIMIT_NOTICE
 			});
-			return 'settled';
 		}
 		const admitted =
 			outcome === 'counted' ||
 			(outcome === 'unavailable' &&
 				(await ctx.runMutation(internal.aiChat.messages.admitOutageTurn, { userId })));
 		if (!admitted) {
-			await saveTerminalNotice(ctx, args, UNAVAILABLE_REPLY);
-			return 'settled';
+			return settleTurn(ctx, args, UNAVAILABLE_REPLY);
 		}
 		usageCounted = outcome === 'counted';
 	}
 
 	if (!aiReady(requireAiConfiguration)) {
 		await refundCounted(args, usageCounted);
-		await saveTerminalNotice(ctx, args, UNAVAILABLE_REPLY);
-		return 'settled';
+		return settleTurn(ctx, args, UNAVAILABLE_REPLY);
 	}
 	if (usageCounted && args.replyId) {
 		await ctx.runMutation(internal.aiChat.replies.recordCharge, { replyId: args.replyId });
@@ -335,7 +340,7 @@ export default GroupImpl.make(messages).pipe(
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* MutationCtx;
 				yield* ownedAiChatThread(ctx, { threadId, userId });
-				yield* Effect.promise(() => stopOpenReplies(ctx, threadId));
+				yield* Effect.promise(() => stopRunningReply(ctx, threadId));
 				return null;
 			})
 		)

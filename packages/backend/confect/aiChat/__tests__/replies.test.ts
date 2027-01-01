@@ -34,6 +34,7 @@ type Script = {
 	pause: number;
 	ends: boolean;
 	piece: (index: number) => string;
+	toolCalls: number;
 };
 const HEALTHY: Script = {
 	connects: true,
@@ -41,9 +42,12 @@ const HEALTHY: Script = {
 	pieces: 1,
 	pause: 0,
 	ends: true,
-	piece: (index) => `Piece ${index}. `
+	piece: (index) => `Piece ${index}. `,
+	toolCalls: 0
 };
 let script: Script = HEALTHY;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function modelStream({ pieces, pause, ends, piece }: Script, signal: AbortSignal | undefined) {
 	return new ReadableStream<LanguageModelV4StreamPart>({
@@ -52,7 +56,7 @@ function modelStream({ pieces, pause, ends, piece }: Script, signal: AbortSignal
 			controller.enqueue({ type: 'stream-start', warnings: [] });
 			if (pieces > 0) controller.enqueue({ type: 'text-start', id: 'text-1' });
 			for (let index = 1; index <= pieces; index++) {
-				await new Promise((resolve) => setTimeout(resolve, pause));
+				await wait(pause);
 				controller.enqueue({ type: 'text-delta', id: 'text-1', delta: piece(index) });
 			}
 			if (!ends) return;
@@ -60,6 +64,26 @@ function modelStream({ pieces, pause, ends, piece }: Script, signal: AbortSignal
 			controller.enqueue({
 				type: 'finish',
 				finishReason: { unified: 'stop', raw: 'stop' },
+				usage
+			});
+			controller.close();
+		}
+	});
+}
+
+function toolCallStream() {
+	return new ReadableStream<LanguageModelV4StreamPart>({
+		start(controller) {
+			controller.enqueue({ type: 'stream-start', warnings: [] });
+			controller.enqueue({
+				type: 'tool-call',
+				toolCallId: crypto.randomUUID(),
+				toolName: 'getGeocoding',
+				input: JSON.stringify({ location: 'Aachen' })
+			});
+			controller.enqueue({
+				type: 'finish',
+				finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
 				usage
 			});
 			controller.close();
@@ -75,6 +99,10 @@ aiChatAgent.options.languageModel = new MockLanguageModelV4({
 				abortSignal?.addEventListener('abort', () => reject(abortSignal.reason), { once: true });
 			});
 		}
+		if (script.toolCalls > 0) {
+			script = { ...script, toolCalls: script.toolCalls - 1 };
+			return { stream: toolCallStream() };
+		}
 		return { stream: modelStream(script, abortSignal) };
 	}
 });
@@ -84,7 +112,8 @@ const rateLimiterComponent = await preloadComponent.rateLimiter();
 const betterAuthComponent = await preloadComponent.betterAuth();
 
 let refunds = 0;
-let billing: () => Response;
+let billing: () => Response | Promise<Response>;
+let toolTime = 0;
 
 function keepContextAcrossFakeTimers() {
 	const schedule = globalThis.setTimeout;
@@ -198,10 +227,15 @@ beforeEach(() => {
 	vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test-replies');
 	script = HEALTHY;
 	refunds = 0;
+	toolTime = 0;
 	billing = () => Response.json({ allowed: true });
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (url: string) => {
+			if (url.includes('open-meteo')) {
+				await wait(toolTime);
+				return Response.json({ results: [{ latitude: 50.8, longitude: 6.1, name: 'Aachen' }] });
+			}
 			if (!url.endsWith('/track')) return billing();
 			refunds += 1;
 			return new Response(null, { status: 204 });
@@ -431,6 +465,57 @@ describe('stopping an AI chat reply', () => {
 		expect(await chat.failedJobs()).toHaveLength(1);
 		expect(await chat.openReplies()).toEqual([]);
 		expect(refunds).toBe(0);
+	});
+
+	it('shows one reply when a tool returns after the stop', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, toolCalls: 1 };
+		toolTime = 3 * SECOND;
+		await chat.send('Hi');
+		await chat.pass(1);
+
+		await chat.stop();
+		await chat.pass(80);
+
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('')]);
+	});
+
+	it.each([
+		['the quota denies it', () => Response.json({ allowed: false })],
+		['the quota cannot be read', () => new Response(null, { status: 400 })]
+	])('stays stopped when %s afterwards', async (_, answer) => {
+		const chat = await openChat();
+		billing = async () => {
+			await wait(3 * SECOND);
+			return answer();
+		};
+		await chat.send('Hi');
+		await chat.pass(1);
+
+		await chat.stop();
+		await chat.pass(80);
+
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('')]);
+		expect(await chat.replies()).toHaveLength(1);
+	});
+
+	it('leaves an earlier reply alone that ended on a tool result', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, toolCalls: 5 };
+		await chat.send('Hi');
+		await chat.pass(5);
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.send('And?');
+		await chat.pass(5);
+
+		await chat.stop();
+
+		expect(await chat.shown()).toEqual([
+			prompt,
+			{ role: 'assistant', text: '', notice: undefined },
+			{ role: 'user', text: 'And?', notice: undefined },
+			stoppedWith('Piece 1. Piece 2. ')
+		]);
 	});
 
 	it('leaves a finished reply as it is', async () => {

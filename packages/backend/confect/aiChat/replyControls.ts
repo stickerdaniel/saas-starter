@@ -9,8 +9,9 @@ import { noticeOf, saveTerminalNotice } from './terminalNotice';
 const NEWEST_ROWS = 30;
 const RETRYABLE_NOTICES: unknown[] = [AI_CHAT_GENERATION_FAILED_NOTICE, AI_CHAT_STOPPED_NOTICE];
 
-export async function stopOpenReplies(ctx: MutationCtx, threadId: string) {
-	for (const { _id, _creationTime, userId, turn } of await openRepliesOf(ctx, threadId)) {
+export async function stopRunningReply(ctx: MutationCtx, threadId: string) {
+	const newestFirst = (await openRepliesOf(ctx, threadId)).reverse();
+	for (const { _id, _creationTime, userId, turn } of newestFirst) {
 		if (!turn || (await hasAnswerSince(ctx, turn, Math.floor(_creationTime)))) continue;
 		await closeReply(ctx, _id);
 		await saveTerminalNotice(
@@ -18,6 +19,7 @@ export async function stopOpenReplies(ctx: MutationCtx, threadId: string) {
 			{ ...turn, userId },
 			{ content: 'You stopped this reply.', notice: AI_CHAT_STOPPED_NOTICE }
 		);
+		return;
 	}
 }
 
