@@ -72,7 +72,7 @@ export async function listMessagesForThread(
 	const rawPage = args.hideFailedTextlessAssistant
 		? rawPaginated.page.filter((doc) => !isFailedTextlessAssistant(doc))
 		: rawPaginated.page;
-	const stopped = stoppedReplies([...rawPage, ...(await cutOffReply(ctx, rawPaginated))]);
+	const stopped = stoppedReplies([...rawPage, ...(await cutOffTurn(ctx, rawPaginated))]);
 	const redactedMessages = rawPage
 		.filter((doc) => !stopped.hides(doc))
 		.map(redactMessageDocToolErrors);
@@ -150,13 +150,13 @@ export async function listMessagesForThread(
 
 const isStopNotice = (row: MessageDoc) => noticeOf(row) === AI_CHAT_STOPPED_NOTICE;
 
-/** The rows of a stopped reply whose notice is the oldest row of a page. */
-async function cutOffReply(
+/** The rows of the turn a page ends in, unless it ends with the prompt of that turn. */
+async function cutOffTurn(
 	ctx: QueryCtx,
 	{ page, isDone }: { page: MessageDoc[]; isDone: boolean }
 ): Promise<MessageDoc[]> {
 	const oldest = page.at(-1);
-	if (isDone || !oldest || !isStopNotice(oldest)) return [];
+	if (isDone || !oldest || oldest.message?.role === 'user') return [];
 	return readTurnRows(ctx, { threadId: oldest.threadId, promptMessageId: oldest._id });
 }
 

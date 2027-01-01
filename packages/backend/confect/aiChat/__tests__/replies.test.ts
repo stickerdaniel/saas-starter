@@ -513,6 +513,8 @@ describe('stopping an AI chat reply', () => {
 		await chat.pass(80);
 
 		expect(await chat.shown()).toEqual([prompt, stoppedWith('')]);
+		for (const numItems of [1, 2, 3]) expect(await chat.shown(numItems)).toEqual([]);
+		expect(await chat.shown(4)).toEqual([stoppedWith('')]);
 	});
 
 	it.each([
