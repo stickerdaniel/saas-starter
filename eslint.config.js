@@ -319,7 +319,8 @@ export default defineConfig(
 			// `no-useless-assignment`, which does not understand runes. Defaults like
 			// `ref = $bindable(null)` are real defaults the Svelte compiler uses when the
 			// prop is not passed.
-			'no-useless-assignment': 'off'
+			'no-useless-assignment': 'off',
+			'svelte/valid-compile': ['error', { ignoreWarnings: true }]
 		}
 	},
 	{

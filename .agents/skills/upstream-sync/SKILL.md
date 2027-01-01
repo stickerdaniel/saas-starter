@@ -140,7 +140,9 @@ commit, triage within it by file/hunk. See [reference/triage.md](reference/triag
 
 ## Apply in dependency order
 
-Cherry-pick or hand-port in order; a merge commit cherry-picks with `-m 1`.
+Cherry-pick or hand-port in order; a merge commit cherry-picks with `-m 1`. `git apply -3`
+is all or nothing: one file with unstaged changes or missing from the index blocks them all,
+even those it prints "Applied patch cleanly" for.
 
 - **Branding/theme/config**: re-apply the upstream _intent_ on the fork's values; never clobber fork branding or tokens.
 - **i18n JSON conflicts**: use a JSON-aware 3-way deep merge, NEVER a line-based resolver (it corrupts nested objects). See [reference/i18n-merge.md](reference/i18n-merge.md), then run the locale-parity test.
