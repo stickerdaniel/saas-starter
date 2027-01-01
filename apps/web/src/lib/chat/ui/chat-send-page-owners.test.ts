@@ -154,27 +154,23 @@ describe.each([
 		surface: 'ai-chat',
 		path: '/en/app/ai-chat',
 		Page: AIChatPage,
-		reply: api.aiChat.messages.sendMessage,
-		savesWhileTyping: true
+		reply: api.aiChat.messages.sendMessage
 	},
 	{
 		name: 'admin support',
 		surface: 'admin-support',
 		path: '/en/admin/support',
 		Page: AdminSupportPage,
-		reply: api.admin.support.mutations.sendAdminReply,
-		savesWhileTyping: true
+		reply: api.admin.support.mutations.sendAdminReply
 	},
 	{
-		// The widget stores a draft when its thread is left, not on every keystroke.
 		name: 'customer support',
 		surface: 'support',
 		path: '/en',
 		Page: CustomerSupport,
-		reply: api.support.messages.sendMessage,
-		savesWhileTyping: false
+		reply: api.support.messages.sendMessage
 	}
-])('$name page left and entered again', ({ surface, path, Page, reply, savesWhileTyping }) => {
+])('$name page left and entered again', ({ surface, path, Page, reply }) => {
 	let replies: Array<PromiseWithResolvers<never>>;
 
 	function storedDrafts(): Record<string, string> {
@@ -223,7 +219,7 @@ describe.each([
 	it('restores a refusal from before leaving into the page entered again', async () => {
 		await enterPage();
 		await send('A');
-		if (savesWhileTyping) expect(storedDrafts()).toEqual({ 'thread-a': 'A' });
+		expect(storedDrafts()).toEqual({ 'thread-a': 'A' });
 		await leavePage();
 
 		await enterPage();
@@ -235,11 +231,10 @@ describe.each([
 		expect(textarea().value).toBe('A\n\nnewer');
 		expect(storedDrafts()).toEqual({ 'thread-a': 'A\n\nnewer' });
 
-		const final = savesWhileTyping ? 'A\n\nnewer, edited' : 'A\n\nnewer';
-		await type(final);
+		await type('A\n\nnewer, edited');
 		await leavePage();
 		await enterPage();
-		expect(textarea().value).toBe(final);
+		expect(textarea().value).toBe('A\n\nnewer, edited');
 	});
 
 	it('settles a send from before leaving together with one sent after', async () => {

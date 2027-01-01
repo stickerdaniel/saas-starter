@@ -350,12 +350,9 @@ describe('ChatInput send rollback through ChatRoot', () => {
 		const support = new SupportContext();
 		support.startNewThread();
 		const conversation = support.conversation;
-		ctx = new ChatUIContext(
-			conversation,
-			client,
-			new ChatComposer({ surface, saveDrafts: 'on-switch', storeFiles: true }),
-			{ purpose: 'support' }
-		);
+		ctx = new ChatUIContext(conversation, client, new ChatComposer({ surface, storeFiles: true }), {
+			purpose: 'support'
+		});
 		ctx.setDisplayMessages([]);
 		const error = new Error('Send rejected');
 		vi.spyOn(client, 'mutation').mockImplementation((reference) => {
