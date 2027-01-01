@@ -21,8 +21,7 @@ describe('requireEnv', () => {
 	});
 
 	it('falls back to analysis placeholder when env is unset', () => {
-		// BETTER_AUTH_SECRET has an ANALYSIS_PLACEHOLDER, so it must not throw
-		// when unset — the bundler relies on this during module analysis.
+		// The Better Auth CLI loads the auth configuration without a deployment.
 		delete env[SECRET_KEY];
 		expect(requireEnv('BETTER_AUTH_SECRET')).toBe('placeholder-secret-for-analysis');
 	});

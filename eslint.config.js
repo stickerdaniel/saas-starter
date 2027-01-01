@@ -617,7 +617,7 @@ export default defineConfig(
 					patterns: [
 						SCHEMA_LIBRARY_PATTERN,
 						{
-							group: ['**/authServer'],
+							group: ['**/authServer', '**/authServer.*'],
 							message:
 								'Convex evaluates this module and its imports on every call, and authServer builds all of Better Auth. Name the unique fields in ./tableRules.ts.'
 						}

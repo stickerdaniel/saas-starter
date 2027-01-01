@@ -36,12 +36,12 @@ type RequiredKeys = {
 }[keyof typeof env];
 
 /**
- * Placeholders for vars accessed at module-analysis time.
+ * Placeholders for vars read while a module loads without a deployment.
  *
- * Convex bundles and statically analyzes modules before env vars are available,
- * and `env` is just `process.env`, so a top-level read returns `undefined`
- * during that pass. A module that builds the Better Auth configuration at load
- * time reads these vars, so they must return something during analysis.
+ * The Better Auth CLI builds the auth configuration from
+ * `convex-components/betterAuth/auth.cli.ts` to generate the schema, and
+ * `env` is just `process.env`, so an unset var reads as `undefined` there.
+ * Convex analyzes modules the same way, before env vars are available.
  * Placeholders are never used at runtime -- the declared `env` block makes
  * Convex reject a deploy that is missing the real values.
  */
