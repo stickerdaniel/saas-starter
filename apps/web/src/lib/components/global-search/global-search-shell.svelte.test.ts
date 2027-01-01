@@ -13,6 +13,9 @@ vi.mock('$app/state', () => ({ page: { params: { lang: 'en' } } }));
 vi.mock('#lib/auth/account-auth.svelte.ts', () => ({
 	useAuth: () => ({ isAuthenticated: false, isLoading: false })
 }));
+vi.mock('#lib/components/billing/billing-portal.svelte.ts', () => ({
+	useBillingPortal: () => ({ isUsable: false, isLoading: false, open: vi.fn() })
+}));
 vi.mock('convex-svelte', () => ({ useQuery: vi.fn(() => ({ data: null })) }));
 vi.mock('@repo/ui/src/hooks/use-haptic.svelte.ts', () => ({ haptic: { trigger: vi.fn() } }));
 
