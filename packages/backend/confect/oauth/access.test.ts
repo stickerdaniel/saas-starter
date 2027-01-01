@@ -207,7 +207,8 @@ describe('access to /mcp', () => {
 
 	it.each<[string, Change]>([
 		['an expired token', rows({ token: { expiresAt: NOW - 1 } })],
-		['a token without an expiry', rows({ token: { expiresAt: null } })],
+		['a token with an empty expiry', rows({ token: { expiresAt: null } })],
+		['a token without an expiry', rows({ token: { expiresAt: undefined } })],
 		['a revoked token', rows({ token: { revoked: NOW - 1 } })],
 		['a token of an unknown client', rows({ client: null })],
 		['a token of a disabled client', rows({ client: { disabled: true } })],
