@@ -113,8 +113,7 @@ function inlineHtml(inline: Inline): string {
 type Line = { html: string; text: string; list?: ListMarker };
 
 /** Tokenize one template line, then substitute placeholders inside each token. */
-function renderBodyLine(line: string, vars: FounderTemplateVariables): Line {
-	const fill = (part: string) => renderFounderTemplate(part, vars);
+function renderBodyLine(line: string, fill: (part: string) => string): Line {
 	const list = listMarker(line);
 	const inlines: Inline[] = [];
 	let cursor = list?.length ?? 0;
@@ -138,12 +137,13 @@ function renderBodyLine(line: string, vars: FounderTemplateVariables): Line {
 	};
 }
 
-type Block = { tag: 'p' | 'ul' | 'ol'; start: number; lines: string[] };
+export type EmailBlock = { tag: 'p' | 'ul' | 'ol'; start: number; lines: string[] };
 
-function blockHtml({ tag, start, lines }: Block): string {
-	if (tag === 'p') return `<p>${lines.join('<br>')}</p>`;
+export function blockHtml({ tag, start, lines }: EmailBlock, style?: string): string {
+	const styleAttr = style ? ` style="${style}"` : '';
+	if (tag === 'p') return `<p${styleAttr}>${lines.join('<br>')}</p>`;
 	const startAttr = tag === 'ol' && start !== 1 ? ` start="${start}"` : '';
-	return `<${tag}${startAttr}>${lines.map((line) => `<li>${line}</li>`).join('')}</${tag}>`;
+	return `<${tag}${startAttr}${styleAttr}>${lines.map((line) => `<li>${line}</li>`).join('')}</${tag}>`;
 }
 
 /**
@@ -161,13 +161,22 @@ export function renderFounderEmail(
 	template: string,
 	vars: FounderTemplateVariables
 ): { text: string; html: string } {
-	const lines = template
+	const { text, blocks } = parseEmailMarkup(template, (part) => renderFounderTemplate(part, vars));
+	const html = blocks.map((block) => blockHtml(block)).join('');
+	return { text, html: `<div style="${FOUNDER_EMAIL_STYLE}">${html}</div>` };
+}
+
+export function parseEmailMarkup(
+	source: string,
+	fill: (part: string) => string = (part) => part
+): { text: string; blocks: EmailBlock[] } {
+	const lines = source
 		.replace(/\r\n?/g, '\n')
 		.split('\n')
-		.map((line) => renderBodyLine(line, vars));
+		.map((line) => renderBodyLine(line, fill));
 
-	const blocks: Block[] = [];
-	let open: Block | undefined;
+	const blocks: EmailBlock[] = [];
+	let open: EmailBlock | undefined;
 	for (const line of lines) {
 		if (!line.text.trim()) {
 			open = undefined;
@@ -181,8 +190,5 @@ export function renderFounderEmail(
 		open.lines.push(line.html);
 	}
 
-	return {
-		text: lines.map((line) => line.text).join('\n'),
-		html: `<div style="${FOUNDER_EMAIL_STYLE}">${blocks.map(blockHtml).join('')}</div>`
-	};
+	return { text: lines.map((line) => line.text).join('\n'), blocks };
 }
