@@ -41,6 +41,7 @@ import {
 	SANS_WEIGHTS,
 	marketingFonts
 } from './scripts/marketing-fonts.ts';
+import { freshPageLoads } from './scripts/fresh-page-loads.ts';
 import { kitGeneratedHmr } from './scripts/kit-generated-hmr.ts';
 import { legalDocument } from './scripts/legal-document.ts';
 import { INLINE_STYLE_THRESHOLD } from './scripts/inline-styles.ts';
@@ -425,6 +426,7 @@ export default defineConfig(async ({ command, mode }) => {
 		legalDocument(),
 		// Startup rewrites of Kit's generated files must not reload the SSR runner mid-request.
 		kitGeneratedHmr(kitOutDir),
+		freshPageLoads(),
 		devtoolsJson(),
 		// Serves the committed web fonts under hashed URLs. The static/fonts URLs remain for
 		// emails, which need stable URLs across deployments. Kit never runs transformIndexHtml
