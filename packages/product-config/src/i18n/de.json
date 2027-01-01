@@ -824,7 +824,8 @@
 			"footer": "Du erhältst diese E-Mail, weil du eine offene Support-Anfrage hast.",
 			"preview": "{adminName} hat auf deine Support-Anfrage geantwortet",
 			"reply_hint": "Um zu antworten, öffne die Support-Unterhaltung. Antworten auf diese E-Mail werden deiner Anfrage nicht hinzugefügt.",
-			"title": "Neue Antwort auf deine Anfrage"
+			"title": "Neue Antwort auf deine Anfrage",
+			"attachments": "Die Anhänge findest du in der Unterhaltung."
 		},
 		"badge": {
 			"alert": "Warnung",
@@ -1639,7 +1640,8 @@
 		"thread": {
 			"load_error": "Unterhaltungen konnten nicht geladen werden. Versuch es später noch mal.",
 			"new_conversation": "Neue Unterhaltung",
-			"unread_reply": "Ungelesene Support-Antwort"
+			"unread_reply": "Ungelesene Support-Antwort",
+			"other_browser": "Diese Unterhaltung kannst du in dem Browser öffnen, in dem du sie gestartet hast."
 		},
 		"time": {
 			"days_ago": "vor {days} Tagen",

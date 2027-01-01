@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
+	import { ConvexError } from 'convex/values';
 	import { api } from '@repo/backend/convex/_generated/api.js';
 	import { useAuth } from '#lib/auth/account-auth.svelte.ts';
 	import { authClient } from '#lib/auth-client.js';
@@ -181,6 +182,10 @@
 		const threadFromUrl = urlState.thread;
 		const userId = conversation.userId;
 
+		if (threadFromUrl && conversation.ownerResolved && !userId && !awaitsLegacyClaim()) {
+			navigation.refuseLink();
+		}
+
 		if (
 			!browser ||
 			!threadFromUrl ||
@@ -212,7 +217,7 @@
 				validating = null;
 				support.selectThreadFromUrl(threadFromUrl, thread);
 			})
-			.catch(() => {
+			.catch((error: unknown) => {
 				if (cancelled || urlState.thread !== threadFromUrl) return;
 				validating = null;
 
@@ -220,6 +225,7 @@
 				conversation.setThread(null);
 				navigation.setView('overview');
 				navigation.skipAnimation = false;
+				if (error instanceof ConvexError) navigation.refuseLink();
 				urlState.thread = '';
 			});
 

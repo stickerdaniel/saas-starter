@@ -824,7 +824,8 @@
 			"footer": "Tu reçois cet email car tu as une demande de support en cours.",
 			"preview": "{adminName} a répondu à ta demande de support",
 			"reply_hint": "Pour répondre, ouvre la conversation de support. Les réponses à cet email ne sont pas ajoutées à ta demande.",
-			"title": "Nouvelle réponse à ta demande"
+			"title": "Nouvelle réponse à ta demande",
+			"attachments": "Les pièces jointes se trouvent dans la conversation."
 		},
 		"badge": {
 			"alert": "Alerte",
@@ -1639,7 +1640,8 @@
 		"thread": {
 			"load_error": "Échec du chargement des conversations. Réessaie plus tard.",
 			"new_conversation": "Nouvelle conversation",
-			"unread_reply": "Réponse du support non lue"
+			"unread_reply": "Réponse du support non lue",
+			"other_browser": "Tu peux ouvrir cette conversation dans le navigateur où tu l'as commencée."
 		},
 		"time": {
 			"days_ago": "il y a {days} jours",

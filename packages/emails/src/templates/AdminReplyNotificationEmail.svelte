@@ -8,7 +8,7 @@
 	// defaults keep the build-time preview rendering.
 	let {
 		lang = 'en',
-		messagePreview = 'Thank you for reaching out...',
+		repliesHtml = 'Thank you for reaching out...',
 		deepLink = 'https://example.com?support=open&thread=123',
 		badgeText = 'Support',
 		titleText = 'New reply to your request',
@@ -19,7 +19,7 @@
 		footerText = "You're receiving this email because you have an open support request."
 	}: {
 		lang?: string;
-		messagePreview?: string;
+		repliesHtml?: string;
 		deepLink?: string;
 		badgeText?: string;
 		titleText?: string;
@@ -46,7 +46,10 @@
 
 				<Card.Content>
 					<Alert.Root class="mb-4">
-						<Alert.Description>"{messagePreview}"</Alert.Description>
+						<Alert.Description>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html repliesHtml}
+						</Alert.Description>
 					</Alert.Root>
 
 					<Button class="mb-4" href={deepLink}>{buttonText}</Button>

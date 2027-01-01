@@ -14,10 +14,6 @@ vi.mock('@convex-dev/agent', () => ({
 
 vi.mock('../../../files/owners', () => ({ requireOwnedFiles: vi.fn() }));
 
-vi.mock('../../../support/notificationPreferences', () => ({
-	shouldSendNotification: vi.fn(() => false)
-}));
-
 vi.mock('../../../support/threadLifecycle', () => ({
 	syncSupportLastMessage: vi.fn()
 }));
@@ -39,12 +35,10 @@ import { saveMessage } from '@convex-dev/agent';
 import * as Effect from 'effect/Effect';
 import { requireOwnedFiles } from '../../../files/owners';
 import { authComponent } from '../../../authServer';
-import { shouldSendNotification } from '../../../support/notificationPreferences';
 import { sendAdminReply, updateThreadAssignment } from '../../../../convex/admin/support/mutations';
 
 const saveMessageMock = saveMessage as unknown as ReturnType<typeof vi.fn>;
 const getAuthUserMock = authComponent.safeGetAuthUser as unknown as ReturnType<typeof vi.fn>;
-const shouldSendNotificationMock = shouldSendNotification as unknown as ReturnType<typeof vi.fn>;
 
 type RegisteredFunction<TArgs, TResult> = {
 	_handler: (ctx: unknown, args: TArgs) => Promise<TResult>;
@@ -114,7 +108,6 @@ describe('sendAdminReply', () => {
 			name: 'Admin User',
 			email: 'admin@example.com'
 		});
-		shouldSendNotificationMock.mockReturnValue(false);
 		saveMessageMock.mockResolvedValue({ messageId: 'm1' });
 		vi.mocked(requireOwnedFiles).mockReturnValue(
 			Effect.succeed([
@@ -199,7 +192,6 @@ describe('sendAdminReply', () => {
 	});
 
 	it('schedules the customer email, then cancels the pending admin notification', async () => {
-		shouldSendNotificationMock.mockReturnValue(true);
 		const ctx = makeCtx({ notificationEmail: 'user@example.com' });
 
 		await replyHandler._handler(ctx, { threadId: 't1', prompt: 'hi' });
@@ -211,11 +203,7 @@ describe('sendAdminReply', () => {
 				args
 			])
 		).toEqual([
-			[
-				0,
-				'emails/send:sendAdminReplyNotification',
-				expect.objectContaining({ supportThreadId: 'st_1', email: 'user@example.com' })
-			],
+			[0, 'emails/send:sendAdminReplyNotification', { supportThreadId: 'st_1' }],
 			[0, 'admin/support/notifications:cancelPendingNotification', { threadId: 't1' }]
 		]);
 	});
@@ -232,44 +220,6 @@ describe('sendAdminReply', () => {
 				args
 			])
 		).toEqual([[0, 'admin/support/notifications:cancelPendingNotification', { threadId: 't1' }]]);
-	});
-
-	it('marks a truncated email preview with an ellipsis', async () => {
-		shouldSendNotificationMock.mockReturnValue(true);
-		const ctx = makeCtx({ notificationEmail: 'user@example.com' });
-
-		await replyHandler._handler(ctx, {
-			threadId: 't1',
-			prompt: 'a'.repeat(201)
-		});
-
-		const [delay, target, args] = ctx.scheduler.runAfter.mock.calls[0];
-		expect([delay, getFunctionName(target), args]).toEqual([
-			0,
-			'emails/send:sendAdminReplyNotification',
-			expect.objectContaining({
-				supportThreadId: 'st_1',
-				messagePreview: `${'a'.repeat(199)}…`
-			})
-		]);
-		expect(ctx.db.patch.mock.calls[0][2]).not.toHaveProperty('notificationSentAt');
-	});
-
-	it('does not suppress a later reply before a notification enqueue commits', async () => {
-		shouldSendNotificationMock.mockImplementation(
-			(email: string | undefined, sentAt: number | undefined) => Boolean(email) && !sentAt
-		);
-		const ctx = makeCtx({ notificationEmail: 'user@example.com' });
-
-		await replyHandler._handler(ctx, { threadId: 't1', prompt: 'first reply' });
-		await replyHandler._handler(ctx, { threadId: 't1', prompt: 'second reply' });
-
-		const emailSchedules = ctx.scheduler.runAfter.mock.calls.filter(
-			(call) => getFunctionName(call[1]) === 'emails/send:sendAdminReplyNotification'
-		);
-		expect(emailSchedules).toHaveLength(2);
-		expect(ctx.db.patch.mock.calls[0][2]).not.toHaveProperty('notificationSentAt');
-		expect(ctx.db.patch.mock.calls[1][2]).not.toHaveProperty('notificationSentAt');
 	});
 });
 
