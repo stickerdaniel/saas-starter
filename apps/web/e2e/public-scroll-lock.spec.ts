@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { waitForHydration } from './utils/hydration';
 import { test } from './utils/test';
 
 // Cheaper layers rejected because: the shift comes from the browser removing the
@@ -17,7 +18,7 @@ function scrollbarWidth(page: Page) {
 test('opening and closing the search dialog leaves the fixed header in place', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 800 });
 	await page.goto(PAGE);
-	await expect(page.locator('#svelte-announcer')).toBeAttached({ timeout: 30_000 });
+	await waitForHydration(page);
 	expect(await scrollbarWidth(page)).toBeGreaterThan(0);
 
 	const header = page.getByRole('navigation').first();

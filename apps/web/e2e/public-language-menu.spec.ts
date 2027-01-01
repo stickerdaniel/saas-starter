@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test';
+import { waitForHydration } from './utils/hydration';
 import { test } from './utils/test';
 
 // Cheaper layers rejected because: the menu's chunk loads on first activation,
@@ -11,9 +12,7 @@ const PAGE = '/en/privacy';
 
 async function openPage(page: Page): Promise<void> {
 	await page.goto(PAGE);
-	// `goto` resolves on the load event, which can arrive before the header's
-	// handlers exist. The announcer mounts from the root afterNavigate, after them.
-	await expect(page.locator('#svelte-announcer')).toBeAttached({ timeout: 30_000 });
+	await waitForHydration(page);
 }
 
 function languageTrigger(page: Page) {

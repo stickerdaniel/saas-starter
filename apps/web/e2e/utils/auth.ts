@@ -68,7 +68,7 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
  *
  * Two signals, in order, on a single generous budget, and deliberately NO
  * page.reload() on the way:
- *   1. html[data-hydrated] is set unconditionally in the layout's onMount, so it is
+ *   1. html[data-hydrated] is set in the root layout's first afterNavigate, so it is
  *      independent of the Convex WebSocket. The definitive "Svelte hydrated, event
  *      handlers attached" signal.
  *   2. #user-menu-trigger is the authenticated shell, SSR-rendered from the JWT

@@ -34,6 +34,7 @@ vi.mock('$app/env/public', () => ({
 	PUBLIC_POSTHOG_HOST: undefined
 }));
 vi.mock('$app/navigation', () => ({
+	afterNavigate: () => {},
 	beforeNavigate: (callback: (navigation: BeforeNavigate) => void) => {
 		state.beforeNavigate.push(callback);
 	},

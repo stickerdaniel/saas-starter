@@ -10,7 +10,6 @@
 	import { ScrollArea } from '@repo/ui/src/components/ui/scroll-area/index.ts';
 	import type { Snippet } from 'svelte';
 	import type { NavSubItem, ShellTour, SidebarConfig, User } from './types';
-	import { onMount } from 'svelte';
 
 	interface Props {
 		children?: Snippet;
@@ -58,11 +57,6 @@
 			document.documentElement.classList.remove('auth-shell-bg');
 			document.body.classList.remove('auth-shell-bg');
 		};
-	});
-
-	// Signal that Svelte hydration is complete (used by E2E tests via waitForAuthenticated)
-	onMount(() => {
-		document.documentElement.dataset.hydrated = '';
 	});
 </script>
 
