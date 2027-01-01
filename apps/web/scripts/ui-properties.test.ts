@@ -932,12 +932,8 @@ describe('a run that fails before Bombadil starts', () => {
 		const directory = mkdtempSync(path.join(tmpdir(), 'ui-properties-checkout-'));
 		const first = path.join(directory, 'first');
 		const last = path.join(directory, 'last');
-		const server = createServer();
-		await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
-		const { port } = server.address() as AddressInfo;
-		await new Promise((closed) => server.close(closed));
 		try {
-			const { code, error } = await earlyFailure(String(port), [
+			const { code, error } = await earlyFailure('not-a-port', [
 				...['--checkout', first],
 				...['--plant', PLANTS[0]!.name],
 				...['--checkout', last]

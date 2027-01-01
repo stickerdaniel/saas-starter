@@ -772,6 +772,14 @@ async function waitUntilReady(
 	);
 }
 
+function requireCheckoutTop(checkout: string) {
+	if (existsSync(path.join(checkout, '.git'))) return;
+	throw new HarnessFailure(
+		'plant-tree',
+		`${checkout} is not the top of a Git checkout; pass it with --checkout <dir>`
+	);
+}
+
 export async function preparePlantTree(
 	app: string,
 	checkout: string,
@@ -779,12 +787,7 @@ export async function preparePlantTree(
 	signal: AbortSignal,
 	tree: string
 ): Promise<string> {
-	if (!existsSync(path.join(checkout, '.git'))) {
-		throw new HarnessFailure(
-			'plant-tree',
-			`${checkout} is not the top of a Git checkout; pass it with --checkout <dir>`
-		);
-	}
+	requireCheckoutTop(checkout);
 	const member = path.relative(realpathSync(checkout), realpathSync(app));
 	if (member === '..' || member.startsWith(`..${path.sep}`) || path.isAbsolute(member)) {
 		throw new HarnessFailure('plant-tree', `${app} is not inside the checkout ${checkout}`);
@@ -898,6 +901,8 @@ async function explore(options: PropertyRun): Promise<number> {
 	let outcome: Outcome;
 
 	try {
+		const checkout = options.checkout === undefined ? root : path.resolve(options.checkout);
+		if (plant) requireCheckoutTop(checkout);
 		const port = resolveTestPort();
 		const origin = `http://localhost:${port}`;
 		const loopbacksFree = await Promise.all(
@@ -912,7 +917,6 @@ async function explore(options: PropertyRun): Promise<number> {
 		let cwd = root;
 		if (plant) {
 			tree = mkdtempSync(path.join(tmpdir(), 'ui-properties-'));
-			const checkout = options.checkout === undefined ? root : path.resolve(options.checkout);
 			cwd = await preparePlantTree(root, checkout, plant.name, interrupt.signal, tree);
 		}
 
