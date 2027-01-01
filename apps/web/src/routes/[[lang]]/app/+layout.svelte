@@ -18,11 +18,11 @@
 	import { localizedHref } from '#lib/utils/i18n.js';
 	import { useQuery, useConvexClient } from 'convex-svelte';
 	import { api } from '@repo/backend/convex/_generated/api.js';
-	import type { OptimisticLocalStore } from 'convex/browser';
-	import type { FunctionReturnType } from 'convex/server';
 	import { ConvexError } from 'convex/values';
 	import { ConfirmDialog } from '@repo/ui/src/components/ui/confirm-dialog/index.ts';
 	import { getTranslate } from '@tolgee/svelte';
+	import { aiChatComposer } from './ai-chat/ai-chat-composer.ts';
+	import { threadActions } from './thread-actions.ts';
 	import type { LayoutData } from './$types';
 	import type { Snippet } from 'svelte';
 
@@ -82,41 +82,12 @@
 		localizedHref(warmThreadId ? `/app/ai-chat?thread=${warmThreadId}` : '/app/ai-chat')
 	);
 
-	type Threads = FunctionReturnType<typeof api.aiChat.threads.listThreads>['threads'];
-	const updateThreadLists =
-		(change: (threads: Threads) => Threads) => (store: OptimisticLocalStore) => {
-			const listThreads = api.aiChat.threads.listThreads;
-			for (const { args, value } of store.getAllQueries(listThreads)) {
-				if (value) store.setQuery(listThreads, args, { ...value, threads: change(value.threads) });
-			}
-		};
-
-	const renameThread = (threadId: string, title: string) =>
-		client.mutation(
-			api.aiChat.threads.renameThread,
-			{ threadId, title },
-			{
-				optimisticUpdate: updateThreadLists((threads) =>
-					threads.map((thread) => (thread._id === threadId ? { ...thread, title } : thread))
-				)
-			}
-		);
-
-	async function deleteThread(threadId: string) {
-		// The open chat's page reads the thread, so it leaves before the thread does.
-		if (page.url.searchParams.get('thread') === threadId) {
-			await goto(resolve(newChatUrl), { replace: true });
-		}
-		await client.mutation(
-			api.aiChat.threads.deleteThread,
-			{ threadId },
-			{
-				optimisticUpdate: updateThreadLists((threads) =>
-					threads.filter((thread) => thread._id !== threadId)
-				)
-			}
-		);
-	}
+	const threads = threadActions({
+		client,
+		isOpen: (threadId) => page.url.searchParams.get('thread') === threadId,
+		openNewChat: () => goto(resolve(newChatUrl), { replace: true }),
+		discardUnsent: (threadId) => aiChatComposer().discardThread(threadId)
+	});
 
 	let ensureWarmInFlight = $state(false);
 	let ensureWarmBlocked = $state(false);
@@ -224,8 +195,8 @@
 	{threadSubItems}
 	threadsHasMore={aiChatThreadsHasMore}
 	onLoadMoreThreads={loadMoreThreads}
-	onRenameThread={renameThread}
-	onDeleteThread={deleteThread}
+	onRenameThread={threads.rename}
+	onDeleteThread={threads.remove}
 	sidebarOpen={data.sidebarOpen}
 	tour={shellTour}
 >

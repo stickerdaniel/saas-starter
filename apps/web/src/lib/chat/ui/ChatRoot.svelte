@@ -37,6 +37,7 @@
 		listMessagesArgs,
 		pageSize = CHAT_PAGE_SIZE,
 		perspective = 'customer',
+		onLoadError,
 		children
 	}: {
 		/** Thread ID (required for loading messages) */
@@ -55,6 +56,8 @@
 		pageSize?: number;
 		/** Who writes here; a 'staff' reply shows once the thread it answers has loaded */
 		perspective?: 'customer' | 'staff';
+		/** Hears every refusal of the messages of `threadId`. */
+		onLoadError?: (error: Error, threadId: string) => void;
 		/** Child components */
 		children: Snippet;
 	} = $props();
@@ -87,6 +90,11 @@
 				}
 			: 'skip'
 	);
+
+	$effect(() => {
+		const { error } = messagesQuery;
+		if (error && threadId) onLoadError?.(error, threadId);
+	});
 
 	// Extract active stream IDs for delta query
 	const activeStreamIds = $derived.by(() => {

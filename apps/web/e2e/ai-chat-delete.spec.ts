@@ -40,8 +40,10 @@ test('deleting the open chat leads to a new chat', async ({ page }) => {
 	await expect(page.getByRole('textbox')).toBeFocused();
 	await expect(page.getByText('Step 1.')).toBeHidden();
 
-	await page.reload();
+	await page.goto(`/en/app/ai-chat?thread=${threadId}`);
 	await waitForAuthenticated(page);
+	await expect(page).not.toHaveURL(new RegExp(threadId));
+	await expect(page).toHaveURL(/\/app\/ai-chat\?thread=/);
 	await expect(page.getByRole('textbox')).toBeVisible();
 	await expect(row).toBeHidden();
 });
