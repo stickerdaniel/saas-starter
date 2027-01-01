@@ -237,8 +237,43 @@ export interface GitChange {
 	previousPath?: string;
 }
 
-/** Staged changes filtered and relativized to the current directory. */
+/** The commits a merge in progress brings in, besides HEAD. */
+function mergedCommits(cwd: string, env: NodeJS.ProcessEnv): string[] {
+	const result = spawnSync(
+		'git',
+		['rev-parse', '--path-format=absolute', '--git-path', 'MERGE_HEAD'],
+		{ cwd, env, encoding: 'utf-8' }
+	);
+	if (result.status !== 0) throw new Error('Failed to look for a merge in progress.');
+	const file = stripFinalLineEnding(result.stdout);
+	return existsSync(file) ? readFileSync(file, 'utf-8').split('\n').filter(Boolean) : [];
+}
+
+/**
+ * Staged changes filtered and relativized to the current directory. In a merge, a file that
+ * equals its version in any parent is left out, because that parent's commits passed their checks.
+ */
 export function getStagedChanges(cwd = process.cwd(), env = stagedGitEnv(cwd)): GitChange[] {
+	return mergedCommits(cwd, env).reduce(
+		(changes, parent) => {
+			const changed = new Set(
+				stagedChangesAgainst(parent, cwd, env).flatMap((change) => [
+					change.path,
+					change.previousPath
+				])
+			);
+			return changes.filter((change) => changed.has(change.path));
+		},
+		stagedChangesAgainst(undefined, cwd, env)
+	);
+}
+
+/** Without a commit, Git compares with HEAD, or with nothing before the first commit. */
+function stagedChangesAgainst(
+	commit: string | undefined,
+	cwd: string,
+	env: NodeJS.ProcessEnv
+): GitChange[] {
 	const result = spawnSync(
 		'git',
 		[
@@ -250,7 +285,8 @@ export function getStagedChanges(cwd = process.cwd(), env = stagedGitEnv(cwd)): 
 			'--find-renames',
 			'--find-copies',
 			'--diff-filter=ACDMRT',
-			'--relative'
+			'--relative',
+			...(commit ? [commit] : [])
 		],
 		{ cwd, encoding: 'utf-8', env }
 	);
