@@ -1,5 +1,6 @@
 import { GroupSpec as GroupSpec_, Spec } from "@confect/core";
 import account_closureSpec from "../account/closure.spec";
+import account_devicesSpec from "../account/devices.spec";
 import admin_auditLog_queriesSpec from "../admin/auditLog/queries.spec";
 import admin_customerNotifications_admissionSpec from "../admin/customerNotifications/admission.spec";
 import admin_customerNotifications_cancelSpec from "../admin/customerNotifications/cancel.spec";
@@ -78,7 +79,7 @@ import visitors_sessionDataMigrationSpec from "../visitors/sessionDataMigration.
  * @category models
  */
 const spec: Spec.Spec<{
-  readonly account: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "account", never, GroupSpec_.NamedAt<typeof account_closureSpec, "closure">>, "account">;
+  readonly account: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "account", never, GroupSpec_.NamedAt<typeof account_closureSpec, "closure"> | GroupSpec_.NamedAt<typeof account_devicesSpec, "devices">>, "account">;
   readonly admin: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "admin", never, GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "auditLog", never, GroupSpec_.NamedAt<typeof admin_auditLog_queriesSpec, "queries">>, "auditLog"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "customerNotifications", never, GroupSpec_.NamedAt<typeof admin_customerNotifications_admissionSpec, "admission"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_cancelSpec, "cancel"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_observeSpec, "observe"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_sendSpec, "send">>, "customerNotifications"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "founderWelcome", never, GroupSpec_.NamedAt<typeof admin_founderWelcome_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_founderWelcome_queriesSpec, "queries">>, "founderWelcome"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "journey", never, GroupSpec_.NamedAt<typeof admin_journey_erasureSpec, "erasure"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "sources", never, GroupSpec_.NamedAt<typeof admin_journey_sources_aiChatSpec, "aiChat"> | GroupSpec_.NamedAt<typeof admin_journey_sources_communitySpec, "community"> | GroupSpec_.NamedAt<typeof admin_journey_sources_supportSpec, "support">>, "sources">>, "journey"> | GroupSpec_.NamedAt<typeof admin_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "notificationPreferences", never, GroupSpec_.NamedAt<typeof admin_notificationPreferences_indexSpec, "index"> | GroupSpec_.NamedAt<typeof admin_notificationPreferences_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_notificationPreferences_queriesSpec, "queries">>, "notificationPreferences"> | GroupSpec_.NamedAt<typeof admin_queriesSpec, "queries"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "support", never, GroupSpec_.NamedAt<typeof admin_support_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_support_notificationDeliverySpec, "notificationDelivery"> | GroupSpec_.NamedAt<typeof admin_support_notificationsSpec, "notifications"> | GroupSpec_.NamedAt<typeof admin_support_queriesSpec, "queries">>, "support">>, "admin">;
   readonly aiChat: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "aiChat", never, GroupSpec_.NamedAt<typeof aiChat_activityMigrationSpec, "activityMigration"> | GroupSpec_.NamedAt<typeof aiChat_filesSpec, "files"> | GroupSpec_.NamedAt<typeof aiChat_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof aiChat_repliesSpec, "replies"> | GroupSpec_.NamedAt<typeof aiChat_threadsSpec, "threads"> | GroupSpec_.NamedAt<typeof aiChat_titlesSpec, "titles">>, "aiChat">;
   readonly aiUsage: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "aiUsage", never, GroupSpec_.NamedAt<typeof aiUsage_recordSpec, "record">>, "aiUsage">;
@@ -102,6 +103,7 @@ const spec: Spec.Spec<{
 }> = Spec.fromGroups({
   ["account"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
     ["closure"]: account_closureSpec,
+    ["devices"]: account_devicesSpec,
   }),
   ["admin"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
     ["auditLog"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {

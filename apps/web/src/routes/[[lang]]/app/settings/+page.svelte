@@ -11,6 +11,7 @@
 	import AccountSettings from './account-settings.svelte';
 	import PasswordSettings from './password-settings.svelte';
 	import EmailSettings from './email-settings.svelte';
+	import DevicesSettings from './devices-settings.svelte';
 	import SecuritySettings from './security-settings.svelte';
 	import PrivacySettings from './privacy-settings.svelte';
 	import ConnectedAppsSettings from './connected-apps-settings.svelte';
@@ -127,6 +128,7 @@
 
 			<Tabs.Content value="security" class="space-y-6">
 				<SecuritySettings {user} />
+				<DevicesSettings />
 			</Tabs.Content>
 
 			<Tabs.Content value="apps" class="space-y-6">

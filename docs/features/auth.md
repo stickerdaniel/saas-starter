@@ -4,7 +4,7 @@ Users sign in with email and password, Google, GitHub, or a passkey. New account
 
 Auth runs on [Better Auth](https://www.better-auth.com/) as a [local Convex install](https://labs.convex.dev/better-auth/features/local-install), so users, sessions, and passkeys live in your own Convex deployment. Every route under `/app` needs a signed-in user and every route under `/admin` an admin. The server hook asks the backend for the role on every admin page request, and each backend function still checks authorization on its own.
 
-Users manage their profile, password, email address, passkeys, and active sessions in the account settings.
+Users manage their profile, password, email address, passkeys, and signed-in devices in the account settings.
 
 ## Where to start in the code
 

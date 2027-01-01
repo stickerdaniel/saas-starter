@@ -13,11 +13,11 @@
 	import { CopyButton } from '@repo/ui/src/components/ui/copy-button/index.ts';
 	import { Input } from '@repo/ui/src/components/ui/input/index.ts';
 	import { DEFAULT_LANGUAGE } from '@repo/product-config/src/i18n/languages.ts';
+	import { relativeDay } from '#lib/utils/relative-day.js';
 
 	type Connection = FunctionReturnType<typeof api.oauth.connections.list>['page'][number];
 
 	const PAGE_SIZE = 20;
-	const DAY_MS = 86_400_000;
 
 	const { t } = getTranslate();
 	const client = useConvexClient();
@@ -52,16 +52,10 @@
 					day: 'numeric'
 				});
 
-	const calendarDay = (time: number) => {
-		const date = new Date(time);
-		return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-	};
-
-	const lastUsed = (connection: Connection) => {
-		if (connection.lastUsedAt === null) return $t('mcp.connections.never');
-		const days = (calendarDay(Date.now()) - calendarDay(connection.lastUsedAt)) / DAY_MS;
-		return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day');
-	};
+	const lastUsed = (connection: Connection) =>
+		connection.lastUsedAt === null
+			? $t('mcp.connections.never')
+			: relativeDay(connection.lastUsedAt, locale);
 
 	function openRevoke(connection: Connection) {
 		shown = connection;

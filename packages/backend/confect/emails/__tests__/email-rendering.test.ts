@@ -586,6 +586,23 @@ describe('Email Template Rendering', () => {
 			expect(result.text).toContain('Line 1\nLine 2');
 		});
 
+		it('shows the links and lists of an admin reply as the conversation does', () => {
+			const result = renderAdminReply(
+				'Open [your settings](https://example.com/settings):\n\n- Pick a plan\n- Press **Save**'
+			);
+			expect(result.html).toContain('<a href="https://example.com/settings">your settings</a>');
+			expect(result.html).toMatch(
+				/<ul[^>]*><li>Pick a plan<\/li><li>Press <strong>Save<\/strong><\/li><\/ul>/
+			);
+			expect(result.text).toContain('your settings <https://example.com/settings>');
+		});
+
+		it('keeps braces an admin writes', () => {
+			const result = renderAdminReply('Write {{deepLink}} there');
+			expect(result.html).toContain('Write {{deepLink}} there');
+			expect(result.text).toContain('Write {{deepLink}} there');
+		});
+
 		it('handles zero expiryMinutes', () => {
 			const result = renderVerificationEmail('https://example.com', 0);
 			expect(result.html).toContain('This link will expire in 0 minutes.');

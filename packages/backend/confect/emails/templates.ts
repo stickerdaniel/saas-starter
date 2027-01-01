@@ -42,6 +42,7 @@ import {
 } from '@repo/emails/src/generated/index.ts';
 import { requireEmailConfiguration } from '../env';
 import { t, DEFAULT_LOCALE, getValidLocale } from '../i18n/translations';
+import { blockHtml, parseEmailMarkup, type EmailBlock } from './founderTemplate';
 import { escapeHtml } from './html';
 
 /** Replaces `{{varName}}` patterns. It runs in the Convex runtime, without Node.js dependencies. */
@@ -253,19 +254,33 @@ export function renderAdminReplyNotificationEmail(
 		replyHintText: t(locale, 'email.admin_reply.reply_hint'),
 		footerText: t(locale, 'email.admin_reply.footer')
 	};
-	const blocks = replies.map((reply) =>
-		[
-			namesEachReply ? `${reply.adminName}:` : '',
-			reply.text,
-			reply.hasAttachments ? attachmentsText : ''
-		].filter(Boolean)
-	);
-	const repliesHtml = blocks
+	const paragraph = (text: string): { text: string; blocks: EmailBlock[] } => ({
+		text,
+		blocks: [{ tag: 'p', start: 1, lines: [escapeHtml(text)] }]
+	});
+	const rendered = replies.map((reply) => {
+		const parts = [
+			...(namesEachReply ? [paragraph(`${reply.adminName}:`)] : []),
+			...(reply.text ? [parseEmailMarkup(reply.text)] : []),
+			...(reply.hasAttachments ? [paragraph(attachmentsText)] : [])
+		];
+		return {
+			text: parts.map((part) => part.text).join('\n'),
+			html: parts
+				.flatMap((part) => part.blocks)
+				.map((block, index) =>
+					blockHtml(
+						block,
+						`margin:${index === 0 ? '0' : '12px 0 0'}${block.tag === 'p' ? '' : ';padding-left:24px'}`
+					)
+				)
+				.join('')
+		};
+	});
+	const repliesHtml = rendered
 		.map(
-			(lines, index) =>
-				`<div style="${index === 0 ? '' : 'border-top: 1px solid #e4e4e7; margin-top: 12px; padding-top: 12px;'}">${lines
-					.map((line) => escapeHtml(line).replace(/\r?\n/g, '<br>'))
-					.join('<br>')}</div>`
+			({ html }, index) =>
+				`<div style="overflow-wrap:anywhere${index === 0 ? '' : ';border-top:1px solid #e4e4e7;margin-top:12px;padding-top:12px'}">${html}</div>`
 		)
 		.join('');
 
@@ -277,7 +292,7 @@ export function renderAdminReplyNotificationEmail(
 		...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, escapeHtml(v)]))
 	};
 	const textData = {
-		repliesHtml: blocks.map((lines) => lines.join('\n')).join('\n\n'),
+		repliesHtml: rendered.map(({ text }) => text).join('\n\n'),
 		deepLink,
 		baseUrl,
 		...texts

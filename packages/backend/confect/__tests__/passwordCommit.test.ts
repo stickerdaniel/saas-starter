@@ -11,7 +11,7 @@ import authSchema from '../../convex-components/betterAuth/schema';
 import { createAuth, createAuthOptions } from '../authServer';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
-import { SESSION_REVOCATION_BATCH } from '../passwordCommit';
+import { SESSION_REVOCATION_BATCH } from '../account/sessionRevocation';
 
 const SITE_URL = 'https://password-commit.test';
 const EMAIL = 'ada@example.test';

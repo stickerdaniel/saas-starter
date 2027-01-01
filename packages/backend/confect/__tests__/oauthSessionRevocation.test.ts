@@ -9,7 +9,7 @@ import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
 import { preloadComponent } from '../convexComponents.fixtures';
 import { convexModules, preloadModules } from '../convexTest.modules';
-import { OAUTH_TOKEN_BATCH } from '../passwordCommit';
+import { OAUTH_TOKEN_BATCH } from '../account/sessionRevocation';
 
 const SITE_URL = 'https://oauth-revocation.test';
 const CONVEX_SITE_URL = 'https://oauth-revocation-backend.test';
