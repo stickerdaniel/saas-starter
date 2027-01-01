@@ -190,12 +190,13 @@ export function renderOrganizationInvitationEmail(
 }
 
 export function renderAdminReplyNotificationEmail(
-	adminName: AdminReplyNotificationEmailData['adminName'],
-	messagePreview: AdminReplyNotificationEmailData['messagePreview'],
-	deepLink: AdminReplyNotificationEmailData['deepLink'],
+	{ replies, deepLink }: AdminReplyNotificationEmailData,
 	locale: string = DEFAULT_LOCALE
 ): RenderedEmail {
 	const baseUrl = getBaseUrl();
+	const adminName = replies.at(-1)?.adminName ?? '';
+	const namesEachReply = new Set(replies.map((reply) => reply.adminName)).size > 1;
+	const attachmentsText = t(locale, 'email.admin_reply.attachments');
 
 	const texts = {
 		badgeText: t(locale, 'email.badge.support'),
@@ -206,15 +207,35 @@ export function renderAdminReplyNotificationEmail(
 		replyHintText: t(locale, 'email.admin_reply.reply_hint'),
 		footerText: t(locale, 'email.admin_reply.footer')
 	};
+	const blocks = replies.map((reply) =>
+		[
+			namesEachReply ? `${reply.adminName}:` : '',
+			reply.text,
+			reply.hasAttachments ? attachmentsText : ''
+		].filter(Boolean)
+	);
+	const repliesHtml = blocks
+		.map(
+			(lines, index) =>
+				`<div style="${index === 0 ? '' : 'border-top: 1px solid #e4e4e7; margin-top: 12px; padding-top: 12px;'}">${lines
+					.map((line) => escapeHtml(line).replace(/\r?\n/g, '<br>'))
+					.join('<br>')}</div>`
+		)
+		.join('');
 
 	const data = {
 		lang: getValidLocale(locale),
-		messagePreview: escapeHtml(messagePreview),
+		repliesHtml,
 		deepLink: escapeHtml(deepLink),
 		baseUrl: escapeHtml(baseUrl),
 		...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, escapeHtml(v)]))
 	};
-	const textData = { messagePreview, deepLink, baseUrl, ...texts };
+	const textData = {
+		repliesHtml: blocks.map((lines) => lines.join('\n')).join('\n\n'),
+		deepLink,
+		baseUrl,
+		...texts
+	};
 
 	return {
 		html: renderTemplate(ADMINREPLYNOTIFICATION_HTML, data),
