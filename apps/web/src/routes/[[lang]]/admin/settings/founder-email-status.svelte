@@ -10,5 +10,5 @@
 		aria-hidden="true"
 		class={['size-2 shrink-0 rounded-full', sending ? 'bg-primary' : 'bg-muted-foreground/40']}
 	></span>
-	<span class="truncate">{@render children()}</span>
+	<span class="min-w-0 wrap-break-word">{@render children()}</span>
 </p>

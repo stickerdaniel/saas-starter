@@ -115,7 +115,7 @@
 			<T keyName={copy.descriptionKey} />
 		</Item.Description>
 	</Item.Content>
-	<Item.Footer>
+	<Item.Footer class="flex-wrap">
 		{#if result.error}
 			<p class="text-sm text-destructive" data-testid="{copy.idPrefix}-error">
 				<T keyName="common.load_error" />
