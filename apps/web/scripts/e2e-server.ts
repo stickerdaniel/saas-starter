@@ -78,8 +78,9 @@ async function superviseServer(
 		signal: NodeJS.Signals | null;
 	}>((resolve) => server.once('exit', (code, signal) => resolve({ code, signal })));
 	// Bun can take a signal on another thread, so the exit can arrive before the signal that caused it.
-	// A running server ends a stop with code 0 or by the signal itself. A stop during its start can end
-	// with another code, and one turn of the event loop takes the signal that waits beside the exit.
+	// A running server ends a stop with code 0 or by the signal itself. Any other code is a crash or a
+	// stop during the start. It gets one turn of the event loop, which takes most signals that wait
+	// beside the exit. A longer wait would hide a crash right before a stop.
 	const mayBeStopped = code === 0 || signal === 'SIGINT' || signal === 'SIGTERM';
 	const wait = mayBeStopped ? LATE_SIGNAL_MS : 0;
 	await sleep(wait, undefined, { signal: stop.signal }).catch(() => undefined);

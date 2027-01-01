@@ -53,19 +53,22 @@ function startIn(cwd: string) {
 	const ended = Promise.all([once(child, 'exit'), text(child.stdout), text(child.stderr)]).then(
 		([[code], stdout, stderr]) => ({ code, stdout, stderr })
 	);
+	/** Signals the process group as Playwright does. */
+	const interrupt = () => process.kill(-child.pid!, 'SIGINT');
 	return {
 		cwd,
 		ended,
+		interrupt,
 		stop: () => process.kill(-child.pid!, 'SIGKILL'),
 		log: () => readFileSync(testServerLogFile(cwd), 'utf8'),
 		recorded: () =>
 			existsSync(testBackendExitFile(cwd))
 				? readFileSync(testBackendExitFile(cwd), 'utf8')
 				: undefined,
-		/** Signals the process group as Playwright does, while the starter gets no CPU time. */
+		/** Interrupts while the starter gets no CPU time. */
 		stopWhileStalled: async () => {
 			child.kill('SIGSTOP');
-			process.kill(-child.pid!, 'SIGINT');
+			interrupt();
 			await vi.waitFor(() => expect(existsSync(path.join(cwd, 'stopped'))).toBe(true), {
 				timeout: 30_000
 			});
@@ -122,13 +125,13 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 		}
 	});
 
-	it.skipIf(process.platform === 'win32').each([0, 1])(
-		'stays silent when Playwright stops the server and it exits with code %i',
-		async (exitCode) => {
+	it.skipIf(process.platform === 'win32')(
+		'stays silent when Playwright stops the server while the starter is stalled',
+		async () => {
 			const server = start(`
 			process.on('SIGINT', () => {
 				require('node:fs').writeFileSync('stopped', '');
-				process.exit(${exitCode});
+				process.exit(0);
 			});
 			setInterval(() => {}, 1_000);
 			console.log(${JSON.stringify(READY)});`);
@@ -136,7 +139,24 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 			await server.stopWhileStalled();
 			const { code, stdout, stderr } = await server.ended;
 
-			expect(code).toBe(exitCode);
+			expect(code).toBe(0);
+			expect(stdout + stderr).toBe('');
+			expect(server.recorded()).toBeUndefined();
+		}
+	);
+
+	it.skipIf(process.platform === 'win32')(
+		'stays silent when Playwright stops a starting server and it exits with code 1',
+		async () => {
+			const server = start(`
+			process.on('SIGINT', () => setTimeout(() => process.exit(1), 1_000));
+			setInterval(() => {}, 1_000);
+			console.log(${JSON.stringify(READY)});`);
+			await vi.waitFor(() => expect(server.log()).toContain(READY), { timeout: 30_000 });
+			server.interrupt();
+			const { code, stdout, stderr } = await server.ended;
+
+			expect(code).toBe(1);
 			expect(stdout + stderr).toBe('');
 			expect(server.recorded()).toBeUndefined();
 		}
