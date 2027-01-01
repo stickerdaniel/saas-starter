@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	checkBudget,
 	measureRoutes,
+	recordBudget,
 	skippedSizesMessage,
 	SUPPORT_WIDGET,
 	type BundleBudget,
@@ -81,6 +82,30 @@ const budget = (routes: BundleBudget['routes']): BundleBudget => ({
 const unchanged = budget({
 	[MARKETING]: { initial: 7 * SIZE, lazy: 2 * SIZE },
 	[APP]: { initial: 8 * SIZE, lazy: 0 }
+});
+
+describe('recordBudget', () => {
+	it('records the sizes and keeps the allowance', () => {
+		const grown = measureRoutes(baseGraph(), ENTRIES, ROUTES, () => 2 * SIZE);
+
+		expect(recordBudget({ unsetPublicEnv: UNSET, ...grown }, unchanged)).toEqual({
+			budget: budget({
+				[MARKETING]: { initial: 14 * SIZE, lazy: 4 * SIZE },
+				[APP]: { initial: 16 * SIZE, lazy: 0 }
+			})
+		});
+	});
+
+	it('refuses a build with other public variables than the recorded one', () => {
+		const build = { ...measure(baseGraph()), unsetPublicEnv: [...UNSET, 'PUBLIC_SITE_URL'] };
+
+		expect(recordBudget(build, unchanged)).toEqual({
+			refused: expect.stringContaining('set PUBLIC_SITE_URL in the shell')
+		});
+		expect(recordBudget(build)).toMatchObject({
+			budget: { unsetPublicEnv: build.unsetPublicEnv }
+		});
+	});
 });
 
 describe('measureRoutes', () => {
