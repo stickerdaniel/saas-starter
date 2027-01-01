@@ -32,6 +32,7 @@ import { api } from '@repo/backend/convex/_generated/api.js';
 import {
 	isAdminRoute,
 	isProtectedRoute,
+	signInPath,
 	shouldUsePublicAuthSnapshot
 } from '#lib/server/auth-route.js';
 import { loadSentry, loadSentryHandle } from '#lib/monitoring/sentry.js';
@@ -450,14 +451,12 @@ const authFirstPattern: Handle = async function authFirstPattern({ event, resolv
 		}
 	}
 	if (isProtectedRoute(pathname) && !authenticated) {
-		const destination = `/${lang}/signin?redirectTo=${encodeURIComponent(event.url.pathname + safeUrlSearch(event.url))}`;
-		redirect(307, destination);
+		redirect(307, signInPath(pathname, safeUrlSearch(event.url)));
 	}
 
 	if (isAdminRoute(pathname) || event.route.id?.startsWith('/[[lang]]/admin')) {
 		if (!event.locals.token) {
-			const destination = `/${lang}/signin?redirectTo=${encodeURIComponent(event.url.pathname + safeUrlSearch(event.url))}`;
-			redirect(307, destination);
+			redirect(307, signInPath(pathname, safeUrlSearch(event.url)));
 		}
 		if (!(await isAdmin(event.locals.token))) {
 			redirect(307, `/${lang}/app`);

@@ -40,6 +40,7 @@ const { load: consentLoad } =
 	await import('../../routes/[[lang]]/(auth)/oauth/consent/+page.server');
 const { load: settingsLoad } = await import('../../routes/[[lang]]/app/settings/+page.server');
 const { load: rootLayoutLoad } = await import('../../routes/+layout.server');
+const { load: appLayoutLoad } = await import('../../routes/[[lang]]/app/+layout.server');
 const { addEmailForm } = await import('../../routes/[[lang]]/admin/settings/data.remote');
 
 const PROVIDERS = { google: true, github: false };
@@ -76,14 +77,32 @@ const JWT = `${encode({ alg: 'RS256' })}.${encode({ sub: 'user_1', name: 'Ada fr
 
 function fakeEvent<Event extends ServerLoadEvent = ServerLoadEvent>(
 	locals: Partial<App.Locals> = {},
-	extra: { parent?: () => Promise<unknown>; signal?: AbortSignal; isDataRequest?: boolean } = {}
+	extra: {
+		parent?: () => Promise<unknown>;
+		signal?: AbortSignal;
+		isDataRequest?: boolean;
+		url?: string;
+		cookies?: Map<string, string>;
+		freshToken?: string;
+	} = {}
 ): Event {
+	const url = new URL(extra.url ?? 'https://example.com/en/app');
+	const jar = extra.cookies ?? new Map<string, string>();
 	return {
 		locals,
 		depends: vi.fn(),
-		url: new URL('https://example.com/en/app'),
-		request: new Request('https://example.com/en/app', { signal: extra.signal }),
-		cookies: { get: () => undefined },
+		untrack: (read: () => unknown) => read(),
+		url,
+		request: new Request(url, { signal: extra.signal }),
+		cookies: {
+			get: (name: string) => jar.get(name),
+			set: (name: string, value: string) => jar.set(name, value),
+			delete: (name: string) => jar.delete(name)
+		},
+		fetch: async () =>
+			extra.freshToken
+				? Response.json({ token: extra.freshToken })
+				: new Response(null, { status: 401 }),
 		parent: extra.parent ?? (async () => ({})),
 		isDataRequest: extra.isDataRequest ?? false
 	} as unknown as Event;
@@ -347,10 +366,69 @@ describe('the root layout load', () => {
 		});
 	});
 
-	it('falls back to the JWT viewer on a refused viewer lookup', async () => {
-		refuse('users:viewer', unauthenticated());
+	describe('with a JWT whose session has ended', () => {
+		const signedIn = () =>
+			new Map([
+				['__Secure-better-auth.convex_jwt', JWT],
+				['__Secure-better-auth.session_token', 'ended']
+			]);
+
+		beforeEach(() => refuse('users:viewer', unauthenticated()));
+
+		it('leads the app to sign-in and back', async () => {
+			const cookies = signedIn();
+			const url = 'https://example.com/de/app/settings?tab=security';
+
+			await expect(
+				rootLayoutLoad(fakeEvent({ token: JWT }, { url, cookies }))
+			).rejects.toMatchObject({
+				status: 307,
+				location: '/de/signin?redirectTo=%2Fde%2Fapp%2Fsettings%3Ftab%3Dsecurity'
+			});
+			expect([...cookies.keys()]).toEqual(['__Secure-better-auth.session_token']);
+		});
+
+		it('leads an entry into the app to sign-in', async () => {
+			const event = fakeEvent({ token: JWT }, { cookies: signedIn(), isDataRequest: true });
+
+			await expect(appLayoutLoad(event)).rejects.toMatchObject({
+				status: 307,
+				location: '/en/signin?redirectTo=%2Fen%2Fapp'
+			});
+		});
+
+		it('shows a public page signed out', async () => {
+			const event: Parameters<typeof rootLayoutLoad>[0] = fakeEvent(
+				{ token: JWT },
+				{ url: 'https://example.com/en/pricing', cookies: signedIn() }
+			);
+
+			await expect(rootLayoutLoad(event)).resolves.toMatchObject({
+				authState: { isAuthenticated: false, hasSession: false },
+				hasAuthSession: false,
+				viewer: null,
+				capabilities: USABILITY
+			});
+		});
+	});
+
+	it('falls back to the JWT viewer while the backend is down', async () => {
+		refuse('users:viewer', new Error('backend down'));
 
 		await expect(rootLayoutLoad(fakeEvent({ token: JWT }))).resolves.toMatchObject({
+			authState: { isAuthenticated: true },
+			viewer: { _id: 'user_1', name: 'Ada from JWT' }
+		});
+	});
+
+	it('falls back to the JWT viewer when a refused caller still has a session', async () => {
+		refuse('users:viewer', unauthenticated());
+		const cookies = new Map([['__Secure-better-auth.session_token', 'alive']]);
+
+		await expect(
+			rootLayoutLoad(fakeEvent({ token: JWT }, { cookies, freshToken: JWT }))
+		).resolves.toMatchObject({
+			authState: { isAuthenticated: true },
 			viewer: { _id: 'user_1', name: 'Ada from JWT' },
 			capabilities: USABILITY
 		});

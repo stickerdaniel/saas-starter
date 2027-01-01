@@ -65,6 +65,18 @@ const convexToken = (options: { mintFromSession?: boolean }) =>
 		return yield* mintConvexToken(event, isSecure);
 	});
 
+/**
+ * Drops the JWT cookie of a token the backend refused and mints a new one from
+ * the Better Auth session. Resolves to undefined when that session has ended.
+ */
+export const replaceRefusedToken = Effect.gen(function* () {
+	const event = yield* ServerRequest;
+	const isSecure = new URL(event.request.url).protocol === 'https:';
+	event.cookies.delete(cookieName(JWT_COOKIE_BASE, isSecure), { path: '/', secure: isSecure });
+	if (!hasBetterAuthSessionCookie(event)) return undefined;
+	return yield* mintConvexToken(event, isSecure);
+});
+
 const fetchMintedToken = (event: RequestEvent) =>
 	Effect.tryPromise(async (signal) => {
 		const response = await event.fetch(TOKEN_ENDPOINT, { signal });

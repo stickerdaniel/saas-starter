@@ -10,7 +10,8 @@ import { getConvexErrorCode } from '#lib/utils/convex-errors.js';
 // forbidden document. A load that falls back from one works as designed.
 const REFUSAL_CODES = new Set(['UNAUTHENTICATED', 'NOT_FOUND', 'FORBIDDEN']);
 
-function refusalCode(error: unknown): string | undefined {
+/** The code of a refusal the backend sent on purpose, undefined for any other error. */
+export function refusalCode(error: unknown): string | undefined {
 	try {
 		if (!(error instanceof ConvexError)) return undefined;
 		// Better Auth's `getAuthUser` throws a bare string with no code.
