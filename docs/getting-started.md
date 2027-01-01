@@ -26,6 +26,8 @@ LocalDevAdmin123!
 
 No external services required. To activate optional features (email, OAuth, billing, AI), add keys to `.env.convex.local`. See the [environment variable matrix](reference/environment.md).
 
+Sign-up and password reset send an email. Until you set the email keys, both answer with an error, so sign in with the seeded admin.
+
 ### What about the Convex cloud dev deployment?
 
 I'd recommend the local embedded backend for day-to-day work. Each git worktree gets its own isolated Convex instance, you can develop multiple features in parallel without conflicts.
