@@ -93,9 +93,7 @@
 
 	const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, '');
 	const ariaCurrent = (href: string) =>
-		withoutTrailingSlash(resolve(href)) === withoutTrailingSlash(page.url.pathname)
-			? 'page'
-			: undefined;
+		withoutTrailingSlash(href) === withoutTrailingSlash(page.url.pathname) ? 'page' : undefined;
 
 	let menuState = $state(false);
 	let menu = $state<HTMLElement | null>(null);
