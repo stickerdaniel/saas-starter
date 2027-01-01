@@ -77,7 +77,7 @@ The command fetches and branches from remote trunk by default. Worktrees live be
 
 Never use `EnterWorktree`. Prefix every later action with the absolute worktree path because command working directories do not persist. Before committing, run `git branch` and confirm the worktree branch. After a merge, run `bun run worktree:prune`; it safely removes confirmed-merged worktrees and branches, fast-forwards a clean local trunk, and installs packages if a lockfile changed.
 
-The pre-commit hook intentionally runs only fast staged lint and the staged secret scan, so commit freely while iterating. Immediately before every push, including after a rebase or CI fix, run `bun scripts/static-checks.ts <all changed files...>` and do not push unless the full lint-and-types check passes.
+The pre-commit hook intentionally runs only fast staged lint and the staged secret scan, so commit freely while iterating. Immediately before every push, including after a rebase or CI fix, run `bun scripts/static-checks.ts <all changed files...>` without `--scope` (lint plus types skips knip and the Convex usage check), and do not push unless it passes.
 
 Every change requires the narrowest executable verification that covers the changed behavior and its failure mode. Expand to a broader local suite only when the diff crosses feature or test boundaries, the narrow check exposes wider breakage, or no narrower check provides credible coverage.
 

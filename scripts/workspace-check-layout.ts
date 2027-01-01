@@ -17,6 +17,9 @@ const INFRA = `${INFRA_PACKAGE}/`;
 const INFRA_TYPES = `${INFRA}tsconfig.json`;
 /** A project can drop the deploy stack. */
 const HAS_INFRA = existsSync(path.join(import.meta.dirname, '..', INFRA, 'package.json'));
+const USAGE_TEST = 'scripts/convex-usage.test.ts';
+/** A project can drop the test suite. */
+const HAS_USAGE_TEST = existsSync(path.join(import.meta.dirname, '..', USAGE_TEST));
 
 const ownCheck = (
 	runsIn: StarterWorkspace,
@@ -198,6 +201,19 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 							startedBy: ['root'],
 							startedUnder: INFRA,
 							args: ['run', '--cwd', INFRA_PACKAGE, 'knip', '--no-progress']
+						}
+					] as const
+				]
+			: []),
+		...(HAS_USAGE_TEST
+			? [
+					[
+						'convex usage',
+						{
+							title: 'convex usage',
+							runsIn: 'root',
+							startedBy: ['web', 'backend'],
+							args: ['x', 'vitest', '--config', 'vitest.tooling.config.ts', '--run', USAGE_TEST]
 						}
 					] as const
 				]

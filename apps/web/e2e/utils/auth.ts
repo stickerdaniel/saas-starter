@@ -84,6 +84,9 @@ export async function createTestAccount(account: TestAccount, role: AccountRole 
  * After this returns, event handlers are attached and elements are interactive.
  */
 export async function waitForAuthenticated(page: Page, timeout = 60000) {
+	// Below the sidebar's breakpoint the user menu sits in the closed drawer.
+	const phone = (page.viewportSize()?.width ?? Infinity) < 768;
+	const shellControl = phone ? '[data-slot="sidebar-trigger"]' : '#user-menu-trigger';
 	const skip = page.getByRole('button', {
 		name: /^(Not now|Nicht jetzt|Ahora no|Pas maintenant)$/
 	});
@@ -91,7 +94,7 @@ export async function waitForAuthenticated(page: Page, timeout = 60000) {
 	// the offer while waiting for the interactive shell, not from one URL snapshot.
 	await page.addLocatorHandler(skip, () => skip.click(), { times: 1 });
 	try {
-		await expect(page.locator('html[data-hydrated] #user-menu-trigger')).toBeVisible({ timeout });
+		await expect(page.locator(`html[data-hydrated] ${shellControl}`)).toBeVisible({ timeout });
 		await page.waitForURL((url) => /^\/[a-z]{2}\/app(?:\/|$)/.test(url.pathname), { timeout });
 	} finally {
 		await page.removeLocatorHandler(skip);
