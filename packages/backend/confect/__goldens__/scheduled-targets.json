@@ -44,6 +44,7 @@
 		"support/threads:sweepEmptyThread internal mutation",
 		"support/threads:syncUserProfile internal mutation",
 		"tests:deleteAgentThread internal mutation",
+		"tests:streamScriptedReply internal action",
 		"visitors/cleanup:deleteStaleVisitors internal mutation",
 		"visitors/sessionDataMigration:runPage internal mutation"
 	],

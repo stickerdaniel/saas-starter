@@ -37,6 +37,15 @@ function renderTool(toolPart: ToolPart, phase: ToolPhase) {
 	return { text: document.body.textContent ?? '', opens: trigger !== null };
 }
 
+it.each([
+	['request_handoff', 'ran', 'chat.tool.hand_over.ran'],
+	['getWeather', 'running', 'chat.tool.check_weather.running'],
+	['a_tool_no_agent_has', 'ran', 'chat.tool.use_tool.ran']
+] as const)('words a call of %s without its internal name', (name, phase, sentence) => {
+	const { text } = renderTool({ type: `tool-${name}`, name, state: 'input-available' }, phase);
+	expect(text.trim()).toBe(sentence);
+});
+
 describe('tool failure rendering', () => {
 	it.each(['success', 'streaming'] as const)(
 		'shows only the localized title through the %s message path',
@@ -56,7 +65,7 @@ describe('tool failure rendering', () => {
 			)[0];
 			if (item?.kind !== 'tool') throw new Error('Expected a renderable tool part');
 			const { text, opens } = renderTool(item.toolPart, item.phase);
-			expect(text.trim()).toBe('chat.tool.failed');
+			expect(text.trim()).toBe('chat.tool.use_tool.failed');
 			expect(opens).toBe(false);
 		}
 	);
@@ -71,7 +80,7 @@ describe('tool failure rendering', () => {
 			},
 			'failed'
 		);
-		expect(text.trim()).toBe('chat.tool.failed');
+		expect(text.trim()).toBe('chat.tool.use_tool.failed');
 		expect(opens).toBe(false);
 	});
 

@@ -38,5 +38,7 @@ export default {
 ["seedAiChatHistoryRows"]: RegisteredConvexFunction.register({ ...definitions["seedAiChatHistoryRows"], handler: forward(definitions["seedAiChatHistoryRows"].handler) }),
 ["seedAuditLogRows"]: RegisteredConvexFunction.register({ ...definitions["seedAuditLogRows"], handler: forward(definitions["seedAuditLogRows"].handler) }),
 ["seedSupportNotificationClaim"]: RegisteredConvexFunction.register({ ...definitions["seedSupportNotificationClaim"], handler: forward(definitions["seedSupportNotificationClaim"].handler) }),
+["startScriptedReply"]: RegisteredConvexFunction.register({ ...definitions["startScriptedReply"], handler: forward(definitions["startScriptedReply"].handler) }),
+["streamScriptedReply"]: RegisteredConvexFunction.register({ ...definitions["streamScriptedReply"], handler: forward(definitions["streamScriptedReply"].handler) }),
 ["verifyTestUserEmail"]: RegisteredConvexFunction.register({ ...definitions["verifyTestUserEmail"], handler: forward(definitions["verifyTestUserEmail"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../tests.spec")["default"]>;

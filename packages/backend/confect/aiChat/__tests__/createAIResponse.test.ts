@@ -1,3 +1,4 @@
+import type { ModelMessage } from 'ai';
 import * as Effect from 'effect/Effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -75,7 +76,8 @@ vi.mock('../../../convex/_generated/api', () => ({
 			},
 			replies: {
 				recordCharge: 'internal.aiChat.replies.recordCharge',
-				tellFailure: 'internal.aiChat.replies.tellFailure'
+				tellFailure: 'internal.aiChat.replies.tellFailure',
+				isOpen: 'internal.aiChat.replies.isOpen'
 			}
 		}
 	}
@@ -119,6 +121,18 @@ const handler = createAIResponse as unknown as RegisteredFunction<{
 }>;
 
 const args = { threadId: 'thread_1', promptMessageId: 'prompt_1', userId: 'user_1' };
+
+const failedToolResult: ModelMessage = {
+	role: 'tool',
+	content: [
+		{
+			type: 'tool-result',
+			toolCallId: 'call_1',
+			toolName: 'getWeather',
+			output: { type: 'error-text', value: 'PRIVATE_DIAGNOSTIC' }
+		}
+	]
+};
 
 describe('createAIResponse', () => {
 	let runMutation: ReturnType<typeof vi.fn>;
@@ -210,10 +224,10 @@ describe('createAIResponse', () => {
 			featureId: 'ai_chat_messages'
 		});
 		expect(streamTextMock).toHaveBeenCalled();
-		expect(streamTextMock.mock.calls[0][2]).toMatchObject({
-			prepareStep: prepareToolErrorRedactionStep,
-			experimental_transform: expect.arrayContaining([toolErrorRedactionTransform])
-		});
+		const call = streamTextMock.mock.calls[0][2];
+		expect(call.experimental_transform).toContain(toolErrorRedactionTransform);
+		const step = { messages: [failedToolResult] };
+		await expect(call.prepareStep(step)).resolves.toEqual(prepareToolErrorRedactionStep(step));
 		expect(refundUsageMock).not.toHaveBeenCalled();
 		expect(runMutation).toHaveBeenCalledWith(
 			'internal.aiChat.threads.updateThreadMetadata',
@@ -258,9 +272,9 @@ describe('createAIResponse', () => {
 		expect(streamTextMock).not.toHaveBeenCalled();
 		expect(refundUsageMock).not.toHaveBeenCalled();
 		expect(saveMessagesMock.mock.calls[0][2]).toMatchObject({
-			messages: [{ role: 'assistant', content: expect.stringContaining('AI is unavailable') }]
+			messages: [{ role: 'assistant', content: expect.stringContaining('AI is unavailable') }],
+			metadata: [{ providerMetadata: { system: { notice: 'ai_chat_generation_failed' } } }]
 		});
-		expect(saveMessagesMock.mock.calls[0][2]).not.toHaveProperty('metadata');
 	});
 
 	it('does not refund when only denormalization fails after a delivered response', async () => {

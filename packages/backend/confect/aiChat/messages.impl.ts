@@ -3,10 +3,6 @@ import type { FilePart, UserContent } from 'ai';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import {
-	prepareToolErrorRedactionStep,
-	toolErrorRedactionTransform
-} from '../../shared/chat/core/tool-error-redaction';
 import { internal } from '../../convex/_generated/api';
 import type { Doc } from '../../convex/_generated/dataModel';
 import type {
@@ -17,10 +13,14 @@ import { RateLimited } from '../../shared/effect/errors';
 import refs from '../_generated/refs';
 import { ActionCtx, MutationCtx, QueryCtx, Scheduler } from '../_generated/services';
 import { ensureCaptureStart } from '../admin/journey/capture';
-import { makeAgentUsageSink } from '../aiUsage/agentUsage';
 import { recordAiUsage } from '../aiUsage/record.impl';
 import { checkAndCountUsage, refundUsage } from '../autumn';
-import { AI_CHAT_LIMIT_NOTICE, MAX_MESSAGE_FILES, MAX_MESSAGE_LENGTH } from '../constants';
+import {
+	AI_CHAT_GENERATION_FAILED_NOTICE,
+	AI_CHAT_LIMIT_NOTICE,
+	MAX_MESSAGE_FILES,
+	MAX_MESSAGE_LENGTH
+} from '../constants';
 import {
 	CapabilityConfigurationError,
 	requireAiConfiguration,
@@ -31,7 +31,6 @@ import { getFileMetadataByUrls } from '../files/metadata';
 import { requireOwnedFiles } from '../files/owners';
 import RequireUserImpl from '../middleware/RequireUser.impl';
 import { CurrentUser } from '../middleware/RequireUser.spec';
-import { STREAM_DELTA_OPTIONS } from '../streamDeltas';
 import { listMessagesForThread } from '../support/messageListing';
 import { aiChatAgent } from './agent';
 import { AI_CHAT_ERROR_CODES } from './errors';
@@ -39,21 +38,19 @@ import messages from './messages.spec';
 import { startReply } from './openReplies';
 import { ownedAiChatThread } from './ownership';
 import { aiChatRateLimiter } from './rateLimit';
-import type { AIResponseArgsSchema, SendMessageArgsSchema } from './schemas';
-import { limitModelSilence } from './silenceLimit';
+import { findRetryablePrompt, moveToNewTurn, stopRunningReply } from './replyControls';
+import type { SendMessageArgsSchema } from './schemas';
+import { streamReply, wasReplyStopped, type ReplyArgs } from './streamReply';
 import { saveTerminalNotice } from './terminalNotice';
 import { getAiChatSidebarActivityAt } from './visibility';
 
 const THREAD_PREVIEW_LENGTH = 100;
-const UNAVAILABLE_REPLY = "This reply couldn't be generated because AI is unavailable.";
+const UNAVAILABLE_REPLY = {
+	content: "This reply couldn't be generated because AI is unavailable.",
+	notice: AI_CHAT_GENERATION_FAILED_NOTICE
+} as const;
 
-type ReplyArgs = typeof AIResponseArgsSchema.Type;
 type ThreadRecord = Doc<'aiChatThreads'>;
-type StreamedReply = {
-	readonly failure: { readonly error: unknown } | undefined;
-	readonly text: string;
-	readonly models: ReturnType<ReturnType<typeof makeAgentUsageSink>['collect']>;
-};
 
 const limitMessage = (ctx: ConvexMutationCtx, userId: string) =>
 	Effect.gen(function* () {
@@ -86,15 +83,18 @@ async function saveUserMessage(
 
 	await ctx.db.insert('aiChatMessageReceipts', { userId });
 	await ensureCaptureStart(ctx, 'aiChat');
+	await showPromptInSidebar(ctx, record, args.prompt);
+	return saved;
+}
 
-	const preview = args.prompt.trim().slice(0, THREAD_PREVIEW_LENGTH);
+async function showPromptInSidebar(ctx: ConvexMutationCtx, record: ThreadRecord, prompt: string) {
+	const preview = prompt.trim().slice(0, THREAD_PREVIEW_LENGTH);
 	const lastMessageAt = Date.now();
 	await ctx.db.patch('aiChatThreads', record._id, {
 		...(preview ? { lastMessage: preview } : {}),
 		lastMessageAt,
 		sidebarActivityAt: getAiChatSidebarActivityAt({ ...record, isWarm: false, lastMessageAt })
 	});
-	return saved;
 }
 
 function fileContent(prompt: string, fileParts: FilePart[]) {
@@ -129,14 +129,22 @@ async function admitOutageTurn(ctx: ConvexMutationCtx, userId: string) {
 	return true;
 }
 
+async function settleTurn(
+	ctx: ConvexActionCtx,
+	args: ReplyArgs,
+	notice: Parameters<typeof saveTerminalNotice>[2]
+) {
+	if (!(await wasReplyStopped(ctx, args))) await saveTerminalNotice(ctx, args, notice);
+	return 'settled' as const;
+}
+
 async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<'settled' | 'generate'> {
 	const ready = aiReady(() => {
 		requireBillingConfiguration();
 		requireAiConfiguration();
 	});
 	if (!ready) {
-		await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
-		return 'settled';
+		return settleTurn(ctx, args, UNAVAILABLE_REPLY);
 	}
 
 	let usageCounted = false;
@@ -145,67 +153,29 @@ async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<'settle
 		const outcome = await checkAndCountUsage({ customerId: userId, featureId: 'ai_chat_messages' });
 		if (outcome === 'denied') {
 			console.warn(`[createAIResponse] AI chat limit reached for user ${userId}`);
-			await saveTerminalNotice(ctx, args, {
+			return settleTurn(ctx, args, {
 				content: "You've reached your message limit, so this reply couldn't be generated.",
 				notice: AI_CHAT_LIMIT_NOTICE
 			});
-			return 'settled';
 		}
 		const admitted =
 			outcome === 'counted' ||
 			(outcome === 'unavailable' &&
 				(await ctx.runMutation(internal.aiChat.messages.admitOutageTurn, { userId })));
 		if (!admitted) {
-			await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
-			return 'settled';
+			return settleTurn(ctx, args, UNAVAILABLE_REPLY);
 		}
 		usageCounted = outcome === 'counted';
 	}
 
 	if (!aiReady(requireAiConfiguration)) {
 		await refundCounted(args, usageCounted);
-		await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
-		return 'settled';
+		return settleTurn(ctx, args, UNAVAILABLE_REPLY);
 	}
 	if (usageCounted && args.replyId) {
 		await ctx.runMutation(internal.aiChat.replies.recordCharge, { replyId: args.replyId });
 	}
 	return 'generate';
-}
-
-async function streamReply(ctx: ConvexActionCtx, args: ReplyArgs): Promise<StreamedReply> {
-	const sink = makeAgentUsageSink();
-	const silence = limitModelSilence();
-	let streamFailure: { error: unknown } | undefined;
-	let failure: { error: unknown } | undefined;
-	let text = '';
-	try {
-		const result = await aiChatAgent.streamText(
-			ctx,
-			{ threadId: args.threadId, userId: args.userId },
-			{
-				...silence.callOptions,
-				promptMessageId: args.promptMessageId,
-				prepareStep: prepareToolErrorRedactionStep,
-				experimental_transform: [silence.watchParts, toolErrorRedactionTransform],
-				onError: ({ error }) => {
-					streamFailure ??= { error };
-				}
-			},
-			{
-				saveStreamDeltas: STREAM_DELTA_OPTIONS,
-				usageHandler: sink.usageHandler
-			}
-		);
-		await result.consumeStream();
-		failure = streamFailure;
-		if (!failure) text = await result.text;
-	} catch (error) {
-		failure = { error };
-	} finally {
-		silence.stop();
-	}
-	return { failure, text, models: sink.collect() };
 }
 
 async function reportFailure(
@@ -246,7 +216,13 @@ export default GroupImpl.make(messages).pipe(
 				const reply = yield* Effect.promise(() => streamReply(ctx, args));
 				const usage = { feature: 'ai_chat' as const, userId: args.userId, threadId: args.threadId };
 				if (reply.failure) {
-					yield* recordAiUsage({ ...usage, status: 'error', models: reply.models });
+					const stopped = yield* Effect.promise(() => wasReplyStopped(ctx, args));
+					yield* recordAiUsage({
+						...usage,
+						status: stopped ? 'partial' : 'error',
+						models: reply.models
+					});
+					if (stopped) return null;
 					yield* Effect.promise(() => reportFailure(ctx, args));
 					return yield* Effect.die(reply.failure.error);
 				}
@@ -274,6 +250,27 @@ export default GroupImpl.make(messages).pipe(
 						streamArgs: args.streamArgs
 					})
 				);
+			})
+		),
+		FunctionImpl.make(messages, 'retryReply', ({ threadId }) =>
+			Effect.gen(function* () {
+				const { _id: userId } = yield* CurrentUser;
+				const ctx = yield* MutationCtx;
+				const record = yield* ownedAiChatThread(ctx, { threadId, userId });
+				const prompt = yield* Effect.promise(() => findRetryablePrompt(ctx, threadId));
+				if (!prompt) return null;
+
+				yield* Effect.sync(() => {
+					requireBillingConfiguration();
+					requireAiConfiguration();
+				});
+				yield* limitMessage(ctx, userId);
+				const saved = yield* Effect.promise(() => moveToNewTurn(ctx, prompt));
+				yield* Effect.promise(() => showPromptInSidebar(ctx, record, prompt.text ?? ''));
+				yield* Effect.promise(() =>
+					startReply(ctx, { threadId, promptMessageId: saved.messageId }, userId)
+				);
+				return { messageId: saved.messageId, order: saved.message.order };
 			})
 		),
 		FunctionImpl.make(messages, 'sendMessage', (args) =>
@@ -336,6 +333,15 @@ export default GroupImpl.make(messages).pipe(
 				}
 
 				return { messageId: saved.messageId, order: saved.message.order };
+			})
+		),
+		FunctionImpl.make(messages, 'stopReply', ({ threadId }) =>
+			Effect.gen(function* () {
+				const { _id: userId } = yield* CurrentUser;
+				const ctx = yield* MutationCtx;
+				yield* ownedAiChatThread(ctx, { threadId, userId });
+				yield* Effect.promise(() => stopRunningReply(ctx, threadId));
+				return null;
 			})
 		)
 	]),

@@ -722,7 +722,8 @@
 	},
 	"chat": {
 		"action": {
-			"talk_to_human": "Hablar con una persona"
+			"talk_to_human": "Hablar con una persona",
+			"try_again": "Reintentar"
 		},
 		"alerts": {
 			"limit_reached_free": "Actualiza a Pro para más mensajes al mes.",
@@ -732,7 +733,8 @@
 		},
 		"aria": {
 			"remove_attachment": "Eliminar {filename}",
-			"send": "Enviar"
+			"send": "Enviar",
+			"stop": "Detener"
 		},
 		"attachment": {
 			"dialog_title": "Adjunto",
@@ -781,12 +783,14 @@
 		},
 		"messages": {
 			"rate_limited": "Estás enviando mensajes demasiado rápido. Vuelve a intentarlo en {seconds}s.",
-			"send_failed": "Error al enviar mensaje"
+			"send_failed": "Error al enviar mensaje",
+			"stop_failed": "No se pudo detener la respuesta. Inténtalo de nuevo."
 		},
 		"notices": {
 			"generation_failed": "No se pudo generar esta respuesta.",
 			"limit_reached": "Has alcanzado tu límite de mensajes, así que no se pudo generar esta respuesta.",
 			"message_too_long": "Este mensaje supera los {max} caracteres. Acórtalo para enviarlo.",
+			"reply_stopped": "Has detenido esta respuesta.",
 			"too_many_attachments": "Este mensaje tiene más de {max} adjuntos. Quita algunos para enviarlo."
 		},
 		"reasoning": {
@@ -795,9 +799,26 @@
 			"thought_for_few_seconds": "Pensó durante unos segundos"
 		},
 		"tool": {
-			"failed": "No se pudo ejecutar {tool}",
-			"ran": "Se ejecutó {tool}",
-			"running": "Ejecutando {tool}"
+			"check_weather": {
+				"failed": "No se pudo consultar el tiempo",
+				"ran": "Se consultó el tiempo",
+				"running": "Consultando el tiempo"
+			},
+			"find_place": {
+				"failed": "No se pudo buscar el lugar",
+				"ran": "Se buscó el lugar",
+				"running": "Buscando el lugar"
+			},
+			"hand_over": {
+				"failed": "No se pudo contactar con nuestro equipo",
+				"ran": "Conversación pasada a nuestro equipo",
+				"running": "Pasando la conversación a nuestro equipo"
+			},
+			"use_tool": {
+				"failed": "No se pudo usar una herramienta",
+				"ran": "Se usó una herramienta",
+				"running": "Usando una herramienta"
+			}
 		},
 		"tooltip": {
 			"attach_files": "Adjuntar archivos",
@@ -1100,15 +1121,14 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Volver al inicio",
+		"back_home": "Ir al inicio",
 		"bug_report_body": "Hola,\n\nEncontré un error mientras usaba SaaS Starter.\n\nURL: {url}\nEstado: {status}\n\nLo que estaba haciendo:\n\n\n¡Gracias!",
 		"bug_report_subject": "Informe de error: error {status} en SaaS Starter",
 		"generic_description": "Ocurrió un error inesperado al cargar esta página. Si esto sigue ocurriendo, repórtalo a {email}.",
 		"generic_title": "Algo salió mal",
-		"need_help": "¿Necesitas ayuda?",
-		"not_found_description": "La página que buscas no existe. Prueba a buscar lo que necesitas abajo.",
-		"not_found_title": "404 - Página no encontrada",
-		"search_placeholder": "Prueba a buscar páginas..."
+		"not_found_description": "No hay ninguna página en esta dirección.",
+		"not_found_title": "Página no encontrada",
+		"search_pages": "Buscar páginas"
 	},
 	"footer": {
 		"about": "Acerca de",

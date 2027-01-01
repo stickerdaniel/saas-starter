@@ -4,6 +4,7 @@
 	import * as CodeBlock from '@repo/ui/src/components/ui/code-block/index.ts';
 	import * as Trace from '@repo/ui/src/components/ui/trace/index.ts';
 	import type { ToolPart, ToolPhase } from './tool-part-adapter.js';
+	import { toolSentenceKey } from './tool-sentences.js';
 
 	/**
 	 * One tool call as a Trace line, after the AI Elements Tool pattern: a plain line while
@@ -14,11 +15,6 @@
 
 	const { t } = getTranslate();
 
-	const titleKeys = {
-		running: 'chat.tool.running',
-		ran: 'chat.tool.ran',
-		failed: 'chat.tool.failed'
-	} as const satisfies Record<ToolPhase, string>;
 	const lineStatus = $derived(
 		phase === 'running' ? 'running' : phase === 'failed' ? 'error' : undefined
 	);
@@ -37,7 +33,7 @@
 		<Trace.Icon>
 			<WrenchIcon />
 		</Trace.Icon>
-		<Trace.Title>{$t(titleKeys[phase], { tool: toolPart.name })}</Trace.Title>
+		<Trace.Title>{$t(toolSentenceKey(toolPart.name, phase))}</Trace.Title>
 	</Trace.Line>
 {/snippet}
 

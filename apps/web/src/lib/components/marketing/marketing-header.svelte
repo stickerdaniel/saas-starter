@@ -91,6 +91,10 @@
 		{ translationKey: 'nav.pricing', href: localizedHref('/pricing') }
 	]);
 
+	const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, '');
+	const ariaCurrent = (href: string) =>
+		withoutTrailingSlash(href) === withoutTrailingSlash(page.url.pathname) ? 'page' : undefined;
+
 	let menuState = $state(false);
 	let menu = $state<HTMLElement | null>(null);
 	let menuButton = $state<HTMLElement | null>(null);
@@ -126,7 +130,12 @@
 				<ul class="hidden gap-2 text-sm lg:flex">
 					{#each menuItems as item (item.translationKey)}
 						<li>
-							<Button variant="ghost-muted" size="sm" href={resolve(item.href)}>
+							<Button
+								variant="ghost-muted"
+								size="sm"
+								href={resolve(item.href)}
+								aria-current={ariaCurrent(item.href)}
+							>
 								<T keyName={item.translationKey} />
 							</Button>
 						</li>
@@ -268,6 +277,7 @@
 							variant="ghost-muted"
 							justify="start"
 							href={resolve(item.href)}
+							aria-current={ariaCurrent(item.href)}
 							class="w-full"
 							onclick={() => (menuState = false)}
 						>

@@ -8,8 +8,10 @@ import {
 	FileMetadataBatchArgsSchema,
 	FileMetadataBatchSchema,
 	MessageListArgsSchema,
+	RetriedMessageSchema,
 	SendMessageArgsSchema,
-	SentMessageSchema
+	SentMessageSchema,
+	ThreadRefSchema
 } from './schemas';
 
 export default GroupSpec.make()
@@ -44,9 +46,25 @@ export default GroupSpec.make()
 	)
 	.addFunction(
 		FunctionSpec.publicMutation({
+			name: 'retryReply',
+			args: () => ThreadRefSchema.fields,
+			returns: () => RetriedMessageSchema,
+			error: () => Schema.Union([AiChatRefusalCodec, RateLimitedCodec])
+		}).middleware(RequireUser)
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
 			name: 'sendMessage',
 			args: () => SendMessageArgsSchema.fields,
 			returns: () => SentMessageSchema,
 			error: () => Schema.Union([AiChatRefusalCodec, RateLimitedCodec])
+		}).middleware(RequireUser)
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'stopReply',
+			args: () => ThreadRefSchema.fields,
+			returns: () => Schema.Null,
+			error: () => AiChatRefusalCodec
 		}).middleware(RequireUser)
 	);

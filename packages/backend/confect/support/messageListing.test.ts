@@ -18,6 +18,8 @@ vi.mock('@convex-dev/agent', async (importOriginal) => {
 	};
 });
 
+const withoutStoredTurns = { runQuery: async () => [null] };
+
 function rawMessage(overrides: Partial<MessageDoc> = {}): MessageDoc {
 	return {
 		_id: 'message-1',
@@ -94,7 +96,7 @@ describe('listMessagesForThread', () => {
 			continueCursor: 'next'
 		});
 
-		const result = await listMessagesForThread({ runQuery: vi.fn() } as never, {
+		const result = await listMessagesForThread(withoutStoredTurns as never, {
 			threadId: 'thread-1',
 			paginationOpts: { numItems: 50, cursor: null }
 		});
@@ -203,7 +205,7 @@ describe('listMessagesForThread', () => {
 		});
 
 		it('hides them from the visitor and keeps failed text and the cursor', async () => {
-			const result = await listMessagesForThread({ runQuery: vi.fn() } as never, {
+			const result = await listMessagesForThread(withoutStoredTurns as never, {
 				threadId: 'thread-1',
 				paginationOpts: { numItems: 50, cursor: null },
 				hideFailedTextlessAssistant: true
@@ -218,7 +220,7 @@ describe('listMessagesForThread', () => {
 
 		// The admin transcript keeps the evidence of what failed.
 		it('keeps them without the visitor option', async () => {
-			const result = await listMessagesForThread({ runQuery: vi.fn() } as never, {
+			const result = await listMessagesForThread(withoutStoredTurns as never, {
 				threadId: 'thread-1',
 				paginationOpts: { numItems: 50, cursor: null }
 			});

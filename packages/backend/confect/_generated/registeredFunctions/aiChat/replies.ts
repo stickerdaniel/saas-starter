@@ -17,6 +17,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  */
 export default {
 ["check"]: RegisteredConvexFunction.register({ ...definitions["check"], handler: forward(definitions["check"].handler) }),
+["isOpen"]: RegisteredConvexFunction.register({ ...definitions["isOpen"], handler: forward(definitions["isOpen"].handler) }),
 ["recordCharge"]: RegisteredConvexFunction.register({ ...definitions["recordCharge"], handler: forward(definitions["recordCharge"].handler) }),
 ["refund"]: RegisteredConvexFunction.register({ ...definitions["refund"], handler: forward(definitions["refund"].handler) }),
 ["tellFailure"]: RegisteredConvexFunction.register({ ...definitions["tellFailure"], handler: forward(definitions["tellFailure"].handler) }),

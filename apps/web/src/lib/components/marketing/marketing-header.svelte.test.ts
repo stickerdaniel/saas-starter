@@ -87,3 +87,23 @@ it('closes the mobile menu on a tap outside, a second tap and Escape', () => {
 	expect(panel()).toBeNull();
 	expect(document.activeElement).toBe(button);
 });
+
+it.each([
+	['/en', '/en/'],
+	['/en/', '/en/'],
+	['/en/pricing', '/en/pricing'],
+	['/en/about', undefined]
+])('marks the current page of %s in both menus', (pathname, current) => {
+	page.url = new URL(pathname, 'https://example.com');
+	component = mount(MarketingHeader, { target: document.body });
+	flushSync();
+	tap(document.querySelector('button[aria-controls="marketing-mobile-menu"]')!);
+	const currentLinks = (menu: string) =>
+		[...document.querySelectorAll(`${menu} a[aria-current="page"]`)].map((link) =>
+			link.getAttribute('href')
+		);
+
+	const expected = current ? [current] : [];
+	expect(currentLinks('nav')).toEqual(expected);
+	expect(currentLinks('#marketing-mobile-menu')).toEqual(expected);
+});

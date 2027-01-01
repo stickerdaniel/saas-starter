@@ -20,5 +20,7 @@ export default {
 ["createAIResponse"]: RegisteredConvexFunction.register({ ...definitions["createAIResponse"], handler: forward(definitions["createAIResponse"].handler) }),
 ["getFileMetadataBatch"]: RegisteredConvexFunction.register({ ...definitions["getFileMetadataBatch"], handler: forward(definitions["getFileMetadataBatch"].handler) }),
 ["listMessages"]: RegisteredConvexFunction.register({ ...definitions["listMessages"], handler: forward(definitions["listMessages"].handler) }),
+["retryReply"]: RegisteredConvexFunction.register({ ...definitions["retryReply"], handler: forward(definitions["retryReply"].handler) }),
 ["sendMessage"]: RegisteredConvexFunction.register({ ...definitions["sendMessage"], handler: forward(definitions["sendMessage"].handler) }),
+["stopReply"]: RegisteredConvexFunction.register({ ...definitions["stopReply"], handler: forward(definitions["stopReply"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../../aiChat/messages.spec")["default"]>;

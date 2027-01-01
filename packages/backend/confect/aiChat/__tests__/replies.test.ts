@@ -1,5 +1,6 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
+import type { MessageDoc } from '@convex-dev/agent/validators';
 import { AsyncResource } from 'node:async_hooks';
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -8,12 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import * as agentUsage from '../../aiUsage/agentUsage';
-import { AI_CHAT_GENERATION_FAILED_NOTICE } from '../../constants';
+import { AI_CHAT_GENERATION_FAILED_NOTICE, AI_CHAT_STOPPED_NOTICE } from '../../constants';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules } from '../../convexTest.modules';
 import { commitClosure } from '../../account/closure';
 import { signInAs } from '../../sessions.fixtures';
 import { aiChatAgent } from '../agent';
+import { AI_CHAT_ERROR_CODES } from '../errors';
 import { startReply } from '../openReplies';
 
 vi.mock('../../aiUsage/agentUsage', { spy: true });
@@ -32,6 +34,7 @@ type Script = {
 	pause: number;
 	ends: boolean;
 	piece: (index: number) => string;
+	toolCalls: number;
 };
 const HEALTHY: Script = {
 	connects: true,
@@ -39,9 +42,12 @@ const HEALTHY: Script = {
 	pieces: 1,
 	pause: 0,
 	ends: true,
-	piece: (index) => `Piece ${index}. `
+	piece: (index) => `Piece ${index}. `,
+	toolCalls: 0
 };
 let script: Script = HEALTHY;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function modelStream({ pieces, pause, ends, piece }: Script, signal: AbortSignal | undefined) {
 	return new ReadableStream<LanguageModelV4StreamPart>({
@@ -50,7 +56,7 @@ function modelStream({ pieces, pause, ends, piece }: Script, signal: AbortSignal
 			controller.enqueue({ type: 'stream-start', warnings: [] });
 			if (pieces > 0) controller.enqueue({ type: 'text-start', id: 'text-1' });
 			for (let index = 1; index <= pieces; index++) {
-				await new Promise((resolve) => setTimeout(resolve, pause));
+				await wait(pause);
 				controller.enqueue({ type: 'text-delta', id: 'text-1', delta: piece(index) });
 			}
 			if (!ends) return;
@@ -58,6 +64,26 @@ function modelStream({ pieces, pause, ends, piece }: Script, signal: AbortSignal
 			controller.enqueue({
 				type: 'finish',
 				finishReason: { unified: 'stop', raw: 'stop' },
+				usage
+			});
+			controller.close();
+		}
+	});
+}
+
+function toolCallStream() {
+	return new ReadableStream<LanguageModelV4StreamPart>({
+		start(controller) {
+			controller.enqueue({ type: 'stream-start', warnings: [] });
+			controller.enqueue({
+				type: 'tool-call',
+				toolCallId: crypto.randomUUID(),
+				toolName: 'getGeocoding',
+				input: JSON.stringify({ location: 'Aachen' })
+			});
+			controller.enqueue({
+				type: 'finish',
+				finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
 				usage
 			});
 			controller.close();
@@ -73,6 +99,10 @@ aiChatAgent.options.languageModel = new MockLanguageModelV4({
 				abortSignal?.addEventListener('abort', () => reject(abortSignal.reason), { once: true });
 			});
 		}
+		if (script.toolCalls > 0) {
+			script = { ...script, toolCalls: script.toolCalls - 1 };
+			return { stream: toolCallStream() };
+		}
 		return { stream: modelStream(script, abortSignal) };
 	}
 });
@@ -82,7 +112,8 @@ const rateLimiterComponent = await preloadComponent.rateLimiter();
 const betterAuthComponent = await preloadComponent.betterAuth();
 
 let refunds = 0;
-let billing: () => Response;
+let billing: () => Response | Promise<Response>;
+let toolTime = 0;
 
 function keepContextAcrossFakeTimers() {
 	const schedule = globalThis.setTimeout;
@@ -108,12 +139,53 @@ async function openChat() {
 	betterAuthComponent.register(t);
 	await separateAppIdsFromComponentIds(t);
 	const { caller, userId } = await signInAs(t, 'account');
+	const { caller: stranger } = await signInAs(t, 'account');
 	const { threadId } = await caller.mutation(api.aiChat.threads.createThread, {});
 
 	return {
+		stop: () => caller.mutation(api.aiChat.messages.stopReply, { threadId }),
+		retry: () => caller.mutation(api.aiChat.messages.retryReply, { threadId }),
+		strangerStops: () => stranger.mutation(api.aiChat.messages.stopReply, { threadId }),
+		strangerRetries: () => stranger.mutation(api.aiChat.messages.retryReply, { threadId }),
+		async shown(numItems = 50) {
+			const { page } = await caller.query(api.aiChat.messages.listMessages, {
+				threadId,
+				paginationOpts: { cursor: null, numItems }
+			});
+			return page.map(({ role, text, metadata }) => {
+				const { providerMetadata } = (metadata ?? {}) as Pick<MessageDoc, 'providerMetadata'>;
+				return { role, text, notice: providerMetadata?.system?.notice };
+			});
+		},
+		async sendFile(prompt: string) {
+			const storageId = await t.run((ctx) => ctx.storage.store(new Blob(['report'])));
+			const { fileId } = await t.mutation(components.agent.files.addFile, {
+				storageId,
+				hash: crypto.randomUUID(),
+				mediaType: 'text/plain',
+				filename: 'report.txt'
+			});
+			await t.run((ctx) => ctx.db.insert('fileOwners', { fileId, ownerId: userId }));
+			await caller.mutation(api.aiChat.messages.sendMessage, {
+				threadId,
+				prompt,
+				fileIds: [fileId]
+			});
+			return fileId;
+		},
+		async prompts() {
+			const { page } = await t.query(components.agent.messages.listMessagesByThreadId, {
+				threadId,
+				order: 'asc',
+				paginationOpts: { cursor: null, numItems: 100 }
+			});
+			return page
+				.filter((row) => row.message?.role === 'user')
+				.map(({ text, fileIds }) => ({ text, fileIds }));
+		},
 		send: (prompt: string) =>
 			caller.mutation(api.aiChat.messages.sendMessage, { threadId, prompt }),
-		retry: (promptMessageId: string) =>
+		answerAgain: (promptMessageId: string) =>
 			t.run((ctx) => startReply(ctx, { threadId, promptMessageId }, userId)),
 		deleteChat: () => caller.mutation(api.aiChat.threads.deleteThread, { threadId }),
 		closeAccount: () => t.run((ctx) => commitClosure(ctx, { _id: userId }, [])),
@@ -137,6 +209,11 @@ async function openChat() {
 					notice: row.providerMetadata?.system?.notice
 				}));
 		},
+		failedJobs: () =>
+			t.run(async (ctx) => {
+				const jobs = await ctx.db.system.query('_scheduled_functions').collect();
+				return jobs.filter((job) => job.state.kind === 'failed').map((job) => job.name);
+			}),
 		liveStreams: () => t.query(components.agent.streams.list, { threadId })
 	};
 }
@@ -155,10 +232,15 @@ beforeEach(() => {
 	vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test-replies');
 	script = HEALTHY;
 	refunds = 0;
+	toolTime = 0;
 	billing = () => Response.json({ allowed: true });
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (url: string) => {
+			if (url.includes('open-meteo')) {
+				await wait(toolTime);
+				return Response.json({ results: [{ latitude: 50.8, longitude: 6.1, name: 'Aachen' }] });
+			}
 			if (!url.endsWith('/track')) return billing();
 			refunds += 1;
 			return new Response(null, { status: 204 });
@@ -291,7 +373,7 @@ describe('an AI chat reply', () => {
 		expect(await chat.replies()).toEqual([notice]);
 
 		script = { ...HEALTHY, pause: 40 * SECOND };
-		await chat.retry(messageId);
+		await chat.answerAgain(messageId);
 		await chat.pass(80);
 
 		expect(await chat.replies()).toEqual([notice, { text: 'Piece 1. ', notice: undefined }]);
@@ -308,7 +390,7 @@ describe('an AI chat reply', () => {
 		vi.mocked(agentUsage.makeAgentUsageSink).mockImplementationOnce(() => {
 			throw new Error('the action ended');
 		});
-		await chat.retry(messageId);
+		await chat.answerAgain(messageId);
 		await chat.pass(70);
 
 		expect(await chat.replies()).toEqual([notice, notice]);
@@ -340,5 +422,277 @@ describe('an AI chat reply', () => {
 
 		expect(await chat.replies()).toHaveLength(1);
 		expect(await chat.openReplies()).toEqual([]);
+	});
+});
+
+describe('stopping an AI chat reply', () => {
+	const prompt = { role: 'user', text: 'Hi', notice: undefined };
+	const stoppedWith = (text: string) => ({
+		role: 'assistant',
+		text,
+		notice: AI_CHAT_STOPPED_NOTICE
+	});
+
+	it('keeps the text written so far and charges for the reply', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.send('Hi');
+		await chat.pass(5);
+
+		await chat.stop();
+
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('Piece 1. Piece 2. ')]);
+		await chat.pass(80);
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('Piece 1. Piece 2. ')]);
+		expect(await chat.liveStreams()).toEqual([]);
+		expect(refunds).toBe(0);
+	});
+
+	it.each([
+		['as soon as the message is sent', 0, { pieces: 3, pause: SECOND }],
+		['while the model is silent', 3, { connects: false }]
+	])('ends it without any text %s', async (_, seconds, model) => {
+		const chat = await openChat();
+		script = { ...HEALTHY, ...model };
+		await chat.send('Hi');
+		await chat.pass(seconds);
+
+		await chat.stop();
+
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('')]);
+		await chat.pass(80);
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('')]);
+		expect(await chat.liveStreams()).toEqual([]);
+		expect(refunds).toBe(0);
+	});
+
+	it('stays stopped and charged when its action ends from outside afterwards', async () => {
+		const chat = await openChat();
+		vi.mocked(agentUsage.makeAgentUsageSink).mockImplementationOnce(() => ({
+			usageHandler: () => {},
+			collect: () => {
+				throw new Error('the action ended');
+			}
+		}));
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.send('Hi');
+		await chat.pass(5);
+
+		await chat.stop();
+		await chat.pass(80);
+
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('Piece 1. Piece 2. ')]);
+		expect(await chat.failedJobs()).toHaveLength(1);
+		expect(await chat.openReplies()).toEqual([]);
+		expect(refunds).toBe(0);
+	});
+
+	it('leaves a page whole that ends inside the stopped reply', async () => {
+		const chat = await openChat();
+		await chat.send('Hi');
+		await chat.stop();
+		expect(await chat.shown(1)).toEqual([stoppedWith('')]);
+
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.send('Hi');
+		await chat.pass(5);
+		await chat.stop();
+
+		expect(await chat.shown(1)).toEqual([]);
+		expect(await chat.shown(2)).toEqual([stoppedWith('Piece 1. Piece 2. ')]);
+	});
+
+	it('shows one reply when a tool returns after the stop', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, toolCalls: 1 };
+		toolTime = 3 * SECOND;
+		await chat.send('Hi');
+		await chat.pass(1);
+
+		await chat.stop();
+		await chat.pass(80);
+
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('')]);
+		for (const numItems of [1, 2, 3]) expect(await chat.shown(numItems)).toEqual([]);
+		expect(await chat.shown(4)).toEqual([stoppedWith('')]);
+	});
+
+	it.each([
+		['the quota denies it', () => Response.json({ allowed: false })],
+		['the quota cannot be read', () => new Response(null, { status: 400 })]
+	])('stays stopped when %s afterwards', async (_, answer) => {
+		const chat = await openChat();
+		billing = async () => {
+			await wait(3 * SECOND);
+			return answer();
+		};
+		await chat.send('Hi');
+		await chat.pass(1);
+
+		await chat.stop();
+		await chat.pass(80);
+
+		expect(await chat.shown()).toEqual([prompt, stoppedWith('')]);
+		expect(await chat.replies()).toHaveLength(1);
+	});
+
+	it('leaves an earlier reply alone that ended on a tool result', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, toolCalls: 5 };
+		await chat.send('Hi');
+		await chat.pass(5);
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.send('And?');
+		await chat.pass(5);
+
+		await chat.stop();
+
+		expect(await chat.shown()).toEqual([
+			prompt,
+			{ role: 'assistant', text: '', notice: undefined },
+			{ role: 'user', text: 'And?', notice: undefined },
+			stoppedWith('Piece 1. Piece 2. ')
+		]);
+	});
+
+	it('leaves a finished reply as it is', async () => {
+		const chat = await openChat();
+		await chat.send('Hi');
+		await chat.pass(5);
+
+		await chat.stop();
+
+		expect(await chat.shown()).toEqual([
+			prompt,
+			{ role: 'assistant', text: 'Piece 1. ', notice: undefined }
+		]);
+	});
+
+	it('is refused to anyone but the owner of the chat', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, pieces: 3, pause: 2 * SECOND };
+		await chat.send('Hi');
+		await chat.pass(3);
+
+		await expect(chat.strangerStops()).rejects.toMatchObject({
+			data: { code: AI_CHAT_ERROR_CODES.threadNotFound }
+		});
+
+		await chat.pass(10);
+		expect(await chat.replies()).toEqual([
+			{ text: 'Piece 1. Piece 2. Piece 3. ', notice: undefined }
+		]);
+	});
+});
+
+describe('retrying an AI chat reply', () => {
+	const answered = [
+		{ role: 'user', text: 'Hi', notice: undefined },
+		{ role: 'assistant', text: 'Piece 1. ', notice: undefined }
+	];
+
+	async function failedChat() {
+		const chat = await openChat();
+		script = { ...HEALTHY, connects: false };
+		await chat.send('Hi');
+		await chat.pass(70);
+		script = HEALTHY;
+		return chat;
+	}
+
+	it('answers the same message again after a failure', async () => {
+		const chat = await failedChat();
+
+		await chat.retry();
+		await chat.pass(5);
+
+		expect(await chat.shown()).toEqual(answered);
+	});
+
+	it('answers the same message again while the stopped model is still silent', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, connects: false };
+		await chat.send('Hi');
+		await chat.pass(3);
+		await chat.stop();
+		script = HEALTHY;
+
+		await chat.retry();
+		await chat.pass(90);
+
+		expect(await chat.shown()).toEqual(answered);
+		expect(refunds).toBe(0);
+		expect(await chat.failedJobs()).toEqual([]);
+	});
+
+	it('can be stopped like the first reply', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.send('Hi');
+		await chat.pass(3);
+		await chat.stop();
+		await chat.retry();
+		await chat.pass(5);
+
+		await chat.stop();
+
+		await chat.pass(80);
+		expect(await chat.shown()).toEqual([
+			{ role: 'user', text: 'Hi', notice: undefined },
+			{ role: 'assistant', text: 'Piece 1. Piece 2. ', notice: AI_CHAT_STOPPED_NOTICE }
+		]);
+	});
+
+	it('can be stopped right after a reply that found the AI unavailable', async () => {
+		const chat = await openChat();
+		await chat.send('Hi');
+		vi.stubEnv('OPENROUTER_API_KEY', '');
+		await chat.pass(1);
+		expect(await chat.replies()).toMatchObject([{ notice: AI_CHAT_GENERATION_FAILED_NOTICE }]);
+		vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test-replies');
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.retry();
+		await chat.pass(5);
+
+		await chat.stop();
+
+		expect(await chat.shown()).toEqual([
+			{ role: 'user', text: 'Hi', notice: undefined },
+			{ role: 'assistant', text: 'Piece 1. Piece 2. ', notice: AI_CHAT_STOPPED_NOTICE }
+		]);
+	});
+
+	it('keeps the files of the message', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, pieces: 3, pause: 2 * SECOND };
+		const fileId = await chat.sendFile('Read this');
+		await chat.pass(3);
+		await chat.stop();
+
+		await chat.retry();
+
+		expect(await chat.prompts()).toEqual([{ text: 'Read this', fileIds: [fileId] }]);
+	});
+
+	it('changes nothing when the last reply was delivered', async () => {
+		const chat = await openChat();
+		await chat.send('Hi');
+		await chat.pass(5);
+
+		expect(await chat.retry()).toBeNull();
+
+		await chat.pass(5);
+		expect(await chat.shown()).toEqual(answered);
+	});
+
+	it('is refused to anyone but the owner of the chat', async () => {
+		const chat = await failedChat();
+
+		await expect(chat.strangerRetries()).rejects.toMatchObject({
+			data: { code: AI_CHAT_ERROR_CODES.threadNotFound }
+		});
+
+		await chat.pass(5);
+		expect(await chat.replies()).toEqual([notice]);
 	});
 });

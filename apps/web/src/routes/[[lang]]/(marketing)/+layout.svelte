@@ -2,6 +2,7 @@
 	import SupportTicketMigrationBootstrap from '#lib/components/customer-support/support-ticket-migration-bootstrap.svelte';
 	import MarketingFooter from '#lib/components/marketing/marketing-footer.svelte';
 	import MarketingHeader from '#lib/components/marketing/marketing-header.svelte';
+	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
@@ -16,7 +17,7 @@
 <SupportTicketMigrationBootstrap />
 <MarketingHeader />
 <div class="flex min-h-svh-below-notices flex-col pt-4 selectable sm:pt-0">
-	<main id="main-content" class="flex-1">
+	<main id="main-content" class={['flex-1', { grid: page.error }]}>
 		{@render children?.()}
 	</main>
 	<MarketingFooter docsPublished={data.docsPublished} />

@@ -3,7 +3,7 @@ import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import refs from '../_generated/refs';
-import { MutationCtx, Scheduler } from '../_generated/services';
+import { MutationCtx, QueryCtx, Scheduler } from '../_generated/services';
 import { refundUsage } from '../autumn';
 import { AI_CHAT_GENERATION_FAILED_NOTICE } from '../constants';
 import { watchReplyJob } from '../replyTurns';
@@ -61,6 +61,12 @@ export default GroupImpl.make(replies).pipe(
 						})
 				});
 				return null;
+			})
+		),
+		FunctionImpl.make(replies, 'isOpen', ({ replyId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* QueryCtx;
+				return (yield* Effect.promise(() => ctx.db.get('aiChatOpenReplies', replyId))) !== null;
 			})
 		),
 		FunctionImpl.make(replies, 'recordCharge', ({ replyId }) =>

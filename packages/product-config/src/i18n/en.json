@@ -722,7 +722,8 @@
 	},
 	"chat": {
 		"action": {
-			"talk_to_human": "Talk to a human"
+			"talk_to_human": "Talk to a human",
+			"try_again": "Try again"
 		},
 		"alerts": {
 			"limit_reached_free": "Upgrade to Pro for more messages per month.",
@@ -732,7 +733,8 @@
 		},
 		"aria": {
 			"remove_attachment": "Remove {filename}",
-			"send": "Send"
+			"send": "Send",
+			"stop": "Stop"
 		},
 		"attachment": {
 			"dialog_title": "Attachment",
@@ -781,12 +783,14 @@
 		},
 		"messages": {
 			"rate_limited": "You're sending messages too fast. Try again in {seconds}s.",
-			"send_failed": "Failed to send message"
+			"send_failed": "Failed to send message",
+			"stop_failed": "The reply couldn't be stopped. Try again."
 		},
 		"notices": {
 			"generation_failed": "This reply couldn't be generated.",
 			"limit_reached": "You've reached your message limit, so this reply couldn't be generated.",
 			"message_too_long": "This message is longer than {max} characters. Shorten it to send it.",
+			"reply_stopped": "You stopped this reply.",
 			"too_many_attachments": "This message has more than {max} attachments. Remove some to send it."
 		},
 		"reasoning": {
@@ -795,9 +799,26 @@
 			"thought_for_few_seconds": "Thought for a few seconds"
 		},
 		"tool": {
-			"failed": "Failed to run {tool}",
-			"ran": "Ran {tool}",
-			"running": "Running {tool}"
+			"check_weather": {
+				"failed": "Couldn't check the weather",
+				"ran": "Checked the weather",
+				"running": "Checking the weather"
+			},
+			"find_place": {
+				"failed": "Couldn't look up the place",
+				"ran": "Looked up the place",
+				"running": "Looking up the place"
+			},
+			"hand_over": {
+				"failed": "Couldn't reach our team",
+				"ran": "Passed to our team",
+				"running": "Passing this to our team"
+			},
+			"use_tool": {
+				"failed": "Couldn't use a tool",
+				"ran": "Used a tool",
+				"running": "Using a tool"
+			}
 		},
 		"tooltip": {
 			"attach_files": "Attach files",
@@ -1100,15 +1121,14 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Take me home",
+		"back_home": "Go to home page",
 		"bug_report_body": "Hi,\n\nI hit an error while using SaaS Starter.\n\nURL: {url}\nStatus: {status}\n\nWhat I was doing:\n\n\nThanks!",
 		"bug_report_subject": "Bug report: error {status} on SaaS Starter",
 		"generic_description": "An unexpected error occurred while loading this page. If it keeps happening, report it to {email}.",
 		"generic_title": "Something went wrong",
-		"need_help": "Need help?",
-		"not_found_description": "The page you're looking for doesn't exist. Try searching for what you need below.",
-		"not_found_title": "404 - Page Not Found",
-		"search_placeholder": "Try searching for pages..."
+		"not_found_description": "There is no page at this address.",
+		"not_found_title": "Page not found",
+		"search_pages": "Search pages"
 	},
 	"footer": {
 		"about": "About",
