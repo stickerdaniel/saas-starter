@@ -4,7 +4,6 @@ import { components } from '../../convex/_generated/api';
 import type { QueryCtx } from '../../convex/_generated/server';
 import type authSchema from '../../convex-components/betterAuth/schema';
 import { isOpenUser } from '../account/lifecycle';
-import { mcpAudiences } from './resource';
 
 type AuthRows = DataModelFromSchemaDefinition<typeof authSchema>;
 type Reader = Pick<QueryCtx, 'runQuery'>;
@@ -47,7 +46,7 @@ const MAX_AUDIENCES = 64;
 /** A resource stays valid while its row exists, `disabled` only stops new tokens. */
 const areKnownResources = async (ctx: Reader, resources: readonly string[]) => {
 	if (resources.length === 0 || resources.length > MAX_AUDIENCES) return false;
-	const identifiers = [...new Set([...resources, ...mcpAudiences()])];
+	const identifiers = [...new Set(resources)];
 	const rows = await Promise.all(
 		identifiers.map((identifier) => findBy(ctx, 'oauthResource', 'identifier', identifier))
 	);

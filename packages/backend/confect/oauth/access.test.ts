@@ -274,14 +274,12 @@ describe('access to /mcp', () => {
 		}
 	});
 
-	it('refuses every token while a resource of the app has no row', async () => {
+	it('accepts a token while another resource of the app has no row', async () => {
 		const { t } = await grantedToken(
 			rows({ resource: null, token: { resources: [OTHER_RESOURCE] } })
 		);
-		const ask = () =>
-			t.query(internal.oauth.access.verify, { token: TOKEN, audiences: [OTHER_RESOURCE] });
-		expect(await ask()).toBeNull();
-		await rawInsert(t, 'oauthResource', { identifier: RESOURCE, name: RESOURCE });
-		expect(await ask()).toMatchObject({ audience: OTHER_RESOURCE });
+		expect(
+			await t.query(internal.oauth.access.verify, { token: TOKEN, audiences: [OTHER_RESOURCE] })
+		).toMatchObject({ audience: OTHER_RESOURCE });
 	});
 });
