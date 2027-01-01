@@ -8,6 +8,7 @@ import adminProfilesTable from "./tables/adminProfiles";
 import adminSettingsTable from "./tables/adminSettings";
 import aiChatHistoryMigrationTable from "./tables/aiChatHistoryMigration";
 import aiChatMessageReceiptsTable from "./tables/aiChatMessageReceipts";
+import aiChatOpenRepliesTable from "./tables/aiChatOpenReplies";
 import aiChatThreadsTable from "./tables/aiChatThreads";
 import aiUsageTable from "./tables/aiUsage";
 import customerNotificationsTable from "./tables/customerNotifications";
@@ -57,6 +58,7 @@ export default defineSchema_({
   adminSettings: Table_.tableDefinition(adminSettingsTable),
   aiChatHistoryMigration: Table_.tableDefinition(aiChatHistoryMigrationTable),
   aiChatMessageReceipts: Table_.tableDefinition(aiChatMessageReceiptsTable),
+  aiChatOpenReplies: Table_.tableDefinition(aiChatOpenRepliesTable),
   aiChatThreads: Table_.tableDefinition(aiChatThreadsTable),
   aiUsage: Table_.tableDefinition(aiUsageTable),
   customerNotifications: Table_.tableDefinition(customerNotificationsTable),

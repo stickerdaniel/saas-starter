@@ -1,6 +1,11 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
-import { ReplyRefundArgsSchema, ReplyTurnSchema, ReplyWatchArgsSchema } from './schemas';
+import {
+	ReplyChargeArgsSchema,
+	ReplyFailureArgsSchema,
+	ReplyRefundArgsSchema,
+	ReplyWatchArgsSchema
+} from './schemas';
 
 export default GroupSpec.make()
 	.addFunction(
@@ -13,7 +18,7 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'recordCharge',
-			args: () => ReplyTurnSchema.fields,
+			args: () => ReplyChargeArgsSchema.fields,
 			returns: () => Schema.Null
 		})
 	)
@@ -27,7 +32,7 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'tellFailure',
-			args: () => ReplyTurnSchema.fields,
+			args: () => ReplyFailureArgsSchema.fields,
 			returns: () => Schema.Null
 		})
 	);

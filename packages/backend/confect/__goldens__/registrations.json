@@ -773,9 +773,14 @@
 			"createAIResponse": [
 				"internal",
 				"action",
-				"ab153c745735f7fd",
+				"9f5d384644272302",
 				"bcde375ebd4cbacf",
-				{ "promptMessageId": "required", "threadId": "required", "userId": "optional" }
+				{
+					"promptMessageId": "required",
+					"replyId": "optional",
+					"threadId": "required",
+					"userId": "optional"
+				}
 			],
 			"getFileMetadataBatch": [
 				"public",
@@ -803,21 +808,22 @@
 			"check": [
 				"internal",
 				"mutation",
-				"8755baaf04f6633f",
+				"7ed5ca99e09d1cf8",
 				"bcde375ebd4cbacf",
 				{
 					"checksLeft": "required",
 					"jobId": "required",
 					"promptMessageId": "required",
+					"replyId": "required",
 					"threadId": "required"
 				}
 			],
 			"recordCharge": [
 				"internal",
 				"mutation",
-				"9fcf647695703c12",
+				"f55aa61f9b4f1985",
 				"bcde375ebd4cbacf",
-				{ "promptMessageId": "required", "threadId": "required" }
+				{ "replyId": "required" }
 			],
 			"refund": [
 				"internal",
@@ -829,9 +835,9 @@
 			"tellFailure": [
 				"internal",
 				"mutation",
-				"9fcf647695703c12",
+				"e67b3e8db58052f9",
 				"bcde375ebd4cbacf",
-				{ "promptMessageId": "required", "threadId": "required" }
+				{ "promptMessageId": "required", "replyId": "optional", "threadId": "required" }
 			]
 		},
 		"aiChat/threads": {

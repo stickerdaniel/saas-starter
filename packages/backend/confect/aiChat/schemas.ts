@@ -74,16 +74,22 @@ export const SentMessageSchema = Schema.Struct({ messageId: Schema.String, order
 export const AIResponseArgsSchema = Schema.Struct({
 	threadId: Schema.String,
 	promptMessageId: Schema.String,
-	userId: Schema.optional(Schema.String)
+	userId: Schema.optional(Schema.String),
+	replyId: Schema.optional(Id('aiChatOpenReplies'))
 });
 
-export const ReplyTurnSchema = Schema.Struct({
+export const ReplyChargeArgsSchema = Schema.Struct({ replyId: Id('aiChatOpenReplies') });
+
+export const ReplyFailureArgsSchema = Schema.Struct({
 	threadId: Schema.String,
-	promptMessageId: Schema.String
+	promptMessageId: Schema.String,
+	replyId: Schema.optional(Id('aiChatOpenReplies'))
 });
 
 export const ReplyWatchArgsSchema = Schema.Struct({
-	...ReplyTurnSchema.fields,
+	threadId: Schema.String,
+	promptMessageId: Schema.String,
+	replyId: Id('aiChatOpenReplies'),
 	jobId: Id('_scheduled_functions'),
 	checksLeft: Schema.Number
 });

@@ -7,6 +7,7 @@ import adminProfilesTable from "./tables/adminProfiles";
 import adminSettingsTable from "./tables/adminSettings";
 import aiChatHistoryMigrationTable from "./tables/aiChatHistoryMigration";
 import aiChatMessageReceiptsTable from "./tables/aiChatMessageReceipts";
+import aiChatOpenRepliesTable from "./tables/aiChatOpenReplies";
 import aiChatThreadsTable from "./tables/aiChatThreads";
 import aiUsageTable from "./tables/aiUsage";
 import customerNotificationsTable from "./tables/customerNotifications";
@@ -56,6 +57,7 @@ const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   readonly adminSettings: typeof adminSettingsTable;
   readonly aiChatHistoryMigration: typeof aiChatHistoryMigrationTable;
   readonly aiChatMessageReceipts: typeof aiChatMessageReceiptsTable;
+  readonly aiChatOpenReplies: typeof aiChatOpenRepliesTable;
   readonly aiChatThreads: typeof aiChatThreadsTable;
   readonly aiUsage: typeof aiUsageTable;
   readonly customerNotifications: typeof customerNotificationsTable;
@@ -93,6 +95,7 @@ const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   adminSettings: adminSettingsTable,
   aiChatHistoryMigration: aiChatHistoryMigrationTable,
   aiChatMessageReceipts: aiChatMessageReceiptsTable,
+  aiChatOpenReplies: aiChatOpenRepliesTable,
   aiChatThreads: aiChatThreadsTable,
   aiUsage: aiUsageTable,
   customerNotifications: customerNotificationsTable,

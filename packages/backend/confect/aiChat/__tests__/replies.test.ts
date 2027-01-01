@@ -3,7 +3,7 @@
 import { AsyncResource } from 'node:async_hooks';
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import { MockLanguageModelV4 } from 'ai/test';
-import { convexTest } from 'convex-test';
+import { convexTest, type TestConvex } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
@@ -11,8 +11,10 @@ import * as agentUsage from '../../aiUsage/agentUsage';
 import { AI_CHAT_GENERATION_FAILED_NOTICE } from '../../constants';
 import { preloadComponent } from '../../convexComponents.fixtures';
 import { convexModules } from '../../convexTest.modules';
+import { commitClosure } from '../../account/closure';
 import { signInAs } from '../../sessions.fixtures';
 import { aiChatAgent } from '../agent';
+import { startReply } from '../openReplies';
 
 vi.mock('../../aiUsage/agentUsage', { spy: true });
 
@@ -23,19 +25,33 @@ const usage = {
 	outputTokens: { total: 1, text: 1, reasoning: 0 }
 };
 
-type Script = { connects: boolean; pieces: number; pause: number; ends: boolean };
-const HEALTHY: Script = { connects: true, pieces: 1, pause: 0, ends: true };
+type Script = {
+	connects: boolean;
+	fails: boolean;
+	pieces: number;
+	pause: number;
+	ends: boolean;
+	piece: (index: number) => string;
+};
+const HEALTHY: Script = {
+	connects: true,
+	fails: false,
+	pieces: 1,
+	pause: 0,
+	ends: true,
+	piece: (index) => `Piece ${index}. `
+};
 let script: Script = HEALTHY;
 
-function modelStream({ pieces, pause, ends }: Script, signal: AbortSignal | undefined) {
+function modelStream({ pieces, pause, ends, piece }: Script, signal: AbortSignal | undefined) {
 	return new ReadableStream<LanguageModelV4StreamPart>({
 		async start(controller) {
 			signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
 			controller.enqueue({ type: 'stream-start', warnings: [] });
 			if (pieces > 0) controller.enqueue({ type: 'text-start', id: 'text-1' });
-			for (let piece = 1; piece <= pieces; piece++) {
+			for (let index = 1; index <= pieces; index++) {
 				await new Promise((resolve) => setTimeout(resolve, pause));
-				controller.enqueue({ type: 'text-delta', id: 'text-1', delta: `Piece ${piece}. ` });
+				controller.enqueue({ type: 'text-delta', id: 'text-1', delta: piece(index) });
 			}
 			if (!ends) return;
 			controller.enqueue({ type: 'text-end', id: 'text-1' });
@@ -51,6 +67,7 @@ function modelStream({ pieces, pause, ends }: Script, signal: AbortSignal | unde
 
 aiChatAgent.options.languageModel = new MockLanguageModelV4({
 	doStream: async ({ abortSignal }) => {
+		if (script.fails) throw new Error('provider unavailable');
 		if (!script.connects) {
 			await new Promise((_resolve, reject) => {
 				abortSignal?.addEventListener('abort', () => reject(abortSignal.reason), { once: true });
@@ -74,17 +91,33 @@ function keepContextAcrossFakeTimers() {
 	);
 }
 
+const separateAppIdsFromComponentIds = (t: TestConvex<typeof schema>) =>
+	t.run(async (ctx) => {
+		for (let skipped = 0; skipped < 200; skipped++) {
+			await ctx.db.delete(
+				'aiChatMessageReceipts',
+				await ctx.db.insert('aiChatMessageReceipts', { userId: 'skipped' })
+			);
+		}
+	});
+
 async function openChat() {
 	const t = convexTest(schema, convexModules);
 	agentComponent.register(t);
 	rateLimiterComponent.register(t);
 	betterAuthComponent.register(t);
-	const { caller } = await signInAs(t, 'account');
+	await separateAppIdsFromComponentIds(t);
+	const { caller, userId } = await signInAs(t, 'account');
 	const { threadId } = await caller.mutation(api.aiChat.threads.createThread, {});
 
 	return {
 		send: (prompt: string) =>
 			caller.mutation(api.aiChat.messages.sendMessage, { threadId, prompt }),
+		retry: (promptMessageId: string) =>
+			t.run((ctx) => startReply(ctx, { threadId, promptMessageId }, userId)),
+		deleteChat: () => caller.mutation(api.aiChat.threads.deleteThread, { threadId }),
+		closeAccount: () => t.run((ctx) => commitClosure(ctx, { _id: userId }, [])),
+		openReplies: () => t.run((ctx) => ctx.db.query('aiChatOpenReplies').take(10)),
 		async pass(seconds: number) {
 			for (let second = 0; second < seconds; second++) {
 				await vi.advanceTimersByTimeAsync(SECOND);
@@ -217,5 +250,75 @@ describe('an AI chat reply', () => {
 
 		expect(await chat.replies()).toEqual([notice]);
 		expect(refunds).toBe(0);
+	});
+
+	it('keeps a long reply whose text has no spaces or punctuation', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, pieces: 4, pause: 40 * SECOND, piece: (index) => `abc${index}` };
+		await chat.send('Hi');
+
+		await chat.pass(200);
+
+		expect(await chat.replies()).toEqual([{ text: 'abc1abc2abc3abc4', notice: undefined }]);
+		expect(refunds).toBe(0);
+	});
+
+	it('is left alone by the check of an earlier attempt', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, fails: true };
+		const { messageId } = await chat.send('Hi');
+		await chat.pass(10);
+		expect(await chat.replies()).toEqual([notice]);
+
+		script = { ...HEALTHY, pause: 40 * SECOND };
+		await chat.retry(messageId);
+		await chat.pass(80);
+
+		expect(await chat.replies()).toEqual([notice, { text: 'Piece 1. ', notice: undefined }]);
+		expect(refunds).toBe(1);
+	});
+
+	it('tells and refunds a second attempt that ends from outside', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, fails: true };
+		const { messageId } = await chat.send('Hi');
+		await chat.pass(10);
+		expect(refunds).toBe(1);
+
+		vi.mocked(agentUsage.makeAgentUsageSink).mockImplementationOnce(() => {
+			throw new Error('the action ended');
+		});
+		await chat.retry(messageId);
+		await chat.pass(70);
+
+		expect(await chat.replies()).toEqual([notice, notice]);
+		expect(refunds).toBe(2);
+	});
+
+	it.each([
+		['the chat is deleted', 'deleteChat'],
+		['the account is closed', 'closeAccount']
+	] as const)('is refunded once and leaves no record when %s meanwhile', async (_, leave) => {
+		const chat = await openChat();
+		script = { ...HEALTHY, connects: false };
+		await chat.send('Hi');
+		await chat.pass(10);
+		expect(await chat.openReplies()).toHaveLength(1);
+		await chat[leave]();
+
+		await chat.pass(90);
+
+		expect(refunds).toBe(1);
+		expect(await chat.openReplies()).toEqual([]);
+	});
+
+	it('leaves no record once it is delivered', async () => {
+		const chat = await openChat();
+		await chat.send('Hi');
+
+		await chat.pass(35);
+
+		expect(await chat.replies()).toHaveLength(1);
+		expect(await chat.openReplies()).toEqual([]);
 	});
 });

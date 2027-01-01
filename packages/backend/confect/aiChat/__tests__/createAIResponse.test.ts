@@ -212,7 +212,7 @@ describe('createAIResponse', () => {
 		expect(streamTextMock).toHaveBeenCalled();
 		expect(streamTextMock.mock.calls[0][2]).toMatchObject({
 			prepareStep: prepareToolErrorRedactionStep,
-			experimental_transform: toolErrorRedactionTransform
+			experimental_transform: expect.arrayContaining([toolErrorRedactionTransform])
 		});
 		expect(refundUsageMock).not.toHaveBeenCalled();
 		expect(runMutation).toHaveBeenCalledWith(

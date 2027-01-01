@@ -1,3 +1,4 @@
+import type { TextStreamPart, ToolSet } from 'ai';
 import * as Duration from 'effect/Duration';
 
 const MODEL_SILENCE_LIMIT_MS = Duration.toMillis(Duration.minutes(1));
@@ -18,14 +19,20 @@ export function limitModelSilence() {
 		);
 	};
 
+	const watchParts = <Tools extends ToolSet>() =>
+		new TransformStream<TextStreamPart<Tools>, TextStreamPart<Tools>>({
+			transform(part, controller) {
+				if (timer !== undefined) wait();
+				controller.enqueue(part);
+			}
+		});
+
 	return {
 		stop,
+		watchParts,
 		callOptions: {
 			abortSignal: controller.signal,
 			onLanguageModelCallStart: wait,
-			onChunk: () => {
-				if (timer !== undefined) wait();
-			},
 			onLanguageModelCallEnd: stop
 		}
 	};

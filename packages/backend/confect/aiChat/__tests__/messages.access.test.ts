@@ -340,15 +340,19 @@ describe('aiChat/messages access', () => {
 		const { receipts, jobs, warm } = await effects(t);
 		expect(receipts).toEqual([userId, userId]);
 		expect(warm).toEqual([]);
+		const replyOf = ({ messageId }: { messageId: string }) => ({
+			name: REPLY,
+			args: { threadId, promptMessageId: messageId, userId, replyId: expect.any(String) }
+		});
 		const watchOf = ({ messageId }: { messageId: string }) => ({
 			name: REPLY_WATCH,
 			args: expect.objectContaining({ threadId, promptMessageId: messageId })
 		});
 		expect(jobs).toEqual([
-			{ name: REPLY, args: { threadId, promptMessageId: first.messageId, userId } },
+			replyOf(first),
 			watchOf(first),
 			{ name: TITLE, args: { threadId, prompt: 'First question', userId } },
-			{ name: REPLY, args: { threadId, promptMessageId: second.messageId, userId } },
+			replyOf(second),
 			watchOf(second)
 		]);
 		await expect(

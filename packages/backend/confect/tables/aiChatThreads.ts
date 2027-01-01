@@ -1,6 +1,5 @@
 import { Table } from '@confect/core';
 import * as Schema from 'effect/Schema';
-import { Id } from '../_generated/id';
 
 export default Table.make(() =>
 	Schema.Struct({
@@ -11,16 +10,7 @@ export default Table.make(() =>
 		title: Schema.optional(Schema.String),
 		lastMessage: Schema.optional(Schema.String),
 		lastMessageAt: Schema.optional(Schema.Number),
-		sidebarActivityAt: Schema.optional(Schema.Number),
-		openReplies: Schema.optional(
-			Schema.Array(
-				Schema.Struct({
-					jobId: Id('_scheduled_functions'),
-					promptMessageId: Schema.String,
-					usageCounted: Schema.Boolean
-				})
-			)
-		)
+		sidebarActivityAt: Schema.optional(Schema.Number)
 	})
 )
 	.index('by_user', ['userId'])

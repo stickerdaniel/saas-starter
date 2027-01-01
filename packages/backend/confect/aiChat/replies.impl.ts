@@ -7,29 +7,31 @@ import { MutationCtx, Scheduler } from '../_generated/services';
 import { refundUsage } from '../autumn';
 import { AI_CHAT_GENERATION_FAILED_NOTICE } from '../constants';
 import { watchReplyJob } from '../replyTurns';
-import { closeReply, hasAnswer, markCharged, REPLY_CHECK_DELAY } from './openReplies';
+import { closeReply, hasAnswerSince, markCharged, REPLY_CHECK_DELAY } from './openReplies';
 import replies from './replies.spec';
-import type { ReplyTurnSchema } from './schemas';
+import type { ReplyFailureArgsSchema } from './schemas';
 import { saveTerminalNotice } from './terminalNotice';
 
-const tellFailure = (turn: typeof ReplyTurnSchema.Type) =>
+const tellFailure = ({ replyId, ...turn }: typeof ReplyFailureArgsSchema.Type) =>
 	Effect.gen(function* () {
 		const ctx = yield* MutationCtx;
-		const closed = yield* Effect.promise(() => closeReply(ctx, turn));
-		if (yield* Effect.promise(() => hasAnswer(ctx, turn))) return;
+		const reply = replyId ? yield* Effect.promise(() => closeReply(ctx, replyId)) : undefined;
+		if (reply === null) return;
+		const openedAt = Math.floor(reply?._creationTime ?? 0);
+		if (yield* Effect.promise(() => hasAnswerSince(ctx, turn, openedAt))) return;
 		yield* Effect.promise(() =>
 			saveTerminalNotice(
 				ctx,
-				{ ...turn, userId: closed?.userId },
+				{ ...turn, userId: reply?.userId },
 				{
 					content: "This reply couldn't be generated.",
 					notice: AI_CHAT_GENERATION_FAILED_NOTICE
 				}
 			)
 		);
-		if (!closed?.usageCounted) return;
+		if (!reply?.usageCounted) return;
 		yield* (yield* Scheduler).runAfter(Duration.zero, refs.internal.aiChat.replies.refund, {
-			userId: closed.userId
+			userId: reply.userId
 		});
 	});
 
@@ -37,7 +39,8 @@ export default GroupImpl.make(replies).pipe(
 	Layer.provide([
 		FunctionImpl.make(replies, 'check', (args) =>
 			Effect.gen(function* () {
-				const turn = { threadId: args.threadId, promptMessageId: args.promptMessageId };
+				const { threadId, promptMessageId, replyId } = args;
+				const turn = { threadId, promptMessageId };
 				yield* watchReplyJob(args, {
 					running: (checksLeft) =>
 						Effect.gen(function* () {
@@ -47,20 +50,20 @@ export default GroupImpl.make(replies).pipe(
 								{ ...args, checksLeft }
 							);
 						}),
-					succeeded: MutationCtx.use((ctx) => Effect.promise(() => closeReply(ctx, turn))),
+					succeeded: MutationCtx.use((ctx) => Effect.promise(() => closeReply(ctx, replyId))),
 					lost: (state) =>
 						Effect.gen(function* () {
-							yield* tellFailure(turn);
+							yield* tellFailure({ ...turn, replyId });
 							yield* Effect.logWarning({ code: 'ai_chat_reply_lost', ...turn, state });
 						})
 				});
 				return null;
 			})
 		),
-		FunctionImpl.make(replies, 'recordCharge', (turn) =>
+		FunctionImpl.make(replies, 'recordCharge', ({ replyId }) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
-				yield* Effect.promise(() => markCharged(ctx, turn));
+				yield* Effect.promise(() => markCharged(ctx, replyId));
 				return null;
 			})
 		),
@@ -72,9 +75,9 @@ export default GroupImpl.make(replies).pipe(
 				return null;
 			})
 		),
-		FunctionImpl.make(replies, 'tellFailure', (turn) =>
+		FunctionImpl.make(replies, 'tellFailure', (args) =>
 			Effect.gen(function* () {
-				yield* tellFailure(turn);
+				yield* tellFailure(args);
 				return null;
 			})
 		)

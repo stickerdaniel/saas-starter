@@ -36,7 +36,7 @@ import { listMessagesForThread } from '../support/messageListing';
 import { aiChatAgent } from './agent';
 import { AI_CHAT_ERROR_CODES } from './errors';
 import messages from './messages.spec';
-import { openReply, REPLY_CHECK_DELAY, REPLY_CHECKS } from './openReplies';
+import { startReply } from './openReplies';
 import { ownedAiChatThread } from './ownership';
 import { aiChatRateLimiter } from './rateLimit';
 import type { AIResponseArgsSchema, SendMessageArgsSchema } from './schemas';
@@ -114,8 +114,6 @@ function aiReady(check: () => void) {
 	}
 }
 
-const turnOf = ({ threadId, promptMessageId }: ReplyArgs) => ({ threadId, promptMessageId });
-
 async function refundCounted(args: ReplyArgs, usageCounted: boolean) {
 	if (args.userId && usageCounted) {
 		await refundUsage({ customerId: args.userId, featureId: 'ai_chat_messages' });
@@ -169,7 +167,9 @@ async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<'settle
 		await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
 		return 'settled';
 	}
-	if (usageCounted) await ctx.runMutation(internal.aiChat.replies.recordCharge, turnOf(args));
+	if (usageCounted && args.replyId) {
+		await ctx.runMutation(internal.aiChat.replies.recordCharge, { replyId: args.replyId });
+	}
 	return 'generate';
 }
 
@@ -187,7 +187,7 @@ async function streamReply(ctx: ConvexActionCtx, args: ReplyArgs): Promise<Strea
 				...silence.callOptions,
 				promptMessageId: args.promptMessageId,
 				prepareStep: prepareToolErrorRedactionStep,
-				experimental_transform: toolErrorRedactionTransform,
+				experimental_transform: [silence.watchParts, toolErrorRedactionTransform],
 				onError: ({ error }) => {
 					streamFailure ??= { error };
 				}
@@ -208,8 +208,15 @@ async function streamReply(ctx: ConvexActionCtx, args: ReplyArgs): Promise<Strea
 	return { failure, text, models: sink.collect() };
 }
 
-async function reportFailure(ctx: ConvexActionCtx, args: ReplyArgs): Promise<void> {
-	await ctx.runMutation(internal.aiChat.replies.tellFailure, turnOf(args));
+async function reportFailure(
+	ctx: ConvexActionCtx,
+	{ threadId, promptMessageId, replyId }: ReplyArgs
+): Promise<void> {
+	await ctx.runMutation(internal.aiChat.replies.tellFailure, {
+		threadId,
+		promptMessageId,
+		replyId
+	});
 }
 
 async function storeReplyPreview(ctx: ConvexActionCtx, args: ReplyArgs, text: string) {
@@ -317,21 +324,11 @@ export default GroupImpl.make(messages).pipe(
 					saveUserMessage(ctx, args, fileParts, userId, record)
 				);
 
-				const scheduler = yield* Scheduler;
-				const turn = { threadId: args.threadId, promptMessageId: saved.messageId };
-				const jobId = yield* scheduler.runAfter(
-					Duration.zero,
-					refs.internal.aiChat.messages.createAIResponse,
-					{ ...turn, userId }
+				yield* Effect.promise(() =>
+					startReply(ctx, { threadId: args.threadId, promptMessageId: saved.messageId }, userId)
 				);
-				yield* Effect.promise(() => openReply(ctx, record, { ...turn, jobId }));
-				yield* scheduler.runAfter(REPLY_CHECK_DELAY, refs.internal.aiChat.replies.check, {
-					...turn,
-					jobId,
-					checksLeft: REPLY_CHECKS
-				});
 				if (isFirstMessage && args.prompt.trim().length > 0) {
-					yield* scheduler.runAfter(
+					yield* (yield* Scheduler).runAfter(
 						Duration.zero,
 						refs.internal.aiChat.titles.generateThreadTitle,
 						{ threadId: args.threadId, prompt: args.prompt, userId }

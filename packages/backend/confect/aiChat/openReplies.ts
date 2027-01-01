@@ -1,60 +1,47 @@
 import * as Duration from 'effect/Duration';
-import type { Doc } from '../../convex/_generated/dataModel';
+import { internal } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
 import type { MutationCtx } from '../../convex/_generated/server';
 import { readTurnRows } from '../replyTurns';
 
-type Thread = Doc<'aiChatThreads'>;
-type OpenReply = NonNullable<Thread['openReplies']>[number];
+type ReplyId = Id<'aiChatOpenReplies'>;
 type Turn = { threadId: string; promptMessageId: string };
 
 export const REPLY_CHECK_DELAY = Duration.seconds(30);
-export const REPLY_CHECKS = 36;
+const REPLY_CHECKS = 36;
 
-const findThread = (ctx: MutationCtx, threadId: string) =>
-	ctx.db
-		.query('aiChatThreads')
-		.withIndex('by_thread', (q) => q.eq('threadId', threadId))
-		.first();
-
-export async function openReply(
-	ctx: MutationCtx,
-	thread: Thread,
-	{ jobId, promptMessageId }: Omit<OpenReply, 'usageCounted'>
-) {
-	await ctx.db.patch('aiChatThreads', thread._id, {
-		openReplies: [...(thread.openReplies ?? []), { jobId, promptMessageId, usageCounted: false }]
+export async function startReply(ctx: MutationCtx, turn: Turn, userId: string) {
+	const replyId = await ctx.db.insert('aiChatOpenReplies', { userId, usageCounted: false });
+	const jobId = await ctx.scheduler.runAfter(0, internal.aiChat.messages.createAIResponse, {
+		...turn,
+		userId,
+		replyId
 	});
-}
-
-export async function markCharged(ctx: MutationCtx, turn: Turn) {
-	const thread = await findThread(ctx, turn.threadId);
-	if (!thread?.openReplies) return;
-	await ctx.db.patch('aiChatThreads', thread._id, {
-		openReplies: thread.openReplies.map((reply) =>
-			reply.promptMessageId === turn.promptMessageId ? { ...reply, usageCounted: true } : reply
-		)
-	});
-}
-
-export async function closeReply(
-	ctx: MutationCtx,
-	turn: Turn
-): Promise<(OpenReply & { userId: string }) | undefined> {
-	const thread = await findThread(ctx, turn.threadId);
-	const closed = thread?.openReplies?.find(
-		(reply) => reply.promptMessageId === turn.promptMessageId
+	await ctx.scheduler.runAfter(
+		Duration.toMillis(REPLY_CHECK_DELAY),
+		internal.aiChat.replies.check,
+		{ ...turn, replyId, jobId, checksLeft: REPLY_CHECKS }
 	);
-	if (!thread || !closed) return undefined;
-	await ctx.db.patch('aiChatThreads', thread._id, {
-		openReplies: thread.openReplies?.filter((reply) => reply !== closed)
-	});
-	return { ...closed, userId: thread.userId };
 }
 
-export async function hasAnswer(ctx: MutationCtx, turn: Turn) {
+export async function markCharged(ctx: MutationCtx, replyId: ReplyId) {
+	if (await ctx.db.get('aiChatOpenReplies', replyId)) {
+		await ctx.db.patch('aiChatOpenReplies', replyId, { usageCounted: true });
+	}
+}
+
+export async function closeReply(ctx: MutationCtx, replyId: ReplyId) {
+	const reply = await ctx.db.get('aiChatOpenReplies', replyId);
+	if (reply) await ctx.db.delete('aiChatOpenReplies', replyId);
+	return reply;
+}
+
+export async function hasAnswerSince(ctx: MutationCtx, turn: Turn, openedAt: number) {
 	const [latest] = await readTurnRows(ctx, turn);
 	return (
-		latest?.status === 'success' &&
+		latest !== undefined &&
+		latest._creationTime >= openedAt &&
+		latest.status === 'success' &&
 		latest.message?.role === 'assistant' &&
 		!latest.tool &&
 		Boolean(latest.text?.trim())
