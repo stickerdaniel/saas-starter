@@ -88,17 +88,18 @@ export async function syncUserProfile(
 	for (const supportThread of page) {
 		const followsAccount =
 			args.previousEmail !== undefined && supportThread.notificationEmail === args.previousEmail;
+		const notificationEmail = followsAccount ? args.userEmail : supportThread.notificationEmail;
 		await ctx.db.patch('supportThreads', supportThread._id, {
 			userName: args.userName,
 			userEmail: args.userEmail,
-			...(followsAccount ? { notificationEmail: args.userEmail } : {}),
+			...(followsAccount ? { notificationEmail } : {}),
 			searchText: buildSupportSearchText({
 				title: supportThread.title,
 				summary: supportThread.summary,
 				lastMessage: supportThread.lastMessage,
 				userName: args.userName,
 				userEmail: args.userEmail,
-				notificationEmail: supportThread.notificationEmail
+				notificationEmail
 			})
 		});
 	}
