@@ -27,6 +27,7 @@ if (usesLocalTestBackend()) provideLocalTestSecret();
 // See e2e/utils/site-url.ts for why PUBLIC_SITE_URL is deliberately ignored locally.
 const baseURL = resolveSiteUrl();
 const isCI = !!process.env.CI;
+const workers = isCI ? 4 : 1;
 const lane = process.env.E2E_LANE || 'full';
 if (!['full', 'public', 'exclusive'].includes(lane))
 	throw new Error('E2E_LANE must be full, public or exclusive');
@@ -84,7 +85,7 @@ export default defineConfig<object, WorkerAccountOptions>({
 	 * accounts of its own (e2e/utils/test.ts), and the specs that read other
 	 * specs' rows without an owner filter run in chromium-serial after every
 	 * writer. The local dev:test stack keeps one worker. */
-	workers: isCI ? 4 : 1,
+	workers,
 	/* CI runs against an ephemeral CF preview whose cold start + Convex WebSocket
 	 * boot can make a page take >10s to hydrate. Give each test generous headroom
 	 * so a slow-but-functional preview does not cascade into auth-setup timeouts. */
@@ -146,15 +147,17 @@ export default defineConfig<object, WorkerAccountOptions>({
 				use: { ...devices['Desktop Chrome'] },
 				testMatch: '**/unauthenticated-redirect.spec.ts'
 			},
-			// Global readers. The dependencies start this project only after every
-			// writing project has finished; project-level `workers` alone would only
-			// cap concurrency inside this project, not order it after the others.
+			// Global readers, last in this list. One worker runs the projects in list
+			// order. Several workers need the dependencies to start this project only
+			// after every writing project has finished; project-level `workers` caps
+			// concurrency inside this project alone. Playwright runs a dependency
+			// whole, whatever a file filter names, so one worker goes without them.
 			{
 				name: 'chromium-serial',
 				use: { ...devices['Desktop Chrome'], signedInAs: 'admin' },
 				testMatch: serialSpecs,
 				workers: 1,
-				dependencies: ['chromium', 'chromium-admin', 'chromium-signout']
+				dependencies: workers > 1 ? ['chromium', 'chromium-admin', 'chromium-signout'] : []
 			}
 		] satisfies E2EProject[]
 	).filter(

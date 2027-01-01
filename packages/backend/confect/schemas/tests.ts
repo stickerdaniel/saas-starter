@@ -99,7 +99,8 @@ export const CreateAnonymousSupportThreadArgs = Schema.Struct({
 	anonymousUserId: Schema.String,
 	title: Schema.optionalKey(Schema.String),
 	pageUrl: Schema.optionalKey(Schema.String),
-	count: Schema.optionalKey(Schema.Number)
+	count: Schema.optionalKey(Schema.Number),
+	isHandedOff: Schema.optionalKey(Schema.Boolean)
 });
 export const CreateAnonymousSupportThreadReturns = Schema.Struct({
 	threadIds: Schema.Array(Schema.String),

@@ -36,7 +36,10 @@ function start(server: string) {
 	writeFileSync(path.join(cwd, 'server.ts'), server);
 	mkdirSync(path.join(cwd, '.convex'));
 	writeFileSync(testBackendExitFile(cwd), 'the crash of an earlier run');
+	return startIn(cwd);
+}
 
+function startIn(cwd: string) {
 	const { __VARLOCK_ENV: _blob, ...env } = process.env;
 	const source = `
 		const { runTestServer } = await import(${JSON.stringify(MODULE)});
@@ -51,7 +54,9 @@ function start(server: string) {
 		([[code], stdout, stderr]) => ({ code, stdout, stderr })
 	);
 	return {
+		cwd,
 		ended,
+		stop: () => process.kill(-child.pid!, 'SIGKILL'),
 		log: () => readFileSync(testServerLogFile(cwd), 'utf8'),
 		recorded: () =>
 			existsSync(testBackendExitFile(cwd))
@@ -96,6 +101,25 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 		expect(code).not.toBe(0);
 		expect(stderr).toContain('done early');
 		expect(server.recorded()).toBe('The test server exited with code 0');
+	});
+
+	it('leaves the server of a run that is still going alone', async () => {
+		const first = start(`
+			setInterval(() => {}, 1_000);
+			console.log(${JSON.stringify(READY)});`);
+		await vi.waitFor(() => expect(first.log()).toContain(READY), { timeout: 30_000 });
+		try {
+			writeFileSync(path.join(first.cwd, 'server.ts'), 'process.exit(3);');
+			const { code, stderr } = await startIn(first.cwd).ended;
+
+			expect(code).toBe(1);
+			expect(stderr).toContain('Another E2E run in this checkout has its test server running');
+			expect(first.log()).toContain(READY);
+			expect(first.recorded()).toBeUndefined();
+		} finally {
+			first.stop();
+			await first.ended;
+		}
 	});
 
 	it.skipIf(process.platform === 'win32')(

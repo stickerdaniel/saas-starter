@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { redactSensitiveConfig } from 'varlock/env';
+import { withCheckoutLock } from '@repo/backend/scripts/checkout-lock.ts';
 import {
 	clearTestBackendExit,
 	recordTestBackendExit,
@@ -19,13 +20,37 @@ const LAST_OUTPUT_MS = 500;
  * Runs the server of a local Playwright run. Playwright prints its stderr as it comes. Its stdout
  * goes only to a log file, until the server exits on its own: then the last lines follow on
  * stderr, and the run learns of the exit.
+ *
+ * The server of a second run in the same checkout would stop the backend of the first one and
+ * overwrite its log and URL files, so it does not start while another one is running.
  */
 export async function runTestServer(
-	[file, ...args]: readonly [string, ...string[]],
+	command: readonly [string, ...string[]],
 	cwd = process.cwd()
 ): Promise<number> {
+	const state = path.dirname(testServerLogFile(cwd));
+	mkdirSync(state, { recursive: true });
+	const taken = new AbortController();
+	try {
+		return await withCheckoutLock(state, () => superviseServer(command, cwd), {
+			onWait: () => taken.abort(),
+			signal: taken.signal
+		});
+	} catch (error) {
+		if (error !== taken.signal.reason) throw error;
+		console.error(
+			'Another E2E run in this checkout has its test server running. ' +
+				'Wait until it ends. If that run was killed, stop its server as e2e/README.md describes.'
+		);
+		return 1;
+	}
+}
+
+async function superviseServer(
+	[file, ...args]: readonly [string, ...string[]],
+	cwd: string
+): Promise<number> {
 	const logFile = testServerLogFile(cwd);
-	mkdirSync(path.dirname(logFile), { recursive: true });
 	writeFileSync(logFile, '');
 	clearTestBackendExit(cwd);
 

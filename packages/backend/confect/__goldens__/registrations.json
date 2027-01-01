@@ -1759,11 +1759,12 @@
 			"createAnonymousSupportThread": [
 				"public",
 				"mutation",
-				"954ab80635668c02",
+				"c7051f4b88b03121",
 				"88adde7cdb7c8e9f",
 				{
 					"anonymousUserId": "required",
 					"count": "optional",
+					"isHandedOff": "optional",
 					"pageUrl": "optional",
 					"secret": "required",
 					"title": "optional"
