@@ -310,6 +310,53 @@ describe('legacy support id', () => {
 	});
 });
 
+describe('a support link of a conversation from elsewhere', () => {
+	const openLink = async () => {
+		const setContext = vi.spyOn(supportContext, 'set');
+		state.urlState.support = 'open';
+		state.urlState.thread = 'thread-from-link';
+		await mountSupport();
+		return setContext.mock.calls[0]![0].navigation;
+	};
+	const signInVisitor = () => {
+		state.auth.isVisitor = true;
+		state.session = { user: { id: 'visitor-1', isAnonymous: true } };
+	};
+
+	beforeEach(() => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+	});
+
+	it.each(['SUPPORT_THREAD_NOT_FOUND', 'SUPPORT_THREAD_FORBIDDEN'])(
+		'is refused on the overview when the backend answers %s',
+		async (code) => {
+			signInVisitor();
+			vi.mocked(client.query).mockRejectedValue(new ConvexError({ code }));
+			const navigation = await openLink();
+
+			await vi.waitFor(() => expect(navigation.linkRefused).toBe(true));
+			expect(navigation.currentView).toBe('overview');
+			expect(state.urlState.thread).toBe('');
+		}
+	);
+
+	it('is refused for a browser without a session', async () => {
+		const navigation = await openLink();
+
+		await vi.waitFor(() => expect(navigation.linkRefused).toBe(true));
+		expect(client.query).not.toHaveBeenCalled();
+	});
+
+	it('is not refused when the answer never came', async () => {
+		signInVisitor();
+		vi.mocked(client.query).mockRejectedValue(new Error('offline'));
+		const navigation = await openLink();
+
+		await vi.waitFor(() => expect(state.urlState.thread).toBe(''));
+		expect(navigation.linkRefused).toBe(false);
+	});
+});
+
 describe('customer support diagnostics', () => {
 	// Carried by every rejected operation below; no console argument may reveal it.
 	const secret = 'provider-secret-5a';

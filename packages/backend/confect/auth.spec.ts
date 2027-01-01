@@ -44,6 +44,30 @@ export default GroupSpec.make()
 	)
 	.addFunction(
 		FunctionSpec.internalMutation({
+			name: 'requestEmailChange',
+			args: () => ({
+				sessionToken: Schema.String,
+				newEmail: Schema.String,
+				locale: Schema.String
+			}),
+			returns: () => Schema.NullOr(Schema.Literal('EMAIL_CHANGE_NOT_ALLOWED'))
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'commitEmailChange',
+			args: () => ({ token: Schema.String, callerId: Schema.NullOr(Schema.String) }),
+			returns: () =>
+				Schema.Union([
+					Schema.Struct({
+						rejection: Schema.Literals(['INVALID_TOKEN', 'OTHER_ACCOUNT', 'USER_ALREADY_EXISTS'])
+					}),
+					Schema.Struct({ step: Schema.Literals(['approval', 'confirmation']) })
+				])
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
 			name: 'revokeSessions',
 			args: () => ({
 				userId: Schema.String,

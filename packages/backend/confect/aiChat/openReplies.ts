@@ -13,7 +13,9 @@ export type ScheduleReply = (
 ) => Promise<Id<'_scheduled_functions'>>;
 
 export const REPLY_CHECK_DELAY = Duration.seconds(30);
-const REPLY_CHECKS = 36;
+// The checks outlast the longest Convex runtime action (30 minutes), so a reply
+// that still runs at the last one has ended from outside.
+const REPLY_CHECKS = 62;
 const MOST_OPEN_REPLIES = 50;
 
 const scheduleModelReply: ScheduleReply = (ctx, args) =>

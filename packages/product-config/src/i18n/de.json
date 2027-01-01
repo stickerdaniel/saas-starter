@@ -491,7 +491,6 @@
 			"email_change_failed": "E-Mail konnte nicht geändert werden",
 			"email_not_verified": "Deine E-Mail-Adresse ist noch nicht bestätigt. Wir haben dir einen neuen Bestätigungslink geschickt. Öffne ihn, um die Anmeldung abzuschließen.",
 			"email_same_as_current": "Neue E-Mail muss sich von der aktuellen E-Mail unterscheiden",
-			"email_updated": "E-Mail erfolgreich aktualisiert",
 			"email_verification_sent": "Bestätigungs-E-Mail wurde an deine aktuelle Adresse gesendet. Schau in deinen Posteingang, um die Änderung zu bestätigen.",
 			"generic_error": "Ein Fehler ist aufgetreten. Versuch es noch mal.",
 			"impersonation_not_allowed": "Während der Identitätsübernahme kann kein Passwort eingerichtet werden.",
@@ -655,6 +654,37 @@
 				"title": "Die Einladung konnte nicht geladen werden",
 				"description": "Lade die Seite neu, um es erneut zu versuchen."
 			}
+		},
+		"email_change": {
+			"approval": {
+				"title": "Neue Adresse freigeben",
+				"description": "Dein Konto behält die aktuelle Adresse, bis du die Änderung freigibst und die neue Adresse bestätigst.",
+				"button": "Änderung freigeben"
+			},
+			"confirmation": {
+				"title": "Neue Adresse bestätigen",
+				"description": "Nach der Bestätigung meldest du dich mit dieser Adresse an.",
+				"button": "Adresse bestätigen"
+			},
+			"approved": {
+				"title": "Änderung freigegeben",
+				"description": "Wir haben einen Link an deine neue Adresse geschickt. Öffne ihn, um die Änderung abzuschließen."
+			},
+			"changed": {
+				"title": "E-Mail-Adresse geändert",
+				"description": "Melde dich ab jetzt mit deiner neuen Adresse an."
+			},
+			"failed": {
+				"title": "Dieser Link gilt nicht mehr",
+				"description": "Er ist abgelaufen, wurde schon benutzt oder ersetzt. In den Einstellungen siehst du deine aktuelle Adresse und kannst die Änderung neu starten."
+			},
+			"taken": {
+				"title": "Diese Adresse ist schon vergeben",
+				"description": "Ein anderes Konto benutzt sie. Deine E-Mail-Adresse bleibt gleich."
+			},
+			"other_account": "Du bist mit einem anderen Konto angemeldet. Melde dich dort ab und versuch es noch mal.",
+			"not_sent": "Das hat nicht geklappt, und nichts wurde geändert. Versuch es gleich noch mal.",
+			"settings": "Zu den Einstellungen"
 		}
 	},
 	"backend": {
@@ -683,6 +713,11 @@
 			"due_today": "Heute fällig",
 			"due_next_cycle": "Fällig am {date}",
 			"proration_details": "Der Betrag ist anteilig für den Rest des laufenden Abrechnungszeitraums berechnet."
+		},
+		"upgrade": {
+			"done": "Du hast jetzt Pro.",
+			"ai_messages_left": "Noch {count, plural, one {# KI-Nachricht} other {# KI-Nachrichten}} in diesem Monat.",
+			"pending": "Dein Tarif hat sich noch nicht geändert. Falls du gerade bezahlt hast, lade die Seite in einer Minute neu."
 		}
 	},
 	"chat": {
@@ -845,7 +880,8 @@
 			"footer": "Du erhältst diese E-Mail, weil du eine offene Support-Anfrage hast.",
 			"preview": "{adminName} hat auf deine Support-Anfrage geantwortet",
 			"reply_hint": "Um zu antworten, öffne die Support-Unterhaltung. Antworten auf diese E-Mail werden deiner Anfrage nicht hinzugefügt.",
-			"title": "Neue Antwort auf deine Anfrage"
+			"title": "Neue Antwort auf deine Anfrage",
+			"attachments": "Die Anhänge findest du in der Unterhaltung."
 		},
 		"badge": {
 			"alert": "Warnung",
@@ -1045,7 +1081,9 @@
 			"ticket_new": "Neues Support-Ticket von {userName}",
 			"ticket_reopened": "Support-Ticket wiedereröffnet von {userName}",
 			"verify": "E-Mail-Adresse bestätigen",
-			"organization_invitation": "{inviterName} hat dich zu {organizationName} eingeladen"
+			"organization_invitation": "{inviterName} hat dich zu {organizationName} eingeladen",
+			"change_approval": "Neue E-Mail-Adresse freigeben",
+			"change_confirmation": "Neue E-Mail-Adresse bestätigen"
 		},
 		"verification": {
 			"button": "E-Mail bestätigen",
@@ -1064,6 +1102,22 @@
 			"button": "Einladung annehmen",
 			"expiry": "Diese Einladung läuft in {hours} Stunden ab.",
 			"disclaimer": "Falls du diese Einladung nicht erwartet hast, kannst du diese E-Mail ignorieren."
+		},
+		"change_approval": {
+			"title": "Neue E-Mail-Adresse freigeben",
+			"description": "Klick auf den Button unten, um die Änderung freizugeben",
+			"preview": "Gib deine neue E-Mail-Adresse frei",
+			"intro": "Die E-Mail-Adresse deines Kontos soll in {newEmail} geändert werden.",
+			"button": "Änderung freigeben",
+			"disclaimer": "Falls du das nicht warst, ignoriere diese E-Mail und ändere dein Passwort. Deine E-Mail-Adresse bleibt gleich."
+		},
+		"change_confirmation": {
+			"title": "Neue E-Mail-Adresse bestätigen",
+			"description": "Klick auf den Button unten, um diese E-Mail-Adresse zu bestätigen",
+			"preview": "Bestätige deine neue E-Mail-Adresse",
+			"intro": "Diese Adresse wurde als neue E-Mail-Adresse eines Kontos eingetragen. Bestätige sie, um die Änderung abzuschließen.",
+			"button": "Adresse bestätigen",
+			"disclaimer": "Falls du das nicht angefordert hast, kannst du diese E-Mail ignorieren."
 		}
 	},
 	"error_page": {
@@ -1232,6 +1286,10 @@
 			"accept_invitation": {
 				"title": "Einladung annehmen",
 				"description": "Tritt einer Organisation bei, zu der du eingeladen wurdest."
+			},
+			"email_change": {
+				"title": "E-Mail-Adresse ändern",
+				"description": "Gib die neue E-Mail-Adresse deines Kontos frei oder bestätige sie."
 			}
 		},
 		"contact": {
@@ -1390,7 +1448,7 @@
 			"description": "Aktualisiere deine E-Mail-Adresse für Kontobenachrichtigungen und Anmeldung.",
 			"error_title": "Fehler",
 			"new_email_label": "Neue E-Mail-Adresse",
-			"not_verified_description": "Deine aktuelle E-Mail ist nicht verifiziert. Die neue E-Mail wird sofort ohne Verifizierung aktualisiert.",
+			"not_verified_description": "Bestätige zuerst deine aktuelle Adresse. Danach kannst du sie hier ändern.",
 			"not_verified_title": "E-Mail nicht verifiziert",
 			"placeholder": "Neue E-Mail-Adresse eingeben",
 			"title": "E-Mail-Adresse",
@@ -1660,7 +1718,8 @@
 		"thread": {
 			"load_error": "Unterhaltungen konnten nicht geladen werden. Versuch es später noch mal.",
 			"new_conversation": "Neue Unterhaltung",
-			"unread_reply": "Ungelesene Support-Antwort"
+			"unread_reply": "Ungelesene Support-Antwort",
+			"other_browser": "Melde dich an oder öffne diese Unterhaltung in dem Browser, in dem du sie gestartet hast."
 		},
 		"time": {
 			"days_ago": "vor {days} Tagen",

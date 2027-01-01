@@ -164,3 +164,23 @@ export async function refundUsage({
 	console.error({ code: 'autumn_refund_failed', feature: featureId, cause: failure.cause });
 	return failure;
 }
+
+/**
+ * Writes the address Autumn bills to. `retry` means Autumn may take the same
+ * write later; a customer Autumn does not know yet is `failed` and gets the new
+ * address when it is created.
+ */
+export async function updateCustomerEmail(
+	customerId: string,
+	email: string
+): Promise<'updated' | 'retry' | 'failed'> {
+	const result = await postAutumn(
+		`/customers/${encodeURIComponent(customerId)}`,
+		{ email },
+		async () => null
+	);
+	if (result.kind === 'ok') return 'updated';
+	if (result.kind === 'unconfigured') return 'failed';
+	console.warn({ code: 'autumn_customer_email_failed', cause: result.cause });
+	return result.kind === 'unavailable' || result.cause === 'rate_limited' ? 'retry' : 'failed';
+}

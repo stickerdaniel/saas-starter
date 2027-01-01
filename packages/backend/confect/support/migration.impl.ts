@@ -80,6 +80,7 @@ async function moveThreads(ctx: ConvexMutationCtx, fromId: string, to: NewOwner)
 			threadId: supportThread.threadId,
 			patch: { userId: to.id }
 		});
+		const notificationEmail = supportThread.notificationEmail || to.userEmail;
 		await ctx.db.patch('supportThreads', supportThread._id, {
 			userId: to.id,
 			userName: to.userName,
@@ -89,9 +90,10 @@ async function moveThreads(ctx: ConvexMutationCtx, fromId: string, to: NewOwner)
 				summary: supportThread.summary,
 				lastMessage: supportThread.lastMessage,
 				userName: to.userName,
-				userEmail: to.userEmail
+				userEmail: to.userEmail,
+				notificationEmail
 			}),
-			notificationEmail: supportThread.notificationEmail || to.userEmail,
+			notificationEmail,
 			updatedAt: Date.now()
 		});
 		migratedCount++;

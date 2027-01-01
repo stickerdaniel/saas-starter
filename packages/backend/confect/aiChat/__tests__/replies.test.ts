@@ -218,6 +218,11 @@ async function openChat() {
 	};
 }
 
+const lostReplies = () =>
+	[console.info, console.warn, console.error, console.log]
+		.flatMap((method) => vi.mocked(method).mock.calls)
+		.filter((call) => JSON.stringify(call).includes('ai_chat_reply_lost')).length;
+
 const notice = { text: FAILED, notice: AI_CHAT_GENERATION_FAILED_NOTICE };
 
 beforeEach(() => {
@@ -241,7 +246,7 @@ beforeEach(() => {
 			return new Response(null, { status: 204 });
 		})
 	);
-	for (const method of ['info', 'warn', 'error'] as const) {
+	for (const method of ['info', 'warn', 'error', 'log'] as const) {
 		vi.spyOn(console, method).mockImplementation(() => {});
 	}
 });
@@ -277,16 +282,19 @@ describe('an AI chat reply', () => {
 		expect(refunds).toBe(1);
 	});
 
-	it('keeps a long reply that goes on producing text', async () => {
+	it.each([
+		[4, 6],
+		[20, 30]
+	])('keeps a reply that produces text for %i minutes', async (_, pieces) => {
 		const chat = await openChat();
-		script = { ...HEALTHY, pieces: 6, pause: 40 * SECOND };
+		script = { ...HEALTHY, pieces, pause: 40 * SECOND };
 		await chat.send('Hi');
 
-		await chat.pass(300);
+		await chat.pass(pieces * 40 + 60);
 
 		const replies = await chat.replies();
 		expect(replies).toHaveLength(1);
-		expect(replies[0]?.text).toContain('Piece 6.');
+		expect(replies[0]?.text).toContain(`Piece ${pieces}.`);
 		expect(refunds).toBe(0);
 	});
 
@@ -299,11 +307,23 @@ describe('an AI chat reply', () => {
 
 		await chat.pass(35);
 		expect(await chat.replies()).toEqual([notice]);
+		expect(lostReplies()).toBe(1);
 
 		await chat.send('Again');
 		await chat.pass(70);
 		expect(await chat.replies()).toEqual([notice, { text: 'Piece 1. ', notice: undefined }]);
 		expect(refunds).toBe(1);
+	});
+
+	it('is logged as lost only when its action could not tell', async () => {
+		const chat = await openChat();
+		script = { ...HEALTHY, fails: true };
+		await chat.send('Hi');
+
+		await chat.pass(70);
+
+		expect(await chat.replies()).toEqual([notice]);
+		expect(lostReplies()).toBe(0);
 	});
 
 	it('stays as delivered when its action fails afterwards', async () => {

@@ -38,10 +38,6 @@ vi.mock('./helpers', async (importOriginal) => ({
 
 vi.mock('../credentialAccounts', () => ({ hasUsablePassword: vi.fn(() => true) }));
 
-vi.mock('../support/notificationPreferences', () => ({
-	shouldSendNotification: vi.fn(() => true)
-}));
-
 vi.mock('../env', () => ({ requireEnv: vi.fn(() => 'https://app.example.com') }));
 
 vi.mock('../i18n/translations', () => ({
@@ -71,12 +67,10 @@ vi.mock('../../convex/_generated/api', () => ({
 	}
 }));
 
-import { shouldSendNotification } from '../support/notificationPreferences';
 import { hasUsablePassword } from '../credentialAccounts';
 import { renderPasswordResetEmail } from './templates';
 import { passwordLinkPurpose } from '../utils/passwordLinkPurpose';
 import {
-	sendAdminReplyNotification,
 	sendFounderWelcomeEmail,
 	sendNewTicketAdminNotification,
 	sendNewUserSignupNotification,
@@ -87,8 +81,6 @@ import {
 type RegisteredMutation = {
 	_handler: (ctx: unknown, args: Record<string, unknown>) => Promise<unknown>;
 };
-
-const shouldSendNotificationMock = shouldSendNotification as unknown as ReturnType<typeof vi.fn>;
 
 const immediateSendCases = [
 	[
@@ -107,17 +99,6 @@ const immediateSendCases = [
 			email: 'user@example.com',
 			resetUrl: 'https://app.example.com/reset',
 			userId: 'user_1'
-		}
-	],
-	[
-		'sendAdminReplyNotification',
-		sendAdminReplyNotification,
-		{
-			supportThreadId: 'support_thread_1',
-			email: 'user@example.com',
-			adminName: 'Admin',
-			messagePreview: 'Reply',
-			threadId: 'thread_1'
 		}
 	],
 	[
@@ -158,7 +139,6 @@ describe('email send provider preflights', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		getEmailDeliveryConfiguration.mockReturnValue(readyEmailConfiguration());
-		shouldSendNotificationMock.mockReturnValue(true);
 		sendEmail.mockResolvedValue('email_1');
 	});
 
@@ -318,114 +298,6 @@ describe('email send provider preflights', () => {
 		});
 	});
 
-	it('rechecks the admin reply cooldown before enqueueing', async () => {
-		shouldSendNotificationMock.mockReturnValue(false);
-		const patch = vi.fn();
-		const runQuery = vi.fn();
-		const ctx = {
-			db: {
-				get: vi.fn().mockResolvedValue({ notificationSentAt: Date.now() }),
-				patch
-			},
-			runQuery
-		};
-
-		expect(
-			await (sendAdminReplyNotification as unknown as RegisteredMutation)._handler(ctx, {
-				supportThreadId: 'support_thread_1',
-				email: 'user@example.com',
-				adminName: 'Admin',
-				messagePreview: 'Reply',
-				threadId: 'thread_1'
-			})
-		).toBeNull();
-		expect(sendEmail).not.toHaveBeenCalled();
-		expect(patch).not.toHaveBeenCalled();
-		expect(runQuery).not.toHaveBeenCalled();
-	});
-
-	it('writes the admin reply cooldown only after the component enqueue returns', async () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date('2026-09-09T00:00:00.000Z'));
-		const patch = vi.fn().mockResolvedValue(undefined);
-		const ctx = {
-			db: {
-				get: vi.fn().mockResolvedValue({ notificationSentAt: undefined }),
-				patch
-			},
-			runQuery: vi.fn().mockResolvedValue({ locale: 'en' })
-		};
-
-		expect(
-			await (sendAdminReplyNotification as unknown as RegisteredMutation)._handler(ctx, {
-				supportThreadId: 'support_thread_1',
-				email: 'user@example.com',
-				adminName: 'Admin',
-				messagePreview: 'Reply',
-				threadId: 'thread_1'
-			})
-		).toBeNull();
-		expect(sendEmail).toHaveBeenCalledTimes(1);
-		expect(patch).toHaveBeenCalledWith('supportThreads', 'support_thread_1', {
-			notificationSentAt: Date.now()
-		});
-		expect(sendEmail.mock.invocationCallOrder[0]).toBeLessThan(patch.mock.invocationCallOrder[0]);
-		vi.useRealTimers();
-	});
-
-	it('does not write the admin reply cooldown when the component enqueue fails', async () => {
-		sendEmail.mockRejectedValueOnce(new Error('enqueue failed'));
-		const patch = vi.fn();
-		const ctx = {
-			db: {
-				get: vi.fn().mockResolvedValue({ notificationSentAt: undefined }),
-				patch
-			},
-			runQuery: vi.fn().mockResolvedValue({ locale: 'en' })
-		};
-
-		await expect(
-			(sendAdminReplyNotification as unknown as RegisteredMutation)._handler(ctx, {
-				supportThreadId: 'support_thread_1',
-				email: 'user@example.com',
-				adminName: 'Admin',
-				messagePreview: 'Reply',
-				threadId: 'thread_1'
-			})
-		).rejects.toThrow('enqueue failed');
-		expect(patch).not.toHaveBeenCalled();
-	});
-
-	it('lets only the successful admin reply enqueue consume the cooldown', async () => {
-		shouldSendNotificationMock.mockImplementation(
-			(email: string | undefined, sentAt: number | undefined) => Boolean(email) && !sentAt
-		);
-		const supportThread: Record<string, unknown> = { notificationSentAt: undefined };
-		const patch = vi.fn(async (_table: string, _id: string, update: Record<string, unknown>) => {
-			Object.assign(supportThread, update);
-		});
-		const ctx = {
-			db: {
-				get: vi.fn().mockResolvedValue(supportThread),
-				patch
-			},
-			runQuery: vi.fn().mockResolvedValue({ locale: 'en' })
-		};
-		const args = {
-			supportThreadId: 'support_thread_1',
-			email: 'user@example.com',
-			adminName: 'Admin',
-			messagePreview: 'Reply',
-			threadId: 'thread_1'
-		};
-
-		await (sendAdminReplyNotification as unknown as RegisteredMutation)._handler(ctx, args);
-		await (sendAdminReplyNotification as unknown as RegisteredMutation)._handler(ctx, args);
-
-		expect(sendEmail).toHaveBeenCalledTimes(1);
-		expect(patch).toHaveBeenCalledTimes(1);
-	});
-
 	it('skips E2E test recipients of new ticket notifications and sends to real ones', async () => {
 		const ctx = { runQuery: vi.fn().mockResolvedValue({ locale: 'en' }) };
 		const args = {
@@ -466,7 +338,9 @@ describe('sendResetPasswordEmail link', () => {
 		[false, 'set']
 	] as const)('words the page for hasPassword=%s as %s', async (hasPassword, expected) => {
 		vi.mocked(hasUsablePassword).mockResolvedValueOnce(hasPassword);
-		const ctx = { runQuery: vi.fn().mockResolvedValue({ locale: 'de' }) };
+		const ctx = {
+			runQuery: vi.fn().mockResolvedValue({ email: 'user@example.com', locale: 'de' })
+		};
 
 		await (sendResetPasswordEmail as unknown as RegisteredMutation)._handler(ctx, {
 			email: 'user@example.com',

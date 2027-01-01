@@ -35,6 +35,7 @@ import supportAgentPromptsTable from "./tables/supportAgentPrompts";
 import supportMessageContextsTable from "./tables/supportMessageContexts";
 import supportNotificationReceiptsTable from "./tables/supportNotificationReceipts";
 import supportRateLimitAlertsTable from "./tables/supportRateLimitAlerts";
+import supportSearchTextMigrationTable from "./tables/supportSearchTextMigration";
 import supportThreadsTable from "./tables/supportThreads";
 import visitorCleanupTable from "./tables/visitorCleanup";
 import visitorSessionDataMigrationTable from "./tables/visitorSessionDataMigration";
@@ -85,6 +86,7 @@ export default defineSchema_({
   supportMessageContexts: Table_.tableDefinition(supportMessageContextsTable),
   supportNotificationReceipts: Table_.tableDefinition(supportNotificationReceiptsTable),
   supportRateLimitAlerts: Table_.tableDefinition(supportRateLimitAlertsTable),
+  supportSearchTextMigration: Table_.tableDefinition(supportSearchTextMigrationTable),
   supportThreads: Table_.tableDefinition(supportThreadsTable),
   visitorCleanup: Table_.tableDefinition(visitorCleanupTable),
   visitorSessionDataMigration: Table_.tableDefinition(visitorSessionDataMigrationTable),

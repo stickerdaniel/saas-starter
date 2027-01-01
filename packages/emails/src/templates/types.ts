@@ -68,13 +68,11 @@ export type OrganizationInvitationEmailData = {
 
 /**
  * Data required to render an admin reply notification email
- * @property adminName - Name of the admin who replied
- * @property messagePreview - Preview text of the admin's message
+ * @property replies - Every reply the customer has not read, oldest first
  * @property deepLink - URL to view the full conversation
  */
 export type AdminReplyNotificationEmailData = {
-	adminName: string;
-	messagePreview: string;
+	replies: Array<{ adminName: string; text: string; hasAttachments: boolean }>;
 	deepLink: string;
 };
 

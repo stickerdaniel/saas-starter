@@ -72,6 +72,7 @@ import type * as support_migration from "../support/migration.js";
 import type * as support_promptStore from "../support/promptStore.js";
 import type * as support_rateLimitAlerts from "../support/rateLimitAlerts.js";
 import type * as support_readState from "../support/readState.js";
+import type * as support_searchTextMigration from "../support/searchTextMigration.js";
 import type * as support_threads from "../support/threads.js";
 import type * as tests from "../tests.js";
 import type * as tours from "../tours.js";
@@ -150,6 +151,7 @@ declare const fullApi: ApiFromModules<{
   "support/promptStore": typeof support_promptStore;
   "support/rateLimitAlerts": typeof support_rateLimitAlerts;
   "support/readState": typeof support_readState;
+  "support/searchTextMigration": typeof support_searchTextMigration;
   "support/threads": typeof support_threads;
   tests: typeof tests;
   tours: typeof tours;

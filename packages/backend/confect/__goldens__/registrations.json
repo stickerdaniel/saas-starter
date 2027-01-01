@@ -641,7 +641,7 @@
 				"internal",
 				"query",
 				"7f3f856a82776c16",
-				"5a07723976f66035",
+				"f4ebe3d95a22fb8c",
 				{ "threadId": "required" }
 			],
 			"listLegacyNotificationClaims": [
@@ -696,7 +696,7 @@
 				"public",
 				"query",
 				"7f3f856a82776c16",
-				"25057c2aee97bf95",
+				"c8aa43bfd187c789",
 				{ "threadId": "required" }
 			],
 			"listAdmins": ["public", "query", "5151b7eb8536aa97", "eb954dfaf3d485de", {}],
@@ -725,7 +725,7 @@
 				"public",
 				"query",
 				"be2dcdbc6890cdad",
-				"8219c9f97217ef37",
+				"49ba71d0517795b8",
 				{
 					"filter": "required",
 					"paginationOpts": "optional",
@@ -933,6 +933,13 @@
 			]
 		},
 		"auth": {
+			"commitEmailChange": [
+				"internal",
+				"mutation",
+				"2e2613d6cb992a67",
+				"75f17e302cdaf3f3",
+				{ "callerId": "required", "token": "required" }
+			],
 			"commitPasswordChange": [
 				"internal",
 				"mutation",
@@ -981,6 +988,13 @@
 				"74234e98afe7498f",
 				{ "model": "required", "newDoc": "required", "oldDoc": "required" }
 			],
+			"requestEmailChange": [
+				"internal",
+				"mutation",
+				"0f7c3b40f04cac84",
+				"479a2615f4c567f8",
+				{ "locale": "required", "newEmail": "required", "sessionToken": "required" }
+			],
 			"revokeSessionTokens": [
 				"internal",
 				"mutation",
@@ -1024,6 +1038,13 @@
 				"c8e09f23e7d414b7",
 				"74234e98afe7498f",
 				{ "errorOnNotFound": "optional", "expand": "optional" }
+			],
+			"syncCustomerEmail": [
+				"internal",
+				"action",
+				"00209d145af94ad5",
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "userId": "required" }
 			]
 		},
 		"capabilities": {
@@ -1161,15 +1182,29 @@
 			"sendAdminReplyNotification": [
 				"internal",
 				"mutation",
-				"6d84d6756f0d3223",
+				"cff6a3090e6acf8f",
 				"bcde375ebd4cbacf",
 				{
-					"adminName": "required",
-					"email": "required",
-					"messagePreview": "required",
+					"adminName": "optional",
+					"email": "optional",
+					"messagePreview": "optional",
 					"pageUrl": "optional",
 					"supportThreadId": "required",
-					"threadId": "required"
+					"threadId": "optional"
+				}
+			],
+			"sendEmailChange": [
+				"internal",
+				"mutation",
+				"89df299f83b6f7e7",
+				"bcde375ebd4cbacf",
+				{
+					"email": "required",
+					"expiryMinutes": "required",
+					"locale": "required",
+					"newEmail": "required",
+					"step": "required",
+					"url": "required"
 				}
 			],
 			"sendFounderWelcomeEmail": [
@@ -1708,6 +1743,17 @@
 				{ "readThroughMessageId": "required", "threadId": "required" }
 			],
 			"unreadAdminReplyCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408", {}]
+		},
+		"support/searchTextMigration": {
+			"runPage": [
+				"internal",
+				"mutation",
+				"fad154dfb9da9fc4",
+				"bcde375ebd4cbacf",
+				{ "cursor": "required", "id": "required" }
+			],
+			"start": ["internal", "mutation", "5151b7eb8536aa97", "016db72088fb47ff", {}],
+			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338", {}]
 		},
 		"support/threads": {
 			"backfillThreadMetadata": [

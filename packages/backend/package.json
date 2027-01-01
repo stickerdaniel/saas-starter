@@ -27,6 +27,7 @@
 		"./confect/env.ts": "./confect/env.ts",
 		"./confect/errorCodecs.ts": "./confect/errorCodecs.ts",
 		"./confect/files/uploadRoute.ts": "./confect/files/uploadRoute.ts",
+		"./confect/schemas/emailChange.ts": "./confect/schemas/emailChange.ts",
 		"./confect/support/errors.ts": "./confect/support/errors.ts",
 		"./confect/utils/anonymousUser.ts": "./confect/utils/anonymousUser.ts",
 		"./confect/utils/chatModel.ts": "./confect/utils/chatModel.ts",

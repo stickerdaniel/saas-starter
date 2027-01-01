@@ -74,7 +74,7 @@ export const EMAIL_TEMPLATES: Record<string, TemplateConfig> = {
 		outputName: 'adminReplyNotification',
 		props: {
 			lang: '__ETA_lang__',
-			messagePreview: '__ETA_messagePreview__',
+			repliesHtml: '__ETA_repliesHtml__',
 			deepLink: '__ETA_deepLink__',
 			badgeText: '__ETA_badgeText__',
 			titleText: '__ETA_titleText__',

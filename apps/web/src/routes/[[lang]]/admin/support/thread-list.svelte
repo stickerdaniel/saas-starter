@@ -19,6 +19,7 @@
 	import { T, getTranslate } from '@tolgee/svelte';
 	import { InfiniteLoader } from 'svelte-infinite';
 	import { page } from '$app/state';
+	import { markdownPreview } from '#lib/chat/markdown-preview.ts';
 	import { getDateFnsLocale } from '#lib/utils/date-fns-locale.js';
 
 	const dateFnsLocale = $derived(getDateFnsLocale(page.data.lang));
@@ -47,6 +48,7 @@
 			awaitingAdminResponse?: boolean;
 			priority?: 'low' | 'medium' | 'high';
 			pageUrl?: string;
+			notificationEmail?: string;
 			createdAt: number;
 			updatedAt: number;
 		};
@@ -408,8 +410,9 @@
 						<div class="flex w-full min-w-0 flex-col gap-2">
 							<AvatarHeading
 								image={thread.userImage}
-								title={thread.lastMessage || $t('admin.support.thread.no_messages')}
-								subtitle={`${thread.userName || thread.userEmail || $t('admin.support.anonymous')}, ${formatDistanceToNow(new Date(thread.lastMessageAt || thread._creationTime), { locale: dateFnsLocale, addSuffix: true })}`}
+								title={markdownPreview(thread.lastMessage) ||
+									$t('admin.support.thread.no_messages')}
+								subtitle={`${thread.userName || thread.userEmail || thread.supportMetadata.notificationEmail || $t('admin.support.anonymous')}, ${formatDistanceToNow(new Date(thread.lastMessageAt || thread._creationTime), { locale: dateFnsLocale, addSuffix: true })}`}
 								fallbackText={thread.userName}
 								bold={false}
 							/>

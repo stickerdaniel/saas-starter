@@ -45,7 +45,8 @@ export default GroupImpl.make(readState).pipe(
 					ctx.db.patch('supportThreads', supportThread._id, {
 						userReadAt: Date.now(),
 						hasUnreadAdminReply: false,
-						unreadAdminReplyCount: 0
+						unreadAdminReplyCount: 0,
+						pendingReplyMail: undefined
 					})
 				);
 				return null;

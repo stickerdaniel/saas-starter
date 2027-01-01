@@ -18,6 +18,7 @@ import type {
 	RenderedEmail
 } from '@repo/emails/src/templates/types.ts';
 import type { RailRole } from '@repo/emails/src/journey-theme.ts';
+import type { EmailChangeStep } from '../schemas/emailChange';
 import { buildJourneyTimeline } from './journeyTimeline';
 import {
 	VERIFICATION_HTML,
@@ -84,6 +85,51 @@ export function renderVerificationEmail(
 	return {
 		html: renderTemplate(VERIFICATION_HTML, data),
 		text: renderTemplate(VERIFICATION_TEXT, textData)
+	};
+}
+
+/**
+ * Renders the two mails of an address change on the verification template: the
+ * approval for the current address, then the confirmation for the new one.
+ */
+export function renderEmailChangeEmail(
+	data: { step: EmailChangeStep; url: string; newEmail: string; expiryMinutes: number },
+	locale: string = DEFAULT_LOCALE
+): RenderedEmail {
+	const baseUrl = getBaseUrl();
+
+	const texts = {
+		badgeText: t(locale, 'email.badge.auth'),
+		...(data.step === 'approval'
+			? {
+					titleText: t(locale, 'email.change_approval.title'),
+					descriptionText: t(locale, 'email.change_approval.description'),
+					previewText: t(locale, 'email.change_approval.preview'),
+					introText: t(locale, 'email.change_approval.intro', { newEmail: data.newEmail }),
+					buttonText: t(locale, 'email.change_approval.button'),
+					disclaimerText: t(locale, 'email.change_approval.disclaimer')
+				}
+			: {
+					titleText: t(locale, 'email.change_confirmation.title'),
+					descriptionText: t(locale, 'email.change_confirmation.description'),
+					previewText: t(locale, 'email.change_confirmation.preview'),
+					introText: t(locale, 'email.change_confirmation.intro'),
+					buttonText: t(locale, 'email.change_confirmation.button'),
+					disclaimerText: t(locale, 'email.change_confirmation.disclaimer')
+				}),
+		expiryText: t(locale, 'email.verification.expiry', { expiryMinutes: data.expiryMinutes })
+	};
+
+	const htmlData = {
+		lang: getValidLocale(locale),
+		verificationUrl: escapeHtml(data.url),
+		baseUrl: escapeHtml(baseUrl),
+		...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, escapeHtml(v)]))
+	};
+
+	return {
+		html: renderTemplate(VERIFICATION_HTML, htmlData),
+		text: renderTemplate(VERIFICATION_TEXT, { verificationUrl: data.url, baseUrl, ...texts })
 	};
 }
 
@@ -190,12 +236,13 @@ export function renderOrganizationInvitationEmail(
 }
 
 export function renderAdminReplyNotificationEmail(
-	adminName: AdminReplyNotificationEmailData['adminName'],
-	messagePreview: AdminReplyNotificationEmailData['messagePreview'],
-	deepLink: AdminReplyNotificationEmailData['deepLink'],
+	{ replies, deepLink }: AdminReplyNotificationEmailData,
 	locale: string = DEFAULT_LOCALE
 ): RenderedEmail {
 	const baseUrl = getBaseUrl();
+	const adminName = replies.at(-1)?.adminName ?? '';
+	const namesEachReply = new Set(replies.map((reply) => reply.adminName)).size > 1;
+	const attachmentsText = t(locale, 'email.admin_reply.attachments');
 
 	const texts = {
 		badgeText: t(locale, 'email.badge.support'),
@@ -206,15 +253,35 @@ export function renderAdminReplyNotificationEmail(
 		replyHintText: t(locale, 'email.admin_reply.reply_hint'),
 		footerText: t(locale, 'email.admin_reply.footer')
 	};
+	const blocks = replies.map((reply) =>
+		[
+			namesEachReply ? `${reply.adminName}:` : '',
+			reply.text,
+			reply.hasAttachments ? attachmentsText : ''
+		].filter(Boolean)
+	);
+	const repliesHtml = blocks
+		.map(
+			(lines, index) =>
+				`<div style="${index === 0 ? '' : 'border-top: 1px solid #e4e4e7; margin-top: 12px; padding-top: 12px;'}">${lines
+					.map((line) => escapeHtml(line).replace(/\r?\n/g, '<br>'))
+					.join('<br>')}</div>`
+		)
+		.join('');
 
 	const data = {
 		lang: getValidLocale(locale),
-		messagePreview: escapeHtml(messagePreview),
+		repliesHtml,
 		deepLink: escapeHtml(deepLink),
 		baseUrl: escapeHtml(baseUrl),
 		...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, escapeHtml(v)]))
 	};
-	const textData = { messagePreview, deepLink, baseUrl, ...texts };
+	const textData = {
+		repliesHtml: blocks.map((lines) => lines.join('\n')).join('\n\n'),
+		deepLink,
+		baseUrl,
+		...texts
+	};
 
 	return {
 		html: renderTemplate(ADMINREPLYNOTIFICATION_HTML, data),

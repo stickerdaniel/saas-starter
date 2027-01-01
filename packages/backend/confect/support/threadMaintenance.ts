@@ -29,7 +29,8 @@ export async function updateThreadMetadata(
 			summary,
 			lastMessage: supportThread.lastMessage,
 			userName: supportThread.userName,
-			userEmail: supportThread.userEmail
+			userEmail: supportThread.userEmail,
+			notificationEmail: supportThread.notificationEmail
 		}),
 		updatedAt: Date.now()
 	});
@@ -49,6 +50,11 @@ const SUPPORT_THREAD_PAGE_MAX_BYTES = 4 * 1024 * 1024;
 /** A range of one user's threads still to rewrite, scheduled as its own transaction. */
 export type SupportThreadRange = { cursor?: string; endCursor?: string };
 
+/**
+ * Writes the owner's name and address to their threads. Answers follow along
+ * where they went to the account address the thread still holds; any other
+ * address is the member's choice.
+ */
 export async function syncUserProfile(
 	ctx: MutationCtx,
 	args: { userId: string; userName?: string; userEmail?: string } & SupportThreadRange
@@ -76,15 +82,21 @@ export async function syncUserProfile(
 	}
 
 	for (const supportThread of page) {
+		const notificationEmail =
+			supportThread.notificationEmail && supportThread.notificationEmail === supportThread.userEmail
+				? args.userEmail
+				: supportThread.notificationEmail;
 		await ctx.db.patch('supportThreads', supportThread._id, {
 			userName: args.userName,
 			userEmail: args.userEmail,
+			notificationEmail,
 			searchText: buildSupportSearchText({
 				title: supportThread.title,
 				summary: supportThread.summary,
 				lastMessage: supportThread.lastMessage,
 				userName: args.userName,
-				userEmail: args.userEmail
+				userEmail: args.userEmail,
+				notificationEmail
 			})
 		});
 	}
@@ -128,6 +140,7 @@ export async function backfillThreadMetadata(
 				summary: agentThread.summary,
 				userName,
 				userEmail,
+				notificationEmail: supportThread.notificationEmail,
 				latestMessage: await getLatestCompletedThreadMessage(ctx, supportThread.threadId)
 			})
 		});

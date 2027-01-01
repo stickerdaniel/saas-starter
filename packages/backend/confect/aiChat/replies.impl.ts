@@ -12,13 +12,14 @@ import replies from './replies.spec';
 import type { ReplyFailureArgsSchema } from './schemas';
 import { saveTerminalNotice } from './terminalNotice';
 
+/** Settles an attempt as failed. False means it was settled or answered before. */
 const tellFailure = ({ replyId, ...turn }: typeof ReplyFailureArgsSchema.Type) =>
 	Effect.gen(function* () {
 		const ctx = yield* MutationCtx;
 		const reply = replyId ? yield* Effect.promise(() => closeReply(ctx, replyId)) : undefined;
-		if (reply === null) return;
+		if (reply === null) return false;
 		const openedAt = Math.floor(reply?._creationTime ?? 0);
-		if (yield* Effect.promise(() => hasAnswerSince(ctx, turn, openedAt))) return;
+		if (yield* Effect.promise(() => hasAnswerSince(ctx, turn, openedAt))) return false;
 		yield* Effect.promise(() =>
 			saveTerminalNotice(
 				ctx,
@@ -29,10 +30,12 @@ const tellFailure = ({ replyId, ...turn }: typeof ReplyFailureArgsSchema.Type) =
 				}
 			)
 		);
-		if (!reply?.usageCounted) return;
-		yield* (yield* Scheduler).runAfter(Duration.zero, refs.internal.aiChat.replies.refund, {
-			userId: reply.userId
-		});
+		if (reply?.usageCounted) {
+			yield* (yield* Scheduler).runAfter(Duration.zero, refs.internal.aiChat.replies.refund, {
+				userId: reply.userId
+			});
+		}
+		return true;
 	});
 
 export default GroupImpl.make(replies).pipe(
@@ -53,7 +56,7 @@ export default GroupImpl.make(replies).pipe(
 					succeeded: MutationCtx.use((ctx) => Effect.promise(() => closeReply(ctx, replyId))),
 					lost: (state) =>
 						Effect.gen(function* () {
-							yield* tellFailure({ ...turn, replyId });
+							if (!(yield* tellFailure({ ...turn, replyId }))) return;
 							yield* Effect.logWarning({ code: 'ai_chat_reply_lost', ...turn, state });
 						})
 				});

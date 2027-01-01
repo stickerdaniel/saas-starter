@@ -6,7 +6,7 @@ const FRESH_SIGN_IN_WINDOW = 5 * 60 * 1000;
 export function passkeyDestination(destination: string, fallback: string): string {
 	const safe = safeAuthDestination(destination, fallback);
 	// An enrollment page cannot be its own continuation, including nested links.
-	return /^\/[a-z]{2}\/(passkey-setup|signin|signup|email-verified|reset-password)(?:[?#]|$)/.test(
+	return /^\/[a-z]{2}\/(passkey-setup|signin|signup|email-change|email-verified|reset-password)(?:[?#]|$)/.test(
 		safe
 	)
 		? fallback

@@ -10,6 +10,8 @@ export class SupportNavigationState {
 	currentView = $state<SupportView>('overview');
 	shouldOpenWidget = $state(false);
 	skipAnimation = $state(false);
+	/** A link named a conversation that the current owner cannot open. */
+	linkRefused = $state(false);
 
 	private onThreadChange?: (threadId: string | null) => void;
 	private revision = 0;
@@ -31,7 +33,12 @@ export class SupportNavigationState {
 		this.currentView = view;
 	}
 
+	refuseLink(): void {
+		this.linkRefused = true;
+	}
+
 	showChat(): void {
+		this.linkRefused = false;
 		this.currentView = 'chat';
 	}
 
