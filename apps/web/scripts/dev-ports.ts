@@ -139,6 +139,12 @@ export function portlessOwnsPort(): boolean {
 	return !!process.env.PORTLESS_SITE_URL && !process.env.E2E_OVERRIDE_SITE_URL;
 }
 
+function listenerCommand(port: number): string {
+	if (process.platform === 'linux') return `ss -ltnp 'sport = :${port}'`;
+	if (process.platform === 'win32') return `Get-NetTCPConnection -LocalPort ${port} -State Listen`;
+	return `lsof -nP -iTCP:${port} -sTCP:LISTEN`;
+}
+
 /**
  * Preflight a deterministic port before spawning Vite with --strictPort. On a
  * collision (another project/worktree hashed to the same port, or a stale
@@ -160,7 +166,7 @@ export async function preflightOrExit(port: number, label: 'dev' | 'dev:test'): 
 	console.error(
 		`\n[${label}] port ${port} is already in use.\n` +
 			`  Another project/worktree may have hashed to the same port, or a stale server is holding it.\n` +
-			`  Find it:  lsof -nP -iTCP:${port} -sTCP:LISTEN\n` +
+			`  Find it:  ${listenerCommand(port)}\n` +
 			`  Override: ${overrideVar}=<port> ${runCmd}\n`
 	);
 	process.exit(1);

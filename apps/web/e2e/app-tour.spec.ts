@@ -105,6 +105,8 @@ test.describe('app tour on a desktop', () => {
 		page,
 		browser
 	}) => {
+		// Two sign-ins and four page loads, which took more than 90 s at load 75 of 32 cores.
+		test.setTimeout(180_000);
 		const account = await freshAccount(page);
 		await openFresh(page, '/en/app/community-chat');
 		expect(await admission(page)).toBe('started');

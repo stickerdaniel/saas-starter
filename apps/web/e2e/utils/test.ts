@@ -267,7 +267,7 @@ export const test = base.extend<ClientErrorFixtures, WorkerAccountFixtures>({
 		// cold route compile: observed 2026-10-15, the sign-in HTML arrived after
 		// 25.7 s, and /app compiles next. Each sign-in gets SIGN_IN_TIMEOUT_MS, the
 		// 90 s it had as a setup project. Locally every worker provisions before its
-		// first test, so a spec that signs in anonymously inside its own 30 s budget
+		// first test, so a spec that signs in anonymously inside its own budget
 		// never meets that compile.
 		{ scope: 'worker', timeout: 180_000, auto: !process.env.CI }
 	],
