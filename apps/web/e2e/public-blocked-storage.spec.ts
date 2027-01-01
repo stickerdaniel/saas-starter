@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { waitForHydration } from './utils/hydration';
 import { test } from './utils/test';
 
 // Cheaper layers rejected because: the failure is a module that reads storage on
@@ -19,7 +20,7 @@ test('the landing hydrates when the browser blocks site storage', async ({ page 
 	});
 
 	await page.goto('/en');
-	await expect(page.locator('#svelte-announcer')).toBeAttached({ timeout: 30_000 });
+	await waitForHydration(page);
 	await page.getByRole('button', { name: 'Open Menu' }).click();
 
 	await expect(page.locator('#marketing-mobile-menu')).toBeVisible();

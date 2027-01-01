@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { browser, dev } from '$app/env';
-	import { beforeNavigate, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
 	import { navigating, page, updated } from '$app/state';
 	import { T, Tolgee, DevTools, TolgeeProvider } from '@tolgee/svelte';
 	import { FormatIcu } from '@tolgee/format-icu';
@@ -141,6 +141,11 @@
 	);
 
 	onNavigate(fadePageNavigation);
+
+	// Browser scripts wait for this mark before they click.
+	afterNavigate(() => {
+		document.documentElement.dataset.hydrated = '';
+	});
 
 	// Detect a misconfigured device clock, which silently breaks cookie-based auth
 	// (the browser drops freshly minted short-TTL auth cookies it thinks are
