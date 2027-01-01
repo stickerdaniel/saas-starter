@@ -1,0 +1,5 @@
+{
+	"extends": "./convex/tsconfig.json",
+	"include": ["convex/**/*", "confect/**/*", "convex-components/**/*"],
+	"exclude": ["convex/_generated"]
+}

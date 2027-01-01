@@ -15,12 +15,12 @@ import { openOwnedTestData } from './utils/owned-test-data';
 import { usesLocalTestBackend, waitForConvexUrl } from './utils/convex-url';
 import { localConvexStartupBudget } from '@repo/backend/scripts/local-convex-env.ts';
 import {
-	testServerLogFile,
+	describeTestServerLog,
 	watchTestBackendExit
 } from '@repo/backend/scripts/test-backend-exit.ts';
 import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
-import { waitForBackendReady } from './utils/backend-readiness';
+import { waitForBackendReady, waitForLocalDeploy } from './utils/backend-readiness';
 
 const SITE_URL = resolveSiteUrl();
 // Delays before the 2nd and 3rd attempt of an HTTP call (3 attempts total).
@@ -121,19 +121,20 @@ async function prepareRun(): Promise<void> {
 		throw new Error('Convex URL not configured');
 	}
 
+	const local = usesLocalTestBackend();
+	const timeoutMs = localConvexStartupBudget(process.env);
+	if (local) await waitForLocalDeploy({ timeoutMs });
+
 	// Gate the first worker's sign-up on real backend readiness (not just the vite port being open).
 	await waitForBackendReady(
 		convexUrl,
 		testSecret,
-		usesLocalTestBackend()
-			? { timeoutMs: localConvexStartupBudget(process.env), secretArrivesLate: true }
-			: {}
+		local ? { timeoutMs, secretArrivesLate: true } : {}
 	);
 
 	await provisionSessionSigningKey();
-	const ledger = await openOwnedTestData(
-		{ url: convexUrl, local: usesLocalTestBackend() },
-		(killed) => deleteKilledRun(killed, convexUrl)
+	const ledger = await openOwnedTestData({ url: convexUrl, local }, (killed) =>
+		deleteKilledRun(killed, convexUrl)
 	);
 	console.log(`[Setup] Ownership ledger ${relative('.', ledger)} ready`);
 }
@@ -142,10 +143,12 @@ async function globalSetup() {
 	if (!usesLocalTestBackend()) return prepareRun();
 
 	const exited = Promise.withResolvers<never>();
-	let onExit = (error: string) =>
-		exited.reject(new Error(`${error}\nServer log: ${testServerLogFile()}`));
+	let onExit = (error: string) => exited.reject(new Error(error));
 	const stopWatching = watchTestBackendExit((error) => onExit(error));
-	await Promise.race([prepareRun(), exited.promise]);
+	await Promise.race([prepareRun(), exited.promise]).catch((cause) => {
+		const message = cause instanceof Error ? cause.message : String(cause);
+		throw new Error(`${message}\n${describeTestServerLog()}`, { cause });
+	});
 
 	// SIGINT is Playwright's graceful stop: the run ends as interrupted, with its
 	// reports written and both teardowns run. Emitting it reaches Playwright's
@@ -153,7 +156,7 @@ async function globalSetup() {
 	onExit = (error) => {
 		console.error(`[E2E] ${error.split('\n', 1)[0]}`);
 		console.error('[E2E] Stopping the run, because every later test would fail against it.');
-		console.error(`[E2E] Server log: ${testServerLogFile()}`);
+		console.error(`[E2E] ${describeTestServerLog()}`);
 		process.emit('SIGINT');
 	};
 	return stopWatching;

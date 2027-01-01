@@ -1,6 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { ConvexHttpClient } from 'convex/browser';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { api } from '@repo/backend/convex/_generated/api.js';
+import { TEST_STARTUP_STATUS } from '@repo/backend/scripts/local-convex-env.ts';
 
 const DEFAULT_TIMEOUT_MS = 90_000;
 const DEFAULT_POLL_INTERVAL_MS = 1000;
@@ -15,6 +18,31 @@ export interface BackendReadinessOptions {
 	 * its last run until convex-vite has set the current one.
 	 */
 	secretArrivesLate?: boolean;
+}
+
+/**
+ * Waits until the local test server deployed this checkout. A backend with data from an earlier
+ * run answers before that, with the functions of that run. A failed deploy ends the server, which
+ * the caller watches.
+ */
+export async function waitForLocalDeploy({
+	timeoutMs,
+	pollIntervalMs = 200,
+	cwd = process.cwd()
+}: {
+	timeoutMs: number;
+	pollIntervalMs?: number;
+	cwd?: string;
+}): Promise<void> {
+	const status = path.join(cwd, '.convex', TEST_STARTUP_STATUS);
+	const deployed = () =>
+		existsSync(status) && JSON.parse(readFileSync(status, 'utf8')).outcome === 'success';
+	const deadline = Date.now() + timeoutMs;
+	while (!deployed()) {
+		if (Date.now() >= deadline)
+			throw new Error(`The local test backend was not deployed within ${timeoutMs}ms`);
+		await sleep(pollIntervalMs);
+	}
 }
 
 /**

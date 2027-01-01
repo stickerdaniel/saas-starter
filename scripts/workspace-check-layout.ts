@@ -174,7 +174,7 @@ export const WORKSPACE_CHECK_LAYOUT: CheckLayout = {
 			root: ROOT_SCRIPT_TYPES
 		},
 		convex: {
-			backend: { runsIn: 'backend', config: 'convex/tsconfig.json', args: ['run', 'check:convex'] }
+			backend: { runsIn: 'backend', config: 'tsconfig.convex.json', args: ['run', 'check:convex'] }
 		}
 	},
 	lintProjects: Object.fromEntries([

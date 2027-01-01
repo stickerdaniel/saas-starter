@@ -12,13 +12,16 @@ vi.mock('../e2e/utils/convex-url', () => ({
 	waitForConvexUrl: async () => 'http://127.0.0.1:4320',
 	usesLocalTestBackend: () => backend.local
 }));
-vi.mock('../e2e/utils/backend-readiness', () => ({ waitForBackendReady: vi.fn() }));
+vi.mock('../e2e/utils/backend-readiness', () => ({
+	waitForBackendReady: vi.fn(),
+	waitForLocalDeploy: vi.fn()
+}));
 vi.mock('../e2e/utils/preview-bypass', () => ({ getPreviewBypass: () => ({ headers: {} }) }));
 vi.mock('../e2e/utils/owned-test-data', () => ({
 	openOwnedTestData: async () => 'test-run'
 }));
 vi.mock('@repo/backend/scripts/test-backend-exit.ts', () => ({
-	testServerLogFile: () => '.convex/.test-server.log',
+	describeTestServerLog: () => 'Server log: .convex/.test-server.log. Its last lines:\nthe cause',
 	watchTestBackendExit: (onExit: (error: string) => void) => {
 		backend.reportExit = onExit;
 		return () => {};
@@ -67,5 +70,18 @@ it('ends the wait for the backend once the server exited', async () => {
 	const setup = globalSetup();
 	backend.reportExit?.('The test server exited with code 1');
 
-	await expect(setup).rejects.toThrow(/exited with code 1\n.*\.test-server\.log/);
+	await expect(setup).rejects.toThrow(/exited with code 1\n.*\.test-server\.log.*\nthe cause/);
+});
+
+it('shows the server log when the setup fails before the exit is known', async () => {
+	vi.mocked(waitForBackendReady).mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+
+	await expect(globalSetup()).rejects.toThrow(/ECONNREFUSED\n.*\.test-server\.log.*\nthe cause/);
+});
+
+it('shows no server log for a deployed backend', async () => {
+	backend.local = false;
+	vi.mocked(waitForBackendReady).mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+
+	await expect(globalSetup()).rejects.toThrow(/^connect ECONNREFUSED$/);
 });
