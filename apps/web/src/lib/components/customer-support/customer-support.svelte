@@ -108,10 +108,14 @@
 	// constraints in AGENTS.md)
 	let sessionUserId = $state<string | null>(null);
 	let sessionPending = $state(true);
+	// Only an answer can say that nobody is signed in. A failed request leaves
+	// the store without a user too, and the session may still exist.
+	let signedOut = $state(false);
 	$effect(() => {
 		return authClient.useSession().subscribe((s) => {
 			sessionUserId = s.data?.user?.id ?? null;
 			sessionPending = s.isPending;
+			if (!s.isPending) signedOut = !s.data && !s.error;
 		});
 	});
 
@@ -182,7 +186,13 @@
 		const threadFromUrl = urlState.thread;
 		const userId = conversation.userId;
 
-		if (threadFromUrl && conversation.ownerResolved && !userId && !awaitsLegacyClaim()) {
+		if (
+			threadFromUrl &&
+			signedOut &&
+			conversation.ownerResolved &&
+			!userId &&
+			!awaitsLegacyClaim()
+		) {
 			navigation.refuseLink();
 		}
 

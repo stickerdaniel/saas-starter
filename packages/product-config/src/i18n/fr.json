@@ -1641,7 +1641,7 @@
 			"load_error": "Échec du chargement des conversations. Réessaie plus tard.",
 			"new_conversation": "Nouvelle conversation",
 			"unread_reply": "Réponse du support non lue",
-			"other_browser": "Tu peux ouvrir cette conversation dans le navigateur où tu l'as commencée."
+			"other_browser": "Connecte-toi ou ouvre cette conversation dans le navigateur où tu l'as commencée."
 		},
 		"time": {
 			"days_ago": "il y a {days} jours",

@@ -1641,7 +1641,7 @@
 			"load_error": "Unterhaltungen konnten nicht geladen werden. Versuch es später noch mal.",
 			"new_conversation": "Neue Unterhaltung",
 			"unread_reply": "Ungelesene Support-Antwort",
-			"other_browser": "Diese Unterhaltung kannst du in dem Browser öffnen, in dem du sie gestartet hast."
+			"other_browser": "Melde dich an oder öffne diese Unterhaltung in dem Browser, in dem du sie gestartet hast."
 		},
 		"time": {
 			"days_ago": "vor {days} Tagen",

@@ -1641,7 +1641,7 @@
 			"load_error": "No se pudieron cargar las conversaciones. Inténtalo de nuevo más tarde.",
 			"new_conversation": "Nueva conversación",
 			"unread_reply": "Respuesta de soporte sin leer",
-			"other_browser": "Puedes abrir esta conversación en el navegador en el que la iniciaste."
+			"other_browser": "Inicia sesión o abre esta conversación en el navegador en el que la iniciaste."
 		},
 		"time": {
 			"days_ago": "hace {days} días",

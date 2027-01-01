@@ -1641,7 +1641,7 @@
 			"load_error": "Failed to load conversations. Try again later.",
 			"new_conversation": "New conversation",
 			"unread_reply": "Unread support reply",
-			"other_browser": "You can open this conversation in the browser where you started it."
+			"other_browser": "Sign in, or open this conversation in the browser where you started it."
 		},
 		"time": {
 			"days_ago": "{days} days ago",
