@@ -460,7 +460,6 @@ export default GroupImpl.make(threads).pipe(
 							userId: args.userId,
 							userName: args.userName,
 							userEmail: args.userEmail,
-							previousEmail: args.previousEmail,
 							...range
 						}),
 					{ discard: true }

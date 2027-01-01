@@ -56,7 +56,6 @@ const syncUserProfileHandler = syncUserProfile as unknown as MutationHandler<
 		userId: string;
 		userName?: string;
 		userEmail?: string;
-		previousEmail?: string;
 		cursor?: string;
 		endCursor?: string;
 	},
@@ -226,7 +225,8 @@ describe('support maintenance helpers', () => {
 				userName: 'Ada Old',
 				userEmail: 'old@example.com',
 				notificationEmail: 'old@example.com'
-			}
+			},
+			{ _id: 'support_doc_3' }
 		]);
 		const withIndex = vi.fn(() => ({ paginate }));
 		const patch = vi.fn().mockResolvedValue(undefined);
@@ -242,8 +242,7 @@ describe('support maintenance helpers', () => {
 		const result = await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com',
-			previousEmail: 'old@example.com'
+			userEmail: 'new@example.com'
 		});
 
 		expect(result).toBeNull();
@@ -251,6 +250,7 @@ describe('support maintenance helpers', () => {
 		expect(patch).toHaveBeenNthCalledWith(1, 'supportThreads', 'support_doc_1', {
 			userName: 'Ada New',
 			userEmail: 'new@example.com',
+			notificationEmail: 'custom@example.com',
 			searchText:
 				'billing | upgrade issue | latest support reply | ada new | new@example.com | custom@example.com'
 		});
@@ -260,12 +260,19 @@ describe('support maintenance helpers', () => {
 			notificationEmail: 'new@example.com',
 			searchText: 'ada new | new@example.com'
 		});
+		expect(patch).toHaveBeenNthCalledWith(3, 'supportThreads', 'support_doc_3', {
+			userName: 'Ada New',
+			userEmail: 'new@example.com',
+			notificationEmail: undefined,
+			searchText: 'ada new | new@example.com'
+		});
 		expect(runAfter).not.toHaveBeenCalled();
 	});
 
 	it('syncs the profile past the first page through scheduled continuations', async () => {
 		const threads = threadRows(250).map((row) => ({
 			...row,
+			userEmail: 'old@example.com',
 			notificationEmail: 'old@example.com'
 		}));
 		const patch = vi.fn().mockResolvedValue(undefined);
@@ -282,8 +289,7 @@ describe('support maintenance helpers', () => {
 		await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com',
-			previousEmail: 'old@example.com'
+			userEmail: 'new@example.com'
 		});
 		// The trigger's own transaction stops after one page
 		expect(patch).toHaveBeenCalledTimes(100);

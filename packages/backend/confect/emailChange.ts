@@ -32,6 +32,7 @@ type LinkUse = { token: string; callerId: string | null };
 type LinkOutcome = { rejection: EmailChangeRejection } | { step: EmailChangeStep };
 
 const LINK_MINUTES = 60;
+const RESET_LINK_PAGE = 100;
 
 const OpenStep = Schema.fromJsonString(
 	Schema.Struct({
@@ -67,16 +68,23 @@ export async function endPasswordResets(
 	ctx: Pick<MutationCtx, 'runMutation'>,
 	userId: string
 ): Promise<void> {
-	await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
-		input: {
-			model: 'verification',
-			where: [
-				{ field: 'value', operator: 'eq', value: userId },
-				{ field: 'identifier', operator: 'starts_with', value: 'reset-password:' }
-			]
-		},
-		paginationOpts: { cursor: null, numItems: 500 }
-	});
+	let cursor: string | null = null;
+	do {
+		const page: { isDone: boolean; continueCursor: string } = await ctx.runMutation(
+			components.betterAuth.adapter.deleteMany,
+			{
+				input: {
+					model: 'verification',
+					where: [
+						{ field: 'value', operator: 'eq', value: userId },
+						{ field: 'identifier', operator: 'starts_with', value: 'reset-password:' }
+					]
+				},
+				paginationOpts: { cursor, numItems: RESET_LINK_PAGE }
+			}
+		);
+		cursor = page.isDone ? null : page.continueCursor;
+	} while (cursor !== null);
 }
 
 async function openStep(

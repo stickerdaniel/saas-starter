@@ -130,7 +130,6 @@ export const ProfileSyncArgsSchema = Schema.Struct({
 	userId: Schema.String,
 	userName: Schema.optional(Schema.String),
 	userEmail: Schema.optional(Schema.String),
-	previousEmail: Schema.optional(Schema.String),
 	cursor: Schema.optional(Schema.String),
 	endCursor: Schema.optional(Schema.String)
 });

@@ -372,6 +372,7 @@ describe('what moves with the address', () => {
 		const t = harness();
 		const user = await approvedChange(t);
 		const other = await createUser(t, { password: PASSWORD });
+		for (let link = 0; link < 101; link++) await openReset(t, user.id, `token-${link}`);
 		await openReset(t, user.id);
 		await openReset(t, other.id, 'other-token');
 		await press(t, sent[1]);

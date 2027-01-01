@@ -52,16 +52,12 @@ export type SupportThreadRange = { cursor?: string; endCursor?: string };
 
 /**
  * Writes the owner's name and address to their threads. Answers follow along
- * where they went to `previousEmail`; any other address is the member's choice.
+ * where they went to the account address the thread still holds; any other
+ * address is the member's choice.
  */
 export async function syncUserProfile(
 	ctx: MutationCtx,
-	args: {
-		userId: string;
-		userName?: string;
-		userEmail?: string;
-		previousEmail?: string;
-	} & SupportThreadRange
+	args: { userId: string; userName?: string; userEmail?: string } & SupportThreadRange
 ): Promise<{ next: SupportThreadRange[] }> {
 	const { page, isDone, continueCursor, pageStatus, splitCursor } = await ctx.db
 		.query('supportThreads')
@@ -86,13 +82,14 @@ export async function syncUserProfile(
 	}
 
 	for (const supportThread of page) {
-		const followsAccount =
-			args.previousEmail !== undefined && supportThread.notificationEmail === args.previousEmail;
-		const notificationEmail = followsAccount ? args.userEmail : supportThread.notificationEmail;
+		const notificationEmail =
+			supportThread.notificationEmail && supportThread.notificationEmail === supportThread.userEmail
+				? args.userEmail
+				: supportThread.notificationEmail;
 		await ctx.db.patch('supportThreads', supportThread._id, {
 			userName: args.userName,
 			userEmail: args.userEmail,
-			...(followsAccount ? { notificationEmail } : {}),
+			notificationEmail,
 			searchText: buildSupportSearchText({
 				title: supportThread.title,
 				summary: supportThread.summary,
