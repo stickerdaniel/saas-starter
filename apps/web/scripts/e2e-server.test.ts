@@ -141,4 +141,19 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 			expect(server.recorded()).toBeUndefined();
 		}
 	);
+
+	it.skipIf(process.platform === 'win32')(
+		'stays silent when the signal arrives after the exit it caused',
+		async () => {
+			const server = start(`
+			const signalLater = ['-c', 'sleep 0.1; kill -INT "$0"', String(process.ppid)];
+			require('node:child_process').spawn('sh', signalLater, { detached: true, stdio: 'ignore' });
+			process.exit(0);`);
+			const { code, stdout, stderr } = await server.ended;
+
+			expect(code).toBe(0);
+			expect(stdout + stderr).toBe('');
+			expect(server.recorded()).toBeUndefined();
+		}
+	);
 });
