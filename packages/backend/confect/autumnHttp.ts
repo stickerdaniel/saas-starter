@@ -28,7 +28,7 @@ function classifyStatus(status: number): Failure | null {
 }
 
 export async function postAutumn<A>(
-	path: '/check' | '/track',
+	path: '/check' | '/track' | `/customers/${string}`,
 	body: Record<string, unknown>,
 	decode: (response: Response) => Promise<A | undefined>
 ): Promise<AutumnResult<A>> {

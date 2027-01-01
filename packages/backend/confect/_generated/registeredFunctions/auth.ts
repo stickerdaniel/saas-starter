@@ -20,6 +20,8 @@ export default {
 ["issuePasswordReset"]: RegisteredConvexFunction.register({ ...definitions["issuePasswordReset"], handler: forward(definitions["issuePasswordReset"].handler) }),
 ["completePasswordReset"]: RegisteredConvexFunction.register({ ...definitions["completePasswordReset"], handler: forward(definitions["completePasswordReset"].handler) }),
 ["commitPasswordChange"]: RegisteredConvexFunction.register({ ...definitions["commitPasswordChange"], handler: forward(definitions["commitPasswordChange"].handler) }),
+["requestEmailChange"]: RegisteredConvexFunction.register({ ...definitions["requestEmailChange"], handler: forward(definitions["requestEmailChange"].handler) }),
+["commitEmailChange"]: RegisteredConvexFunction.register({ ...definitions["commitEmailChange"], handler: forward(definitions["commitEmailChange"].handler) }),
 ["revokeSessions"]: RegisteredConvexFunction.register({ ...definitions["revokeSessions"], handler: forward(definitions["revokeSessions"].handler) }),
 ["revokeSessionTokens"]: RegisteredConvexFunction.register({ ...definitions["revokeSessionTokens"], handler: forward(definitions["revokeSessionTokens"].handler) }),
 ["onCreate"]: definitions["onCreate"].handler,

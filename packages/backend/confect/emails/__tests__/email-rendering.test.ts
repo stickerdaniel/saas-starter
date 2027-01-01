@@ -29,6 +29,7 @@ import {
 	renderPasswordResetEmail,
 	renderOrganizationInvitationEmail,
 	renderAdminReplyNotificationEmail,
+	renderEmailChangeEmail,
 	renderNewTicketAdminNotificationEmail,
 	renderNewUserSignupNotificationEmail,
 	renderSupportRateLimitAlertEmail
@@ -117,6 +118,47 @@ const RENDERERS: RendererCase[] = [
 			s.verification.intro,
 			fill(s.verification.expiry, { expiryMinutes }),
 			s.verification.disclaimer
+		],
+		values: []
+	},
+	{
+		name: 'renderEmailChangeEmail for the current address',
+		render: (locale) =>
+			renderEmailChangeEmail(
+				{ step: 'approval', url: verificationUrl, newEmail: 'ada+new@example.com', expiryMinutes },
+				locale
+			),
+		action: { href: verificationUrl, text: (s) => s.change_approval.button },
+		copy: (s) => [
+			s.badge.auth,
+			s.change_approval.title,
+			s.change_approval.description,
+			fill(s.change_approval.intro, { newEmail: 'ada+new@example.com' }),
+			fill(s.verification.expiry, { expiryMinutes }),
+			s.change_approval.disclaimer
+		],
+		values: ['ada+new@example.com']
+	},
+	{
+		name: 'renderEmailChangeEmail for the new address',
+		render: (locale) =>
+			renderEmailChangeEmail(
+				{
+					step: 'confirmation',
+					url: verificationUrl,
+					newEmail: 'ada+new@example.com',
+					expiryMinutes
+				},
+				locale
+			),
+		action: { href: verificationUrl, text: (s) => s.change_confirmation.button },
+		copy: (s) => [
+			s.badge.auth,
+			s.change_confirmation.title,
+			s.change_confirmation.description,
+			s.change_confirmation.intro,
+			fill(s.verification.expiry, { expiryMinutes }),
+			s.change_confirmation.disclaimer
 		],
 		values: []
 	},

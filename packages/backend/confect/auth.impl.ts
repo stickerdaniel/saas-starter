@@ -5,6 +5,7 @@ import { devNotice } from '../shared/dev/notice';
 import { ActionCtx, MutationCtx } from './_generated/services';
 import auth from './auth.spec';
 import { authContext, issuePasswordReset, onCreate, onDelete, onUpdate } from './authServer';
+import { commitEmailChange, requestEmailChange } from './emailChange';
 import {
 	commitPasswordChange,
 	completePasswordReset,
@@ -57,6 +58,22 @@ export default GroupImpl.make(auth).pipe(
 				const ctx = yield* MutationCtx;
 				return yield* Effect.promise(async () =>
 					commitPasswordChange(ctx, (await authContext(ctx)).internalAdapter, args)
+				);
+			})
+		),
+		FunctionImpl.make(auth, 'requestEmailChange', (args) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				return yield* Effect.promise(async () =>
+					requestEmailChange(ctx, (await authContext(ctx)).internalAdapter, args)
+				);
+			})
+		),
+		FunctionImpl.make(auth, 'commitEmailChange', (args) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				return yield* Effect.promise(async () =>
+					commitEmailChange(ctx, (await authContext(ctx)).internalAdapter, args)
 				);
 			})
 		),

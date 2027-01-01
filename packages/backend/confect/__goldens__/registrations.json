@@ -871,6 +871,13 @@
 			]
 		},
 		"auth": {
+			"commitEmailChange": [
+				"internal",
+				"mutation",
+				"2e2613d6cb992a67",
+				"75f17e302cdaf3f3",
+				{ "callerId": "required", "token": "required" }
+			],
 			"commitPasswordChange": [
 				"internal",
 				"mutation",
@@ -919,6 +926,13 @@
 				"74234e98afe7498f",
 				{ "model": "required", "newDoc": "required", "oldDoc": "required" }
 			],
+			"requestEmailChange": [
+				"internal",
+				"mutation",
+				"0f7c3b40f04cac84",
+				"479a2615f4c567f8",
+				{ "locale": "required", "newEmail": "required", "sessionToken": "required" }
+			],
 			"revokeSessionTokens": [
 				"internal",
 				"mutation",
@@ -962,6 +976,13 @@
 				"c8e09f23e7d414b7",
 				"74234e98afe7498f",
 				{ "errorOnNotFound": "optional", "expand": "optional" }
+			],
+			"syncCustomerEmail": [
+				"internal",
+				"action",
+				"00209d145af94ad5",
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "userId": "required" }
 			]
 		},
 		"capabilities": {
@@ -1108,6 +1129,20 @@
 					"pageUrl": "optional",
 					"supportThreadId": "required",
 					"threadId": "optional"
+				}
+			],
+			"sendEmailChange": [
+				"internal",
+				"mutation",
+				"89df299f83b6f7e7",
+				"bcde375ebd4cbacf",
+				{
+					"email": "required",
+					"expiryMinutes": "required",
+					"locale": "required",
+					"newEmail": "required",
+					"step": "required",
+					"url": "required"
 				}
 			],
 			"sendFounderWelcomeEmail": [

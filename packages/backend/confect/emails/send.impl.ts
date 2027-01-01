@@ -8,7 +8,7 @@ import type { FounderWelcomeConfig } from '../admin/founderWelcome/queries';
 import { MutationCtx } from '../_generated/services';
 import { hasUsablePassword } from '../credentialAccounts';
 import { requireEnv } from '../env';
-import { extractLocaleFromUrl, t } from '../i18n/translations';
+import { extractLocaleFromUrl, getValidLocale, t } from '../i18n/translations';
 import { notificationDelay } from '../support/notificationPreferences';
 import { withPasswordLinkPurpose } from '../utils/passwordLinkPurpose';
 import { isClosed } from '../account/lifecycle';
@@ -20,6 +20,7 @@ import { getLocaleForEmail, getReadyEmailConfiguration } from './send';
 import send from './send.spec';
 import {
 	renderAdminReplyNotificationEmail,
+	renderEmailChangeEmail,
 	renderNewTicketAdminNotificationEmail,
 	renderNewUserSignupNotificationEmail,
 	renderOrganizationInvitationEmail,
@@ -118,6 +119,36 @@ export default GroupImpl.make(send).pipe(
 					})
 				);
 				return yield* settle({ notificationSentAt: Date.now() });
+			})
+		),
+		FunctionImpl.make(send, 'sendEmailChange', ({ email, locale: pageLocale, ...change }) =>
+			Effect.gen(function* () {
+				if (shouldSkipTestEmail('sendEmailChange', email)) return null;
+				const emailConfiguration = yield* Effect.sync(() => assertResendApiKey());
+
+				const ctx = yield* MutationCtx;
+				const locale = getValidLocale(pageLocale);
+				const { html, text } = renderEmailChangeEmail(change, locale);
+
+				yield* Effect.promise(() =>
+					resend.sendEmail(ctx, {
+						from: emailConfiguration.sender,
+						to: email,
+						subject: t(
+							locale,
+							change.step === 'approval'
+								? 'email.subject.change_approval'
+								: 'email.subject.change_confirmation'
+						),
+						html,
+						text,
+						headers: [
+							{ name: 'X-Email-Category', value: 'authentication' },
+							{ name: 'X-Email-Template', value: `email-change-${change.step}` }
+						]
+					})
+				);
+				return null;
 			})
 		),
 		FunctionImpl.make(send, 'sendFounderWelcomeEmail', ({ founderWelcomeId }) =>
@@ -359,7 +390,8 @@ export default GroupImpl.make(send).pipe(
 				yield* Effect.sync(() => assertResendApiKey());
 
 				const ctx = yield* MutationCtx;
-				if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
+				const holder = yield* Effect.promise(() => readAuthUser(ctx, userId));
+				if (!holder || isClosed(holder) || holder.email !== email) return null;
 				const hasPassword = yield* Effect.promise(() => hasUsablePassword(ctx, userId));
 				const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 				const link = withPasswordLinkPurpose(resetUrl, hasPassword ? 'reset' : 'set');

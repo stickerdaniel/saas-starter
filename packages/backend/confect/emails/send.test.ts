@@ -338,7 +338,9 @@ describe('sendResetPasswordEmail link', () => {
 		[false, 'set']
 	] as const)('words the page for hasPassword=%s as %s', async (hasPassword, expected) => {
 		vi.mocked(hasUsablePassword).mockResolvedValueOnce(hasPassword);
-		const ctx = { runQuery: vi.fn().mockResolvedValue({ locale: 'de' }) };
+		const ctx = {
+			runQuery: vi.fn().mockResolvedValue({ email: 'user@example.com', locale: 'de' })
+		};
 
 		await (sendResetPasswordEmail as unknown as RegisteredMutation)._handler(ctx, {
 			email: 'user@example.com',
