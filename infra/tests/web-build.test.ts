@@ -19,8 +19,10 @@ const ASSET_LIMIT = 25 * 1024 * 1024;
 
 afterAll(removeTempDirs);
 
-async function webBuild(postbuild: string) {
+async function webBuild(postbuild: string, files: Record<string, string> = {}) {
 	const root = await makeKitProject();
+	for (const [file, content] of Object.entries(files))
+		await fs.writeFile(path.join(root, file), content);
 	await fs.writeFile(
 		path.join(root, 'package.json'),
 		JSON.stringify({ name: 'kit-fixture', private: true, type: 'module', scripts: { postbuild } })
@@ -136,6 +138,14 @@ describe('web build before the Convex push', () => {
 			`bun -e "if (process.env.NODE_ENV !== 'production') process.exit(4)"`
 		);
 		expect({ exit, output }).toMatchObject({ exit: 0 });
+	}, 120_000);
+
+	it('names the reason when the Vite config refuses the build', async () => {
+		const { exit, output } = await webBuild('bun -e "process.exit(0)"', {
+			'vite.config.js': "throw new Error('the variables of this build disagree');\n"
+		});
+		expect(exit).not.toBe(0);
+		expect(output).toContain('the variables of this build disagree');
 	}, 120_000);
 
 	it('fails when postbuild fails', async () => {

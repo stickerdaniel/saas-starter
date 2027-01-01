@@ -53,7 +53,10 @@ async function main(root: string): Promise<void> {
 
 if (import.meta.main) {
 	await main(process.cwd()).catch((error: unknown) => {
-		console.error(error instanceof Error ? error.message : String(error));
+		for (let reason: unknown = error; reason != null;) {
+			console.error(reason instanceof Error ? reason.message : String(reason));
+			reason = reason instanceof Error ? reason.cause : undefined;
+		}
 		process.exit(1);
 	});
 }
