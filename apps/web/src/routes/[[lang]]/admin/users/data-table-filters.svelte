@@ -101,7 +101,7 @@
 	});
 </script>
 
-<div class="flex items-center gap-2">
+<div class="flex flex-wrap items-center gap-2">
 	<!-- Role Filter -->
 	<Select.Root type="single" value={roleValue} onValueChange={handleRoleChange}>
 		<div class="w-32.5">

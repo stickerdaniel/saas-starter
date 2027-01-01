@@ -130,7 +130,7 @@
 			<T keyName="admin.settings.founder_welcome.description" />
 		</Item.Description>
 	</Item.Content>
-	<Item.Footer>
+	<Item.Footer class="flex-wrap">
 		{#if result.error}
 			<p class="text-sm text-destructive" data-testid="founder-welcome-error">
 				<T keyName="common.load_error" />
