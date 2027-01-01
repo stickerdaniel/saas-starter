@@ -86,7 +86,7 @@ const TEMPLATE_PREFIX = /`([a-zA-Z_$][\w$.]*?)\.\$\{/g;
 // as a quoted dotted string. Match identifier chains and accept any contiguous
 // sub-window that resolves to a real multi-segment leaf. en.json leaf paths are
 // specific enough that ordinary JS member access (page.status, etc.) does not
-// collide — verified: this resolver matches exactly the 9 error_page.* leaves
+// collide — verified: this resolver matches exactly the 8 error_page.* leaves
 // and nothing else.
 const MEMBER_CHAIN = /\b([a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+)\b/gi;
 const ANY_QUOTED_DOTTED = /['"`]([\w.]+)['"`]/g;

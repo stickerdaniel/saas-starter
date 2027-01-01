@@ -1121,15 +1121,14 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Retour à l'accueil",
+		"back_home": "Aller à l'accueil",
 		"bug_report_body": "Bonjour,\n\nJ'ai rencontré une erreur en utilisant SaaS Starter.\n\nURL : {url}\nStatut : {status}\n\nCe que je faisais :\n\n\nMerci !",
 		"bug_report_subject": "Rapport de bug : erreur {status} sur SaaS Starter",
 		"generic_description": "Une erreur inattendue s'est produite lors du chargement de cette page. Si ça se reproduit, signale-le à {email}.",
 		"generic_title": "Un problème est survenu",
-		"need_help": "Besoin d'aide ?",
-		"not_found_description": "La page que tu cherches n'existe pas. Essaie de rechercher ce dont tu as besoin ci-dessous.",
-		"not_found_title": "404 - Page introuvable",
-		"search_placeholder": "Essaie de rechercher des pages..."
+		"not_found_description": "Il n'y a pas de page à cette adresse.",
+		"not_found_title": "Page introuvable",
+		"search_pages": "Rechercher une page"
 	},
 	"footer": {
 		"about": "À propos",

@@ -17,6 +17,26 @@ test.describe('private route noindex and robots.txt', () => {
 		expect(html).not.toContain('hreflang="x-default"');
 	});
 
+	test('an unknown address answers 404 inside the site frame, noindex', async ({ page }) => {
+		const response = await page.goto('/de/gibt-es-nicht');
+
+		expect(response?.status()).toBe(404);
+		await expect(page).toHaveTitle(/^Seite nicht gefunden \| /);
+		await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+		await expect(page.getByRole('banner').getByRole('link').first()).toBeVisible();
+		await expect(page.getByRole('contentinfo').getByRole('link').first()).toBeVisible();
+
+		const main = page.getByRole('main');
+		await expect(main).toHaveCount(1);
+		await expect(
+			main.getByRole('heading', { level: 1, name: 'Seite nicht gefunden' })
+		).toBeVisible();
+		await expect(main.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute(
+			'href',
+			/^\/de\/?$/
+		);
+	});
+
 	test('robots.txt allows app/admin and only disallows /api/', async ({ request }) => {
 		const response = await request.get('/robots.txt');
 

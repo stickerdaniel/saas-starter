@@ -1,8 +1,7 @@
 <script lang="ts">
 	import ErrorDisplay from '#lib/components/ErrorDisplay.svelte';
-	import SEOHead from '#lib/components/SEOHead.svelte';
 </script>
 
-<SEOHead noindex />
-
-<ErrorDisplay />
+<main id="main-content" class="grid min-h-dvh-below-notices overflow-x-clip selectable">
+	<ErrorDisplay />
+</main>
