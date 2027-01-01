@@ -413,7 +413,8 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 						await ctx.runMutation(internal.support.threads.syncUserProfile, {
 							userId: newUser._id,
 							userName: newUser.name ?? undefined,
-							userEmail: newUser.email
+							userEmail: newUser.email,
+							previousEmail: oldUser.email
 						});
 					} catch {
 						console.error({ code: 'support_profile_sync_failed', userId: newUser._id });

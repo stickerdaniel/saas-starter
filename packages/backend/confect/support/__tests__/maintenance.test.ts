@@ -56,6 +56,7 @@ const syncUserProfileHandler = syncUserProfile as unknown as MutationHandler<
 		userId: string;
 		userName?: string;
 		userEmail?: string;
+		previousEmail?: string;
 		cursor?: string;
 		endCursor?: string;
 	},
@@ -226,7 +227,13 @@ describe('support maintenance helpers', () => {
 				userEmail: 'old@example.com',
 				notificationEmail: 'old@example.com'
 			},
-			{ _id: 'support_doc_3' }
+			{ _id: 'support_doc_3' },
+			{
+				_id: 'support_doc_4',
+				userName: 'Ada Old',
+				userEmail: 'typed@example.com',
+				notificationEmail: 'typed@example.com'
+			}
 		]);
 		const withIndex = vi.fn(() => ({ paginate }));
 		const patch = vi.fn().mockResolvedValue(undefined);
@@ -242,7 +249,8 @@ describe('support maintenance helpers', () => {
 		const result = await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com'
+			userEmail: 'new@example.com',
+			previousEmail: 'old@example.com'
 		});
 
 		expect(result).toBeNull();
@@ -265,6 +273,12 @@ describe('support maintenance helpers', () => {
 			userEmail: 'new@example.com',
 			notificationEmail: undefined,
 			searchText: 'ada new | new@example.com'
+		});
+		expect(patch).toHaveBeenNthCalledWith(4, 'supportThreads', 'support_doc_4', {
+			userName: 'Ada New',
+			userEmail: 'new@example.com',
+			notificationEmail: 'typed@example.com',
+			searchText: 'ada new | new@example.com | typed@example.com'
 		});
 		expect(runAfter).not.toHaveBeenCalled();
 	});
@@ -289,7 +303,8 @@ describe('support maintenance helpers', () => {
 		await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com'
+			userEmail: 'new@example.com',
+			previousEmail: 'old@example.com'
 		});
 		// The trigger's own transaction stops after one page
 		expect(patch).toHaveBeenCalledTimes(100);
@@ -344,7 +359,42 @@ describe('support maintenance helpers', () => {
 		expect(patch).toHaveBeenCalledTimes(250);
 	});
 
-	it('stops a profile continuation once a newer profile has been saved', async () => {
+	it('finishes an address change with the newest profile when another change lands between its pages', async () => {
+		const threads = threadRows(150).map((row) => ({
+			...row,
+			userEmail: 'old@example.com',
+			notificationEmail: 'old@example.com'
+		}));
+		const patch = vi.fn().mockResolvedValue(undefined);
+		const runAfter = vi.fn().mockResolvedValue(undefined);
+		const ctx = {
+			db: {
+				query: vi.fn(() => ({ withIndex: vi.fn(() => ({ paginate: paginateOver(threads) })) })),
+				patch
+			},
+			scheduler: { runAfter }
+		};
+		getAnyUserByIdMock.mockResolvedValue({ name: 'Ada Newer', email: 'newer@example.com' });
+
+		await syncUserProfileHandler._handler(ctx, {
+			userId: 'user_1',
+			userName: 'Ada New',
+			userEmail: 'new@example.com',
+			previousEmail: 'old@example.com',
+			cursor: '100'
+		});
+
+		expect(patch).toHaveBeenCalledTimes(50);
+		for (const [, , fields] of patch.mock.calls) {
+			expect(fields).toMatchObject({
+				userName: 'Ada Newer',
+				userEmail: 'newer@example.com',
+				notificationEmail: 'newer@example.com'
+			});
+		}
+	});
+
+	it('writes nothing for an account deleted between two pages', async () => {
 		const patch = vi.fn().mockResolvedValue(undefined);
 		const runAfter = vi.fn().mockResolvedValue(undefined);
 		const ctx = {
@@ -356,7 +406,7 @@ describe('support maintenance helpers', () => {
 			},
 			scheduler: { runAfter }
 		};
-		getAnyUserByIdMock.mockResolvedValue({ name: 'Ada Newer', email: 'new@example.com' });
+		getAnyUserByIdMock.mockResolvedValue(null);
 
 		await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',

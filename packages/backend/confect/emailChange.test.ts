@@ -450,3 +450,40 @@ describe('billing address after a change', () => {
 		expect(billing).toHaveLength(6);
 	});
 });
+
+describe('support answers', () => {
+	it('move with the account address and stay at a typed one', async () => {
+		const t = harness();
+		const user = await member(t);
+		const ask = (threadId: string, userEmail: string) =>
+			t.run((ctx) =>
+				ctx.db.insert('supportThreads', {
+					threadId,
+					userId: user.id,
+					userEmail,
+					notificationEmail: userEmail,
+					status: 'open',
+					createdAt: Date.now(),
+					updatedAt: Date.now()
+				})
+			);
+		await ask('account-address', user.email);
+		await ask('typed-address', 'desk@change.test');
+		const addresses = async () =>
+			(await t.run((ctx) => ctx.db.query('supportThreads').take(10))).map(
+				({ notificationEmail }) => notificationEmail
+			);
+
+		const renamed = await t.fetch(
+			'/api/auth/update-user',
+			post({ name: 'New Name' }, { cookie: user.cookie })
+		);
+		expect(renamed.status).toBe(200);
+		expect(await addresses()).toEqual([user.email, 'desk@change.test']);
+
+		await requestChange(t, { cookie: user.cookie });
+		await press(t, sent[0]);
+		expect(await press(t, sent[1])).toEqual(CHANGED);
+		expect(await addresses()).toEqual([NEW_EMAIL, 'desk@change.test']);
+	});
+});
