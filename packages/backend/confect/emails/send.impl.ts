@@ -134,7 +134,12 @@ export default GroupImpl.make(send).pipe(
 					resend.sendEmail(ctx, {
 						from: emailConfiguration.sender,
 						to: email,
-						subject: t(locale, `email.subject.change_${change.step}`),
+						subject: t(
+							locale,
+							change.step === 'approval'
+								? 'email.subject.change_approval'
+								: 'email.subject.change_confirmation'
+						),
 						html,
 						text,
 						headers: [
