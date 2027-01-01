@@ -7,6 +7,9 @@ export type Source = { file: string; source: string };
 const USAGE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.svelte']);
 const IGNORED_GROUPS = ['tests', 'localDev'];
 const MODULE_HANDOFF = /\b(?:api|internal)\.((?:[A-Za-z0-9_]+\.)*[A-Za-z0-9_]+)\b(?![\w$.(])/g;
+/** `const { rename, remove: drop } = api.notes`. A rest element hands over the whole module. */
+const DESTRUCTURED_MODULE =
+	/\{([^{}.]*)\}\s*=\s*(?:api|internal)\.((?:[A-Za-z0-9_]+\.)*[A-Za-z0-9_]+)\b(?![\w$.(])/g;
 const REFS_IMPORT =
 	/\bimport\s+([A-Za-z_$][\w$]*)\s+from\s+['"][^'"]*_generated\/refs(?:\.[jt]s)?['"]/g;
 
@@ -51,7 +54,17 @@ export function unusedFunctions(
 		for (const { identifier } of identifiersIn(source, file)) used.add(identifier);
 		for (const identifier of refIdentifiersIn(source)) used.add(identifier);
 		for (const { prefix } of namespaceReferencesIn(source, file)) prefixes.push(`${prefix}/`);
-		for (const [, chain] of source.matchAll(MODULE_HANDOFF)) {
+		const handoffs = source.replace(DESTRUCTURED_MODULE, (_match, names: string, chain: string) => {
+			const module = chain.replaceAll('.', '/');
+			for (const entry of names.split(',')) {
+				const name = entry.split(':')[0]!.trim();
+				if (name === '') continue;
+				used.add(`${module}:${name}`);
+				prefixes.push(`${module}/${name}/`);
+			}
+			return '';
+		});
+		for (const [, chain] of handoffs.matchAll(MODULE_HANDOFF)) {
 			prefixes.push(`${chain!.replaceAll('.', '/')}/`);
 		}
 	}

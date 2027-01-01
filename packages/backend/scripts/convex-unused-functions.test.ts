@@ -30,6 +30,32 @@ describe('unused Convex functions', () => {
 		).toEqual([]);
 	});
 
+	it('count only the named functions of a module taken apart', () => {
+		expect(
+			unusedFunctions(
+				[...notes, { group: 'notes/tags', name: 'add' }],
+				[
+					{
+						file: 'src/lib/notes.ts',
+						source: [
+							'const { remove: drop } = api.notes;',
+							'const { tags } = internal.notes;',
+							'const { rest } = api.notesArchive;'
+						].join('\n')
+					}
+				]
+			)
+		).toEqual(['notes:list']);
+	});
+
+	it('count every function when a rest element takes a module apart', () => {
+		expect(
+			unusedFunctions(notes, [
+				{ file: 'src/lib/notes.ts', source: 'const { list, ...others } = api.notes;' }
+			])
+		).toEqual([]);
+	});
+
 	it('ignore the generated declarations, tests and e2e specs', () => {
 		expect(
 			unusedFunctions(notes, [

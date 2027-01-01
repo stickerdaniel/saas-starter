@@ -60,3 +60,5 @@ Use accessible roles and labels first. Add `data-testid` only when semantic sele
 ## Unit tests
 
 Load a module graph that a test first reaches through a dynamic import with a top-level `await import()` in the test file.
+
+In page tests, a `goto` mock must not resolve without changing `page.url`: a page that navigates until its URL changes fills the heap, and no test timeout fires.
