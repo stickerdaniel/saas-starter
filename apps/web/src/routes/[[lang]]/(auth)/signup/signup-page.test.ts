@@ -54,8 +54,8 @@ const state = await vi.hoisted(async () => {
 			data: { lang: 'de' }
 		},
 		auth: { isAuthenticated: false, isLoading: false },
-		/** Answers every request Better Auth's client sends, by path. */
-		network: vi.fn<(path: string) => Promise<Response>>()
+		/** Answers every request Better Auth's client sends, by path and JSON body. */
+		network: vi.fn<(path: string, body: unknown) => Promise<Response>>()
 	};
 });
 
@@ -66,8 +66,11 @@ vi.mock('#lib/auth-client.js', async () => {
 		authClient: createAuthClient({
 			baseURL: 'https://example.com',
 			fetchOptions: {
-				customFetchImpl: async (input: string | URL | Request) =>
-					state.network(new URL(input instanceof Request ? input.url : input).pathname)
+				customFetchImpl: async (input: string | URL | Request, init?: RequestInit) =>
+					state.network(
+						new URL(input instanceof Request ? input.url : input).pathname,
+						typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+					)
 			}
 		})
 	};
@@ -220,7 +223,7 @@ afterAll(() => {
 });
 
 describe('sign-up page', () => {
-	it('shows the verification step once the account is created', async () => {
+	it('creates the account in the language of the page and shows the verification step', async () => {
 		state.network.mockResolvedValue(
 			Response.json({
 				token: null,
@@ -238,7 +241,10 @@ describe('sign-up page', () => {
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-testid="signup-verification-step"]')).not.toBeNull()
 		);
-		expect(state.network).toHaveBeenCalledWith('/api/auth/sign-up/email');
+		expect(state.network).toHaveBeenCalledWith(
+			'/api/auth/sign-up/email',
+			expect.objectContaining({ locale: 'de' })
+		);
 		expect(document.body.textContent).toContain('ada@example.com');
 	});
 
@@ -256,7 +262,7 @@ describe('sign-up page', () => {
 		button(en.auth.signin.oauth_github).click();
 
 		await vi.waitFor(() => expect(alertText()).toBe(en.auth.messages.oauth_failed));
-		expect(state.network).toHaveBeenCalledWith('/api/auth/sign-in/social');
+		expect(state.network).toHaveBeenCalledWith('/api/auth/sign-in/social', expect.anything());
 		expect(pendingOAuthProvider.current).toBeNull();
 		expect(button(en.auth.signin.oauth_github).disabled).toBe(false);
 		expect(button(en.auth.signin.oauth_google).disabled).toBe(false);

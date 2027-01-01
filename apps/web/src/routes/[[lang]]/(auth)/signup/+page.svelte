@@ -11,6 +11,7 @@
 	import { redirectParamsSchema } from '#lib/schemas/auth.js';
 	import { signUpSchema } from '../signin/schema.js';
 	import { localizedHref } from '#lib/utils/i18n.js';
+	import { getLanguage } from '@repo/product-config/src/i18n/languages.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { getTranslate } from '@tolgee/svelte';
@@ -166,6 +167,7 @@
 					email: signUpData.email,
 					password: signUpData.password,
 					name: signUpData.name,
+					locale: getLanguage(page.params.lang).code,
 					callbackURL
 				},
 				{
