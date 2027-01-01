@@ -19,7 +19,8 @@ const UNWRITTEN_OWNER_ABANDONED_MS = 10_000;
 const RECLAIM_ABANDONED_MS = 10_000;
 const DEFERRED_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 
-type CheckoutLockOwner = { pid: number; incarnation: string };
+/** A process by number and start time, because a system gives the number of an ended process away again. */
+export type ProcessIdentity = { pid: number; incarnation: string };
 
 type CheckoutLockOptions = {
 	onWait?: () => void;
@@ -98,13 +99,13 @@ function linuxStartTicks(pid: number): string | undefined {
 
 let ownIncarnation: string | undefined;
 
-function ownOwner(): CheckoutLockOwner {
+export function currentProcess(): ProcessIdentity {
 	ownIncarnation ??= processIncarnation(process.pid) ?? '';
 	return { pid: process.pid, incarnation: ownIncarnation };
 }
 
 function tryAcquire(lockPath: string): (() => void) | undefined {
-	const owner = ownOwner();
+	const owner = currentProcess();
 	let descriptor: number;
 	try {
 		descriptor = openSync(lockPath, 'wx');
@@ -132,9 +133,9 @@ function tryAcquire(lockPath: string): (() => void) | undefined {
 	return release;
 }
 
-function removeOwnLock(lockPath: string, owner: CheckoutLockOwner): void {
+function removeOwnLock(lockPath: string, owner: ProcessIdentity): void {
 	try {
-		const current = lockOwner(lockPath);
+		const current = readProcess(lockPath);
 		if (current?.pid === owner.pid && current.incarnation === owner.incarnation) {
 			unlinkSync(lockPath);
 		}
@@ -166,12 +167,17 @@ function removeIfAbandoned(lockPath: string): void {
 function isAbandoned(lockPath: string): boolean {
 	const age = fileAge(lockPath);
 	if (age === undefined) return false;
-	const owner = lockOwner(lockPath);
+	const owner = readProcess(lockPath);
 	if (owner === undefined) return age > UNWRITTEN_OWNER_ABANDONED_MS;
-	if (!isRunning(owner.pid)) return true;
-	if (owner.incarnation === '') return false;
-	const live = processIncarnation(owner.pid);
-	return live !== undefined && live !== owner.incarnation;
+	return !isAlive(owner);
+}
+
+/** A process whose start time cannot be read counts as alive while its number is in use. */
+export function isAlive({ pid, incarnation }: ProcessIdentity): boolean {
+	if (!isRunning(pid)) return false;
+	if (incarnation === '') return true;
+	const live = processIncarnation(pid);
+	return live === undefined || live === incarnation;
 }
 
 function fileAge(file: string): number | undefined {
@@ -191,10 +197,11 @@ function removeFile(file: string): void {
 	}
 }
 
-function lockOwner(lockPath: string): CheckoutLockOwner | undefined {
+/** Reads the process a file names, or undefined when the file is missing or names none. */
+export function readProcess(file: string): ProcessIdentity | undefined {
 	let text;
 	try {
-		text = readFileSync(lockPath, 'utf8');
+		text = readFileSync(file, 'utf8');
 	} catch (error) {
 		if (errorCode(error) === 'ENOENT') return undefined;
 		throw error;

@@ -21,7 +21,7 @@ it('executes public coverage without account setup or teardown credentials', () 
 	try {
 		writeFileSync(
 			fixture,
-			"import { test, expect } from '@playwright/test'; import { mkdirSync } from 'node:fs'; test('secretless public lane', () => { expect(process.env.AUTH_E2E_TEST_SECRET || '').toBe(''); expect(process.env.E2E_OWNERSHIP_RUN_ID).toBeUndefined(); mkdirSync('e2e/.auth/owned/lifecycle-probe', {recursive: true}); });"
+			"import { test, expect } from '@playwright/test'; import { mkdirSync } from 'node:fs'; test('secretless public lane', () => { expect(process.env.AUTH_E2E_TEST_SECRET || '').toBe(''); expect(process.env.E2E_OWNERSHIP_LEDGER).toBeUndefined(); mkdirSync('e2e/.auth/owned/lifecycle-probe', {recursive: true}); });"
 		);
 		const result = spawnSync(
 			'bun',

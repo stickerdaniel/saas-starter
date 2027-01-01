@@ -1,16 +1,23 @@
 // Write-ahead ownership ledger for the backend data an E2E run creates.
 //
-// Global setup opens one run directory, `e2e/.auth/owned/<runId>/`, and passes its
-// ID to the workers through `E2E_OWNERSHIP_RUN_ID`. Each worker process records
+// Global setup opens one run directory and passes its path to the workers through
+// `E2E_OWNERSHIP_LEDGER`. Each worker process records
 // what it is about to create in its own attempt file, `w<workerIndex>.json`,
 // before the backend write. Playwright replaces a crashed worker under a new
 // `workerIndex`, so the dead attempt's file stays next to its replacement's.
 // Global teardown reads every attempt file of the run, deletes exactly what they
 // list, and removes the directory only after a read-back finds nothing left.
 //
-// A killed run leaves its directory. The ID of a run on the local test backend
-// starts with `local-`, and the next local run deletes its data first. Any other
-// directory stops the next run, because it may list accounts of a deployed backend.
+// The directory of a run on the local test backend lies in the state folder of that
+// backend, `.convex/<state>/owned/<runId>/`. It follows the branch the backend
+// belongs to, and `RESET_LOCAL_BACKEND` deletes both together. The directory of a run
+// on a deployed backend is `e2e/.auth/owned/<runId>/`.
+//
+// A killed run leaves its directory. `process.json` names the Playwright process of
+// the run, so a run that is still going is told apart from a killed one. The next run
+// on the same local backend deletes the data of a killed run first. A directory in
+// `e2e/.auth/owned/` stops the next run, because it may list accounts of a deployed
+// backend.
 //
 //   ownTestEmail(email, 'userEmails');          // before the sign-up request
 //   ownAnonymousSupportOwner(anonymousUserId);  // before the first support thread
@@ -27,16 +34,26 @@ import {
 	rmSync,
 	writeFileSync
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { isAnonymousUser } from '@repo/backend/confect/utils/anonymousUser.ts';
+import {
+	currentProcess,
+	isAlive,
+	readProcess,
+	withCheckoutLock
+} from '@repo/backend/scripts/checkout-lock.ts';
+import {
+	computeLocalConvexStateId,
+	TEST_STATE_SUFFIX
+} from '@repo/backend/scripts/local-convex-env.ts';
 
-const RUN_ID_ENV = 'E2E_OWNERSHIP_RUN_ID';
-const LOCAL_RUN_PREFIX = 'local-';
-const root = join(process.cwd(), 'e2e', '.auth', 'owned');
+const LEDGER_ENV = 'E2E_OWNERSHIP_LEDGER';
+const authDirectory = join(process.cwd(), 'e2e', '.auth');
+const deployedRoot = join(authDirectory, 'owned');
 // The single-file ledger of earlier checkouts; a leftover one lists data no run cleaned.
-const legacyLedger = join(process.cwd(), 'e2e', '.auth', 'owned-test-data.json');
+const legacyLedger = join(authDirectory, 'owned-test-data.json');
 
 // Every test-only fixture carries its token, so recovery deletes rows by token
 // and never by a user ID that a real account might hold.
@@ -75,71 +92,103 @@ export type OwnedAttempt = typeof ownedAttempt.Type;
 type WithoutToken<F> = F extends unknown ? Omit<F, 'token'> : never;
 export type FixtureClaim = WithoutToken<OwnedFixture>;
 
-const runDirectory = (runId: string) => join(root, runId);
-
-/** The run that global setup opened, or undefined when no setup ran in this process tree. */
-export function ownedRunId(): string | undefined {
-	return process.env[RUN_ID_ENV];
+/** The run directory that global setup opened, or undefined when no setup ran in this process tree. */
+export function ownedLedger(): string | undefined {
+	return process.env[LEDGER_ENV];
 }
 
-const backendUrlFile = (runId: string) => join(runDirectory(runId), 'backend-url');
+export function ownedRunId(): string | undefined {
+	const ledger = ownedLedger();
+	return ledger && basename(ledger);
+}
 
-function unfinishedRuns(): string[] {
+const shown = (ledger: string) => relative(process.cwd(), ledger);
+const processFile = (ledger: string) => join(ledger, 'process.json');
+const backendUrlFile = (ledger: string) => join(ledger, 'backend-url');
+
+// The state ID follows the checked-out branch, so only global setup computes it.
+const localRoot = () =>
+	join(
+		process.cwd(),
+		'.convex',
+		computeLocalConvexStateId(process.cwd(), TEST_STATE_SUFFIX),
+		'owned'
+	);
+
+function ledgersIn(root: string): string[] {
 	return existsSync(root)
 		? readdirSync(root, { withFileTypes: true })
 				.filter((entry) => entry.isDirectory())
-				.map((entry) => entry.name)
+				.map((entry) => join(root, entry.name))
 		: [];
 }
 
-/** Runs on the local test backend of this checkout whose cleanup did not finish. */
-export function unfinishedLocalRuns(): string[] {
-	return unfinishedRuns().filter((runId) => runId.startsWith(LOCAL_RUN_PREFIX));
+/** Throws while the run of this ledger is still going, because its tests use the listed data. */
+export function assertRunEnded(ledger: string): void {
+	const run = readProcess(processFile(ledger));
+	if (run && isAlive(run))
+		throw new Error(
+			`Another E2E run is still going: process ${run.pid} uses the data listed in ${shown(ledger)}. ` +
+				'Wait until it ends, or stop it with Ctrl+C.'
+		);
 }
 
-function recoveryCommand(runId: string): string {
-	const file = backendUrlFile(runId);
+function recoveryCommand(ledger: string): string {
+	const file = backendUrlFile(ledger);
 	const url = existsSync(file) ? readFileSync(file, 'utf8') : '<PUBLIC_CONVEX_URL of that run>';
-	return `VARLOCK_ENV=test bun e2e/recover-owned-run.ts ${runId} ${url}`;
+	return `VARLOCK_ENV=test bun e2e/recover-owned-run.ts ${shown(ledger)} ${url}`;
 }
 
 /**
- * Opens the run directory before any test writes. Fails while the directory of an
- * earlier run on a deployed backend remains: that run's cleanup did not finish, and
- * its ledger is the only record of what it left there.
+ * Opens the run directory before any test writes. `deleteKilledRun` deletes what a
+ * killed run left on the local test backend. Fails while another run is going, and
+ * while the directory of a killed run on a deployed backend remains: that directory
+ * is the only record of what the run left there.
  */
-export function beginOwnedTestData(backend: { url: string; local: boolean }): string {
-	if (existsSync(legacyLedger))
-		throw new Error(
-			'Unfinished E2E cleanup: recover e2e/.auth/owned-test-data.json from an earlier checkout before starting another run'
-		);
-	const unfinished = unfinishedRuns().filter((runId) => !runId.startsWith(LOCAL_RUN_PREFIX));
-	if (unfinished.length)
-		throw new Error(
-			[
-				'Unfinished E2E cleanup: a deployed backend may still hold the accounts of an earlier run.',
-				'Delete them with the AUTH_E2E_TEST_SECRET of that backend, in apps/web:',
-				...unfinished.map((runId) => `  ${recoveryCommand(runId)}`)
-			].join('\n')
-		);
-	const runId = `${backend.local ? LOCAL_RUN_PREFIX : ''}${randomUUID()}`;
-	mkdirSync(runDirectory(runId), { recursive: true });
-	if (!backend.local) writeFileSync(backendUrlFile(runId), backend.url);
-	// Playwright starts workers after global setup, so they inherit this variable.
-	process.env[RUN_ID_ENV] = runId;
-	return runId;
+export async function openOwnedTestData(
+	backend: { url: string; local: boolean },
+	deleteKilledRun: (ledger: string) => Promise<void>
+): Promise<string> {
+	mkdirSync(authDirectory, { recursive: true });
+	// Two runs that start together would otherwise both find no other run.
+	return withCheckoutLock(authDirectory, async () => {
+		if (existsSync(legacyLedger))
+			throw new Error(
+				'Unfinished E2E cleanup: recover e2e/.auth/owned-test-data.json from an earlier checkout before starting another run'
+			);
+		const deployed = ledgersIn(deployedRoot);
+		const killed = backend.local ? ledgersIn(localRoot()) : [];
+		for (const ledger of [...deployed, ...killed]) assertRunEnded(ledger);
+		if (deployed.length)
+			throw new Error(
+				[
+					'Unfinished E2E cleanup: a deployed backend may still hold the accounts of an earlier run.',
+					'Delete them with the AUTH_E2E_TEST_SECRET of that backend, in apps/web:',
+					...deployed.map((ledger) => `  ${recoveryCommand(ledger)}`)
+				].join('\n')
+			);
+		for (const ledger of killed) await deleteKilledRun(ledger);
+
+		const ledger = join(backend.local ? localRoot() : deployedRoot, randomUUID());
+		mkdirSync(ledger, { recursive: true });
+		writeAtomically(processFile(ledger), currentProcess());
+		if (!backend.local) writeFileSync(backendUrlFile(ledger), backend.url);
+		// Playwright starts workers after global setup, so they inherit this variable.
+		process.env[LEDGER_ENV] = ledger;
+		return ledger;
+	});
 }
 
 function recordInWorker(change: (attempt: OwnedAttempt) => void) {
-	const runId = ownedRunId();
+	const ledger = ownedLedger();
 	const workerIndex = Number(process.env.TEST_WORKER_INDEX);
-	if (!runId || !Number.isInteger(workerIndex))
+	if (!ledger || !Number.isInteger(workerIndex))
 		throw new Error('E2E ownership was not initialized');
-	const file = join(runDirectory(runId), `w${workerIndex}.json`);
+	const file = join(ledger, `w${workerIndex}.json`);
 	const attempt: OwnedAttempt = existsSync(file)
 		? decodeOwnedAttempt(JSON.parse(readFileSync(file, 'utf8')))
 		: {
-				runId,
+				runId: basename(ledger),
 				workerIndex,
 				userEmails: [],
 				recipientEmails: [],
@@ -201,13 +250,11 @@ export function ownFixture(claim: FixtureClaim): string {
  * Throws when the run's directory is gone: that is lost recovery state, not a
  * run that owned nothing.
  */
-export function readOwnedRun(runId: string): OwnedAttempt[] {
-	const directory = runDirectory(runId);
-	if (!existsSync(directory))
-		throw new Error(`E2E ownership ledger e2e/.auth/owned/${runId} is missing`);
-	return readdirSync(directory)
+export function readOwnedRun(ledger: string): OwnedAttempt[] {
+	if (!existsSync(ledger)) throw new Error(`E2E ownership ledger ${shown(ledger)} is missing`);
+	return readdirSync(ledger)
 		.filter((name) => /^w\d+\.json$/.test(name))
-		.map((name) => decodeOwnedAttempt(JSON.parse(readFileSync(join(directory, name), 'utf8'))));
+		.map((name) => decodeOwnedAttempt(JSON.parse(readFileSync(join(ledger, name), 'utf8'))));
 }
 
 const teardownState = Schema.Struct({
@@ -217,25 +264,25 @@ const teardownState = Schema.Struct({
 	supportThreadIds: Schema.Array(Schema.String)
 });
 export type TeardownState = typeof teardownState.Type;
-const teardownFile = (runId: string) => join(runDirectory(runId), 'teardown.json');
+const teardownFile = (ledger: string) => join(ledger, 'teardown.json');
 
 /**
  * Keeps what teardown resolved before it deleted anything. A rerun after a
  * failed cleanup can no longer resolve deleted accounts or find threads whose
  * app rows are gone, so it reads their IDs from here.
  */
-export function rememberTeardownState(runId: string, state: TeardownState) {
-	writeAtomically(teardownFile(runId), state);
+export function rememberTeardownState(ledger: string, state: TeardownState) {
+	writeAtomically(teardownFile(ledger), state);
 }
 
-export function rememberedTeardownState(runId: string): TeardownState {
-	const file = teardownFile(runId);
+export function rememberedTeardownState(ledger: string): TeardownState {
+	const file = teardownFile(ledger);
 	return existsSync(file)
 		? Schema.decodeUnknownSync(teardownState)(JSON.parse(readFileSync(file, 'utf8')))
 		: { supportOwners: [], supportThreadIds: [] };
 }
 
 /** Removes the run directory once teardown has read back that nothing owned remains. */
-export function finishOwnedRun(runId: string) {
-	rmSync(runDirectory(runId), { recursive: true, force: true });
+export function finishOwnedRun(ledger: string) {
+	rmSync(ledger, { recursive: true, force: true });
 }

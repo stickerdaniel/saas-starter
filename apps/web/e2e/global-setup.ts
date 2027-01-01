@@ -7,10 +7,11 @@
  * deletes everything the ledger lists.
  */
 
+import { relative } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import 'varlock/auto-load';
 import { deleteOwnedRun } from './global-teardown';
-import { beginOwnedTestData, unfinishedLocalRuns } from './utils/owned-test-data';
+import { openOwnedTestData } from './utils/owned-test-data';
 import { usesLocalTestBackend, waitForConvexUrl } from './utils/convex-url';
 import { localConvexStartupBudget } from '@repo/backend/scripts/local-convex-env.ts';
 import {
@@ -87,18 +88,16 @@ async function provisionSessionSigningKey(): Promise<void> {
 	console.log('[Setup] Session signing key ready');
 }
 
-async function deleteDataOfKilledRuns(convexUrl: string): Promise<void> {
-	for (const runId of unfinishedLocalRuns()) {
-		console.log(`[Setup] Deleting the data of the unfinished run ${runId}`);
-		try {
-			await deleteOwnedRun(runId, convexUrl);
-		} catch (cause) {
-			throw new Error(
-				`${cause instanceof Error ? cause.message : String(cause)}\n` +
-					'Start with an empty local test backend: RESET_LOCAL_BACKEND=true bun run test:e2e',
-				{ cause }
-			);
-		}
+async function deleteKilledRun(ledger: string, convexUrl: string): Promise<void> {
+	console.log(`[Setup] Deleting the data of a killed run, listed in ${relative('.', ledger)}`);
+	try {
+		await deleteOwnedRun(ledger, convexUrl);
+	} catch (cause) {
+		throw new Error(
+			`${cause instanceof Error ? cause.message : String(cause)}\n` +
+				'Start with an empty local test backend: RESET_LOCAL_BACKEND=true bun run test:e2e',
+			{ cause }
+		);
 	}
 }
 
@@ -130,12 +129,13 @@ async function prepareRun(): Promise<void> {
 			? { timeoutMs: localConvexStartupBudget(process.env), secretArrivesLate: true }
 			: {}
 	);
-	const local = usesLocalTestBackend();
-	if (local) await deleteDataOfKilledRuns(convexUrl);
 
 	await provisionSessionSigningKey();
-	const runId = beginOwnedTestData({ url: convexUrl, local });
-	console.log(`[Setup] Ownership ledger e2e/.auth/owned/${runId} ready`);
+	const ledger = await openOwnedTestData(
+		{ url: convexUrl, local: usesLocalTestBackend() },
+		(killed) => deleteKilledRun(killed, convexUrl)
+	);
+	console.log(`[Setup] Ownership ledger ${relative('.', ledger)} ready`);
 }
 
 async function globalSetup() {

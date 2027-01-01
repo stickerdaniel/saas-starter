@@ -13,10 +13,27 @@ creates the `AUTH_E2E_TEST_SECRET` of that backend in
 `.convex/<state dir>.auth-e2e-test-secret`, and later runs read it there. A value in the
 shell or in `apps/web/.env.test` replaces it. The output of the server is in
 `.convex/.test-server.log`. When the server exits during a run, the run stops and shows the
-last lines. A run that you kill leaves its list of created data in `e2e/.auth/owned/`, and the
-next local run deletes that data first. After a killed run against a deployed backend, the next
-run stops and prints the command that deletes its data. See
+last lines. One run at a time uses a checkout, and a second one stops with a message. See
 `AGENTS.md` → Testing Guidelines → "Local e2e isolation".
+
+### After a killed run
+
+A killed run leaves its list of created data. For the local test backend the list lies in
+`.convex/<state dir>/owned/`, and the next run on the same branch deletes that data first.
+`RESET_LOCAL_BACKEND=true bun run test:e2e` deletes the backend and the list together. After a
+killed run against a deployed backend, the list lies in `e2e/.auth/owned/`. The next run stops and
+prints the command that deletes the data.
+
+A killed Playwright can also leave the test server running. The next run then ends with
+`http://localhost:<port> is already used`. Find the process that listens on that port and stop
+it. Its backend stops with it:
+
+```
+ss -ltnp 'sport = :<port>'                      # Linux
+lsof -nP -iTCP:<port> -sTCP:LISTEN              # macOS
+Get-NetTCPConnection -LocalPort <port> -State Listen   # Windows, column OwningProcess
+kill <pid>                                      # Windows: Stop-Process <pid>
+```
 
 ## Targeting a developer-managed deployment
 

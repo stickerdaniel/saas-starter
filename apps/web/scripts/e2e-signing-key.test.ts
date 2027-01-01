@@ -15,7 +15,7 @@ vi.mock('../e2e/utils/preview-bypass', () => ({
 }));
 // Opening the ledger is the moment workers may start signing in.
 vi.mock('../e2e/utils/owned-test-data', () => ({
-	beginOwnedTestData: () => {
+	openOwnedTestData: async () => {
 		events.push('ledger opened');
 		return 'test-run';
 	}
