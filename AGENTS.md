@@ -139,6 +139,7 @@ A finished mechanical guard fails on the buggy revision for the same causal reas
 - `bun scripts/static-checks.ts <changed files...>` — required after implementation
 - `bun scripts/static-checks.ts --scope types` — required once before final handoff or PR for changes to JS, TS, Svelte, Convex, email templates, or Autumn config; pre-commit intentionally runs only staged lint and the staged secret scan
 - `bun run --filter @repo/web test:unit` — Vitest unit suite
+- `bun run --filter @repo/web test:files <files>`: single test files; an unmatched name fails, but passes in `test:unit`
 - `bun run test:upstream-report` — repository-backed detector suite; required after upstream-report code or test changes
 - `bun run --filter @repo/web test:e2e` — Playwright suite; required after E2E changes
 - `bun run --filter @repo/web check:agent`: one conversation of the app's chat agent with a scripted model on a throwaway local backend; required after an update of `@convex-dev/agent`, `ai` or `convex`
