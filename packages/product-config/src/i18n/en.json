@@ -760,9 +760,26 @@
 			"thought_for_few_seconds": "Thought for a few seconds"
 		},
 		"tool": {
-			"failed": "Failed to run {tool}",
-			"ran": "Ran {tool}",
-			"running": "Running {tool}"
+			"check_weather": {
+				"failed": "Couldn't check the weather",
+				"ran": "Checked the weather",
+				"running": "Checking the weather"
+			},
+			"find_place": {
+				"failed": "Couldn't look up the place",
+				"ran": "Looked up the place",
+				"running": "Looking up the place"
+			},
+			"hand_over": {
+				"failed": "Couldn't reach our team",
+				"ran": "Passed to our team",
+				"running": "Passing this to our team"
+			},
+			"use_tool": {
+				"failed": "Couldn't use a tool",
+				"ran": "Used a tool",
+				"running": "Using a tool"
+			}
 		},
 		"tooltip": {
 			"attach_files": "Attach files",

@@ -760,9 +760,26 @@
 			"thought_for_few_seconds": "A réfléchi pendant quelques secondes"
 		},
 		"tool": {
-			"failed": "Échec de l'exécution de {tool}",
-			"ran": "{tool} exécuté",
-			"running": "Exécution de {tool}"
+			"check_weather": {
+				"failed": "Impossible de consulter la météo",
+				"ran": "Météo consultée",
+				"running": "Consultation de la météo"
+			},
+			"find_place": {
+				"failed": "Impossible de rechercher le lieu",
+				"ran": "Lieu recherché",
+				"running": "Recherche du lieu"
+			},
+			"hand_over": {
+				"failed": "Impossible de joindre notre équipe",
+				"ran": "Transmis à notre équipe",
+				"running": "Transmission à notre équipe"
+			},
+			"use_tool": {
+				"failed": "Impossible d'utiliser un outil",
+				"ran": "Outil utilisé",
+				"running": "Utilisation d'un outil"
+			}
 		},
 		"tooltip": {
 			"attach_files": "Joindre des fichiers",

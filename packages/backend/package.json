@@ -17,6 +17,7 @@
 		"./confect/admin/notificationPreferences/queries.ts": "./confect/admin/notificationPreferences/queries.ts",
 		"./confect/admin/support/constants.ts": "./confect/admin/support/constants.ts",
 		"./confect/admin/types.ts": "./confect/admin/types.ts",
+		"./confect/agentTools.ts": "./confect/agentTools.ts",
 		"./confect/aiChat/tools/weather.ts": "./confect/aiChat/tools/weather.ts",
 		"./confect/authServer.ts": "./confect/authServer.ts",
 		"./confect/constants.ts": "./confect/constants.ts",

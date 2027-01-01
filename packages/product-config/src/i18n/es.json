@@ -760,9 +760,26 @@
 			"thought_for_few_seconds": "Pensó durante unos segundos"
 		},
 		"tool": {
-			"failed": "No se pudo ejecutar {tool}",
-			"ran": "Se ejecutó {tool}",
-			"running": "Ejecutando {tool}"
+			"check_weather": {
+				"failed": "No se pudo consultar el tiempo",
+				"ran": "Se consultó el tiempo",
+				"running": "Consultando el tiempo"
+			},
+			"find_place": {
+				"failed": "No se pudo buscar el lugar",
+				"ran": "Se buscó el lugar",
+				"running": "Buscando el lugar"
+			},
+			"hand_over": {
+				"failed": "No se pudo contactar con nuestro equipo",
+				"ran": "Conversación pasada a nuestro equipo",
+				"running": "Pasando la conversación a nuestro equipo"
+			},
+			"use_tool": {
+				"failed": "No se pudo usar una herramienta",
+				"ran": "Se usó una herramienta",
+				"running": "Usando una herramienta"
+			}
 		},
 		"tooltip": {
 			"attach_files": "Adjuntar archivos",

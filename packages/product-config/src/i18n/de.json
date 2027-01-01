@@ -760,9 +760,26 @@
 			"thought_for_few_seconds": "Nachgedacht für einige Sekunden"
 		},
 		"tool": {
-			"failed": "{tool} fehlgeschlagen",
-			"ran": "{tool} ausgeführt",
-			"running": "{tool} wird ausgeführt"
+			"check_weather": {
+				"failed": "Wetter konnte nicht abgerufen werden",
+				"ran": "Wetter abgerufen",
+				"running": "Wetter wird abgerufen"
+			},
+			"find_place": {
+				"failed": "Ort konnte nicht nachgeschlagen werden",
+				"ran": "Ort nachgeschlagen",
+				"running": "Ort wird gesucht"
+			},
+			"hand_over": {
+				"failed": "Unser Team konnte nicht erreicht werden",
+				"ran": "An unser Team übergeben",
+				"running": "Wird an unser Team übergeben"
+			},
+			"use_tool": {
+				"failed": "Werkzeug konnte nicht verwendet werden",
+				"ran": "Werkzeug verwendet",
+				"running": "Werkzeug wird verwendet"
+			}
 		},
 		"tooltip": {
 			"attach_files": "Dateien anhängen",
