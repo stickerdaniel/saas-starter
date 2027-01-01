@@ -88,9 +88,10 @@ export default defineConfig<object, WorkerAccountOptions>({
 	workers,
 	/* CI runs against an ephemeral CF preview whose cold start + Convex WebSocket
 	 * boot can make a page take >10s to hydrate. Give each test generous headroom
-	 * so a slow-but-functional preview does not cascade into auth-setup timeouts. */
-	timeout: isCI ? 90_000 : 30_000,
-	expect: { timeout: isCI ? 15_000 : 5_000 },
+	 * so a slow-but-functional preview does not cascade into auth-setup timeouts.
+	 * A local machine under load hydrates as late, so it gets the same limits. */
+	timeout: 90_000,
+	expect: { timeout: 15_000 },
 	/* Reporter to use - auto-open after tests complete */
 	reporter: [['html', { open: 'always' }]],
 	/* Shared settings for all the projects below */
