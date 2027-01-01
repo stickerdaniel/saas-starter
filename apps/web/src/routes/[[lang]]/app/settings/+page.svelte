@@ -15,6 +15,7 @@
 	import PrivacySettings from './privacy-settings.svelte';
 	import ConnectedAppsSettings from './connected-apps-settings.svelte';
 	import OrganizationStatus from './organization-status.svelte';
+	import { settingsTabs, type SettingsTab } from '#lib/components/global-search/settings-search.ts';
 	import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
 
 	interface Props {
@@ -25,21 +26,12 @@
 
 	let user = $derived(data.user);
 	const { t } = getTranslate();
-	const SETTINGS_TABS = [
-		'account',
-		'password',
-		'email',
-		'security',
-		'apps',
-		...(ORGANIZATION_CONFIG.collaboration ? (['organization'] as const) : [])
-	];
-	type SettingsTab = (typeof SETTINGS_TABS)[number];
 	const DEFAULT_SETTINGS_TAB: SettingsTab = 'account';
 	// Read the active tab from page.url, which SvelteKit populates during SSR, so
 	// the right tab renders on first paint with no hydration flash; write with
 	// goto. useSearchParams reads the URL client-only and would flash the account
 	// tab on a deep link. See AGENTS.md "Client-set view state".
-	const tabFallback = v.fallback(v.picklist(SETTINGS_TABS), DEFAULT_SETTINGS_TAB);
+	const tabFallback = v.fallback(v.picklist(settingsTabs()), DEFAULT_SETTINGS_TAB);
 	const activeTab = $derived(
 		v.parse(tabFallback, page.url.searchParams.get('tab') ?? DEFAULT_SETTINGS_TAB)
 	);

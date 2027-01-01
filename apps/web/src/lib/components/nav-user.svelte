@@ -22,9 +22,10 @@
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
 	import { impersonationContext } from '#lib/hooks/use-impersonation.svelte.ts';
 	import { toast } from 'svelte-sonner';
-	import { useCustomer, useAutumnOperation } from '@stickerdaniel/convex-autumn-svelte/sveltekit';
+	import { useCustomer } from '@stickerdaniel/convex-autumn-svelte/sveltekit';
 	import { activeUploadsContext } from '#lib/hooks/active-uploads.svelte.ts';
 	import { useBillingCheckout } from '#lib/components/billing/index.js';
+	import { useBillingPortal } from '#lib/components/billing/billing-portal.svelte.ts';
 	import { clearPersistedChatState } from '#lib/chat/core/chat-persisted-state.ts';
 	import { duringAuthChange } from '#lib/analytics/client.js';
 
@@ -53,7 +54,7 @@
 	const autumn = useCustomer();
 	const billingCheckout = useBillingCheckout();
 	const billingUsable = $derived(billingCheckout.isUsable);
-	const portalOperation = useAutumnOperation(autumn.openBillingPortal);
+	const billingPortal = useBillingPortal();
 	const isPro = $derived(autumn.customer?.products?.some((p) => p.id === 'pro') ?? false);
 
 	async function handleUpgrade() {
@@ -61,22 +62,6 @@
 		const successUrl = new URL(localizedHref('/app/community-chat'), page.url.origin);
 		successUrl.searchParams.set('upgraded', 'true');
 		await billingCheckout.start({ productId: 'pro', successUrl: successUrl.href });
-	}
-
-	async function handleBilling() {
-		if (!billingUsable) {
-			haptic.trigger('error');
-			toast.error($t('capabilities.billing_unavailable'));
-			return;
-		}
-		haptic.trigger('light');
-		// Return here after the portal; without returnUrl Autumn defaults to useautumn.com.
-		await portalOperation.execute({ returnUrl: window.location.href });
-		if (portalOperation.error) {
-			haptic.trigger('error');
-			toast.error($t('billing.portal_failed'));
-			console.error('Billing portal failed:', portalOperation.error);
-		}
 	}
 
 	async function signOut() {
@@ -184,11 +169,11 @@
 						</DropdownMenu.Item>
 					</a>
 					<DropdownMenu.Item
-						onclick={handleBilling}
-						disabled={!billingUsable || portalOperation.isLoading}
-						title={!billingUsable ? $t('capabilities.billing_unavailable') : undefined}
+						onclick={billingPortal.open}
+						disabled={!billingPortal.isUsable || billingPortal.isLoading}
+						title={!billingPortal.isUsable ? $t('capabilities.billing_unavailable') : undefined}
 					>
-						{#if portalOperation.isLoading}
+						{#if billingPortal.isLoading}
 							<LoaderCircleIcon class="motion-safe:animate-spin" />
 						{:else}
 							<CreditCardIcon />
