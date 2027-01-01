@@ -9,7 +9,7 @@ const nested = (data: { code: string }) =>
 	new Error(
 		[
 			`Uncaught Error: Uncaught ConvexError: ${JSON.stringify(data)}`,
-			'    at new ConvexError (../../../../node_modules/.bun/convex@1.51.2/node_modules/convex/src/values/errors.ts:12:2)',
+			'    at new ConvexError (../../../../node_modules/.bun/convex@1.52.0/node_modules/convex/src/values/errors.ts:12:2)',
 			'    at async handler (../../../../node_modules/.bun/@convex-dev+better-auth@0.13.1/node_modules/@convex-dev/better-auth/src/client/create-api.ts:133:13)'
 		].join('\n')
 	);
