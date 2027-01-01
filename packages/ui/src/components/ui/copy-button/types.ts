@@ -10,6 +10,8 @@ export type CopyButtonPropsWithoutHTML = WithChildren<
 		text: string;
 		icon?: Snippet<[]>;
 		animationDuration?: number;
+		/** How long the copied state shows, in ms */
+		delay?: number;
 		onCopy?: (status: UseClipboard['status']) => void;
 	}
 >;

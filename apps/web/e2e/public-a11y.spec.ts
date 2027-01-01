@@ -7,7 +7,8 @@ const pages = [
 	{ name: 'forgot password', path: '/en/forgot-password' },
 	{ name: 'pricing', path: '/en/pricing' },
 	{ name: 'terms', path: '/en/terms' },
-	{ name: 'privacy', path: '/en/privacy' }
+	{ name: 'privacy', path: '/en/privacy' },
+	{ name: 'unknown address', path: '/en/does-not-exist' }
 ];
 
 /**

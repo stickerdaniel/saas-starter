@@ -11,10 +11,11 @@
 	let {
 		context,
 		onSend = () => {},
+		onStop,
 		showFileButton = false,
 		compact = false
 	}: { context: ChatUIContext } & Partial<
-		Pick<InputProps, 'onSend' | 'showFileButton' | 'compact'>
+		Pick<InputProps, 'onSend' | 'onStop' | 'showFileButton' | 'compact'>
 	> = $props();
 </script>
 
@@ -24,5 +25,5 @@
 	externalUIContext={context}
 	api={{ listMessages: api.aiChat.messages.listMessages }}
 >
-	<ChatInput {onSend} {showFileButton} {compact} />
+	<ChatInput {onSend} {onStop} {showFileButton} {compact} />
 </ChatRoot>

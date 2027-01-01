@@ -8,7 +8,6 @@ import {
 	toolErrorRedactionTransform
 } from '../../shared/chat/core/tool-error-redaction';
 import { isSupportAiEnabled } from '@repo/product-config/src/config/support.ts';
-import { components } from '../../convex/_generated/api';
 import type { Doc } from '../../convex/_generated/dataModel';
 import type {
 	ActionCtx as ConvexActionCtx,
@@ -39,6 +38,7 @@ import { getFileMetadataByUrls } from '../files/metadata';
 import { requireOwnedFiles } from '../files/owners';
 import { extractLocaleFromUrl, t } from '../i18n/translations';
 import VisitorAccessImpl, { requireOwnedSupportThread } from '../middleware/VisitorAccess.impl';
+import { readTurnRows, watchReplyJob } from '../replyTurns';
 import { STREAM_DELTA_OPTIONS } from '../streamDeltas';
 import { supportAgent } from './agent';
 import { SUPPORT_ERROR_CODES } from './errors';
@@ -61,7 +61,6 @@ type CodedTurnError = { errorName: TurnErrorName; status?: number };
 type TurnAttempt = { models: CapturedModelUsage[]; error?: CodedTurnError };
 type TurnRun = { attempts: TurnAttempt[]; outcome: TurnOutcome; retryRefused: boolean };
 
-const TURN_OUTCOME_PAGE_SIZE = 30;
 const MAX_TURN_ATTEMPTS = 2;
 const SUPPORT_TURN_CHECK_DELAY = Duration.minutes(3);
 const SUPPORT_TURN_EXTRA_CHECKS = 5;
@@ -89,19 +88,8 @@ async function readTurnOutcome(
 		.first();
 	const handedOff = supportThread?.isHandedOff === true;
 
-	const [prompt] = await ctx.runQuery(components.agent.messages.getMessagesByIds, {
-		messageIds: [turn.promptMessageId]
-	});
-	if (!prompt) return { handedOff, answered: false, visibleText: false };
-
-	const latest = await ctx.runQuery(components.agent.messages.listMessagesByThreadId, {
-		threadId: turn.threadId,
-		order: 'desc',
-		upToAndIncludingMessageId: turn.promptMessageId,
-		paginationOpts: { numItems: TURN_OUTCOME_PAGE_SIZE, cursor: null }
-	});
-	const replies = latest.page.filter(
-		(row) => row.order === prompt.order && row.message?.role === 'assistant' && row.text?.trim()
+	const replies = (await readTurnRows(ctx, turn)).filter(
+		(row) => row.message?.role === 'assistant' && row.text?.trim()
 	);
 	return {
 		handedOff,
@@ -409,40 +397,37 @@ export default GroupImpl.make(messages).pipe(
 		),
 		FunctionImpl.make(messages, 'ensureSupportTurnSettled', (args) =>
 			Effect.gen(function* () {
-				const ctx = yield* MutationCtx;
-				const job = yield* Effect.promise(() =>
-					ctx.db.system.get('_scheduled_functions', args.jobId)
-				);
-				const state = job?.state.kind;
+				const turn = { threadId: args.threadId, promptMessageId: args.promptMessageId };
+				yield* watchReplyJob(args, {
+					running: (checksLeft) =>
+						Effect.gen(function* () {
+							yield* (yield* Scheduler).runAfter(
+								SUPPORT_TURN_CHECK_DELAY,
+								refs.internal.support.messages.ensureSupportTurnSettled,
+								{ ...args, checksLeft }
+							);
+						}),
+					lost: (state) =>
+						Effect.gen(function* () {
+							const ctx = yield* MutationCtx;
+							const outcome = yield* Effect.promise(() => readTurnOutcome(ctx, turn));
+							if (hasReplied(outcome)) return;
 
-				if (state === 'success') return null;
+							if (state === 'pending' || state === 'inProgress' || state === 'canceled') {
+								yield* Effect.logError({
+									code: 'support_turn_unsettled',
+									...turnLogFields(turn),
+									state
+								});
+								return;
+							}
 
-				if ((state === 'pending' || state === 'inProgress') && args.checksLeft > 0) {
-					yield* (yield* Scheduler).runAfter(
-						SUPPORT_TURN_CHECK_DELAY,
-						refs.internal.support.messages.ensureSupportTurnSettled,
-						{ ...args, checksLeft: args.checksLeft - 1 }
-					);
-					return null;
-				}
-
-				const outcome = yield* Effect.promise(() => readTurnOutcome(ctx, args));
-				if (hasReplied(outcome)) return null;
-
-				if (state === 'pending' || state === 'inProgress' || state === 'canceled') {
-					yield* Effect.logError({
-						code: 'support_turn_unsettled',
-						...turnLogFields({ threadId: args.threadId, promptMessageId: args.promptMessageId }),
-						state
-					});
-					return null;
-				}
-
-				yield* settleUnanswered({
-					threadId: args.threadId,
-					promptMessageId: args.promptMessageId,
-					reason: job ? 'job_failed' : 'job_missing',
-					visibleText: outcome.visibleText
+							yield* settleUnanswered({
+								...turn,
+								reason: state === 'missing' ? 'job_missing' : 'job_failed',
+								visibleText: outcome.visibleText
+							});
+						})
 				});
 				return null;
 			})

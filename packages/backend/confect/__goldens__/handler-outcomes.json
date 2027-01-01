@@ -244,7 +244,17 @@
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"AI_CHAT_THREAD_NOT_FOUND\"}"
 	},
+	"aiChat/messages:retryReply": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"AI_CHAT_THREAD_NOT_FOUND\"}"
+	},
 	"aiChat/messages:sendMessage": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"AI_CHAT_THREAD_NOT_FOUND\"}"
+	},
+	"aiChat/messages:stopReply": {
 		"anonymous": "ConvexError \"Unauthenticated\"",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ConvexError {\"code\":\"AI_CHAT_THREAD_NOT_FOUND\"}"
@@ -581,6 +591,11 @@
 	},
 	"tests:seedSupportNotificationClaim": {
 		"anonymous": "Error Unauthorized: Invalid test secret",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "Error Unauthorized: Invalid test secret"
+	},
+	"tests:startScriptedReply": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "Error Unauthorized: Invalid test secret"
 	},

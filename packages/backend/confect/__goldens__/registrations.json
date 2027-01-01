@@ -773,9 +773,14 @@
 			"createAIResponse": [
 				"internal",
 				"action",
-				"ab153c745735f7fd",
+				"9f5d384644272302",
 				"bcde375ebd4cbacf",
-				{ "promptMessageId": "required", "threadId": "required", "userId": "optional" }
+				{
+					"promptMessageId": "required",
+					"replyId": "optional",
+					"threadId": "required",
+					"userId": "optional"
+				}
 			],
 			"getFileMetadataBatch": [
 				"public",
@@ -791,12 +796,69 @@
 				"0c4eff9f3ccf00b3",
 				{ "paginationOpts": "required", "streamArgs": "optional", "threadId": "required" }
 			],
+			"retryReply": [
+				"public",
+				"mutation",
+				"7f3f856a82776c16",
+				"70a6080637cb0e55",
+				{ "threadId": "required" }
+			],
 			"sendMessage": [
 				"public",
 				"mutation",
 				"123012237ef3d79e",
 				"131ac4f6b3cc872f",
 				{ "fileIds": "optional", "prompt": "required", "threadId": "required" }
+			],
+			"stopReply": [
+				"public",
+				"mutation",
+				"7f3f856a82776c16",
+				"bcde375ebd4cbacf",
+				{ "threadId": "required" }
+			]
+		},
+		"aiChat/replies": {
+			"check": [
+				"internal",
+				"mutation",
+				"7ed5ca99e09d1cf8",
+				"bcde375ebd4cbacf",
+				{
+					"checksLeft": "required",
+					"jobId": "required",
+					"promptMessageId": "required",
+					"replyId": "required",
+					"threadId": "required"
+				}
+			],
+			"isOpen": [
+				"internal",
+				"query",
+				"f55aa61f9b4f1985",
+				"7cb541e84f226754",
+				{ "replyId": "required" }
+			],
+			"recordCharge": [
+				"internal",
+				"mutation",
+				"f55aa61f9b4f1985",
+				"bcde375ebd4cbacf",
+				{ "replyId": "required" }
+			],
+			"refund": [
+				"internal",
+				"action",
+				"3b83ee450a3cde21",
+				"bcde375ebd4cbacf",
+				{ "userId": "required" }
+			],
+			"tellFailure": [
+				"internal",
+				"mutation",
+				"e67b3e8db58052f9",
+				"bcde375ebd4cbacf",
+				{ "promptMessageId": "required", "replyId": "optional", "threadId": "required" }
 			]
 		},
 		"aiChat/threads": {
@@ -1978,6 +2040,25 @@
 				"038f29651bb733e0",
 				"de0ea8e3b4328065",
 				{ "fixtureToken": "required", "secret": "required" }
+			],
+			"startScriptedReply": [
+				"public",
+				"mutation",
+				"344cdcd47a3ab75e",
+				"bcde375ebd4cbacf",
+				{ "secret": "required", "threadId": "required" }
+			],
+			"streamScriptedReply": [
+				"internal",
+				"action",
+				"9f5d384644272302",
+				"bcde375ebd4cbacf",
+				{
+					"promptMessageId": "required",
+					"replyId": "optional",
+					"threadId": "required",
+					"userId": "optional"
+				}
 			],
 			"verifyTestUserEmail": [
 				"public",

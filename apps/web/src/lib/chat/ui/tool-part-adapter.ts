@@ -10,7 +10,7 @@ import type {
  */
 export type ToolPart = {
 	type: string;
-	/** Tool name for the title: `getWeather` for `tool-getWeather`, `toolName` for dynamic tools. */
+	/** `getWeather` for `tool-getWeather`, `toolName` for dynamic tools. {@link toolSentenceKey} words it. */
 	name: string;
 	state: ToolPartState;
 	output?: unknown;

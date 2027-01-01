@@ -722,7 +722,8 @@
 	},
 	"chat": {
 		"action": {
-			"talk_to_human": "Mit Experte sprechen"
+			"talk_to_human": "Mit Experte sprechen",
+			"try_again": "Erneut versuchen"
 		},
 		"alerts": {
 			"limit_reached_free": "Upgrade auf Pro für mehr Nachrichten pro Monat.",
@@ -732,7 +733,8 @@
 		},
 		"aria": {
 			"remove_attachment": "{filename} entfernen",
-			"send": "Senden"
+			"send": "Senden",
+			"stop": "Stoppen"
 		},
 		"attachment": {
 			"dialog_title": "Anhang",
@@ -781,12 +783,14 @@
 		},
 		"messages": {
 			"rate_limited": "Du sendest zu schnell Nachrichten. Versuch es in {seconds}s noch mal.",
-			"send_failed": "Nachricht konnte nicht gesendet werden"
+			"send_failed": "Nachricht konnte nicht gesendet werden",
+			"stop_failed": "Die Antwort konnte nicht gestoppt werden. Versuche es erneut."
 		},
 		"notices": {
 			"generation_failed": "Diese Antwort konnte nicht erstellt werden.",
 			"limit_reached": "Du hast dein Nachrichtenlimit erreicht, deshalb konnte diese Antwort nicht erstellt werden.",
 			"message_too_long": "Diese Nachricht ist länger als {max} Zeichen. Kürze sie, um sie zu senden.",
+			"reply_stopped": "Du hast diese Antwort gestoppt.",
 			"too_many_attachments": "Diese Nachricht hat mehr als {max} Anhänge. Entferne einige, um sie zu senden."
 		},
 		"reasoning": {
@@ -795,9 +799,26 @@
 			"thought_for_few_seconds": "Nachgedacht für einige Sekunden"
 		},
 		"tool": {
-			"failed": "{tool} fehlgeschlagen",
-			"ran": "{tool} ausgeführt",
-			"running": "{tool} wird ausgeführt"
+			"check_weather": {
+				"failed": "Wetter konnte nicht abgerufen werden",
+				"ran": "Wetter abgerufen",
+				"running": "Wetter wird abgerufen"
+			},
+			"find_place": {
+				"failed": "Ort konnte nicht nachgeschlagen werden",
+				"ran": "Ort nachgeschlagen",
+				"running": "Ort wird gesucht"
+			},
+			"hand_over": {
+				"failed": "Unser Team konnte nicht erreicht werden",
+				"ran": "An unser Team übergeben",
+				"running": "Wird an unser Team übergeben"
+			},
+			"use_tool": {
+				"failed": "Werkzeug konnte nicht verwendet werden",
+				"ran": "Werkzeug verwendet",
+				"running": "Werkzeug wird verwendet"
+			}
 		},
 		"tooltip": {
 			"attach_files": "Dateien anhängen",
@@ -1100,15 +1121,14 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Zurück zur Startseite",
+		"back_home": "Zur Startseite",
 		"bug_report_body": "Hallo,\n\nbeim Verwenden von SaaS Starter ist ein Fehler aufgetreten.\n\nURL: {url}\nStatus: {status}\n\nWas ich gerade gemacht habe:\n\n\nDanke!",
 		"bug_report_subject": "Fehlerbericht: Fehler {status} in SaaS Starter",
 		"generic_description": "Beim Laden dieser Seite ist ein unerwarteter Fehler aufgetreten. Wenn das weiter passiert, melde es an {email}.",
 		"generic_title": "Etwas ist schiefgelaufen",
-		"need_help": "Brauchst du Hilfe?",
-		"not_found_description": "Die gesuchte Seite existiert nicht. Such unten nach dem, was du brauchst.",
-		"not_found_title": "404 - Seite nicht gefunden",
-		"search_placeholder": "Nach Seiten suchen..."
+		"not_found_description": "Unter dieser Adresse gibt es keine Seite.",
+		"not_found_title": "Seite nicht gefunden",
+		"search_pages": "Seiten suchen"
 	},
 	"footer": {
 		"about": "Über",

@@ -1,3 +1,4 @@
+import type { ModelMessage } from 'ai';
 import * as Effect from 'effect/Effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -72,6 +73,11 @@ vi.mock('../../../convex/_generated/api', () => ({
 			messages: {
 				admitOutageTurn: 'internal.aiChat.messages.admitOutageTurn',
 				createAIResponse: 'internal.aiChat.messages.createAIResponse'
+			},
+			replies: {
+				recordCharge: 'internal.aiChat.replies.recordCharge',
+				tellFailure: 'internal.aiChat.replies.tellFailure',
+				isOpen: 'internal.aiChat.replies.isOpen'
 			}
 		}
 	}
@@ -116,10 +122,18 @@ const handler = createAIResponse as unknown as RegisteredFunction<{
 
 const args = { threadId: 'thread_1', promptMessageId: 'prompt_1', userId: 'user_1' };
 
-// The AI chat usage unit is counted atomically BEFORE the multi-second
-// stream (see checkAndCountUsage), so the failure path must refund it:
-// a failed generation never costs a message, and a delivered response
-// is never refunded by later denormalization errors.
+const failedToolResult: ModelMessage = {
+	role: 'tool',
+	content: [
+		{
+			type: 'tool-result',
+			toolCallId: 'call_1',
+			toolName: 'getWeather',
+			output: { type: 'error-text', value: 'PRIVATE_DIAGNOSTIC' }
+		}
+	]
+};
+
 describe('createAIResponse', () => {
 	let runMutation: ReturnType<typeof vi.fn>;
 	let ctx: {
@@ -210,27 +224,15 @@ describe('createAIResponse', () => {
 			featureId: 'ai_chat_messages'
 		});
 		expect(streamTextMock).toHaveBeenCalled();
-		expect(streamTextMock.mock.calls[0][2]).toMatchObject({
-			prepareStep: prepareToolErrorRedactionStep,
-			experimental_transform: toolErrorRedactionTransform
-		});
+		const call = streamTextMock.mock.calls[0][2];
+		expect(call.experimental_transform).toContain(toolErrorRedactionTransform);
+		const step = { messages: [failedToolResult] };
+		await expect(call.prepareStep(step)).resolves.toEqual(prepareToolErrorRedactionStep(step));
 		expect(refundUsageMock).not.toHaveBeenCalled();
 		expect(runMutation).toHaveBeenCalledWith(
 			'internal.aiChat.threads.updateThreadMetadata',
 			expect.objectContaining({ threadId: 'thread_1', lastMessage: 'Hello there' })
 		);
-	});
-
-	it('refunds the counted unit when generation fails', async () => {
-		checkAndCountUsageMock.mockResolvedValue('counted');
-		streamTextMock.mockRejectedValue(new Error('model exploded'));
-
-		await expect(handler._handler(ctx, args)).rejects.toThrow('model exploded');
-
-		expect(refundUsageMock).toHaveBeenCalledWith({
-			customerId: 'user_1',
-			featureId: 'ai_chat_messages'
-		});
 	});
 
 	it('rethrows the generation error as the same object after its notice', async () => {
@@ -240,8 +242,9 @@ describe('createAIResponse', () => {
 
 		await expect(handler._handler(ctx, args)).rejects.toBe(failure);
 
-		expect(saveMessagesMock.mock.calls[0][2]).toMatchObject({
-			metadata: [{ providerMetadata: { system: { notice: 'ai_chat_generation_failed' } } }]
+		expect(runMutation).toHaveBeenLastCalledWith('internal.aiChat.replies.tellFailure', {
+			threadId: 'thread_1',
+			promptMessageId: 'prompt_1'
 		});
 	});
 
@@ -257,21 +260,6 @@ describe('createAIResponse', () => {
 		expect(checkAndCountUsageMock).not.toHaveBeenCalled();
 	});
 
-	it('does not refund a failed generation admitted during an outage', async () => {
-		checkAndCountUsageMock.mockResolvedValue('unavailable');
-		runMutation.mockImplementation(async (reference: string) =>
-			reference === 'internal.aiChat.messages.admitOutageTurn' ? true : null
-		);
-		streamTextMock.mockRejectedValue(new Error('model exploded'));
-
-		await expect(handler._handler(ctx, args)).rejects.toThrow('model exploded');
-
-		expect(runMutation).toHaveBeenCalledWith('internal.aiChat.messages.admitOutageTurn', {
-			userId: 'user_1'
-		});
-		expect(refundUsageMock).not.toHaveBeenCalled();
-	});
-
 	it.each([
 		['a provider rejection', 'rejected', true],
 		['an outage turn the allowance refuses', 'unavailable', false]
@@ -284,14 +272,17 @@ describe('createAIResponse', () => {
 		expect(streamTextMock).not.toHaveBeenCalled();
 		expect(refundUsageMock).not.toHaveBeenCalled();
 		expect(saveMessagesMock.mock.calls[0][2]).toMatchObject({
-			messages: [{ role: 'assistant', content: expect.stringContaining('AI is unavailable') }]
+			messages: [{ role: 'assistant', content: expect.stringContaining('AI is unavailable') }],
+			metadata: [{ providerMetadata: { system: { notice: 'ai_chat_generation_failed' } } }]
 		});
-		expect(saveMessagesMock.mock.calls[0][2]).not.toHaveProperty('metadata');
 	});
 
 	it('does not refund when only denormalization fails after a delivered response', async () => {
 		checkAndCountUsageMock.mockResolvedValue('counted');
-		runMutation.mockRejectedValue(new Error('metadata write failed'));
+		runMutation.mockImplementation(async (reference: string) => {
+			if (reference.endsWith('updateThreadMetadata')) throw new Error('metadata write failed');
+			return null;
+		});
 
 		await expect(handler._handler(ctx, args)).rejects.toThrow('metadata write failed');
 

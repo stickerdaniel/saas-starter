@@ -71,11 +71,32 @@ export const SendMessageArgsSchema = Schema.Struct({
 
 export const SentMessageSchema = Schema.Struct({ messageId: Schema.String, order: Schema.Number });
 
+export const RetriedMessageSchema = Schema.NullOr(SentMessageSchema);
+
 export const AIResponseArgsSchema = Schema.Struct({
 	threadId: Schema.String,
 	promptMessageId: Schema.String,
-	userId: Schema.optional(Schema.String)
+	userId: Schema.optional(Schema.String),
+	replyId: Schema.optional(Id('aiChatOpenReplies'))
 });
+
+export const ReplyRefSchema = Schema.Struct({ replyId: Id('aiChatOpenReplies') });
+
+export const ReplyFailureArgsSchema = Schema.Struct({
+	threadId: Schema.String,
+	promptMessageId: Schema.String,
+	replyId: Schema.optional(Id('aiChatOpenReplies'))
+});
+
+export const ReplyWatchArgsSchema = Schema.Struct({
+	threadId: Schema.String,
+	promptMessageId: Schema.String,
+	replyId: Id('aiChatOpenReplies'),
+	jobId: Id('_scheduled_functions'),
+	checksLeft: Schema.Number
+});
+
+export const ReplyRefundArgsSchema = Schema.Struct({ userId: Schema.String });
 
 export const MessageListArgsSchema = Schema.Struct({
 	threadId: Schema.String,

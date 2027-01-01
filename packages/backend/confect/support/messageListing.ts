@@ -8,6 +8,9 @@ import {
 import type { MessageDoc, StreamMessage } from '@convex-dev/agent/validators';
 import { components } from '../../convex/_generated/api';
 import type { QueryCtx } from '../../convex/_generated/server';
+import { noticeOf } from '../aiChat/terminalNotice';
+import { AI_CHAT_STOPPED_NOTICE } from '../constants';
+import { readTurnRows } from '../replyTurns';
 import {
 	combineStreamingUIMessages,
 	deriveUIMessagesFromDeltas
@@ -69,7 +72,10 @@ export async function listMessagesForThread(
 	const rawPage = args.hideFailedTextlessAssistant
 		? rawPaginated.page.filter((doc) => !isFailedTextlessAssistant(doc))
 		: rawPaginated.page;
-	const redactedMessages = rawPage.map(redactMessageDocToolErrors);
+	const stopped = stoppedReplies([...rawPage, ...(await cutOffTurn(ctx, rawPaginated))]);
+	const redactedMessages = rawPage
+		.filter((doc) => !stopped.hides(doc))
+		.map(redactMessageDocToolErrors);
 	const paginated = { ...rawPaginated, page: toUIMessages(redactedMessages) };
 
 	const metadataMap = new Map<string, Record<string, unknown>>();
@@ -85,7 +91,8 @@ export async function listMessagesForThread(
 	const enrichedPage = paginated.page.map((message) =>
 		redactUIMessageToolErrors({
 			...message,
-			metadata: metadataMap.get(message.id)
+			...(stopped.isNotice(message.id) ? { text: '', parts: [] } : {}),
+			metadata: stopped.metadataOf(message) ?? metadataMap.get(message.id)
 		})
 	);
 
@@ -121,7 +128,8 @@ export async function listMessagesForThread(
 	// in-flight stream snapshot, leaving renderUI stuck at input-streaming
 	// even though the result was saved.
 	const activeStreamMessages = (streams.messages ?? []).filter(
-		(streamMessage) => streamMessage.status === 'streaming'
+		(streamMessage) =>
+			streamMessage.status === 'streaming' || stopped.awaitsTextOf(streamMessage.order)
 	);
 	const materializedPage =
 		activeStreamMessages.length === 0
@@ -138,6 +146,53 @@ export async function listMessagesForThread(
 	};
 
 	return { ...paginated, page: materializedPage, streams: liveStreams };
+}
+
+const isStopNotice = (row: MessageDoc) => noticeOf(row) === AI_CHAT_STOPPED_NOTICE;
+
+/** The rows of the turn a page ends in, unless it ends with the prompt of that turn. */
+async function cutOffTurn(
+	ctx: QueryCtx,
+	{ page, isDone }: { page: MessageDoc[]; isDone: boolean }
+): Promise<MessageDoc[]> {
+	const oldest = page.at(-1);
+	if (isDone || !oldest || oldest.message?.role === 'user') return [];
+	return readTurnRows(ctx, { threadId: oldest.threadId, promptMessageId: oldest._id });
+}
+
+/**
+ * A stopped reply is stored as two rows: the failed row with the text written
+ * until the stop, which the Agent component fills shortly after it, and the
+ * notice. The page shows them as one message with the notice's metadata. A
+ * reply without a row of its own shows as the notice, emptied of its text.
+ * A tool that was still running adds its result after the notice; it stays out.
+ */
+function stoppedReplies(rows: MessageDoc[]) {
+	const noticeRows = rows.filter(isStopNotice);
+	const noticeIds = new Set(noticeRows.map((row) => row._id));
+	const notices = new Map(noticeRows.map((row) => [row.order, row]));
+	const isLate = ({ order, stepOrder }: MessageDoc) =>
+		stepOrder > (notices.get(order)?.stepOrder ?? Infinity);
+	const replies = rows.filter(
+		(row) =>
+			notices.has(row.order) &&
+			row.message?.role === 'assistant' &&
+			!noticeIds.has(row._id) &&
+			!isLate(row)
+	);
+	const replied = new Set(replies.map((row) => row.order));
+	const unfilled = new Set(
+		replies.filter((row) => row.status === 'pending').map((row) => row.order)
+	);
+	return {
+		isNotice: (id: string) => noticeIds.has(id),
+		hides: (row: MessageDoc) => isLate(row) || (noticeIds.has(row._id) && replied.has(row.order)),
+		metadataOf: ({ role, order }: Pick<ChatMessage, 'role' | 'order'>) => {
+			const notice = role === 'assistant' ? notices.get(order) : undefined;
+			return notice && { provider: notice.provider, providerMetadata: notice.providerMetadata };
+		},
+		awaitsTextOf: (order: number) => unfilled.has(order)
+	};
 }
 
 function isFailedTextlessAssistant(doc: MessageDoc): boolean {

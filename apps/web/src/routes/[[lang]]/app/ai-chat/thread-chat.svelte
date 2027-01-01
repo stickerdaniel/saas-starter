@@ -59,7 +59,9 @@
 		threadId: threadId || null,
 		api: {
 			sendMessage: api.aiChat.messages.sendMessage,
-			listMessages: api.aiChat.messages.listMessages
+			listMessages: api.aiChat.messages.listMessages,
+			stopReply: api.aiChat.messages.stopReply,
+			retryReply: api.aiChat.messages.retryReply
 		}
 	});
 
@@ -109,6 +111,27 @@
 		});
 	});
 
+	async function stopReply() {
+		try {
+			await chatCore.stopReply(client);
+		} catch {
+			console.error('[AIChat.stopReply] Failed');
+			toast.error($t('chat.messages.stop_failed'));
+		}
+	}
+
+	async function retryReply() {
+		const originThreadId = threadId;
+		const sessionEpoch = getChatSessionEpoch();
+		const isCurrent = () => isChatSessionCurrent(sessionEpoch) && threadId === originThreadId;
+		try {
+			await chatCore.retryReply(client);
+			if (isCurrent()) onMessageSent?.();
+		} catch {
+			if (isCurrent()) toast.error($t('chat.messages.send_failed'));
+		}
+	}
+
 	const suggestions = $derived([
 		{ text: $t('ai_chat.suggestion.weather'), label: $t('ai_chat.suggestion.weather') },
 		{ text: $t('ai_chat.suggestion.explain'), label: $t('ai_chat.suggestion.explain') },
@@ -125,7 +148,10 @@
 	>
 		<div class="flex-1 overflow-hidden">
 			<!-- The page has no heading above the thread, so authors start at h2. -->
-			<ChatMessages authorHeadingLevel={2} />
+			<ChatMessages
+				authorHeadingLevel={2}
+				replyActions={{ retry: hasMessagesAvailable ? retryReply : undefined }}
+			/>
 		</div>
 
 		<div class="relative z-20 mx-auto w-full max-w-3xl -translate-y-4">
@@ -173,6 +199,7 @@
 				showFileButton={hasMessagesAvailable}
 				showHandoffButton={false}
 				isRateLimited={!hasMessagesAvailable}
+				onStop={stopReply}
 				onSend={async (prompt) => {
 					if (!hasMessagesAvailable || !prompt?.trim()) return;
 					const originThreadId = threadId;

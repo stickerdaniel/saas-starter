@@ -25,3 +25,19 @@ test('the hero buttons link to pages the deployment serves', async ({ request })
 		if (href) expect((await request.get(href)).status()).toBe(200);
 	}
 });
+
+test.describe('without JavaScript', () => {
+	test.use({ javaScriptEnabled: false });
+
+	// Cheaper layers rejected because: on the server, resolve() returns relative
+	// paths. A component test runs the browser version, which returns absolute ones.
+	test('the server HTML marks the current page in the menu', async ({ page }) => {
+		for (const [path, label] of [
+			['/en', en.nav.home],
+			['/en/pricing', en.nav.pricing]
+		] as const) {
+			await page.goto(path);
+			await expect(page.locator('a[aria-current="page"]')).toHaveText([label]);
+		}
+	});
+});

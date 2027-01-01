@@ -1,11 +1,11 @@
 {
 	"counts": {
-		"indexes": 62,
+		"indexes": 63,
 		"searchIndexes": 1,
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
 		"stagedVectorIndexes": 0,
-		"tables": 37,
+		"tables": 38,
 		"vectorIndexes": 0
 	},
 	"schemaValidation": true,
@@ -48,6 +48,10 @@
 		"aiChatMessageReceipts": {
 			"documentType": "3b83ee450a3cde21",
 			"indexes": { "by_user": { "fields": ["userId"] } }
+		},
+		"aiChatOpenReplies": {
+			"documentType": "e90f2ab23030955e",
+			"indexes": { "by_thread": { "fields": ["turn.threadId"] } }
 		},
 		"aiChatThreads": {
 			"documentType": "54295b32e5b9b5eb",
