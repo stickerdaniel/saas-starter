@@ -383,6 +383,40 @@ describe('staged Git context', () => {
 		expect(getStagedFiles(repository).sort()).toEqual(['a.ts', 'safe.md']);
 	});
 
+	it('leaves out what a merge takes unchanged from one of its parents', () => {
+		const write = (file: string, text: string) => writeFileSync(path.join(repository, file), text);
+		const commit = (message: string) => {
+			git(repository, ['add', '--all']);
+			git(repository, ['commit', '-qm', message]);
+		};
+		write('both.md', '# Both\n');
+		write('deleted.md', '# Deleted\n');
+		commit('Base');
+		git(repository, ['checkout', '-qb', 'feature']);
+		write('both.md', '# Feature\n');
+		write('feature.md', '# Feature\n');
+		commit('Feature');
+		git(repository, ['checkout', '-qb', 'trunk', 'HEAD~1']);
+		write('both.md', '# Trunk\n');
+		write('trunk.md', '# Trunk\n');
+		rmSync(path.join(repository, 'deleted.md'));
+		commit('Trunk');
+		git(repository, ['checkout', '-q', 'feature']);
+		git(repository, ['merge', '--no-commit', '-s', 'ours', 'trunk']);
+		git(repository, ['checkout', 'trunk', '--', 'trunk.md']);
+		git(repository, ['rm', '-q', 'deleted.md']);
+		write('both.md', '# Feature and trunk\n');
+		write('added.md', '# Added\n');
+		git(repository, ['add', '--all']);
+
+		expect(getStagedFiles(repository).sort()).toEqual(['added.md', 'both.md']);
+
+		git(repository, ['commit', '-qm', 'Merge']);
+		write('trunk.md', '# Changed after the merge\n');
+		git(repository, ['add', 'trunk.md']);
+		expect(getStagedFiles(repository)).toEqual(['trunk.md']);
+	});
+
 	it('compares staged and worktree blobs through Git clean filters', () => {
 		expect(stagedFilesMatchWorktree(['a.ts'], repository)).toBe(true);
 		expect(stagedFilesWithContentAttributes(['a.ts'], repository)).toEqual([]);
