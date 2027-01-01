@@ -6,7 +6,7 @@ import { mount, tick, unmount, type Component, type ComponentProps } from 'svelt
 import type * as Svelte from 'svelte';
 import type * as SvelteReactivity from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
-import { goto } from '$app/navigation';
+import { goto, invalidate } from '$app/navigation';
 import type { Plan } from 'atmn';
 import { FormatIcu } from '@tolgee/format-icu';
 import { TolgeeCore } from '@tolgee/svelte';
@@ -53,7 +53,11 @@ const live = await vi.hoisted(async () => {
 });
 
 vi.mock('$app/state', () => ({ page: state.page }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	invalidate: vi.fn(async () => {}),
+	afterNavigate: vi.fn()
+}));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('@stickerdaniel/convex-autumn-svelte/sveltekit', () => ({
 	useCustomer: () => ({
@@ -219,6 +223,7 @@ beforeEach(() => {
 	);
 	vi.mocked(toast.error).mockClear();
 	vi.mocked(goto).mockClear();
+	vi.mocked(invalidate).mockClear();
 	client = {
 		disabled: false,
 		closed: false,
@@ -529,7 +534,7 @@ describe('AI chat page capability gate', () => {
 			`https://example.com/en/app/ai-chat${thread ? `?thread=${thread}` : ''}`
 		);
 		// The root provider and the page read the same load data.
-		state.page.data = { viewer, ...data };
+		state.page.data = { viewer, capabilitiesResolved: 'capabilities' in data, ...data };
 		await mountUnderProvider(AIChatPage as unknown as Component<{ data: unknown }>, {
 			data: state.page.data
 		});
@@ -544,7 +549,6 @@ describe('AI chat page capability gate', () => {
 	}
 
 	describe.each([
-		['unresolved', {}, en.capabilities.ai_unavailable],
 		[
 			'AI unavailable',
 			{ capabilities: { billing: usable, ai: unavailable } },
@@ -569,6 +573,61 @@ describe('AI chat page capability gate', () => {
 
 			expect(statusText()).toContain(message);
 			expect(threadChat).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('after a failed lookup on the server', () => {
+		const failed = {
+			capabilities: { billing: unavailable, ai: unavailable },
+			capabilitiesResolved: false
+		};
+
+		async function mountWithoutAnswer(): Promise<(value: unknown) => Promise<void>> {
+			let answer: unknown;
+			let publish: ((value: unknown) => void) | undefined;
+			client = {
+				...client,
+				client: {
+					localQueryResult: (name: string) =>
+						name === 'capabilities:getUsability' ? answer : undefined
+				},
+				onUpdate: (reference: never, _args: unknown, onValue: (value: unknown) => void) => {
+					if (getFunctionName(reference) === 'capabilities:getUsability') publish = onValue;
+					return () => {};
+				}
+			} as unknown as ConvexClient;
+			await mountPage(failed);
+			await vi.waitFor(() => expect(publish).toBeTypeOf('function'));
+			return async (value) => {
+				answer = value;
+				publish!(value);
+				await tick();
+			};
+		}
+
+		it('waits instead of calling the chat unavailable', async () => {
+			await mountWithoutAnswer();
+
+			expect(statusText()).toContain(en.aria.loading);
+			expect(statusText()).not.toContain(en.capabilities.ai_unavailable);
+			expect(warmThreadRequests()).toHaveLength(0);
+			expect(invalidate).not.toHaveBeenCalled();
+		});
+
+		it('opens the chat and loads the billing state once the backend answers', async () => {
+			const answer = await mountWithoutAnswer();
+			await answer({ billing: usable, ai: usable });
+
+			expect(warmThreadRequests()).toHaveLength(1);
+			expect(invalidate).toHaveBeenCalledExactlyOnceWith('app:auth');
+		});
+
+		it('says so once the backend answers that AI is unavailable', async () => {
+			const answer = await mountWithoutAnswer();
+			await answer({ billing: usable, ai: unavailable });
+
+			expect(statusText()).toContain(en.capabilities.ai_unavailable);
+			expect(warmThreadRequests()).toHaveLength(0);
 		});
 	});
 
