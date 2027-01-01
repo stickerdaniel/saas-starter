@@ -10,9 +10,9 @@ type ReportedSegments<Id extends string> = Id extends `${infer Segment}/${infer 
 type ReportedPath<Id extends string> = ReportedSegments<Id> extends '' ? '/' : ReportedSegments<Id>;
 
 /**
- * Every page route but the catch-all, keyed by its route id, with the path it is
+ * Every page route but the `[...path]` catch-alls, keyed by its route id, with the path it is
  * reported as. Paths that match none of these are reported as `/404`, so text someone
- * typed into a URL (the catch-all route renders anything) never reaches analytics.
+ * typed into a URL (a catch-all route renders anything) never reaches analytics.
  *
  * A route with a `[param]` segment is reported with the placeholder, not the value; if
  * a param holds personal data, that is the behaviour you want. A final `[...rest]`
@@ -49,7 +49,7 @@ const ANALYTICS_ROUTES = {
 	'/[[lang]]/app/settings': '/app/settings',
 	'/[[lang]]/shadcn-demo': '/shadcn-demo'
 } satisfies {
-	[Id in Exclude<PageRouteId, '/[[lang]]/[...path]'>]: ReportedPath<Id>;
+	[Id in Exclude<PageRouteId, `${string}/[...path]`>]: ReportedPath<Id>;
 };
 
 export const NOT_FOUND_PATH = '/404';

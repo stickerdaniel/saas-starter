@@ -13,14 +13,21 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import translationsByLang from '#lib/i18n/error-translations.generated.json';
 
-	let { class: className }: { class?: string } = $props();
+	let {
+		home = '/',
+		class: className
+	}: {
+		/** Where "Go to home page" leads: the start of the area the error stands in. */
+		home?: '/' | '/app' | '/admin';
+		class?: string;
+	} = $props();
 
 	const globalSearch = useGlobalSearchContext();
 
 	const currentLang = $derived(
 		getLanguage(page.params.lang ?? page.url.pathname.split('/')[1]).code
 	);
-	const homeHref = $derived(resolve(localizedHref('/', currentLang)));
+	const homeHref = $derived(resolve(localizedHref(home, currentLang)));
 	const isNotFound = $derived(page.status === 404);
 	const translations = $derived(
 		translationsByLang[currentLang as keyof typeof translationsByLang] ?? translationsByLang.en
