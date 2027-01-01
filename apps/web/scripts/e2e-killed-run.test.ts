@@ -198,7 +198,9 @@ it('refuses to start beside a ledger that names no backend', async () => {
 	mkdirSync(unnamed, { recursive: true });
 	writeFileSync(path.join(unnamed, 'w0.json'), '{}');
 
-	await expect(start('local')).rejects.toThrow('Unfinished E2E cleanup');
+	await expect(start('local')).rejects.toThrow(
+		/Unfinished E2E cleanup[^]*RESET_LOCAL_BACKEND=true/
+	);
 	expect(existsSync(path.join(unnamed, 'w0.json'))).toBe(true);
 });
 

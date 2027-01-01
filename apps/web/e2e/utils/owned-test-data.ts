@@ -135,8 +135,13 @@ export function assertRunEnded(ledger: string): void {
 
 function recoveryCommand(ledger: string): string {
 	const file = backendUrlFile(ledger);
-	const url = existsSync(file) ? readFileSync(file, 'utf8') : '<PUBLIC_CONVEX_URL of that run>';
-	return `VARLOCK_ENV=test bun e2e/recover-owned-run.ts ${shown(ledger)} ${url}`;
+	const command = `VARLOCK_ENV=test bun e2e/recover-owned-run.ts ${shown(ledger)}`;
+	if (existsSync(file)) return `${command} ${readFileSync(file, 'utf8')}`;
+	return (
+		`${command} <PUBLIC_CONVEX_URL of that run>\n` +
+		`    An earlier version wrote this list and names no backend. If the run used the local test backend, ` +
+		`delete ${shown(ledger)} and start with RESET_LOCAL_BACKEND=true.`
+	);
 }
 
 /**
