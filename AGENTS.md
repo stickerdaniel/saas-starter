@@ -39,9 +39,9 @@ A human starts the `upstream-sync` skill (`.agents/skills/upstream-sync/SKILL.md
 
 ## Global rules
 
-- End PR bodies with `<Job> with <model> (<effort>) in <tool> via <host>.`
+- End PR bodies with `<Job> with <model> (<effort>) in <tool> via <host>.` Link T3 Code to the thread.
   Repeat `<job> with <model> (<effort>)` joined by `and` for each model that did a job.
-  Example: `Implemented with Claude Opus 5.5 (xhigh) and reviewed with GPT-6 Pro (max) in Claude Code via T3 Code.`
+  Example: `Implemented with Claude Opus 5.5 (xhigh) and reviewed with GPT-6 Pro (max) in Claude Code via [T3 Code](<thread URL>).`
   Effort is the run's reasoning setting. Look it up for each model where the run reports it: the host's thread settings (T3 Code: `modelSelection`), your context, session tools, launch flags, the environment (`$CLAUDE_EFFORT`), a subagent's definition or a handoff's call. A saved default counts only when nothing could override it. Humans are `Human`. Ask for other unknown values.
 - English is the default for code, comments, docs, commits, PRs, and chat. User-facing copy is localized; English is the source locale.
 - The English policy guard covers authored Markdown/text prose, JS/TS/Svelte comments, JSON/JSONC `description` values, and every string leaf in `packages/product-config/src/i18n/en.json`. Exact registered target-locale files and non-comment localized source assertions are outside this V1 scope. Check an ignored report before publication with `bun scripts/check-english.ts --artifact <path>` or pipe prose to `bun scripts/check-english.ts --stdin-label <label>`.
