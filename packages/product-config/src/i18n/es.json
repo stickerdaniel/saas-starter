@@ -1781,7 +1781,7 @@
 			"revoke_confirm": "Revocar acceso",
 			"revoke_failed": "No se pudo revocar el acceso. Inténtalo de nuevo.",
 			"connect_title": "Conectar una app",
-			"connect_description": "Añade esta URL como conector en Claude, ChatGPT u otra app MCP.",
+			"connect_description": "Añade esta URL como servidor MCP en Claude Code o como conector en ChatGPT.",
 			"copy": "Copiar"
 		}
 	}
