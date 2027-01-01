@@ -57,6 +57,6 @@
 		if (!returned || phase !== 'announced') return;
 		const url = new URL(page.url.href);
 		url.searchParams.delete('upgraded');
-		void goto(resolve(url.pathname + url.search), { reset: false, replace: true });
+		void goto(resolve(url.pathname + url.search + url.hash), { reset: false, replace: true });
 	});
 </script>

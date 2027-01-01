@@ -97,12 +97,12 @@ afterEach(async () => {
 
 describe('returning from a payment', () => {
 	it('names the new plan and the AI messages once, then cleans the address', async () => {
-		await returnTo('/en/app/ai-chat?thread=t1&upgraded=true', pro);
+		await returnTo('/en/app/ai-chat?thread=t1&upgraded=true#main-content', pro);
 
 		expect(toast.success).toHaveBeenCalledExactlyOnceWith("You're on Pro now.", {
 			description: '30 AI messages left this month.'
 		});
-		expect(goto).toHaveBeenCalledExactlyOnceWith('/en/app/ai-chat?thread=t1', {
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/en/app/ai-chat?thread=t1#main-content', {
 			reset: false,
 			replace: true
 		});
