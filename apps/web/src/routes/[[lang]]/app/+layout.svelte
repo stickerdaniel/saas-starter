@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SupportTicketMigrationBootstrap from '#lib/components/customer-support/support-ticket-migration-bootstrap.svelte';
+	import UpgradeReturn from '#lib/components/billing/upgrade-return.svelte';
 	import { AuthenticatedLayout, getAppSidebarConfig } from '#lib/components/authenticated/index.js';
 	import type {
 		NavSubItem,
@@ -163,6 +164,7 @@
 {/snippet}
 
 <SupportTicketMigrationBootstrap />
+<UpgradeReturn />
 
 <AuthenticatedLayout
 	{sidebarConfig}

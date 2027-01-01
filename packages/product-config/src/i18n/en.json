@@ -683,6 +683,11 @@
 			"due_today": "Due today",
 			"due_next_cycle": "Due on {date}",
 			"proration_details": "The amount is prorated for the rest of the current billing period."
+		},
+		"upgrade": {
+			"done": "You're on Pro now.",
+			"ai_messages_left": "{count, plural, one {# AI message} other {# AI messages}} left this month.",
+			"pending": "Your plan hasn't changed yet. If you just paid, reload the page in a minute."
 		}
 	},
 	"chat": {
