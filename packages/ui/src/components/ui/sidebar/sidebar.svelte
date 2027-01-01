@@ -29,6 +29,14 @@
 	} = $props();
 
 	const sidebar = useSidebar();
+
+	function finishSiblingTransitions(node: HTMLElement) {
+		for (const sibling of node.parentElement?.children ?? []) {
+			for (const animation of sibling.getAnimations?.() ?? []) {
+				if (animation instanceof CSSTransition) animation.finish();
+			}
+		}
+	}
 </script>
 
 {#if collapsible === 'none'}
@@ -71,6 +79,7 @@
 {:else}
 	<div
 		bind:this={ref}
+		{@attach finishSiblingTransitions}
 		class="group peer hidden text-sidebar-foreground md:block"
 		data-state={sidebar.state}
 		data-collapsible={sidebar.state === 'collapsed' ? collapsible : ''}

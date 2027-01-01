@@ -44,6 +44,46 @@ test.describe('Authenticated sidebar collapse persistence', () => {
 	});
 });
 
+// Cheaper layers rejected because: only a browser runs CSS transitions and
+// draws the frames between two window widths.
+test('a window that grows past the phone width moves the page in one frame', async ({ page }) => {
+	await page.goto('/app');
+	await waitForAuthenticated(page);
+	await page.setViewportSize({ width: 760, height: 800 });
+	const main = page.locator('[data-slot="sidebar-inset"]');
+	const sidebar = page.locator('[data-slot="sidebar"][data-state]');
+	await expect(sidebar).toHaveCount(0);
+
+	const drawnTops = await main.evaluateHandle((element) => {
+		const tops = [element.getBoundingClientRect().top];
+		const record = () => {
+			const top = element.getBoundingClientRect().top;
+			if (tops.at(-1) !== top) tops.push(top);
+			requestAnimationFrame(record);
+		};
+		requestAnimationFrame(record);
+		return tops;
+	});
+	const settled = () =>
+		main.evaluate(async (element) => {
+			await new Promise(requestAnimationFrame);
+			await Promise.all(element.getAnimations().map((animation) => animation.finished));
+			await new Promise(requestAnimationFrame);
+		});
+
+	await page.setViewportSize({ width: 800, height: 800 });
+	await expect(sidebar).toBeVisible();
+	await settled();
+	expect(await drawnTops.jsonValue()).toEqual([0, 8]);
+
+	await page.locator('[data-sidebar="trigger"]').click();
+	await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
+	await settled();
+	const tops = await drawnTops.jsonValue();
+	expect(tops.at(-1)).toBe(0);
+	expect(tops.length).toBeGreaterThan(3);
+});
+
 // Cheaper layers rejected because: the open state crosses the request cookie,
 // the server hook, the root layout data and the rendered sidebar, and only a
 // signed-in page with JavaScript off shows the server HTML a user sees before
