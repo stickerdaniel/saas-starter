@@ -32,7 +32,7 @@ The origin check comes first, then the bearer check. A request from a foreign or
 
 Past both checks, `GET` and `DELETE` get HTTP 405 with `Allow: POST`.
 
-Earlier revisions can join by configuration once a released version of `effect` serves them in `McpServer.layerHttpRequestScoped`. The upstream change is `Effect-TS/effect` pull request 10075, "Serve legacy MCP adapters stateless on layerHttpRequestScoped". A merge without a release changes nothing. With such a release, the adapters of the earlier revisions join `protocols` in [`endpoint.ts`](../../packages/backend/confect/mcp/endpoint.ts). Effect's long-lived `McpServer.layerHttp` does not help on Convex: its sessions live in process memory, and on a deployed Convex HTTP action every request after `initialize` gets HTTP 404.
+The Apps tab therefore names Claude Code and ChatGPT. An app that starts with `initialize` connects only after `/mcp` serves an earlier revision, and no Effect release offers that for a request-scoped endpoint: `McpServer.layerHttpRequestScoped` rejects the adapters of earlier revisions up to `effect@4.2.3`. [`Effect-TS/effect` pull request 10075](https://github.com/Effect-TS/effect/pull/10075) would have accepted them and was closed without a merge on 2026-12-26. Effect's long-lived `McpServer.layerHttp` does not help on Convex: its sessions live in process memory, and on a deployed Convex HTTP action every request after `initialize` gets HTTP 404.
 
 ## Adding a tool
 
