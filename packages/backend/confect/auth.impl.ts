@@ -3,15 +3,11 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { devNotice } from '../shared/dev/notice';
 import { ActionCtx, MutationCtx } from './_generated/services';
+import { revokeSessionBatch, revokeSessionTokenPage } from './account/sessionRevocation';
 import auth from './auth.spec';
 import { authContext, issuePasswordReset, onCreate, onDelete, onUpdate } from './authServer';
 import { commitEmailChange, requestEmailChange } from './emailChange';
-import {
-	commitPasswordChange,
-	completePasswordReset,
-	revokeSessionBatch,
-	revokeSessionTokenPage
-} from './passwordCommit';
+import { commitPasswordChange, completePasswordReset } from './passwordCommit';
 import { githubOAuth, googleOAuth } from './env';
 
 export default GroupImpl.make(auth).pipe(

@@ -34,6 +34,7 @@ vi.mock('./account-settings.svelte', stub);
 vi.mock('./password-settings.svelte', stub);
 vi.mock('./email-settings.svelte', stub);
 vi.mock('./security-settings.svelte', stub);
+vi.mock('./devices-settings.svelte', stub);
 vi.mock('./privacy-settings.svelte', stub);
 vi.mock('./connected-apps-settings.svelte', stub);
 vi.mock('./organization-settings.svelte', async () => {
