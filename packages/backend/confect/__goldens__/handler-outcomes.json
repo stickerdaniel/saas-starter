@@ -282,7 +282,7 @@
 	"aiChat/threads:deleteThread": {
 		"anonymous": "ConvexError \"Unauthenticated\"",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
-		"user": "ConvexError {\"code\":\"AI_CHAT_THREAD_NOT_FOUND\"}"
+		"user": "ok"
 	},
 	"aiChat/threads:getOrCreateWarmThread": {
 		"anonymous": "ConvexError \"Unauthenticated\"",
@@ -298,6 +298,11 @@
 		"anonymous": "ConvexError \"Unauthenticated\"",
 		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
 		"user": "ok"
+	},
+	"aiChat/threads:renameThread": {
+		"anonymous": "ConvexError \"Unauthenticated\"",
+		"invalidArgs": "Error Validator error: Unexpected field `goldenUnexpectedField` in object",
+		"user": "ConvexError {\"code\":\"AI_CHAT_THREAD_NOT_FOUND\"}"
 	},
 	"auth:getAvailableOAuthProviders": {
 		"anonymous": "ok",

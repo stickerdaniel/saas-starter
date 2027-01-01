@@ -9,6 +9,8 @@
 	import { ChatUIContext, type UploadConfig } from '#lib/chat/ui/chat-context.svelte.ts';
 	import { ChatCore } from '#lib/chat/core/chat-core.svelte.ts';
 	import { ChatComposer } from '#lib/chat/ui/chat-composer.svelte.ts';
+	import { getConvexErrorCode } from '#lib/utils/convex-errors.ts';
+	import { AI_CHAT_ERROR_CODES } from '@repo/backend/confect/aiChat/errors.ts';
 	import MessageQuotaBanner from '#lib/components/message-quota-banner.svelte';
 	import { getTranslate } from '@tolgee/svelte';
 	import { page } from '$app/state';
@@ -30,6 +32,7 @@
 		onUpgrade,
 		isUpgrading = false,
 		onMessageSent,
+		onThreadGone,
 		composer
 	}: {
 		threadId: string;
@@ -40,6 +43,8 @@
 		onUpgrade?: () => void;
 		isUpgrading?: boolean;
 		onMessageSent?: () => void;
+		/** The thread was deleted, or never was this user's. */
+		onThreadGone?: (threadId: string) => void;
 		/** Holds text and files and settles sends past this component; the page owns it so a remount keeps it. */
 		composer?: ChatComposer;
 	} = $props();
@@ -145,6 +150,9 @@
 		externalCore={chatCore}
 		externalUIContext={chatUIContext}
 		api={{ listMessages: api.aiChat.messages.listMessages }}
+		onLoadError={(error, refused) => {
+			if (getConvexErrorCode(error) === AI_CHAT_ERROR_CODES.threadNotFound) onThreadGone?.(refused);
+		}}
 	>
 		<div class="flex-1 overflow-hidden">
 			<!-- The page has no heading above the thread, so authors start at h2. -->

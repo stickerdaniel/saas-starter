@@ -24,6 +24,8 @@
 		threadsHasMore?: boolean;
 		/** Requests a bigger thread page from the owning query */
 		onLoadMoreThreads?: () => void;
+		onRenameThread?: (threadId: string, title: string) => Promise<unknown>;
+		onDeleteThread?: (threadId: string) => Promise<unknown>;
 		/** Persisted sidebar open/collapsed state, read server-side for a flash-free first paint */
 		sidebarOpen?: boolean;
 		tour?: ShellTour;
@@ -39,6 +41,8 @@
 		threadSubItems,
 		threadsHasMore = false,
 		onLoadMoreThreads,
+		onRenameThread = async () => {},
+		onDeleteThread = async () => {},
 		sidebarOpen,
 		tour
 	}: Props = $props();
@@ -82,6 +86,8 @@
 				{threadSubItems}
 				{threadsHasMore}
 				{onLoadMoreThreads}
+				{onRenameThread}
+				{onDeleteThread}
 			>
 				{#snippet footerStart()}
 					{#if passkeyNudge.shows}

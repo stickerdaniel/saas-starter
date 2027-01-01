@@ -23,6 +23,7 @@ export default {
 ["getOrCreateWarmThread"]: RegisteredConvexFunction.register({ ...definitions["getOrCreateWarmThread"], handler: forward(definitions["getOrCreateWarmThread"].handler) }),
 ["getWarmThread"]: RegisteredConvexFunction.register({ ...definitions["getWarmThread"], handler: forward(definitions["getWarmThread"].handler) }),
 ["listThreads"]: RegisteredConvexFunction.register({ ...definitions["listThreads"], handler: forward(definitions["listThreads"].handler) }),
+["renameThread"]: RegisteredConvexFunction.register({ ...definitions["renameThread"], handler: forward(definitions["renameThread"].handler) }),
 ["setThreadTitleIfEmpty"]: RegisteredConvexFunction.register({ ...definitions["setThreadTitleIfEmpty"], handler: forward(definitions["setThreadTitleIfEmpty"].handler) }),
 ["updateThreadMetadata"]: RegisteredConvexFunction.register({ ...definitions["updateThreadMetadata"], handler: forward(definitions["updateThreadMetadata"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../../aiChat/threads.spec")["default"]>;

@@ -121,6 +121,7 @@ export type ApiTypeGoldens = [
 	Expect<Equal<Golden<typeof api.aiChat.threads.getOrCreateWarmThread>, ['mutation', 'public', {}, { readonly threadId: string; }]>>,
 	Expect<Equal<Golden<typeof api.aiChat.threads.getWarmThread>, ['query', 'public', {}, { readonly threadId: string; } | null]>>,
 	Expect<Equal<Golden<typeof api.aiChat.threads.listThreads>, ['query', 'public', { readonly limit?: number | undefined; }, { readonly threads: { readonly _id: string; readonly lastMessageAt: number; readonly title?: string | undefined; readonly lastMessage?: string | undefined; }[]; readonly hasMore: boolean; }]>>,
+	Expect<Equal<Golden<typeof api.aiChat.threads.renameThread>, ['mutation', 'public', { readonly threadId: string; readonly title: string; }, null]>>,
 	Expect<Equal<Golden<typeof internal.aiChat.threads.setThreadTitleIfEmpty>, ['mutation', 'internal', { readonly threadId: string; readonly title: string; }, null]>>,
 	Expect<Equal<Golden<typeof internal.aiChat.threads.updateThreadMetadata>, ['mutation', 'internal', { readonly threadId: string; readonly lastMessage?: string | undefined; readonly lastMessageAt?: number | undefined; }, null]>>,
 	Expect<Equal<Golden<typeof internal.aiChat.titles.generateThreadTitle>, ['action', 'internal', { readonly threadId: string; readonly prompt: string; readonly userId?: string | undefined; }, null]>>,

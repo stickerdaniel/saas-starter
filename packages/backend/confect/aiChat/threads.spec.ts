@@ -66,6 +66,14 @@ export default GroupSpec.make()
 		}).middleware(RequireUser)
 	)
 	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'renameThread',
+			args: () => ThreadTitleArgsSchema.fields,
+			returns: () => Schema.Null,
+			error: () => AiChatRefusalCodec
+		}).middleware(RequireUser)
+	)
+	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'setThreadTitleIfEmpty',
 			args: () => ThreadTitleArgsSchema.fields,

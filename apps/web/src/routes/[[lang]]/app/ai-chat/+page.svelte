@@ -12,7 +12,7 @@
 	import { watch } from 'runed';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
 	import ThreadChat from './thread-chat.svelte';
-	import { chatComposerFor } from '#lib/chat/ui/chat-composer.svelte.ts';
+	import { aiChatComposer } from './ai-chat-composer.ts';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import { useBillingCheckout } from '#lib/components/billing/index.js';
 
@@ -55,10 +55,15 @@
 	// this page, so a send still open when the page is left settles into the
 	// next visit. A session that ends while the page stays open (signed out in
 	// another tab) empties it in place, and ThreadChat remounts on it below.
-	const composer = chatComposerFor('ai-chat', { storeFiles: true });
+	const composer = aiChatComposer();
 
 	// Thread from URL param
-	const threadId = $derived(page.url.searchParams.get('thread') ?? '');
+	const urlThreadId = $derived(page.url.searchParams.get('thread') ?? '');
+
+	// A URL outlives its thread: the Back button, a bookmark and another tab can all show a chat
+	// that was deleted. It gets a new chat, like a URL without a thread.
+	let goneThreadId = $state<string>();
+	const threadId = $derived(urlThreadId === goneThreadId ? '' : urlThreadId);
 
 	// Fallback: if navigated to /ai-chat without ?thread= (e.g. direct URL, or the
 	// sidebar's unconditional link before a thread exists), get a warm thread.
@@ -77,10 +82,12 @@
 		if (!threadId && !resolvingThread && !resolveThreadBlocked && viewer.data && aiChatUsable) {
 			resolvingThread = true;
 			const generation = ++resolveGeneration;
+			const gone = goneThreadId === urlThreadId ? goneThreadId : undefined;
 			client
 				.mutation(api.aiChat.threads.getOrCreateWarmThread, {})
 				.then((result) => {
 					if (generation !== resolveGeneration || threadId) return;
+					if (gone) composer.replaceThread(gone, result.threadId);
 					const url = new URL(page.url.href);
 					url.searchParams.set('thread', result.threadId);
 					return goto(resolve(url.pathname + url.search), { reset: false, replace: true });
@@ -149,6 +156,7 @@
 					onUpgrade={handleUpgrade}
 					isUpgrading={billingCheckout.isLoading}
 					onMessageSent={() => autumn.refetch()}
+					onThreadGone={(gone) => (goneThreadId = gone)}
 					{composer}
 				/>
 			{/key}

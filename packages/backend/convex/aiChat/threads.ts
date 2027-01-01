@@ -7,5 +7,6 @@ export const deleteThread = registeredFunctions.deleteThread;
 export const getOrCreateWarmThread = registeredFunctions.getOrCreateWarmThread;
 export const getWarmThread = registeredFunctions.getWarmThread;
 export const listThreads = registeredFunctions.listThreads;
+export const renameThread = registeredFunctions.renameThread;
 export const setThreadTitleIfEmpty = registeredFunctions.setThreadTitleIfEmpty;
 export const updateThreadMetadata = registeredFunctions.updateThreadMetadata;

@@ -81,6 +81,9 @@ describe('aiChat/threads access', () => {
 		await expect(
 			refusal(t.mutation(api.aiChat.threads.deleteThread, { threadId: 'thread_1' }))
 		).resolves.toBe('Unauthenticated');
+		await expect(
+			refusal(t.mutation(api.aiChat.threads.renameThread, { threadId: 'thread_1', title: 'Mine' }))
+		).resolves.toBe('Unauthenticated');
 	});
 
 	it("refuses to delete another user's thread and keeps it", async () => {
@@ -98,6 +101,18 @@ describe('aiChat/threads access', () => {
 			owner.caller.mutation(api.aiChat.threads.deleteThread, { threadId })
 		).resolves.toBeNull();
 		expect(await registry(t)).toEqual([]);
+	});
+
+	it('succeeds when the thread is already deleted', async () => {
+		const t = harness();
+		const { caller } = await signIn(t, 'twice@example.com');
+		const { threadId } = await caller.mutation(api.aiChat.threads.createThread, {});
+
+		await caller.mutation(api.aiChat.threads.deleteThread, { threadId });
+
+		await expect(
+			caller.mutation(api.aiChat.threads.deleteThread, { threadId })
+		).resolves.toBeNull();
 	});
 
 	it('reuses the warm thread and spends a create token only when it creates one', async () => {
@@ -128,6 +143,105 @@ describe('aiChat/threads access', () => {
 		expect(data).toMatchObject({ code: 'RATE_LIMITED' });
 		expect((data as { retryAfter: number }).retryAfter).toBeGreaterThan(0);
 		await expect(caller.query(api.aiChat.threads.getWarmThread, {})).resolves.toBeNull();
+	});
+});
+
+describe('aiChat/threads rename', () => {
+	async function chatOf(email: string) {
+		const t = harness();
+		const { caller } = await signIn(t, email);
+		const { threadId } = await caller.mutation(api.aiChat.threads.createThread, {});
+		const rename = (title: string) =>
+			caller.mutation(api.aiChat.threads.renameThread, { threadId, title });
+		const title = async () => (await registry(t))[0]?.title;
+		return { t, caller, threadId, rename, title };
+	}
+
+	it("refuses another user's thread like an unknown one", async () => {
+		const { t, threadId, rename, title } = await chatOf('owner@example.com');
+		const stranger = await signIn(t, 'stranger@example.com');
+		await rename('Mine');
+
+		for (const id of [threadId, 'unknown']) {
+			await expect(
+				refusal(
+					stranger.caller.mutation(api.aiChat.threads.renameThread, {
+						threadId: id,
+						title: 'Theirs'
+					})
+				)
+			).resolves.toEqual({ code: AI_CHAT_ERROR_CODES.threadNotFound });
+		}
+		expect(await title()).toBe('Mine');
+	});
+
+	it('stores the trimmed title up to 60 characters', async () => {
+		const { rename, title } = await chatOf('trim@example.com');
+
+		await rename(`  ${'a'.repeat(60)}\n`);
+		expect(await title()).toBe('a'.repeat(60));
+
+		await expect(refusal(rename('b'.repeat(61)))).resolves.toEqual({
+			code: AI_CHAT_ERROR_CODES.titleTooLong,
+			maxLength: 60
+		});
+		await expect(refusal(rename(' \n '))).resolves.toEqual({
+			code: AI_CHAT_ERROR_CODES.titleEmpty
+		});
+		expect(await title()).toBe('a'.repeat(60));
+	});
+
+	it('replaces a generated title and is never replaced by one', async () => {
+		const { t, threadId, rename, title } = await chatOf('generated@example.com');
+		const generate = (generated: string) =>
+			t.mutation(internal.aiChat.threads.setThreadTitleIfEmpty, { threadId, title: generated });
+		await generate('Generated');
+
+		await rename('Mine');
+		await generate('Generated Again');
+
+		expect(await title()).toBe('Mine');
+	});
+
+	it('survives the metadata backfill', async () => {
+		const { t, threadId, rename, title } = await chatOf('backfill@example.com');
+		await rename('Mine');
+		await t.mutation(components.agent.messages.addMessages, {
+			threadId,
+			messages: [{ message: { role: 'user', content: 'Hi' } }]
+		});
+
+		await t.mutation(internal.aiChat.threads.backfillThreadMetadata, {});
+
+		expect((await registry(t))[0]?.lastMessage).toBe('Hi');
+		expect(await title()).toBe('Mine');
+	});
+
+	it('keeps the position in the sidebar', async () => {
+		const t = harness();
+		const { userId, caller } = await signIn(t, 'order@example.com');
+		await t.run(async (ctx) => {
+			for (const [threadId, at] of [
+				['old', 10],
+				['new', 20]
+			] as const) {
+				await ctx.db.insert('aiChatThreads', {
+					userId,
+					threadId,
+					createdAt: at,
+					lastMessageAt: at,
+					sidebarActivityAt: at
+				});
+			}
+		});
+
+		await caller.mutation(api.aiChat.threads.renameThread, { threadId: 'old', title: 'Plans' });
+
+		const { threads } = await caller.query(api.aiChat.threads.listThreads, {});
+		expect(threads.map(({ _id, title }) => [_id, title])).toEqual([
+			['new', undefined],
+			['old', 'Plans']
+		]);
 	});
 });
 

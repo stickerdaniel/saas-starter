@@ -207,6 +207,41 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 });
 
+describe('a deleted thread', () => {
+	it('loses its unsent text and files here and in storage', async () => {
+		const chat = registeredSurface('deleted-thread');
+		const composer = await chat.open('thread-a');
+		await composer.type('unsent');
+		composer.context.addAttachments([file('a')]);
+		await tick();
+		await composer.close();
+		expect(chat.drafts!.getDraft('thread-a')).toBe('unsent');
+		expect(keys(chat.store!.readThread('thread-a'))).toEqual(['a']);
+
+		chat.owner.discardThread('thread-a');
+
+		expect(chat.drafts!.getDraft('thread-a')).toBe('');
+		expect(chat.store!.readThread('thread-a')).toEqual([]);
+		const again = await chat.open('thread-a');
+		expect(again.text()).toBe('');
+		expect(again.attachments()).toEqual([]);
+	});
+
+	it('gets nothing back from a send refused after the deletion', async () => {
+		const chat = registeredSurface('deleted-thread-send');
+		const composer = await chat.open('thread-a');
+		await composer.send('sent', 'a');
+		await composer.close();
+
+		chat.owner.discardThread('thread-a');
+		chat.sends[0]!.reject(new Error('gone'));
+		await settleWork();
+
+		expect(chat.drafts!.getDraft('thread-a')).toBe('');
+		expect(chat.store!.readThread('thread-a')).toEqual([]);
+	});
+});
+
 describe('overlapping refusals', () => {
 	it('restores nothing while the earlier send is open, then both in send order', async () => {
 		const chat = chatSurface();

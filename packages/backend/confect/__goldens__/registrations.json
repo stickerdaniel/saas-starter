@@ -904,6 +904,13 @@
 				"687717ad68772565",
 				{ "limit": "optional" }
 			],
+			"renameThread": [
+				"public",
+				"mutation",
+				"957b87426e4073a2",
+				"bcde375ebd4cbacf",
+				{ "threadId": "required", "title": "required" }
+			],
 			"setThreadTitleIfEmpty": [
 				"internal",
 				"mutation",

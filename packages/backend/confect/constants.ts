@@ -7,6 +7,8 @@ export const MAX_MESSAGE_LENGTH = 2000;
 // Maximum file ids in a single chat message, the cap the composer also reads.
 export const MAX_MESSAGE_FILES = UPLOAD_PROFILES.chatAttachment.maxFiles;
 
+export const MAX_AI_CHAT_TITLE_LENGTH = 60;
+
 // Sentinels stored under providerMetadata.system.notice on an AI chat notice
 // that ends a turn: the usage gate denied it, the generation failed, or its
 // reader stopped it. The UI maps each to localized copy instead of rendering

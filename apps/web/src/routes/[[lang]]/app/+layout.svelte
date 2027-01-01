@@ -19,7 +19,10 @@
 	import { useQuery, useConvexClient } from 'convex-svelte';
 	import { api } from '@repo/backend/convex/_generated/api.js';
 	import { ConvexError } from 'convex/values';
+	import { ConfirmDialog } from '@repo/ui/src/components/ui/confirm-dialog/index.ts';
 	import { getTranslate } from '@tolgee/svelte';
+	import { aiChatComposer } from './ai-chat/ai-chat-composer.ts';
+	import { threadActions } from './thread-actions.ts';
 	import type { LayoutData } from './$types';
 	import type { Snippet } from 'svelte';
 
@@ -75,6 +78,16 @@
 	// thread id as a fallback.
 	const warmThreadQuery = useQuery(api.aiChat.threads.getWarmThread, {});
 	const warmThreadId = $derived(warmThreadQuery.data?.threadId ?? null);
+	const newChatUrl = $derived(
+		localizedHref(warmThreadId ? `/app/ai-chat?thread=${warmThreadId}` : '/app/ai-chat')
+	);
+
+	const threads = threadActions({
+		client,
+		isOpen: (threadId) => page.url.searchParams.get('thread') === threadId,
+		openNewChat: () => goto(resolve(newChatUrl), { replace: true }),
+		discardUnsent: (threadId) => aiChatComposer().discardThread(threadId)
+	});
 
 	let ensureWarmInFlight = $state(false);
 	let ensureWarmBlocked = $state(false);
@@ -120,7 +133,7 @@
 		if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) {
 			const shiftRoutes: Record<string, string> = {
 				Digit1: localizedHref('/app/community-chat'),
-				Digit2: localizedHref(warmThreadId ? `/app/ai-chat?thread=${warmThreadId}` : '/app/ai-chat')
+				Digit2: newChatUrl
 			};
 			url = shiftRoutes[e.code];
 		} else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
@@ -182,8 +195,12 @@
 	{threadSubItems}
 	threadsHasMore={aiChatThreadsHasMore}
 	onLoadMoreThreads={loadMoreThreads}
+	onRenameThread={threads.rename}
+	onDeleteThread={threads.remove}
 	sidebarOpen={data.sidebarOpen}
 	tour={shellTour}
 >
 	{@render children?.()}
 </AuthenticatedLayout>
+
+<ConfirmDialog />

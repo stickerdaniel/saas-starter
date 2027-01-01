@@ -367,7 +367,16 @@
 			"weather": "¿Qué tiempo hace en Tokio?"
 		},
 		"thread": {
-			"no_messages": "Nueva conversación"
+			"delete": "Eliminar",
+			"delete_confirm": "Eliminar chat",
+			"delete_description": "«{title}» y todos sus mensajes se eliminarán definitivamente.",
+			"delete_failed": "No se pudo eliminar el chat",
+			"delete_title": "¿Eliminar este chat?",
+			"name": "Nombre del chat",
+			"no_messages": "Nueva conversación",
+			"options": "Opciones de {title}",
+			"rename": "Cambiar nombre",
+			"rename_failed": "No se pudo cambiar el nombre del chat"
 		}
 	},
 	"analytics": {

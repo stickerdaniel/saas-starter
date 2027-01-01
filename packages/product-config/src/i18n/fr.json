@@ -367,7 +367,16 @@
 			"weather": "Quel temps fait-il à Tokyo ?"
 		},
 		"thread": {
-			"no_messages": "Nouvelle conversation"
+			"delete": "Supprimer",
+			"delete_confirm": "Supprimer le chat",
+			"delete_description": "« {title} » et tous ses messages seront définitivement supprimés.",
+			"delete_failed": "Échec de la suppression du chat",
+			"delete_title": "Supprimer ce chat ?",
+			"name": "Nom du chat",
+			"no_messages": "Nouvelle conversation",
+			"options": "Options pour {title}",
+			"rename": "Renommer",
+			"rename_failed": "Échec du changement de nom du chat"
 		}
 	},
 	"analytics": {

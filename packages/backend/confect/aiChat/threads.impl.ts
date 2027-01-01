@@ -2,15 +2,20 @@ import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { components } from '../../convex/_generated/api';
+import type { Doc } from '../../convex/_generated/dataModel';
 import type {
 	MutationCtx as ConvexMutationCtx,
 	QueryCtx as ConvexQueryCtx
 } from '../../convex/_generated/server';
 import { MutationCtx, QueryCtx } from '../_generated/services';
 import { RateLimited } from '../../shared/effect/errors';
+import { MAX_AI_CHAT_TITLE_LENGTH } from '../constants';
+import { AiChatRefusal } from '../errorCodecs';
 import RequireUserImpl from '../middleware/RequireUser.impl';
 import { CurrentUser } from '../middleware/RequireUser.spec';
 import { aiChatAgent } from './agent';
+import { AI_CHAT_ERROR_CODES } from './errors';
+import { closeRepliesOf } from './openReplies';
 import { ownedAiChatThread } from './ownership';
 import { aiChatRateLimiter } from './rateLimit';
 import type { ThreadMetadataArgsSchema } from './schemas';
@@ -58,6 +63,26 @@ async function openThread(ctx: ConvexMutationCtx, userId: string, isWarm: boolea
 	});
 	return { threadId };
 }
+
+async function deleteForGood(ctx: ConvexMutationCtx, { _id, threadId }: Doc<'aiChatThreads'>) {
+	await ctx.db.delete('aiChatThreads', _id);
+	await closeRepliesOf(ctx, threadId);
+	await aiChatAgent.deleteThreadAsync(ctx, { threadId });
+}
+
+const validTitle = (raw: string) => {
+	const title = raw.trim();
+	if (!title) {
+		return Effect.fail(new AiChatRefusal({ refusal: { code: AI_CHAT_ERROR_CODES.titleEmpty } }));
+	}
+	return title.length > MAX_AI_CHAT_TITLE_LENGTH
+		? Effect.fail(
+				new AiChatRefusal({
+					refusal: { code: AI_CHAT_ERROR_CODES.titleTooLong, maxLength: MAX_AI_CHAT_TITLE_LENGTH }
+				})
+			)
+		: Effect.succeed(title);
+};
 
 async function listOwnThreads(ctx: ConvexQueryCtx, userId: string, limit: number) {
 	const records = await ctx.db
@@ -119,7 +144,7 @@ async function backfillMetadata(ctx: ConvexMutationCtx) {
 		const lastMsg = messages.page[0];
 		if (!lastMsg?.text) continue;
 		await ctx.db.patch('aiChatThreads', record._id, {
-			title: agentThread?.title,
+			title: record.title ?? agentThread?.title,
 			lastMessage: lastMsg.text.slice(0, THREAD_PREVIEW_LENGTH),
 			lastMessageAt: lastMsg._creationTime,
 			sidebarActivityAt: getAiChatSidebarActivityAt({
@@ -155,8 +180,9 @@ export default GroupImpl.make(threads).pipe(
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				const ctx = yield* MutationCtx;
+				if (!(yield* Effect.promise(() => threadRecord(ctx, threadId)))) return null;
 				const record = yield* ownedAiChatThread(ctx, { threadId, userId });
-				yield* Effect.promise(() => ctx.db.delete('aiChatThreads', record._id));
+				yield* Effect.promise(() => deleteForGood(ctx, record));
 				return null;
 			})
 		),
@@ -180,6 +206,16 @@ export default GroupImpl.make(threads).pipe(
 			Effect.gen(function* () {
 				const { _id: userId } = yield* CurrentUser;
 				return yield* withQuery((ctx) => listOwnThreads(ctx, userId, limit ?? DEFAULT_LIST_LIMIT));
+			})
+		),
+		FunctionImpl.make(threads, 'renameThread', ({ threadId, title }) =>
+			Effect.gen(function* () {
+				const { _id: userId } = yield* CurrentUser;
+				const ctx = yield* MutationCtx;
+				const record = yield* ownedAiChatThread(ctx, { threadId, userId });
+				const valid = yield* validTitle(title);
+				yield* Effect.promise(() => ctx.db.patch('aiChatThreads', record._id, { title: valid }));
+				return null;
 			})
 		),
 		FunctionImpl.make(threads, 'setThreadTitleIfEmpty', ({ threadId, title }) =>

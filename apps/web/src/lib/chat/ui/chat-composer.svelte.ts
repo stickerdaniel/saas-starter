@@ -236,6 +236,16 @@ export class ChatComposer implements PersistedChatHolder {
 		});
 	}
 
+	/** Drop the unsent text and files of a thread the user deleted, and put back none of its sends. */
+	discardThread(threadId: string): void {
+		untrack(() => {
+			this.abandon((send) => send.snapshot.conversation.threadId === threadId);
+			this.texts.delete(threadId);
+			this.writeDraft(threadId, '');
+			this.files.discard(threadId);
+		});
+	}
+
 	/** The text of `conversation`. */
 	textOf(conversation: ChatConversation): string {
 		return this.texts.get(keyOf(conversation)) ?? '';

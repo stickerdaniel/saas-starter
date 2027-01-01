@@ -7,6 +7,7 @@ import { MutationRunner } from '../_generated/services';
 import { captureDirect, orModel } from '../aiUsage/capture';
 import { recordAiUsage } from '../aiUsage/record.impl';
 import { checkUsage } from '../autumn';
+import { MAX_AI_CHAT_TITLE_LENGTH } from '../constants';
 import {
 	CapabilityConfigurationError,
 	requireAiConfiguration,
@@ -15,7 +16,6 @@ import {
 import { TITLE_MODEL_ID } from '../utils/chatModel';
 import titles from './titles.spec';
 
-const MAX_TITLE_LENGTH = 60;
 const MAX_PROMPT_CHARS = 500;
 
 const configured = (check: () => void) =>
@@ -48,7 +48,9 @@ const cleanTitle = (raw: string) => {
 		.trim()
 		.replace(/^["'`]+|["'`]+$/g, '')
 		.trim();
-	return title.length > MAX_TITLE_LENGTH ? title.slice(0, MAX_TITLE_LENGTH).trim() : title;
+	return title.length > MAX_AI_CHAT_TITLE_LENGTH
+		? title.slice(0, MAX_AI_CHAT_TITLE_LENGTH).trim()
+		: title;
 };
 
 export default GroupImpl.make(titles).pipe(
