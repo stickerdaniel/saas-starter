@@ -1,17 +1,30 @@
-const RULES: ReadonlyArray<readonly [RegExp, string]> = [
-	[/^\s*(?:```|~~~).*$/gm, ''],
-	[/^\s*(?:#{1,6}|>|[-*+])\s+/gm, ''],
-	[/!?\[([^\]]*)\]\([^)]*\)/g, '$1'],
-	[/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, '$2'],
-	[/(?<![\w*])\*(?=[^\s*])([^*]+)(?<=\S)\*(?![\w*])/g, '$1'],
-	[/(?<![\w_])_(?=[^\s_])([^_]+)(?<=\S)_(?![\w_])/g, '$1'],
-	[/`([^`]+)`/g, '$1'],
-	[/\s+/g, ' ']
-];
+import { lex } from 'svelte-streamdown';
+
+type Token = { type: string; raw: string; text?: string; tokens?: Token[] };
+
+const TEXT_TYPES = new Set(['code', 'codespan', 'escape', 'image', 'text']);
+const BLOCK_PARENTS = new Set([
+	'blockquote',
+	'list',
+	'list_item',
+	'table',
+	'thead',
+	'tbody',
+	'tfoot',
+	'tr'
+]);
+
+function textOf(token: Token): string {
+	if (token.tokens?.length) {
+		return token.tokens.map(textOf).join(BLOCK_PARENTS.has(token.type) ? ' ' : '');
+	}
+	return TEXT_TYPES.has(token.type) ? (token.text ?? token.raw) : token.raw;
+}
 
 export function markdownPreview(markdown: string | undefined): string {
-	return RULES.reduce(
-		(text, [pattern, kept]) => text.replace(pattern, kept),
-		markdown ?? ''
-	).trim();
+	return lex(markdown ?? '')
+		.map((token) => textOf(token as Token))
+		.join(' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 }
