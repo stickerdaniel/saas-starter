@@ -88,6 +88,10 @@
 			"initial": 290639,
 			"lazy": 97333
 		},
+		"/[[lang]]/admin/[...path]": {
+			"initial": 292685,
+			"lazy": 93559
+		},
 		"/[[lang]]/admin/audit-log": {
 			"initial": 344532,
 			"lazy": 96662
@@ -115,6 +119,10 @@
 		"/[[lang]]/app": {
 			"initial": 297443,
 			"lazy": 97333
+		},
+		"/[[lang]]/app/[...path]": {
+			"initial": 323542,
+			"lazy": 93559
 		},
 		"/[[lang]]/app/ai-chat": {
 			"initial": 431507,

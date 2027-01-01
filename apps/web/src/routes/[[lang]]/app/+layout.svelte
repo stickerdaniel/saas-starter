@@ -119,7 +119,9 @@
 
 	// Chat pages need fullControl (manage own scroll containers)
 	const fullControl = $derived(
-		page.url.pathname.includes('/app/ai-chat') || page.url.pathname.includes('/app/community-chat')
+		!page.error &&
+			(page.url.pathname.includes('/app/ai-chat') ||
+				page.url.pathname.includes('/app/community-chat'))
 	);
 
 	// Keyboard shortcuts for sidebar navigation (⌃⇧1-2, ⌘., ⌘,)

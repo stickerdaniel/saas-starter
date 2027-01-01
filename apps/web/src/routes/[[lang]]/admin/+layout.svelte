@@ -37,7 +37,7 @@
 	);
 
 	// Full control mode for pages that manage their own scroll/padding (e.g., support with PaneForge)
-	const fullControl = $derived(page.url.pathname.includes('/admin/support'));
+	const fullControl = $derived(!page.error && page.url.pathname.includes('/admin/support'));
 
 	// Provide current user ID for child components (e.g., preventing self-modification in admin actions)
 	// Context value is intentionally snapshot for layout lifetime.
