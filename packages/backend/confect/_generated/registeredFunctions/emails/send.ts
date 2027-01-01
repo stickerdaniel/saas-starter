@@ -17,6 +17,7 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  */
 export default {
 ["sendAdminReplyNotification"]: RegisteredConvexFunction.register({ ...definitions["sendAdminReplyNotification"], handler: forward(definitions["sendAdminReplyNotification"].handler) }),
+["sendEmailChangeApproval"]: RegisteredConvexFunction.register({ ...definitions["sendEmailChangeApproval"], handler: forward(definitions["sendEmailChangeApproval"].handler) }),
 ["sendFounderWelcomeEmail"]: RegisteredConvexFunction.register({ ...definitions["sendFounderWelcomeEmail"], handler: forward(definitions["sendFounderWelcomeEmail"].handler) }),
 ["sendNewTicketAdminNotification"]: RegisteredConvexFunction.register({ ...definitions["sendNewTicketAdminNotification"], handler: forward(definitions["sendNewTicketAdminNotification"].handler) }),
 ["sendNewUserSignupNotification"]: RegisteredConvexFunction.register({ ...definitions["sendNewUserSignupNotification"], handler: forward(definitions["sendNewUserSignupNotification"].handler) }),

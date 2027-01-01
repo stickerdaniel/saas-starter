@@ -16,6 +16,10 @@
 			"initial": 202384,
 			"lazy": 108965
 		},
+		"/[[lang]]/(auth)/email-change": {
+			"initial": 194445,
+			"lazy": 107943
+		},
 		"/[[lang]]/(auth)/email-verified": {
 			"initial": 234681,
 			"lazy": 114265

@@ -491,7 +491,6 @@
 			"email_change_failed": "Failed to change email",
 			"email_not_verified": "Your email address isn't verified yet. We've sent you a new verification link. Open it to finish signing in.",
 			"email_same_as_current": "New email must be different from current email",
-			"email_updated": "Email updated successfully",
 			"email_verification_sent": "Verification email sent to your current address. Check your inbox to approve the change.",
 			"generic_error": "An error occurred. Try again.",
 			"impersonation_not_allowed": "A password cannot be set while impersonating a user.",
@@ -655,6 +654,21 @@
 				"title": "The invitation could not be loaded",
 				"description": "Reload the page to try again."
 			}
+		},
+		"email_change": {
+			"approved": {
+				"title": "Change approved",
+				"description": "We've sent a link to your new address. Open it to finish the change."
+			},
+			"changed": {
+				"title": "Email address changed",
+				"description": "From now on, sign in with your new address."
+			},
+			"failed": {
+				"title": "This link no longer works",
+				"description": "It has expired or was already used. Your settings show your current address and let you start the change again."
+			},
+			"settings": "Go to settings"
 		}
 	},
 	"backend": {
@@ -1024,7 +1038,9 @@
 			"ticket_new": "New support ticket from {userName}",
 			"ticket_reopened": "Support ticket reopened by {userName}",
 			"verify": "Verify your email",
-			"organization_invitation": "{inviterName} invited you to {organizationName}"
+			"organization_invitation": "{inviterName} invited you to {organizationName}",
+			"change_approval": "Approve your new email address",
+			"change_confirmation": "Confirm your new email address"
 		},
 		"verification": {
 			"button": "Verify Email",
@@ -1043,6 +1059,22 @@
 			"button": "Accept invitation",
 			"expiry": "This invitation expires in {hours} hours.",
 			"disclaimer": "If you did not expect this invitation, you can ignore this email."
+		},
+		"change_approval": {
+			"title": "Approve your new email address",
+			"description": "Click the button below to approve the change",
+			"preview": "Approve your new email address",
+			"intro": "We received a request to change the email address of your account to {newEmail}.",
+			"button": "Approve change",
+			"disclaimer": "If this wasn't you, ignore this email and change your password. Your email address stays the same."
+		},
+		"change_confirmation": {
+			"title": "Confirm your new email address",
+			"description": "Click the button below to confirm this email address",
+			"preview": "Confirm your new email address",
+			"intro": "This address was entered as the new email address of an account. Confirm it to finish the change.",
+			"button": "Confirm address",
+			"disclaimer": "If you didn't request this, you can ignore this email."
 		}
 	},
 	"error_page": {
@@ -1211,6 +1243,10 @@
 			"accept_invitation": {
 				"title": "Accept Invitation",
 				"description": "Join an organization you were invited to."
+			},
+			"email_change": {
+				"title": "Change email address",
+				"description": "See whether the email address of your account was changed."
 			}
 		},
 		"contact": {
@@ -1369,7 +1405,7 @@
 			"description": "Update your email address for account notifications and login.",
 			"error_title": "Error",
 			"new_email_label": "New Email Address",
-			"not_verified_description": "Your current email is not verified. The new email will be updated immediately without verification.",
+			"not_verified_description": "Confirm your current address first. Then you can change it here.",
 			"not_verified_title": "Email Not Verified",
 			"placeholder": "Enter new email address",
 			"title": "Email Address",

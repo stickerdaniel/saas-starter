@@ -20,6 +20,19 @@ export default GroupSpec.make()
 	)
 	.addFunction(
 		FunctionSpec.internalMutation({
+			name: 'sendEmailChangeApproval',
+			args: () => ({
+				email: Schema.String,
+				newEmail: Schema.String,
+				approvalUrl: Schema.String,
+				expiryMinutes: Schema.Number,
+				userId: Schema.String
+			}),
+			returns: () => Schema.Null
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
 			name: 'sendFounderWelcomeEmail',
 			args: () => ({ founderWelcomeId: Id('founderWelcomeEmails') }),
 			returns: () => Schema.Null

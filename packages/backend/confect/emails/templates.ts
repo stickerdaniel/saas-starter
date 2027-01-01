@@ -88,6 +88,53 @@ export function renderVerificationEmail(
 }
 
 /**
+ * Renders the two mails of an address change on the verification template: the
+ * approval for the current address, then the confirmation for the new one.
+ */
+export function renderEmailChangeEmail(
+	data: { url: string; expiryMinutes: number } & (
+		{ step: 'approval'; newEmail: string } | { step: 'confirmation' }
+	),
+	locale: string = DEFAULT_LOCALE
+): RenderedEmail {
+	const baseUrl = getBaseUrl();
+
+	const texts = {
+		badgeText: t(locale, 'email.badge.auth'),
+		...(data.step === 'approval'
+			? {
+					titleText: t(locale, 'email.change_approval.title'),
+					descriptionText: t(locale, 'email.change_approval.description'),
+					previewText: t(locale, 'email.change_approval.preview'),
+					introText: t(locale, 'email.change_approval.intro', { newEmail: data.newEmail }),
+					buttonText: t(locale, 'email.change_approval.button'),
+					disclaimerText: t(locale, 'email.change_approval.disclaimer')
+				}
+			: {
+					titleText: t(locale, 'email.change_confirmation.title'),
+					descriptionText: t(locale, 'email.change_confirmation.description'),
+					previewText: t(locale, 'email.change_confirmation.preview'),
+					introText: t(locale, 'email.change_confirmation.intro'),
+					buttonText: t(locale, 'email.change_confirmation.button'),
+					disclaimerText: t(locale, 'email.change_confirmation.disclaimer')
+				}),
+		expiryText: t(locale, 'email.verification.expiry', { expiryMinutes: data.expiryMinutes })
+	};
+
+	const htmlData = {
+		lang: getValidLocale(locale),
+		verificationUrl: escapeHtml(data.url),
+		baseUrl: escapeHtml(baseUrl),
+		...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, escapeHtml(v)]))
+	};
+
+	return {
+		html: renderTemplate(VERIFICATION_HTML, htmlData),
+		text: renderTemplate(VERIFICATION_TEXT, { verificationUrl: data.url, baseUrl, ...texts })
+	};
+}
+
+/**
  * Renders the reset mail, or the first-password variant of it.
  *
  * Better Auth sends this mail for an account that signed up through an OAuth

@@ -31,4 +31,11 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.publicAction({ name: 'checkout', args: PurchaseArgs, returns: AutumnResult })
 	)
-	.addFunction(FunctionSpec.convexPublicAction<typeof createCustomer>()('createCustomer'));
+	.addFunction(FunctionSpec.convexPublicAction<typeof createCustomer>()('createCustomer'))
+	.addFunction(
+		FunctionSpec.internalAction({
+			name: 'syncCustomerEmail',
+			args: () => ({ userId: Schema.String, attempt: Schema.Number }),
+			returns: () => Schema.Null
+		})
+	);

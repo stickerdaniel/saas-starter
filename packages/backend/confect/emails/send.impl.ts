@@ -10,6 +10,7 @@ import { hasUsablePassword } from '../credentialAccounts';
 import { requireEnv } from '../env';
 import { extractLocaleFromUrl, t } from '../i18n/translations';
 import { shouldSendNotification } from '../support/notificationPreferences';
+import { emailChangeLink } from '../utils/emailChangeLink';
 import { withPasswordLinkPurpose } from '../utils/passwordLinkPurpose';
 import { isClosed } from '../account/lifecycle';
 import { checkFounderRecipient, readAuthUser } from './founderEmailConfig';
@@ -20,6 +21,7 @@ import { getLocaleForEmail, getReadyEmailConfiguration } from './send';
 import send from './send.spec';
 import {
 	renderAdminReplyNotificationEmail,
+	renderEmailChangeEmail,
 	renderNewTicketAdminNotificationEmail,
 	renderNewUserSignupNotificationEmail,
 	renderOrganizationInvitationEmail,
@@ -94,6 +96,38 @@ export default GroupImpl.make(send).pipe(
 					);
 					yield* Effect.promise(() =>
 						ctx.db.patch('supportThreads', supportThreadId, { notificationSentAt: Date.now() })
+					);
+					return null;
+				})
+		),
+		FunctionImpl.make(
+			send,
+			'sendEmailChangeApproval',
+			({ email, newEmail, approvalUrl, expiryMinutes, userId }) =>
+				Effect.gen(function* () {
+					if (shouldSkipTestEmail('sendEmailChangeApproval', email)) return null;
+					const emailConfiguration = yield* Effect.sync(() => assertResendApiKey());
+
+					const ctx = yield* MutationCtx;
+					if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
+					const link = emailChangeLink(approvalUrl, 'approval');
+					const { html, text } = renderEmailChangeEmail(
+						{ step: 'approval', url: link.url, newEmail, expiryMinutes },
+						link.locale
+					);
+
+					yield* Effect.promise(() =>
+						resend.sendEmail(ctx, {
+							from: emailConfiguration.sender,
+							to: email,
+							subject: t(link.locale, 'email.subject.change_approval'),
+							html,
+							text,
+							headers: [
+								{ name: 'X-Email-Category', value: 'authentication' },
+								{ name: 'X-Email-Template', value: 'email-change-approval' }
+							]
+						})
 					);
 					return null;
 				})
@@ -372,17 +406,43 @@ export default GroupImpl.make(send).pipe(
 			({ email, verificationUrl, expiryMinutes, userId }) =>
 				Effect.gen(function* () {
 					if (shouldSkipTestEmail('sendVerificationEmail', email)) return null;
-					yield* Effect.sync(() => assertResendApiKey());
+					const emailConfiguration = yield* Effect.sync(() => assertResendApiKey());
 
 					const ctx = yield* MutationCtx;
-					if (yield* Effect.promise(() => isClosedAccount(ctx, userId))) return null;
+					const user = yield* Effect.promise(() => readAuthUser(ctx, userId));
+					if (user && isClosed(user)) return null;
+
+					// Better Auth sends the last link of an address change through this mail
+					// too, to an address the account does not have yet.
+					if (user && user.email !== email) {
+						if (user.emailVerified !== true) return null;
+						const link = emailChangeLink(verificationUrl, 'confirmation');
+						const { html, text } = renderEmailChangeEmail(
+							{ step: 'confirmation', url: link.url, expiryMinutes: expiryMinutes ?? 20 },
+							link.locale
+						);
+						yield* Effect.promise(() =>
+							resend.sendEmail(ctx, {
+								from: emailConfiguration.sender,
+								to: email,
+								subject: t(link.locale, 'email.subject.change_confirmation'),
+								html,
+								text,
+								headers: [
+									{ name: 'X-Email-Category', value: 'authentication' },
+									{ name: 'X-Email-Template', value: 'email-change-confirmation' }
+								]
+							})
+						);
+						return null;
+					}
+
 					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 					const { html, text } = renderVerificationEmail(
 						verificationUrl,
 						expiryMinutes ?? 20,
 						locale
 					);
-					const emailConfiguration = yield* Effect.sync(() => assertResendApiKey());
 
 					yield* Effect.promise(() =>
 						resend.sendEmail(ctx, {

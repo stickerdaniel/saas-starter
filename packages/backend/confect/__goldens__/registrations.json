@@ -962,6 +962,13 @@
 				"c8e09f23e7d414b7",
 				"74234e98afe7498f",
 				{ "errorOnNotFound": "optional", "expand": "optional" }
+			],
+			"syncCustomerEmail": [
+				"internal",
+				"action",
+				"00209d145af94ad5",
+				"bcde375ebd4cbacf",
+				{ "attempt": "required", "userId": "required" }
 			]
 		},
 		"capabilities": {
@@ -1108,6 +1115,19 @@
 					"pageUrl": "optional",
 					"supportThreadId": "required",
 					"threadId": "required"
+				}
+			],
+			"sendEmailChangeApproval": [
+				"internal",
+				"mutation",
+				"57fbe63ac131eb89",
+				"bcde375ebd4cbacf",
+				{
+					"approvalUrl": "required",
+					"email": "required",
+					"expiryMinutes": "required",
+					"newEmail": "required",
+					"userId": "required"
 				}
 			],
 			"sendFounderWelcomeEmail": [

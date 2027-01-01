@@ -491,7 +491,6 @@
 			"email_change_failed": "No se pudo cambiar el correo",
 			"email_not_verified": "Tu correo electrónico aún no está verificado. Te hemos enviado un nuevo enlace de verificación. Ábrelo para terminar de iniciar sesión.",
 			"email_same_as_current": "El nuevo correo debe ser diferente al actual",
-			"email_updated": "Correo actualizado correctamente",
 			"email_verification_sent": "Se envió un correo de verificación a tu dirección actual. Revisa tu bandeja de entrada para aprobar el cambio.",
 			"generic_error": "Ocurrió un error. Inténtalo de nuevo.",
 			"impersonation_not_allowed": "No se puede establecer una contraseña mientras se suplanta a un usuario.",
@@ -655,6 +654,21 @@
 				"title": "No se pudo cargar la invitación",
 				"description": "Recarga la página para intentarlo de nuevo."
 			}
+		},
+		"email_change": {
+			"approved": {
+				"title": "Cambio aprobado",
+				"description": "Hemos enviado un enlace a tu nueva dirección. Ábrelo para completar el cambio."
+			},
+			"changed": {
+				"title": "Dirección de correo cambiada",
+				"description": "A partir de ahora, inicia sesión con tu nueva dirección."
+			},
+			"failed": {
+				"title": "Este enlace ya no es válido",
+				"description": "Ha caducado o ya se ha usado. En los ajustes puedes ver tu dirección actual y volver a iniciar el cambio."
+			},
+			"settings": "Ir a los ajustes"
 		}
 	},
 	"backend": {
@@ -1024,7 +1038,9 @@
 			"ticket_new": "Nuevo ticket de soporte de {userName}",
 			"ticket_reopened": "Ticket de soporte reabierto por {userName}",
 			"verify": "Verifica tu email",
-			"organization_invitation": "{inviterName} te invitó a {organizationName}"
+			"organization_invitation": "{inviterName} te invitó a {organizationName}",
+			"change_approval": "Aprueba tu nueva dirección de email",
+			"change_confirmation": "Confirma tu nueva dirección de email"
 		},
 		"verification": {
 			"button": "Verificar email",
@@ -1043,6 +1059,22 @@
 			"button": "Aceptar invitación",
 			"expiry": "Esta invitación caduca en {hours} horas.",
 			"disclaimer": "Si no esperabas esta invitación, puedes ignorar este email."
+		},
+		"change_approval": {
+			"title": "Aprueba tu nueva dirección de email",
+			"description": "Haz clic en el botón de abajo para aprobar el cambio",
+			"preview": "Aprueba tu nueva dirección de email",
+			"intro": "Hemos recibido una solicitud para cambiar la dirección de email de tu cuenta a {newEmail}.",
+			"button": "Aprobar cambio",
+			"disclaimer": "Si no fuiste tú, ignora este email y cambia tu contraseña. Tu dirección de email seguirá siendo la misma."
+		},
+		"change_confirmation": {
+			"title": "Confirma tu nueva dirección de email",
+			"description": "Haz clic en el botón de abajo para confirmar esta dirección de email",
+			"preview": "Confirma tu nueva dirección de email",
+			"intro": "Esta dirección se ha indicado como la nueva dirección de email de una cuenta. Confírmala para completar el cambio.",
+			"button": "Confirmar dirección",
+			"disclaimer": "Si no lo solicitaste, puedes ignorar este email."
 		}
 	},
 	"error_page": {
@@ -1211,6 +1243,10 @@
 			"accept_invitation": {
 				"title": "Aceptar invitación",
 				"description": "Únete a una organización a la que te invitaron."
+			},
+			"email_change": {
+				"title": "Cambiar dirección de correo",
+				"description": "Comprueba si se ha cambiado la dirección de correo de tu cuenta."
 			}
 		},
 		"contact": {
@@ -1369,7 +1405,7 @@
 			"description": "Actualiza tu dirección de correo para notificaciones e inicio de sesión.",
 			"error_title": "Error",
 			"new_email_label": "Nueva dirección de correo",
-			"not_verified_description": "Tu correo actual no está verificado. El nuevo correo se actualizará inmediatamente sin verificación.",
+			"not_verified_description": "Confirma primero tu dirección actual. Después podrás cambiarla aquí.",
 			"not_verified_title": "Correo no verificado",
 			"placeholder": "Ingresa nueva dirección de email",
 			"title": "Dirección de correo electrónico",
