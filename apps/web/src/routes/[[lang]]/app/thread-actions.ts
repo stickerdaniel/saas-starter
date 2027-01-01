@@ -2,9 +2,9 @@ import { api } from '@repo/backend/convex/_generated/api.js';
 import type { ConvexClient, OptimisticLocalStore } from 'convex/browser';
 import type { FunctionReturnType } from 'convex/server';
 
-type Threads = FunctionReturnType<typeof api.aiChat.threads.listThreads>['threads'];
+const listThreads = api.aiChat.threads.listThreads;
 
-const { listThreads, renameThread, deleteThread } = api.aiChat.threads;
+type Threads = FunctionReturnType<typeof listThreads>['threads'];
 
 const changeLists = (change: (threads: Threads) => Threads) => (store: OptimisticLocalStore) => {
 	for (const { args, value } of store.getAllQueries(listThreads)) {
@@ -28,7 +28,7 @@ export const threadActions = ({
 }: ThreadActionsOptions) => ({
 	rename: (threadId: string, title: string) =>
 		client.mutation(
-			renameThread,
+			api.aiChat.threads.renameThread,
 			{ threadId, title },
 			{
 				optimisticUpdate: changeLists((threads) =>
@@ -41,7 +41,7 @@ export const threadActions = ({
 		// The open chat's page reads the thread, so it leaves before the thread does.
 		if (isOpen(threadId)) await openNewChat();
 		await client.mutation(
-			deleteThread,
+			api.aiChat.threads.deleteThread,
 			{ threadId },
 			{
 				optimisticUpdate: changeLists((threads) =>
