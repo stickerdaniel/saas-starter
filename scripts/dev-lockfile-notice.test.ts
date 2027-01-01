@@ -11,7 +11,6 @@ import {
 	symlinkSync,
 	writeFileSync
 } from 'node:fs';
-import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, type TestContext } from 'vitest';
@@ -31,7 +30,7 @@ const LOCAL_READY = /^\[confect-dev\] Backend ready at \S+\. Watching for change
 const CLOUD_READY = /^\[confect-dev\] Watching for changes\.$/;
 const STAND_IN_LINE = '[stand-in] ';
 const INSTALLED = ['packages/emails/src/generated'];
-const INHERITED = ['CI', 'PORTLESS_SITE_URL', 'E2E_OVERRIDE_SITE_URL', 'DEV_RESTART_FILES'];
+const INHERITED = ['CI', 'E2E_OVERRIDE_SITE_URL', 'DEV_RESTART_FILES'];
 const RUNS = {
 	dev: ['run', 'dev'],
 	'dev:test': ['run', '--cwd', 'apps/web', 'dev:test'],
@@ -116,22 +115,7 @@ function prepareFixture(repository: string): void {
 	mkdirSync(path.join(repository, 'apps', 'web', '.stand-in'));
 }
 
-function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once('error', reject);
-		server.listen(0, '127.0.0.1', () => {
-			const address = server.address();
-			server.close(() =>
-				typeof address === 'object' && address !== null
-					? resolve(address.port)
-					: reject(new Error('no port'))
-			);
-		});
-	});
-}
-
-async function fixtureEnv(): Promise<NodeJS.ProcessEnv> {
+function fixtureEnv(): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = {};
 	for (const [key, value] of Object.entries(process.env)) {
 		if (key.startsWith('npm_') || key.startsWith('VITEST') || key === 'NODE_ENV') continue;
@@ -142,8 +126,7 @@ async function fixtureEnv(): Promise<NodeJS.ProcessEnv> {
 		.split(path.delimiter)
 		.filter((entry) => !entry.split(path.sep).includes('node_modules'))
 		.join(path.delimiter);
-	env.DEV_VITE_PORT = String(await freePort());
-	env.TEST_VITE_PORT = String(await freePort());
+	env.PORTLESS_SITE_URL = 'http://dev-lockfile-notice.localhost';
 	return env;
 }
 
@@ -328,7 +311,7 @@ const noticeOf = (file: string) => (line: string) =>
 	line === `[confect-dev] ${file} changed. Restart the dev server to apply it.`;
 
 async function startReady(dev: DevCase, script: Script, ready: RegExp): Promise<Command> {
-	const command = startCommand(dev, script, await fixtureEnv());
+	const command = startCommand(dev, script, fixtureEnv());
 	await command.waitFor(
 		(line) => ready.test(line),
 		READY_MS,

@@ -1,6 +1,5 @@
 // @vitest-environment node
 import fs from 'node:fs';
-import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { convexVite, type StartupOutcome } from 'convex-vite';
@@ -20,6 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 	fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -87,37 +87,9 @@ describe('startupReporter', () => {
 });
 
 const FAKE_BACKEND = `#!/usr/bin/env node
-const http = require('node:http');
-const args = process.argv.slice(2);
-const option = (name) => args[args.indexOf(name) + 1];
-if (args[0] === 'keygen') {
-	console.log('key-' + option('--instance-secret'));
-	process.exit(0);
-}
-const adminKey = 'Convex key-' + option('--instance-secret');
-http
-	.createServer((req, res) => {
-		req.resume();
-		req.on('end', () => {
-			if (req.url === '/instance_name') return res.end(option('--instance-name'));
-			if (req.url === '/api/query' && req.headers.authorization !== adminKey) {
-				res.statusCode = 401;
-				return res.end('{}');
-			}
-			res.end(JSON.stringify({ status: 'success', value: null }));
-		});
-	})
-	.listen(Number(option('--port')), '127.0.0.1');
-http.createServer((_req, res) => res.end('site')).listen(Number(option('--site-proxy-port')), '127.0.0.1');
+if (process.argv[2] === 'keygen') console.log('admin-key');
+else setInterval(() => {}, 1_000);
 `;
-
-async function freePort(): Promise<number> {
-	const server = createServer();
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	const { port } = server.address() as { port: number };
-	await new Promise((resolve) => server.close(resolve));
-	return port;
-}
 
 describe.skipIf(process.platform === 'win32')('startupReporter through convex-vite', () => {
 	it('publishes success after the deploy and the seed', async () => {
@@ -134,16 +106,21 @@ describe.skipIf(process.platform === 'win32')('startupReporter through convex-vi
 			JSON.stringify({ name: 'convex', bin: { convex: 'bin/main.js' } })
 		);
 		fs.writeFileSync(path.join(convex, 'bin', 'main.js'), 'process.exit(0);\n');
-		const port = await freePort();
-		const backendUrl = `http://127.0.0.1:${port}`;
+		const backendUrl = 'http://127.0.0.1:0';
+		const ready = JSON.stringify({ status: 'success', value: null });
+		vi.stubGlobal(
+			'fetch',
+			async (url: string) =>
+				new Response(url === `${backendUrl}/instance_name` ? 'convex-vite' : ready)
+		);
 		const report = reporter({ backendUrl });
 		fs.writeFileSync(urlFile(), backendUrl);
 		const outcomes: StartupOutcome[] = [];
 		const plugin = convexVite({
 			projectDir: root,
 			stateDir: '.convex/state',
-			port,
-			siteProxyPort: await freePort(),
+			port: 0,
+			siteProxyPort: 0,
 			backend: { version: VERSION, cacheDir },
 			watch: false,
 			onReady: [{ name: 'localDev:ensureSeededAdmin' }],
