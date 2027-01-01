@@ -687,7 +687,8 @@
 	},
 	"chat": {
 		"action": {
-			"talk_to_human": "Mit Experte sprechen"
+			"talk_to_human": "Mit Experte sprechen",
+			"try_again": "Erneut versuchen"
 		},
 		"alerts": {
 			"limit_reached_free": "Upgrade auf Pro für mehr Nachrichten pro Monat.",
@@ -697,7 +698,8 @@
 		},
 		"aria": {
 			"remove_attachment": "{filename} entfernen",
-			"send": "Senden"
+			"send": "Senden",
+			"stop": "Stoppen"
 		},
 		"attachment": {
 			"dialog_title": "Anhang",
@@ -746,12 +748,14 @@
 		},
 		"messages": {
 			"rate_limited": "Du sendest zu schnell Nachrichten. Versuch es in {seconds}s noch mal.",
-			"send_failed": "Nachricht konnte nicht gesendet werden"
+			"send_failed": "Nachricht konnte nicht gesendet werden",
+			"stop_failed": "Die Antwort konnte nicht gestoppt werden. Versuche es erneut."
 		},
 		"notices": {
 			"generation_failed": "Diese Antwort konnte nicht erstellt werden.",
 			"limit_reached": "Du hast dein Nachrichtenlimit erreicht, deshalb konnte diese Antwort nicht erstellt werden.",
 			"message_too_long": "Diese Nachricht ist länger als {max} Zeichen. Kürze sie, um sie zu senden.",
+			"reply_stopped": "Du hast diese Antwort gestoppt.",
 			"too_many_attachments": "Diese Nachricht hat mehr als {max} Anhänge. Entferne einige, um sie zu senden."
 		},
 		"reasoning": {

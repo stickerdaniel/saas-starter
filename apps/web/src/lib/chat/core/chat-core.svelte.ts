@@ -13,7 +13,7 @@ import type {
 import { DEFAULT_CHAT_CONFIG } from '@repo/backend/shared/chat/core/types.ts';
 import { StreamCacheManager } from './stream-cache.js';
 import { createOptimisticUpdate, type ListMessagesArgs } from './optimistic.js';
-import { SendOwnership } from './send-ownership.js';
+import { SendOwnership, type SendClaim } from './send-ownership.js';
 import {
 	ChatConversation,
 	type AwaitedTurn,
@@ -33,6 +33,8 @@ export interface CreateThreadResult {
 	[key: string]: unknown;
 }
 
+type ThreadRef = { threadId: string };
+
 export interface ChatCoreAPI {
 	sendMessage: FunctionReference<
 		'mutation',
@@ -47,6 +49,9 @@ export interface ChatCoreAPI {
 	>;
 	/** Returns a CreateThreadResult */
 	createThread?: FunctionReference<'mutation', 'public', CreateThreadArgs, CreateThreadResult>;
+	stopReply?: FunctionReference<'mutation', 'public', ThreadRef, null>;
+	/** Answers the last message again; null when its reply neither failed nor was stopped */
+	retryReply?: FunctionReference<'mutation', 'public', ThreadRef, SendMessageResult | null>;
 	/** Required for optimistic updates */
 	listMessages?: ChatMessagesQuery;
 }
@@ -185,10 +190,7 @@ export class ChatCore implements ChatSessionPort {
 			throw new Error('Chat commands are not configured for this session');
 		}
 
-		const claim = this.#ownership.claim();
-		this.clearError();
-		this.setSending(true);
-		this.setAwaitingStream(true);
+		const claim = this.#beginTurn();
 
 		let threadCreated: CreateThreadResult | undefined;
 		let failureCode: ChatCoreErrorCode = 'send_failed';
@@ -253,11 +255,7 @@ export class ChatCore implements ChatSessionPort {
 
 		return this.#ownership.run(claim, program, {
 			success: (result) => {
-				// The reply, its stream or the notice replacing it lands at the saved
-				// prompt's order; a wait already settled stays settled.
-				if (this.awaitedTurn !== null) {
-					this.awaitedTurn = { kind: 'accepted', order: result.order };
-				}
+				this.#acceptTurn(result.order);
 				if (options?.openWidgetAfter) {
 					this.requestWidgetOpen();
 				}
@@ -270,6 +268,51 @@ export class ChatCore implements ChatSessionPort {
 			},
 			settle: () => this.setSending(false)
 		});
+	}
+
+	/** Ends the running reply. Convex runs it after a send that is still on its way. */
+	async stopReply(client: ConvexClient): Promise<void> {
+		const { threadId } = this;
+		const stopReply = this.api?.stopReply;
+		if (!threadId || !stopReply) return;
+		await client.mutation(stopReply, { threadId });
+	}
+
+	async retryReply(client: ConvexClient): Promise<void> {
+		const { threadId } = this;
+		const retryReply = this.api?.retryReply;
+		if (!threadId || !retryReply || this.isSending) return;
+
+		await this.#ownership.run(
+			this.#beginTurn(),
+			mutate(() => client.mutation(retryReply, { threadId })),
+			{
+				success: (result) =>
+					result ? this.#acceptTurn(result.order) : this.setAwaitingStream(false),
+				failure: () => {
+					console.error('[ChatCore.retryReply] Failed');
+					this.setError('send_failed');
+					this.setAwaitingStream(false);
+				},
+				settle: () => this.setSending(false)
+			}
+		);
+	}
+
+	#beginTurn(): SendClaim {
+		const claim = this.#ownership.claim();
+		this.clearError();
+		this.setSending(true);
+		this.setAwaitingStream(true);
+		return claim;
+	}
+
+	/**
+	 * The reply, its stream or the notice replacing it lands at the saved
+	 * prompt's order; a wait already settled stays settled.
+	 */
+	#acceptTurn(order: number): void {
+		if (this.awaitedTurn !== null) this.awaitedTurn = { kind: 'accepted', order };
 	}
 
 	async createThread(

@@ -19,6 +19,7 @@
 		text,
 		icon,
 		animationDuration = 500,
+		delay,
 		variant = 'ghost',
 		size: sizeProp = 'icon',
 		onCopy,
@@ -31,7 +32,8 @@
 	const resolvedSize = $derived(sizeProp === 'icon' && children ? 'default' : sizeProp);
 	const buttonProps = $derived(rest as Omit<HTMLButtonAttributes, 'type'>);
 
-	const clipboard = new UseClipboard();
+	// svelte-ignore state_referenced_locally
+	const clipboard = new UseClipboard({ delay });
 </script>
 
 <button

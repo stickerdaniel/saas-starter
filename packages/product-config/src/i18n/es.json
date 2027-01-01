@@ -687,7 +687,8 @@
 	},
 	"chat": {
 		"action": {
-			"talk_to_human": "Hablar con una persona"
+			"talk_to_human": "Hablar con una persona",
+			"try_again": "Reintentar"
 		},
 		"alerts": {
 			"limit_reached_free": "Actualiza a Pro para más mensajes al mes.",
@@ -697,7 +698,8 @@
 		},
 		"aria": {
 			"remove_attachment": "Eliminar {filename}",
-			"send": "Enviar"
+			"send": "Enviar",
+			"stop": "Detener"
 		},
 		"attachment": {
 			"dialog_title": "Adjunto",
@@ -746,12 +748,14 @@
 		},
 		"messages": {
 			"rate_limited": "Estás enviando mensajes demasiado rápido. Vuelve a intentarlo en {seconds}s.",
-			"send_failed": "Error al enviar mensaje"
+			"send_failed": "Error al enviar mensaje",
+			"stop_failed": "No se pudo detener la respuesta. Inténtalo de nuevo."
 		},
 		"notices": {
 			"generation_failed": "No se pudo generar esta respuesta.",
 			"limit_reached": "Has alcanzado tu límite de mensajes, así que no se pudo generar esta respuesta.",
 			"message_too_long": "Este mensaje supera los {max} caracteres. Acórtalo para enviarlo.",
+			"reply_stopped": "Has detenido esta respuesta.",
 			"too_many_attachments": "Este mensaje tiene más de {max} adjuntos. Quita algunos para enviarlo."
 		},
 		"reasoning": {

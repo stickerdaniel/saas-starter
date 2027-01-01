@@ -1,8 +1,8 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
 import {
-	ReplyChargeArgsSchema,
 	ReplyFailureArgsSchema,
+	ReplyRefSchema,
 	ReplyRefundArgsSchema,
 	ReplyWatchArgsSchema
 } from './schemas';
@@ -16,9 +16,16 @@ export default GroupSpec.make()
 		})
 	)
 	.addFunction(
+		FunctionSpec.internalQuery({
+			name: 'isOpen',
+			args: () => ReplyRefSchema.fields,
+			returns: () => Schema.Boolean
+		})
+	)
+	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'recordCharge',
-			args: () => ReplyChargeArgsSchema.fields,
+			args: () => ReplyRefSchema.fields,
 			returns: () => Schema.Null
 		})
 	)

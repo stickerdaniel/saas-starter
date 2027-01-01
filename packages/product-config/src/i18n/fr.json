@@ -687,7 +687,8 @@
 	},
 	"chat": {
 		"action": {
-			"talk_to_human": "Parler à un humain"
+			"talk_to_human": "Parler à un humain",
+			"try_again": "Réessayer"
 		},
 		"alerts": {
 			"limit_reached_free": "Passe à Pro pour plus de messages par mois.",
@@ -697,7 +698,8 @@
 		},
 		"aria": {
 			"remove_attachment": "Supprimer {filename}",
-			"send": "Envoyer"
+			"send": "Envoyer",
+			"stop": "Arrêter"
 		},
 		"attachment": {
 			"dialog_title": "Pièce jointe",
@@ -746,12 +748,14 @@
 		},
 		"messages": {
 			"rate_limited": "Tu envoies des messages trop vite. Réessaie dans {seconds}s.",
-			"send_failed": "Échec de l'envoi du message"
+			"send_failed": "Échec de l'envoi du message",
+			"stop_failed": "La réponse n'a pas pu être arrêtée. Réessaie."
 		},
 		"notices": {
 			"generation_failed": "Cette réponse n'a pas pu être générée.",
 			"limit_reached": "Tu as atteint ta limite de messages, cette réponse n'a donc pas pu être générée.",
 			"message_too_long": "Ce message dépasse {max} caractères. Raccourcis-le pour l'envoyer.",
+			"reply_stopped": "Tu as arrêté cette réponse.",
 			"too_many_attachments": "Ce message contient plus de {max} pièces jointes. Retires-en pour l'envoyer."
 		},
 		"reasoning": {

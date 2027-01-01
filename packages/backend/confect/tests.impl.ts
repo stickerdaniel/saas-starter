@@ -2,14 +2,24 @@ import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import { internal } from '../convex/_generated/api';
 import type { Doc } from '../convex/_generated/dataModel';
 import refs from './_generated/refs';
 import { ActionCtx, MutationCtx, MutationRunner, QueryCtx, Scheduler } from './_generated/services';
+import { aiChatAgent } from './aiChat/agent';
+import { startReply, type ScheduleReply } from './aiChat/openReplies';
+import { ownedAiChatThread } from './aiChat/ownership';
+import { slowScriptedModel } from './aiChat/scriptedModel';
+import { streamReply } from './aiChat/streamReply';
+import { getAiChatSidebarActivityAt } from './aiChat/visibility';
+import RequireUserImpl from './middleware/RequireUser.impl';
+import { CurrentUser } from './middleware/RequireUser.spec';
 import { appRateLimiter } from './rateLimit';
 import type {
 	DeleteOwnedFixtureArgs,
 	DeleteSupportNotificationFixtureArgs,
-	SeedSupportNotificationClaimArgs
+	SeedSupportNotificationClaimArgs,
+	StartScriptedReplyArgs
 } from './schemas/tests';
 import {
 	cleanupAnonymousSupportThreads,
@@ -143,6 +153,30 @@ const deleteOwnedFixture = ({ fixture }: typeof DeleteOwnedFixtureArgs.Type) =>
 				return { deleted: row ? 1 : 0 };
 			}
 		}
+	});
+
+const scheduleScriptedReply: ScheduleReply = (ctx, args) =>
+	ctx.scheduler.runAfter(0, internal.tests.streamScriptedReply, args);
+
+/** Runs a reply of the scripted model in the caller's own conversation. */
+const startScriptedReply = ({ threadId }: typeof StartScriptedReplyArgs.Type) =>
+	Effect.gen(function* () {
+		const { _id: userId } = yield* CurrentUser;
+		const ctx = yield* MutationCtx;
+		const record = yield* ownedAiChatThread(ctx, { threadId, userId });
+		yield* Effect.promise(() =>
+			ctx.db.patch('aiChatThreads', record._id, {
+				isWarm: false,
+				sidebarActivityAt: getAiChatSidebarActivityAt({ ...record, isWarm: false })
+			})
+		);
+		const { messageId: promptMessageId } = yield* Effect.promise(() =>
+			aiChatAgent.saveMessage(ctx, { threadId, prompt: 'List the steps', skipEmbeddings: true })
+		);
+		yield* Effect.promise(() =>
+			startReply(ctx, { threadId, promptMessageId }, userId, scheduleScriptedReply)
+		);
+		return null;
 	});
 
 export default GroupImpl.make(tests).pipe(
@@ -297,6 +331,19 @@ export default GroupImpl.make(tests).pipe(
 				return yield* seedSupportNotificationClaim(args);
 			})
 		),
+		FunctionImpl.make(tests, 'startScriptedReply', (args) =>
+			Effect.gen(function* () {
+				yield* requireTestSecret(args.secret);
+				return yield* startScriptedReply(args);
+			})
+		),
+		FunctionImpl.make(tests, 'streamScriptedReply', (args) =>
+			Effect.gen(function* () {
+				const ctx = yield* ActionCtx;
+				yield* Effect.promise(() => streamReply(ctx, args, slowScriptedModel));
+				return null;
+			})
+		),
 		FunctionImpl.make(tests, 'verifyTestUserEmail', (args) =>
 			Effect.gen(function* () {
 				yield* requireTestSecret(args.secret);
@@ -305,5 +352,6 @@ export default GroupImpl.make(tests).pipe(
 			})
 		)
 	]),
+	Layer.provide(RequireUserImpl),
 	GroupImpl.finalize
 );

@@ -687,7 +687,8 @@
 	},
 	"chat": {
 		"action": {
-			"talk_to_human": "Talk to a human"
+			"talk_to_human": "Talk to a human",
+			"try_again": "Try again"
 		},
 		"alerts": {
 			"limit_reached_free": "Upgrade to Pro for more messages per month.",
@@ -697,7 +698,8 @@
 		},
 		"aria": {
 			"remove_attachment": "Remove {filename}",
-			"send": "Send"
+			"send": "Send",
+			"stop": "Stop"
 		},
 		"attachment": {
 			"dialog_title": "Attachment",
@@ -746,12 +748,14 @@
 		},
 		"messages": {
 			"rate_limited": "You're sending messages too fast. Try again in {seconds}s.",
-			"send_failed": "Failed to send message"
+			"send_failed": "Failed to send message",
+			"stop_failed": "The reply couldn't be stopped. Try again."
 		},
 		"notices": {
 			"generation_failed": "This reply couldn't be generated.",
 			"limit_reached": "You've reached your message limit, so this reply couldn't be generated.",
 			"message_too_long": "This message is longer than {max} characters. Shorten it to send it.",
+			"reply_stopped": "You stopped this reply.",
 			"too_many_attachments": "This message has more than {max} attachments. Remove some to send it."
 		},
 		"reasoning": {

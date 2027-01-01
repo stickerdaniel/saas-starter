@@ -14,6 +14,8 @@
 		"admin/support/notifications:sendPendingAdminNotification internal action",
 		"aiChat/activityMigration:runPage internal mutation",
 		"aiChat/messages:createAIResponse internal action",
+		"aiChat/replies:check internal mutation",
+		"aiChat/replies:refund internal action",
 		"aiChat/titles:generateThreadTitle internal action",
 		"aiUsage/record:insert internal mutation",
 		"auth:issuePasswordReset internal action",
@@ -40,6 +42,7 @@
 		"support/threads:sweepEmptyThread internal mutation",
 		"support/threads:syncUserProfile internal mutation",
 		"tests:deleteAgentThread internal mutation",
+		"tests:streamScriptedReply internal action",
 		"visitors/cleanup:deleteStaleVisitors internal mutation",
 		"visitors/sessionDataMigration:runPage internal mutation"
 	],
