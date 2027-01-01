@@ -127,7 +127,7 @@
 		"@repo/tooling": "workspace:*",
 		"@types/node": "26.6.12",
 		"bun-types": "1.5.0",
-		"convex": "1.51.2",
+		"convex": "1.52.0",
 		"convex-test": "0.0.76",
 		"convex-vite": "0.2.1",
 		"jsdom": "31.1.0",
