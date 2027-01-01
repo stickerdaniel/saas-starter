@@ -1121,15 +1121,14 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Zurück zur Startseite",
+		"back_home": "Zur Startseite",
 		"bug_report_body": "Hallo,\n\nbeim Verwenden von SaaS Starter ist ein Fehler aufgetreten.\n\nURL: {url}\nStatus: {status}\n\nWas ich gerade gemacht habe:\n\n\nDanke!",
 		"bug_report_subject": "Fehlerbericht: Fehler {status} in SaaS Starter",
 		"generic_description": "Beim Laden dieser Seite ist ein unerwarteter Fehler aufgetreten. Wenn das weiter passiert, melde es an {email}.",
 		"generic_title": "Etwas ist schiefgelaufen",
-		"need_help": "Brauchst du Hilfe?",
-		"not_found_description": "Die gesuchte Seite existiert nicht. Such unten nach dem, was du brauchst.",
-		"not_found_title": "404 - Seite nicht gefunden",
-		"search_placeholder": "Nach Seiten suchen..."
+		"not_found_description": "Unter dieser Adresse gibt es keine Seite.",
+		"not_found_title": "Seite nicht gefunden",
+		"search_pages": "Seiten suchen"
 	},
 	"footer": {
 		"about": "Über",
