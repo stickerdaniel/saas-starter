@@ -240,6 +240,13 @@ export type SupportNotificationReceiptsDoc = Document.Document<typeof schemaDefi
  */
 export type SupportRateLimitAlertsDoc = Document.Document<typeof schemaDefinition, "supportRateLimitAlerts">;
 /**
+ * Decoded document from `supportSearchTextMigration`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type SupportSearchTextMigrationDoc = Document.Document<typeof schemaDefinition, "supportSearchTextMigration">;
+/**
  * Decoded document from `supportThreads`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -302,6 +309,7 @@ export interface Docs {
   supportMessageContexts: SupportMessageContextsDoc;
   supportNotificationReceipts: SupportNotificationReceiptsDoc;
   supportRateLimitAlerts: SupportRateLimitAlertsDoc;
+  supportSearchTextMigration: SupportSearchTextMigrationDoc;
   supportThreads: SupportThreadsDoc;
   visitorCleanup: VisitorCleanupDoc;
   visitorSessionDataMigration: VisitorSessionDataMigrationDoc;

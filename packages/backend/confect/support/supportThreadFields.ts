@@ -28,7 +28,7 @@ export const SupportThreadSchema = Schema.Struct({
 	updatedAt: Schema.Number,
 
 	// Denormalized search fields (for server-side full-text search)
-	// Combined: title | summary | lastMessage | userName | userEmail
+	// Combined: title | summary | lastMessage | userName | userEmail | notificationEmail
 	searchText: Schema.optional(Schema.String),
 	// From agent:threads
 	title: Schema.optional(Schema.String),
@@ -63,6 +63,13 @@ export const SupportThreadSchema = Schema.Struct({
 	notificationEmail: Schema.optional(Schema.String),
 	// Last notification timestamp (for 30-min cooldown)
 	notificationSentAt: Schema.optional(Schema.Number),
+	// Admin replies that wait for the next mail to notificationEmail, oldest first
+	pendingReplyMail: Schema.optional(
+		Schema.Struct({
+			messageIds: Schema.Array(Schema.String),
+			scheduledFnId: Id('_scheduled_functions')
+		})
+	),
 
 	// Empty-thread sweep state: undefined = candidate, queued = a check or retry
 	// job owns it, retained = has messages, failed = gave up after the last attempt

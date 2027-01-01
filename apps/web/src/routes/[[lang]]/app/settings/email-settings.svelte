@@ -74,7 +74,7 @@
 		try {
 			const { error: authError } = await authClient.changeEmail({
 				newEmail: formData.newEmail,
-				callbackURL: localizedHref('/app/settings?email-changed=true')
+				callbackURL: localizedHref('/email-change')
 			});
 
 			if (authError) {
@@ -84,11 +84,7 @@
 			}
 
 			haptic.trigger('success');
-			toast.success(
-				isEmailVerified
-					? $t('auth.messages.email_verification_sent')
-					: $t('auth.messages.email_updated')
-			);
+			toast.success($t('auth.messages.email_verification_sent'));
 
 			// Clear form
 			formData.newEmail = '';
@@ -191,7 +187,7 @@
 			{/if}
 
 			<div class="flex justify-end">
-				<Button type="submit" size="sm" disabled={isLoading}>
+				<Button type="submit" size="sm" disabled={isLoading || !isEmailVerified}>
 					{#if isLoading}
 						<T keyName="settings.email.updating" />
 					{:else}

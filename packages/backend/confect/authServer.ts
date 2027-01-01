@@ -71,6 +71,7 @@ import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizatio
 import { SUPPORTED_LANGUAGES } from '@repo/product-config/src/i18n/languages.ts';
 import { TOUR_IDS } from './schemas/productTours';
 import { isVisitor } from './utils/visitor';
+import { emailChange, endEmailChange, endPasswordResets } from './emailChange';
 import { passwordCommit } from './passwordCommit';
 
 // Triggers need the internal auth functions
@@ -397,6 +398,14 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 					console.error({ code: 'admin_preferences_sync_failed', userId: newUser._id });
 				}
 
+				if (oldUser.email !== newUser.email) {
+					await ctx.scheduler.runAfter(0, internal.autumn.syncCustomerEmail, {
+						userId: newUser._id,
+						attempt: 0
+					});
+					await endPasswordResets(ctx, newUser._id);
+				}
+
 				// Support threads denormalize userName/userEmail into searchText;
 				// re-sync them so the admin support list reflects the new identity.
 				if (oldUser.name !== newUser.name || oldUser.email !== newUser.email) {
@@ -426,8 +435,14 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 			onCreate: assertRefreshHasGrant
 		},
 		account: {
-			onCreate: admitOwnedRow,
-			onUpdate: admitOwnedRow
+			onCreate: async (ctx, account) => {
+				await admitOwnedRow(ctx, account);
+				if (account.password) await endEmailChange(ctx, account.userId);
+			},
+			onUpdate: async (ctx, account, previous) => {
+				await admitOwnedRow(ctx, account);
+				if (account.password !== previous.password) await endEmailChange(ctx, account.userId);
+			}
 		},
 		passkey: {
 			onCreate: admitOwnedRow
@@ -971,7 +986,12 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
 	const options = createAuthOptions(ctx);
 	return betterAuth({
 		...options,
-		plugins: [...options.plugins, passwordResetAdmission(ctx), passwordCommit(ctx)]
+		plugins: [
+			...options.plugins,
+			passwordResetAdmission(ctx),
+			passwordCommit(ctx),
+			emailChange(ctx)
+		]
 	});
 };
 

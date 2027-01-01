@@ -71,4 +71,22 @@ describe('threads overview owner', () => {
 
 		expect(document.body.textContent).not.toContain(en.support.greeting.hi);
 	});
+
+	it('says where a refused link opens until a conversation starts', () => {
+		let support!: SupportContext;
+		mountOverview((mounted) => {
+			support = mounted;
+			support.conversation.setUserId(null);
+			support.navigation.refuseLink();
+		});
+
+		expect(document.body.textContent).toContain(en.support.thread.other_browser);
+
+		const start = Array.from(document.querySelectorAll('button')).find((button) =>
+			button.textContent?.includes(en.support.button.start_new_conversation)
+		);
+		start!.click();
+		flushSync();
+		expect(document.body.textContent).not.toContain(en.support.thread.other_browser);
+	});
 });

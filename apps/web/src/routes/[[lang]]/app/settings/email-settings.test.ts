@@ -52,13 +52,13 @@ type Props = { user: { email: string; emailVerified: boolean } };
 
 let component: ReturnType<typeof mount> | undefined;
 
-async function render() {
+async function render(emailVerified = true) {
 	component = mount(ChatTestProvider<Props>, {
 		target: document.body,
 		props: {
 			client: {} as ConvexClient,
 			content: EmailSettings as unknown as Svelte.Component<Props>,
-			contentProps: { user: { email: 'ada@example.com', emailVerified: true } }
+			contentProps: { user: { email: 'ada@example.com', emailVerified } }
 		}
 	});
 	await tick();
@@ -96,6 +96,15 @@ afterEach(async () => {
 });
 
 describe('email change feedback', () => {
+	it('keeps the change closed until the current address is verified', async () => {
+		await render(false);
+
+		expect(submitButton().disabled).toBe(true);
+		expect(occurrences(en.settings.email.not_verified_description)).toBe(1);
+		await submit('grace@example.com');
+		expect(calls.changeEmail).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		['the current address', 'ada@example.com', undefined, en.auth.messages.email_same_as_current],
 		[
@@ -137,7 +146,7 @@ describe('email change feedback', () => {
 		);
 		expect(calls.changeEmail).toHaveBeenCalledWith({
 			newEmail: 'grace@example.com',
-			callbackURL: '/en/app/settings?email-changed=true'
+			callbackURL: '/en/email-change'
 		});
 		expect(haptic.trigger).toHaveBeenCalledExactlyOnceWith('success');
 		expect(calls.toast.error).not.toHaveBeenCalled();

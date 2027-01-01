@@ -61,6 +61,7 @@ import support_migrationSpec from "../support/migration.spec";
 import support_promptStoreSpec from "../support/promptStore.spec";
 import support_rateLimitAlertsSpec from "../support/rateLimitAlerts.spec";
 import support_readStateSpec from "../support/readState.spec";
+import support_searchTextMigrationSpec from "../support/searchTextMigration.spec";
 import support_threadsSpec from "../support/threads.spec";
 import testsSpec from "../tests.spec";
 import toursSpec from "../tours.spec";
@@ -91,7 +92,7 @@ const spec: Spec.Spec<{
   readonly organizations: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "organizations", never, GroupSpec_.NamedAt<typeof organizations_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof organizations_provisioningMigrationSpec, "provisioningMigration"> | GroupSpec_.NamedAt<typeof organizations_queriesSpec, "queries">>, "organizations">;
   readonly previewDev: GroupSpec_.NamedAt<typeof previewDevSpec, "previewDev">;
   readonly storage: GroupSpec_.NamedAt<typeof storageSpec, "storage">;
-  readonly support: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "support", never, GroupSpec_.NamedAt<typeof support_filesSpec, "files"> | GroupSpec_.NamedAt<typeof support_handoffSpec, "handoff"> | GroupSpec_.NamedAt<typeof support_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof support_migrationSpec, "migration"> | GroupSpec_.NamedAt<typeof support_promptStoreSpec, "promptStore"> | GroupSpec_.NamedAt<typeof support_rateLimitAlertsSpec, "rateLimitAlerts"> | GroupSpec_.NamedAt<typeof support_readStateSpec, "readState"> | GroupSpec_.NamedAt<typeof support_threadsSpec, "threads">>, "support">;
+  readonly support: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "support", never, GroupSpec_.NamedAt<typeof support_filesSpec, "files"> | GroupSpec_.NamedAt<typeof support_handoffSpec, "handoff"> | GroupSpec_.NamedAt<typeof support_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof support_migrationSpec, "migration"> | GroupSpec_.NamedAt<typeof support_promptStoreSpec, "promptStore"> | GroupSpec_.NamedAt<typeof support_rateLimitAlertsSpec, "rateLimitAlerts"> | GroupSpec_.NamedAt<typeof support_readStateSpec, "readState"> | GroupSpec_.NamedAt<typeof support_searchTextMigrationSpec, "searchTextMigration"> | GroupSpec_.NamedAt<typeof support_threadsSpec, "threads">>, "support">;
   readonly tests: GroupSpec_.NamedAt<typeof testsSpec, "tests">;
   readonly tours: GroupSpec_.NamedAt<typeof toursSpec, "tours">;
   readonly users: GroupSpec_.NamedAt<typeof usersSpec, "users">;
@@ -190,6 +191,7 @@ const spec: Spec.Spec<{
     ["promptStore"]: support_promptStoreSpec,
     ["rateLimitAlerts"]: support_rateLimitAlertsSpec,
     ["readState"]: support_readStateSpec,
+    ["searchTextMigration"]: support_searchTextMigrationSpec,
     ["threads"]: support_threadsSpec,
   }),
   ["tests"]: testsSpec,

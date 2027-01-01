@@ -491,7 +491,6 @@
 			"email_change_failed": "No se pudo cambiar el correo",
 			"email_not_verified": "Tu correo electrónico aún no está verificado. Te hemos enviado un nuevo enlace de verificación. Ábrelo para terminar de iniciar sesión.",
 			"email_same_as_current": "El nuevo correo debe ser diferente al actual",
-			"email_updated": "Correo actualizado correctamente",
 			"email_verification_sent": "Se envió un correo de verificación a tu dirección actual. Revisa tu bandeja de entrada para aprobar el cambio.",
 			"generic_error": "Ocurrió un error. Inténtalo de nuevo.",
 			"impersonation_not_allowed": "No se puede establecer una contraseña mientras se suplanta a un usuario.",
@@ -655,6 +654,37 @@
 				"title": "No se pudo cargar la invitación",
 				"description": "Recarga la página para intentarlo de nuevo."
 			}
+		},
+		"email_change": {
+			"approval": {
+				"title": "Aprueba la nueva dirección",
+				"description": "Tu cuenta mantiene la dirección actual hasta que apruebes el cambio y confirmes la nueva.",
+				"button": "Aprobar cambio"
+			},
+			"confirmation": {
+				"title": "Confirma tu nueva dirección",
+				"description": "Después de confirmarla, iniciarás sesión con esta dirección.",
+				"button": "Confirmar dirección"
+			},
+			"approved": {
+				"title": "Cambio aprobado",
+				"description": "Hemos enviado un enlace a tu nueva dirección. Ábrelo para completar el cambio."
+			},
+			"changed": {
+				"title": "Dirección de correo cambiada",
+				"description": "A partir de ahora, inicia sesión con tu nueva dirección."
+			},
+			"failed": {
+				"title": "Este enlace ya no es válido",
+				"description": "Ha caducado, ya se ha usado o se ha sustituido. En los ajustes puedes ver tu dirección actual y volver a iniciar el cambio."
+			},
+			"taken": {
+				"title": "Esta dirección ya está en uso",
+				"description": "Otra cuenta la utiliza. Tu dirección de correo sigue siendo la misma."
+			},
+			"other_account": "Has iniciado sesión con otra cuenta. Cierra esa sesión e inténtalo de nuevo.",
+			"not_sent": "No ha funcionado y no se ha cambiado nada. Inténtalo de nuevo en un momento.",
+			"settings": "Ir a los ajustes"
 		}
 	},
 	"backend": {
@@ -683,6 +713,11 @@
 			"due_today": "A pagar hoy",
 			"due_next_cycle": "A pagar el {date}",
 			"proration_details": "El importe se prorratea por el resto del periodo de facturación actual."
+		},
+		"upgrade": {
+			"done": "Ya tienes Pro.",
+			"ai_messages_left": "Te {count, plural, one {queda # mensaje} other {quedan # mensajes}} de IA este mes.",
+			"pending": "Tu plan aún no ha cambiado. Si acabas de pagar, recarga la página en un minuto."
 		}
 	},
 	"chat": {
@@ -824,7 +859,8 @@
 			"footer": "Recibes este email porque tienes una solicitud de soporte abierta.",
 			"preview": "{adminName} ha respondido a tu solicitud de soporte",
 			"reply_hint": "Para responder, abre la conversación de soporte. Las respuestas a este email no se añaden a tu solicitud.",
-			"title": "Nueva respuesta a tu solicitud"
+			"title": "Nueva respuesta a tu solicitud",
+			"attachments": "Los archivos adjuntos están en la conversación."
 		},
 		"badge": {
 			"alert": "Alerta",
@@ -1024,7 +1060,9 @@
 			"ticket_new": "Nuevo ticket de soporte de {userName}",
 			"ticket_reopened": "Ticket de soporte reabierto por {userName}",
 			"verify": "Verifica tu email",
-			"organization_invitation": "{inviterName} te invitó a {organizationName}"
+			"organization_invitation": "{inviterName} te invitó a {organizationName}",
+			"change_approval": "Aprueba tu nueva dirección de email",
+			"change_confirmation": "Confirma tu nueva dirección de email"
 		},
 		"verification": {
 			"button": "Verificar email",
@@ -1043,6 +1081,22 @@
 			"button": "Aceptar invitación",
 			"expiry": "Esta invitación caduca en {hours} horas.",
 			"disclaimer": "Si no esperabas esta invitación, puedes ignorar este email."
+		},
+		"change_approval": {
+			"title": "Aprueba tu nueva dirección de email",
+			"description": "Haz clic en el botón de abajo para aprobar el cambio",
+			"preview": "Aprueba tu nueva dirección de email",
+			"intro": "Hemos recibido una solicitud para cambiar la dirección de email de tu cuenta a {newEmail}.",
+			"button": "Aprobar cambio",
+			"disclaimer": "Si no fuiste tú, ignora este email y cambia tu contraseña. Tu dirección de email seguirá siendo la misma."
+		},
+		"change_confirmation": {
+			"title": "Confirma tu nueva dirección de email",
+			"description": "Haz clic en el botón de abajo para confirmar esta dirección de email",
+			"preview": "Confirma tu nueva dirección de email",
+			"intro": "Esta dirección se ha indicado como la nueva dirección de email de una cuenta. Confírmala para completar el cambio.",
+			"button": "Confirmar dirección",
+			"disclaimer": "Si no lo solicitaste, puedes ignorar este email."
 		}
 	},
 	"error_page": {
@@ -1211,6 +1265,10 @@
 			"accept_invitation": {
 				"title": "Aceptar invitación",
 				"description": "Únete a una organización a la que te invitaron."
+			},
+			"email_change": {
+				"title": "Cambiar dirección de correo",
+				"description": "Aprueba o confirma la nueva dirección de correo de tu cuenta."
 			}
 		},
 		"contact": {
@@ -1369,7 +1427,7 @@
 			"description": "Actualiza tu dirección de correo para notificaciones e inicio de sesión.",
 			"error_title": "Error",
 			"new_email_label": "Nueva dirección de correo",
-			"not_verified_description": "Tu correo actual no está verificado. El nuevo correo se actualizará inmediatamente sin verificación.",
+			"not_verified_description": "Confirma primero tu dirección actual. Después podrás cambiarla aquí.",
 			"not_verified_title": "Correo no verificado",
 			"placeholder": "Ingresa nueva dirección de email",
 			"title": "Dirección de correo electrónico",
@@ -1639,7 +1697,8 @@
 		"thread": {
 			"load_error": "No se pudieron cargar las conversaciones. Inténtalo de nuevo más tarde.",
 			"new_conversation": "Nueva conversación",
-			"unread_reply": "Respuesta de soporte sin leer"
+			"unread_reply": "Respuesta de soporte sin leer",
+			"other_browser": "Inicia sesión o abre esta conversación en el navegador en el que la iniciaste."
 		},
 		"time": {
 			"days_ago": "hace {days} días",

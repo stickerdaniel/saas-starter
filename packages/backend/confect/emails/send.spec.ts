@@ -2,18 +2,34 @@ import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
 import { Id } from '../_generated/id';
 import { NotificationMessagesSchema } from '../admin/support/schemas';
+import { EmailChangeStep } from '../schemas/emailChange';
 
 export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'sendAdminReplyNotification',
+			// Jobs the previous release scheduled also carry the optional arguments.
 			args: () => ({
 				supportThreadId: Id('supportThreads'),
-				email: Schema.String,
-				adminName: Schema.String,
-				messagePreview: Schema.String,
-				threadId: Schema.String,
+				email: Schema.optional(Schema.String),
+				adminName: Schema.optional(Schema.String),
+				messagePreview: Schema.optional(Schema.String),
+				threadId: Schema.optional(Schema.String),
 				pageUrl: Schema.optional(Schema.String)
+			}),
+			returns: () => Schema.Null
+		})
+	)
+	.addFunction(
+		FunctionSpec.internalMutation({
+			name: 'sendEmailChange',
+			args: () => ({
+				email: Schema.String,
+				step: EmailChangeStep,
+				newEmail: Schema.String,
+				url: Schema.String,
+				locale: Schema.String,
+				expiryMinutes: Schema.Number
 			}),
 			returns: () => Schema.Null
 		})

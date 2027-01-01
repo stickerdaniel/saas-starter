@@ -178,6 +178,49 @@ describe('support notification email', () => {
 	});
 });
 
+describe('support search by the left address', () => {
+	it('finds the ticket until the visitor takes the address back', async () => {
+		const t = harness();
+		const { threadId, owner } = await ownedThread(t);
+		const admin = await signInAs(t, 'account');
+		await t.mutation(components.betterAuth.adapter.updateOne, {
+			input: {
+				model: 'user',
+				where: [{ field: '_id', operator: 'eq', value: admin.userId }],
+				update: { role: 'admin' }
+			}
+		});
+		await t.run(async (ctx) => {
+			const [thread] = await ctx.db.query('supportThreads').take(1);
+			await ctx.db.patch('supportThreads', thread!._id, { isHandedOff: true });
+		});
+		const found = async () =>
+			(
+				await admin.caller.query(api.admin.support.queries.listThreadsForAdmin, {
+					filter: 'all',
+					search: 'visitor.one@example.com'
+				})
+			).page.map(({ _id }) => _id);
+		const leave = (email: string) =>
+			owner.caller.mutation(api.support.threads.updateNotificationEmail, { threadId, email });
+
+		expect(await found()).toEqual([]);
+		await leave('Visitor.One@example.com');
+		expect(await found()).toEqual([threadId]);
+
+		await t.mutation(internal.support.threads.updateLastMessage, { threadId });
+		expect(await found()).toEqual([threadId]);
+		await t.mutation(internal.support.threads.updateThreadMetadata, {
+			threadId,
+			title: 'Language'
+		});
+		expect(await found()).toEqual([threadId]);
+
+		await leave('');
+		expect(await found()).toEqual([]);
+	});
+});
+
 describe('support handoff route metadata', () => {
 	it('records the current route against the saved request message id', async () => {
 		const t = harness();
