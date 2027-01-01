@@ -683,6 +683,11 @@
 			"due_today": "Heute fällig",
 			"due_next_cycle": "Fällig am {date}",
 			"proration_details": "Der Betrag ist anteilig für den Rest des laufenden Abrechnungszeitraums berechnet."
+		},
+		"upgrade": {
+			"done": "Du hast jetzt Pro.",
+			"ai_messages_left": "Noch {count, plural, one {# KI-Nachricht} other {# KI-Nachrichten}} in diesem Monat.",
+			"pending": "Dein Tarif hat sich noch nicht geändert. Falls du gerade bezahlt hast, lade die Seite in einer Minute neu."
 		}
 	},
 	"chat": {

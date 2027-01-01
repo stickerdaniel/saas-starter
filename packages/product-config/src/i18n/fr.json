@@ -683,6 +683,11 @@
 			"due_today": "À payer aujourd'hui",
 			"due_next_cycle": "À payer le {date}",
 			"proration_details": "Le montant est calculé au prorata du reste de la période de facturation en cours."
+		},
+		"upgrade": {
+			"done": "Tu as maintenant Pro.",
+			"ai_messages_left": "Il te reste {count, plural, one {# message IA} other {# messages IA}} ce mois-ci.",
+			"pending": "Ton plan n'a pas encore changé. Si tu viens de payer, recharge la page dans une minute."
 		}
 	},
 	"chat": {
