@@ -22,6 +22,7 @@ import {
 	bombadilHeading,
 	browserEnv,
 	classifyRun,
+	deadEnd,
 	localStack,
 	missingBrowser,
 	parseTraceLine,
@@ -71,6 +72,12 @@ const RECORDED_LINE = JSON.stringify({
 		violations: []
 	},
 	payload_bytes: 37378
+});
+
+const DEAD_END_LINE = JSON.stringify({
+	action: null,
+	action_template_key: null,
+	error: { kind: 'failed', message: 'no actions available' }
 });
 
 const WIDGET = SURFACES['support-widget'];
@@ -177,6 +184,13 @@ describe('summarizeTrace', () => {
 		};
 		expect(parseTraceLine(JSON.stringify(cutOff))).toBeNull();
 		expect(() => parseTraceLine(JSON.stringify({ ...cutOff, error: { kind: 'other' } }))).toThrow();
+	});
+
+	it('keeps the counts of a walk that ended in an error', () => {
+		const summary = summarize(
+			[RECORDED_LINE, DEAD_END_LINE].flatMap((line) => parseTraceLine(line) ?? [])
+		);
+		expect(summary).toMatchObject({ states: 1, onSurfaceShare: 1 });
 	});
 
 	it('counts actions on the surface, launcher toggles and typed texts', () => {
@@ -861,6 +875,28 @@ describe('the browser of a run', () => {
 			'bunx playwright install chromium'
 		);
 		expect(missingBrowser('Test finished after time limit!')).toBeNull();
+	});
+});
+
+describe('a walk without a next action', () => {
+	const log = [
+		'00:10.123 Going back',
+		'00:10.352 Waiting',
+		'Error: no actions available',
+		'error: "bombadil" exited with code 1',
+		''
+	].join('\n');
+
+	it('names the page it ended on and the specification to extend', () => {
+		const last = state(57, 10.6, '/en?support=open', 'Wait');
+		const message = deadEnd(log, [last], WIDGET.specification);
+		expect(message).toContain(`state 57 on ${ORIGIN}/en?support=open`);
+		expect(message).toContain('e2e/properties/support-widget.ts');
+	});
+
+	it('is told apart from another Bombadil error and from typed text', () => {
+		const typed = '00:08.592 Typing "Error: no actions available"\n';
+		expect(deadEnd(`${typed}Error: browser closed\n`, [], WIDGET.specification)).toBeNull();
 	});
 });
 
