@@ -5,7 +5,7 @@
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
 		"stagedVectorIndexes": 0,
-		"tables": 37,
+		"tables": 38,
 		"vectorIndexes": 0
 	},
 	"schemaValidation": true,
@@ -49,6 +49,7 @@
 			"documentType": "3b83ee450a3cde21",
 			"indexes": { "by_user": { "fields": ["userId"] } }
 		},
+		"aiChatOpenReplies": { "documentType": "bda137363d1163ac" },
 		"aiChatThreads": {
 			"documentType": "54295b32e5b9b5eb",
 			"indexes": {

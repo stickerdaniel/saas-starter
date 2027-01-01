@@ -23,6 +23,7 @@ import admin_support_queriesSpec from "../admin/support/queries.spec";
 import aiChat_activityMigrationSpec from "../aiChat/activityMigration.spec";
 import aiChat_filesSpec from "../aiChat/files.spec";
 import aiChat_messagesSpec from "../aiChat/messages.spec";
+import aiChat_repliesSpec from "../aiChat/replies.spec";
 import aiChat_threadsSpec from "../aiChat/threads.spec";
 import aiChat_titlesSpec from "../aiChat/titles.spec";
 import aiUsage_recordSpec from "../aiUsage/record.spec";
@@ -78,7 +79,7 @@ import visitors_sessionDataMigrationSpec from "../visitors/sessionDataMigration.
 const spec: Spec.Spec<{
   readonly account: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "account", never, GroupSpec_.NamedAt<typeof account_closureSpec, "closure">>, "account">;
   readonly admin: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "admin", never, GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "auditLog", never, GroupSpec_.NamedAt<typeof admin_auditLog_queriesSpec, "queries">>, "auditLog"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "customerNotifications", never, GroupSpec_.NamedAt<typeof admin_customerNotifications_admissionSpec, "admission"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_cancelSpec, "cancel"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_observeSpec, "observe"> | GroupSpec_.NamedAt<typeof admin_customerNotifications_sendSpec, "send">>, "customerNotifications"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "founderWelcome", never, GroupSpec_.NamedAt<typeof admin_founderWelcome_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_founderWelcome_queriesSpec, "queries">>, "founderWelcome"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "journey", never, GroupSpec_.NamedAt<typeof admin_journey_erasureSpec, "erasure"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "sources", never, GroupSpec_.NamedAt<typeof admin_journey_sources_aiChatSpec, "aiChat"> | GroupSpec_.NamedAt<typeof admin_journey_sources_communitySpec, "community"> | GroupSpec_.NamedAt<typeof admin_journey_sources_supportSpec, "support">>, "sources">>, "journey"> | GroupSpec_.NamedAt<typeof admin_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "notificationPreferences", never, GroupSpec_.NamedAt<typeof admin_notificationPreferences_indexSpec, "index"> | GroupSpec_.NamedAt<typeof admin_notificationPreferences_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_notificationPreferences_queriesSpec, "queries">>, "notificationPreferences"> | GroupSpec_.NamedAt<typeof admin_queriesSpec, "queries"> | GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "support", never, GroupSpec_.NamedAt<typeof admin_support_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof admin_support_notificationDeliverySpec, "notificationDelivery"> | GroupSpec_.NamedAt<typeof admin_support_notificationsSpec, "notifications"> | GroupSpec_.NamedAt<typeof admin_support_queriesSpec, "queries">>, "support">>, "admin">;
-  readonly aiChat: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "aiChat", never, GroupSpec_.NamedAt<typeof aiChat_activityMigrationSpec, "activityMigration"> | GroupSpec_.NamedAt<typeof aiChat_filesSpec, "files"> | GroupSpec_.NamedAt<typeof aiChat_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof aiChat_threadsSpec, "threads"> | GroupSpec_.NamedAt<typeof aiChat_titlesSpec, "titles">>, "aiChat">;
+  readonly aiChat: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "aiChat", never, GroupSpec_.NamedAt<typeof aiChat_activityMigrationSpec, "activityMigration"> | GroupSpec_.NamedAt<typeof aiChat_filesSpec, "files"> | GroupSpec_.NamedAt<typeof aiChat_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof aiChat_repliesSpec, "replies"> | GroupSpec_.NamedAt<typeof aiChat_threadsSpec, "threads"> | GroupSpec_.NamedAt<typeof aiChat_titlesSpec, "titles">>, "aiChat">;
   readonly aiUsage: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "aiUsage", never, GroupSpec_.NamedAt<typeof aiUsage_recordSpec, "record">>, "aiUsage">;
   readonly auth: GroupSpec_.NamedAt<typeof authSpec, "auth">;
   readonly autumn: GroupSpec_.NamedAt<typeof autumnSpec, "autumn">;
@@ -140,6 +141,7 @@ const spec: Spec.Spec<{
     ["activityMigration"]: aiChat_activityMigrationSpec,
     ["files"]: aiChat_filesSpec,
     ["messages"]: aiChat_messagesSpec,
+    ["replies"]: aiChat_repliesSpec,
     ["threads"]: aiChat_threadsSpec,
     ["titles"]: aiChat_titlesSpec,
   }),

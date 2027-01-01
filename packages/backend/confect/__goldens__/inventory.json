@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "43280c45d03712df",
+	"digest": "6586ff2715eab71e",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -141,6 +141,12 @@
 			"getFileMetadataBatch": ["public", "query", "Convex", "Confect"],
 			"listMessages": ["public", "query", "Convex", "Confect"],
 			"sendMessage": ["public", "mutation", "Convex", "Confect"]
+		},
+		"aiChat/replies": {
+			"check": ["internal", "mutation", "Convex", "Confect"],
+			"recordCharge": ["internal", "mutation", "Convex", "Confect"],
+			"refund": ["internal", "action", "Convex", "Confect"],
+			"tellFailure": ["internal", "mutation", "Convex", "Confect"]
 		},
 		"aiChat/threads": {
 			"backfillThreadMetadata": ["internal", "mutation", "Convex", "Confect"],

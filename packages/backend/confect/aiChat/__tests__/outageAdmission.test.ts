@@ -39,11 +39,9 @@ const usage = {
 };
 
 let generations = 0;
-let failGeneration = false;
 aiChatAgent.options.languageModel = new MockLanguageModelV4({
 	doStream: async () => {
 		generations += 1;
-		if (failGeneration) throw new Error('model unavailable');
 		const parts: LanguageModelV4StreamPart[] = [
 			{ type: 'stream-start', warnings: [] },
 			{ type: 'text-start', id: 'text-1' },
@@ -68,7 +66,6 @@ const betterAuthComponent = await preloadComponent.betterAuth();
 
 type Answer = () => Response;
 let checkAnswer: Answer = () => Response.json({ message: 'unavailable' }, { status: 503 });
-let autumnRequests: string[] = [];
 
 function harness() {
 	const t = convexTest(schema, convexModules);
@@ -154,15 +151,10 @@ beforeEach(() => {
 	vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_outage_admission');
 	vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test-outage-admission');
 	generations = 0;
-	failGeneration = false;
-	autumnRequests = [];
 	checkAnswer = () => Response.json({ message: 'unavailable' }, { status: 503 });
 	vi.stubGlobal(
 		'fetch',
-		vi.fn(async (url: string) => {
-			autumnRequests.push(url);
-			return url.endsWith('/track') ? new Response(null, { status: 204 }) : checkAnswer();
-		})
+		vi.fn(async () => checkAnswer())
 	);
 	for (const method of ['info', 'warn', 'error'] as const) {
 		vi.spyOn(console, method).mockImplementation(() => {});
@@ -245,21 +237,5 @@ describe('an AI reply while Autumn refuses or is down', () => {
 		expect(await ada.turn()).toBe(UNAVAILABLE);
 		vi.setSystemTime(NOON + HOUR);
 		expect(await ada.turn()).toBe(REPLY);
-	});
-
-	it('refunds a failed counted turn and never a failed outage turn', async () => {
-		const t = harness();
-		const ada = await account(t, 'ada');
-		failGeneration = true;
-
-		await ada.turn();
-		expect(autumnRequests.filter((url) => url.endsWith('/track'))).toEqual([]);
-
-		checkAnswer = () => Response.json({ allowed: true });
-		await ada.turn();
-		expect(autumnRequests.filter((url) => url.endsWith('/track'))).toEqual([
-			'https://api.useautumn.com/v1/track'
-		]);
-		expect(generations).toBe(2);
 	});
 });

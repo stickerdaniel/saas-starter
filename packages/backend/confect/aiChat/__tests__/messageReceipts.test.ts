@@ -140,6 +140,7 @@ describe('AI chat message receipts', () => {
 			(createAIResponse as unknown as Registered)._handler(
 				{
 					...store.actionCtx(),
+					runMutation: vi.fn(),
 					runQuery: vi.fn(),
 					runAction: vi.fn(),
 					vectorSearch: vi.fn()

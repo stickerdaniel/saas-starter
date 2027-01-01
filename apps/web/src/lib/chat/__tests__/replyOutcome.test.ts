@@ -3,6 +3,7 @@
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import { MockLanguageModelV4 } from 'ai/test';
 import { convexTest } from 'convex-test';
+import type { FunctionArgs } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OptimisticLocalStore } from 'convex/browser';
 import { createOptimisticUpdate } from '../core/optimistic';
@@ -146,12 +147,23 @@ async function setup() {
 				vi.useRealTimers();
 			}
 		},
-		reply: (promptMessageId: string) =>
-			t.action(internal.aiChat.messages.createAIResponse, {
-				threadId,
-				promptMessageId,
-				userId: user._id
-			}),
+		reply: async (promptMessageId: string) => {
+			const queued = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').take(20));
+			const job = queued.find(
+				({ name, args: [args] }) =>
+					name === 'aiChat/messages:createAIResponse' && args.promptMessageId === promptMessageId
+			);
+			if (!job) throw new Error('No reply is queued for this prompt');
+			try {
+				return await t.action(
+					internal.aiChat.messages.createAIResponse,
+					job.args[0] as FunctionArgs<typeof internal.aiChat.messages.createAIResponse>
+				);
+			} finally {
+				await new Promise((resolve) => setTimeout(resolve));
+				await t.finishInProgressScheduledFunctions();
+			}
+		},
 		messages: async () => {
 			const { page } = await t.query(components.agent.messages.listMessagesByThreadId, {
 				threadId,

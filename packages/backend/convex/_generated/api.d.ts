@@ -32,6 +32,7 @@ import type * as admin_support_queries from "../admin/support/queries.js";
 import type * as aiChat_activityMigration from "../aiChat/activityMigration.js";
 import type * as aiChat_files from "../aiChat/files.js";
 import type * as aiChat_messages from "../aiChat/messages.js";
+import type * as aiChat_replies from "../aiChat/replies.js";
 import type * as aiChat_threads from "../aiChat/threads.js";
 import type * as aiChat_titles from "../aiChat/titles.js";
 import type * as aiUsage_record from "../aiUsage/record.js";
@@ -110,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   "aiChat/activityMigration": typeof aiChat_activityMigration;
   "aiChat/files": typeof aiChat_files;
   "aiChat/messages": typeof aiChat_messages;
+  "aiChat/replies": typeof aiChat_replies;
   "aiChat/threads": typeof aiChat_threads;
   "aiChat/titles": typeof aiChat_titles;
   "aiUsage/record": typeof aiUsage_record;

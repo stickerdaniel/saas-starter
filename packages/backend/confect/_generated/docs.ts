@@ -51,6 +51,13 @@ export type AiChatHistoryMigrationDoc = Document.Document<typeof schemaDefinitio
  */
 export type AiChatMessageReceiptsDoc = Document.Document<typeof schemaDefinition, "aiChatMessageReceipts">;
 /**
+ * Decoded document from `aiChatOpenReplies`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type AiChatOpenRepliesDoc = Document.Document<typeof schemaDefinition, "aiChatOpenReplies">;
+/**
  * Decoded document from `aiChatThreads`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -275,6 +282,7 @@ export interface Docs {
   adminSettings: AdminSettingsDoc;
   aiChatHistoryMigration: AiChatHistoryMigrationDoc;
   aiChatMessageReceipts: AiChatMessageReceiptsDoc;
+  aiChatOpenReplies: AiChatOpenRepliesDoc;
   aiChatThreads: AiChatThreadsDoc;
   aiUsage: AiUsageDoc;
   customerNotifications: CustomerNotificationsDoc;
