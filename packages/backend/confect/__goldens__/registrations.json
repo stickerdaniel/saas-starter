@@ -1099,9 +1099,16 @@
 			"sendAdminReplyNotification": [
 				"internal",
 				"mutation",
-				"60481676961eec09",
+				"cff6a3090e6acf8f",
 				"bcde375ebd4cbacf",
-				{ "supportThreadId": "required" }
+				{
+					"adminName": "optional",
+					"email": "optional",
+					"messagePreview": "optional",
+					"pageUrl": "optional",
+					"supportThreadId": "required",
+					"threadId": "optional"
+				}
 			],
 			"sendFounderWelcomeEmail": [
 				"internal",

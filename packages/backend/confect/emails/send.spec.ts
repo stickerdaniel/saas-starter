@@ -7,7 +7,15 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.internalMutation({
 			name: 'sendAdminReplyNotification',
-			args: () => ({ supportThreadId: Id('supportThreads') }),
+			// Jobs the previous release scheduled also carry the optional arguments.
+			args: () => ({
+				supportThreadId: Id('supportThreads'),
+				email: Schema.optional(Schema.String),
+				adminName: Schema.optional(Schema.String),
+				messagePreview: Schema.optional(Schema.String),
+				threadId: Schema.optional(Schema.String),
+				pageUrl: Schema.optional(Schema.String)
+			}),
 			returns: () => Schema.Null
 		})
 	)
