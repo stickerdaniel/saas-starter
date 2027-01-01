@@ -50,6 +50,21 @@ describe('kit.version config', () => {
 		}
 	});
 
+	it('quietly falls back to dev in a repository without a commit', () => {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'version-config-no-commit-'));
+
+		try {
+			expect(spawnSync('git', ['init', '--quiet', directory]).status).toBe(0);
+			const result = evaluateConfig(directory);
+
+			expect(result.status).toBe(0);
+			expect(result.stdout.trim()).toBe('dev');
+			expect(result.stderr).toBe('');
+		} finally {
+			fs.rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
 	it.each(['directory', 'file'] as const)(
 		'preserves Git diagnostics for an invalid .git %s',
 		(metadataKind) => {
