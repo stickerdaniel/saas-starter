@@ -52,7 +52,14 @@ const backfillThreadMetadataHandler = backfillThreadMetadata as unknown as Mutat
 	{ updated: number; total: number }
 >;
 const syncUserProfileHandler = syncUserProfile as unknown as MutationHandler<
-	{ userId: string; userName?: string; userEmail?: string; cursor?: string; endCursor?: string },
+	{
+		userId: string;
+		userName?: string;
+		userEmail?: string;
+		previousEmail?: string;
+		cursor?: string;
+		endCursor?: string;
+	},
 	null
 >;
 
@@ -217,7 +224,8 @@ describe('support maintenance helpers', () => {
 			{
 				_id: 'support_doc_2',
 				userName: 'Ada Old',
-				userEmail: 'old@example.com'
+				userEmail: 'old@example.com',
+				notificationEmail: 'old@example.com'
 			}
 		]);
 		const withIndex = vi.fn(() => ({ paginate }));
@@ -234,11 +242,12 @@ describe('support maintenance helpers', () => {
 		const result = await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com'
+			userEmail: 'new@example.com',
+			previousEmail: 'old@example.com'
 		});
 
 		expect(result).toBeNull();
-		// Exact patch objects: notificationEmail and updatedAt are intentionally untouched
+		// Exact patch objects: a typed notificationEmail and updatedAt stay untouched
 		expect(patch).toHaveBeenNthCalledWith(1, 'supportThreads', 'support_doc_1', {
 			userName: 'Ada New',
 			userEmail: 'new@example.com',
@@ -247,13 +256,17 @@ describe('support maintenance helpers', () => {
 		expect(patch).toHaveBeenNthCalledWith(2, 'supportThreads', 'support_doc_2', {
 			userName: 'Ada New',
 			userEmail: 'new@example.com',
+			notificationEmail: 'new@example.com',
 			searchText: 'ada new | new@example.com'
 		});
 		expect(runAfter).not.toHaveBeenCalled();
 	});
 
 	it('syncs the profile past the first page through scheduled continuations', async () => {
-		const threads = threadRows(250);
+		const threads = threadRows(250).map((row) => ({
+			...row,
+			notificationEmail: 'old@example.com'
+		}));
 		const patch = vi.fn().mockResolvedValue(undefined);
 		const runAfter = vi.fn().mockResolvedValue(undefined);
 		const ctx = {
@@ -268,7 +281,8 @@ describe('support maintenance helpers', () => {
 		await syncUserProfileHandler._handler(ctx, {
 			userId: 'user_1',
 			userName: 'Ada New',
-			userEmail: 'new@example.com'
+			userEmail: 'new@example.com',
+			previousEmail: 'old@example.com'
 		});
 		// The trigger's own transaction stops after one page
 		expect(patch).toHaveBeenCalledTimes(100);
@@ -279,7 +293,11 @@ describe('support maintenance helpers', () => {
 
 		expect(new Set(patch.mock.calls.map(([, id]) => id)).size).toBe(250);
 		for (const [, , fields] of patch.mock.calls) {
-			expect(fields).toMatchObject({ userName: 'Ada New', userEmail: 'new@example.com' });
+			expect(fields).toMatchObject({
+				userName: 'Ada New',
+				userEmail: 'new@example.com',
+				notificationEmail: 'new@example.com'
+			});
 		}
 		expect(runAfter.mock.calls.map(([, , args]) => args.cursor)).toEqual(['100', '200']);
 	});

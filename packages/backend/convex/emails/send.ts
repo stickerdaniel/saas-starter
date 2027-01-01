@@ -1,7 +1,7 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/emails/send";
 
 export const sendAdminReplyNotification = registeredFunctions.sendAdminReplyNotification;
-export const sendEmailChangeApproval = registeredFunctions.sendEmailChangeApproval;
+export const sendEmailChange = registeredFunctions.sendEmailChange;
 export const sendFounderWelcomeEmail = registeredFunctions.sendFounderWelcomeEmail;
 export const sendNewTicketAdminNotification = registeredFunctions.sendNewTicketAdminNotification;
 export const sendNewUserSignupNotification = registeredFunctions.sendNewUserSignupNotification;

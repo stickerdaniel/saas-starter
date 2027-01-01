@@ -656,6 +656,16 @@
 			}
 		},
 		"email_change": {
+			"approval": {
+				"title": "Approve the new address",
+				"description": "Your account keeps its current address until you approve the change and confirm the new one.",
+				"button": "Approve change"
+			},
+			"confirmation": {
+				"title": "Confirm your new address",
+				"description": "After you confirm, you sign in with this address.",
+				"button": "Confirm address"
+			},
 			"approved": {
 				"title": "Change approved",
 				"description": "We've sent a link to your new address. Open it to finish the change."
@@ -666,8 +676,14 @@
 			},
 			"failed": {
 				"title": "This link no longer works",
-				"description": "It has expired or was already used. Your settings show your current address and let you start the change again."
+				"description": "It has expired, was already used or was replaced. Your settings show your current address and let you start the change again."
 			},
+			"taken": {
+				"title": "This address is already in use",
+				"description": "Another account uses it. Your email address stays the same."
+			},
+			"other_account": "You are signed in with a different account. Sign out there, then try again.",
+			"not_sent": "That didn't work, and nothing was changed. Try again in a moment.",
 			"settings": "Go to settings"
 		}
 	},
@@ -1246,7 +1262,7 @@
 			},
 			"email_change": {
 				"title": "Change email address",
-				"description": "See whether the email address of your account was changed."
+				"description": "Approve or confirm the new email address of your account."
 			}
 		},
 		"contact": {

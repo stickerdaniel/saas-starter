@@ -656,6 +656,16 @@
 			}
 		},
 		"email_change": {
+			"approval": {
+				"title": "Aprueba la nueva dirección",
+				"description": "Tu cuenta mantiene la dirección actual hasta que apruebes el cambio y confirmes la nueva.",
+				"button": "Aprobar cambio"
+			},
+			"confirmation": {
+				"title": "Confirma tu nueva dirección",
+				"description": "Después de confirmarla, iniciarás sesión con esta dirección.",
+				"button": "Confirmar dirección"
+			},
 			"approved": {
 				"title": "Cambio aprobado",
 				"description": "Hemos enviado un enlace a tu nueva dirección. Ábrelo para completar el cambio."
@@ -666,8 +676,14 @@
 			},
 			"failed": {
 				"title": "Este enlace ya no es válido",
-				"description": "Ha caducado o ya se ha usado. En los ajustes puedes ver tu dirección actual y volver a iniciar el cambio."
+				"description": "Ha caducado, ya se ha usado o se ha sustituido. En los ajustes puedes ver tu dirección actual y volver a iniciar el cambio."
 			},
+			"taken": {
+				"title": "Esta dirección ya está en uso",
+				"description": "Otra cuenta la utiliza. Tu dirección de correo sigue siendo la misma."
+			},
+			"other_account": "Has iniciado sesión con otra cuenta. Cierra esa sesión e inténtalo de nuevo.",
+			"not_sent": "No ha funcionado y no se ha cambiado nada. Inténtalo de nuevo en un momento.",
 			"settings": "Ir a los ajustes"
 		}
 	},
@@ -1246,7 +1262,7 @@
 			},
 			"email_change": {
 				"title": "Cambiar dirección de correo",
-				"description": "Comprueba si se ha cambiado la dirección de correo de tu cuenta."
+				"description": "Aprueba o confirma la nueva dirección de correo de tu cuenta."
 			}
 		},
 		"contact": {

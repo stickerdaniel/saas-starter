@@ -136,7 +136,15 @@ const RENDERERS: RendererCase[] = [
 	{
 		name: 'renderEmailChangeEmail for the new address',
 		render: (locale) =>
-			renderEmailChangeEmail({ step: 'confirmation', url: verificationUrl, expiryMinutes }, locale),
+			renderEmailChangeEmail(
+				{
+					step: 'confirmation',
+					url: verificationUrl,
+					newEmail: 'ada+new@example.com',
+					expiryMinutes
+				},
+				locale
+			),
 		action: { href: verificationUrl, text: (s) => s.change_confirmation.button },
 		copy: (s) => [
 			s.badge.auth,

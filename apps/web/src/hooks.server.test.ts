@@ -354,12 +354,6 @@ describe('verificationFailureRedirect', () => {
 		).toBe('/en/signin?redirectTo=%2Fen%2Fpricing%3Fcheckout%3Dpro&error=TOKEN_EXPIRED');
 	});
 
-	it('leaves a failed address change to its own page', () => {
-		expect(
-			verificationFailureRedirect('/de/email-change', '?changed=true&error=TOKEN_EXPIRED', 'de')
-		).toBeNull();
-	});
-
 	it('unwraps the interstitial rather than carrying it forward', () => {
 		// A signed-in visitor opening someone else's expired link bounces off
 		// sign-in straight back to `redirectTo`. Carrying the interstitial there

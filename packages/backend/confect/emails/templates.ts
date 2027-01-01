@@ -18,6 +18,7 @@ import type {
 	RenderedEmail
 } from '@repo/emails/src/templates/types.ts';
 import type { RailRole } from '@repo/emails/src/journey-theme.ts';
+import type { EmailChangeStep } from '../schemas/emailChange';
 import { buildJourneyTimeline } from './journeyTimeline';
 import {
 	VERIFICATION_HTML,
@@ -92,9 +93,7 @@ export function renderVerificationEmail(
  * approval for the current address, then the confirmation for the new one.
  */
 export function renderEmailChangeEmail(
-	data: { url: string; expiryMinutes: number } & (
-		{ step: 'approval'; newEmail: string } | { step: 'confirmation' }
-	),
+	data: { step: EmailChangeStep; url: string; newEmail: string; expiryMinutes: number },
 	locale: string = DEFAULT_LOCALE
 ): RenderedEmail {
 	const baseUrl = getBaseUrl();

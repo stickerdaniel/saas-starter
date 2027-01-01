@@ -871,6 +871,13 @@
 			]
 		},
 		"auth": {
+			"commitEmailChange": [
+				"internal",
+				"mutation",
+				"2e2613d6cb992a67",
+				"75f17e302cdaf3f3",
+				{ "callerId": "required", "token": "required" }
+			],
 			"commitPasswordChange": [
 				"internal",
 				"mutation",
@@ -918,6 +925,13 @@
 				"c231f2075d06af1f",
 				"74234e98afe7498f",
 				{ "model": "required", "newDoc": "required", "oldDoc": "required" }
+			],
+			"requestEmailChange": [
+				"internal",
+				"mutation",
+				"0f7c3b40f04cac84",
+				"479a2615f4c567f8",
+				{ "locale": "required", "newEmail": "required", "sessionToken": "required" }
 			],
 			"revokeSessionTokens": [
 				"internal",
@@ -1117,17 +1131,18 @@
 					"threadId": "required"
 				}
 			],
-			"sendEmailChangeApproval": [
+			"sendEmailChange": [
 				"internal",
 				"mutation",
-				"57fbe63ac131eb89",
+				"89df299f83b6f7e7",
 				"bcde375ebd4cbacf",
 				{
-					"approvalUrl": "required",
 					"email": "required",
 					"expiryMinutes": "required",
+					"locale": "required",
 					"newEmail": "required",
-					"userId": "required"
+					"step": "required",
+					"url": "required"
 				}
 			],
 			"sendFounderWelcomeEmail": [
@@ -1722,11 +1737,12 @@
 			"syncUserProfile": [
 				"internal",
 				"mutation",
-				"5b0226b5fd507590",
+				"ef1c1a9cb322edaf",
 				"bcde375ebd4cbacf",
 				{
 					"cursor": "optional",
 					"endCursor": "optional",
+					"previousEmail": "optional",
 					"userEmail": "optional",
 					"userId": "required",
 					"userName": "optional"

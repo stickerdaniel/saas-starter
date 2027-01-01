@@ -18,7 +18,6 @@ import {
 } from 'better-auth';
 import {
 	APIError,
-	changeEmail,
 	createAuthEndpoint,
 	createAuthMiddleware,
 	getOAuthState,
@@ -72,6 +71,7 @@ import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizatio
 import { SUPPORTED_LANGUAGES } from '@repo/product-config/src/i18n/languages.ts';
 import { TOUR_IDS } from './schemas/productTours';
 import { isVisitor } from './utils/visitor';
+import { emailChange, endEmailChange, endPasswordResets } from './emailChange';
 import { passwordCommit } from './passwordCommit';
 
 // Triggers need the internal auth functions
@@ -105,17 +105,9 @@ type SendVerificationEmailArgs = Parameters<
 	NonNullable<NonNullable<BetterAuthOptions['emailVerification']>['sendVerificationEmail']>
 >[0];
 
-type SendEmailChangeArgs = Parameters<
-	NonNullable<
-		NonNullable<
-			NonNullable<BetterAuthOptions['user']>['changeEmail']
-		>['sendChangeEmailConfirmation']
-	>
->[0];
-
 function requireAuthUserEmail(
 	user: { email?: string | null },
-	context: 'reset password email' | 'verification email' | 'email change approval'
+	context: 'reset password email' | 'verification email'
 ): string {
 	const email = user.email?.trim();
 	if (!email) {
@@ -411,6 +403,7 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 						userId: newUser._id,
 						attempt: 0
 					});
+					await endPasswordResets(ctx, newUser._id);
 				}
 
 				// Support threads denormalize userName/userEmail into searchText;
@@ -420,7 +413,8 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 						await ctx.runMutation(internal.support.threads.syncUserProfile, {
 							userId: newUser._id,
 							userName: newUser.name ?? undefined,
-							userEmail: newUser.email
+							userEmail: newUser.email,
+							previousEmail: oldUser.email
 						});
 					} catch {
 						console.error({ code: 'support_profile_sync_failed', userId: newUser._id });
@@ -442,8 +436,14 @@ const authClient = createClient<DataModel, typeof authSchema>(components.betterA
 			onCreate: assertRefreshHasGrant
 		},
 		account: {
-			onCreate: admitOwnedRow,
-			onUpdate: admitOwnedRow
+			onCreate: async (ctx, account) => {
+				await admitOwnedRow(ctx, account);
+				if (account.password) await endEmailChange(ctx, account.userId);
+			},
+			onUpdate: async (ctx, account, previous) => {
+				await admitOwnedRow(ctx, account);
+				if (account.password !== previous.password) await endEmailChange(ctx, account.userId);
+			}
 		},
 		passkey: {
 			onCreate: admitOwnedRow
@@ -532,8 +532,7 @@ const JWKS_CACHE_CONTROL = 'public, max-age=60, must-revalidate';
 const EMAIL_CAPABILITY_PREFLIGHT_PATHS = new Set([
 	'/sign-up/email',
 	'/request-password-reset',
-	'/send-verification-email',
-	'/change-email'
+	'/send-verification-email'
 ]);
 
 const guardedDatabase = (ctx: GenericCtx<DataModel>) => {
@@ -562,22 +561,6 @@ const rejectOversizedRegistration = (body: unknown) => {
 			error_description: `client metadata exceeds ${MAX_CLIENT_METADATA_LENGTH} characters`
 		});
 	}
-};
-
-// Better Auth asks the current address for approval only when that address is
-// verified. For any other account the link to the new address alone would do.
-const assertMayChangeEmail = ({
-	session,
-	user
-}: {
-	session: object & { impersonatedBy?: unknown };
-	user: { emailVerified: boolean };
-}) => {
-	if (user.emailVerified === true && !session.impersonatedBy) return;
-	throw new APIError('FORBIDDEN', {
-		code: 'EMAIL_CHANGE_NOT_ALLOWED',
-		message: 'only the owner of a verified address can change it'
-	});
 };
 
 const rejectVisitorSessionOverLimit = async (ctx: GenericCtx<DataModel>) => {
@@ -764,21 +747,6 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			database: { defaultFindManyLimit: ORGANIZATION_CONFIG.membershipLimit }
 		},
 		user: {
-			changeEmail: {
-				enabled: true,
-				sendChangeEmailConfirmation: async ({ user, newEmail, url }: SendEmailChangeArgs) => {
-					await requireRunMutationCtx(ctx).runMutation(
-						internal.emails.send.sendEmailChangeApproval,
-						{
-							email: requireAuthUserEmail(user, 'email change approval'),
-							newEmail,
-							approvalUrl: url,
-							expiryMinutes: VERIFICATION_EXPIRY_MINUTES,
-							userId: user.id
-						}
-					);
-				}
-			},
 			additionalFields: {
 				locale: {
 					type: 'string',
@@ -803,19 +771,6 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			}
 		},
 		databaseHooks: {
-			user: {
-				update: {
-					// Someone else may have registered the new address since the link was
-					// sent. The unique check would answer the click with a bare HTTP 500.
-					before: async (user, endpoint) => {
-						const callbackURL = endpoint?.query?.callbackURL;
-						if (endpoint?.path !== '/verify-email' || !user.email || !callbackURL) return;
-						if (!(await endpoint.context.internalAdapter.findUserByEmail(user.email))) return;
-						const separator = callbackURL.includes('?') ? '&' : '?';
-						throw endpoint.redirect(`${callbackURL}${separator}error=USER_ALREADY_EXISTS`);
-					}
-				}
-			},
 			session: {
 				create: {
 					before: async (session, endpoint) => {
@@ -1028,23 +983,6 @@ const passwordResetAdmission = (ctx: GenericCtx<DataModel>) =>
 		}
 	}) satisfies BetterAuthPlugin;
 
-const emailChangeAdmission = () =>
-	({
-		id: 'email-change-admission',
-		endpoints: {
-			changeEmail: createAuthEndpoint(
-				changeEmail.path,
-				changeEmail.options,
-				async (endpointCtx) => {
-					// The global before hook runs ahead of the bearer hook and sees no session
-					// that arrives as a token, so the check reads the one the endpoint uses.
-					assertMayChangeEmail(endpointCtx.context.session);
-					return await changeEmail(endpointCtx);
-				}
-			)
-		}
-	}) satisfies BetterAuthPlugin;
-
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
 	const options = createAuthOptions(ctx);
 	return betterAuth({
@@ -1053,7 +991,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
 			...options.plugins,
 			passwordResetAdmission(ctx),
 			passwordCommit(ctx),
-			emailChangeAdmission()
+			emailChange(ctx)
 		]
 	});
 };

@@ -335,8 +335,7 @@ export function verificationFailureRedirect(
 	search: string,
 	lang: string
 ): string | null {
-	// Both pages report the failure themselves.
-	if (/^\/[a-z]{2}\/(signin|email-change)$/.test(pathname)) return null;
+	if (/^\/[a-z]{2}\/signin$/.test(pathname)) return null;
 
 	const { destination, errorCode } = splitDestinationError(pathname + search);
 	if (errorCode === null) return null;

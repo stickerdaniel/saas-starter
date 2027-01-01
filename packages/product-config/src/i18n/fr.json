@@ -656,6 +656,16 @@
 			}
 		},
 		"email_change": {
+			"approval": {
+				"title": "Approuve la nouvelle adresse",
+				"description": "Ton compte garde l'adresse actuelle jusqu'à ce que tu approuves le changement et confirmes la nouvelle.",
+				"button": "Approuver le changement"
+			},
+			"confirmation": {
+				"title": "Confirme ta nouvelle adresse",
+				"description": "Après la confirmation, tu te connecteras avec cette adresse.",
+				"button": "Confirmer l'adresse"
+			},
 			"approved": {
 				"title": "Changement approuvé",
 				"description": "Nous avons envoyé un lien à ta nouvelle adresse. Ouvre-le pour terminer le changement."
@@ -666,8 +676,14 @@
 			},
 			"failed": {
 				"title": "Ce lien n'est plus valable",
-				"description": "Il a expiré ou a déjà été utilisé. Dans les paramètres, tu peux voir ton adresse actuelle et relancer le changement."
+				"description": "Il a expiré, a déjà été utilisé ou a été remplacé. Dans les paramètres, tu peux voir ton adresse actuelle et relancer le changement."
 			},
+			"taken": {
+				"title": "Cette adresse est déjà utilisée",
+				"description": "Un autre compte l'utilise. Ton adresse e-mail reste la même."
+			},
+			"other_account": "Tu es connecté avec un autre compte. Déconnecte-toi, puis réessaie.",
+			"not_sent": "Ça n'a pas fonctionné et rien n'a été modifié. Réessaie dans un instant.",
 			"settings": "Aller aux paramètres"
 		}
 	},
@@ -1246,7 +1262,7 @@
 			},
 			"email_change": {
 				"title": "Modifier l'adresse e-mail",
-				"description": "Vérifie si l'adresse e-mail de ton compte a été modifiée."
+				"description": "Approuve ou confirme la nouvelle adresse e-mail de ton compte."
 			}
 		},
 		"contact": {

@@ -656,6 +656,16 @@
 			}
 		},
 		"email_change": {
+			"approval": {
+				"title": "Neue Adresse freigeben",
+				"description": "Dein Konto behält die aktuelle Adresse, bis du die Änderung freigibst und die neue Adresse bestätigst.",
+				"button": "Änderung freigeben"
+			},
+			"confirmation": {
+				"title": "Neue Adresse bestätigen",
+				"description": "Nach der Bestätigung meldest du dich mit dieser Adresse an.",
+				"button": "Adresse bestätigen"
+			},
 			"approved": {
 				"title": "Änderung freigegeben",
 				"description": "Wir haben einen Link an deine neue Adresse geschickt. Öffne ihn, um die Änderung abzuschließen."
@@ -666,8 +676,14 @@
 			},
 			"failed": {
 				"title": "Dieser Link gilt nicht mehr",
-				"description": "Er ist abgelaufen oder wurde schon benutzt. In den Einstellungen siehst du deine aktuelle Adresse und kannst die Änderung neu starten."
+				"description": "Er ist abgelaufen, wurde schon benutzt oder ersetzt. In den Einstellungen siehst du deine aktuelle Adresse und kannst die Änderung neu starten."
 			},
+			"taken": {
+				"title": "Diese Adresse ist schon vergeben",
+				"description": "Ein anderes Konto benutzt sie. Deine E-Mail-Adresse bleibt gleich."
+			},
+			"other_account": "Du bist mit einem anderen Konto angemeldet. Melde dich dort ab und versuch es noch mal.",
+			"not_sent": "Das hat nicht geklappt, und nichts wurde geändert. Versuch es gleich noch mal.",
 			"settings": "Zu den Einstellungen"
 		}
 	},
@@ -1246,7 +1262,7 @@
 			},
 			"email_change": {
 				"title": "E-Mail-Adresse ändern",
-				"description": "Sieh nach, ob die E-Mail-Adresse deines Kontos geändert wurde."
+				"description": "Gib die neue E-Mail-Adresse deines Kontos frei oder bestätige sie."
 			}
 		},
 		"contact": {
