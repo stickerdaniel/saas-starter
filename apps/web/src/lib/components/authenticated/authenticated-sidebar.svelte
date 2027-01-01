@@ -24,6 +24,8 @@
 		threadsHasMore?: boolean;
 		/** Requests a bigger thread page from the owning query */
 		onLoadMoreThreads?: () => void;
+		onRenameThread?: (threadId: string, title: string) => Promise<unknown>;
+		onDeleteThread?: (threadId: string) => Promise<unknown>;
 		/** Rendered at the top of the footer, above the footer links */
 		footerStart?: Snippet;
 		onStartTour?: () => () => void;
@@ -36,6 +38,8 @@
 		threadSubItems,
 		threadsHasMore = false,
 		onLoadMoreThreads,
+		onRenameThread = async () => {},
+		onDeleteThread = async () => {},
 		footerStart,
 		onStartTour,
 		...restProps
@@ -222,6 +226,8 @@
 					items={threadSubItems ?? []}
 					hasMore={threadsHasMore}
 					onShowMore={onLoadMoreThreads ?? (() => {})}
+					onRename={onRenameThread}
+					onDelete={onDeleteThread}
 				/>
 			{/if}
 		</Sidebar.Group>

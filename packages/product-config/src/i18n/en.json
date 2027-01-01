@@ -367,7 +367,16 @@
 			"weather": "What's the weather like in Tokyo?"
 		},
 		"thread": {
-			"no_messages": "New conversation"
+			"delete": "Delete",
+			"delete_confirm": "Delete chat",
+			"delete_description": "“{title}” and all its messages are deleted for good.",
+			"delete_failed": "Failed to delete chat",
+			"delete_title": "Delete this chat?",
+			"name": "Chat name",
+			"no_messages": "New conversation",
+			"options": "Options for {title}",
+			"rename": "Rename",
+			"rename_failed": "Failed to rename chat"
 		}
 	},
 	"analytics": {

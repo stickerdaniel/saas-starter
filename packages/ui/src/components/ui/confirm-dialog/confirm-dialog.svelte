@@ -9,6 +9,8 @@
 		field?: { label: string; placeholder: string };
 		/** Rejecting keeps the dialog open; callers surface their own error first. */
 		onConfirm: (value: string) => Promise<unknown>;
+		/** Takes the focus once the dialog closed; without it the opener does. */
+		returnFocus?: () => HTMLElement | null | undefined;
 	};
 
 	class ConfirmDialogState {
@@ -88,6 +90,13 @@
 		event.preventDefault();
 		fieldRef.focus();
 	}
+
+	function returnFocus(event: Event) {
+		const target = dialogState.options?.returnFocus?.();
+		if (!target) return;
+		event.preventDefault();
+		target.focus();
+	}
 </script>
 
 <AlertDialog.Root bind:open={dialogState.open}>
@@ -95,6 +104,7 @@
 		onEscapeKeydown={blockWhilePending}
 		onInteractOutside={blockWhilePending}
 		onOpenAutoFocus={focusField}
+		onCloseAutoFocus={returnFocus}
 	>
 		<form
 			onsubmit={(event) => {

@@ -164,14 +164,16 @@ const startScriptedReply = ({ threadId }: typeof StartScriptedReplyArgs.Type) =>
 		const { _id: userId } = yield* CurrentUser;
 		const ctx = yield* MutationCtx;
 		const record = yield* ownedAiChatThread(ctx, { threadId, userId });
+		const prompt = 'List the steps';
+		const sent = { isWarm: false, lastMessage: prompt, lastMessageAt: Date.now() };
 		yield* Effect.promise(() =>
 			ctx.db.patch('aiChatThreads', record._id, {
-				isWarm: false,
-				sidebarActivityAt: getAiChatSidebarActivityAt({ ...record, isWarm: false })
+				...sent,
+				sidebarActivityAt: getAiChatSidebarActivityAt({ ...record, ...sent })
 			})
 		);
 		const { messageId: promptMessageId } = yield* Effect.promise(() =>
-			aiChatAgent.saveMessage(ctx, { threadId, prompt: 'List the steps', skipEmbeddings: true })
+			aiChatAgent.saveMessage(ctx, { threadId, prompt, skipEmbeddings: true })
 		);
 		yield* Effect.promise(() =>
 			startReply(ctx, { threadId, promptMessageId }, userId, scheduleScriptedReply)

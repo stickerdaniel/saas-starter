@@ -367,7 +367,16 @@
 			"weather": "Wie ist das Wetter in Tokio?"
 		},
 		"thread": {
-			"no_messages": "Neue Unterhaltung"
+			"delete": "Löschen",
+			"delete_confirm": "Chat löschen",
+			"delete_description": "„{title}“ und alle Nachrichten darin werden endgültig gelöscht.",
+			"delete_failed": "Chat konnte nicht gelöscht werden",
+			"delete_title": "Diesen Chat löschen?",
+			"name": "Name des Chats",
+			"no_messages": "Neue Unterhaltung",
+			"options": "Optionen für {title}",
+			"rename": "Umbenennen",
+			"rename_failed": "Chat konnte nicht umbenannt werden"
 		}
 	},
 	"analytics": {
