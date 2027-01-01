@@ -33,6 +33,7 @@ import supportAgentPromptsTable from "./tables/supportAgentPrompts";
 import supportMessageContextsTable from "./tables/supportMessageContexts";
 import supportNotificationReceiptsTable from "./tables/supportNotificationReceipts";
 import supportRateLimitAlertsTable from "./tables/supportRateLimitAlerts";
+import supportSearchTextMigrationTable from "./tables/supportSearchTextMigration";
 import supportThreadsTable from "./tables/supportThreads";
 import visitorCleanupTable from "./tables/visitorCleanup";
 import visitorSessionDataMigrationTable from "./tables/visitorSessionDataMigration";
@@ -82,6 +83,7 @@ const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   readonly supportMessageContexts: typeof supportMessageContextsTable;
   readonly supportNotificationReceipts: typeof supportNotificationReceiptsTable;
   readonly supportRateLimitAlerts: typeof supportRateLimitAlertsTable;
+  readonly supportSearchTextMigration: typeof supportSearchTextMigrationTable;
   readonly supportThreads: typeof supportThreadsTable;
   readonly visitorCleanup: typeof visitorCleanupTable;
   readonly visitorSessionDataMigration: typeof visitorSessionDataMigrationTable;
@@ -119,6 +121,7 @@ const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   supportMessageContexts: supportMessageContextsTable,
   supportNotificationReceipts: supportNotificationReceiptsTable,
   supportRateLimitAlerts: supportRateLimitAlertsTable,
+  supportSearchTextMigration: supportSearchTextMigrationTable,
   supportThreads: supportThreadsTable,
   visitorCleanup: visitorCleanupTable,
   visitorSessionDataMigration: visitorSessionDataMigrationTable,

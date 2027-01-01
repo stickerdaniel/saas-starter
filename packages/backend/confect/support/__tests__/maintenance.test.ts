@@ -251,7 +251,8 @@ describe('support maintenance helpers', () => {
 		expect(patch).toHaveBeenNthCalledWith(1, 'supportThreads', 'support_doc_1', {
 			userName: 'Ada New',
 			userEmail: 'new@example.com',
-			searchText: 'billing | upgrade issue | latest support reply | ada new | new@example.com'
+			searchText:
+				'billing | upgrade issue | latest support reply | ada new | new@example.com | custom@example.com'
 		});
 		expect(patch).toHaveBeenNthCalledWith(2, 'supportThreads', 'support_doc_2', {
 			userName: 'Ada New',

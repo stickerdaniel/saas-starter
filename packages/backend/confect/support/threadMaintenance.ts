@@ -29,7 +29,8 @@ export async function updateThreadMetadata(
 			summary,
 			lastMessage: supportThread.lastMessage,
 			userName: supportThread.userName,
-			userEmail: supportThread.userEmail
+			userEmail: supportThread.userEmail,
+			notificationEmail: supportThread.notificationEmail
 		}),
 		updatedAt: Date.now()
 	});
@@ -96,7 +97,8 @@ export async function syncUserProfile(
 				summary: supportThread.summary,
 				lastMessage: supportThread.lastMessage,
 				userName: args.userName,
-				userEmail: args.userEmail
+				userEmail: args.userEmail,
+				notificationEmail: supportThread.notificationEmail
 			})
 		});
 	}
@@ -140,6 +142,7 @@ export async function backfillThreadMetadata(
 				summary: agentThread.summary,
 				userName,
 				userEmail,
+				notificationEmail: supportThread.notificationEmail,
 				latestMessage: await getLatestCompletedThreadMessage(ctx, supportThread.threadId)
 			})
 		});

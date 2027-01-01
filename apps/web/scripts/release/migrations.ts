@@ -33,6 +33,12 @@ const VISITOR_SESSIONS: Migration = {
 	done: 'Visitor session migration complete'
 };
 
+const SUPPORT_SEARCH_TEXT: Migration = {
+	module: 'support/searchTextMigration',
+	label: 'Support search text migration',
+	done: 'Support search text migration complete'
+};
+
 async function prepareMigration(
 	migration: Migration,
 	target: ConvexTarget,
@@ -104,3 +110,8 @@ export const prepareVisitorSessions = (
 	target: ConvexTarget,
 	execution = createDeploymentExecution()
 ) => prepareMigration(VISITOR_SESSIONS, target, execution);
+
+export const prepareSupportSearchText = (
+	target: ConvexTarget,
+	execution = createDeploymentExecution()
+) => prepareMigration(SUPPORT_SEARCH_TEXT, target, execution);

@@ -37,7 +37,8 @@ describe('gate targets', () => {
 		expect(h.events).toEqual([
 			'bunx convex run --deployment-name preview-backend aiChat/activityMigration:start',
 			'bunx convex run --deployment-name preview-backend organizations/provisioningMigration:start',
-			'bunx convex run --deployment-name preview-backend visitors/sessionDataMigration:start'
+			'bunx convex run --deployment-name preview-backend visitors/sessionDataMigration:start',
+			'bunx convex run --deployment-name preview-backend support/searchTextMigration:start'
 		]);
 		const [request] = h.spawn.mock.calls.map(([spawned]) => spawned);
 		expect(request?.cwd).toBe(WEB_ROOT);

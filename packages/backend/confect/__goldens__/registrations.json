@@ -1682,6 +1682,17 @@
 			],
 			"unreadAdminReplyCount": ["public", "query", "5151b7eb8536aa97", "cddf8275afa15408", {}]
 		},
+		"support/searchTextMigration": {
+			"runPage": [
+				"internal",
+				"mutation",
+				"fad154dfb9da9fc4",
+				"bcde375ebd4cbacf",
+				{ "cursor": "required", "id": "required" }
+			],
+			"start": ["internal", "mutation", "5151b7eb8536aa97", "016db72088fb47ff", {}],
+			"status": ["internal", "query", "5151b7eb8536aa97", "8f02e1727ce52338", {}]
+		},
 		"support/threads": {
 			"backfillThreadMetadata": [
 				"internal",

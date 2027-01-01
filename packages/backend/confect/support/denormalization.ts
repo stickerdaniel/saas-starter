@@ -6,6 +6,7 @@ export type SupportSearchFields = {
 	lastMessage?: string;
 	userName?: string;
 	userEmail?: string;
+	notificationEmail: string | undefined;
 };
 
 export type SupportLatestThreadMessage = {
@@ -26,12 +27,15 @@ export function toAgentThreadStatus(status: 'open' | 'done'): 'active' | 'archiv
  * agent:messages provides the generic latest message, which we denormalize into supportThreads.
  */
 export function buildSupportSearchText(fields: SupportSearchFields): string {
-	return (
-		[fields.title, fields.summary, fields.lastMessage, fields.userName, fields.userEmail]
-			.filter(Boolean)
-			.join(' | ')
-			.toLowerCase() || 'untitled'
-	);
+	const parts = new Set([
+		fields.title,
+		fields.summary,
+		fields.lastMessage,
+		fields.userName,
+		fields.userEmail,
+		fields.notificationEmail
+	]);
+	return [...parts].filter(Boolean).join(' | ').toLowerCase() || 'untitled';
 }
 
 export function buildSupportMessageDenormalization(args: {
@@ -39,6 +43,7 @@ export function buildSupportMessageDenormalization(args: {
 	summary?: string;
 	userName?: string;
 	userEmail?: string;
+	notificationEmail: string | undefined;
 	latestMessage?: SupportLatestThreadMessage;
 }) {
 	const lastMessage = args.latestMessage?.text?.slice(0, SUPPORT_PREVIEW_LENGTH);
@@ -53,7 +58,8 @@ export function buildSupportMessageDenormalization(args: {
 			summary: args.summary,
 			lastMessage,
 			userName: args.userName,
-			userEmail: args.userEmail
+			userEmail: args.userEmail,
+			notificationEmail: args.notificationEmail
 		})
 	};
 }
