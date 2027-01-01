@@ -54,6 +54,10 @@ export async function closeReply(ctx: MutationCtx, replyId: ReplyId) {
 	return reply;
 }
 
+export async function closeRepliesOf(ctx: MutationCtx, threadId: string) {
+	for (const { _id } of await openRepliesOf(ctx, threadId)) await closeReply(ctx, _id);
+}
+
 export async function hasAnswerSince(ctx: MutationCtx, turn: Turn, openedAt: number) {
 	const [latest] = await readTurnRows(ctx, turn);
 	return (

@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "bd686ea2d17ab461",
+	"digest": "eac7603cff81d56e",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -159,6 +159,7 @@
 			"getOrCreateWarmThread": ["public", "mutation", "Convex", "Confect"],
 			"getWarmThread": ["public", "query", "Convex", "Confect"],
 			"listThreads": ["public", "query", "Convex", "Confect"],
+			"renameThread": ["public", "mutation", "Convex", "Confect"],
 			"setThreadTitleIfEmpty": ["internal", "mutation", "Convex", "Confect"],
 			"updateThreadMetadata": ["internal", "mutation", "Convex", "Confect"]
 		},

@@ -214,7 +214,24 @@ async function openChat() {
 				const jobs = await ctx.db.system.query('_scheduled_functions').collect();
 				return jobs.filter((job) => job.state.kind === 'failed').map((job) => job.name);
 			}),
-		liveStreams: () => t.query(components.agent.streams.list, { threadId })
+		liveStreams: () => t.query(components.agent.streams.list, { threadId }),
+		async stored() {
+			const { page } = await t.query(components.agent.messages.listMessagesByThreadId, {
+				threadId,
+				order: 'asc',
+				paginationOpts: { cursor: null, numItems: 100 }
+			});
+			return {
+				thread: await t.query(components.agent.threads.getThread, { threadId }),
+				messages: page,
+				streams: await t.query(components.agent.streams.list, {
+					threadId,
+					statuses: ['streaming', 'finished', 'aborted']
+				}),
+				chats: await t.run((ctx) => ctx.db.query('aiChatThreads').take(10)),
+				openReplies: await t.run((ctx) => ctx.db.query('aiChatOpenReplies').take(10))
+			};
+		}
 	};
 }
 
@@ -397,16 +414,13 @@ describe('an AI chat reply', () => {
 		expect(refunds).toBe(2);
 	});
 
-	it.each([
-		['the chat is deleted', 'deleteChat'],
-		['the account is closed', 'closeAccount']
-	] as const)('is refunded once and leaves no record when %s meanwhile', async (_, leave) => {
+	it('is refunded once and leaves no record when the account is closed meanwhile', async () => {
 		const chat = await openChat();
 		script = { ...HEALTHY, connects: false };
 		await chat.send('Hi');
 		await chat.pass(10);
 		expect(await chat.openReplies()).toHaveLength(1);
-		await chat[leave]();
+		await chat.closeAccount();
 
 		await chat.pass(90);
 
@@ -582,6 +596,52 @@ describe('stopping an AI chat reply', () => {
 		expect(await chat.replies()).toEqual([
 			{ text: 'Piece 1. Piece 2. Piece 3. ', notice: undefined }
 		]);
+	});
+});
+
+describe('deleting an AI chat while it replies', () => {
+	const nothing = { thread: null, messages: [], streams: [], chats: [], openReplies: [] };
+
+	it.each([
+		['before the reply starts', 0, {}],
+		['while the reply is written', 5, { pieces: 20, pause: 2 * SECOND }],
+		['while the model is silent', 3, { connects: false }],
+		['while a tool runs', 1, { toolCalls: 1 }]
+	])('ends the reply, keeps the charge and leaves nothing stored %s', async (_, seconds, model) => {
+		const chat = await openChat();
+		script = { ...HEALTHY, ...model };
+		toolTime = 3 * SECOND;
+		await chat.send('Hi');
+		await chat.pass(seconds);
+
+		await chat.deleteChat();
+
+		expect(await chat.openReplies()).toEqual([]);
+		await chat.pass(6 * 60);
+		expect(await chat.stored()).toEqual(nothing);
+		expect(await chat.failedJobs()).toEqual([]);
+		expect(refunds).toBe(0);
+	});
+
+	it('stops reading from the model', async () => {
+		const chat = await openChat();
+		let read = 0;
+		script = {
+			...HEALTHY,
+			pieces: 60,
+			pause: 2 * SECOND,
+			piece: (index) => {
+				read = index;
+				return `Piece ${index}. `;
+			}
+		};
+		await chat.send('Hi');
+		await chat.pass(5);
+
+		await chat.deleteChat();
+		await chat.pass(130);
+
+		expect(read).toBeLessThan(10);
 	});
 });
 

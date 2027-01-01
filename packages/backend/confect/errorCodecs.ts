@@ -280,11 +280,12 @@ const AiChatRefusalWire = Schema.Union([
 	Schema.Struct({
 		code: Schema.Literals([
 			AI_CHAT_ERROR_CODES.threadNotFound,
-			AI_CHAT_ERROR_CODES.attachmentUnavailable
+			AI_CHAT_ERROR_CODES.attachmentUnavailable,
+			AI_CHAT_ERROR_CODES.titleEmpty
 		])
 	}),
 	Schema.Struct({
-		code: Schema.Literal(AI_CHAT_ERROR_CODES.messageTooLong),
+		code: Schema.Literals([AI_CHAT_ERROR_CODES.messageTooLong, AI_CHAT_ERROR_CODES.titleTooLong]),
 		maxLength: Schema.Number
 	}),
 	Schema.Struct({
