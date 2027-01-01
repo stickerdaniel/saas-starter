@@ -68,7 +68,11 @@ import {
 } from './admin/notificationPreferences/helpers';
 import { startJourneyErasure } from './admin/journey/erasure';
 import { ORGANIZATION_CONFIG } from '@repo/product-config/src/config/organizations.ts';
-import { SUPPORTED_LANGUAGES } from '@repo/product-config/src/i18n/languages.ts';
+import {
+	isSupportedLanguage,
+	SUPPORTED_LANGUAGES,
+	type LanguageCode
+} from '@repo/product-config/src/i18n/languages.ts';
 import { TOUR_IDS } from './schemas/productTours';
 import { isVisitor } from './utils/visitor';
 import { emailChange, endEmailChange, endPasswordResets } from './emailChange';
@@ -87,6 +91,13 @@ const VERIFICATION_EXPIRY_MINUTES = 60;
 const VISITOR_SESSION_SECONDS = 180 * 24 * 60 * 60;
 
 const LOCALE_CODES = SUPPORTED_LANGUAGES.map((language) => language.code);
+
+/** The language in the path of a page of this app, such as `/de/signin`. */
+function pageLocale(url: string | undefined): LanguageCode | undefined {
+	if (!url) return;
+	const code = new URL(url, requireEnv('SITE_URL')).pathname.split('/')[1];
+	return isSupportedLanguage(code) ? code : undefined;
+}
 
 type SignupMethod = 'Email' | 'Google' | 'GitHub';
 
@@ -751,6 +762,15 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			}
 		},
 		databaseHooks: {
+			user: {
+				create: {
+					before: async (_user, endpoint) => {
+						if (endpoint?.path !== '/callback/:id') return;
+						const locale = pageLocale((await getOAuthState())?.callbackURL);
+						if (locale) return { data: { locale } };
+					}
+				}
+			},
 			session: {
 				create: {
 					before: async (session, endpoint) => {

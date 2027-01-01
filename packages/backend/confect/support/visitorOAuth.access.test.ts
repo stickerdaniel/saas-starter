@@ -129,3 +129,45 @@ describe('signing in with Google from a visitor session', () => {
 		});
 	});
 });
+
+async function googleRoundTrip(t: Harness, callbackURL: string) {
+	const started = await post(t, '/sign-in/social', { provider: 'google', callbackURL }, '');
+	const { url } = (await started.json()) as { url: string };
+	const state = new URL(url).searchParams.get('state') ?? '';
+	return t.fetch(`/api/auth/callback/google?code=google-code&state=${encodeURIComponent(state)}`, {
+		headers: { origin: SITE_URL, cookie: cookieOf(started) }
+	});
+}
+
+describe('registering with Google', () => {
+	it.each([
+		{ page: '/de/signin?redirectTo=%2Fde%2Fapp', locale: 'de' },
+		{ page: `${SITE_URL}/fr/signin`, locale: 'fr' },
+		{ page: '/signin', locale: 'en' },
+		{ page: '/', locale: 'en' }
+	])('stores $locale for a registration that returns to $page', async ({ page, locale }) => {
+		const t = harness();
+
+		const callback = await googleRoundTrip(t, page);
+
+		expect(callback.headers.get('location')).toBe(page);
+		const account = await t.query(components.betterAuth.adapter.findOne, {
+			model: 'user',
+			where: [{ field: 'email', value: 'ada@gmail.example.com' }]
+		});
+		expect(account).toMatchObject({ locale });
+	});
+
+	it('keeps the language of an account that signs in from another page', async () => {
+		const t = harness();
+		for (const page of ['/de/signin', '/fr/signin']) {
+			await googleRoundTrip(t, page);
+		}
+
+		const account = await t.query(components.betterAuth.adapter.findOne, {
+			model: 'user',
+			where: [{ field: 'email', value: 'ada@gmail.example.com' }]
+		});
+		expect(account).toMatchObject({ locale: 'de' });
+	});
+});
