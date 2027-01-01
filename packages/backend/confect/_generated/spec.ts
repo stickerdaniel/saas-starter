@@ -52,6 +52,7 @@ import oauth_metadataSpec from "../oauth/metadata.spec";
 import organizations_mutationsSpec from "../organizations/mutations.spec";
 import organizations_provisioningMigrationSpec from "../organizations/provisioningMigration.spec";
 import organizations_queriesSpec from "../organizations/queries.spec";
+import passwordSpec from "../password.spec";
 import previewDevSpec from "../previewDev.spec";
 import storageSpec from "../storage.spec";
 import support_filesSpec from "../support/files.spec";
@@ -90,6 +91,7 @@ const spec: Spec.Spec<{
   readonly messages: GroupSpec_.NamedAt<typeof messagesSpec, "messages">;
   readonly oauth: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "oauth", never, GroupSpec_.NamedAt<typeof oauth_accessSpec, "access"> | GroupSpec_.NamedAt<typeof oauth_cleanupSpec, "cleanup"> | GroupSpec_.NamedAt<typeof oauth_connectionsSpec, "connections"> | GroupSpec_.NamedAt<typeof oauth_metadataSpec, "metadata">>, "oauth">;
   readonly organizations: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "organizations", never, GroupSpec_.NamedAt<typeof organizations_mutationsSpec, "mutations"> | GroupSpec_.NamedAt<typeof organizations_provisioningMigrationSpec, "provisioningMigration"> | GroupSpec_.NamedAt<typeof organizations_queriesSpec, "queries">>, "organizations">;
+  readonly password: GroupSpec_.NamedAt<typeof passwordSpec, "password">;
   readonly previewDev: GroupSpec_.NamedAt<typeof previewDevSpec, "previewDev">;
   readonly storage: GroupSpec_.NamedAt<typeof storageSpec, "storage">;
   readonly support: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "support", never, GroupSpec_.NamedAt<typeof support_filesSpec, "files"> | GroupSpec_.NamedAt<typeof support_handoffSpec, "handoff"> | GroupSpec_.NamedAt<typeof support_messagesSpec, "messages"> | GroupSpec_.NamedAt<typeof support_migrationSpec, "migration"> | GroupSpec_.NamedAt<typeof support_promptStoreSpec, "promptStore"> | GroupSpec_.NamedAt<typeof support_rateLimitAlertsSpec, "rateLimitAlerts"> | GroupSpec_.NamedAt<typeof support_readStateSpec, "readState"> | GroupSpec_.NamedAt<typeof support_searchTextMigrationSpec, "searchTextMigration"> | GroupSpec_.NamedAt<typeof support_threadsSpec, "threads">>, "support">;
@@ -181,6 +183,7 @@ const spec: Spec.Spec<{
     ["provisioningMigration"]: organizations_provisioningMigrationSpec,
     ["queries"]: organizations_queriesSpec,
   }),
+  ["password"]: passwordSpec,
   ["previewDev"]: previewDevSpec,
   ["storage"]: storageSpec,
   ["support"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {

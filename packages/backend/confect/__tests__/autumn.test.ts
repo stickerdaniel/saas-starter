@@ -8,7 +8,7 @@ const { PUBLISHED_ACTION_NAMES, autumnSdkConstruction } = vi.hoisted(() => ({
 	autumnSdkConstruction: vi.fn()
 }));
 
-vi.mock('../authServer', () => ({
+vi.mock('../authComponent', () => ({
 	authComponent: {
 		getAuthUser: vi.fn().mockResolvedValue({
 			_id: 'user_1',

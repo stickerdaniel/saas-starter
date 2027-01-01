@@ -15,7 +15,7 @@ import { isEmailAddress } from '../../shared/effect/schema';
 import { normalizeSupportPageRoute } from '../../shared/shared/support-page-route';
 import refs from '../_generated/refs';
 import { MutationCtx, QueryCtx, QueryRunner, Scheduler } from '../_generated/services';
-import { authComponent } from '../authServer';
+import { authComponent } from '../authComponent';
 import { SupportRefusal, type SupportRefusalCode } from '../errorCodecs';
 import { extractLocaleFromUrl, t } from '../i18n/translations';
 import VisitorAccessImpl, { requireOwnedSupportThread } from '../middleware/VisitorAccess.impl';

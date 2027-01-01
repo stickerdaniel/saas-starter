@@ -2,8 +2,8 @@ import type { BetterAuthOptions, DBAdapter } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { ConvexError } from 'convex/values';
 import { describe, expect, it } from 'vitest';
-import { lifecycleGuardedAdapter } from '../account/lifecycle';
-import { asOAuthError } from '../oauth/grants';
+import { lifecycleGuardedAdapter } from '../account/lifecycleAdapter';
+import { asOAuthError } from '../oauth/grantErrors';
 
 const nested = (data: { code: string }) =>
 	new Error(

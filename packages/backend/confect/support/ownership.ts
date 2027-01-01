@@ -1,5 +1,5 @@
 import type { MutationCtx, QueryCtx } from '../../convex/_generated/server';
-import { authComponent } from '../authServer';
+import { authComponent } from '../authComponent';
 import { isVisitor } from '../utils/visitor';
 
 export type SupportOwnerIdentity = {

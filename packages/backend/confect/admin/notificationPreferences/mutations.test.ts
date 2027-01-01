@@ -5,7 +5,7 @@ import { NOTIFICATION_PREFERENCE_ERROR_CODES } from './errors';
 import { deactivateAdminPreferencesHelper, syncAdminPreferences } from './helpers';
 
 const authUser = vi.hoisted(() => ({ current: { _id: 'admin_1', role: 'admin' } }));
-vi.mock('../../authServer', () => ({
+vi.mock('../../authComponent', () => ({
 	authComponent: {
 		getAuthUser: vi.fn(async () => authUser.current),
 		safeGetAuthUser: vi.fn(async () => authUser.current)

@@ -1,37 +1,16 @@
 import { FunctionImpl, GroupImpl } from './_generated/server';
-import { ConvexError } from 'convex/values';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
-import * as val from 'valibot';
 import type { QueryCtx as ConvexQueryCtx } from '../convex/_generated/server';
-import { passwordValidation } from '../shared/schemas/password';
-import { sessionRefusal } from './account/closure';
-import { MutationCtx, QueryCtx } from './_generated/services';
-import { authComponent, createAuth } from './authServer';
-import { credentialAccounts, hasUsablePassword } from './credentialAccounts';
+import refs from './_generated/refs';
+import { MutationCtx, MutationRunner, QueryCtx } from './_generated/services';
+import { hasUsablePassword } from './credentialAccounts';
 import RequireUserImpl, { actingUser } from './middleware/RequireUser.impl';
 import { CurrentUser } from './middleware/RequireUser.spec';
-import { appRateLimiter } from './rateLimit';
 import users from './users.spec';
 
 const NUDGE_DEFERRAL = Duration.days(30);
-
-const EXPECTED_SET_PASSWORD_CODES: ReadonlySet<string> = new Set([
-	'PASSWORD_ALREADY_SET',
-	'PASSWORD_TOO_SHORT',
-	'PASSWORD_TOO_LONG'
-]);
-
-const BetterAuthRejection = Schema.Struct({ body: Schema.Struct({ code: Schema.String }) });
-
-const betterAuthErrorCode = (error: unknown) =>
-	Option.match(Schema.decodeUnknownOption(BetterAuthRejection)(error), {
-		onNone: () => 'SET_PASSWORD_FAILED',
-		onSome: ({ body }) => body.code
-	});
 
 const passkeyNudgeDismissal = (ctx: Pick<ConvexQueryCtx, 'db'>, userId: string) =>
 	Effect.promise(() =>
@@ -75,50 +54,11 @@ export default GroupImpl.make(users).pipe(
 				return yield* Effect.promise(() => hasUsablePassword(ctx, userId));
 			})
 		),
-		FunctionImpl.make(users, 'setPassword', ({ newPassword }) =>
+		FunctionImpl.make(users, 'setPassword', (args) =>
 			Effect.gen(function* () {
-				const { _id: userId } = yield* CurrentUser;
-				const ctx = yield* MutationCtx;
-				const refused = yield* Effect.promise(() => sessionRefusal(ctx, userId));
-				if (refused) return { ok: false, code: refused };
-
-				const { auth, headers } = yield* Effect.promise(() =>
-					authComponent.getAuth(createAuth, ctx)
-				);
-				const authCtx = yield* Effect.promise(() => auth.$context);
-				if (!val.safeParse(passwordValidation, newPassword).success) {
-					return { ok: false, code: 'PASSWORD_TOO_WEAK' };
-				}
-				if (newPassword.length > authCtx.password.config.maxPasswordLength) {
-					return { ok: false, code: 'PASSWORD_TOO_LONG' };
-				}
-
-				const credentials = yield* Effect.promise(() => credentialAccounts(ctx, userId));
-				if (credentials.some((account) => account.password)) {
-					return { ok: false, code: 'PASSWORD_ALREADY_SET' };
-				}
-				if (credentials.length > 0) {
-					return { ok: false, code: 'CREDENTIAL_ACCOUNT_UNUSABLE' };
-				}
-
-				const status = yield* Effect.promise(() =>
-					appRateLimiter.limit(ctx, 'setPassword', { key: userId })
-				);
-				if (!status.ok) {
-					return { ok: false, code: 'RATE_LIMITED', retryAfter: status.retryAfter };
-				}
-
-				return yield* Effect.tryPromise({
-					try: () => auth.api.setPassword({ body: { newPassword }, headers }),
-					catch: betterAuthErrorCode
-				}).pipe(
-					Effect.as({ ok: true }),
-					Effect.catch((code) =>
-						EXPECTED_SET_PASSWORD_CODES.has(code)
-							? Effect.succeed({ ok: false, code })
-							: Effect.die(new ConvexError({ code }))
-					)
-				);
+				return yield* (yield* MutationRunner)
+					.runMutation(refs.internal.password.setFirst, args)
+					.pipe(Effect.orDie);
 			})
 		),
 		FunctionImpl.make(users, 'viewer', () =>

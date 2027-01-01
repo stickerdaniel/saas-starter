@@ -2,7 +2,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, components, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import authSchema from '../../convex-components/betterAuth/schema';
@@ -12,6 +12,15 @@ import { ADMIN_ERROR_CODES, createAdminError, type AdminErrorCode } from './erro
 const betterAuthModules = await preloadModules(
 	import.meta.glob('../../convex-components/betterAuth/**/*.ts')
 );
+
+beforeEach(() => {
+	vi.stubEnv('SITE_URL', 'https://admin.test');
+	vi.stubEnv('BETTER_AUTH_SECRET', 'admin-test-secret-admin-test-secret');
+});
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
 const harness = () => {
 	const t = convexTest(schema, convexModules);

@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { UnauthenticatedCodec } from './errorCodecs';
 import RequireUser from './middleware/RequireUser.spec';
 import { BetterAuthUserId, BetterAuthUserSchema } from './schemas/betterAuth';
+import { NewPassword, SetPasswordResult } from './schemas/setPassword';
 
 const { pendingVisitorId: _pendingVisitorId, ...viewerFields } = BetterAuthUserSchema.fields;
 
@@ -37,13 +38,8 @@ export default GroupSpec.make()
 	.addFunction(
 		FunctionSpec.publicMutation({
 			name: 'setPassword',
-			args: () => ({ newPassword: Schema.String }),
-			returns: () =>
-				Schema.Struct({
-					ok: Schema.Boolean,
-					code: Schema.optional(Schema.String),
-					retryAfter: Schema.optional(Schema.Number)
-				})
+			args: () => NewPassword.fields,
+			returns: () => SetPasswordResult
 		}).middleware(RequireUser)
 	)
 	.addFunction(

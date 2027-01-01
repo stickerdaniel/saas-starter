@@ -1562,6 +1562,15 @@
 			],
 			"overview": ["public", "query", "5151b7eb8536aa97", "c2b208468e6f89b3", {}]
 		},
+		"password": {
+			"setFirst": [
+				"internal",
+				"mutation",
+				"726ecaac6da85351",
+				"923165779003134c",
+				{ "newPassword": "required" }
+			]
+		},
 		"previewDev": {
 			"ensurePreviewAdmin": ["internal", "mutation", "5151b7eb8536aa97", "1c49ae7253550e23", {}]
 		},

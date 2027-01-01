@@ -1,12 +1,6 @@
 import type { GenericCtx } from '@convex-dev/better-auth';
-import {
-	getOAuthProviderApi,
-	getOAuthProviderState,
-	oauthProvider
-} from '@better-auth/oauth-provider';
-import type { BetterAuthPlugin } from 'better-auth';
-import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
-import * as Schema from 'effect/Schema';
+import { getOAuthProviderState, oauthProvider } from '@better-auth/oauth-provider';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { components, internal } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
 import { consentDestination, hasOneDestination } from '../../shared/mcp/consent-destination';
@@ -112,29 +106,3 @@ export const createOAuthProvider = (ctx: GenericCtx<DataModel>) => {
 		}
 	};
 };
-
-export const mcpAccess = (provider: ReturnType<typeof createOAuthProvider>) =>
-	({
-		id: 'mcp-access',
-		endpoints: {
-			mcpAccessVerify: createAuthEndpoint(
-				'/mcp-access/verify',
-				{
-					method: 'POST',
-					body: Schema.toStandardSchemaV1(Schema.Struct({ token: Schema.String })),
-					metadata: { SERVER_ONLY: true }
-				},
-				async (endpointCtx) => {
-					try {
-						return await getOAuthProviderApi(
-							endpointCtx,
-							provider.options
-						).requireActiveAccessToken(endpointCtx.body.token);
-					} catch (error) {
-						if (isAPIError(error)) return null;
-						throw error;
-					}
-				}
-			)
-		}
-	}) satisfies BetterAuthPlugin;

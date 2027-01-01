@@ -1,49 +1,17 @@
-import { APIError } from 'better-auth/api';
 import type {
 	GenericDatabaseReader,
 	GenericDatabaseWriter,
 	GenericMutationCtx
 } from 'convex/server';
 import { ConvexError } from 'convex/values';
-import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
 import { assertAccountOpen } from '../account/lifecycle';
-import { convexErrorData } from '../utils/convexErrorData';
+import type { GrantRejectionCode } from './grantErrors';
 import { isVisitor } from '../utils/visitor';
 import { components } from '../../convex/_generated/api';
 import type { DataModel } from '../../convex/_generated/dataModel';
 
-const GrantRejection = Schema.Struct({
-	code: Schema.Literals([
-		'oauth_consent_user_missing',
-		'oauth_consent_stale_reference',
-		'oauth_refresh_without_grant'
-	])
-});
-
-type GrantRejectionCode = (typeof GrantRejection.Type)['code'];
-
-const OAUTH_ERRORS = {
-	oauth_consent_user_missing: { error: 'invalid_request', error_description: 'user not found' },
-	oauth_consent_stale_reference: {
-		error: 'invalid_request',
-		error_description: 'grant revoked during consent'
-	},
-	oauth_refresh_without_grant: { error: 'invalid_grant', error_description: 'grant revoked' }
-} satisfies Record<GrantRejectionCode, { error: string; error_description: string }>;
-
-const decodeGrantRejection = Schema.decodeUnknownOption(GrantRejection);
-
 const reject = (code: GrantRejectionCode): never => {
 	throw new ConvexError({ code });
-};
-
-export const asOAuthError = (error: unknown): never => {
-	const rejection = decodeGrantRejection(convexErrorData(error));
-	if (Option.isSome(rejection)) {
-		throw new APIError('BAD_REQUEST', OAUTH_ERRORS[rejection.value.code]);
-	}
-	throw error;
 };
 
 const epochRow = (db: GenericDatabaseReader<DataModel>, userId: string) =>

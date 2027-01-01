@@ -20,10 +20,11 @@ describe('requireEnv', () => {
 		expect(requireEnv('BETTER_AUTH_SECRET')).toBe('real-value');
 	});
 
-	it('falls back to analysis placeholder when env is unset', () => {
-		// The Better Auth CLI loads the auth configuration without a deployment.
+	it('names the missing variable and its feature when unset', () => {
 		delete env[SECRET_KEY];
-		expect(requireEnv('BETTER_AUTH_SECRET')).toBe('placeholder-secret-for-analysis');
+		expect(() => requireEnv('BETTER_AUTH_SECRET', { feature: 'session signing' })).toThrowError(
+			/Missing BETTER_AUTH_SECRET \(needed for: session signing\)/
+		);
 	});
 });
 

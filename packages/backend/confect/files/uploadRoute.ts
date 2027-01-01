@@ -3,7 +3,7 @@ import { ConvexError } from 'convex/values';
 import { components, internal } from '../../convex/_generated/api';
 import type { ActionCtx } from '../../convex/_generated/server';
 import { UPLOAD_PROFILES, type UploadProfile } from '../../shared/uploads/profiles';
-import { buildTrustedOrigins } from '../authServer';
+import { buildTrustedOrigins } from '../trustedOrigins';
 import { SUPPORT_ERROR_CODES } from '../support/errors';
 import { createFileError, FILE_ERROR_CODES } from './errors';
 import { validateUpload } from './upload';

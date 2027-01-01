@@ -2,7 +2,7 @@ import type { ModelMessage } from 'ai';
 import * as Effect from 'effect/Effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../authServer', () => ({
+vi.mock('../../authComponent', () => ({
 	authComponent: {
 		getAuthUser: vi.fn(),
 		safeGetAuthUser: vi.fn()
@@ -89,7 +89,7 @@ import {
 	requireAiConfiguration,
 	requireBillingConfiguration
 } from '../../env';
-import { authComponent } from '../../authServer';
+import { authComponent } from '../../authComponent';
 import { saveMessages } from '@convex-dev/agent';
 import { aiChatAgent } from '../agent';
 import { ownedAiChatThread } from '../ownership';

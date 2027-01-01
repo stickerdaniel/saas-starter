@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../authServer', () => ({
+vi.mock('../../../authComponent', () => ({
 	authComponent: { getAuthUser: vi.fn(), safeGetAuthUser: vi.fn() }
 }));
 vi.mock('../../../../convex/_generated/api', () => ({
@@ -8,7 +8,7 @@ vi.mock('../../../../convex/_generated/api', () => ({
 }));
 vi.mock('../../../support/messageListing', () => ({ listMessagesForThread: vi.fn() }));
 
-import { authComponent } from '../../../authServer';
+import { authComponent } from '../../../authComponent';
 import { SUPPORT_MESSAGE_ROUTES_LIMIT } from '../constants';
 import { listMessageRoutesForAdmin } from '../../../../convex/admin/support/queries';
 

@@ -24,12 +24,12 @@ describe('requireEnv', () => {
 		expect(Effect.runSync(siteUrl)).toBe('https://app.example.com');
 	});
 
-	it('keeps the analysis placeholder for an unset key read at module load', async () => {
+	it('names an unset key and its feature', async () => {
 		vi.stubEnv('BETTER_AUTH_SECRET', '');
 		const { Effect, config } = await load();
-		expect(Effect.runSync(config.requireEnv('BETTER_AUTH_SECRET'))).toBe(
-			'placeholder-secret-for-analysis'
-		);
+		expect(() =>
+			Effect.runSync(config.requireEnv('BETTER_AUTH_SECRET', { feature: 'session signing' }))
+		).toThrowError(/Missing BETTER_AUTH_SECRET \(needed for: session signing\)/);
 	});
 });
 

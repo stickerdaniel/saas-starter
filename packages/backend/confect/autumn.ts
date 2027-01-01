@@ -2,7 +2,7 @@ import { Autumn } from '@useautumn/convex';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { components } from '../convex/_generated/api';
-import { authComponent } from './authServer';
+import { authComponent } from './authComponent';
 import { isVisitor } from './utils/visitor';
 import { postAutumn, readJson, type AutumnResult } from './autumnHttp';
 import { requireBillingConfiguration } from './env';

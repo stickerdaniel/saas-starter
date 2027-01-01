@@ -1,7 +1,7 @@
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../authServer', () => ({
+vi.mock('../../../authComponent', () => ({
 	authComponent: {
 		getAuthUser: vi.fn(),
 		safeGetAuthUser: vi.fn()
@@ -34,7 +34,7 @@ vi.mock('../../../../convex/_generated/api', () => ({
 import { saveMessage } from '@convex-dev/agent';
 import * as Effect from 'effect/Effect';
 import { requireOwnedFiles } from '../../../files/owners';
-import { authComponent } from '../../../authServer';
+import { authComponent } from '../../../authComponent';
 import { sendAdminReply, updateThreadAssignment } from '../../../../convex/admin/support/mutations';
 
 const saveMessageMock = saveMessage as unknown as ReturnType<typeof vi.fn>;

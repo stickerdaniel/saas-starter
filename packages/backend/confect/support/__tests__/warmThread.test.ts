@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../authServer', () => ({
+vi.mock('../../authComponent', () => ({
 	authComponent: {
 		safeGetAuthUser: vi.fn()
 	}
@@ -35,7 +35,7 @@ vi.mock('../../../convex/_generated/api', () => ({
 	internal: {}
 }));
 
-import { authComponent } from '../../authServer';
+import { authComponent } from '../../authComponent';
 import { supportAgent } from '../agent';
 import { supportRateLimiter } from '../rateLimit';
 import { getOrCreateWarmThread } from '../../../convex/support/threads';
