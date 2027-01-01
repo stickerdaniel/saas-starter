@@ -50,7 +50,7 @@
 			"indexes": { "by_user": { "fields": ["userId"] } }
 		},
 		"aiChatThreads": {
-			"documentType": "54295b32e5b9b5eb",
+			"documentType": "2ace2369bec3153a",
 			"indexes": {
 				"by_thread": { "fields": ["threadId"] },
 				"by_user": { "fields": ["userId"] },

@@ -799,6 +799,41 @@
 				{ "fileIds": "optional", "prompt": "required", "threadId": "required" }
 			]
 		},
+		"aiChat/replies": {
+			"check": [
+				"internal",
+				"mutation",
+				"8755baaf04f6633f",
+				"bcde375ebd4cbacf",
+				{
+					"checksLeft": "required",
+					"jobId": "required",
+					"promptMessageId": "required",
+					"threadId": "required"
+				}
+			],
+			"recordCharge": [
+				"internal",
+				"mutation",
+				"9fcf647695703c12",
+				"bcde375ebd4cbacf",
+				{ "promptMessageId": "required", "threadId": "required" }
+			],
+			"refund": [
+				"internal",
+				"action",
+				"3b83ee450a3cde21",
+				"bcde375ebd4cbacf",
+				{ "userId": "required" }
+			],
+			"tellFailure": [
+				"internal",
+				"mutation",
+				"9fcf647695703c12",
+				"bcde375ebd4cbacf",
+				{ "promptMessageId": "required", "threadId": "required" }
+			]
+		},
 		"aiChat/threads": {
 			"backfillThreadMetadata": [
 				"internal",

@@ -1,5 +1,4 @@
 import { FunctionImpl, GroupImpl } from '../_generated/server';
-import { abortStream, saveMessages } from '@convex-dev/agent';
 import type { FilePart, UserContent } from 'ai';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -8,7 +7,7 @@ import {
 	prepareToolErrorRedactionStep,
 	toolErrorRedactionTransform
 } from '../../shared/chat/core/tool-error-redaction';
-import { components, internal } from '../../convex/_generated/api';
+import { internal } from '../../convex/_generated/api';
 import type { Doc } from '../../convex/_generated/dataModel';
 import type {
 	ActionCtx as ConvexActionCtx,
@@ -21,13 +20,7 @@ import { ensureCaptureStart } from '../admin/journey/capture';
 import { makeAgentUsageSink } from '../aiUsage/agentUsage';
 import { recordAiUsage } from '../aiUsage/record.impl';
 import { checkAndCountUsage, refundUsage } from '../autumn';
-import {
-	AI_CHAT_GENERATION_FAILED_NOTICE,
-	AI_CHAT_LIMIT_NOTICE,
-	MAX_MESSAGE_FILES,
-	MAX_MESSAGE_LENGTH,
-	type AiChatNotice
-} from '../constants';
+import { AI_CHAT_LIMIT_NOTICE, MAX_MESSAGE_FILES, MAX_MESSAGE_LENGTH } from '../constants';
 import {
 	CapabilityConfigurationError,
 	requireAiConfiguration,
@@ -43,9 +36,12 @@ import { listMessagesForThread } from '../support/messageListing';
 import { aiChatAgent } from './agent';
 import { AI_CHAT_ERROR_CODES } from './errors';
 import messages from './messages.spec';
+import { openReply, REPLY_CHECK_DELAY, REPLY_CHECKS } from './openReplies';
 import { ownedAiChatThread } from './ownership';
 import { aiChatRateLimiter } from './rateLimit';
 import type { AIResponseArgsSchema, SendMessageArgsSchema } from './schemas';
+import { limitModelSilence } from './silenceLimit';
+import { saveTerminalNotice } from './terminalNotice';
 import { getAiChatSidebarActivityAt } from './visibility';
 
 const THREAD_PREVIEW_LENGTH = 100;
@@ -53,8 +49,6 @@ const UNAVAILABLE_REPLY = "This reply couldn't be generated because AI is unavai
 
 type ReplyArgs = typeof AIResponseArgsSchema.Type;
 type ThreadRecord = Doc<'aiChatThreads'>;
-type TurnStart =
-	{ readonly kind: 'settled' } | { readonly kind: 'generate'; readonly usageCounted: boolean };
 type StreamedReply = {
 	readonly failure: { readonly error: unknown } | undefined;
 	readonly text: string;
@@ -110,31 +104,6 @@ function fileContent(prompt: string, fileParts: FilePart[]) {
 	return content;
 }
 
-async function saveTerminalNotice(
-	ctx: ConvexActionCtx,
-	args: ReplyArgs,
-	{ content, notice }: { content: string; notice?: AiChatNotice }
-) {
-	const { messages: saved } = await saveMessages(ctx, components.agent, {
-		threadId: args.threadId,
-		userId: args.userId,
-		promptMessageId: args.promptMessageId,
-		failPendingSteps: true,
-		messages: [{ role: 'assistant', content }],
-		...(notice
-			? { metadata: [{ provider: 'system', providerMetadata: { system: { notice } } }] }
-			: {})
-	});
-	const [first] = saved;
-	if (first) {
-		await abortStream(ctx, components.agent, {
-			threadId: args.threadId,
-			order: first.order,
-			reason: 'AI chat reply failed'
-		});
-	}
-}
-
 function aiReady(check: () => void) {
 	try {
 		check();
@@ -144,6 +113,8 @@ function aiReady(check: () => void) {
 		return false;
 	}
 }
+
+const turnOf = ({ threadId, promptMessageId }: ReplyArgs) => ({ threadId, promptMessageId });
 
 async function refundCounted(args: ReplyArgs, usageCounted: boolean) {
 	if (args.userId && usageCounted) {
@@ -160,14 +131,14 @@ async function admitOutageTurn(ctx: ConvexMutationCtx, userId: string) {
 	return true;
 }
 
-async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<TurnStart> {
+async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<'settled' | 'generate'> {
 	const ready = aiReady(() => {
 		requireBillingConfiguration();
 		requireAiConfiguration();
 	});
 	if (!ready) {
 		await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
-		return { kind: 'settled' };
+		return 'settled';
 	}
 
 	let usageCounted = false;
@@ -180,7 +151,7 @@ async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<TurnSta
 				content: "You've reached your message limit, so this reply couldn't be generated.",
 				notice: AI_CHAT_LIMIT_NOTICE
 			});
-			return { kind: 'settled' };
+			return 'settled';
 		}
 		const admitted =
 			outcome === 'counted' ||
@@ -188,7 +159,7 @@ async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<TurnSta
 				(await ctx.runMutation(internal.aiChat.messages.admitOutageTurn, { userId })));
 		if (!admitted) {
 			await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
-			return { kind: 'settled' };
+			return 'settled';
 		}
 		usageCounted = outcome === 'counted';
 	}
@@ -196,13 +167,15 @@ async function startTurn(ctx: ConvexActionCtx, args: ReplyArgs): Promise<TurnSta
 	if (!aiReady(requireAiConfiguration)) {
 		await refundCounted(args, usageCounted);
 		await saveTerminalNotice(ctx, args, { content: UNAVAILABLE_REPLY });
-		return { kind: 'settled' };
+		return 'settled';
 	}
-	return { kind: 'generate', usageCounted };
+	if (usageCounted) await ctx.runMutation(internal.aiChat.replies.recordCharge, turnOf(args));
+	return 'generate';
 }
 
 async function streamReply(ctx: ConvexActionCtx, args: ReplyArgs): Promise<StreamedReply> {
 	const sink = makeAgentUsageSink();
+	const silence = limitModelSilence();
 	let streamFailure: { error: unknown } | undefined;
 	let failure: { error: unknown } | undefined;
 	let text = '';
@@ -211,6 +184,7 @@ async function streamReply(ctx: ConvexActionCtx, args: ReplyArgs): Promise<Strea
 			ctx,
 			{ threadId: args.threadId, userId: args.userId },
 			{
+				...silence.callOptions,
 				promptMessageId: args.promptMessageId,
 				prepareStep: prepareToolErrorRedactionStep,
 				experimental_transform: toolErrorRedactionTransform,
@@ -228,8 +202,14 @@ async function streamReply(ctx: ConvexActionCtx, args: ReplyArgs): Promise<Strea
 		if (!failure) text = await result.text;
 	} catch (error) {
 		failure = { error };
+	} finally {
+		silence.stop();
 	}
 	return { failure, text, models: sink.collect() };
+}
+
+async function reportFailure(ctx: ConvexActionCtx, args: ReplyArgs): Promise<void> {
+	await ctx.runMutation(internal.aiChat.replies.tellFailure, turnOf(args));
 }
 
 async function storeReplyPreview(ctx: ConvexActionCtx, args: ReplyArgs, text: string) {
@@ -254,19 +234,13 @@ export default GroupImpl.make(messages).pipe(
 			Effect.gen(function* () {
 				const ctx = yield* ActionCtx;
 				const turn = yield* Effect.promise(() => startTurn(ctx, args));
-				if (turn.kind === 'settled') return null;
+				if (turn === 'settled') return null;
 
 				const reply = yield* Effect.promise(() => streamReply(ctx, args));
 				const usage = { feature: 'ai_chat' as const, userId: args.userId, threadId: args.threadId };
 				if (reply.failure) {
-					yield* Effect.promise(() => refundCounted(args, turn.usageCounted));
 					yield* recordAiUsage({ ...usage, status: 'error', models: reply.models });
-					yield* Effect.promise(() =>
-						saveTerminalNotice(ctx, args, {
-							content: "This reply couldn't be generated.",
-							notice: AI_CHAT_GENERATION_FAILED_NOTICE
-						})
-					);
+					yield* Effect.promise(() => reportFailure(ctx, args));
 					return yield* Effect.die(reply.failure.error);
 				}
 
@@ -344,10 +318,17 @@ export default GroupImpl.make(messages).pipe(
 				);
 
 				const scheduler = yield* Scheduler;
-				yield* scheduler.runAfter(Duration.zero, refs.internal.aiChat.messages.createAIResponse, {
-					threadId: args.threadId,
-					promptMessageId: saved.messageId,
-					userId
+				const turn = { threadId: args.threadId, promptMessageId: saved.messageId };
+				const jobId = yield* scheduler.runAfter(
+					Duration.zero,
+					refs.internal.aiChat.messages.createAIResponse,
+					{ ...turn, userId }
+				);
+				yield* Effect.promise(() => openReply(ctx, record, { ...turn, jobId }));
+				yield* scheduler.runAfter(REPLY_CHECK_DELAY, refs.internal.aiChat.replies.check, {
+					...turn,
+					jobId,
+					checksLeft: REPLY_CHECKS
 				});
 				if (isFirstMessage && args.prompt.trim().length > 0) {
 					yield* scheduler.runAfter(

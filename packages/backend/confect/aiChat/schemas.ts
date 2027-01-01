@@ -77,6 +77,19 @@ export const AIResponseArgsSchema = Schema.Struct({
 	userId: Schema.optional(Schema.String)
 });
 
+export const ReplyTurnSchema = Schema.Struct({
+	threadId: Schema.String,
+	promptMessageId: Schema.String
+});
+
+export const ReplyWatchArgsSchema = Schema.Struct({
+	...ReplyTurnSchema.fields,
+	jobId: Id('_scheduled_functions'),
+	checksLeft: Schema.Number
+});
+
+export const ReplyRefundArgsSchema = Schema.Struct({ userId: Schema.String });
+
 export const MessageListArgsSchema = Schema.Struct({
 	threadId: Schema.String,
 	paginationOpts: PaginationOpts,

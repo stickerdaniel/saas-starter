@@ -21,6 +21,7 @@ const rateLimiterComponent = await preloadComponent.rateLimiter();
 const MESSAGE_BURST = 5;
 const DAY = 24 * 60 * 60 * 1000;
 const REPLY = 'aiChat/messages:createAIResponse';
+const REPLY_WATCH = 'aiChat/replies:check';
 const TITLE = 'aiChat/titles:generateThreadTitle';
 
 const harness = () => {
@@ -339,10 +340,16 @@ describe('aiChat/messages access', () => {
 		const { receipts, jobs, warm } = await effects(t);
 		expect(receipts).toEqual([userId, userId]);
 		expect(warm).toEqual([]);
+		const watchOf = ({ messageId }: { messageId: string }) => ({
+			name: REPLY_WATCH,
+			args: expect.objectContaining({ threadId, promptMessageId: messageId })
+		});
 		expect(jobs).toEqual([
 			{ name: REPLY, args: { threadId, promptMessageId: first.messageId, userId } },
+			watchOf(first),
 			{ name: TITLE, args: { threadId, prompt: 'First question', userId } },
-			{ name: REPLY, args: { threadId, promptMessageId: second.messageId, userId } }
+			{ name: REPLY, args: { threadId, promptMessageId: second.messageId, userId } },
+			watchOf(second)
 		]);
 		await expect(
 			caller.query(api.aiChat.messages.listMessages, {
