@@ -27,14 +27,16 @@ import * as Flag from 'effect/cli/Flag';
 import * as v from 'valibot';
 import { isPortAvailable, resolveTestPort } from './dev-ports';
 import { ATTACHMENT_FIXTURE, SEEDED_QUESTION, showsEveryFile } from '../e2e/properties/seed';
-import { LOCAL_SEEDED_ADMIN } from '@repo/backend/scripts/local-convex-env.ts';
+import {
+	LOCAL_SEEDED_ADMIN,
+	localConvexStartupBudget
+} from '@repo/backend/scripts/local-convex-env.ts';
 import { handler, runCli } from './process/cli';
 import { runCommand, type CommandResult, type CommandSpec } from './process/command-runner';
 import { testBackendUrlFile } from './test-backend-url';
 
 const READY_PATH = '/en';
 const DEFAULT_LIMIT_SECONDS = 180;
-const READY_DEADLINE_MS = 300_000;
 const BOMBADIL_SLACK_MS = 60_000;
 const DEPLOY_TIMEOUT_MS = '300000';
 const SCREENSHOT_STATES = 20;
@@ -70,6 +72,9 @@ const TraceStateSchema = v.object({
 
 export type TraceState = v.InferOutput<typeof TraceStateSchema>;
 
+/** The last line of a trace whose time limit ended an action before its state. */
+const CutOffActionSchema = v.object({ error: v.object({ kind: v.literal('time_limit') }) });
+
 const CELLS = {
 	reportedClientErrors: v.array(v.string()),
 	place: v.object({ path: v.string(), open: v.boolean(), document: v.number() }),
@@ -81,8 +86,9 @@ const CELLS = {
 	viewport: v.number()
 };
 
-export function parseTraceLine(line: string): TraceState {
-	return v.parse(TraceStateSchema, JSON.parse(line));
+export function parseTraceLine(line: string): TraceState | null {
+	const record: unknown = JSON.parse(line);
+	return v.is(CutOffActionSchema, record) ? null : v.parse(TraceStateSchema, record);
 }
 
 export type RecordedViolation = { state: number; second: number; property: string; text: string };
@@ -668,6 +674,18 @@ async function signInAndSeed(origin: string, cwd: string, signal: AbortSignal) {
 	return cookies;
 }
 
+/** The environment of the run's own stack, and how long the run waits for it. */
+export function localStack(env: NodeJS.ProcessEnv, port: number) {
+	const stackEnv = {
+		RESET_LOCAL_BACKEND: 'true',
+		LOCAL_CONVEX_DEPLOY_TIMEOUT_MS: env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS ?? DEPLOY_TIMEOUT_MS,
+		TEST_VITE_PORT: String(port),
+		CI: undefined,
+		PORTLESS_SITE_URL: undefined
+	};
+	return { env: stackEnv, readyDeadlineMs: localConvexStartupBudget({ ...env, ...stackEnv }) };
+}
+
 type Readiness = {
 	backendSeconds: number | null;
 	firstPageRequestSeconds: number | null;
@@ -679,6 +697,7 @@ async function waitForSurface(
 	url: string,
 	cookies: readonly string[],
 	signal: AbortSignal,
+	deadlineMs: number,
 	readiness: Readiness
 ) {
 	const started = performance.now();
@@ -688,7 +707,7 @@ async function waitForSurface(
 				? { cookie: cookies.map((cookie) => cookieParts(cookie).pair).join('; ') }
 				: {},
 		redirect: 'manual',
-		signal: AbortSignal.any([signal, AbortSignal.timeout(READY_DEADLINE_MS)])
+		signal: AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)])
 	}).catch(() => null);
 	if (signal.aborted) throw new HarnessFailure('interrupted', 'the run was interrupted');
 	if (response?.status !== 200) {
@@ -702,11 +721,12 @@ async function waitUntilReady(
 	cwd: string,
 	stack: Promise<CommandResult>,
 	signal: AbortSignal,
+	deadlineMs: number,
 	readiness: Readiness
 ) {
 	const started = performance.now();
 	const elapsed = () => Number(((performance.now() - started) / 1000).toFixed(1));
-	const deadline = AbortSignal.any([signal, AbortSignal.timeout(READY_DEADLINE_MS)]);
+	const deadline = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
 	let stackEnded = false;
 	const ended = () => {
 		stackEnded = true;
@@ -727,7 +747,9 @@ async function waitUntilReady(
 	}
 	throw new HarnessFailure(
 		signal.aborted ? 'interrupted' : 'stack-start',
-		'the stack was not ready'
+		stackEnded
+			? 'the stack ended before it was ready, see stack.log'
+			: `the stack was not ready after ${deadlineMs / 1000} s; LOCAL_CONVEX_DEPLOY_TIMEOUT_MS=<ms> lengthens the wait`
 	);
 }
 
@@ -793,7 +815,8 @@ async function readStates(file: string): Promise<TraceState[]> {
 	if (!existsSync(file)) return [];
 	const states: TraceState[] = [];
 	for await (const line of createInterface({ input: createReadStream(file) })) {
-		if (line.trim() !== '') states.push(parseTraceLine(line));
+		const state = line.trim() === '' ? null : parseTraceLine(line);
+		if (state) states.push(state);
 	}
 	return states;
 }
@@ -874,22 +897,23 @@ async function explore(options: PropertyRun): Promise<number> {
 			cwd = await preparePlantTree(root, checkout, plant.name, interrupt.signal, tree);
 		}
 
+		const { env, readyDeadlineMs } = localStack(process.env, port);
 		stack = runCommand({
 			command: 'bun',
 			args: ['run', 'dev:test'],
 			cwd,
-			env: {
-				RESET_LOCAL_BACKEND: 'true',
-				LOCAL_CONVEX_DEPLOY_TIMEOUT_MS: DEPLOY_TIMEOUT_MS,
-				TEST_VITE_PORT: String(port),
-				CI: undefined,
-				PORTLESS_SITE_URL: undefined
-			},
+			env,
 			signal: AbortSignal.any([interrupt.signal, stackControl.signal])
 		});
-		await waitUntilReady(origin, cwd, stack, interrupt.signal, readiness);
+		await waitUntilReady(origin, cwd, stack, interrupt.signal, readyDeadlineMs, readiness);
 		const cookies = surface.signsIn ? await signInAndSeed(origin, cwd, interrupt.signal) : [];
-		await waitForSurface(`${origin}${surface.start}`, cookies, interrupt.signal, readiness);
+		await waitForSurface(
+			`${origin}${surface.start}`,
+			cookies,
+			interrupt.signal,
+			readyDeadlineMs,
+			readiness
+		);
 
 		const trace = path.join(runDir, 'run.trace');
 		if (surface.attachesFiles)

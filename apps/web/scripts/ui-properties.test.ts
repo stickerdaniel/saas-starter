@@ -22,6 +22,7 @@ import {
 	bombadilHeading,
 	browserEnv,
 	classifyRun,
+	localStack,
 	missingBrowser,
 	parseTraceLine,
 	PLANTS,
@@ -164,8 +165,18 @@ const violation = (state: number, property: string, text = '"none"') => ({
 
 describe('summarizeTrace', () => {
 	it('reads a recorded trace line', () => {
-		const summary = summarize([parseTraceLine(RECORDED_LINE)]);
+		const summary = summarize([parseTraceLine(RECORDED_LINE)!]);
 		expect(summary).toMatchObject({ states: 1, onSurfaceShare: 1, missingCells: [] });
+	});
+
+	it('reads no state from the action that the time limit cut off', () => {
+		const cutOff = {
+			action: { SetFileInputFiles: { selector: 'input[type="file"]', files: ['/tmp/file.txt'] } },
+			action_template_key: 'f5a386f64f66a39f',
+			error: { kind: 'time_limit' }
+		};
+		expect(parseTraceLine(JSON.stringify(cutOff))).toBeNull();
+		expect(() => parseTraceLine(JSON.stringify({ ...cutOff, error: { kind: 'other' } }))).toThrow();
 	});
 
 	it('counts actions on the surface, launcher toggles and typed texts', () => {
@@ -789,6 +800,19 @@ async function earlyFailure(testPort: string, args: readonly string[] = []) {
 		rmSync(runDir, { recursive: true });
 	}
 }
+
+describe('the wait for the stack of a run', () => {
+	it('outlasts the start and the deploy of the local backend', () => {
+		const { env, readyDeadlineMs } = localStack({}, 4173);
+		expect(readyDeadlineMs).toBeGreaterThan(60_000 + Number(env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS));
+	});
+
+	it('grows with the deploy time a developer allows', () => {
+		const { env, readyDeadlineMs } = localStack({ LOCAL_CONVEX_DEPLOY_TIMEOUT_MS: '900000' }, 4173);
+		expect(env.LOCAL_CONVEX_DEPLOY_TIMEOUT_MS).toBe('900000');
+		expect(readyDeadlineMs).toBeGreaterThan(60_000 + 900_000);
+	});
+});
 
 describe('the browser of a run', () => {
 	const suffix = process.platform === 'win32' ? '.exe' : '';

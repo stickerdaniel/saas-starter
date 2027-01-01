@@ -19,13 +19,16 @@ export {
 } from './chat.ts';
 import { ATTACHMENT_FIXTURE, SEEDED_QUESTION } from './seed.ts';
 
+// A click on a link before hydration loads the page anew instead of navigating in the client.
+const hydrated = extract((state) => state.document.documentElement.hasAttribute('data-hydrated'));
+
 const staysOnAdminSupport = clicks.filter((action) => {
 	if (!isAction(action, 'Click')) return true;
 	const { id, tag, href, testId } = action.Click.fingerprint;
 	// The user menu and the marketing header hold Log out, which ends the session the run signed in with.
 	if (id === 'user-menu-trigger' || testId === 'logout-button' || testId === 'marketing-nav-logout')
 		return false;
-	return tag !== 'a' || (href !== null && href.includes('/admin/support'));
+	return tag !== 'a' || (hydrated.current && href !== null && href.includes('/admin/support'));
 });
 
 const threadRows = staysOnAdminSupport.filter(
