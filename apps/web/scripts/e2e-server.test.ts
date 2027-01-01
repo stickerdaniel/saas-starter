@@ -122,13 +122,13 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 		}
 	});
 
-	it.skipIf(process.platform === 'win32')(
-		'stays silent when Playwright stops the server',
-		async () => {
+	it.skipIf(process.platform === 'win32').each([0, 1])(
+		'stays silent when Playwright stops the server and it exits with code %i',
+		async (exitCode) => {
 			const server = start(`
 			process.on('SIGINT', () => {
 				require('node:fs').writeFileSync('stopped', '');
-				process.exit(0);
+				process.exit(${exitCode});
 			});
 			setInterval(() => {}, 1_000);
 			console.log(${JSON.stringify(READY)});`);
@@ -136,9 +136,50 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 			await server.stopWhileStalled();
 			const { code, stdout, stderr } = await server.ended;
 
+			expect(code).toBe(exitCode);
+			expect(stdout + stderr).toBe('');
+			expect(server.recorded()).toBeUndefined();
+		}
+	);
+
+	/** Exits with `code`, and the starter gets its signal later. */
+	const exitBeforeSignal = (code: number, seconds = 1, stdio = 'ignore') => `
+		const signalLater = ['-c', 'sleep ${seconds}; kill -INT "$0"; sleep 1', String(process.ppid)];
+		require('node:child_process').spawn('sh', signalLater, { detached: true, stdio: '${stdio}' });
+		process.exit(${code});`;
+
+	it.skipIf(process.platform === 'win32')(
+		'stays silent when the signal arrives after the exit it caused',
+		async () => {
+			const server = start(exitBeforeSignal(0));
+			const { code, stdout, stderr } = await server.ended;
+
 			expect(code).toBe(0);
 			expect(stdout + stderr).toBe('');
 			expect(server.recorded()).toBeUndefined();
+		}
+	);
+
+	it.skipIf(process.platform === 'win32')(
+		'reports a crash right before Playwright stops the server',
+		async () => {
+			const server = start(exitBeforeSignal(3));
+			const { code, stderr } = await server.ended;
+
+			expect(code).toBe(3);
+			expect(stderr).toContain('The test server exited with code 3');
+			expect(server.recorded()).toBe('The test server exited with code 3');
+		}
+	);
+
+	it.skipIf(process.platform === 'win32')(
+		'reports a crash when the stop arrives while a left process holds the output open',
+		async () => {
+			const server = start(exitBeforeSignal(3, 0.2, 'inherit'));
+			const { code } = await server.ended;
+
+			expect(code).toBe(3);
+			expect(server.recorded()).toBe('The test server exited with code 3');
 		}
 	);
 });

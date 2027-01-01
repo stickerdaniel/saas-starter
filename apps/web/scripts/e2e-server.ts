@@ -15,6 +15,7 @@ import {
 
 const SHOWN_LINES = 40;
 const LAST_OUTPUT_MS = 500;
+const LATE_SIGNAL_MS = 2_000;
 
 /**
  * Runs the server of a local Playwright run. Playwright prints its stderr as it comes. Its stdout
@@ -55,8 +56,8 @@ async function superviseServer(
 	clearTestBackendExit(cwd);
 
 	// Playwright signals the whole process group, so the server has the signal already.
-	let stopping = false;
-	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => (stopping = true));
+	const stop = new AbortController();
+	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => stop.abort());
 
 	const lastLines: string[] = [];
 	const server = spawn(file, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -76,11 +77,16 @@ async function superviseServer(
 		code: number | null;
 		signal: NodeJS.Signals | null;
 	}>((resolve) => server.once('exit', (code, signal) => resolve({ code, signal })));
+	// Bun can take a signal on another thread, so the exit can arrive before the signal that caused it.
+	// A running server ends a stop with code 0 or by the signal itself. A stop during its start can end
+	// with another code, and one turn of the event loop takes the signal that waits beside the exit.
+	const mayBeStopped = code === 0 || signal === 'SIGINT' || signal === 'SIGTERM';
+	const wait = mayBeStopped ? LATE_SIGNAL_MS : 0;
+	await sleep(wait, undefined, { signal: stop.signal }).catch(() => undefined);
+	const stopped = stop.signal.aborted;
 	// A process the server left behind can hold its output open.
 	await Promise.race([closed, sleep(LAST_OUTPUT_MS)]);
-	// When both arrive at once, the exit of the server can come before the signal that caused it.
-	await sleep(0);
-	if (stopping) return code ?? 0;
+	if (stopped) return code ?? 0;
 
 	const exit = `The test server exited with ${signal ? `signal ${signal}` : `code ${code}`}`;
 	const log = path.relative(cwd, logFile);
