@@ -8,7 +8,7 @@ import type { FounderWelcomeConfig } from '../admin/founderWelcome/queries';
 import { MutationCtx } from '../_generated/services';
 import { hasUsablePassword } from '../credentialAccounts';
 import { requireEnv } from '../env';
-import { t } from '../i18n/translations';
+import { extractLocaleFromUrl, t } from '../i18n/translations';
 import { shouldSendNotification } from '../support/notificationPreferences';
 import { withPasswordLinkPurpose } from '../utils/passwordLinkPurpose';
 import { isClosed } from '../account/lifecycle';
@@ -64,7 +64,9 @@ export default GroupImpl.make(send).pipe(
 					}
 					if (yield* Effect.promise(() => isClosedAccount(ctx, supportThread.userId))) return null;
 
-					const locale = yield* Effect.promise(() => getLocaleForEmail(ctx, email));
+					const locale = supportThread.pageUrl
+						? extractLocaleFromUrl(supportThread.pageUrl)
+						: yield* Effect.promise(() => getLocaleForEmail(ctx, email));
 					const siteUrl = requireEnv('SITE_URL', { feature: 'email deep links' });
 					const deepLink = buildSupportDeepLink(pageUrl, siteUrl, threadId);
 					const { html, text } = renderAdminReplyNotificationEmail(
