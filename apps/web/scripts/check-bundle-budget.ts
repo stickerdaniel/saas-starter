@@ -234,6 +234,29 @@ export function skippedSizesMessage(build: string[], budget: string[]): string {
 	return `Sizes not compared, because public variables change the client code. To compare them with ${BUDGET_FILE}, ${steps.join(' and ')} in the shell or in apps/web/.env.local and build again. See docs/development.md, "Local Production Build".`;
 }
 
+export function recordBudget(
+	{ unsetPublicEnv, measures, lazyChunks }: MeasuredBuild,
+	previous?: BundleBudget
+): { budget: BundleBudget } | { refused: string } {
+	if (previous && !sameConfiguration(unsetPublicEnv, previous.unsetPublicEnv)) {
+		return {
+			refused: `Wrote nothing. ${skippedSizesMessage(unsetPublicEnv, previous.unsetPublicEnv)} To record the sizes of another configuration, delete ${BUDGET_FILE} first.`
+		};
+	}
+	return {
+		budget: {
+			unsetPublicEnv,
+			allowance: { marketing: 1_024, app: 40_960, lazyChunk: 16_384, ...previous?.allowance },
+			routes: Object.fromEntries(
+				measures
+					.toSorted((a, b) => a.id.localeCompare(b.id))
+					.map(({ id, initial, lazy }) => [id, { initial, lazy }])
+			),
+			lazyChunks: Object.fromEntries(lazyChunks.map(({ name, lazy }) => [name, { lazy }]))
+		}
+	};
+}
+
 interface KitManifest {
 	client: { start: string; app: string };
 	routes: Array<{ id: string; page: { layouts: Array<number | undefined>; leaf: number } | null }>;
@@ -279,17 +302,12 @@ if (import.meta.main) {
 		const previous: BundleBudget | undefined = fs.existsSync(budgetPath)
 			? JSON.parse(fs.readFileSync(budgetPath, 'utf8'))
 			: undefined;
-		const budget: BundleBudget = {
-			unsetPublicEnv: build.unsetPublicEnv,
-			allowance: { marketing: 1_024, app: 40_960, lazyChunk: 16_384, ...previous?.allowance },
-			routes: Object.fromEntries(
-				build.measures
-					.toSorted((a, b) => a.id.localeCompare(b.id))
-					.map(({ id, initial, lazy }) => [id, { initial, lazy }])
-			),
-			lazyChunks: Object.fromEntries(build.lazyChunks.map(({ name, lazy }) => [name, { lazy }]))
-		};
-		fs.writeFileSync(budgetPath, `${JSON.stringify(budget, null, '\t')}\n`);
+		const recorded = recordBudget(build, previous);
+		if ('refused' in recorded) {
+			console.error(`[check-bundle-budget] ${recorded.refused}`);
+			process.exit(1);
+		}
+		fs.writeFileSync(budgetPath, `${JSON.stringify(recorded.budget, null, '\t')}\n`);
 		console.log(`[check-bundle-budget] Wrote ${build.measures.length} routes to ${BUDGET_FILE}.`);
 	} else {
 		const budget: BundleBudget = JSON.parse(fs.readFileSync(budgetPath, 'utf8'));
