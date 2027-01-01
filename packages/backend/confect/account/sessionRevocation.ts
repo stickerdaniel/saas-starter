@@ -96,11 +96,13 @@ export async function revokeSession(
 }
 
 /**
- * Deletes up to one batch of a user's sessions created at or before the cutoff,
- * revokes their OAuth tokens, and schedules the next batch in the same
- * transaction when more remain.
+ * Deletes up to one batch of a user's sessions created at or before the cutoff
+ * and up to one of those in which the user impersonates others, revokes their
+ * OAuth tokens, and schedules the next batch in the same transaction when more
+ * remain.
  */
 export async function revokeSessionBatch(ctx: MutationCtx, revocation: SessionRevocation) {
+	const onDeleteHandle = await createFunctionHandle(internal.auth.onDelete);
 	const { ids, isDone } = await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
 		input: {
 			model: 'session',
@@ -113,8 +115,21 @@ export async function revokeSessionBatch(ctx: MutationCtx, revocation: SessionRe
 			]
 		},
 		paginationOpts: { cursor: null, numItems: SESSION_REVOCATION_BATCH },
-		onDeleteHandle: await createFunctionHandle(internal.auth.onDelete)
+		onDeleteHandle
 	});
-	await revokeTokensOfSessions(ctx, ids);
-	if (!isDone) await ctx.scheduler.runAfter(0, internal.auth.revokeSessions, revocation);
+	const impersonations = await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+		input: {
+			model: 'session',
+			where: [
+				{ field: 'impersonatedBy', operator: 'eq', value: revocation.userId },
+				{ field: 'createdAt', operator: 'lte', value: revocation.createdAtOrBefore }
+			]
+		},
+		paginationOpts: { cursor: null, numItems: SESSION_REVOCATION_BATCH },
+		onDeleteHandle
+	});
+	await revokeTokensOfSessions(ctx, [...ids, ...impersonations.ids]);
+	if (!isDone || !impersonations.isDone) {
+		await ctx.scheduler.runAfter(0, internal.auth.revokeSessions, revocation);
+	}
 }

@@ -29,8 +29,8 @@ const addSession = (t: Harness, userId: string, fields: Record<string, unknown> 
 	});
 };
 
-async function signedIn(t: Harness) {
-	const user = await createUser(t);
+async function signedIn(t: Harness, fields: Parameters<typeof createUser>[1] = {}) {
+	const user = await createUser(t, fields);
 	const session = await createSession(t, user.id);
 	return {
 		userId: user.id,
@@ -61,6 +61,18 @@ describe('the devices of an account', () => {
 			{ sessionId: phone, userAgent: PHONE, lastUsedAt: now + HOUR, isCurrent: false },
 			{ sessionId: old, userAgent: null, lastUsedAt: now - 72 * HOUR, isCurrent: false }
 		]);
+	});
+
+	it('reads the newest sessions of an account with more than it shows', async () => {
+		const t = harness();
+		const { userId, caller } = await signedIn(t);
+		for (let count = 0; count < 100; count++) await addSession(t, userId);
+		const newest = await addSession(t, userId);
+
+		const devices = await caller.query(api.account.devices.list, {});
+
+		expect(devices).toHaveLength(100);
+		expect(devices.map((device) => device.sessionId)).toContain(newest);
 	});
 
 	it('leaves out ended sessions, impersonations and other accounts', async () => {
@@ -127,6 +139,19 @@ describe('signing out a device', () => {
 
 		expect(await sessionIds(t, userId)).toEqual([sessionId]);
 		expect(await sessionIds(t, stranger.userId)).toEqual([stranger.sessionId]);
+	});
+
+	it('ends the sessions in which the admin impersonates others', async () => {
+		const t = harness();
+		const admin = await signedIn(t, { role: 'admin' });
+		const member = await createUser(t);
+		const own = await createSession(t, member.id);
+		await createSession(t, member.id, { impersonatedBy: admin.userId });
+
+		await admin.caller.mutation(api.account.devices.signOutOthers, {});
+
+		expect(await sessionIds(t, member.id)).toEqual([own.id]);
+		expect(await sessionIds(t, admin.userId)).toEqual([admin.sessionId]);
 	});
 
 	it('refuses an admin who impersonates the member', async () => {

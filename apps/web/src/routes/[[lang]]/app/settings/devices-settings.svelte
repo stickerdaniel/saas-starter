@@ -54,7 +54,8 @@
 
 	async function end(devices: Device[], request: () => Promise<SignOutResult>) {
 		pending = true;
-		signedOut = [...signedOut, ...devices];
+		const ids = new Set(devices.map((device) => device.sessionId));
+		signedOut = [...signedOut.filter((device) => !ids.has(device.sessionId)), ...devices];
 		try {
 			const result = await request();
 			if (result.ok) list?.focus();
@@ -74,6 +75,13 @@
 	async function signOutOthers() {
 		await end(others, () => client.mutation(api.account.devices.signOutOthers, {}));
 		asking = false;
+	}
+
+	// The button that opened the dialog is gone once no other device is left.
+	function focusList(event: Event) {
+		if (others.length > 0) return;
+		event.preventDefault();
+		list?.focus();
 	}
 </script>
 
@@ -133,7 +141,7 @@
 				<T keyName="settings.security.devices.loading" />
 			</p>
 		{:else}
-			<div bind:this={list} tabindex={-1} class="space-y-4 outline-none">
+			<div bind:this={list} tabindex="-1" class="space-y-4 outline-none">
 				<Item.Group class="gap-2">
 					{#each rows as device (device.sessionId)}
 						{@render row(device)}
@@ -164,7 +172,7 @@
 		}
 	}
 >
-	<AlertDialog.Content>
+	<AlertDialog.Content onCloseAutoFocus={focusList}>
 		<AlertDialog.Header>
 			<AlertDialog.Title><T keyName="settings.security.devices.confirm_title" /></AlertDialog.Title>
 			<AlertDialog.Description>

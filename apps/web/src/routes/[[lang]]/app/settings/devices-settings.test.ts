@@ -57,6 +57,10 @@ const button = (name: string, root: ParentNode = document) => {
 	return found;
 };
 
+const focusHoldsList = () =>
+	document.activeElement !== document.body &&
+	document.activeElement?.querySelectorAll('[data-slot="item"]').length === 3;
+
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'], now: NOW });
 	mutation.mockReset();
@@ -104,6 +108,7 @@ describe('devices settings', () => {
 		);
 		expect(() => button('Sign out Safari on iPhone')).toThrow();
 		expect(toastError).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(focusHoldsList()).toBe(true));
 	});
 
 	it('keeps the device signed in and reports a failed call', async () => {
@@ -116,6 +121,22 @@ describe('devices settings', () => {
 		);
 		expect(rows()[1]).toBe('Safari on iPhone: Last used today');
 		await vi.waitFor(() => expect(button('Sign out Safari on iPhone').disabled).toBe(false));
+	});
+
+	it('signs the device out on a second try', async () => {
+		mutation.mockRejectedValueOnce(new Error('offline'));
+		button('Sign out Safari on iPhone').click();
+		await vi.waitFor(() => expect(toastError).toHaveBeenCalled());
+		await vi.waitFor(() => expect(button('Sign out Safari on iPhone').disabled).toBe(false));
+		mutation.mockImplementation(async (_reference, { sessionId }) => {
+			liveDevices.data = liveDevices.data.filter((live) => live.sessionId !== sessionId);
+			return { ok: true };
+		});
+
+		button('Sign out Safari on iPhone').click();
+
+		await vi.waitFor(() => expect(rows()[1]).toBe('Safari on iPhone: Signed out just now'));
+		expect(rows()).toHaveLength(3);
 	});
 
 	it('offers no sign-out to an admin who impersonates the member', async () => {
@@ -155,5 +176,6 @@ describe('devices settings', () => {
 		);
 		await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
 		expect(() => button('Sign out everywhere else')).toThrow();
+		await vi.waitFor(() => expect(focusHoldsList()).toBe(true));
 	});
 });

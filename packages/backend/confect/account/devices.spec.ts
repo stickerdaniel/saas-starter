@@ -5,7 +5,7 @@ import RequireUser from '../middleware/RequireUser.spec';
 const Device = Schema.Struct({
 	sessionId: Schema.String,
 	userAgent: Schema.NullOr(Schema.String),
-	/** Better Auth renews a session at most once a day, so this is exact to the day. */
+	/** Better Auth renews a session once its last renewal is a day old, so this can lag a day. */
 	lastUsedAt: Schema.Number,
 	isCurrent: Schema.Boolean
 });
