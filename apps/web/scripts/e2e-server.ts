@@ -80,8 +80,12 @@ async function superviseServer(
 	// A process the server left behind can hold its output open.
 	await Promise.race([closed, sleep(LAST_OUTPUT_MS)]);
 	// Bun can take a signal on another thread, so the exit can arrive before the signal that caused it.
-	const stopped = await sleep(LATE_SIGNAL_MS, false, { signal: stop.signal }).catch(() => true);
-	if (stopped) return code ?? 0;
+	// A stopped server ends with code 0 or by the signal itself; any other end is a crash.
+	const mayBeStopped = code === 0 || signal === 'SIGINT' || signal === 'SIGTERM';
+	if (mayBeStopped && !stop.signal.aborted) {
+		await sleep(LATE_SIGNAL_MS, undefined, { signal: stop.signal }).catch(() => undefined);
+	}
+	if (stop.signal.aborted) return code ?? 0;
 
 	const exit = `The test server exited with ${signal ? `signal ${signal}` : `code ${code}`}`;
 	const log = path.relative(cwd, logFile);

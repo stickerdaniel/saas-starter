@@ -142,18 +142,33 @@ describe('runTestServer', { timeout: 60_000 }, () => {
 		}
 	);
 
+	/** Exits with `code`, and the starter gets its signal 1 s later. */
+	const exitBeforeSignal = (code: number) => `
+		const signalLater = ['-c', 'sleep 1; kill -INT "$0"', String(process.ppid)];
+		require('node:child_process').spawn('sh', signalLater, { detached: true, stdio: 'ignore' });
+		process.exit(${code});`;
+
 	it.skipIf(process.platform === 'win32')(
 		'stays silent when the signal arrives after the exit it caused',
 		async () => {
-			const server = start(`
-			const signalLater = ['-c', 'sleep 0.1; kill -INT "$0"', String(process.ppid)];
-			require('node:child_process').spawn('sh', signalLater, { detached: true, stdio: 'ignore' });
-			process.exit(0);`);
+			const server = start(exitBeforeSignal(0));
 			const { code, stdout, stderr } = await server.ended;
 
 			expect(code).toBe(0);
 			expect(stdout + stderr).toBe('');
 			expect(server.recorded()).toBeUndefined();
+		}
+	);
+
+	it.skipIf(process.platform === 'win32')(
+		'reports a crash right before Playwright stops the server',
+		async () => {
+			const server = start(exitBeforeSignal(3));
+			const { code, stderr } = await server.ended;
+
+			expect(code).toBe(3);
+			expect(stderr).toContain('The test server exited with code 3');
+			expect(server.recorded()).toBe('The test server exited with code 3');
 		}
 	);
 });
