@@ -1,7 +1,7 @@
 import { FunctionImpl, GroupImpl } from '../_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { internal } from '../../convex/_generated/api';
+import { components, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import type { MutationCtx as ConvexMutationCtx } from '../../convex/_generated/server';
 import type { FounderWelcomeConfig } from '../admin/founderWelcome/queries';
@@ -9,7 +9,7 @@ import { MutationCtx } from '../_generated/services';
 import { hasUsablePassword } from '../credentialAccounts';
 import { requireEnv } from '../env';
 import { extractLocaleFromUrl, getValidLocale, t } from '../i18n/translations';
-import { shouldSendNotification } from '../support/notificationPreferences';
+import { notificationDelay } from '../support/notificationPreferences';
 import { withPasswordLinkPurpose } from '../utils/passwordLinkPurpose';
 import { isClosed } from '../account/lifecycle';
 import { checkFounderRecipient, readAuthUser } from './founderEmailConfig';
@@ -48,56 +48,78 @@ const skipWelcome = (
 
 export default GroupImpl.make(send).pipe(
 	Layer.provide([
-		FunctionImpl.make(
-			send,
-			'sendAdminReplyNotification',
-			({ supportThreadId, email, adminName, messagePreview, threadId, pageUrl }) =>
-				Effect.gen(function* () {
-					if (shouldSkipTestEmail('sendAdminReplyNotification', email)) return null;
-					if (!getReadyEmailConfiguration()) return null;
+		FunctionImpl.make(send, 'sendAdminReplyNotification', ({ supportThreadId }) =>
+			Effect.gen(function* () {
+				const ctx = yield* MutationCtx;
+				const supportThread = yield* Effect.promise(() =>
+					ctx.db.get('supportThreads', supportThreadId)
+				);
+				if (!supportThread?.pendingReplyMail) return null;
+				if (notificationDelay(supportThread.notificationSentAt) > 0) return null;
 
-					const ctx = yield* MutationCtx;
-					const supportThread = yield* Effect.promise(() =>
-						ctx.db.get('supportThreads', supportThreadId)
-					);
-					if (!supportThread || !shouldSendNotification(email, supportThread.notificationSentAt)) {
+				const { messageIds } = supportThread.pendingReplyMail;
+				const settle = (sent: { notificationSentAt?: number } = {}) =>
+					Effect.promise(async () => {
+						await ctx.db.patch('supportThreads', supportThreadId, {
+							...sent,
+							pendingReplyMail: undefined
+						});
 						return null;
-					}
-					if (yield* Effect.promise(() => isClosedAccount(ctx, supportThread.userId))) return null;
+					});
 
-					const locale = supportThread.pageUrl
-						? extractLocaleFromUrl(supportThread.pageUrl)
-						: yield* Effect.promise(() => getLocaleForEmail(ctx, email));
-					const siteUrl = requireEnv('SITE_URL', { feature: 'email deep links' });
-					const deepLink = buildSupportDeepLink(pageUrl, siteUrl, threadId);
-					const { html, text } = renderAdminReplyNotificationEmail(
-						adminName,
-						messagePreview,
-						deepLink,
-						locale
-					);
-					const emailConfiguration = getReadyEmailConfiguration();
-					if (!emailConfiguration) return null;
+				const email = supportThread.notificationEmail;
+				if (!email || supportThread.hasUnreadAdminReply !== true) return yield* settle();
+				if (shouldSkipTestEmail('sendAdminReplyNotification', email)) return yield* settle();
+				const emailConfiguration = getReadyEmailConfiguration();
+				if (!emailConfiguration) return yield* settle();
+				if (yield* Effect.promise(() => isClosedAccount(ctx, supportThread.userId))) {
+					return yield* settle();
+				}
 
-					yield* Effect.promise(() =>
-						resend.sendEmail(ctx, {
-							from: emailConfiguration.sender,
-							to: email,
-							subject: t(locale, 'email.subject.support_reply'),
-							html,
-							text,
-							headers: [
-								{ name: 'X-Email-Category', value: 'support' },
-								{ name: 'X-Email-Template', value: 'admin-reply' },
-								{ name: 'X-Thread-ID', value: threadId }
+				const messages = yield* Effect.promise(() =>
+					ctx.runQuery(components.agent.messages.getMessagesByIds, {
+						messageIds: [...messageIds]
+					})
+				);
+				const replies = messages.flatMap((message) =>
+					message
+						? [
+								{
+									adminName: message.agentName ?? 'Support',
+									text: message.text?.trim() ?? '',
+									hasAttachments: (message.fileIds?.length ?? 0) > 0
+								}
 							]
-						})
-					);
-					yield* Effect.promise(() =>
-						ctx.db.patch('supportThreads', supportThreadId, { notificationSentAt: Date.now() })
-					);
-					return null;
-				})
+						: []
+				);
+				if (replies.length === 0) return yield* settle();
+
+				const { pageUrl, threadId } = supportThread;
+				const locale = pageUrl
+					? extractLocaleFromUrl(pageUrl)
+					: yield* Effect.promise(() => getLocaleForEmail(ctx, email));
+				const siteUrl = requireEnv('SITE_URL', { feature: 'email deep links' });
+				const { html, text } = renderAdminReplyNotificationEmail(
+					{ replies, deepLink: buildSupportDeepLink(pageUrl, siteUrl, threadId) },
+					locale
+				);
+
+				yield* Effect.promise(() =>
+					resend.sendEmail(ctx, {
+						from: emailConfiguration.sender,
+						to: email,
+						subject: t(locale, 'email.subject.support_reply'),
+						html,
+						text,
+						headers: [
+							{ name: 'X-Email-Category', value: 'support' },
+							{ name: 'X-Email-Template', value: 'admin-reply' },
+							{ name: 'X-Thread-ID', value: threadId }
+						]
+					})
+				);
+				return yield* settle({ notificationSentAt: Date.now() });
+			})
 		),
 		FunctionImpl.make(send, 'sendEmailChange', ({ email, locale: pageLocale, ...change }) =>
 			Effect.gen(function* () {

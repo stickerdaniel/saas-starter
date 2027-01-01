@@ -641,7 +641,7 @@
 				"internal",
 				"query",
 				"7f3f856a82776c16",
-				"5a07723976f66035",
+				"f4ebe3d95a22fb8c",
 				{ "threadId": "required" }
 			],
 			"listLegacyNotificationClaims": [
@@ -696,7 +696,7 @@
 				"public",
 				"query",
 				"7f3f856a82776c16",
-				"25057c2aee97bf95",
+				"c8aa43bfd187c789",
 				{ "threadId": "required" }
 			],
 			"listAdmins": ["public", "query", "5151b7eb8536aa97", "eb954dfaf3d485de", {}],
@@ -725,7 +725,7 @@
 				"public",
 				"query",
 				"be2dcdbc6890cdad",
-				"8219c9f97217ef37",
+				"49ba71d0517795b8",
 				{
 					"filter": "required",
 					"paginationOpts": "optional",
@@ -1120,15 +1120,15 @@
 			"sendAdminReplyNotification": [
 				"internal",
 				"mutation",
-				"6d84d6756f0d3223",
+				"cff6a3090e6acf8f",
 				"bcde375ebd4cbacf",
 				{
-					"adminName": "required",
-					"email": "required",
-					"messagePreview": "required",
+					"adminName": "optional",
+					"email": "optional",
+					"messagePreview": "optional",
 					"pageUrl": "optional",
 					"supportThreadId": "required",
-					"threadId": "required"
+					"threadId": "optional"
 				}
 			],
 			"sendEmailChange": [

@@ -98,6 +98,12 @@ const rateLimitAlert: SupportRateLimitAlertEmailData = {
 	adminDashboardLink
 };
 
+const renderAdminReply = (text: string, adminName = 'Admin') =>
+	renderAdminReplyNotificationEmail({
+		replies: [{ adminName, text, hasAttachments: false }],
+		deepLink: 'https://example.com'
+	});
+
 // Every public renderer reads one generated module through the generated index, so a
 // template missing from that index cannot render here.
 const RENDERERS: RendererCase[] = [
@@ -199,7 +205,16 @@ const RENDERERS: RendererCase[] = [
 	{
 		name: 'renderAdminReplyNotificationEmail',
 		render: (locale) =>
-			renderAdminReplyNotificationEmail(markupName, messagePreview, deepLink, locale),
+			renderAdminReplyNotificationEmail(
+				{
+					replies: [
+						{ adminName: 'Ada', text: messagePreview, hasAttachments: true },
+						{ adminName: markupName, text: 'And one more thing', hasAttachments: false }
+					],
+					deepLink
+				},
+				locale
+			),
 		action: { href: deepLink, text: (s) => s.admin_reply.button },
 		// Replies go out from AUTH_EMAIL with no replyTo or inbound path, so the
 		// email itself must say that answering it does not reach the thread.
@@ -207,10 +222,11 @@ const RENDERERS: RendererCase[] = [
 			s.badge.support,
 			s.admin_reply.title,
 			fill(s.admin_reply.description, { adminName: markupName }),
+			s.admin_reply.attachments,
 			s.admin_reply.reply_hint,
 			s.admin_reply.footer
 		],
-		values: [messagePreview]
+		values: [messagePreview, 'And one more thing']
 	},
 	{
 		name: 'renderNewTicketAdminNotificationEmail',
@@ -455,12 +471,8 @@ describe('Email Template Rendering', () => {
 			expect(result.html).toContain('a=1&amp;b=2');
 		});
 
-		it('escapes quotes in messagePreview', () => {
-			const result = renderAdminReplyNotificationEmail(
-				'Admin',
-				'He said "hello"',
-				'https://example.com'
-			);
+		it('escapes quotes in an admin reply', () => {
+			const result = renderAdminReply('He said "hello"');
 			expect(result.html).toContain('&quot;hello&quot;');
 		});
 
@@ -470,11 +482,7 @@ describe('Email Template Rendering', () => {
 		});
 
 		it('escapes all special characters together', () => {
-			const result = renderAdminReplyNotificationEmail(
-				'<Admin>',
-				'Test & \'quotes\' "double"',
-				'https://example.com?x=1&y=2'
-			);
+			const result = renderAdminReply('Test & \'quotes\' "double"', '<Admin>');
 			expect(result.html).toContain('&lt;Admin&gt;');
 			expect(result.html).toContain('&amp;');
 			expect(result.html).toContain('&#39;quotes&#39;');
@@ -567,19 +575,15 @@ describe('Email Template Rendering', () => {
 		});
 
 		it('handles emoji in admin name', () => {
-			const result = renderAdminReplyNotificationEmail('Admin 👋', 'Hello!', 'https://example.com');
+			const result = renderAdminReply('Hello!', 'Admin 👋');
 			expect(result.html).toContain('Admin 👋');
 			expect(result.text).toContain('Admin 👋');
 		});
 
-		it('handles newlines in messagePreview', () => {
-			const result = renderAdminReplyNotificationEmail(
-				'Admin',
-				'Line 1\nLine 2',
-				'https://example.com'
-			);
-			expect(result.html).toBeDefined();
-			expect(result.text).toContain('Line 1');
+		it('keeps the line breaks of an admin reply', () => {
+			const result = renderAdminReply('Line 1\nLine 2');
+			expect(result.html).toContain('Line 1<br>Line 2');
+			expect(result.text).toContain('Line 1\nLine 2');
 		});
 
 		it('handles zero expiryMinutes', () => {

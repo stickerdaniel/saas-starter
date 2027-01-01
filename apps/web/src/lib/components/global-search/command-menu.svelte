@@ -18,6 +18,7 @@
 	import { DOCS_SEARCH_INDEX_PATH, docsPath } from '#lib/docs/urls.js';
 	import { DEFAULT_LANGUAGE } from '@repo/product-config/src/i18n/languages.ts';
 	import CornerDownLeftIcon from '@lucide/svelte/icons/corner-down-left';
+	import { useBillingPortal } from '#lib/components/billing/billing-portal.svelte.ts';
 	import CommandMenuItem from './command-menu-item.svelte';
 	import {
 		SEARCH_ROUTES,
@@ -25,6 +26,7 @@
 		type SearchRouteEntry,
 		type SearchRouteGroup
 	} from './search-routes';
+	import { matchesSettings, settingsTabs, type SettingsSearchId } from './settings-search';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
 	import { useGlobalSearchContext } from './context.svelte.ts';
 
@@ -41,6 +43,8 @@
 		heading: string;
 		items: MenuRouteItem[];
 	};
+
+	type SettingsItem = { id: SettingsSearchId; label: string; open: () => void };
 
 	type EffectiveAuthState = {
 		isAuthenticated: boolean;
@@ -118,7 +122,9 @@
 		return titleizeRouteFromHref(route.href);
 	}
 
-	const groupedRoutes = $derived.by(() => {
+	let search = $state('');
+
+	const routeGroups = $derived.by(() => {
 		const visibleRoutes = SEARCH_ROUTES.filter(isVisibleRoute);
 		const menuGroups: MenuGroup[] = [];
 
@@ -154,8 +160,48 @@
 		return menuGroups;
 	});
 
-	const DOCS_ITEM = 'docs-result';
-	let search = $state('');
+	function routeScore(heading: string, item: MenuRouteItem, terms: string[]): number {
+		const phrases = [heading, item.label, item.href, ...item.keywords];
+		const scores = terms.map((term) =>
+			Math.max(...phrases.map((phrase) => computeCommandScore(phrase, term)))
+		);
+		return Math.min(...scores);
+	}
+
+	const routeResults = $derived.by(() => {
+		const terms = search.split(/\s+/).filter(Boolean);
+		if (terms.length === 0) return routeGroups;
+		const ranked = routeGroups.flatMap((group) => {
+			const items = group.items
+				.map((item) => ({ item, score: routeScore(group.heading, item, terms) }))
+				.filter(({ score }) => score > 0)
+				.sort((a, b) => b.score - a.score);
+			const best = items[0];
+			return best
+				? [{ score: best.score, group: { ...group, items: items.map(({ item }) => item) } }]
+				: [];
+		});
+		return ranked.sort((a, b) => b.score - a.score).map(({ group }) => group);
+	});
+
+	const billingPortal = useBillingPortal();
+	const settingsResults = $derived.by(() => {
+		if (!effectiveAuth.isAuthenticated) return [];
+		const entries: SettingsItem[] = settingsTabs().map((tab) => ({
+			id: tab,
+			label: $t(`settings.tabs.${tab}`),
+			open: () => void goto(resolve(localizedHref(`/app/settings?tab=${tab}`)))
+		}));
+		if (billingPortal.isUsable) {
+			entries.push({
+				id: 'billing',
+				label: $t('app.user_menu.billing'),
+				open: () => void billingPortal.open()
+			});
+		}
+		return entries.filter(({ id, label }) => matchesSettings(id, label, search));
+	});
+
 	let docsIndex = $state.raw<DocsSearchPage[] | null>(null);
 	let docsRequested = false;
 
@@ -181,10 +227,7 @@
 		return result.section ? `${path}#${result.section.id}` : path;
 	}
 
-	/** Docs results arrive ranked by the docs search, so the menu keeps them as they are. */
-	function score(value: string, query: string, keywords?: string[]): number {
-		return keywords?.includes(DOCS_ITEM) ? 1 : computeCommandScore(value, query, keywords);
-	}
+	const isEmpty = $derived(settingsResults.length + docsResults.length + routeResults.length === 0);
 
 	function runCommand(command: () => unknown): void {
 		haptic.trigger('light');
@@ -204,7 +247,7 @@
 		</Dialog.Header>
 		<Command.Root
 			label={$t('search.command.dialog_title')}
-			filter={score}
+			shouldFilter={false}
 			class="h-auto min-h-0 flex-1 rounded-none bg-transparent"
 		>
 			<Command.Input placeholder={$t('search.command.input_placeholder')} bind:value={search} />
@@ -213,9 +256,29 @@
 				aria-label={$t('search.command.results_label')}
 				class="h-80 max-h-none min-h-0 scroll-pt-2 scroll-pb-1.5"
 			>
-				<Command.Empty class="py-12 text-center text-sm text-muted-foreground">
-					{$t('search.command.no_results')}
-				</Command.Empty>
+				{#if isEmpty}
+					<Command.Empty forceMount class="py-12 text-center text-sm text-muted-foreground">
+						{$t('search.command.no_results')}
+					</Command.Empty>
+				{/if}
+				{#if settingsResults.length > 0}
+					<Command.Group
+						heading={$t('settings.title')}
+						class="!p-0 [&_[data-command-group-heading]]:scroll-mt-16 [&_[data-command-group-heading]]:!p-3 [&_[data-command-group-heading]]:!pb-1"
+					>
+						{#each settingsResults as result (result.id)}
+							<CommandMenuItem
+								value="settings:{result.id}"
+								onSelect={() => {
+									runCommand(result.open);
+								}}
+							>
+								<ArrowRightIcon />
+								{result.label}
+							</CommandMenuItem>
+						{/each}
+					</Command.Group>
+				{/if}
 				{#if docsResults.length > 0}
 					<Command.Group
 						heading={$t('docs.label')}
@@ -224,7 +287,6 @@
 						{#each docsResults as result (result.slug)}
 							<CommandMenuItem
 								value="docs:{result.slug}"
-								keywords={[DOCS_ITEM]}
 								onSelect={() => {
 									runCommand(() => {
 										void goto(resolve(docsResultHref(result)));
@@ -240,7 +302,7 @@
 						{/each}
 					</Command.Group>
 				{/if}
-				{#each groupedRoutes as group (group.group)}
+				{#each routeResults as group (group.group)}
 					<Command.Group
 						heading={group.heading}
 						class="!p-0 [&_[data-command-group-heading]]:scroll-mt-16 [&_[data-command-group-heading]]:!p-3 [&_[data-command-group-heading]]:!pb-1"
@@ -248,7 +310,6 @@
 						{#each group.items as item (item.id)}
 							<CommandMenuItem
 								value={item.value}
-								keywords={item.keywords}
 								onSelect={() => {
 									runCommand(() => {
 										void goto(resolve(item.localizedUrl));

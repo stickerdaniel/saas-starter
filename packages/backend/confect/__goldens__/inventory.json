@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "c1555289120e0e94",
+	"digest": "8836a6a9bbc94ae4",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -156,6 +156,7 @@
 		"aiChat/titles": { "generateThreadTitle": ["internal", "action", "Convex", "Confect"] },
 		"aiUsage/record": { "insert": ["internal", "mutation", "Convex", "Confect"] },
 		"auth": {
+			"commitEmailChange": ["internal", "mutation", "Convex", "Confect"],
 			"commitPasswordChange": ["internal", "mutation", "Convex", "Confect"],
 			"completePasswordReset": ["internal", "mutation", "Convex", "Confect"],
 			"getAvailableOAuthProviders": ["public", "query", "Convex", "Confect"],
@@ -163,6 +164,7 @@
 			"onCreate": ["internal", "mutation", "Convex", "Convex"],
 			"onDelete": ["internal", "mutation", "Convex", "Convex"],
 			"onUpdate": ["internal", "mutation", "Convex", "Convex"],
+			"requestEmailChange": ["internal", "mutation", "Convex", "Confect"],
 			"revokeSessionTokens": ["internal", "mutation", "Convex", "Confect"],
 			"revokeSessions": ["internal", "mutation", "Convex", "Confect"]
 		},
@@ -170,7 +172,8 @@
 			"attach": ["public", "action", "Convex", "Confect"],
 			"billingPortal": ["public", "action", "Convex", "Confect"],
 			"checkout": ["public", "action", "Convex", "Confect"],
-			"createCustomer": ["public", "action", "Convex", "Convex"]
+			"createCustomer": ["public", "action", "Convex", "Convex"],
+			"syncCustomerEmail": ["internal", "action", "Convex", "Confect"]
 		},
 		"capabilities": { "getUsability": ["public", "query", "Convex", "Confect"] },
 		"emails/events": { "handleEmailEvent": ["internal", "mutation", "Convex", "Confect"] },
@@ -205,6 +208,7 @@
 		},
 		"emails/send": {
 			"sendAdminReplyNotification": ["internal", "mutation", "Convex", "Confect"],
+			"sendEmailChange": ["internal", "mutation", "Convex", "Confect"],
 			"sendFounderWelcomeEmail": ["internal", "mutation", "Convex", "Confect"],
 			"sendNewTicketAdminNotification": ["internal", "mutation", "Convex", "Confect"],
 			"sendNewUserSignupNotification": ["internal", "mutation", "Convex", "Confect"],

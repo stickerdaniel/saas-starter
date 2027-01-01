@@ -713,6 +713,11 @@
 			"due_today": "À payer aujourd'hui",
 			"due_next_cycle": "À payer le {date}",
 			"proration_details": "Le montant est calculé au prorata du reste de la période de facturation en cours."
+		},
+		"upgrade": {
+			"done": "Tu as maintenant Pro.",
+			"ai_messages_left": "Il te reste {count, plural, one {# message IA} other {# messages IA}} ce mois-ci.",
+			"pending": "Ton plan n'a pas encore changé. Si tu viens de payer, recharge la page dans une minute."
 		}
 	},
 	"chat": {
@@ -854,7 +859,8 @@
 			"footer": "Tu reçois cet email car tu as une demande de support en cours.",
 			"preview": "{adminName} a répondu à ta demande de support",
 			"reply_hint": "Pour répondre, ouvre la conversation de support. Les réponses à cet email ne sont pas ajoutées à ta demande.",
-			"title": "Nouvelle réponse à ta demande"
+			"title": "Nouvelle réponse à ta demande",
+			"attachments": "Les pièces jointes se trouvent dans la conversation."
 		},
 		"badge": {
 			"alert": "Alerte",
@@ -1691,7 +1697,8 @@
 		"thread": {
 			"load_error": "Échec du chargement des conversations. Réessaie plus tard.",
 			"new_conversation": "Nouvelle conversation",
-			"unread_reply": "Réponse du support non lue"
+			"unread_reply": "Réponse du support non lue",
+			"other_browser": "Connecte-toi ou ouvre cette conversation dans le navigateur où tu l'as commencée."
 		},
 		"time": {
 			"days_ago": "il y a {days} jours",
@@ -1833,7 +1840,7 @@
 			"revoke_confirm": "Révoquer l'accès",
 			"revoke_failed": "Impossible de révoquer l'accès. Réessaie.",
 			"connect_title": "Connecter une app",
-			"connect_description": "Ajoute cette URL comme connecteur dans Claude, ChatGPT ou une autre app MCP.",
+			"connect_description": "Ajoute cette URL comme serveur MCP dans Claude Code ou comme connecteur dans ChatGPT.",
 			"copy": "Copier"
 		}
 	}

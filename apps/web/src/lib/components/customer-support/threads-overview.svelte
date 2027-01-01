@@ -3,11 +3,13 @@
 	import { usePaginatedQuery, useQuery } from 'convex-svelte';
 	import { getTranslate } from '@tolgee/svelte';
 	import { api } from '@repo/backend/convex/_generated/api.js';
+	import * as Alert from '@repo/ui/src/components/ui/alert/index.ts';
 	import { Button } from '@repo/ui/src/components/ui/button/index.ts';
 	import SupportThreadRow from '@repo/ui/src/components/ui/owned/support-thread-row.svelte';
 	import { Avatar, AvatarImage, AvatarFallback } from '@repo/ui/src/components/ui/avatar/index.ts';
 	import BotIcon from '@lucide/svelte/icons/bot';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import InfoIcon from '@lucide/svelte/icons/info';
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import UsersRoundIcon from '@lucide/svelte/icons/users-round';
@@ -243,6 +245,14 @@
 				</div>
 			{/if}
 		</div>
+		{#if navigation.linkRefused}
+			<div class="p-4 pb-0">
+				<Alert.Root>
+					<InfoIcon />
+					<Alert.Description>{$t('support.thread.other_browser')}</Alert.Description>
+				</Alert.Root>
+			</div>
+		{/if}
 		{#if overviewState === 'initial-error'}
 			<!-- The message above stands in for the list. -->
 		{:else if overviewState === 'greeting'}

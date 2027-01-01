@@ -713,6 +713,11 @@
 			"due_today": "A pagar hoy",
 			"due_next_cycle": "A pagar el {date}",
 			"proration_details": "El importe se prorratea por el resto del periodo de facturación actual."
+		},
+		"upgrade": {
+			"done": "Ya tienes Pro.",
+			"ai_messages_left": "Te {count, plural, one {queda # mensaje} other {quedan # mensajes}} de IA este mes.",
+			"pending": "Tu plan aún no ha cambiado. Si acabas de pagar, recarga la página en un minuto."
 		}
 	},
 	"chat": {
@@ -854,7 +859,8 @@
 			"footer": "Recibes este email porque tienes una solicitud de soporte abierta.",
 			"preview": "{adminName} ha respondido a tu solicitud de soporte",
 			"reply_hint": "Para responder, abre la conversación de soporte. Las respuestas a este email no se añaden a tu solicitud.",
-			"title": "Nueva respuesta a tu solicitud"
+			"title": "Nueva respuesta a tu solicitud",
+			"attachments": "Los archivos adjuntos están en la conversación."
 		},
 		"badge": {
 			"alert": "Alerta",
@@ -1691,7 +1697,8 @@
 		"thread": {
 			"load_error": "No se pudieron cargar las conversaciones. Inténtalo de nuevo más tarde.",
 			"new_conversation": "Nueva conversación",
-			"unread_reply": "Respuesta de soporte sin leer"
+			"unread_reply": "Respuesta de soporte sin leer",
+			"other_browser": "Inicia sesión o abre esta conversación en el navegador en el que la iniciaste."
 		},
 		"time": {
 			"days_ago": "hace {days} días",
@@ -1833,7 +1840,7 @@
 			"revoke_confirm": "Revocar acceso",
 			"revoke_failed": "No se pudo revocar el acceso. Inténtalo de nuevo.",
 			"connect_title": "Conectar una app",
-			"connect_description": "Añade esta URL como conector en Claude, ChatGPT u otra app MCP.",
+			"connect_description": "Añade esta URL como servidor MCP en Claude Code o como conector en ChatGPT.",
 			"copy": "Copiar"
 		}
 	}

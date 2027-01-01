@@ -713,6 +713,11 @@
 			"due_today": "Heute fällig",
 			"due_next_cycle": "Fällig am {date}",
 			"proration_details": "Der Betrag ist anteilig für den Rest des laufenden Abrechnungszeitraums berechnet."
+		},
+		"upgrade": {
+			"done": "Du hast jetzt Pro.",
+			"ai_messages_left": "Noch {count, plural, one {# KI-Nachricht} other {# KI-Nachrichten}} in diesem Monat.",
+			"pending": "Dein Tarif hat sich noch nicht geändert. Falls du gerade bezahlt hast, lade die Seite in einer Minute neu."
 		}
 	},
 	"chat": {
@@ -854,7 +859,8 @@
 			"footer": "Du erhältst diese E-Mail, weil du eine offene Support-Anfrage hast.",
 			"preview": "{adminName} hat auf deine Support-Anfrage geantwortet",
 			"reply_hint": "Um zu antworten, öffne die Support-Unterhaltung. Antworten auf diese E-Mail werden deiner Anfrage nicht hinzugefügt.",
-			"title": "Neue Antwort auf deine Anfrage"
+			"title": "Neue Antwort auf deine Anfrage",
+			"attachments": "Die Anhänge findest du in der Unterhaltung."
 		},
 		"badge": {
 			"alert": "Warnung",
@@ -1691,7 +1697,8 @@
 		"thread": {
 			"load_error": "Unterhaltungen konnten nicht geladen werden. Versuch es später noch mal.",
 			"new_conversation": "Neue Unterhaltung",
-			"unread_reply": "Ungelesene Support-Antwort"
+			"unread_reply": "Ungelesene Support-Antwort",
+			"other_browser": "Melde dich an oder öffne diese Unterhaltung in dem Browser, in dem du sie gestartet hast."
 		},
 		"time": {
 			"days_ago": "vor {days} Tagen",
@@ -1833,7 +1840,7 @@
 			"revoke_confirm": "Zugriff widerrufen",
 			"revoke_failed": "Der Zugriff konnte nicht widerrufen werden. Versuche es erneut.",
 			"connect_title": "App verbinden",
-			"connect_description": "Füge diese URL als Connector in Claude, ChatGPT oder einer anderen MCP-App hinzu.",
+			"connect_description": "Füge diese URL als MCP-Server in Claude Code oder als Connector in ChatGPT hinzu.",
 			"copy": "Kopieren"
 		}
 	}

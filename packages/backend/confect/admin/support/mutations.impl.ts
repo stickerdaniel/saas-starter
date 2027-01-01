@@ -5,6 +5,7 @@ import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { components } from '../../../convex/_generated/api';
+import type { Doc } from '../../../convex/_generated/dataModel';
 import type { MutationCtx as ConvexMutationCtx } from '../../../convex/_generated/server';
 import refs from '../../_generated/refs';
 import { MutationCtx, QueryRunner, Scheduler } from '../../_generated/services';
@@ -13,7 +14,7 @@ import { AdminSupportRefusal } from '../../errorCodecs';
 import { requireOwnedFiles } from '../../files/owners';
 import RequireAdminImpl from '../../middleware/RequireAdmin.impl';
 import { CurrentUser } from '../../middleware/RequireUser.spec';
-import { shouldSendNotification } from '../../support/notificationPreferences';
+import { notificationDelay } from '../../support/notificationPreferences';
 import { closeSupportThread, syncSupportLastMessage } from '../../support/threadLifecycle';
 import { ADMIN_SUPPORT_ERROR_CODES } from './errors';
 import mutations from './mutations.spec';
@@ -25,18 +26,6 @@ import type {
 	ThreadPriorityArgsSchema,
 	ThreadStatusArgsSchema
 } from './schemas';
-
-const EMAIL_REPLY_PREVIEW_CHARACTERS = 200;
-
-function emailReplyPreview(message: string): string {
-	const characters = Array.from(message.trim());
-	if (characters.length <= EMAIL_REPLY_PREVIEW_CHARACTERS) return characters.join('');
-
-	return `${characters
-		.slice(0, EMAIL_REPLY_PREVIEW_CHARACTERS - 1)
-		.join('')
-		.trimEnd()}…`;
-}
 
 const withCtx = <A>(run: (ctx: ConvexMutationCtx) => Promise<A>) =>
 	MutationCtx.use((ctx) => Effect.promise(() => run(ctx)));
@@ -63,6 +52,27 @@ const cancelPendingNotification = (threadId: string) =>
 			refs.internal.admin.support.notifications.cancelPendingNotification,
 			{ threadId }
 		);
+	});
+
+/**
+ * Adds a reply to the next mail for the customer. The first one goes out at
+ * once. Replies within the cooldown of a mail share one job at its end.
+ */
+const queueReplyMail = (supportThread: Doc<'supportThreads'>, messageId: string) =>
+	Effect.gen(function* () {
+		if (!supportThread.notificationEmail) return undefined;
+		const queued = supportThread.pendingReplyMail;
+		const messageIds = [...(queued?.messageIds ?? []), messageId];
+		if (queued) {
+			const job = yield* withCtx((ctx) => ctx.db.system.get(queued.scheduledFnId));
+			if (job?.state.kind === 'pending') return { ...queued, messageIds };
+		}
+		const scheduledFnId = yield* (yield* Scheduler).runAfter(
+			Duration.millis(notificationDelay(supportThread.notificationSentAt)),
+			refs.internal.emails.send.sendAdminReplyNotification,
+			{ supportThreadId: supportThread._id }
+		);
+		return { messageIds, scheduledFnId };
 	});
 
 const assignThread = ({ threadId, adminUserId }: typeof ThreadAssignmentArgsSchema.Type) =>
@@ -199,16 +209,14 @@ const replyAsAdmin = ({ threadId, prompt, fileIds }: typeof AdminReplyArgsSchema
 		});
 
 		const shouldAutoAssign = !supportThread.assignedTo;
-		const shouldNotify = shouldSendNotification(
-			supportThread.notificationEmail,
-			supportThread.notificationSentAt
-		);
 		const unreadAdminReplyCount = supportThread.hasUnreadAdminReply
 			? (supportThread.unreadAdminReplyCount ?? 1) + 1
 			: 1;
+		const pendingReplyMail = yield* queueReplyMail(supportThread, result.messageId);
 
 		yield* withCtx((ctx) =>
 			ctx.db.patch('supportThreads', supportThread._id, {
+				pendingReplyMail,
 				awaitingAdminResponse: false,
 				lastAdminReplyAt: replyTimestamp,
 				lastAdminReplyMessageId: result.messageId,
@@ -219,20 +227,6 @@ const replyAsAdmin = ({ threadId, prompt, fileIds }: typeof AdminReplyArgsSchema
 			})
 		);
 
-		if (shouldNotify && supportThread.notificationEmail) {
-			yield* (yield* Scheduler).runAfter(
-				Duration.zero,
-				refs.internal.emails.send.sendAdminReplyNotification,
-				{
-					supportThreadId: supportThread._id,
-					email: supportThread.notificationEmail,
-					adminName,
-					messagePreview: emailReplyPreview(prompt),
-					threadId: supportThread.threadId,
-					pageUrl: supportThread.pageUrl
-				}
-			);
-		}
 		yield* cancelPendingNotification(threadId);
 		yield* withCtx(async (ctx) => {
 			await syncSupportLastMessage(ctx, threadId);

@@ -32,6 +32,10 @@ vi.mock(
 	'#lib/components/customer-support/support-ticket-migration-bootstrap.svelte',
 	() => import('#lib/components/test-fixtures/Passthrough.svelte')
 );
+vi.mock(
+	'#lib/components/billing/upgrade-return.svelte',
+	() => import('#lib/components/test-fixtures/Passthrough.svelte')
+);
 
 import { shellProps } from './test-fixtures/CapturedAuthenticatedLayout.svelte';
 import { threadServer, type ThreadPage } from './test-fixtures/thread-list-server.svelte.ts';

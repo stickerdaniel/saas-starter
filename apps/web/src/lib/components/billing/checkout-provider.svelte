@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { useCustomer, useAutumnOperation } from '@stickerdaniel/convex-autumn-svelte/sveltekit';
-	import { page } from '$app/state';
 	import { getTranslate } from '@tolgee/svelte';
 	import { toast } from 'svelte-sonner';
 	import { activeUploadsContext } from '#lib/hooks/active-uploads.svelte.ts';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
+	import { billingIsUsable } from './billing-usable.ts';
 	import { setBillingCheckoutContext } from './checkout-context.svelte.ts';
 	import type CheckoutDialog from './checkout-dialog.svelte';
 
@@ -15,9 +15,6 @@
 	const attachOperation = useAutumnOperation(autumn.attach);
 	const activeUploads = activeUploadsContext.getOr(null);
 	const { t } = getTranslate();
-	const billingUsable = $derived(
-		page.data.capabilities?.billing.usable === true || page.data.localE2E?.billing === true
-	);
 
 	function reportError(stage: 'checkout' | 'confirm'): void {
 		haptic.trigger('error');
@@ -37,7 +34,7 @@
 			activeUploads?.suspendOnce();
 			window.location.href = url;
 		},
-		isUsable: () => billingUsable,
+		isUsable: billingIsUsable,
 		onUnavailable: () => {
 			haptic.trigger('error');
 			toast.error($t('capabilities.billing_unavailable'));

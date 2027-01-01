@@ -2,13 +2,14 @@
 	import SEOHead from '#lib/components/SEOHead.svelte';
 	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { useQuery, useConvexClient } from 'convex-svelte';
 	import { api } from '@repo/backend/convex/_generated/api.js';
 	import { ConvexError } from 'convex/values';
 	import { useCustomer } from '@stickerdaniel/convex-autumn-svelte/sveltekit';
 	import { getTranslate } from '@tolgee/svelte';
+	import { watch } from 'runed';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
 	import ThreadChat from './thread-chat.svelte';
 	import { chatComposerFor } from '#lib/chat/ui/chat-composer.svelte.ts';
@@ -27,8 +28,13 @@
 	// Pro check
 	const autumn = useCustomer();
 	const billingCheckout = useBillingCheckout();
-	const billingUsable = $derived(data.capabilities?.billing.usable === true);
-	const aiUsable = $derived(data.capabilities?.ai.usable === true);
+	const servedCapabilities = $derived(data.capabilitiesResolved ? data.capabilities : undefined);
+	const capabilityQuery = useQuery(api.capabilities.getUsability, {}, () => ({
+		initialData: servedCapabilities
+	}));
+	const capabilities = $derived(capabilityQuery.data ?? servedCapabilities);
+	const billingUsable = $derived(capabilities?.billing.usable === true);
+	const aiUsable = $derived(capabilities?.ai.usable === true);
 	const localE2EAiChat = $derived(data.localE2E?.aiChat === true);
 	const aiChatUsable = $derived((billingUsable && aiUsable) || localE2EAiChat);
 	const isPro = $derived(autumn.customer?.products?.some((p) => p.id === 'pro') ?? false);
@@ -102,6 +108,13 @@
 
 	onDestroy(() => clearTimeout(resolveThreadUnblockTimer));
 
+	watch(
+		() => capabilities !== undefined && data.capabilitiesResolved === false,
+		(missedOnServer) => {
+			if (missedOnServer) void invalidate('app:auth');
+		}
+	);
+
 	async function handleUpgrade() {
 		haptic.trigger('light');
 		const successUrl = new URL(page.url.href);
@@ -119,13 +132,13 @@
 
 {#if viewer.data}
 	<div class="flex h-full flex-col">
-		{#if !aiChatUsable}
+		{#if capabilities && !aiChatUsable}
 			<div class="flex h-full items-center justify-center px-6 text-center" role="status">
 				<p class="text-sm text-muted-foreground">
 					{$t(aiUsable ? 'capabilities.billing_unavailable' : 'capabilities.ai_unavailable')}
 				</p>
 			</div>
-		{:else if threadId}
+		{:else if aiChatUsable && threadId}
 			{#key composer.session}
 				<ThreadChat
 					{threadId}
@@ -140,7 +153,8 @@
 				/>
 			{/key}
 		{:else}
-			<!-- Direct navigation without ?thread=: resolving a warm thread above.
+			<!-- The server could not ask for the capabilities, or direct navigation without
+			     ?thread= is resolving a warm thread above.
 			     ChatInput has no createThread configured, so it must not mount (and
 			     accept a send) until threadId exists. -->
 			<div class="flex h-full items-center justify-center" role="status">
