@@ -34,6 +34,8 @@
 	"support/migration:migrateAnonymousTickets",
 	"support/promptStore:savePrompt",
 	"support/promptStore:setActive",
+	"support/searchTextMigration:start",
+	"support/searchTextMigration:status",
 	"support/threads:backfillThreadMetadata",
 	"support/threads:createThread",
 	"support/threads:updateThreadMetadata",

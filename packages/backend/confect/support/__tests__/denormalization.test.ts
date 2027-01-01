@@ -11,16 +11,21 @@ describe('support denormalization helpers', () => {
 		expect(toAgentThreadStatus('done')).toBe('archived');
 	});
 
-	it('builds support search text from the available denormalized fields', () => {
+	it.each([
+		[undefined, 'ada@example.com'],
+		['ada@example.com', 'ada@example.com'],
+		['Ada.Work@example.com', 'ada@example.com | ada.work@example.com']
+	])('builds support search text with the left address %s', (notificationEmail, addresses) => {
 		expect(
 			buildSupportSearchText({
 				title: 'Billing issue',
 				summary: 'Unable to upgrade',
 				lastMessage: 'Card declined',
 				userName: 'Ada',
-				userEmail: 'ada@example.com'
+				userEmail: 'ada@example.com',
+				notificationEmail
 			})
-		).toBe('billing issue | unable to upgrade | card declined | ada | ada@example.com');
+		).toBe(`billing issue | unable to upgrade | card declined | ada | ${addresses}`);
 	});
 
 	it('builds message denormalization fields from the latest message summary', () => {
@@ -29,6 +34,7 @@ describe('support denormalization helpers', () => {
 			summary: 'Issue summary',
 			userName: 'Kai',
 			userEmail: 'kai@example.com',
+			notificationEmail: undefined,
 			latestMessage: {
 				text: 'The assistant replied with a concise answer.',
 				_creationTime: 1234,
@@ -49,6 +55,7 @@ describe('support denormalization helpers', () => {
 
 	it('truncates long message previews to the support search limit', () => {
 		const result = buildSupportMessageDenormalization({
+			notificationEmail: undefined,
 			latestMessage: {
 				text: 'a'.repeat(600),
 				_creationTime: 1234,

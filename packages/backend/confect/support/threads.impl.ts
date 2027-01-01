@@ -21,7 +21,7 @@ import { extractLocaleFromUrl, t } from '../i18n/translations';
 import VisitorAccessImpl, { requireOwnedSupportThread } from '../middleware/VisitorAccess.impl';
 import { SupportOwner } from '../middleware/VisitorAccess.spec';
 import { supportAgent } from './agent';
-import { toAgentThreadStatus } from './denormalization';
+import { buildSupportSearchText, toAgentThreadStatus } from './denormalization';
 import { SUPPORT_ERROR_CODES } from './errors';
 import { recordSupportMessageContext } from './messageContext';
 import type { ThreadHandoffArgsSchema } from './schemas';
@@ -481,6 +481,7 @@ export default GroupImpl.make(threads).pipe(
 				yield* Effect.promise(() =>
 					ctx.db.patch('supportThreads', supportThread._id, {
 						notificationEmail,
+						searchText: buildSupportSearchText({ ...supportThread, notificationEmail }),
 						updatedAt: Date.now()
 					})
 				);

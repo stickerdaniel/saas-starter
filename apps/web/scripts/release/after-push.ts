@@ -1,7 +1,12 @@
 import { parseGateArgs, runGate } from './cli';
 import { checkManagedEnv, checkPreviewEnv, type ManagedConvexEnv } from './convex-env';
 import { checkAborted, DeploymentError, runStage, type DeploymentExecution } from './execution';
-import { prepareAiChatHistory, prepareOrganizations, prepareVisitorSessions } from './migrations';
+import {
+	prepareAiChatHistory,
+	prepareOrganizations,
+	prepareSupportSearchText,
+	prepareVisitorSessions
+} from './migrations';
 import { selectedDeployment, targetFromEnvironment, type ConvexTarget } from './target';
 
 export interface AfterPushOptions {
@@ -26,6 +31,9 @@ export async function afterPush(
 	await runStage('AI history migration', () => prepareAiChatHistory(target, execution));
 	await runStage('organization migration', () => prepareOrganizations(target, execution));
 	await runStage('visitor session migration', () => prepareVisitorSessions(target, execution));
+	await runStage('support search text migration', () =>
+		prepareSupportSearchText(target, execution)
+	);
 	checkAborted(execution.signal);
 }
 

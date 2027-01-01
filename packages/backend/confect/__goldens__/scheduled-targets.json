@@ -37,6 +37,7 @@
 		"support/messages:createAIResponse internal action",
 		"support/messages:ensureSupportTurnSettled internal mutation",
 		"support/migration:moveHistory internal mutation",
+		"support/searchTextMigration:runPage internal mutation",
 		"support/threads:sweepEmptyThread internal mutation",
 		"support/threads:syncUserProfile internal mutation",
 		"tests:deleteAgentThread internal mutation",
