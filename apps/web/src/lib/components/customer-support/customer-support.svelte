@@ -47,11 +47,10 @@
 	// Initialize the customer-support composition root. Its composer outlives
 	// this component: the page it sits on can be left and entered again before a
 	// reply settles. A session that ends while the widget stays mounted empties
-	// the composer in place, and the selected thread and open widget stay. The
-	// widget stores a draft when its thread is left, not on every keystroke.
+	// the composer in place, and the selected thread and open widget stay.
 	const support = new SupportContext(
 		() => aiUsable,
-		chatComposerFor('support', { saveDrafts: 'on-switch', storeFiles: true })
+		chatComposerFor('support', { storeFiles: true })
 	);
 	supportContext.set(support);
 	const { navigation, conversation } = support;

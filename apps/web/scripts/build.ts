@@ -47,6 +47,16 @@ export function resolveBuildSiteOrigin(env: NodeJS.ProcessEnv): string {
 	return LOCAL_PREVIEW_ORIGIN;
 }
 
+export function missingBackendWarning(env: NodeJS.ProcessEnv): string | undefined {
+	const missing = ['PUBLIC_CONVEX_URL', 'PUBLIC_CONVEX_SITE_URL'].filter((name) => !env[name]);
+	if (env.CI || missing.length === 0) return undefined;
+	return (
+		`[build] Not set: ${missing.join(', ')}. Sign-in and support chat of this build reach no backend. ` +
+		'Set the value in the shell or in apps/web/.env.local. ' +
+		'docs/development.md, "Local Production Build", has the commands for a local backend.'
+	);
+}
+
 export function viteBuildCommand(args: string[]): string[] {
 	return ['vite', 'build', ...args];
 }
@@ -61,6 +71,10 @@ if (import.meta.main) {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);
 	}
+
+	const warning =
+		viteBuildMode(args) === 'production' ? missingBackendWarning(buildEnvironment) : undefined;
+	if (warning) console.warn(warning);
 
 	const child = Bun.spawn(viteBuildCommand(args), {
 		stdio: ['inherit', 'inherit', 'inherit'],

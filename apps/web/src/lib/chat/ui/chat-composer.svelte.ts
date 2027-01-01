@@ -29,27 +29,20 @@ export interface ComposerView extends AttachmentView {
 
 export type ComposerSendOutcome = 'accepted' | 'refused';
 
-/**
- * When the text of a thread reaches the draft store: on every edit, or only
- * when its view moves to another conversation and when the conversation
- * receives its thread id.
- */
-type DraftSaving = 'while-typing' | 'on-switch';
-
-type ChatComposerOptions = {
-	saveDrafts?: DraftSaving;
-} & (
+type ChatComposerOptions =
 	| { surface?: undefined; storeFiles?: never }
 	| {
-			/** Names the draft store. Without one, text lives only while a view shows it. */
+			/**
+			 * Names the draft store, which takes every edit of a thread's text.
+			 * Without one, text lives only while a view shows it.
+			 */
 			surface: string;
 			/**
 			 * Keeps uploaded files in the surface's attachment store across reloads.
 			 * Every view of such a composer uploads directly.
 			 */
 			storeFiles?: boolean;
-	  }
-);
+	  };
 
 /** The stored draft of a send's thread when the send began. */
 type DraftMark = {
@@ -116,7 +109,6 @@ function sentAttachments(sends: PendingSend[]): Attachment[] {
 export class ChatComposer implements PersistedChatHolder {
 	private readonly drafts?: ChatDraftManager;
 	private readonly files: ComposerAttachmentCoordinator;
-	private readonly saveWhileTyping: boolean;
 	private readonly texts = new SvelteMap<ConversationKey, string>();
 	/** How often this composer wrote each thread's stored draft. */
 	private readonly draftWrites = new SvelteMap<string, number>();
@@ -141,7 +133,6 @@ export class ChatComposer implements PersistedChatHolder {
 			(key) => this.returning.delete(key),
 			(key) => this.isShown(key)
 		);
-		this.saveWhileTyping = (options.saveDrafts ?? 'while-typing') === 'while-typing';
 	}
 
 	/**
@@ -225,7 +216,7 @@ export class ChatComposer implements PersistedChatHolder {
 			if (previous && keyOf(previous) === keyOf(next)) return false;
 			if (previous) {
 				this.mayReturn(keyOf(previous), view);
-				this.leave(previous, !this.saveWhileTyping);
+				this.leave(previous);
 				if (!this.isShown(keyOf(previous))) this.files.keepStoredReferences(keyOf(previous));
 			}
 			this.show(next, view);
@@ -257,7 +248,7 @@ export class ChatComposer implements PersistedChatHolder {
 			if ((this.texts.get(key) ?? '') === text) return;
 			this.texts.set(key, text);
 			if (typeof key !== 'string') this.watchAssignment(conversation);
-			else if (this.saveWhileTyping && (text.trim() || !this.sendCarriesDraft(key))) {
+			else if (text.trim() || !this.sendCarriesDraft(key)) {
 				this.writeDraft(key, text);
 			}
 		});
@@ -506,7 +497,7 @@ export class ChatComposer implements PersistedChatHolder {
 	private detach(view: ComposerView): void {
 		const shown = this.views.get(view);
 		if (!this.views.delete(view)) return;
-		if (shown) this.leave(shown, false);
+		if (shown) this.leave(shown);
 		for (const [key, views] of this.returning) {
 			views.delete(view);
 			if (views.size === 0) this.returning.delete(key);
@@ -558,15 +549,13 @@ export class ChatComposer implements PersistedChatHolder {
 	 * still assign. Files stay, so a transfer still running lands where it
 	 * belongs.
 	 */
-	private leave(conversation: ChatConversation, save: boolean): void {
+	private leave(conversation: ChatConversation): void {
 		const key = keyOf(conversation);
 		if (this.isShown(key)) return;
 		if (typeof key !== 'string') {
 			this.forgetIdle(key);
 			return;
 		}
-		const text = this.texts.get(key) ?? '';
-		if (save && text.trim()) this.writeDraft(key, text);
 		this.texts.delete(key);
 	}
 
@@ -663,8 +652,8 @@ export class ChatComposer implements PersistedChatHolder {
 
 	/**
 	 * Whether the stored draft of `threadId` is the copy one of `sends` took:
-	 * nothing wrote it since the send began, and where drafts are stored while
-	 * typing it holds the sent text, not a draft another tab stored meanwhile.
+	 * nothing wrote it since the send began, and it holds the sent text, not a
+	 * draft another tab stored meanwhile.
 	 */
 	private draftCaptured(threadId: string, sends: PendingSend[]): boolean {
 		const drafts = this.drafts;
@@ -674,7 +663,7 @@ export class ChatComposer implements PersistedChatHolder {
 		return sends.some(({ draft, snapshot }) => {
 			// A conversation created by the send was empty under its new id.
 			if (draft.threadId !== threadId) return writes === 0 && stored === '';
-			if (this.saveWhileTyping && stored !== snapshot.inputValue) return false;
+			if (stored !== snapshot.inputValue) return false;
 			return draft.writes === writes && draft.stored === stored;
 		});
 	}
@@ -774,7 +763,6 @@ export class ChatComposer implements PersistedChatHolder {
 }
 
 type SurfaceComposerOptions = {
-	saveDrafts?: DraftSaving;
 	/** Keeps uploaded files in the surface's attachment store. */
 	storeFiles?: boolean;
 };
@@ -796,8 +784,7 @@ export function chatComposerFor(
 	surface: string,
 	options: SurfaceComposerOptions = {}
 ): ChatComposer {
-	const create = () =>
-		new ChatComposer({ surface, saveDrafts: options.saveDrafts, storeFiles: options.storeFiles });
+	const create = () => new ChatComposer({ surface, storeFiles: options.storeFiles });
 	// The server shares this module between requests and never sends.
 	if (typeof window === 'undefined') return create();
 	let composer = surfaceComposers.get(surface);

@@ -466,7 +466,7 @@ describe('chat session lifecycle', () => {
 		await vi.waitFor(() => expect(input.value).toBe(''));
 	});
 
-	it('stores a support draft when its thread is left, not while typing', async () => {
+	it('stores a support draft while typing and keeps it when its thread is left', async () => {
 		const thread = new SupportThreadContext();
 		thread.setDraft('thread-a', 'draft A');
 		thread.setThread('thread-a');
@@ -478,7 +478,7 @@ describe('chat session lifecycle', () => {
 
 		typeInto(input, 'typed in A');
 		await tick();
-		expect(thread.getDraft('thread-a')).toBe('draft A');
+		expect(thread.getDraft('thread-a')).toBe('typed in A');
 
 		thread.selectThread('thread-b');
 		await vi.waitFor(() => expect(input.value).toBe(''));

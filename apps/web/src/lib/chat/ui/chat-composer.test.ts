@@ -66,9 +66,7 @@ async function settleWork(): Promise<void> {
  * One chat surface: a composer shared by every view it mounts.
  *
  * `persistent` surfaces have a draft store and upload directly to storage with an
- * attachment store. They store typing only when a view moves to another
- * conversation, as the support widget does, so a stored draft here is one a send
- * or a refusal wrote. The other kind uses its own transport with `release` and
+ * attachment store. The other kind uses its own transport with `release` and
  * keeps nothing. `drafts` reads the surface's stored drafts.
  */
 function chatSurface({
@@ -92,9 +90,7 @@ function chatSurface({
 		: { upload: vi.fn(), release, profile };
 	const owner =
 		givenOwner?.() ??
-		(persistent
-			? new ChatComposer({ surface: name, saveDrafts: 'on-switch', storeFiles: true })
-			: new ChatComposer({ saveDrafts: 'on-switch' }));
+		(persistent ? new ChatComposer({ surface: name, storeFiles: true }) : new ChatComposer());
 	const sends: Send[] = [];
 	const onSend = vi.fn((prompt: string): Promise<void> => {
 		const send = Object.assign(Promise.withResolvers<void>(), { prompt });
@@ -366,7 +362,8 @@ describe('composers that come and go', () => {
 		expect(remountedA.text()).toBe('from A\n\nnewer A');
 		expect(remountedA.attachments()).toEqual(['a']);
 		expect(keys(chat.store!.readThread('thread-b'))).toEqual(['b']);
-		expect(chat.drafts!.getDraft('thread-b')).toBe('');
+		const remountedB = await chat.open('thread-b');
+		expect(remountedB.text()).toBe('typed in B');
 	});
 
 	it('stores a refusal that arrives while another thread is on screen for the return', async () => {
@@ -424,91 +421,73 @@ describe('composers that come and go', () => {
 		expect(reopened.attachments()).toEqual(['a']);
 	});
 
-	it.each(['on-switch', 'while-typing'] as const)(
-		'keeps the follow-up of a new conversation left before its send assigned the id, saving %s',
-		async (saveDrafts) => {
-			const name = `settlement-${crypto.randomUUID()}`;
-			const chat = chatSurface({
-				name,
-				owner: () => new ChatComposer({ surface: name, saveDrafts, storeFiles: true })
-			});
+	it('keeps the follow-up of a new conversation left before its send assigned the id', async () => {
+		const chat = chatSurface();
+		const core = new ChatCore({ threadId: null });
+		const composer = await chat.open(null, core);
+		await composer.send('first words');
+		await composer.type('follow-up');
+		const { conversation } = core;
+		core.setThread('thread-b');
+		await tick();
+		expect(composer.text()).toBe('');
+
+		conversation.assign('thread-created');
+		await settleWork();
+		expect(chat.drafts!.getDraft('thread-created')).toBe('follow-up');
+		core.setThread('thread-created');
+		await tick();
+		expect(composer.text()).toBe('follow-up');
+
+		chat.sends[0]!.resolve();
+		await settleWork();
+		expect(composer.text()).toBe('follow-up');
+		expect(chat.drafts!.getDraft('thread-created')).toBe('follow-up');
+	});
+
+	describe('a refused new conversation', () => {
+		it('keeps the refused text after its view moves on, until the id arrives', async () => {
+			const chat = chatSurface();
 			const core = new ChatCore({ threadId: null });
 			const composer = await chat.open(null, core);
 			await composer.send('first words');
-			await composer.type('follow-up');
+			chat.sends[0]!.reject(new Error('refused'));
+			await settleWork();
+			expect(composer.text()).toBe('first words');
+
 			const { conversation } = core;
 			core.setThread('thread-b');
 			await tick();
-			expect(composer.text()).toBe('');
-
 			conversation.assign('thread-created');
 			await settleWork();
-			expect(chat.drafts!.getDraft('thread-created')).toBe('follow-up');
+
+			expect(chat.drafts!.getDraft('thread-created')).toBe('first words');
 			core.setThread('thread-created');
 			await tick();
-			expect(composer.text()).toBe('follow-up');
+			expect(composer.text()).toBe('first words');
+		});
 
-			chat.sends[0]!.resolve();
+		it('keeps the refused text across a remount that took its files, until the id arrives', async () => {
+			const chat = chatSurface();
+			const core = new ChatCore({ threadId: null });
+			const composer = await chat.open(null, core);
+			await composer.send('first words', 'a');
+			await composer.close();
+			chat.sends[0]!.reject(new Error('refused'));
 			await settleWork();
-			expect(composer.text()).toBe('follow-up');
-			expect(chat.drafts!.getDraft('thread-created')).toBe('follow-up');
-		}
-	);
 
-	describe.each(['on-switch', 'while-typing'] as const)(
-		'a refused new conversation, saving %s',
-		(saveDrafts) => {
-			const surface = () => {
-				const name = `settlement-${crypto.randomUUID()}`;
-				return chatSurface({
-					name,
-					owner: () => new ChatComposer({ surface: name, saveDrafts, storeFiles: true })
-				});
-			};
+			const remounted = await chat.open(null, core);
+			expect(remounted.text()).toBe('first words');
+			expect(remounted.attachments()).toEqual(['a']);
+			await remounted.close();
+			core.conversation.assign('thread-created');
+			await settleWork();
 
-			it('keeps the refused text after its view moves on, until the id arrives', async () => {
-				const chat = surface();
-				const core = new ChatCore({ threadId: null });
-				const composer = await chat.open(null, core);
-				await composer.send('first words');
-				chat.sends[0]!.reject(new Error('refused'));
-				await settleWork();
-				expect(composer.text()).toBe('first words');
-
-				const { conversation } = core;
-				core.setThread('thread-b');
-				await tick();
-				conversation.assign('thread-created');
-				await settleWork();
-
-				expect(chat.drafts!.getDraft('thread-created')).toBe('first words');
-				core.setThread('thread-created');
-				await tick();
-				expect(composer.text()).toBe('first words');
-			});
-
-			it('keeps the refused text across a remount that took its files, until the id arrives', async () => {
-				const chat = surface();
-				const core = new ChatCore({ threadId: null });
-				const composer = await chat.open(null, core);
-				await composer.send('first words', 'a');
-				await composer.close();
-				chat.sends[0]!.reject(new Error('refused'));
-				await settleWork();
-
-				const remounted = await chat.open(null, core);
-				expect(remounted.text()).toBe('first words');
-				expect(remounted.attachments()).toEqual(['a']);
-				await remounted.close();
-				core.conversation.assign('thread-created');
-				await settleWork();
-
-				expect(chat.drafts!.getDraft('thread-created')).toBe('first words');
-				const reopened = await chat.open('thread-created', core);
-				expect(reopened.text()).toBe('first words');
-			});
-		}
-	);
+			expect(chat.drafts!.getDraft('thread-created')).toBe('first words');
+			const reopened = await chat.open('thread-created', core);
+			expect(reopened.text()).toBe('first words');
+		});
+	});
 
 	it('stops waiting for the id of a refused new conversation on a surface without drafts', async () => {
 		const chat = chatSurface({ persistent: false });
@@ -560,10 +539,7 @@ describe('text of a thread across views', () => {
 
 	it('shows the draft another tab stored while the thread was off screen', async () => {
 		const name = `settlement-${crypto.randomUUID()}`;
-		const chat = chatSurface({
-			name,
-			owner: () => new ChatComposer({ surface: name, storeFiles: true })
-		});
+		const chat = chatSurface({ name });
 		const core = new ChatCore({ threadId: 'thread-a' });
 		const composer = await chat.open('thread-a', core);
 		await composer.type('typed here');
@@ -580,18 +556,68 @@ describe('text of a thread across views', () => {
 		expect(composer.text()).toBe('typed in another tab');
 	});
 
+	it('leaves the draft another tab stored before a send in place once the send succeeds', async () => {
+		const chat = chatSurface();
+		const composer = await chat.open('thread-a');
+		await composer.type('typed here');
+		chat.drafts!.setDraft('thread-a', 'typed in another tab');
+		composer.button().click();
+		await tick();
+		chat.sends[0]!.resolve();
+		await settleWork();
+
+		expect(chat.sends[0]!.prompt).toBe('typed here');
+		expect(chat.drafts!.getDraft('thread-a')).toBe('typed in another tab');
+	});
+
+	it('shows the text typed in a thread again after a reload', async () => {
+		const name = `settlement-${crypto.randomUUID()}`;
+		const composer = await chatSurface({ name }).open('thread-a');
+		await composer.type('half a question');
+
+		const reloaded = await chatSurface({ name }).open('thread-a');
+		expect(reloaded.text()).toBe('half a question');
+	});
+
+	it('leaves a draft the user emptied empty after a switch to another thread', async () => {
+		const chat = chatSurface();
+		chat.drafts!.setDraft('thread-a', 'stored earlier');
+		const core = new ChatCore({ threadId: 'thread-a' });
+		const composer = await chat.open('thread-a', core);
+		await composer.type('');
+		core.setThread('thread-b');
+		await tick();
+		core.setThread('thread-a');
+		await tick();
+
+		expect(composer.text()).toBe('');
+	});
+
+	it('leaves the draft of another tab in place when a view with no text moves on', async () => {
+		const chat = chatSurface();
+		const core = new ChatCore({ threadId: 'thread-a' });
+		const composer = await chat.open('thread-a', core);
+		chat.drafts!.setDraft('thread-a', 'typed in another tab');
+		core.setThread('thread-b');
+		await tick();
+		core.setThread('thread-a');
+		await tick();
+
+		expect(composer.text()).toBe('typed in another tab');
+	});
+
 	describe.each([
 		{ opened: 'on the thread', start: 'thread-a' },
 		{ opened: 'on another thread and moved to it', start: 'thread-b' }
 	])('a second support view opened $opened', ({ start }) => {
 		it.each(['first', 'second'] as const)(
-			'shows the unsaved text of the first view and keeps it after the %s view closes',
+			'shows the text typed in the first view and keeps it after the %s view closes',
 			async (closing) => {
 				const chat = chatSurface({ name: `support-${crypto.randomUUID()}` });
 				chat.drafts!.setDraft('thread-a', 'stored earlier');
 				const first = await chat.open('thread-a');
 				expect(first.text()).toBe('stored earlier');
-				await first.type('unsaved');
+				await first.type('typed');
 
 				const core = new ChatCore({ threadId: start });
 				const second = await chat.open(start, core);
@@ -599,15 +625,15 @@ describe('text of a thread across views', () => {
 					core.setThread('thread-a');
 					await tick();
 				}
-				expect(second.text()).toBe('unsaved');
-				expect(first.text()).toBe('unsaved');
-				expect(chat.drafts!.getDraft('thread-a')).toBe('stored earlier');
+				expect(second.text()).toBe('typed');
+				expect(first.text()).toBe('typed');
+				expect(chat.drafts!.getDraft('thread-a')).toBe('typed');
 
 				const [closed, kept] = closing === 'first' ? [first, second] : [second, first];
 				await closed.close();
-				expect(kept.text()).toBe('unsaved');
-				await kept.type('unsaved, then more');
-				expect(kept.text()).toBe('unsaved, then more');
+				expect(kept.text()).toBe('typed');
+				await kept.type('typed, then more');
+				expect(kept.text()).toBe('typed, then more');
 			}
 		);
 	});
@@ -793,7 +819,7 @@ describe('surface lifetime', () => {
 		customer.sends[0]!.reject(new Error('refused'));
 		await settleWork();
 		expect(adminComposer.text()).toBe('');
-		expect(admin.drafts!.getDraft('shared')).toBe('');
+		expect(admin.drafts!.getDraft('shared')).toBe('admin');
 
 		admin.sends[0]!.reject(new Error('refused'));
 		await settleWork();

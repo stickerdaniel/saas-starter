@@ -4,6 +4,7 @@ import 'varlock/auto-load';
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '@repo/backend/convex/_generated/api.js';
 import { resolveConvexUrl } from './utils/convex-url';
+import { testSecret } from './utils/test-secret';
 import { resolveSiteUrl } from './utils/site-url';
 import { getPreviewBypass } from './utils/preview-bypass';
 import { waitForAuthenticated } from './utils/auth';
@@ -49,7 +50,6 @@ async function selectActionFilter(page: Page, action: string) {
 test.describe('Admin Impersonation', () => {
 	test.describe.configure({ mode: 'serial', timeout: 180000 });
 
-	const testSecret = process.env.AUTH_E2E_TEST_SECRET;
 	const convexUrl = resolveConvexUrl();
 
 	let client: ConvexHttpClient;
@@ -59,9 +59,6 @@ test.describe('Admin Impersonation', () => {
 	test.beforeAll(async () => {
 		test.setTimeout(180000);
 
-		if (!testSecret) {
-			throw new Error('AUTH_E2E_TEST_SECRET is required in .env.test');
-		}
 		if (!convexUrl) {
 			throw new Error(
 				'Convex URL not configured (set PUBLIC_CONVEX_URL or start local dev server)'
@@ -76,16 +73,16 @@ test.describe('Admin Impersonation', () => {
 		createdEmails.push(targetEmail);
 		await client.mutation(api.tests.verifyTestUserEmail, {
 			email: targetEmail,
-			secret: testSecret
+			secret: testSecret()
 		});
 	});
 
 	test.afterAll(async () => {
-		if (!testSecret || !client) return;
+		if (!client) return;
 
 		for (const email of createdEmails) {
 			try {
-				await client.action(api.tests.deleteTestUser, { email, secret: testSecret });
+				await client.action(api.tests.deleteTestUser, { email, secret: testSecret() });
 			} catch (error) {
 				console.warn(`[admin-impersonation] cleanup failed for ${email}:`, error);
 			}

@@ -224,6 +224,16 @@ export function checkBudget(
 	return { failures: [...routeFailures, ...lazyChunkFailures], compareSizes };
 }
 
+export function skippedSizesMessage(build: string[], budget: string[]): string {
+	const missing = build.filter((name) => !budget.includes(name));
+	const extra = budget.filter((name) => !build.includes(name));
+	const steps = [
+		...(missing.length > 0 ? [`set ${missing.join(', ')}`] : []),
+		...(extra.length > 0 ? [`unset ${extra.join(', ')}`] : [])
+	];
+	return `Sizes not compared, because public variables change the client code. To compare them with ${BUDGET_FILE}, ${steps.join(' and ')} in the shell or in apps/web/.env.local and build again. See docs/development.md, "Local Production Build".`;
+}
+
 interface KitManifest {
 	client: { start: string; app: string };
 	routes: Array<{ id: string; page: { layouts: Array<number | undefined>; leaf: number } | null }>;
@@ -291,7 +301,7 @@ if (import.meta.main) {
 		console.log(
 			compareSizes
 				? `[check-bundle-budget] ${build.measures.length} routes and ${build.lazyChunks.length} lazy chunk(s) within ${BUDGET_FILE}.`
-				: `[check-bundle-budget] ${build.measures.length} routes keep Effect out of (marketing) closures. Sizes not compared: public variables gate client code, and this build leaves [${build.unsetPublicEnv.join(', ')}] unset where ${BUDGET_FILE} was measured with [${budget.unsetPublicEnv.join(', ')}] unset.`
+				: `[check-bundle-budget] ${build.measures.length} routes keep Effect out of (marketing) closures. ${skippedSizesMessage(build.unsetPublicEnv, budget.unsetPublicEnv)}`
 		);
 	}
 }

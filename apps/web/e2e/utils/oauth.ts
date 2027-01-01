@@ -7,6 +7,7 @@ import { createTestAccount } from './auth';
 import { resolveConvexUrl } from './convex-url';
 import { ownTestEmail } from './owned-test-data';
 import { resolveSiteUrl } from './site-url';
+import { testSecret } from './test-secret';
 import type { TestAccount } from './types';
 
 export const REDIRECT_URI = 'http://127.0.0.1:43111/callback';
@@ -39,12 +40,6 @@ const ConvexToken = Schema.Struct({ token: Schema.String });
 const Redirect = Schema.Struct({ url: Schema.String });
 
 export const siteUrl = () => resolveSiteUrl();
-
-export function testSecret(): string {
-	const secret = process.env.AUTH_E2E_TEST_SECRET;
-	if (!secret) throw new Error('OAuth specs need AUTH_E2E_TEST_SECRET');
-	return secret;
-}
 
 export function convexClient(token?: string): ConvexHttpClient {
 	const url = resolveConvexUrl();
