@@ -187,6 +187,14 @@ const WEB_STORAGE_MESSAGE =
 	'Use readItem, writeItem or usable from #lib/storage/web-storage.ts: the getter throws when the browser blocks site data.';
 const SCHEMA_LIBRARY_MESSAGE =
 	'Convex code validates with effect/Schema. A file that must keep valibot is listed in SCHEMA_LIBRARY_EXCEPTIONS with its reason.';
+const SCHEMA_LIBRARY_PATTERN = {
+	group: ['valibot/*', 'zod/*'],
+	message: SCHEMA_LIBRARY_MESSAGE
+};
+const CONVEX_RESTRICTED_IMPORT_PATHS = [
+	FONTLESS_RUNTIME_IMPORT,
+	...['valibot', 'zod'].map((name) => ({ name, message: SCHEMA_LIBRARY_MESSAGE }))
+];
 const SCHEMA_LIBRARY_EXCEPTIONS = {
 	'packages/backend/confect/admin/types.ts':
 		'The admin users page imports it, so its valibot schemas ship to the browser.',
@@ -589,11 +597,31 @@ export default defineConfig(
 			'no-restricted-imports': [
 				'error',
 				{
-					paths: [
-						FONTLESS_RUNTIME_IMPORT,
-						...['valibot', 'zod'].map((name) => ({ name, message: SCHEMA_LIBRARY_MESSAGE }))
-					],
-					patterns: [{ group: ['valibot/*', 'zod/*'], message: SCHEMA_LIBRARY_MESSAGE }]
+					paths: CONVEX_RESTRICTED_IMPORT_PATHS,
+					patterns: [SCHEMA_LIBRARY_PATTERN]
+				}
+			]
+		}
+	},
+	{
+		files: ['packages/backend/convex-components/betterAuth/**/*.ts'],
+		ignores: [
+			'packages/backend/convex-components/betterAuth/auth.cli.ts',
+			'packages/backend/convex-components/betterAuth/**/*.test.ts'
+		],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					paths: CONVEX_RESTRICTED_IMPORT_PATHS,
+					patterns: [
+						SCHEMA_LIBRARY_PATTERN,
+						{
+							group: ['**/authServer'],
+							message:
+								'Convex evaluates this module and its imports on every call, and authServer builds all of Better Auth. Name the unique fields in ./tableRules.ts.'
+						}
+					]
 				}
 			]
 		}

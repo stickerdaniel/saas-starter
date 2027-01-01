@@ -3,7 +3,7 @@
  *
  * To regenerate the schema, from the repo root:
  *   cd packages/backend/convex-components
- *   bunx auth@1.7 generate --config betterAuth/auth.ts -y --output betterAuth/schema.generated.ts
+ *   bunx auth@1.7 generate --config betterAuth/auth.cli.ts -y --output betterAuth/schema.generated.ts
  *
  * Keep the CLI on the installed `better-auth` minor; a newer CLI generates the
  * schema for its own version. Diff the output into this file, then delete it.

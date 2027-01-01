@@ -1,6 +1,6 @@
 import { createApi } from '@convex-dev/better-auth';
 import schema from './schema';
-import { createAuthOptions } from '../../confect/authServer';
+import { tableRules } from './tableRules';
 
 export const {
 	create,
@@ -12,4 +12,4 @@ export const {
 	deleteMany,
 	consumeOne,
 	incrementOne
-} = createApi(schema, createAuthOptions);
+} = createApi(schema, tableRules);

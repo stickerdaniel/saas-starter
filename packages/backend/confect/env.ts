@@ -40,11 +40,10 @@ type RequiredKeys = {
  *
  * Convex bundles and statically analyzes modules before env vars are available,
  * and `env` is just `process.env`, so a top-level read returns `undefined`
- * during that pass. `createApi()` in adapter.ts calls `createAuthOptions()` at
- * load time to extract the Better Auth schema, so these vars must return
- * something during analysis. Placeholders are never used at runtime -- the
- * declared `env` block makes Convex reject a deploy that is missing the real
- * values.
+ * during that pass. A module that builds the Better Auth configuration at load
+ * time reads these vars, so they must return something during analysis.
+ * Placeholders are never used at runtime -- the declared `env` block makes
+ * Convex reject a deploy that is missing the real values.
  */
 const ANALYSIS_PLACEHOLDERS: Partial<Record<string, string>> = {
 	BETTER_AUTH_SECRET: 'placeholder-secret-for-analysis',
