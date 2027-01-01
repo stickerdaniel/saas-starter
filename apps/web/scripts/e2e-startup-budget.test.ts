@@ -12,7 +12,10 @@ vi.mock('../e2e/utils/convex-url', () => ({
 	waitForConvexUrl: async () => 'http://127.0.0.1:4320',
 	usesLocalTestBackend: () => backend.local
 }));
-vi.mock('../e2e/utils/backend-readiness', () => ({ waitForBackendReady: vi.fn() }));
+vi.mock('../e2e/utils/backend-readiness', () => ({
+	waitForBackendReady: vi.fn(),
+	waitForLocalDeploy: vi.fn()
+}));
 vi.mock('../e2e/utils/preview-bypass', () => ({ getPreviewBypass: () => ({ headers: {} }) }));
 vi.mock('../e2e/utils/owned-test-data', () => ({
 	openOwnedTestData: async () => 'test-run'

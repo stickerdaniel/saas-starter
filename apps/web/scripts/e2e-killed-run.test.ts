@@ -31,7 +31,10 @@ vi.mock('../e2e/utils/convex-url', () => ({
 	resolveConvexUrl: () => backendUrl(),
 	usesLocalTestBackend: () => backend.local
 }));
-vi.mock('../e2e/utils/backend-readiness', () => ({ waitForBackendReady: vi.fn() }));
+vi.mock('../e2e/utils/backend-readiness', () => ({
+	waitForBackendReady: vi.fn(),
+	waitForLocalDeploy: vi.fn()
+}));
 vi.mock('../e2e/utils/preview-bypass', () => ({ getPreviewBypass: () => ({ headers: {} }) }));
 vi.mock('@repo/backend/scripts/test-backend-exit.ts', () => ({
 	describeTestServerLog: () => 'Server log: .convex/.test-server.log. Its last lines:\nthe cause',

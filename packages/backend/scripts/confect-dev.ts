@@ -24,6 +24,7 @@ import {
 } from './confect-codegen';
 import {
 	computeLocalConvexStateId,
+	TEST_STARTUP_STATUS,
 	TEST_STATE_SUFFIX,
 	type LocalConvexMode
 } from './local-convex-env';
@@ -52,7 +53,7 @@ const BUNDLE_TEMP_FILE = /\.bundled_[a-z0-9]+\.[cm]js$/;
 const LOCAL_FILES = {
 	dev: { status: 'startup-dev.json', backendUrl: '.backend-url', stateIdSuffix: undefined },
 	'dev:test': {
-		status: 'startup-dev-test.json',
+		status: TEST_STARTUP_STATUS,
 		backendUrl: '.test-backend-url',
 		stateIdSuffix: TEST_STATE_SUFFIX
 	}

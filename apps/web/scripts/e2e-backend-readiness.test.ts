@@ -1,9 +1,13 @@
 // @vitest-environment node
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Socket } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
-import { waitForBackendReady } from '../e2e/utils/backend-readiness';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { TEST_STARTUP_STATUS } from '@repo/backend/scripts/local-convex-env.ts';
+import { waitForBackendReady, waitForLocalDeploy } from '../e2e/utils/backend-readiness';
 
 // Captured from a real local Convex 1.42.1 backend via POST /api/query for
 // tests:health. Both envelopes arrived with HTTP 200, so the error shape is the
@@ -190,5 +194,37 @@ describe('waitForBackendReady deadline', { timeout: 20_000 }, () => {
 			waitForBackendReady(backend.url, SECRET, { timeoutMs: 5000, pollIntervalMs: 50 })
 		).rejects.toThrow('Test backend rejected AUTH_E2E_TEST_SECRET');
 		expect(backend.requestCount()).toBe(1);
+	});
+});
+
+describe('waitForLocalDeploy', () => {
+	function startServer() {
+		const cwd = mkdtempSync(path.join(tmpdir(), 'e2e-local-deploy-'));
+		onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+		mkdirSync(path.join(cwd, '.convex'));
+		const report = (outcome: string) =>
+			writeFileSync(path.join(cwd, '.convex', TEST_STARTUP_STATUS), JSON.stringify({ outcome }));
+		return { cwd, report };
+	}
+
+	it('waits until the server reports its deploy', async () => {
+		const { cwd, report } = startServer();
+		let deployed = false;
+		const wait = waitForLocalDeploy({ cwd, timeoutMs: 10_000, pollIntervalMs: 5 }).then(() => {
+			deployed = true;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(deployed).toBe(false);
+
+		report('success');
+		await wait;
+	});
+
+	it('takes a failed deploy for no deploy', async () => {
+		const { cwd, report } = startServer();
+		report('failure');
+		await expect(waitForLocalDeploy({ cwd, timeoutMs: 50, pollIntervalMs: 5 })).rejects.toThrow(
+			'not deployed within 50ms'
+		);
 	});
 });

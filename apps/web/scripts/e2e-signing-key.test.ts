@@ -9,7 +9,10 @@ vi.mock('../e2e/utils/convex-url', () => ({
 	waitForConvexUrl: async () => 'https://test.convex.cloud',
 	usesLocalTestBackend: () => false
 }));
-vi.mock('../e2e/utils/backend-readiness', () => ({ waitForBackendReady: vi.fn() }));
+vi.mock('../e2e/utils/backend-readiness', () => ({
+	waitForBackendReady: vi.fn(),
+	waitForLocalDeploy: vi.fn()
+}));
 vi.mock('../e2e/utils/preview-bypass', () => ({
 	getPreviewBypass: () => ({ headers: { 'CF-Access-Client-Id': 'test-bypass' } })
 }));

@@ -94,6 +94,9 @@ export function localConvexMode(env: NodeJS.ProcessEnv): LocalConvexMode | undef
 	return (lifecycle === 'dev' || lifecycle === 'dev:test') && !env.CI ? lifecycle : undefined;
 }
 
+/** Below `.convex`: the outcome of the first deploy of a test server, removed before each start. */
+export const TEST_STARTUP_STATUS = 'startup-dev-test.json';
+
 const DEFAULT_DEPLOY_TIMEOUT_MS = 180_000;
 const STARTUP_MARGIN_MS = 60_000;
 
