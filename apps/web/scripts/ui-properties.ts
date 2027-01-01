@@ -72,8 +72,10 @@ const TraceStateSchema = v.object({
 
 export type TraceState = v.InferOutput<typeof TraceStateSchema>;
 
-/** The last line of a trace whose time limit ended an action before its state. */
-const CutOffActionSchema = v.object({ error: v.object({ kind: v.literal('time_limit') }) });
+/** The last line of a trace that ended, by the time limit or an error, before the next state. */
+const EndWithoutStateSchema = v.object({
+	error: v.object({ kind: v.picklist(['time_limit', 'failed']) })
+});
 
 const CELLS = {
 	reportedClientErrors: v.array(v.string()),
@@ -88,7 +90,7 @@ const CELLS = {
 
 export function parseTraceLine(line: string): TraceState | null {
 	const record: unknown = JSON.parse(line);
-	return v.is(CutOffActionSchema, record) ? null : v.parse(TraceStateSchema, record);
+	return v.is(EndWithoutStateSchema, record) ? null : v.parse(TraceStateSchema, record);
 }
 
 export type RecordedViolation = { state: number; second: number; property: string; text: string };
@@ -403,6 +405,7 @@ export type HarnessReason =
 	| 'setup'
 	| 'no-browser'
 	| 'bombadil-error'
+	| 'dead-end'
 	| 'wrong-heading'
 	| 'short-span'
 	| 'under-explored'
@@ -534,6 +537,22 @@ export function missingBrowser(bombadilOutput: string): string | null {
 	return bombadilOutput.includes('failed to locate chromium/chrome executable')
 		? 'Bombadil found no Chromium. Run "bunx playwright install chromium" in apps/web.'
 		: null;
+}
+
+export function deadEnd(
+	bombadilOutput: string,
+	states: readonly TraceState[],
+	specification: string
+): string | null {
+	if (!/^Error: no actions available$/m.test(stripVTControlCharacters(bombadilOutput))) return null;
+	const last = states.at(-1);
+	const where = last ? `state ${last.index} on ${last.metadata.state.url}` : 'the first state';
+	return [
+		`The walk ended at ${where}, because ${specification} offered no action there.`,
+		'The last lines of bombadil.log name the steps that led there.',
+		'If a user is stuck there too, fix the page.',
+		'Otherwise add an action that leads on, such as Escape for an open menu, to the specification.'
+	].join(' ');
 }
 
 const outputOf = (result: CommandResult) => `${result.stdout}${result.stderr}`;
@@ -974,7 +993,8 @@ async function explore(options: PropertyRun): Promise<number> {
 				throw new HarnessFailure('bombadil-error', await new Response(decoder.stderr).text());
 			}
 		}
-		summary = summarizeTrace(await readStates(statesFile), surface);
+		const states = await readStates(statesFile);
+		summary = summarizeTrace(states, surface);
 		reload =
 			stripVTControlCharacters(stackLog)
 				.split('\n')
@@ -986,6 +1006,8 @@ async function explore(options: PropertyRun): Promise<number> {
 			heading: bombadilHeading(bombadil.stdout),
 			reloaded: reload !== null
 		};
+		const noWayOn = deadEnd(outputOf(bombadil), states, surface.specification);
+		if (noWayOn) throw new HarnessFailure('dead-end', noWayOn);
 		outcome = classifyRun({ ...facts, summary });
 		if (summary.violations.length > 0) {
 			const last = summary.states;
@@ -1019,7 +1041,8 @@ async function explore(options: PropertyRun): Promise<number> {
 						error instanceof Error ? (error.stack ?? error.message) : String(error)
 					);
 		outcome = harnessError(failure.reason);
-		if (failure.reason === 'no-browser') console.error(failure.message);
+		if (failure.reason === 'no-browser' || failure.reason === 'dead-end')
+			console.error(failure.message);
 		writeFileSync(path.join(runDir, 'error.log'), `${failure.reason}: ${failure.message}\n`);
 	} finally {
 		stackControl.abort();
