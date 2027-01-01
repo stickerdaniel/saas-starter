@@ -56,6 +56,7 @@ const syncUserProfileHandler = syncUserProfile as unknown as MutationHandler<
 		userId: string;
 		userName?: string;
 		userEmail?: string;
+		previousEmail?: string;
 		cursor?: string;
 		endCursor?: string;
 	},
