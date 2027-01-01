@@ -23,6 +23,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isSupportAiEnabled } from '@repo/product-config/src/config/support.ts';
 	import { page } from '$app/state';
+	import { markdownPreview } from '#lib/chat/markdown-preview.ts';
 	import { DEFAULT_LANGUAGE } from '@repo/product-config/src/i18n/languages.ts';
 	import SupportUnreadIndicator from './support-unread-indicator.svelte';
 	import { hasConversationActivity } from './thread-activity';
@@ -367,7 +368,9 @@
 									: UsersRoundIcon
 								: BotIcon}
 							image={showAdminAvatar ? thread.assignedAdmin?.image : undefined}
-							title={thread.lastMessage || thread.summary || $t('support.thread.new_conversation')}
+							title={markdownPreview(thread.lastMessage) ||
+								thread.summary ||
+								$t('support.thread.new_conversation')}
 							subtitle={`${thread.lastMessageRole === 'user' ? $t('support.message.role_you') : showAdminAvatar ? thread.assignedAdmin?.name || $t('support.message.role_support') : thread.lastAgentName || $t('support.message.role_kai')}, ${formatRelativeTime(thread.lastMessageAt)}`}
 							bold={false}
 							fallbackText={thread.isHandedOff && thread.assignedAdmin?.name

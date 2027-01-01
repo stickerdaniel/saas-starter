@@ -28,7 +28,7 @@ export const SupportThreadSchema = Schema.Struct({
 	updatedAt: Schema.Number,
 
 	// Denormalized search fields (for server-side full-text search)
-	// Combined: title | summary | lastMessage | userName | userEmail
+	// Combined: title | summary | lastMessage | userName | userEmail | notificationEmail
 	searchText: Schema.optional(Schema.String),
 	// From agent:threads
 	title: Schema.optional(Schema.String),

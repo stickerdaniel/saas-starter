@@ -106,7 +106,8 @@ export async function createSupportThreadRecord(
 			title: args.title,
 			summary: args.summary,
 			userName,
-			userEmail
+			userEmail,
+			notificationEmail: userEmail
 		}),
 		title: args.title,
 		summary: args.summary,
@@ -138,6 +139,7 @@ export async function syncSupportLastMessage(ctx: MutationCtx, threadId: string)
 		summary: supportThread.summary,
 		userName: supportThread.userName,
 		userEmail: supportThread.userEmail,
+		notificationEmail: supportThread.notificationEmail,
 		latestMessage
 	});
 

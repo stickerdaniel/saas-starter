@@ -168,7 +168,7 @@ describe('preview admin seed after the push', () => {
 		await expect(
 			afterPush(h.execution, afterPushOptions([...args, '--require-seed'], selfHosted))
 		).resolves.toBeUndefined();
-		expect(h.events.at(-1)).toContain('visitors/sessionDataMigration:start');
+		expect(h.events.at(-1)).toContain('support/searchTextMigration:start');
 	});
 
 	it('warns about a failed seed that is not required and finishes the release', async () => {
@@ -180,7 +180,7 @@ describe('preview admin seed after the push', () => {
 		expect(vi.mocked(console.warn).mock.calls.flat().join('\n')).toContain(
 			'Preview admin seeding failed (non-blocking)'
 		);
-		expect(h.events.at(-1)).toContain('visitors/sessionDataMigration:start');
+		expect(h.events.at(-1)).toContain('support/searchTextMigration:start');
 	});
 
 	it('seeds again after a transient failure', async () => {

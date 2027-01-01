@@ -103,6 +103,7 @@ type Thread = {
 		awaitingAdminResponse?: boolean;
 		createdAt: number;
 		updatedAt: number;
+		notificationEmail?: string;
 	};
 };
 
@@ -229,6 +230,27 @@ afterEach(async () => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
+});
+
+describe('ThreadList rows', () => {
+	it('names a visitor by the left address and shows the message without Markdown', async () => {
+		const [known] = rows(1, { notificationEmail: 'visitor.one@example.com' });
+		const [unknown] = rows(1);
+		renderList(
+			createQuery({
+				threads: [{ ...known!, lastMessage: 'Change it under **Settings**' }, unknown!],
+				status: 'Exhausted'
+			})
+		);
+		await settle();
+
+		const texts = [...document.querySelectorAll('[data-tolgee-restricted] button')].map(
+			(row) => row.textContent
+		);
+		expect(texts[0]).toContain('Change it under Settings');
+		expect(texts[0]).toContain('visitor.one@example.com');
+		expect(texts[1]).toContain(en.admin.support.anonymous);
+	});
 });
 
 describe('ThreadList loading', () => {

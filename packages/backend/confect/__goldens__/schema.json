@@ -5,7 +5,7 @@
 		"stagedDbIndexes": 0,
 		"stagedSearchIndexes": 0,
 		"stagedVectorIndexes": 0,
-		"tables": 36,
+		"tables": 37,
 		"vectorIndexes": 0
 	},
 	"schemaValidation": true,
@@ -179,6 +179,7 @@
 			"documentType": "d50e7c4a8ab72f3d",
 			"indexes": { "by_bucket": { "fields": ["bucket"] } }
 		},
+		"supportSearchTextMigration": { "documentType": "7540498d725eba1b" },
 		"supportThreads": {
 			"documentType": "ac341aa63165a8b3",
 			"indexes": {
