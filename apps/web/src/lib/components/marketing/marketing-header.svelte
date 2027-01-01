@@ -115,11 +115,7 @@
 <svelte:window bind:scrollY onclickcapture={closeMenuFromOutside} onkeydown={closeMenuOnEscape} />
 
 <header class="font-marketing-critical">
-	<!-- iOS Safari continues the colour of an opaque element at the top edge behind its status and
-	     address bars. Without the strip, page text shows beside the clock. 4 px are too few. -->
-	<nav
-		class="fixed inset-x-0 top-(--top-notices-height,0px) z-40 scroll-lock-inset pt-4 before:absolute before:inset-x-0 before:top-0 before:h-4 before:bg-background lg:before:hidden"
-	>
+	<nav class="fixed inset-x-0 top-(--top-notices-height,0px) z-40 scroll-lock-inset pt-4">
 		<div class="mx-auto max-w-6xl px-6 lg:px-12">
 			<div
 				class="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between rounded-2xl border marketing-shell-panel px-6 py-4 transition-[height,transform,background-color,border-color] duration-300 lg:-mx-8 lg:w-[calc(100%+4rem)] lg:px-8"
