@@ -20,7 +20,9 @@ describe('markdownPreview', () => {
 		['Look: ![my screen](https://example.com/a.png)', 'Look: my screen'],
 		['see [wiki](https://en.wikipedia.org/wiki/A_(b)) now', 'see wiki now'],
 		['| Plan | Price |\n| --- | --- |\n| **Pro** | 10 |', 'Plan Price Pro 10'],
-		['1. First\n   - Nested\n2. Second', 'First Nested Second']
+		['1. First\n   - Nested\n2. Second', 'First Nested Second'],
+		['First line<br>second line', 'First line second line'],
+		['First line\\\nsecond line', 'First line second line']
 	])('reads %j as plain text', (markdown, text) => {
 		expect(markdownPreview(markdown)).toBe(text);
 	});

@@ -15,6 +15,7 @@ const BLOCK_PARENTS = new Set([
 ]);
 
 function textOf(token: Token): string {
+	if (token.type === 'br') return ' ';
 	if (token.tokens?.length) {
 		return token.tokens.map(textOf).join(BLOCK_PARENTS.has(token.type) ? ' ' : '');
 	}
