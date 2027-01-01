@@ -440,26 +440,24 @@ export default GroupImpl.make(threads).pipe(
 		FunctionImpl.make(threads, 'syncUserProfile', (args) =>
 			Effect.gen(function* () {
 				const ctx = yield* MutationCtx;
+				let { userName, userEmail } = args;
 				if (args.cursor !== undefined || args.endCursor !== undefined) {
 					const user = yield* Effect.promise(() => authComponent.getAnyUserById(ctx, args.userId));
-					if (
-						!user ||
-						(user.name ?? undefined) !== args.userName ||
-						user.email !== args.userEmail
-					) {
-						return null;
-					}
+					if (!user) return null;
+					userName = user.name ?? undefined;
+					userEmail = user.email;
 				}
+				const profile = { ...args, userName, userEmail };
 
-				const { next } = yield* Effect.promise(() => syncUserProfile(ctx, args));
+				const { next } = yield* Effect.promise(() => syncUserProfile(ctx, profile));
 				const scheduler = yield* Scheduler;
 				yield* Effect.forEach(
 					next,
 					(range) =>
 						scheduler.runAfter(Duration.zero, refs.internal.support.threads.syncUserProfile, {
 							userId: args.userId,
-							userName: args.userName,
-							userEmail: args.userEmail,
+							userName,
+							userEmail,
 							previousEmail: args.previousEmail,
 							...range
 						}),
