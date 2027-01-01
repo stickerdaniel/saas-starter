@@ -147,10 +147,10 @@ async function openChat() {
 		retry: () => caller.mutation(api.aiChat.messages.retryReply, { threadId }),
 		strangerStops: () => stranger.mutation(api.aiChat.messages.stopReply, { threadId }),
 		strangerRetries: () => stranger.mutation(api.aiChat.messages.retryReply, { threadId }),
-		async shown() {
+		async shown(numItems = 50) {
 			const { page } = await caller.query(api.aiChat.messages.listMessages, {
 				threadId,
-				paginationOpts: { cursor: null, numItems: 50 }
+				paginationOpts: { cursor: null, numItems }
 			});
 			return page.map(({ role, text, metadata }) => {
 				const { providerMetadata } = (metadata ?? {}) as Pick<MessageDoc, 'providerMetadata'>;
@@ -485,6 +485,21 @@ describe('stopping an AI chat reply', () => {
 		expect(await chat.failedJobs()).toHaveLength(1);
 		expect(await chat.openReplies()).toEqual([]);
 		expect(refunds).toBe(0);
+	});
+
+	it('leaves a page whole that ends inside the stopped reply', async () => {
+		const chat = await openChat();
+		await chat.send('Hi');
+		await chat.stop();
+		expect(await chat.shown(1)).toEqual([stoppedWith('')]);
+
+		script = { ...HEALTHY, pieces: 6, pause: 2 * SECOND };
+		await chat.send('Hi');
+		await chat.pass(5);
+		await chat.stop();
+
+		expect(await chat.shown(1)).toEqual([]);
+		expect(await chat.shown(2)).toEqual([stoppedWith('Piece 1. Piece 2. ')]);
 	});
 
 	it('shows one reply when a tool returns after the stop', async () => {

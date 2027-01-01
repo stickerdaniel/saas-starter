@@ -10,6 +10,7 @@ import { components } from '../../convex/_generated/api';
 import type { QueryCtx } from '../../convex/_generated/server';
 import { noticeOf } from '../aiChat/terminalNotice';
 import { AI_CHAT_STOPPED_NOTICE } from '../constants';
+import { readTurnRows } from '../replyTurns';
 import {
 	combineStreamingUIMessages,
 	deriveUIMessagesFromDeltas
@@ -71,7 +72,7 @@ export async function listMessagesForThread(
 	const rawPage = args.hideFailedTextlessAssistant
 		? rawPaginated.page.filter((doc) => !isFailedTextlessAssistant(doc))
 		: rawPaginated.page;
-	const stopped = stoppedReplies(rawPage);
+	const stopped = stoppedReplies([...rawPage, ...(await cutOffReply(ctx, rawPaginated))]);
 	const redactedMessages = rawPage
 		.filter((doc) => !stopped.hides(doc))
 		.map(redactMessageDocToolErrors);
@@ -147,6 +148,18 @@ export async function listMessagesForThread(
 	return { ...paginated, page: materializedPage, streams: liveStreams };
 }
 
+const isStopNotice = (row: MessageDoc) => noticeOf(row) === AI_CHAT_STOPPED_NOTICE;
+
+/** The rows of a stopped reply whose notice is the oldest row of a page. */
+async function cutOffReply(
+	ctx: QueryCtx,
+	{ page, isDone }: { page: MessageDoc[]; isDone: boolean }
+): Promise<MessageDoc[]> {
+	const oldest = page.at(-1);
+	if (isDone || !oldest || !isStopNotice(oldest)) return [];
+	return readTurnRows(ctx, { threadId: oldest.threadId, promptMessageId: oldest._id });
+}
+
 /**
  * A stopped reply is stored as two rows: the failed row with the text written
  * until the stop, which the Agent component fills shortly after it, and the
@@ -155,7 +168,7 @@ export async function listMessagesForThread(
  * A tool that was still running adds its result after the notice; it stays out.
  */
 function stoppedReplies(rows: MessageDoc[]) {
-	const noticeRows = rows.filter((row) => noticeOf(row) === AI_CHAT_STOPPED_NOTICE);
+	const noticeRows = rows.filter(isStopNotice);
 	const noticeIds = new Set(noticeRows.map((row) => row._id));
 	const notices = new Map(noticeRows.map((row) => [row.order, row]));
 	const isLate = ({ order, stepOrder }: MessageDoc) =>
