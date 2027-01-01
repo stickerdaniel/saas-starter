@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import DocsHeader from '#lib/components/docs/docs-header.svelte';
 	import DocsSidebar from '#lib/components/docs/docs-sidebar.svelte';
-	import TopEdgeStrip from '#lib/components/top-edge-strip.svelte';
+	import PageEdgeStrips from '#lib/components/page-edge-strips.svelte';
 	import { navSections } from '#lib/docs/navigation.js';
 	import { DEFAULT_LANGUAGE } from '@repo/product-config/src/i18n/languages.ts';
 	import type { LayoutData } from './$types';
@@ -16,7 +16,7 @@
 </script>
 
 <div class="docs-shell relative flex min-h-svh-below-notices flex-col bg-background">
-	<TopEdgeStrip />
+	<PageEdgeStrips />
 	<DocsHeader {sections} {currentSlug} {lang} />
 	<main id="main-content" class="flex flex-1 flex-col px-2 selectable">
 		<div class="docs-grid flex-1 items-start lg:grid">
