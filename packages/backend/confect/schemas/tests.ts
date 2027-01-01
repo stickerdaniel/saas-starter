@@ -133,6 +133,8 @@ export const GetSupportThreadsByUserIdReturns = Schema.Array(
 export const GetAuthUserIdByEmailArgs = Schema.Struct({ ...Secret, email: Schema.String });
 export const GetAuthUserIdByEmailReturns = Schema.Struct({ userId: Schema.NullOr(Schema.String) });
 
+export const StartScriptedReplyArgs = Schema.Struct({ ...Secret, threadId: Schema.String });
+
 export const ResetAiChatFileUploadLimitArgs = Schema.Struct({ ...Secret, email: Schema.String });
 
 export const GetPasswordResetTokenArgs = Schema.Struct(ByEmail);

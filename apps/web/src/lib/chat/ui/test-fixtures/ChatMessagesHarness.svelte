@@ -7,10 +7,11 @@
 	let {
 		context,
 		perspective,
-		authorHeadingLevel
+		authorHeadingLevel,
+		replyActions
 	}: { context: ChatUIContext } & Pick<
 		ComponentProps<typeof ChatMessages>,
-		'perspective' | 'authorHeadingLevel'
+		'perspective' | 'authorHeadingLevel' | 'replyActions'
 	> = $props();
 
 	// The context is fixed for the mounted test instance.
@@ -18,4 +19,4 @@
 	setChatUIContext(context);
 </script>
 
-<ChatMessages {perspective} {authorHeadingLevel} />
+<ChatMessages {perspective} {authorHeadingLevel} {replyActions} />

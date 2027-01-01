@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "6586ff2715eab71e",
+	"digest": "1b8d3f9e67bcccf0",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -140,10 +140,13 @@
 			"createAIResponse": ["internal", "action", "Convex", "Confect"],
 			"getFileMetadataBatch": ["public", "query", "Convex", "Confect"],
 			"listMessages": ["public", "query", "Convex", "Confect"],
-			"sendMessage": ["public", "mutation", "Convex", "Confect"]
+			"retryReply": ["public", "mutation", "Convex", "Confect"],
+			"sendMessage": ["public", "mutation", "Convex", "Confect"],
+			"stopReply": ["public", "mutation", "Convex", "Confect"]
 		},
 		"aiChat/replies": {
 			"check": ["internal", "mutation", "Convex", "Confect"],
+			"isOpen": ["internal", "query", "Convex", "Confect"],
 			"recordCharge": ["internal", "mutation", "Convex", "Confect"],
 			"refund": ["internal", "action", "Convex", "Confect"],
 			"tellFailure": ["internal", "mutation", "Convex", "Confect"]
@@ -364,6 +367,8 @@
 			"seedAiChatHistoryRows": ["public", "mutation", "Convex", "Confect"],
 			"seedAuditLogRows": ["public", "mutation", "Convex", "Confect"],
 			"seedSupportNotificationClaim": ["public", "mutation", "Convex", "Confect"],
+			"startScriptedReply": ["public", "mutation", "Convex", "Confect"],
+			"streamScriptedReply": ["internal", "action", "Convex", "Confect"],
 			"verifyTestUserEmail": ["public", "mutation", "Convex", "Confect"]
 		},
 		"tours": {

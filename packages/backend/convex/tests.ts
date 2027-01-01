@@ -22,4 +22,6 @@ export const resetOAuthRegistrationLimit = registeredFunctions.resetOAuthRegistr
 export const seedAiChatHistoryRows = registeredFunctions.seedAiChatHistoryRows;
 export const seedAuditLogRows = registeredFunctions.seedAuditLogRows;
 export const seedSupportNotificationClaim = registeredFunctions.seedSupportNotificationClaim;
+export const startScriptedReply = registeredFunctions.startScriptedReply;
+export const streamScriptedReply = registeredFunctions.streamScriptedReply;
 export const verifyTestUserEmail = registeredFunctions.verifyTestUserEmail;

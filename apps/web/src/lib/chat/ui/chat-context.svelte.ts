@@ -229,6 +229,14 @@ export class ChatUIContext implements ComposerView {
 		this.composerFocus?.();
 	}
 
+	/**
+	 * For a control that leaves the screen when used. A touch device keeps its
+	 * focus, because focusing the field would open the on-screen keyboard.
+	 */
+	returnFocusToComposer(): void {
+		if (!window.matchMedia('(pointer: coarse)').matches) this.focusComposer();
+	}
+
 	/** Report screenshots refused before upload through the mounted composer. */
 	registerAttachmentRefusal(
 		handler: NonNullable<ComposerUploadFileOptions['onPreprocessFailed']>

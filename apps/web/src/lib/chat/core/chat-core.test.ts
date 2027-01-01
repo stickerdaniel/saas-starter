@@ -139,6 +139,47 @@ describe('ChatCore command outcomes', () => {
 		expect(core.awaitedTurn).toEqual({ kind: 'accepted', order: 7 });
 	});
 
+	it.each([
+		[
+			'waits on the reply to the repeated message',
+			() => Promise.resolve({ order: 7 }),
+			{ kind: 'accepted', order: 7 }
+		],
+		['waits on nothing when there was nothing to repeat', () => Promise.resolve(null), null]
+	])('%s', async (_, answer, awaitedTurn) => {
+		const core = new ChatCore({
+			threadId: 'thread_1',
+			api: { sendMessage: 'api.messages.send' as never, retryReply: 'api.messages.retry' as never }
+		});
+		const mutation = vi.fn(answer);
+
+		const retrying = core.retryReply(makeClient(mutation));
+		expect(core.awaitedTurn).toEqual({ kind: 'unaccepted' });
+		await core.retryReply(makeClient(mutation));
+		await retrying;
+
+		expect(mutation).toHaveBeenCalledExactlyOnceWith('api.messages.retry', {
+			threadId: 'thread_1'
+		});
+		expect(core.awaitedTurn).toEqual(awaitedTurn);
+		expect(core.isSending).toBe(false);
+	});
+
+	it('can retry again after a retry that failed', async () => {
+		const core = new ChatCore({
+			threadId: 'thread_1',
+			api: { sendMessage: 'api.messages.send' as never, retryReply: 'api.messages.retry' as never }
+		});
+
+		await expect(
+			core.retryReply(makeClient(vi.fn().mockRejectedValue(new Error('offline'))))
+		).rejects.toThrow('offline');
+
+		expect(core.error).toBe('send_failed');
+		expect(core.awaitedTurn).toBeNull();
+		expect(core.isSending).toBe(false);
+	});
+
 	it('preserves a concurrent refusal after the active send succeeds', async () => {
 		let resolveMutation: (result: { messageId: string; order: number }) => void = () => undefined;
 		const mutation = vi.fn(

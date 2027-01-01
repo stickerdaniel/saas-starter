@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	export type ReplyActionHandlers = {
+		/** Generates the last reply again; left out, a reply offers no Try again */
+		retry?: () => void;
+	};
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Message } from '#lib/components/prompt-kit/message/index.js';
@@ -8,6 +15,7 @@
 	import ChatTool from './ChatTool.svelte';
 	import MessageBubble from './MessageBubble.svelte';
 	import InlineEmailPrompt from './InlineEmailPrompt.svelte';
+	import ReplyActions from './ReplyActions.svelte';
 	import { getChatUIContext } from './chat-context.svelte.ts';
 	import {
 		deriveOrderedParts,
@@ -18,11 +26,13 @@
 	import { type DisplayMessage, type Attachment } from '@repo/backend/shared/chat/core/types.ts';
 	import {
 		AI_CHAT_GENERATION_FAILED_NOTICE,
-		AI_CHAT_LIMIT_NOTICE
+		AI_CHAT_LIMIT_NOTICE,
+		AI_CHAT_STOPPED_NOTICE
 	} from '@repo/backend/confect/constants.ts';
 	import { getMessageProviderFlags } from '../core/provider-metadata.js';
-	import { getTranslate, T } from '@tolgee/svelte';
+	import { getTranslate } from '@tolgee/svelte';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import CircleStopIcon from '@lucide/svelte/icons/circle-stop';
 	import LockIcon from '@lucide/svelte/icons/lock';
 
 	const { t } = getTranslate();
@@ -39,7 +49,8 @@
 		isEmailPending = false,
 		defaultEmail = '',
 		onSubmitEmail,
-		messageFooter
+		messageFooter,
+		replyActions
 	}: {
 		/** The message to display */
 		message: DisplayMessage;
@@ -65,6 +76,8 @@
 		onSubmitEmail?: (email: string) => Promise<void>;
 		/** Rendered below the bubble, inside the column that carries its alignment */
 		messageFooter?: Snippet<[DisplayMessage]>;
+		/** Puts Copy below AI replies, and Try again below the last one when it failed or was stopped */
+		replyActions?: ReplyActionHandlers;
 	} = $props();
 
 	const ctx = getChatUIContext();
@@ -77,6 +90,15 @@
 	const isLimitNotice = $derived(providerFlags.systemNotice === AI_CHAT_LIMIT_NOTICE);
 	const isGenerationFailedNotice = $derived(
 		providerFlags.systemNotice === AI_CHAT_GENERATION_FAILED_NOTICE
+	);
+	const isStopped = $derived(providerFlags.systemNotice === AI_CHAT_STOPPED_NOTICE);
+	const hasText = $derived(!!message.displayText.trim());
+	const isLastMessage = $derived(ctx.lastMessage?.id === message.id);
+	const isRunning = $derived(message.status === 'pending' || message.status === 'streaming');
+	const onRetry = $derived(
+		(isGenerationFailedNotice || isStopped) && isLastMessage && !ctx.isProcessing
+			? replyActions?.retry
+			: undefined
 	);
 	const authorKey = $derived(
 		isUser
@@ -94,9 +116,10 @@
 
 	// Fallback deriveds for messages without renderable parts (pending state, old messages)
 	const showReasoningFallback = $derived(
-		message.displayReasoning ||
-			message.hasReasoningStream ||
-			(message.status === 'pending' && !message.displayText)
+		!isStopped &&
+			(message.displayReasoning ||
+				message.hasReasoningStream ||
+				(message.status === 'pending' && !message.displayText))
 	);
 	const shimmerFallback = $derived(!!message.displayReasoning && !message.displayText);
 
@@ -134,8 +157,23 @@
 	const blocks = $derived(groupTraces(renderItems));
 </script>
 
+{#snippet notice(Icon: typeof CircleAlertIcon, text: string)}
+	<div class="flex min-h-8 items-center gap-2 text-sm text-muted-foreground">
+		<Icon class="size-4 shrink-0" aria-hidden="true" />
+		<span>{text}</span>
+	</div>
+{/snippet}
+
+{#snippet failedNotice()}
+	{@render notice(CircleAlertIcon, $t('chat.notices.generation_failed'))}
+{/snippet}
+
+{#snippet stoppedNotice()}
+	{@render notice(CircleStopIcon, $t('chat.notices.reply_stopped'))}
+{/snippet}
+
 <div
-	class="flex w-full flex-col gap-1 selectable {align === 'right'
+	class="group/message flex w-full flex-col gap-1 selectable {align === 'right'
 		? 'items-end'
 		: 'items-start'} {isFirstInGroup ? 'mt-8' : 'mt-1'}"
 >
@@ -156,48 +194,52 @@
 				{message.displayText}
 			</MessageBubble>
 		{:else if isLimitNotice}
-			<MessageBubble {align} variant="ghost">
-				<div class="flex items-center gap-2 text-sm text-muted-foreground">
-					<LockIcon class="size-4 shrink-0" aria-hidden="true" />
-					<span><T keyName="chat.notices.limit_reached" /></span>
-				</div>
-			</MessageBubble>
+			{@render notice(LockIcon, $t('chat.notices.limit_reached'))}
 		{:else if isGenerationFailedNotice}
-			<MessageBubble {align} variant="ghost">
-				<div class="flex items-center gap-2 text-sm text-muted-foreground">
-					<CircleAlertIcon class="size-4 shrink-0" aria-hidden="true" />
-					<span><T keyName="chat.notices.generation_failed" /></span>
-				</div>
-			</MessageBubble>
+			<ReplyActions notice={failedNotice} {onRetry} />
 		{:else}
 			<!-- AI messages: ghost/prose style with interleaved reasoning/tools/text -->
-			<MessageBubble {align} variant="ghost">
-				{#each blocks as block (block.key)}
-					{#if block.kind === 'trace'}
-						<Trace.Root class="not-prose mb-4 text-sm">
-							{#each block.items as item (item.key)}
-								{#if item.kind === 'reasoning'}
-									<ChatReasoning
-										open={ctx.isReasoningOpen(`${message.id}:${item.key}`)}
-										onOpenChange={(open) =>
-											handleReasoningOpenChange(`${message.id}:${item.key}`, open)}
-										isStreaming={item.isStreaming}
-										hasContent={item.hasContent}
-										content={item.text}
-									/>
-								{:else}
-									<ChatTool toolPart={item.toolPart} phase={item.phase} />
-								{/if}
-							{/each}
-						</Trace.Root>
-					{:else}
-						<Response content={block.text} animation={streamingTextAnimation(block.isStreaming)} />
+			{#if blocks.length > 0 || !isStopped}
+				<MessageBubble {align} variant="ghost">
+					{#each blocks as block (block.key)}
+						{#if block.kind === 'trace'}
+							<Trace.Root class="not-prose mb-4 text-sm">
+								{#each block.items as item (item.key)}
+									{#if item.kind === 'reasoning'}
+										<ChatReasoning
+											open={ctx.isReasoningOpen(`${message.id}:${item.key}`)}
+											onOpenChange={(open) =>
+												handleReasoningOpenChange(`${message.id}:${item.key}`, open)}
+											isStreaming={item.isStreaming}
+											hasContent={item.hasContent}
+											content={item.text}
+										/>
+									{:else}
+										<ChatTool toolPart={item.toolPart} phase={item.phase} />
+									{/if}
+								{/each}
+							</Trace.Root>
+						{:else}
+							<Response
+								content={block.text}
+								animation={streamingTextAnimation(block.isStreaming)}
+							/>
+						{/if}
+					{/each}
+					{#if isHandoffMessage && showEmailPrompt && onSubmitEmail}
+						<InlineEmailPrompt {currentEmail} {isEmailPending} {defaultEmail} {onSubmitEmail} />
 					{/if}
-				{/each}
-				{#if isHandoffMessage && showEmailPrompt && onSubmitEmail}
-					<InlineEmailPrompt {currentEmail} {isEmailPending} {defaultEmail} {onSubmitEmail} />
-				{/if}
-			</MessageBubble>
+				</MessageBubble>
+			{/if}
+			{#if isStopped && !hasText}
+				<ReplyActions notice={stoppedNotice} {onRetry} />
+			{:else if replyActions && !isRunning}
+				<ReplyActions
+					copyText={message.displayText.trim()}
+					{onRetry}
+					revealOnHover={!isLastMessage}
+				/>
+			{/if}
 		{/if}
 	</Message>
 	{#if messageFooter}

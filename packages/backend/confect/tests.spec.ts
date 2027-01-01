@@ -1,5 +1,8 @@
 import { FunctionSpec, GroupSpec } from '@confect/core';
 import * as Schema from 'effect/Schema';
+import { AIResponseArgsSchema } from './aiChat/schemas';
+import { AiChatRefusalCodec } from './errorCodecs';
+import RequireUser from './middleware/RequireUser.spec';
 import {
 	AiChatThreadIds,
 	AuditLogIds,
@@ -38,6 +41,7 @@ import {
 	SeedAuditLogRowsArgs,
 	SeedSupportNotificationClaimArgs,
 	SeedSupportNotificationClaimReturns,
+	StartScriptedReplyArgs,
 	VerifyTestUserEmailArgs,
 	VerifyTestUserEmailReturns
 } from './schemas/tests';
@@ -195,6 +199,21 @@ export default GroupSpec.make()
 			name: 'seedSupportNotificationClaim',
 			args: () => SeedSupportNotificationClaimArgs.fields,
 			returns: () => SeedSupportNotificationClaimReturns
+		})
+	)
+	.addFunction(
+		FunctionSpec.publicMutation({
+			name: 'startScriptedReply',
+			args: () => StartScriptedReplyArgs.fields,
+			returns: () => Schema.Null,
+			error: () => AiChatRefusalCodec
+		}).middleware(RequireUser)
+	)
+	.addFunction(
+		FunctionSpec.internalAction({
+			name: 'streamScriptedReply',
+			args: () => AIResponseArgsSchema.fields,
+			returns: () => Schema.Null
 		})
 	)
 	.addFunction(

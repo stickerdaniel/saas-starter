@@ -13,7 +13,7 @@
 	import ProgressiveBlur from '#blocks/magic/ProgressiveBlur.svelte';
 	import { getChatUIContext } from './chat-context.svelte.ts';
 	import { isHandoffAnchor } from './handoff-anchor.js';
-	import ChatMessage from './ChatMessage.svelte';
+	import ChatMessage, { type ReplyActionHandlers } from './ChatMessage.svelte';
 	import type { DisplayMessage, Attachment } from '@repo/backend/shared/chat/core/types.ts';
 	import { mode } from '@repo/ui/src/theme.svelte.ts';
 	import { watch } from 'runed';
@@ -36,6 +36,7 @@
 		defaultEmail = '',
 		onSubmitEmail,
 		messageFooter,
+		replyActions,
 		perspective = 'customer',
 		authorHeadingLevel = 4,
 		class: className = ''
@@ -58,6 +59,8 @@
 		onSubmitEmail?: (email: string) => Promise<void>;
 		/** Rendered below each bubble, inside the column that carries its alignment */
 		messageFooter?: Snippet<[DisplayMessage]>;
+		/** Puts Copy below AI replies, and Try again below the last one when it failed or was stopped */
+		replyActions?: ReplyActionHandlers;
 		/** Who reads the thread; the admin support view passes 'staff' */
 		perspective?: 'customer' | 'staff';
 		/**
@@ -241,6 +244,7 @@
 								{defaultEmail}
 								{onSubmitEmail}
 								{messageFooter}
+								{replyActions}
 							/>
 						</div>
 					{/each}

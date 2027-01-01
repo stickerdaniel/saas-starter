@@ -23,6 +23,7 @@
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import SquareIcon from '@lucide/svelte/icons/square';
 	import ChatAttachments from './ChatAttachments.svelte';
 	import { cn } from '@repo/ui/src/utils.ts';
 	import { haptic } from '@repo/ui/src/hooks/use-haptic.svelte.ts';
@@ -61,6 +62,7 @@
 		dropScope = 'window',
 		onScreenshot,
 		onSend,
+		onStop,
 		onEmptySubmit,
 		onRequestHandoff,
 		onAttachmentRejected,
@@ -113,6 +115,8 @@
 		 * would drop the message.
 		 */
 		onSend: (prompt: string) => Promise<void> | void;
+		/** Ends the running reply. With it, Send becomes Stop while a reply runs. */
+		onStop?: () => Promise<void>;
 		/** Called when the user submits a composer with no text and no files */
 		onEmptySubmit?: () => void;
 		onRequestHandoff?: () => void;
@@ -174,6 +178,8 @@
 	);
 	const canSend = $derived(submitOpen && (hasText || (allowAttachmentOnlySend && hasAttachments)));
 	const canSubmitEmpty = $derived(submitOpen && !!onEmptySubmit && !hasText && !hasAttachments);
+	const canStop = $derived(isBusy && !!onStop);
+	let isStopping = $state(false);
 
 	const showSuggestions = $derived(
 		(ctx.core.isNewConversation || ctx.messagesReady) &&
@@ -293,6 +299,35 @@
 			if (ctx.isSendSnapshotCurrent(snapshot)) console.error('[ChatInput] Send failed');
 			settle('refused');
 		}
+	}
+
+	async function handleStop() {
+		if (!canStop || isStopping) return;
+		haptic.trigger('medium');
+		isStopping = true;
+		try {
+			await onStop?.();
+		} finally {
+			isStopping = false;
+		}
+	}
+
+	function handlePrimaryClick(event: MouseEvent) {
+		// Send and Stop share this button, so a double click would do both.
+		if (event.detail > 1) return;
+		if (!canStop) return void handleSend();
+		// The prompt input focuses its field on every click that reaches it.
+		event.stopPropagation();
+		ctx.returnFocusToComposer();
+		void handleStop();
+	}
+
+	function handleComposerKeydown(event: KeyboardEvent) {
+		// Escape that closes an IME candidate list belongs to the input method.
+		const composing = event.isComposing || event.keyCode === 229;
+		if (event.key !== 'Escape' || composing || !canStop) return;
+		event.preventDefault();
+		void handleStop();
 	}
 
 	function handleValueChange(value: string) {
@@ -860,12 +895,15 @@
 		<Button
 			size="icon"
 			shape="pill"
-			disabled={!canSend && !canSubmitEmpty}
-			onclick={handleSend}
-			aria-label={$t('chat.aria.send')}
+			disabled={canStop ? isStopping : !canSend && !canSubmitEmpty}
+			onclick={handlePrimaryClick}
+			aria-label={canStop ? $t('chat.aria.stop') : $t('chat.aria.send')}
 			data-testid="chat-input-send"
+			class="relative after:absolute after:-inset-1.25"
 		>
-			{#if ctx.isProcessing && !isHumanOnly}
+			{#if canStop}
+				<SquareIcon class="size-3.5 fill-current" />
+			{:else if isBusy}
 				<LoaderCircleIcon class="h-4.5 w-4.5 motion-safe:animate-spin" />
 			{:else}
 				<ArrowUpIcon class="h-4.5 w-4.5" />
@@ -988,6 +1026,7 @@
 							multiline={compactMultiline}
 							scrollMask={compactScrollable}
 							{disabled}
+							onkeydown={handleComposerKeydown}
 							onpaste={handlePaste}
 							maxlength={MAX_MESSAGE_LENGTH}
 							data-testid="chat-input-textarea"
@@ -1044,6 +1083,7 @@
 					placeholder={activePlaceholder}
 					layout="full"
 					{disabled}
+					onkeydown={handleComposerKeydown}
 					onpaste={handlePaste}
 					maxlength={MAX_MESSAGE_LENGTH}
 					data-testid="chat-input-textarea"
