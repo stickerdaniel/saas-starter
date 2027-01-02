@@ -124,7 +124,7 @@ beforeEach(() => {
 		warn: vi.spyOn(console, 'warn').mockImplementation(() => {}),
 		error: vi.spyOn(console, 'error').mockImplementation(() => {})
 	};
-	answer('auth:getAvailableOAuthProviders', PROVIDERS);
+	answer('capabilities:getAvailableOAuthProviders', PROVIDERS);
 	answer('users:viewer', VIEWER);
 	answer('messages:list', MESSAGES);
 	answer('users:hasPassword', true);
@@ -149,7 +149,7 @@ describe.each([
 
 	it('falls back and reports a failure with the thrown error', async () => {
 		const failure = new Error('backend down');
-		refuse('auth:getAvailableOAuthProviders', failure);
+		refuse('capabilities:getAvailableOAuthProviders', failure);
 
 		await expect(load()).resolves.toEqual(fallback);
 		expect(lines('error')).toEqual([
@@ -160,7 +160,7 @@ describe.each([
 	});
 
 	it('falls back on a refusal with one warning and no capture', async () => {
-		refuse('auth:getAvailableOAuthProviders', unauthenticated());
+		refuse('capabilities:getAvailableOAuthProviders', unauthenticated());
 
 		await expect(load()).resolves.toEqual(fallback);
 		expect(lines('warn')).toEqual([expect.stringContaining('code=UNAUTHENTICATED')]);

@@ -55,6 +55,8 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 const convexAccessPattern = '^(require|assert|ensure)([A-Z_]|$)';
 const CONFECT_PUBLIC_FUNCTIONS = {
 	'auth:getAvailableOAuthProviders':
+		'A page opened before a deployment still asks for the providers under this name.',
+	'capabilities:getAvailableOAuthProviders':
 		'The sign-in page lists the configured providers before anyone signs in.',
 	'capabilities:getUsability':
 		'Every page, signed in or not, hides the controls of an unconfigured capability.',

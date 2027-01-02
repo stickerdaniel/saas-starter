@@ -1,6 +1,6 @@
 {
 	"columns": ["visibility", "kind", "runtime", "provenance"],
-	"digest": "3f1cb54d16c7143b",
+	"digest": "4042c3e4baf4265b",
 	"groups": {
 		"account/closure": {
 			"admit": ["internal", "mutation", "Convex", "Confect"],
@@ -190,7 +190,10 @@
 			"createCustomer": ["public", "action", "Convex", "Convex"],
 			"syncCustomerEmail": ["internal", "action", "Convex", "Confect"]
 		},
-		"capabilities": { "getUsability": ["public", "query", "Convex", "Confect"] },
+		"capabilities": {
+			"getAvailableOAuthProviders": ["public", "query", "Convex", "Confect"],
+			"getUsability": ["public", "query", "Convex", "Confect"]
+		},
 		"emails/events": { "handleEmailEvent": ["internal", "mutation", "Convex", "Confect"] },
 		"emails/founderEmailBilling": {
 			"resolveFounderCancellationBilling": ["internal", "action", "Convex", "Confect"],

@@ -17,4 +17,5 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  */
 export default {
 ["getUsability"]: RegisteredConvexFunction.register({ ...definitions["getUsability"], handler: forward(definitions["getUsability"].handler) }),
+["getAvailableOAuthProviders"]: RegisteredConvexFunction.register({ ...definitions["getAvailableOAuthProviders"], handler: forward(definitions["getAvailableOAuthProviders"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../capabilities.spec")["default"]>;

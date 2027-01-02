@@ -4,7 +4,15 @@ import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../convex/_generated/api';
 import schema from '../convex/schema';
+import { _resetDevNoticeDedupeForTests } from '../shared/dev/notice';
 import { convexModules } from './convexTest.modules';
+
+vi.hoisted(() => {
+	vi.stubEnv('AUTH_GOOGLE_ID', 'configured-google-id');
+	vi.stubEnv('AUTH_GOOGLE_SECRET', 'configured-google-secret');
+	vi.stubEnv('AUTH_GITHUB_ID', 'configured-github-id');
+	vi.stubEnv('AUTH_GITHUB_SECRET', '');
+});
 
 const getUsability = () =>
 	convexTest(schema, convexModules).query(api.capabilities.getUsability, {});
@@ -18,6 +26,7 @@ const providerKeys = [
 ] as const;
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 });
 
@@ -64,5 +73,27 @@ describe('public capability usability', () => {
 
 		expect(result).toEqual({ billing: { usable: true }, ai: { usable: true } });
 		expect(JSON.stringify(result)).not.toContain('configured');
+	});
+});
+
+describe.each([
+	['the sign-in page', api.capabilities.getAvailableOAuthProviders],
+	['a page opened before the deployment', api.auth.getAvailableOAuthProviders]
+])('OAuth providers for %s', (_caller, getAvailableOAuthProviders) => {
+	it('offers a provider only with both of its keys and names the other in local development', async () => {
+		vi.stubEnv('LOCAL_CONVEX_DEV', 'true');
+		_resetDevNoticeDedupeForTests();
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		await expect(
+			convexTest(schema, convexModules).query(getAvailableOAuthProviders, {})
+		).resolves.toEqual({ google: true, github: false });
+		expect(warn.mock.calls).toEqual([
+			[
+				expect.stringContaining(
+					'GitHub sign-in disabled. Missing: AUTH_GITHUB_ID, AUTH_GITHUB_SECRET.'
+				)
+			]
+		]);
 	});
 });
