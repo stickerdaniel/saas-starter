@@ -1,14 +1,14 @@
 import path from 'node:path';
 
 const TEST_RUN = /^bun run (?:--cwd ([\w./-]+) )?(test:[\w-]+) (.+)$/;
-const TEST_NAME_OPTION = / -t '[^']*'$/;
+const TEST_NAME_OPTION = / -t '([^']*)'$/;
 const DEFAULT_INCLUDE = ['**/*.test.ts'];
 
 export interface TestRun {
 	workspace: string;
 	script: string;
 	files: string[];
-	named: boolean;
+	name: string | undefined;
 }
 
 /** The workspace, script and test files of a `bun run [--cwd <workspace>] test:<name> <files>` line. */
@@ -20,13 +20,13 @@ export function testRun(command: string): TestRun | undefined {
 		workspace,
 		script,
 		files: rest.replace(TEST_NAME_OPTION, '').split(' '),
-		named: TEST_NAME_OPTION.test(rest)
+		name: TEST_NAME_OPTION.exec(rest)?.[1]
 	};
 }
 
 /** The repository paths a run starts as whole files: none when a test name narrows it. */
-export function wholeFiles({ workspace, files, named }: TestRun): string[] {
-	return named ? [] : files.map((file) => path.posix.join(workspace, file));
+export function wholeFiles({ workspace, files, name }: TestRun): string[] {
+	return name !== undefined ? [] : files.map((file) => path.posix.join(workspace, file));
 }
 
 /** Whether a workflow line starts tests: a test script run or any Vitest start. */

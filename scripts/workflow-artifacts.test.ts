@@ -17,6 +17,7 @@ import {
 	type ExpressionContexts,
 	type ExpressionValue
 } from './github-expression';
+import { startsTests, testRun } from './workflow-commands';
 
 /**
  * Actions artifacts and caches share one account-wide storage quota. When it
@@ -304,6 +305,32 @@ describe('workflow job timeouts', () => {
 					typeof timeout === 'number' && timeout > 0,
 					`${file}: job ${id} must declare timeout-minutes, sized at two to three times its observed p90`
 				).toBe(true);
+			}
+		}
+	});
+});
+
+describe('test name filters', () => {
+	const filtered = [...parsedWorkflows].flatMap(([file, { jobs }]) =>
+		Object.values(jobs).flatMap((job) =>
+			(job.steps ?? [])
+				.flatMap((step) => step.run?.split('\n') ?? [])
+				.filter((line) => startsTests(line.trim()) && / (?:-t|--testNamePattern)\b/.test(line))
+				.map((line) => ({ file, command: line.trim() }))
+		)
+	);
+
+	it('name a test of each file they run, because Vitest passes when a name matches none', () => {
+		for (const { file, command } of filtered) {
+			const run = testRun(command);
+			expect(run?.name, `${file}: end ${command} with -t '<title>'`).toBeTruthy();
+			for (const test of run?.files ?? []) {
+				const source = fs.readFileSync(path.join(REPO_ROOT, run?.workspace ?? '', test), 'utf-8');
+				const titles = [...source.matchAll(/\b(?:describe|it|test)(?:\.\w+)?\(\s*'([^']+)'/g)];
+				expect(
+					titles.map((match) => match[1]),
+					`${file}: ${test} has no test with this title`
+				).toContain(run?.name);
 			}
 		}
 	});
