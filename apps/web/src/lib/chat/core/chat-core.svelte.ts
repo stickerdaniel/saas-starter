@@ -115,6 +115,10 @@ export class ChatCore implements ChatSessionPort {
 		return this.awaitedTurn !== null;
 	}
 
+	get isAwaitingReply(): boolean {
+		return this.isAwaitingStream;
+	}
+
 	setThread(threadId: string | null): void {
 		if (threadId !== this.threadId) {
 			this.#supersede();

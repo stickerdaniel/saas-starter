@@ -126,7 +126,7 @@ Facades:
 
 ## Bundle budget
 
-`bun run --filter @repo/web build` runs `apps/web/scripts/check-bundle-budget.ts`. It reads the client module graph that `apps/web/scripts/module-graph-plugin.ts` writes, builds each route's initial closure (Kit entries, layouts, page, static imports) and lazy closure, and sums gzip -9 sizes.
+`bun run --filter @repo/web build` runs `apps/web/scripts/check-bundle-budget.ts`. It reads the client module graph that `apps/web/scripts/module-graph-plugin.ts` writes, builds each route's initial closure (Kit entries, layouts, page, static imports) and lazy closure, and sums gzip -9 sizes. `fflate` compresses them, so every Bun version measures the same size.
 
 - It fails when a `(marketing)` route's initial closure holds a module from `effect` or `@effect/*`, and when a route has no entry in `apps/web/bundle-budget.json`.
 - Public variables gate client code (`PUBLIC_SENTRY_DSN` adds the lazily loaded Sentry SDK). Sizes are compared only on a build whose unset public variables equal the file's `unsetPublicEnv`: the CI Node container build and a local build with the same configuration.

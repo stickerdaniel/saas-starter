@@ -131,6 +131,7 @@
 		"dom-accessibility-api": "0.7.1",
 		"entities": "9.0.0",
 		"esbuild": "0.28.2",
+		"fflate": "0.8.4",
 		"fontless": "1.4.1",
 		"jsdom": "31.1.0",
 		"jsrepo": "3.8.5",

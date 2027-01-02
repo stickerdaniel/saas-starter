@@ -26,6 +26,9 @@ export function createChatSession(threadId: string | null = null) {
 		get awaitedTurn() {
 			return awaitedTurn;
 		},
+		get isAwaitingReply() {
+			return awaitedTurn !== null;
+		},
 		setAwaitingStream(awaiting: boolean) {
 			awaitedTurn = awaiting ? { kind: 'unordered' } : null;
 		},
