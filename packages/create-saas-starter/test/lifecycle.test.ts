@@ -1,4 +1,5 @@
 import { execFileSync, execSync } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import * as clack from '@clack/prompts';
 import { lstat, mkdir, readdir, readFile, readlink, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -849,7 +850,12 @@ describe('docs choice', () => {
 	}
 
 	it.for([
-		{ label: 'leaves the docs out', flags: DOCS_FLAGS, args: [], docs: ['--without-docs'] },
+		{
+			label: 'leaves the docs out with --without-docs',
+			flags: DOCS_FLAGS,
+			args: ['--without-docs'],
+			docs: ['--without-docs']
+		},
 		{
 			label: 'publishes the docs with --with-docs',
 			flags: DOCS_FLAGS,
@@ -868,15 +874,62 @@ describe('docs choice', () => {
 			args: [],
 			docs: []
 		}
-	])('$label, with and without prompts', async ({ flags, args, docs }, { signal }) => {
-		for (const yes of [true, false]) {
-			const confirm = vi.fn<PromptAdapter['confirm']>();
-			const run = await runDocs(signal, templateWithSetupFlags(flags), args, confirm, yes);
+	])(
+		'$label and asks nothing, with and without prompts',
+		async ({ flags, args, docs }, { signal }) => {
+			for (const yes of [true, false]) {
+				const confirm = vi.fn<PromptAdapter['confirm']>();
+				const run = await runDocs(signal, templateWithSetupFlags(flags), args, confirm, yes);
+
+				expect(run.code).toBe(0);
+				expect(confirm).not.toHaveBeenCalled();
+				expect(run.docs).toEqual(docs);
+			}
+		}
+	);
+
+	it('leaves the docs out with --yes', async ({ signal }) => {
+		const confirm = vi.fn<PromptAdapter['confirm']>();
+		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), [], confirm, true);
+
+		expect(run.code).toBe(0);
+		expect(confirm).not.toHaveBeenCalled();
+		expect(run.docs).toEqual(['--without-docs']);
+	});
+
+	it.for([
+		{ answer: true, docs: ['--with-docs'] },
+		{ answer: false, docs: ['--without-docs'] }
+	])(
+		'asks once with No preselected and hands setup $docs',
+		async ({ answer, docs }, { signal }) => {
+			const confirm = vi.fn<PromptAdapter['confirm']>(async () => answer);
+			const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), [], confirm, false);
 
 			expect(run.code).toBe(0);
-			expect(confirm).not.toHaveBeenCalled();
+			expect(confirm).toHaveBeenCalledOnce();
+			expect(confirm).toHaveBeenCalledWith(
+				expect.objectContaining({
+					message: 'Publish the starter docs at /docs?',
+					initialValue: false
+				})
+			);
 			expect(run.docs).toEqual(docs);
 		}
+	);
+
+	it('runs no setup after a cancelled docs question', async ({ signal }) => {
+		const cancelled: PromptAdapter['confirm'] = (options) =>
+			clack.confirm({
+				...options,
+				signal: AbortSignal.abort(),
+				input: new PassThrough(),
+				output: new PassThrough()
+			});
+		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), [], cancelled, false);
+
+		expect(run.code).toBe(130);
+		expect(run.setup).toBeUndefined();
 	});
 
 	it.for([
