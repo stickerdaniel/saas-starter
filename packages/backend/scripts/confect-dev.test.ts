@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
 	existsSync,
+	globSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -447,6 +448,26 @@ describe('linked workspace dependency', () => {
 
 		expect(requests).toBe(1);
 	}, 60_000);
+});
+
+describe('the backend manifest', () => {
+	it('lists each workspace package the backend sources import under dependencies, the section the watcher reads', () => {
+		const backend = path.resolve(import.meta.dirname, '..');
+		const sources = globSync('{confect,convex-components,shared}/**/*.ts', { cwd: backend }).filter(
+			(file) => !/\.test\.ts$|(?:^|[\\/])__tests__[\\/]/.test(file)
+		);
+		const imported = new Set(
+			sources.flatMap((file) =>
+				[...read(backend, file).matchAll(/from '[@#](repo\/[\w-]+)/g)].map(([, name]) => `@${name}`)
+			)
+		);
+		const { dependencies }: { dependencies: Record<string, string> } = JSON.parse(
+			read(backend, 'package.json')
+		);
+
+		expect(imported.size).toBeGreaterThan(0);
+		expect([...imported].filter((name) => !(name in dependencies))).toEqual([]);
+	});
 });
 
 describe('change filter', () => {
