@@ -205,6 +205,7 @@ const session: ChatSessionPort = {
 	isSending: false,
 	isAwaitingStream: false,
 	awaitedTurn: null,
+	isAwaitingReply: false,
 	setAwaitingStream: () => {},
 	streamCache: {
 		getCachedReasoning: () => undefined,

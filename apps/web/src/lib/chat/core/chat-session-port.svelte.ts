@@ -76,6 +76,7 @@ export interface ChatSessionPort {
 	readonly isAwaitingStream: boolean;
 	/** The response the last send waits on; null when nothing is awaited. */
 	readonly awaitedTurn: AwaitedTurn | null;
+	readonly isAwaitingReply: boolean;
 	/** `false` settles the awaited turn; `true` starts the surface's own kind of wait. */
 	setAwaitingStream(awaiting: boolean): void;
 	readonly streamCache: StreamCachePort;
