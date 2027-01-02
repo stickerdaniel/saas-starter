@@ -142,6 +142,36 @@ export function dedupeChatDisplayMessages(messages: DisplayMessage[]): DisplayMe
 	return dedupeDisplayMessagesForRender(messages);
 }
 
+export type ChatRow = { readonly key: string; readonly message: DisplayMessage };
+
+export function toChatRows(messages: DisplayMessage[], isAwaitingReply: boolean): ChatRow[] {
+	const prompt = messages.at(-1);
+	const shown =
+		isAwaitingReply && prompt?.role === 'user' ? [...messages, awaitedReplyTo(prompt)] : messages;
+	const answeredOrders = new Set<number>();
+	return shown.map((message) => {
+		if (message.role !== 'assistant' || answeredOrders.has(message.order)) {
+			return { key: message.id, message };
+		}
+		answeredOrders.add(message.order);
+		return { key: `reply-${message.order}`, message };
+	});
+}
+
+function awaitedReplyTo(prompt: DisplayMessage): DisplayMessage {
+	return {
+		id: 'awaited-reply',
+		_creationTime: prompt._creationTime,
+		role: 'assistant',
+		status: 'pending',
+		order: prompt.order,
+		displayText: '',
+		displayReasoning: '',
+		isStreaming: false,
+		hasReasoningStream: false
+	};
+}
+
 export function hasStreamingAssistantMessage(messages: DisplayMessage[]): boolean {
 	return messages.some(
 		(message) =>

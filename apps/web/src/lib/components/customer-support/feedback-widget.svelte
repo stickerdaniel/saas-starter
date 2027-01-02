@@ -14,7 +14,9 @@
 	import { slide } from 'svelte/transition';
 	import { quintOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { getChatSessionEpoch } from '#lib/chat/core/chat-persisted-state.ts';
+	import { claim } from '#lib/interruptions.svelte.ts';
 
 	// Import new chat components
 	import { ChatRoot, ChatMessages, ChatInput, type ChatUIContext } from '#lib/chat/index.js';
@@ -200,6 +202,11 @@
 	}
 
 	const isMobile = new IsMobile();
+
+	// The chat fills the screen below 48rem. From there its panel (25.625rem) and the consent
+	// banner (24rem) stand side by side only once their margins and a scrollbar fit too.
+	const leavesNoRoomBeside = new MediaQuery('width < 54rem');
+	claim('support', () => (leavesNoRoomBeside.current ? 'show' : 'none'));
 
 	// API configuration for ChatRoot
 	const chatApi = {

@@ -7,7 +7,7 @@ test('a wrong address keeps the navigation of its area', async ({ page }) => {
 	expect(inApp?.status()).toBe(404);
 	const main = page.getByRole('main');
 	await expect(main.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
-	await expect(main.getByRole('link', { name: 'Go to home page' })).toHaveAttribute(
+	await expect(main.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
 		'href',
 		'/en/app'
 	);

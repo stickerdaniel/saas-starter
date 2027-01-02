@@ -172,6 +172,10 @@ export class SupportConversation implements ChatSessionPort {
 		return this.isAwaitingStream ? UNORDERED_TURN : null;
 	}
 
+	get isAwaitingReply(): boolean {
+		return this.awaitsAgentReply && (this.isSending || this.isAwaitingStream);
+	}
+
 	get currentAgentName(): string | undefined {
 		return this.threadAgentName;
 	}
@@ -554,7 +558,7 @@ export class SupportConversation implements ChatSessionPort {
 		return new Promise((resolve, reject) => {
 			const trimmedPrompt = prompt.trim();
 			if (!trimmedPrompt) throw new ChatCommandError('empty_input');
-			if (this.awaitsAgentReply && (this.isSending || this.isAwaitingStream)) {
+			if (this.isAwaitingReply) {
 				throw new ChatCommandError('send_in_progress');
 			}
 

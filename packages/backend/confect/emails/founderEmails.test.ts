@@ -41,8 +41,8 @@ const harness = () => {
 };
 type Harness = ReturnType<typeof harness>;
 
-const MINUTE_MS = 60 * 1000;
-const HOUR_MS = 60 * MINUTE_MS;
+const SECOND_MS = 1000;
+const HOUR_MS = 60 * 60 * SECOND_MS;
 const DAY_MS = 24 * HOUR_MS;
 const RESEND_ID = '4ef9a417-02e9-4d39-ad75-9611e0fcc33c';
 const MESSAGE_ID = '<111-222-333@email.example.com>';
@@ -354,20 +354,16 @@ const feedbackSends = () =>
 	founderSends().filter((email) => template(email) === 'founder-feedback');
 
 describe('founder welcome email', () => {
-	it('welcomes an OAuth signup 30 minutes after the account is created', async () => {
+	it('welcomes an OAuth signup right after the account is created', async () => {
 		const t = harness();
 		await contactWith(t);
-		const userId = await signUp(t);
-		const [row] = await welcomeRows(t, userId);
+		await signUp(t);
 
-		await runFor(t, row!.createdAt + 30 * MINUTE_MS - 1 - Date.now());
-		expect(founderSends()).toEqual([]);
-
-		await runFor(t, 1);
+		await runFor(t, SECOND_MS);
 		expect(founderSends().map(template)).toEqual(['founder-welcome']);
 	});
 
-	it('welcomes a password signup 30 minutes after verification', async () => {
+	it('welcomes a password signup right after verification', async () => {
 		const t = harness();
 		await contactWith(t);
 		const userId = await signUp(t, {
@@ -376,12 +372,10 @@ describe('founder welcome email', () => {
 			emailVerified: false
 		});
 		await runFor(t, 2 * HOUR_MS);
-		await verify(t, userId);
-
-		await runFor(t, 30 * MINUTE_MS - 1);
 		expect(founderSends()).toEqual([]);
 
-		await runFor(t, 1);
+		await verify(t, userId);
+		await runFor(t, SECOND_MS);
 		expect(founderSends().map(template)).toEqual(['founder-welcome']);
 	});
 
@@ -389,7 +383,6 @@ describe('founder welcome email', () => {
 		const t = harness();
 		await contactWith(t);
 		const userId = await signUp(t);
-		await runFor(t, 10 * MINUTE_MS);
 
 		await deleteUser(t, userId);
 		await drainScheduled(t);

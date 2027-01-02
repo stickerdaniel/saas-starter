@@ -57,5 +57,8 @@ export function interruptions<const Id extends string>(order: readonly Id[]) {
 	};
 }
 
-/** The page-load interruptions, highest priority first. Reorder or add one here. */
-export const claim = interruptions(['tour', 'consent', 'passkey']);
+/**
+ * The interruptions, highest priority first. Reorder or add one here. The support chat leads,
+ * because the visitor opened it and it gives way to none of the others.
+ */
+export const claim = interruptions(['support', 'tour', 'consent', 'passkey']);

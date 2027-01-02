@@ -14,7 +14,7 @@ The CLI downloads one resolved GitHub revision, validates the complete archive b
 
 The project includes every set of paths the template offers. `--without <set>` leaves one out and repeats for more. The template's `package.json` lists its sets in `templateProfiles`, and `--without-tests` means `--without tests`.
 
-The CLI asks whether to publish the starter docs at `/docs`. `--with-docs` and `--without-docs` answer up front, and `--yes` keeps the template default.
+The project publishes no docs at `/docs`. `--with-docs` publishes the starter docs there.
 
 Use `create-saas-starter --help` for all options. Automated use must provide the required values and `--trust-template` explicitly. `--yes` does not grant trust or permission to overwrite. `--dry-run` performs local validation only, without prompts, network access, child processes, or writes.
 

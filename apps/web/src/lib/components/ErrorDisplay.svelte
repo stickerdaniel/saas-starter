@@ -17,7 +17,7 @@
 		home = '/',
 		class: className
 	}: {
-		/** Where "Go to home page" leads: the start of the area the error stands in. */
+		/** Where the home button leads: the start of the area the error stands in. */
 		home?: '/' | '/app' | '/admin';
 		class?: string;
 	} = $props();

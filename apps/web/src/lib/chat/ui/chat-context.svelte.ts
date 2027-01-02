@@ -66,6 +66,8 @@ export class ChatUIContext implements ComposerView {
 	/** Set by ChatMessages */
 	displayMessages = $state<DisplayMessage[]>([]);
 
+	displayedConversation = $state.raw<ChatConversation | null>(null);
+
 	/** Whether the messages query has resolved, which prevents a suggestion chip flash */
 	messagesReady = $state(false);
 
@@ -188,6 +190,7 @@ export class ChatUIContext implements ComposerView {
 
 	setDisplayMessages(messages: DisplayMessage[]): void {
 		this.displayMessages = messages;
+		this.displayedConversation = this.core.conversation;
 
 		// Animate only the first display of messages
 		if (messages.length > 0 && !this._hasEverDisplayedMessages) {
