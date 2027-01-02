@@ -12,7 +12,7 @@ Create a project with the CLI. It downloads a pinned template revision, runs `bu
 bun create saas-starter@latest my-app
 ```
 
-See the [CLI README](https://github.com/stickerdaniel/saas-starter/blob/main/packages/create-saas-starter/README.md) for options and requirements. When it finishes, run `bun run dev` inside `my-app`. The project includes the starter's test suite, and `--without-tests` leaves it out. The CLI asks whether to publish the starter docs at `/docs`, and `--without-docs` turns them off.
+See the [CLI README](https://github.com/stickerdaniel/saas-starter/blob/main/packages/create-saas-starter/README.md) for options and requirements. When it finishes, run `bun run dev` inside `my-app`. The project includes the starter's test suite, and `--without-tests` leaves it out. The project publishes no docs at `/docs`, and `--with-docs` publishes the starter docs there.
 
 Visit the URL printed by `bun run dev` (a stable per-project port) and sign in:
 
