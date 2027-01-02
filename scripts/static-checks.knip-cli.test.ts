@@ -100,9 +100,11 @@ describe('Knip static-check CLI behavior', { concurrent: false }, () => {
 
 				expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
 				const actionlint = readCommandLog(checkout.env.STATIC_CHECKS_COMMAND_LOG!).filter(
-					({ args }) => args[0] === 'actionlint'
+					({ args }) => args[1] === 'lint:workflows'
 				);
-				expect(actionlint).toEqual(lints ? [{ command: 'bun', args: ['actionlint'] }] : []);
+				expect(actionlint).toEqual(
+					lints ? [{ command: 'bun', args: ['run', 'lint:workflows'] }] : []
+				);
 			} finally {
 				rmSync(checkout.directory, { recursive: true, force: true });
 			}

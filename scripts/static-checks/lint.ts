@@ -151,7 +151,7 @@ export async function runLintChecks<O extends Owner>(
 			ledger.ran('actionlint', 0);
 			return;
 		}
-		await runCommand('bun', ['actionlint'], atRoot);
+		await runCommand('bun', ['run', 'lint:workflows'], atRoot);
 		ledger.ran('actionlint');
 	});
 }
