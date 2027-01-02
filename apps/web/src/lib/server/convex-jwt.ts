@@ -66,32 +66,46 @@ const convexToken = (options: { mintFromSession?: boolean }) =>
 	});
 
 /**
- * Drops the JWT cookie of a token the backend refused and mints a new one from
- * the Better Auth session. Resolves to undefined when that session has ended.
+ * Tells whether the session behind a token the backend refused has ended, and
+ * drops the JWT cookie then. A standing session gets a new JWT cookie. While the
+ * token endpoint is unavailable the answer is unknown, and the cookie stays.
  */
-export const replaceRefusedToken = Effect.gen(function* () {
+export const refusedSessionEnded = Effect.gen(function* () {
 	const event = yield* ServerRequest;
 	const isSecure = new URL(event.request.url).protocol === 'https:';
+	const minted = hasBetterAuthSessionCookie(event)
+		? yield* mintFromSession(event, isSecure)
+		: 'ended';
+	if (minted !== 'ended') return false;
 	event.cookies.delete(cookieName(JWT_COOKIE_BASE, isSecure), { path: '/', secure: isSecure });
-	if (!hasBetterAuthSessionCookie(event)) return undefined;
-	return yield* mintConvexToken(event, isSecure);
+	return true;
 });
 
+type Mint = { token: string } | 'ended' | 'unavailable';
+
 const fetchMintedToken = (event: RequestEvent) =>
-	Effect.tryPromise(async (signal) => {
+	Effect.tryPromise(async (signal): Promise<Mint> => {
 		const response = await event.fetch(TOKEN_ENDPOINT, { signal });
 		if (!response.ok) {
 			await response.body?.cancel();
-			return undefined;
+			return response.status === 401 ? 'ended' : 'unavailable';
 		}
 		const body = (await response.json()) as { token?: unknown };
-		return typeof body.token === 'string' && body.token !== '' ? body.token : undefined;
+		return typeof body.token === 'string' && body.token !== ''
+			? { token: body.token }
+			: 'unavailable';
 	}).pipe(Effect.timeout(MINT_TIMEOUT_MS));
 
 const mintConvexToken = (event: RequestEvent, isSecure: boolean) =>
+	Effect.map(mintFromSession(event, isSecure), (minted) =>
+		typeof minted === 'string' ? undefined : minted.token
+	);
+
+const mintFromSession = (event: RequestEvent, isSecure: boolean) =>
 	Effect.gen(function* () {
-		const token = yield* fetchMintedToken(event);
-		if (!token) return undefined;
+		const minted = yield* fetchMintedToken(event);
+		if (typeof minted === 'string') return minted;
+		const { token } = minted;
 
 		// Mirror the cookie Better Auth would set so subsequent requests in the
 		// same window skip the extra roundtrip. maxAge derives from the JWT's own
@@ -110,9 +124,8 @@ const mintConvexToken = (event: RequestEvent, isSecure: boolean) =>
 			});
 		}
 
-		return token;
+		return minted;
 	}).pipe(
-		// Transient failure (deploy window, timeout): fall back to the signed-out
-		// path, which is what every such request hit unconditionally before.
-		Effect.catchCause(() => Effect.succeed(undefined))
+		// A deploy window or a timeout says nothing about the session.
+		Effect.catchCause(() => Effect.succeed<Mint>('unavailable'))
 	);

@@ -7,7 +7,7 @@ import { createAutumnHandlers } from '@stickerdaniel/convex-autumn-svelte/svelte
 import { createServerConvexHttpClient } from '#lib/server/convex-http.js';
 import { decodeJwtPayload } from '#lib/server/jwt.js';
 import { isProtectedRoute, signInPath } from '#lib/server/auth-route.js';
-import { hasBetterAuthSessionCookie, replaceRefusedToken } from '#lib/server/convex-jwt.js';
+import { hasBetterAuthSessionCookie, refusedSessionEnded } from '#lib/server/convex-jwt.js';
 import {
 	UNAVAILABLE_CAPABILITY_USABILITY,
 	type PublicCapabilityUsability
@@ -217,7 +217,7 @@ const authLayoutData = Effect.gen(function* () {
 		})
 	);
 
-	const sessionEnded = refused && (yield* replaceRefusedToken) === undefined;
+	const sessionEnded = refused && (yield* refusedSessionEnded);
 
 	return {
 		authState: sessionEnded ? { isAuthenticated: false, hasSession: false } : authState,

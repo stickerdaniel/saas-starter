@@ -84,6 +84,7 @@ function fakeEvent<Event extends ServerLoadEvent = ServerLoadEvent>(
 		url?: string;
 		cookies?: Map<string, string>;
 		freshToken?: string;
+		tokenEndpoint?: () => Promise<Response>;
 	} = {}
 ): Event {
 	const url = new URL(extra.url ?? 'https://example.com/en/app');
@@ -99,10 +100,12 @@ function fakeEvent<Event extends ServerLoadEvent = ServerLoadEvent>(
 			set: (name: string, value: string) => jar.set(name, value),
 			delete: (name: string) => jar.delete(name)
 		},
-		fetch: async () =>
-			extra.freshToken
-				? Response.json({ token: extra.freshToken })
-				: new Response(null, { status: 401 }),
+		fetch:
+			extra.tokenEndpoint ??
+			(async () =>
+				extra.freshToken
+					? Response.json({ token: extra.freshToken })
+					: new Response(null, { status: 401 })),
 		parent: extra.parent ?? (async () => ({})),
 		isDataRequest: extra.isDataRequest ?? false
 	} as unknown as Event;
@@ -437,6 +440,29 @@ describe('the root layout load', () => {
 		]);
 		expect(capture).not.toHaveBeenCalled();
 	});
+
+	it.each([
+		['answers 503', async () => new Response(null, { status: 503 })],
+		['answers 429', async () => new Response(null, { status: 429 })],
+		['is unreachable', () => Promise.reject(new TypeError('fetch failed'))]
+	])(
+		'keeps a refused caller signed in while the token endpoint %s',
+		async (_case, tokenEndpoint) => {
+			refuse('users:viewer', unauthenticated());
+			const cookies = new Map([
+				['__Secure-better-auth.convex_jwt', JWT],
+				['__Secure-better-auth.session_token', 'unknown']
+			]);
+
+			await expect(
+				rootLayoutLoad(fakeEvent({ token: JWT }, { cookies, tokenEndpoint }))
+			).resolves.toMatchObject({
+				authState: { isAuthenticated: true },
+				viewer: { _id: 'user_1', name: 'Ada from JWT' }
+			});
+			expect(cookies.get('__Secure-better-auth.convex_jwt')).toBe(JWT);
+		}
+	);
 
 	it('falls back to the JWT viewer and no capabilities without a client', async () => {
 		const failure = new Error('CONVEX_INTERNAL_URL missing');
