@@ -33,6 +33,7 @@ import {
 	isClosed
 } from './account/lifecycle';
 import { lifecycleGuardedAdapter } from './account/lifecycleAdapter';
+import { endedSession } from './account/endedSession';
 import { createOAuthProvider } from './oauth/provider';
 import { DISABLED_ORGANIZATION_PATHS } from './organizations/httpPaths';
 import { startMembership } from './organizations/activeOrganization';
@@ -713,6 +714,10 @@ function isTestEmailRequest(body: unknown): boolean {
 // admin/mutations.impl.ts calls plugin endpoints such as auth.api.banUser in-process,
 // which a plain BetterAuthOptions erases.
 export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
+	const visitors = anonymous({
+		disableDeleteAnonymousUser: true,
+		onLinkAccount: (link) => linkVisitorSupport(ctx, link)
+	});
 	return {
 		baseURL: requireEnv('SITE_URL', { feature: 'Better Auth base URL' }),
 		trustedOrigins: buildTrustedOrigins(),
@@ -923,15 +928,13 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) => {
 			})
 		},
 		plugins: [
+			endedSession(visitors),
 			convex({
 				authConfig,
 				jwksRotateOnTokenGenerationError: true
 			}),
 			passkey(),
-			anonymous({
-				disableDeleteAnonymousUser: true,
-				onLinkAccount: (link) => linkVisitorSupport(ctx, link)
-			}),
+			visitors,
 			admin({
 				defaultRole: 'user',
 				adminRoles: ['admin']
