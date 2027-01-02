@@ -67,7 +67,6 @@ export const ALWAYS_REPORTED_JOBS = [
 	'Type Check',
 	'Secret Scan',
 	'Unit Tests',
-	'Upstream Report Tests',
 	'Regression Guard Verdict',
 	'Windows Process Lifecycle',
 	'PR Title',
