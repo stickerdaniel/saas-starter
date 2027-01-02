@@ -130,6 +130,18 @@ function isPathWithin(base: string, candidate: string, platform: NodeJS.Platform
 	);
 }
 
+/**
+ * Linux distributions that give each user a group of the same number also let that group write to
+ * new folders (umask 002), so this group counts as the user.
+ */
+export function isWritableByOthers(
+	info: { uid: number; gid: number; mode: number },
+	effectiveUid: number
+): boolean {
+	const hasPrivateGroup = info.uid === effectiveUid && info.gid === effectiveUid;
+	return (info.mode & (hasPrivateGroup ? 0o002 : 0o022)) !== 0;
+}
+
 async function assertSafePosixStagingRoot(root: string): Promise<void> {
 	const effectiveUid = process.geteuid?.();
 	if (effectiveUid === undefined) {
@@ -149,7 +161,7 @@ async function assertSafePosixStagingRoot(root: string): Promise<void> {
 		if (info.uid !== 0 && info.uid !== effectiveUid) {
 			throw new Error(`Staging ancestor is owned by another user: ${ancestor}`);
 		}
-		if ((info.mode & 0o022) !== 0 && (info.mode & 0o1000) === 0) {
+		if (isWritableByOthers(info, effectiveUid) && (info.mode & 0o1000) === 0) {
 			throw new Error(
 				`The staging root is writable by other users without sticky protection: ${ancestor}`
 			);
