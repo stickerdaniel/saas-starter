@@ -18,6 +18,7 @@
 	"aiChat/messages:getFileMetadataBatch",
 	"aiChat/threads:backfillThreadMetadata",
 	"aiChat/threads:createThread",
+	"auth:getAvailableOAuthProviders",
 	"emails/founderEmails:setPersonalEmailSuppression",
 	"emails/founderIncidentDelivery:reconcileFounderIncidentEmailDelivery",
 	"emails/founderIncidentDrafts:previewDraft",

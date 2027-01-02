@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { unusedFunctions } from './convex-unused-functions';
+import { type SpecName, unusedFunctions } from './convex-unused-functions';
 
-const notes = [
-	{ group: 'notes', name: 'list' },
-	{ group: 'notes', name: 'remove' }
+const notes: SpecName[] = [
+	{ group: 'notes', name: 'list', visibility: 'public' },
+	{ group: 'notes', name: 'remove', visibility: 'internal' }
 ];
 
 describe('unused Convex functions', () => {
@@ -22,18 +22,20 @@ describe('unused Convex functions', () => {
 		).toEqual([]);
 	});
 
-	it('count a module handed over as a whole', () => {
-		expect(
-			unusedFunctions(notes, [
-				{ file: 'src/lib/confect/authServer.ts', source: 'const callbacks = internal.notes;' }
-			])
-		).toEqual([]);
+	it.each([
+		['const callbacks = internal.notes;', ['notes:list']],
+		['const callbacks = (internal as any).notes;', ['notes:list']],
+		['const { ...callbacks } = internal.notes;', ['notes:list']],
+		['const calls = api.notes;', ['notes:remove']],
+		['const modules = [api.notes, internal.notes];', []]
+	])('count the functions a handed over module can reach: %s', (source, unused) => {
+		expect(unusedFunctions(notes, [{ file: 'src/lib/notes.ts', source }])).toEqual(unused);
 	});
 
 	it('count only the named functions of a module taken apart', () => {
 		expect(
 			unusedFunctions(
-				[...notes, { group: 'notes/tags', name: 'add' }],
+				[...notes, { group: 'notes/tags', name: 'add', visibility: 'internal' }],
 				[
 					{
 						file: 'src/lib/notes.ts',
@@ -46,14 +48,6 @@ describe('unused Convex functions', () => {
 				]
 			)
 		).toEqual(['notes:list']);
-	});
-
-	it('count every function when a rest element takes a module apart', () => {
-		expect(
-			unusedFunctions(notes, [
-				{ file: 'src/lib/notes.ts', source: 'const { list, ...others } = api.notes;' }
-			])
-		).toEqual([]);
 	});
 
 	it('ignore the generated declarations, tests and e2e specs', () => {
