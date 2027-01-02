@@ -14,6 +14,7 @@
 	import { getChatUIContext } from './chat-context.svelte.ts';
 	import { isHandoffAnchor } from './handoff-anchor.js';
 	import ChatMessage, { type ReplyActionHandlers } from './ChatMessage.svelte';
+	import { toChatRows, type ChatRow } from './streaming-display.js';
 	import type { DisplayMessage, Attachment } from '@repo/backend/shared/chat/core/types.ts';
 	import { mode } from '@repo/ui/src/theme.svelte.ts';
 	import { watch } from 'runed';
@@ -74,6 +75,7 @@
 
 	const ctx = getChatUIContext();
 	const chatCtx = new ChatContainerContext();
+	const rows = $derived(toChatRows(ctx.displayMessages, ctx.core.isAwaitingReply));
 
 	// A surface can show another thread without remounting this list. The next
 	// thread opens at its bottom and follows, whatever the reader did in the
@@ -125,10 +127,10 @@
 	/**
 	 * Check if a message is the first in its group (different sender than previous)
 	 */
-	function isFirstInGroup(index: number, messages: DisplayMessage[]): boolean {
+	function isFirstInGroup(index: number, rows: ChatRow[]): boolean {
 		if (index === 0) return true;
-		const currentSender = getSenderType(messages[index]!);
-		const previousSender = getSenderType(messages[index - 1]!);
+		const currentSender = getSenderType(rows[index]!.message);
+		const previousSender = getSenderType(rows[index - 1]!.message);
 		return currentSender !== previousSender;
 	}
 
@@ -229,25 +231,27 @@
 					data-tolgee-restricted
 					class="mx-auto w-full max-w-3xl px-8 py-20 {ctx.messagesFade.animationClass}"
 				>
-					{#each ctx.displayMessages as message, index (message.id)}
-						<div in:fly={{ y: 8, duration: messageEnterDuration(message) }}>
-							<ChatMessage
-								{message}
-								{perspective}
-								{authorHeadingLevel}
-								attachments={getAttachments(message)}
-								isFirstInGroup={isFirstInGroup(index, ctx.displayMessages)}
-								isHandoffMessage={isHandoffAnchor(message, HANDOFF_MESSAGE)}
-								{showEmailPrompt}
-								{currentEmail}
-								{isEmailPending}
-								{defaultEmail}
-								{onSubmitEmail}
-								{messageFooter}
-								{replyActions}
-							/>
-						</div>
-					{/each}
+					{#key ctx.displayedConversation}
+						{#each rows as { key, message }, index (key)}
+							<div in:fly={{ y: 8, duration: messageEnterDuration(message) }}>
+								<ChatMessage
+									{message}
+									{perspective}
+									{authorHeadingLevel}
+									attachments={getAttachments(message)}
+									isFirstInGroup={isFirstInGroup(index, rows)}
+									isHandoffMessage={isHandoffAnchor(message, HANDOFF_MESSAGE)}
+									{showEmailPrompt}
+									{currentEmail}
+									{isEmailPending}
+									{defaultEmail}
+									{onSubmitEmail}
+									{messageFooter}
+									{replyActions}
+								/>
+							</div>
+						{/each}
+					{/key}
 				</div>
 			{/if}
 
