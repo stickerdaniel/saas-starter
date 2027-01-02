@@ -754,6 +754,13 @@
 			"name": "jsdom",
 			"url": "https://github.com/jsdom/jsdom",
 			"branch": "main"
+		},
+		{
+			"type": "git",
+			"name": "fflate",
+			"url": "https://github.com/101arrowz/fflate",
+			"branch": "master",
+			"specialNotes": "apps/web/scripts/check-bundle-budget.ts measures gzip sizes with it, because the zlib inside Bun changes between Bun versions."
 		}
 	]
 }

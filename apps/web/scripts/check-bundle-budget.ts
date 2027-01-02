@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import zlib from 'node:zlib';
+import { gzipSync } from 'fflate';
 import { MODULE_GRAPH_FILE, type GraphChunk, type ModuleGraph } from './module-graph-plugin';
 
 const BUDGET_FILE = 'bundle-budget.json';
@@ -277,7 +277,7 @@ async function measureBuild(outputDir: string): Promise<MeasuredBuild> {
 	const gzipSize = (file: string) => {
 		const cached = sizes.get(file);
 		if (cached !== undefined) return cached;
-		const size = zlib.gzipSync(fs.readFileSync(path.join(clientDir, file)), { level: 9 }).length;
+		const size = gzipSync(fs.readFileSync(path.join(clientDir, file)), { level: 9 }).length;
 		sizes.set(file, size);
 		return size;
 	};
