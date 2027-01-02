@@ -20,6 +20,7 @@ import {
 	createStagingTarget,
 	initialMarker,
 	inspectTarget,
+	isWritableByOthers,
 	publishStagedTarget,
 	updateMarker,
 	validateArchiveTargetPaths,
@@ -139,6 +140,37 @@ describe('target ownership', () => {
 				createStagingTarget(plan, marker(), activeSignal(), { root: stagingRoot })
 			).rejects.toThrow(/staging root is writable by other users without sticky protection/i);
 			expect(await readdir(stagingRoot)).toEqual([]);
+		}
+	);
+
+	it.each([
+		{
+			folder: 'of the user, for their own group',
+			uid: 1000,
+			gid: 1000,
+			mode: 0o775,
+			shared: false
+		},
+		{ folder: 'of the user, for a shared group', uid: 1000, gid: 20, mode: 0o775, shared: true },
+		{ folder: 'of the user, for everyone', uid: 1000, gid: 1000, mode: 0o777, shared: true },
+		{ folder: 'of root, for the group of the user', uid: 0, gid: 1000, mode: 0o775, shared: true }
+	])('tells whether a folder $folder is writable by others', ({ uid, gid, mode, shared }) => {
+		expect(isWritableByOthers({ uid, gid, mode }, 1000)).toBe(shared);
+	});
+
+	it.runIf(process.platform !== 'win32' && process.geteuid?.() === process.getegid?.())(
+		'stages beside the target in a folder that the private group of the user can write to',
+		async () => {
+			const parent = await temporaryParent('create-saas-starter-private-group-');
+			await chmod(parent, 0o775);
+			const plan = await inspectTarget('project', parent);
+
+			const staging = await createStagingTarget(plan, marker(), activeSignal(), {
+				device: async (value) => (value === plan.parent ? 1 : 2)
+			});
+
+			expect(path.dirname(staging)).toBe(plan.parent);
+			expect((await lstat(staging)).mode & 0o777).toBe(0o700);
 		}
 	);
 
