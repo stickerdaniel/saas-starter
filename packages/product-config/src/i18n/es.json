@@ -672,7 +672,7 @@
 			},
 			"confirmation": {
 				"title": "Confirma tu nueva dirección",
-				"description": "Después de confirmarla, iniciarás sesión con esta dirección.",
+				"description": "Después de confirmarla, tu cuenta usará esta dirección.",
 				"button": "Confirmar dirección"
 			},
 			"approved": {
@@ -681,7 +681,7 @@
 			},
 			"changed": {
 				"title": "Dirección de correo cambiada",
-				"description": "A partir de ahora, inicia sesión con tu nueva dirección."
+				"description": "Tu cuenta usa ahora tu nueva dirección. Si ya inicias sesión con Google o GitHub, funciona como antes."
 			},
 			"failed": {
 				"title": "Este enlace ya no es válido",
@@ -1118,7 +1118,7 @@
 			"preview": "Aprueba tu nueva dirección de email",
 			"intro": "Hemos recibido una solicitud para cambiar la dirección de email de tu cuenta a {newEmail}.",
 			"button": "Aprobar cambio",
-			"disclaimer": "Si no fuiste tú, ignora este email y cambia tu contraseña. Tu dirección de email seguirá siendo la misma."
+			"disclaimer": "Si no fuiste tú, ignora este email y establece una contraseña nueva. Tu dirección de email seguirá siendo la misma."
 		},
 		"change_confirmation": {
 			"title": "Confirma tu nueva dirección de email",
@@ -1130,7 +1130,7 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Ir al inicio",
+		"back_home": "Inicio",
 		"bug_report_body": "Hola,\n\nEncontré un error mientras usaba SaaS Starter.\n\nURL: {url}\nEstado: {status}\n\nLo que estaba haciendo:\n\n\n¡Gracias!",
 		"bug_report_subject": "Informe de error: error {status} en SaaS Starter",
 		"generic_description": "Ocurrió un error inesperado al cargar esta página. Si esto sigue ocurriendo, repórtalo a {email}.",

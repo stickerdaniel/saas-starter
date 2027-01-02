@@ -672,7 +672,7 @@
 			},
 			"confirmation": {
 				"title": "Neue Adresse bestätigen",
-				"description": "Nach der Bestätigung meldest du dich mit dieser Adresse an.",
+				"description": "Nach der Bestätigung gilt diese Adresse für dein Konto.",
 				"button": "Adresse bestätigen"
 			},
 			"approved": {
@@ -681,7 +681,7 @@
 			},
 			"changed": {
 				"title": "E-Mail-Adresse geändert",
-				"description": "Melde dich ab jetzt mit deiner neuen Adresse an."
+				"description": "Dein Konto benutzt ab jetzt deine neue Adresse. Wenn du dich schon mit Google oder GitHub anmeldest, geht das wie bisher."
 			},
 			"failed": {
 				"title": "Dieser Link gilt nicht mehr",
@@ -1118,7 +1118,7 @@
 			"preview": "Gib deine neue E-Mail-Adresse frei",
 			"intro": "Die E-Mail-Adresse deines Kontos soll in {newEmail} geändert werden.",
 			"button": "Änderung freigeben",
-			"disclaimer": "Falls du das nicht warst, ignoriere diese E-Mail und ändere dein Passwort. Deine E-Mail-Adresse bleibt gleich."
+			"disclaimer": "Falls du das nicht warst, ignoriere diese E-Mail und lege ein neues Passwort fest. Deine E-Mail-Adresse bleibt gleich."
 		},
 		"change_confirmation": {
 			"title": "Neue E-Mail-Adresse bestätigen",
@@ -1130,7 +1130,7 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Zur Startseite",
+		"back_home": "Startseite",
 		"bug_report_body": "Hallo,\n\nbeim Verwenden von SaaS Starter ist ein Fehler aufgetreten.\n\nURL: {url}\nStatus: {status}\n\nWas ich gerade gemacht habe:\n\n\nDanke!",
 		"bug_report_subject": "Fehlerbericht: Fehler {status} in SaaS Starter",
 		"generic_description": "Beim Laden dieser Seite ist ein unerwarteter Fehler aufgetreten. Wenn das weiter passiert, melde es an {email}.",
