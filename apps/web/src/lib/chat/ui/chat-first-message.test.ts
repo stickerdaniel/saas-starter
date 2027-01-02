@@ -392,6 +392,8 @@ describe('connecting line in the AI chat', () => {
 		expect(shownThread()).toEqual([PROMPT, shown]);
 
 		await press(en.chat.action.try_again);
+		expect(shownThread()).toEqual([PROMPT, shown]);
+
 		backend.loadList('thread-new', [nextTurn(savedRow)]);
 		backend.retry.resolve({ messageId: nextTurn(savedRow).id, order: 1 });
 		await settleWork();
