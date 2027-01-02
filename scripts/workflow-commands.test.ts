@@ -8,10 +8,10 @@ import {
 } from './workflow-commands.ts';
 
 describe('testRun', () => {
-	it('drops a trailing test name from the files and marks the run as named', () => {
+	it('reads a trailing test name apart from the files', () => {
 		const run = testRun("bun run --cwd apps/web test:files src/a.test.ts -t 'one case'");
 
-		expect(run).toMatchObject({ files: ['src/a.test.ts'], named: true });
+		expect(run).toMatchObject({ files: ['src/a.test.ts'], name: 'one case' });
 		expect(wholeFiles(run!)).toEqual([]);
 	});
 
@@ -30,11 +30,16 @@ describe('wholeFiles', () => {
 				workspace: 'apps/web',
 				script: 'test:files',
 				files: ['src/a.test.ts'],
-				named: false
+				name: undefined
 			})
 		).toEqual(['apps/web/src/a.test.ts']);
 		expect(
-			wholeFiles({ workspace: '', script: 'test:root', files: ['scripts/a.test.ts'], named: false })
+			wholeFiles({
+				workspace: '',
+				script: 'test:root',
+				files: ['scripts/a.test.ts'],
+				name: undefined
+			})
 		).toEqual(['scripts/a.test.ts']);
 	});
 });

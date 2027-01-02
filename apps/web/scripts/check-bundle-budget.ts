@@ -164,8 +164,13 @@ const sameConfiguration = (a: string[], b: string[]) =>
 
 export function checkBudget(
 	{ unsetPublicEnv, measures, lazyChunks }: MeasuredBuild,
-	budget: BundleBudget
+	budget: BundleBudget,
+	{ requireRecordedEnv = false } = {}
 ) {
+	const configurationFailures =
+		requireRecordedEnv && missingPublicEnv(unsetPublicEnv, budget.unsetPublicEnv).length > 0
+			? [skippedSizesMessage(unsetPublicEnv, budget.unsetPublicEnv)]
+			: [];
 	const compareSizes = sameConfiguration(unsetPublicEnv, budget.unsetPublicEnv);
 	const routeFailures = measures.flatMap(
 		({ id, initial, lazy, initialEffectModules, initialSentryModules, markdownParserModules }) => {
@@ -221,11 +226,17 @@ export function checkBudget(
 			`${name}: lazy JS is ${lazy} B gzip, over its budget of ${limit} B (${entry.lazy} B baseline + ${budget.allowance.lazyChunk} B allowance).`
 		];
 	});
-	return { failures: [...routeFailures, ...lazyChunkFailures], compareSizes };
+	return {
+		failures: [...configurationFailures, ...routeFailures, ...lazyChunkFailures],
+		compareSizes
+	};
 }
 
+const missingPublicEnv = (build: string[], budget: string[]) =>
+	build.filter((name) => !budget.includes(name));
+
 export function skippedSizesMessage(build: string[], budget: string[]): string {
-	const missing = build.filter((name) => !budget.includes(name));
+	const missing = missingPublicEnv(build, budget);
 	const extra = budget.filter((name) => !build.includes(name));
 	const steps = [
 		...(missing.length > 0 ? [`set ${missing.join(', ')}`] : []),
@@ -311,7 +322,9 @@ if (import.meta.main) {
 		console.log(`[check-bundle-budget] Wrote ${build.measures.length} routes to ${BUDGET_FILE}.`);
 	} else {
 		const budget: BundleBudget = JSON.parse(fs.readFileSync(budgetPath, 'utf8'));
-		const { failures, compareSizes } = checkBudget(build, budget);
+		const { failures, compareSizes } = checkBudget(build, budget, {
+			requireRecordedEnv: Boolean(process.env.CI)
+		});
 		if (failures.length > 0) {
 			console.error(`[check-bundle-budget] ${failures.length} failure(s):\n${failures.join('\n')}`);
 			process.exit(1);

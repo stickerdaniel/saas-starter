@@ -275,6 +275,23 @@ describe('checkBudget', () => {
 		expect(checkBudget(measure(baseGraph()), tight).failures).toHaveLength(3);
 	});
 
+	describe('with the recorded variables required', () => {
+		const check = (unsetPublicEnv: string[]) =>
+			checkBudget(measure({ ...baseGraph(), unsetPublicEnv }), unchanged, {
+				requireRecordedEnv: true
+			}).failures;
+
+		it('fails a build that lacks a variable the budget was measured with', () => {
+			expect(check([...UNSET, 'PUBLIC_CONVEX_SITE_URL'])).toEqual([
+				expect.stringContaining('set PUBLIC_CONVEX_SITE_URL in')
+			]);
+		});
+
+		it('passes a build with more variables, such as the analytics key of a project', () => {
+			expect(check([])).toEqual([]);
+		});
+	});
+
 	it('names the variables to set and to unset before the sizes compare', () => {
 		const message = skippedSizesMessage(
 			['PUBLIC_CONVEX_SITE_URL', 'PUBLIC_SENTRY_DSN'],
