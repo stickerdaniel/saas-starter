@@ -70,7 +70,7 @@
 	const params = useSearchParams(redirectParamsSchema, {
 		pushHistory: false
 	});
-	const oauthProviders = useQuery(api.auth.getAvailableOAuthProviders, {}, () => ({
+	const oauthProviders = useQuery(api.capabilities.getAvailableOAuthProviders, {}, () => ({
 		initialData: data.oauthProviders
 	}));
 

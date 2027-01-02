@@ -14,7 +14,7 @@ export const load = (() => {
 		Effect.gen(function* () {
 			const client = createServerConvexHttpClient({});
 			const oauthProviders = yield* fromPromise(() =>
-				client.query(api.auth.getAvailableOAuthProviders, {})
+				client.query(api.capabilities.getAvailableOAuthProviders, {})
 			);
 			return { oauthProviders };
 		}).pipe(

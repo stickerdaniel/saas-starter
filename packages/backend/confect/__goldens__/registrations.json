@@ -1066,6 +1066,7 @@
 			]
 		},
 		"capabilities": {
+			"getAvailableOAuthProviders": ["public", "query", "5151b7eb8536aa97", "3bde3f56ec759292", {}],
 			"getUsability": ["public", "query", "5151b7eb8536aa97", "d88eb7e302105a77", {}]
 		},
 		"emails/events": {

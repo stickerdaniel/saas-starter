@@ -1,37 +1,19 @@
 import { FunctionImpl, GroupImpl } from './_generated/server';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { devNotice } from '../shared/dev/notice';
 import { ActionCtx, MutationCtx } from './_generated/services';
 import { revokeSessionBatch, revokeSessionTokenPage } from './account/sessionRevocation';
 import auth from './auth.spec';
 import { authContext, issuePasswordReset, onCreate, onDelete, onUpdate } from './authServer';
+import { availableOAuthProviders } from './capabilities';
 import { commitEmailChange, requestEmailChange } from './emailChange';
 import { commitPasswordChange, completePasswordReset } from './passwordCommit';
-import { githubOAuth, googleOAuth } from './env';
 
 export default GroupImpl.make(auth).pipe(
 	Layer.provide([
 		FunctionImpl.make(auth, 'getAvailableOAuthProviders', () =>
 			Effect.gen(function* () {
-				const providers = { google: googleOAuth.enabled, github: githubOAuth.enabled };
-				yield* Effect.sync(() => {
-					if (!providers.google) {
-						devNotice({
-							feature: 'Google sign-in',
-							missing: ['AUTH_GOOGLE_ID', 'AUTH_GOOGLE_SECRET'],
-							scope: 'convex'
-						});
-					}
-					if (!providers.github) {
-						devNotice({
-							feature: 'GitHub sign-in',
-							missing: ['AUTH_GITHUB_ID', 'AUTH_GITHUB_SECRET'],
-							scope: 'convex'
-						});
-					}
-				});
-				return providers;
+				return yield* availableOAuthProviders;
 			})
 		),
 		FunctionImpl.make(auth, 'issuePasswordReset', (request) =>

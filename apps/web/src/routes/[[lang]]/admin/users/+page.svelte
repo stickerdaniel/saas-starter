@@ -40,7 +40,7 @@
 	const columns = $derived(createColumns(data.lang ?? 'en'));
 
 	const client = useConvexClient();
-	const oauthProviders = useQuery(api.auth.getAvailableOAuthProviders, {}, () => ({
+	const oauthProviders = useQuery(api.capabilities.getAvailableOAuthProviders, {}, () => ({
 		initialData: data.oauthProviders
 	}));
 

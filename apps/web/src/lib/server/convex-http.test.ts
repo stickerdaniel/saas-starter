@@ -62,8 +62,8 @@ describe.concurrent('createServerConvexHttpClient against a stalled upstream', (
 			oauthProviders: { google: false, github: false }
 		});
 		expect(Date.now() - startedAt).toBeLessThan(7000);
-		await closed.get('auth:getAvailableOAuthProviders');
-		expect(attempts.get('auth:getAvailableOAuthProviders')).toBe(1);
+		await closed.get('capabilities:getAvailableOAuthProviders');
+		expect(attempts.get('capabilities:getAvailableOAuthProviders')).toBe(1);
 	}, 10_000);
 
 	it('aborts a query whose response body never finishes', async ({ expect }) => {
