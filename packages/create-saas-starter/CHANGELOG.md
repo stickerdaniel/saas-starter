@@ -2,6 +2,19 @@
 
 Sections after 0.3.2 come from the fragments in [changelog.d](changelog.d).
 
+## 0.5.0 (2027-01-02)
+
+### Features
+
+- A new project publishes no docs at `/docs` unless you choose them. ([#2238](https://github.com/stickerdaniel/saas-starter/pull/2238))
+- The CLI asks about the starter docs with No preselected, and `--with-docs` skips it. ([#2243](https://github.com/stickerdaniel/saas-starter/pull/2243))
+
+### Bug Fixes
+
+- The closing message names the Git steps that turn on the commit hooks. ([#2176](https://github.com/stickerdaniel/saas-starter/pull/2176))
+- The CLI creates projects in folders that the private group of their owner can write to. ([#2229](https://github.com/stickerdaniel/saas-starter/pull/2229))
+- The default template revision is `838c26f73ac3b4e44fd44fcde293714e2f1b931e`. ([#2234](https://github.com/stickerdaniel/saas-starter/pull/2234))
+
 ## 0.4.1 (2026-12-23)
 
 ### Bug Fixes
