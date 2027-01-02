@@ -32,7 +32,7 @@ export const sharedTestSettings = Object.freeze({
 		'.claude/**',
 		// The creator package has its own Vitest project and root command.
 		'packages/create-saas-starter/test/**',
-		// Repository-spawning detector tests run in their own CI job.
+		// Repository-spawning detector tests run from their own config.
 		'.agents/skills/upstream-report/scripts/upstream-relevance.integration.test.ts'
 	],
 	testTimeout: 60_000,

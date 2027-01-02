@@ -1,15 +1,14 @@
 /**
- * Decides whether the Upstream Report Tests job runs the detector suite.
+ * Decides whether the package test job runs the detector suite.
  *
- * The suite takes minutes and almost no pull request touches what it reads, but its check
- * is required, so the job always starts and reports; only its test steps depend on this
- * selection. Anything other than a pull request runs them, and so does a pull request
- * whose complete changed-file list cannot be read for exactly the event's base and head
- * commits. The repository variable `CI_FULL_SUITE=true` runs them everywhere, to switch
- * the selection off without a commit.
+ * The suite takes minutes and almost no pull request touches what it reads, so its install
+ * and test steps depend on this selection. Anything other than a pull request runs them, and
+ * so does a pull request whose complete changed-file list cannot be read for exactly the
+ * event's base and head commits. The repository variable `CI_FULL_SUITE=true` runs them
+ * everywhere, to switch the selection off without a commit.
  *
- * On a pull request the job checks out only UPSTREAM_REPORT_TEST_INPUTS, as a partial clone
- * without lazy fetching, so a suite that starts reading any other repository path, from the
+ * On a pull request the suite's checkout holds only UPSTREAM_REPORT_TEST_INPUTS, as a partial
+ * clone without lazy fetching, so a suite that starts reading any other repository path, from the
  * worktree or from Git objects, fails in CI instead of being skipped. Such a read can only
  * arrive through a change to an input, which selects the suite on that same pull request. A
  * read that tolerates a missing file, such as `existsSync`, an optional read or a glob,
@@ -30,7 +29,7 @@ import { appendFileSync } from 'node:fs';
 /**
  * Repository paths the suite imports, reads, or is installed and configured from. A
  * trailing slash covers a directory, and a leading `**` and slash a file name in every
- * directory. The job's sparse checkout mirrors this list, which
+ * directory. The suite's sparse checkout mirrors this list, which
  * `upstream-report-scope.test.ts` enforces.
  */
 export const UPSTREAM_REPORT_TEST_INPUTS = [

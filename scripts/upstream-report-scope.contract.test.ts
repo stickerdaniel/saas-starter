@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
 /**
- * The upstream-report job runs its test selection before `bun install`, so the selection
+ * The package test job runs its test selection before `bun install`, so the selection
  * script can import Node built-ins only. The producer is the script's import list; the
  * consumer is the job's step order.
  */
@@ -18,7 +18,7 @@ const steps =
 		parseYaml(readFileSync(path.join(ROOT, '.github/workflows/unit-tests.yml'), 'utf8')) as {
 			jobs: Record<string, { steps?: Array<{ id?: string; run?: string }> } | undefined>;
 		}
-	).jobs['upstream-report-tests']?.steps ?? [];
+	).jobs['package-tests']?.steps ?? [];
 
 /** Module specifiers of `source` that a runtime without `node_modules` cannot resolve. */
 function packageImports(source: string): string[] {
