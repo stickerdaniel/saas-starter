@@ -36,7 +36,7 @@ Options:
 
 The source is fixed to stickerdaniel/saas-starter. Existing paths are never overwritten.
 --yes does not imply --trust-template.
-A project has no docs at /docs unless you pass --with-docs.`;
+Without --with-docs or --without-docs, the CLI asks, and --yes leaves the docs out.`;
 
 export class UsageError extends Error {}
 

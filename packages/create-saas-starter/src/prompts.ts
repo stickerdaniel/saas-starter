@@ -2,6 +2,8 @@ import * as clack from '@clack/prompts';
 import {
 	deriveSlug,
 	hasUnsafeTextControl,
+	docsChoice,
+	DOCS_FLAGS,
 	isValidContactEmail,
 	isValidCountryCode,
 	isValidRepository,
@@ -10,6 +12,7 @@ import {
 	type CliOptions,
 	type DocsChoice,
 	type SetName,
+	type TemplateSetupFlag,
 	UsageError,
 	validateProvidedValues
 } from './options.js';
@@ -276,4 +279,28 @@ export async function confirmTemplateTrust(
 		throw new PromptCancelledError('Scaffolding cancelled.');
 	}
 	if (!answer) throw new UsageError('Template trust was not granted.');
+}
+
+export async function chooseDocs(
+	revision: string,
+	setupFlags: readonly TemplateSetupFlag[],
+	explicit: DocsChoice | undefined,
+	interactive: boolean,
+	signal?: AbortSignal,
+	prompts: PromptAdapter = defaultPrompts
+): Promise<DocsChoice | undefined> {
+	const offered = Object.values(DOCS_FLAGS).every((flag) => setupFlags.includes(flag));
+	if (explicit !== undefined || !interactive || !offered) {
+		return docsChoice(revision, setupFlags, explicit);
+	}
+	const answer = await prompts.confirm({
+		message: 'Publish the starter docs at /docs?',
+		signal,
+		initialValue: false
+	});
+	if (prompts.isCancel(answer)) {
+		prompts.cancel('Scaffolding cancelled.');
+		throw new PromptCancelledError('Scaffolding cancelled.');
+	}
+	return answer ? 'on' : 'off';
 }
