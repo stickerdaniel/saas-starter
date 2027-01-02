@@ -12,10 +12,10 @@ import {
 	TESTS,
 	UsageError,
 	validateProvidedValues,
+	docsChoice,
 	type SetName
 } from './options.js';
 import {
-	chooseDocs,
 	confirmTemplateTrust,
 	isNonInteractive,
 	PromptCancelledError,
@@ -194,14 +194,7 @@ export async function runCli(
 		validateArchiveTargetPaths(target.path, archive);
 		const setupOptions = {
 			...options,
-			docs: await chooseDocs(
-				resolved.sha,
-				archive.setupFlags,
-				options.docs,
-				interactive,
-				controller.signal,
-				io.prompts
-			)
+			docs: docsChoice(resolved.sha, archive.setupFlags, options.docs)
 		};
 		throwIfAborted(controller.signal);
 		await confirmTemplateTrust(

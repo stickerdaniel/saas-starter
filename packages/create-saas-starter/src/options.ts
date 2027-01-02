@@ -29,14 +29,14 @@ Options:
   --without <set>           Leave out a set the template offers; repeatable
   --without-tests           Same as --without tests
   --with-docs               Publish the starter docs at /docs
-  --without-docs            Publish no docs at /docs
+  --without-docs            Publish no docs at /docs, the default
   --dry-run                 Validate locally without side effects
   -h, --help                Show help
   --version                 Show version
 
 The source is fixed to stickerdaniel/saas-starter. Existing paths are never overwritten.
 --yes does not imply --trust-template.
-Without --with-docs or --without-docs, the CLI asks, and --yes keeps the template default.`;
+A project has no docs at /docs unless you pass --with-docs.`;
 
 export class UsageError extends Error {}
 
@@ -58,6 +58,20 @@ export const DOCS_FLAGS = { on: 'with-docs', off: 'without-docs' } as const;
 export type DocsChoice = keyof typeof DOCS_FLAGS;
 
 export type TemplateSetupFlag = (typeof DOCS_FLAGS)[DocsChoice];
+
+export function docsChoice(
+	revision: string,
+	setupFlags: readonly TemplateSetupFlag[],
+	explicit: DocsChoice | undefined
+): DocsChoice | undefined {
+	const choice = explicit ?? 'off';
+	const flag = DOCS_FLAGS[choice];
+	if (setupFlags.includes(flag)) return choice;
+	if (explicit === undefined) return undefined;
+	throw new Error(
+		`Template revision ${revision} cannot take --${flag}: its package.json has no "${flag}" in templateSetupFlags.`
+	);
+}
 
 export interface CliOptions {
 	directory?: string;

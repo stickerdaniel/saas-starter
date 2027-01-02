@@ -1,5 +1,4 @@
 import { execFileSync, execSync } from 'node:child_process';
-import { PassThrough } from 'node:stream';
 import * as clack from '@clack/prompts';
 import { lstat, mkdir, readdir, readFile, readlink, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -811,49 +810,28 @@ describe('docs choice', () => {
 		});
 	}
 
-	function confirming(answer: boolean | 'cancel') {
-		const confirm = vi.fn<PromptAdapter['confirm']>(async (options) =>
-			answer === 'cancel'
-				? await clack.confirm({
-						...options,
-						signal: AbortSignal.abort(),
-						input: new PassThrough(),
-						output: new PassThrough()
-					})
-				: answer
-		);
-		const cancel = vi.fn();
-		const prompts: PromptAdapter = {
-			text: async () => {
-				throw new Error('text must not run');
-			},
-			confirm,
-			isCancel: clack.isCancel,
-			cancel
-		};
-		return { prompts, confirm, cancel };
-	}
-
 	async function runDocs(
 		signal: AbortSignal,
 		entries: TarFixtureEntry[],
 		args: string[],
-		prompts?: PromptAdapter,
-		yes = false
+		confirm: PromptAdapter['confirm'],
+		yes: boolean
 	) {
-		const { parent, messages, cli } = await fixtureIo(
-			signal,
-			prompts === undefined
-				? {}
-				: {
-						stdin: { isTTY: true } as NodeJS.ReadStream,
-						environment: { ...process.env, CI: 'false' },
-						prompts
-					}
-		);
+		const { parent, messages, cli } = await fixtureIo(signal, {
+			stdin: { isTTY: true } as NodeJS.ReadStream,
+			environment: { ...process.env, CI: 'false' },
+			prompts: {
+				text: async () => {
+					throw new Error('text must not run');
+				},
+				confirm,
+				isCancel: clack.isCancel,
+				cancel: vi.fn()
+			}
+		});
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue(responseFromBuffer(tarGz(entries)));
 		const projectArguments = argumentsForProject(args).filter(
-			(argument) => prompts === undefined || yes || argument !== '--yes'
+			(argument) => yes || argument !== '--yes'
 		);
 		let setup: string[] | undefined;
 		const code = await cli(projectArguments, {
@@ -871,83 +849,34 @@ describe('docs choice', () => {
 	}
 
 	it.for([
-		{ answer: true, docs: ['--with-docs'] },
-		{ answer: false, docs: ['--without-docs'] }
-	])('asks once and hands setup $docs', async ({ answer, docs }, { signal }) => {
-		const { prompts, confirm } = confirming(answer);
-		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), [], prompts);
-
-		expect(run.code).toBe(0);
-		expect(confirm).toHaveBeenCalledOnce();
-		expect(confirm).toHaveBeenCalledWith(
-			expect.objectContaining({
-				message: 'Publish the starter docs at /docs?',
-				initialValue: true
-			})
-		);
-		expect(run.docs).toEqual(docs);
-	});
-
-	it('stops a cancelled docs prompt before staging', async ({ signal }) => {
-		const { prompts, cancel } = confirming('cancel');
-		const { parent, cli } = await fixtureIo(signal, {
-			stdin: { isTTY: true } as NodeJS.ReadStream,
-			environment: { ...process.env, CI: 'false' },
-			prompts
-		});
-		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-			responseFromBuffer(tarGz(templateWithSetupFlags(DOCS_FLAGS)))
-		);
-		const createStagingTarget = vi.fn(async () => 'unused');
-
-		await expect(
-			cli(
-				argumentsForProject().filter((argument) => argument !== '--yes'),
-				{ createStagingTarget }
-			)
-		).resolves.toBe(130);
-		expect(cancel).toHaveBeenCalledWith('Scaffolding cancelled.');
-		expect(createStagingTarget).not.toHaveBeenCalled();
-		await expect(readdir(parent)).resolves.toEqual([]);
-	});
-
-	it.for([
-		{ label: 'an archive without templateSetupFlags', flags: undefined, args: [], docs: [] },
-		{ label: 'an archive with only --with-docs', flags: ['with-docs'], args: [], docs: [] },
+		{ label: 'leaves the docs out', flags: DOCS_FLAGS, args: [], docs: ['--without-docs'] },
 		{
-			label: 'an explicit --without-docs',
+			label: 'publishes the docs with --with-docs',
 			flags: DOCS_FLAGS,
-			args: ['--without-docs'],
-			docs: ['--without-docs']
-		}
-	])('asks nothing for $label', async ({ flags, args, docs }, { signal }) => {
-		const { prompts, confirm } = confirming(true);
-		const run = await runDocs(signal, templateWithSetupFlags(flags), args, prompts);
-
-		expect(run.code).toBe(0);
-		expect(confirm).not.toHaveBeenCalled();
-		expect(run.docs).toEqual(docs);
-	});
-
-	it.for([
-		{ label: 'keeps the template default with --yes', args: [], docs: [] },
-		{
-			label: 'turns the docs off with --yes --without-docs',
-			args: ['--without-docs'],
-			docs: ['--without-docs']
-		},
-		{
-			label: 'keeps the docs on with --yes --with-docs',
 			args: ['--with-docs'],
 			docs: ['--with-docs']
+		},
+		{
+			label: 'passes no docs flag to a template without templateSetupFlags',
+			flags: undefined,
+			args: [],
+			docs: []
+		},
+		{
+			label: 'passes no docs flag to a template with only --with-docs',
+			flags: ['with-docs'],
+			args: [],
+			docs: []
 		}
-	])('$label', async ({ args, docs }, { signal }) => {
-		const { prompts, confirm } = confirming(true);
-		const run = await runDocs(signal, templateWithSetupFlags(DOCS_FLAGS), args, prompts, true);
+	])('$label, with and without prompts', async ({ flags, args, docs }, { signal }) => {
+		for (const yes of [true, false]) {
+			const confirm = vi.fn<PromptAdapter['confirm']>();
+			const run = await runDocs(signal, templateWithSetupFlags(flags), args, confirm, yes);
 
-		expect(run.code).toBe(0);
-		expect(confirm).not.toHaveBeenCalled();
-		expect(run.docs).toEqual(docs);
+			expect(run.code).toBe(0);
+			expect(confirm).not.toHaveBeenCalled();
+			expect(run.docs).toEqual(docs);
+		}
 	});
 
 	it.for([
