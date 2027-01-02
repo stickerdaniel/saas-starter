@@ -672,7 +672,7 @@
 			},
 			"confirmation": {
 				"title": "Confirme ta nouvelle adresse",
-				"description": "Après la confirmation, tu te connecteras avec cette adresse.",
+				"description": "Après la confirmation, ton compte utilisera cette adresse.",
 				"button": "Confirmer l'adresse"
 			},
 			"approved": {
@@ -681,7 +681,7 @@
 			},
 			"changed": {
 				"title": "Adresse e-mail modifiée",
-				"description": "Connecte-toi désormais avec ta nouvelle adresse."
+				"description": "Ton compte utilise maintenant ta nouvelle adresse. Si tu te connectes déjà avec Google ou GitHub, cela fonctionne comme avant."
 			},
 			"failed": {
 				"title": "Ce lien n'est plus valable",
@@ -1118,7 +1118,7 @@
 			"preview": "Approuve ta nouvelle adresse email",
 			"intro": "Nous avons reçu une demande pour remplacer l'adresse email de ton compte par {newEmail}.",
 			"button": "Approuver le changement",
-			"disclaimer": "Si ce n'était pas toi, ignore cet email et change ton mot de passe. Ton adresse email reste la même."
+			"disclaimer": "Si ce n'était pas toi, ignore cet email et choisis un nouveau mot de passe. Ton adresse email reste la même."
 		},
 		"change_confirmation": {
 			"title": "Confirme ta nouvelle adresse email",
@@ -1130,7 +1130,7 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Aller à l'accueil",
+		"back_home": "Accueil",
 		"bug_report_body": "Bonjour,\n\nJ'ai rencontré une erreur en utilisant SaaS Starter.\n\nURL : {url}\nStatut : {status}\n\nCe que je faisais :\n\n\nMerci !",
 		"bug_report_subject": "Rapport de bug : erreur {status} sur SaaS Starter",
 		"generic_description": "Une erreur inattendue s'est produite lors du chargement de cette page. Si ça se reproduit, signale-le à {email}.",

@@ -672,7 +672,7 @@
 			},
 			"confirmation": {
 				"title": "Confirm your new address",
-				"description": "After you confirm, you sign in with this address.",
+				"description": "After you confirm, your account uses this address.",
 				"button": "Confirm address"
 			},
 			"approved": {
@@ -681,7 +681,7 @@
 			},
 			"changed": {
 				"title": "Email address changed",
-				"description": "From now on, sign in with your new address."
+				"description": "Your account now uses your new address. If you already sign in with Google or GitHub, that works as before."
 			},
 			"failed": {
 				"title": "This link no longer works",
@@ -1118,7 +1118,7 @@
 			"preview": "Approve your new email address",
 			"intro": "We received a request to change the email address of your account to {newEmail}.",
 			"button": "Approve change",
-			"disclaimer": "If this wasn't you, ignore this email and change your password. Your email address stays the same."
+			"disclaimer": "If this wasn't you, ignore this email and set a new password. Your email address stays the same."
 		},
 		"change_confirmation": {
 			"title": "Confirm your new email address",
@@ -1130,7 +1130,7 @@
 		}
 	},
 	"error_page": {
-		"back_home": "Go to home page",
+		"back_home": "Home",
 		"bug_report_body": "Hi,\n\nI hit an error while using SaaS Starter.\n\nURL: {url}\nStatus: {status}\n\nWhat I was doing:\n\n\nThanks!",
 		"bug_report_subject": "Bug report: error {status} on SaaS Starter",
 		"generic_description": "An unexpected error occurred while loading this page. If it keeps happening, report it to {email}.",

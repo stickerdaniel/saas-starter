@@ -31,7 +31,7 @@ test.describe('private route noindex and robots.txt', () => {
 		await expect(
 			main.getByRole('heading', { level: 1, name: 'Seite nicht gefunden' })
 		).toBeVisible();
-		await expect(main.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute(
+		await expect(main.getByRole('link', { name: 'Startseite', exact: true })).toHaveAttribute(
 			'href',
 			/^\/de\/?$/
 		);
