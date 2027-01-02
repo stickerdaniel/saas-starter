@@ -965,7 +965,6 @@ describe.skipIf(process.platform === 'win32')('required Unit Tests check', () =>
 						include?: Array<{
 							workspace: string;
 							script: string;
-							project: string;
 							shard: number;
 							count: number;
 						}>;
@@ -1000,45 +999,47 @@ describe.skipIf(process.platform === 'win32')('required Unit Tests check', () =>
 	// A shard job that runs nothing still succeeds under --passWithNoTests, and Bun skips a filter
 	// without a match, so a project or a shard missing here would drop its tests unnoticed.
 	// Type Check runs this test as well, so removing every tooling row cannot skip it.
-	it('runs every Vitest project once, as one complete set of shards or beside other packages', () => {
+	it('runs every Vitest project once, in a complete set of shards or beside other packages', () => {
 		const root = path.resolve(import.meta.dirname, '..');
 		const projectsOf = ([workspace, config, script]: (typeof UNIT_WORKSPACES)[number]) => {
 			const names = vitestProjects(path.join(root, config));
 			expect(names.length, `no Vitest project found in ${config}`).toBeGreaterThan(0);
 			return names.map((project) => `${workspace} ${script} ${project}`);
 		};
-		const projects = UNIT_WORKSPACES.flatMap(projectsOf);
+		const projectsIn = (name: string) => {
+			const workspace = UNIT_WORKSPACES.find(([known]) => known === name);
+			if (!workspace) throw new Error(`${name} is no workspace with unit tests`);
+			return projectsOf(workspace);
+		};
 		const packageRuns = (workflow.jobs['package-tests']?.steps ?? []).flatMap(({ run }) =>
-			run?.startsWith('bun run ') ? [run] : []
+			run?.startsWith('bun run ') && run !== 'bun run test:upstream-report' ? [run] : []
 		);
 		const packaged = packageRuns.flatMap((run) => {
-			const single = /^bun run --cwd (\S+) (\S+) --project=(\S+)$/.exec(run);
-			if (single) return [single.slice(1).join(' ')];
 			const several = /^bun run((?: --filter \.\/\S+)+) test:files$/.exec(run);
 			expect(several, `unreadable package test command: ${run}`).not.toBeNull();
-			return [...several![1]!.matchAll(/ --filter \.\/(\S+)/g)].flatMap(([, filter]) => {
-				const workspace = UNIT_WORKSPACES.find(([name]) => name === filter);
-				if (!workspace) throw new Error(`${filter} is no workspace with unit tests`);
-				return projectsOf(workspace);
-			});
+			return [...several![1]!.matchAll(/ --filter \.\/(\S+)/g)].flatMap(([, filter]) =>
+				projectsIn(filter!)
+			);
 		});
 
 		const shards = workflow.jobs['unit-test-shards'];
-		const byProject = new Map<string, Array<{ shard: number; count: number }>>();
-		for (const row of shards?.strategy?.matrix?.include ?? []) {
-			const key = `${row.workspace} ${row.script} ${row.project}`;
-			byProject.set(key, [...(byProject.get(key) ?? []), row]);
-		}
-		expect([...byProject.keys(), ...packaged].sort()).toEqual([...projects].sort());
-		for (const [project, rows] of byProject) {
+		const byWorkspace = Map.groupBy(
+			shards?.strategy?.matrix?.include ?? [],
+			(row) => row.workspace
+		);
+		expect([...[...byWorkspace.keys()].flatMap(projectsIn), ...packaged].sort()).toEqual(
+			UNIT_WORKSPACES.flatMap(projectsOf).sort()
+		);
+		for (const [name, rows] of byWorkspace) {
+			const script = UNIT_WORKSPACES.find(([known]) => known === name)?.[2];
 			const count = rows[0]!.count;
 			expect(
-				rows.map((row) => [row.shard, row.count]),
-				`${project} shards`
-			).toEqual(Array.from({ length: count }, (_, index) => [index + 1, count]));
+				rows.map((row) => [row.script, row.shard, row.count]),
+				`${name} shards`
+			).toEqual(Array.from({ length: count }, (_, index) => [script, index + 1, count]));
 		}
 		expect(shards?.steps.map((step) => step.run)).toContain(
-			'bun run --cwd ${{ matrix.workspace }} ${{ matrix.script }} --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.count }}'
+			'bun run --cwd ${{ matrix.workspace }} ${{ matrix.script }} --shard=${{ matrix.shard }}/${{ matrix.count }}'
 		);
 	});
 });

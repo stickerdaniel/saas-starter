@@ -236,7 +236,7 @@ jobs:
       # The unit shards run this too, but a matrix without tooling rows would skip it there.
       - name: Check that every Vitest project runs in the unit shards
         if: hashFiles('scripts/workflow-artifacts.test.ts') != ''
-        run: bun run test:root scripts/workflow-artifacts.test.ts -t 'runs every Vitest project as one complete set of shards'
+        run: bun run test:root scripts/workflow-artifacts.test.ts
 
   deploy-stack:
     name: Deploy Stack Tests

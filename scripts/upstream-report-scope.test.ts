@@ -18,6 +18,7 @@ interface Step {
 	run?: string;
 	env?: Record<string, unknown>;
 	with?: Record<string, unknown>;
+	'working-directory'?: string;
 }
 
 const steps =
@@ -25,13 +26,20 @@ const steps =
 		parseYaml(readFileSync(path.join(ROOT, '.github/workflows/unit-tests.yml'), 'utf8')) as {
 			jobs: Record<string, { steps?: Step[] } | undefined>;
 		}
-	).jobs['upstream-report-tests']?.steps ?? [];
+	).jobs['package-tests']?.steps ?? [];
 
-const checkouts = steps.filter((step) => step.uses?.startsWith('actions/checkout@'));
+const SUITE_FOLDER = 'upstream-report';
+const checkouts = steps.filter(
+	(step) => step.uses?.startsWith('actions/checkout@') && step.with?.path === SUITE_FOLDER
+);
 
-/** The one checkout step that runs for an event while `CI_FULL_SUITE` has the given value. */
+/** The one checkout of the suite that runs for an event while `CI_FULL_SUITE` has the given value. */
 function checkoutFor(eventName: string, fullSuite: string): Step | undefined {
-	const contexts = { github: { event_name: eventName }, vars: { CI_FULL_SUITE: fullSuite } };
+	const contexts = {
+		github: { event_name: eventName },
+		vars: { CI_FULL_SUITE: fullSuite },
+		steps: { scope: { outputs: { run: 'true' } } }
+	};
 	const running = checkouts.filter((step) =>
 		runsWhen(step.if, contexts, { success: true, failure: false, cancelled: false })
 	);
@@ -81,13 +89,27 @@ describe('upstream report test inputs', () => {
 
 	// A blob outside the checkout is still promised by the blobless clone; with lazy fetching
 	// a test could read it through Git and keep passing when that file changes.
-	it('blocks lazy object fetches wherever the suite installs or runs', () => {
-		const gated = steps.filter((step) => step.if?.includes('steps.scope.outputs.run'));
+	it('installs and runs the suite in its own checkout without lazy object fetches', () => {
+		const gated = steps.filter((step) => step.run && step.if?.includes('steps.scope.outputs.run'));
 		expect(gated.map((step) => step.run?.trim())).toEqual([
 			'bun install --frozen-lockfile --ignore-scripts',
 			'bun run test:upstream-report'
 		]);
-		for (const step of gated) expect(step.env?.GIT_NO_LAZY_FETCH, step.run).toBe('1');
+		for (const step of gated) {
+			expect(step.env?.GIT_NO_LAZY_FETCH, step.run).toBe('1');
+			expect(step['working-directory'], step.run).toBe(SUITE_FOLDER);
+		}
+	});
+
+	// Node resolves a package from the folders above as well, so a complete install of the outer
+	// tree would hide an import that the suite's own install lacks.
+	it('runs the suite before the outer tree has its dependencies', () => {
+		const suite = steps.findIndex((step) => step.run === 'bun run test:upstream-report');
+		const outer = steps.findIndex(
+			(step) => step.run?.startsWith('bun install') && !step['working-directory']
+		);
+		expect(suite).toBeGreaterThanOrEqual(0);
+		expect(suite).toBeLessThan(outer);
 	});
 
 	it('lists only inputs that exist', () => {
