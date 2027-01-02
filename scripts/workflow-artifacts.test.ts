@@ -238,6 +238,7 @@ interface WorkflowStep {
 	name?: string;
 	if?: unknown;
 	uses?: string;
+	run?: string;
 	with?: { name?: string; 'retention-days'?: number };
 	'continue-on-error'?: unknown;
 	parallel?: WorkflowStep[];
